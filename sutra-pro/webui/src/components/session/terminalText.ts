@@ -1,0 +1,216 @@
+/** terminalText.ts — what the Terminal tab writes (D874). Pure: transcript events in, one string for xterm.js out. No React, no fetch.
+ *
+ *  The string only grows while an agent works, in the order things happened, so the view can write just the new end of it. Nothing an agent wrote
+ *  reaches the terminal as a control code: `plain` takes them all out, and the only colour codes in the string are the ones made here. */
+import type { CallSession, RunningCall } from '../../hooks/useCallSessions'
+import { keptBy } from '../../hooks/useCallSessions'
+import type { TranscriptLiveCall } from '../../api/sessionFeed'
+import { fmtClock } from './format'
+import { readCall } from './readableCall'
+import { HANDSHAKE_PROMPT, HANDSHAKE_REPLY, diffOf, outputOf, systemLine, thinkingLabel, toolKind, toolSummary } from './sessionModel'
+import type { SessionEvent, SessionTail } from './sessionModel'
+
+const ESC = '\u001b['
+type Paint = (s: string) => string
+const paint =
+  (code: string): Paint =>
+  (s) =>
+    s === '' ? '' : `${ESC}${code}m${s}${ESC}0m`
+/** The colours are the terminal's own (TerminalView gives each its token). */
+const dim = paint('90')
+const bold = paint('1')
+const green = paint('32')
+const red = paint('31')
+const blue = paint('34')
+const same: Paint = (s) => s
+
+/** Lines of one output that are written: its first ones and its last ones (a test's verdict is at the end). */
+const HEAD_LINES = 10
+const TAIL_LINES = 20
+/** A file that was read, a prompt, a command: only their start says something. */
+const SHORT_LINES = 5
+const DIFF_LINES = 12
+const LINE_CHARS = 2000
+
+const SEQUENCES = /\u001b\][^\u0007\u001b\n]*(?:\u0007|\u001b\\)?|\u001b[PX^_][^\u001b\n]*(?:\u001b\\)?|(?:\u001b\[|\u009b)[0-?]*[ -/]*[@-~]?|\u001b[ -/]*[0-~]?/g
+// what is left of C0 and C1 (tab and newline stay), and the marks that reorder text on the screen
+const CONTROLS = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g
+
+/** A text with nothing in it that a terminal would obey. A bare carriage return is a new line: what was before it stays in sight. */
+export function plain(text: string): string {
+  return text.replace(SEQUENCES, '').replace(/\r+\n/g, '\n').replace(/\r/g, '\n').replace(CONTROLS, '')
+}
+
+/** The output of a program that redraws a line with a bare carriage return (a progress bar), with each such line as it was drawn last. */
+const lastDrawing = (text: string): string => text.replace(/\r+\n/g, '\n').replace(/[^\n]*\r(?=[^\n])/g, '')
+
+const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
+const obj = (v: unknown): Record<string, unknown> => (isObj(v) ? v : {})
+const str = (v: unknown): string => (typeof v === 'string' ? v : '')
+
+const clip = (line: string): string => (line.length > LINE_CHARS ? `${line.slice(0, LINE_CHARS)}…` : line)
+const linesOf = (text: string): string[] => plain(text).replace(/\s+$/, '').split('\n').map(clip)
+const more = (n: number): string => dim(`  … ${n.toLocaleString('en-US')} more ${n === 1 ? 'line' : 'lines'}, see Conversation`)
+
+/** The lines of a text, indented, `head` from its start and `tail` from its end, with the number left out between them. */
+function block(text: string, head: number, tail: number, colour: Paint): string[] {
+  const lines = linesOf(text)
+  const show = (l: string): string => (l === '' ? '' : `  ${colour(l)}`)
+  if (lines.length <= head + tail + 1) return lines.map(show)
+  const end = tail === 0 ? [] : lines.slice(lines.length - tail)
+  return [...lines.slice(0, head).map(show), more(lines.length - head - tail), ...end.map(show)]
+}
+
+const stamp = (ts: string | null | undefined): string => {
+  const t = fmtClock(ts)
+  return t === '' ? '' : `${dim(t)} `
+}
+
+/** One tool call as a command line, and the change it makes when it edits a file. */
+function commandLines(name: string, input: unknown, ts: string | null | undefined): string[] {
+  if (toolKind(name) === 'run' && str(obj(input).command) !== '') {
+    const [first, ...rest] = linesOf(str(obj(input).command))
+    const kept = rest.slice(0, SHORT_LINES - 1).map((l) => `  ${bold(l)}`)
+    return [`${stamp(ts)}${green('$')} ${bold(first)}`, ...kept, ...(rest.length > kept.length ? [more(rest.length - kept.length)] : [])]
+  }
+  const what = linesOf(toolSummary(name, input))[0]
+  const diff = diffOf({ name, input })
+  const head = `${stamp(ts)}${blue(plain(name) || 'Tool')} ${what}`
+  if (!diff) return [head]
+  const count = `  ${green(`+${diff.added}`)} ${red(`-${diff.removed}`)}`
+  const shown = diff.lines.slice(0, DIFF_LINES).map((l) => `  ${(l.kind === 'add' ? green : red)(`${l.kind === 'add' ? '+' : '-'} ${clip(plain(l.text))}`)}`)
+  return [head + count, ...shown, ...(diff.lines.length > shown.length ? [more(diff.lines.length - shown.length)] : [])]
+}
+
+/** A Claude session as terminal lines, in the order of its records. */
+export function sessionLines(events: SessionEvent[], tail: SessionTail): string[] {
+  const out: string[] = []
+  const open = new Map<string, { name: string; line: string }>()
+  let latest = '' // the tool call the last line belongs to: a result right below its command needs no label
+  for (const ev of events) {
+    const r = obj(ev.raw)
+    const type = str(ev.kind) || str(r.type)
+    if (type === 'unreadable') out.push(dim('A record could not be read'))
+    else if (type === 'system') out.push(dim(plain(systemLine(r))))
+    else if (type === 'assistant') {
+      const content = obj(r.message).content
+      for (const raw of Array.isArray(content) ? content : []) {
+        const b = obj(raw)
+        if (b.type === 'text') {
+          const text = str(b.text)
+          if (text.trim() === '' || text.trim() === HANDSHAKE_REPLY) continue
+          const [first, ...rest] = linesOf(text)
+          out.push(`${stamp(ev.ts)}${first}`, ...rest.map((l) => (l === '' ? '' : `  ${l}`)))
+          latest = ''
+        } else if (b.type === 'thinking') {
+          out.push(`${stamp(ev.ts)}${dim(thinkingLabel(typeof r.thinkingDurationMs === 'number' ? r.thinkingDurationMs : null))}`)
+          latest = ''
+        } else if (b.type === 'tool_use') {
+          const lines = commandLines(str(b.name), b.input, ev.ts)
+          out.push(...lines)
+          latest = str(b.id)
+          open.set(latest, { name: str(b.name), line: linesOf(toolSummary(str(b.name), b.input))[0] })
+        }
+      }
+    } else if (type === 'user') {
+      const content = obj(r.message).content
+      const blocks = (Array.isArray(content) ? content : []).map(obj)
+      for (const b of blocks.filter((x) => x.type === 'tool_result')) {
+        const id = str(b.tool_use_id)
+        const tool = open.get(id)
+        open.delete(id)
+        const res = outputOf(b, r.toolUseResult)
+        const kind = toolKind(tool?.name ?? '')
+        if (kind === 'edit' && !res.isError) continue // the change is drawn already
+        if (id !== latest) out.push(dim(`  output of ${tool ? clip(tool.line) : 'an earlier command'}:`))
+        latest = id
+        const [head, last] = kind === 'read' ? [SHORT_LINES, 0] : [HEAD_LINES, TAIL_LINES]
+        if (res.text.trim() !== '') out.push(...block(lastDrawing(res.text), head, last, res.isError ? red : same))
+        if (res.stderr.trim() !== '') out.push(...block(lastDrawing(res.stderr), head, last, red))
+        if (res.text.trim() === '' && res.stderr.trim() === '') out.push(dim('  (no output)'))
+      }
+      const text = typeof content === 'string' ? content : blocks.map((b) => (b.type === 'text' ? str(b.text) : '')).filter((s) => s !== '').join('\n')
+      if (text.trim() === '' || text.trim() === HANDSHAKE_PROMPT) continue
+      const [first, ...rest] = block(text, SHORT_LINES, 0, dim)
+      out.push(`${stamp(ev.ts)}${dim('>')}${first.slice(1)}`, ...rest)
+      latest = ''
+    }
+  }
+  if (tail === 'ended') for (const t of open.values()) out.push(dim(`  no result came from ${clip(t.line)}`))
+  return out
+}
+
+/** One engine call that has no Claude session to show: the tools its row names, then its reply. */
+function rowLines(r: Record<string, unknown>, ts: string | null | undefined, kept: boolean): string[] {
+  const out: string[] = []
+  const calls = obj(r.tools).calls
+  for (const raw of Array.isArray(calls) ? calls : []) {
+    const c = obj(raw)
+    out.push(...commandLines(str(c.name), c.input, null))
+    if (c.ok === false) out.push(red('  failed'))
+  }
+  if (out.length > 0) out.push(dim(kept ? '  The output is in Conversation' : '  The output was not kept'))
+  const call = readCall(r)
+  const said = call.parsed && call.messages.length > 0 ? call.messages.map((m) => m.text) : [str(r.raw)]
+  for (const text of said) {
+    if (text.trim() === '') continue
+    const [first, ...rest] = block(text, HEAD_LINES, TAIL_LINES, same)
+    out.push(`${stamp(ts)}${first.trimStart()}`, ...rest)
+  }
+  return out
+}
+
+const rule = (call: number | null): string => dim(`── ${call === null ? 'Call' : `Call ${call}`} ──`)
+
+export interface TerminalInput {
+  events: SessionEvent[]
+  source: 'claude' | 'engine'
+  tail: SessionTail
+  sessions: ReadonlyMap<string, CallSession>
+  running: RunningCall | null
+  liveCall: TranscriptLiveCall | null
+  /** The reply of the running call so far (`growText`): shown for a call that keeps no session. */
+  liveText: string
+}
+
+/** Everything the terminal shows, as one string with `\n` line ends. */
+export function terminalText({ events, source, tail, sessions, running, liveCall, liveText }: TerminalInput): string {
+  if (source === 'claude') return sessionLines(events, tail).map((l) => `${l}\n`).join('')
+  const out: string[] = []
+  const session = (id: string, t: SessionTail): string[] | null => {
+    const s = sessions.get(id)
+    return s ? [...(s.more ? [dim('  Earlier records of this call are in Conversation')] : []), ...sessionLines(s.events, t)] : null
+  }
+  const lastOf = new Map<string, number>() // a retry continues its session: the session is drawn once, at the newest call that has it
+  events.forEach((ev, i) => {
+    const k = keptBy(ev.raw)
+    if (k && k.session !== '') lastOf.set(k.session, i)
+  })
+  events.forEach((ev, i) => {
+    if (ev.kind !== 'call') {
+      if (ev.kind === 'unreadable') out.push(dim('A record could not be read'))
+      return
+    }
+    const r = obj(ev.raw)
+    const k = keptBy(ev.raw)
+    const id = k?.session ?? ''
+    if (id !== '' && (lastOf.get(id) !== i || running?.session === id)) return
+    out.push(rule(k?.call ?? null), ...((id === '' ? null : session(id, 'ended')) ?? rowLines(r, ev.ts, id !== '')))
+  })
+  let end = ''
+  if (running) {
+    out.push(rule(running.call))
+    const lines = running.session ? session(running.session, running.live ? 'live' : 'cut') : null
+    if (lines) out.push(...lines)
+    else if (running.session === null && liveCall) end = plain(liveText)
+  }
+  return out.map((l) => `${l}\n`).join('') + end
+}
+
+/** The reply so far, made longer by what the server sent now. The server keeps only its last 4,000 characters, so past that the two are joined where they overlap. */
+export function growText(had: string, now: string): string {
+  if (had === '' || now.startsWith(had)) return now
+  const probe = had.slice(-200)
+  const at = now.lastIndexOf(probe)
+  return at >= 0 ? had + now.slice(at + probe.length) : now
+}

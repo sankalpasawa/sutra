@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { PAGE_LIMIT, reasonCopy, transcriptDownloadHref } from '../../api/sessionFeed'
+import { useCallSessions } from '../../hooks/useCallSessions'
 import { RING_EVENTS, useSessionFeed } from '../../hooks/useSessionFeed'
 import type { SessionFeed } from '../../hooks/useSessionFeed'
 import { SLOP, distance } from '../chat/scroll'
@@ -13,7 +14,11 @@ import type { SessionMode, SessionState } from './SessionHeader'
 import { fmtCost, fmtDuration, resumeCommand, startedLabel } from './format'
 import { ENGINE_NOT_KEPT, buildConversation } from './sessionModel'
 import type { SessionTail, Turn } from './sessionModel'
+import { growText, terminalText } from './terminalText'
 import '../../styles/session.css'
+
+// xterm.js is loaded when the Terminal tab is first opened, never with the app
+const TerminalView = lazy(() => import('./TerminalView'))
 
 export interface AgentSessionProps {
   /** a chat session id (cs_...). Precedence: sessionId > nodeId > deptId(+agent,+runId) */
@@ -112,7 +117,7 @@ export function AgentSession({
   const mode: SessionMode = onModeChange ? (modeProp ?? 'conversation') : ownMode
   const setQuery = feed.setQuery
   const changeMode = (next: SessionMode): void => {
-    if (next === 'conversation' && feed.q !== '') setQuery('') // a whole-session search belongs to Raw
+    if (next !== 'raw' && feed.q !== '') setQuery('') // a whole-session search belongs to Raw
     if (!onModeChange) setOwnMode(next)
     onModeChange?.(next)
   }
@@ -121,6 +126,20 @@ export function AgentSession({
   // a tool call with no result is Running only while the session is: the model is told where the loaded events stand
   const tail: SessionTail = feed.windowed ? 'cut' : feed.live ? 'live' : 'ended'
   const turns = useMemo(() => (feed.source === 'none' ? [] : buildConversation(events, feed.source, tail)), [events, feed.source, tail])
+
+  // ---- the terminal (D874): the agent's calls with what each one's Claude session holds, the running one's too
+  const terminal = mode === 'terminal'
+  const callSessions = useCallSessions(feed.resolved?.sid ?? null, events, feed.liveCall, terminal && feed.source === 'engine')
+  const liveText = useRef({ call: -1, text: '' })
+  if (feed.liveCall) {
+    const same = liveText.current.call === feed.liveCall.call
+    liveText.current = { call: feed.liveCall.call, text: growText(same ? liveText.current.text : '', feed.liveCall.text) }
+  }
+  const grown = feed.liveCall ? liveText.current.text : ''
+  const text = useMemo(
+    () => (terminal && feed.source !== 'none' ? terminalText({ events, source: feed.source, tail, sessions: callSessions.sessions, running: callSessions.running, liveCall: feed.liveCall, liveText: grown }) : ''),
+    [terminal, events, feed.source, tail, callSessions, feed.liveCall, grown],
+  )
 
   // ---- raw toolbar state
   const [wrap, setWrap] = useState(false)
@@ -246,13 +265,15 @@ export function AgentSession({
             </button>
           </div>
         )}
-        {noneKept(turns) && <p className="as-note as-not-kept">{ENGINE_NOT_KEPT}</p>}
+        {!terminal && noneKept(turns) && <p className="as-note as-not-kept">{ENGINE_NOT_KEPT}</p>}
         {mode === 'raw' ? (
           events.length === 0 ? (
             <p className="as-msg">No event matches that search.</p>
           ) : (
             <RawView events={events} needle={needle} active={active} wrap={wrap} />
           )
+        ) : terminal ? null : turns.length === 0 && !feed.live ? (
+          <p className="as-msg">The call has ended. Its record is not written yet.</p>
         ) : (
           <ConversationView turns={turns} sid={sid} live={feed.live} liveCall={feed.liveCall} />
         )}
@@ -327,21 +348,37 @@ export function AgentSession({
           </button>
         </p>
       )}
-      <div className="as-bodywrap">
-        <div className="as-scroll" ref={scrollRef} onScroll={onScroll} tabIndex={0} role="region" aria-label={mode === 'raw' ? 'Raw events' : 'Conversation'}>
-          {body}
+      {terminal && ready ? (
+        <>
+          {feed.windowed || feed.droppedOldest > 0 || feed.hasEarlier ? body : null}
+          <Suspense
+            fallback={
+              <p className="as-msg" role="status">
+                Opening the terminal...
+              </p>
+            }
+          >
+            <TerminalView text={text} label={`${name}, terminal`} />
+          </Suspense>
+        </>
+      ) : (
+        <div className="as-bodywrap">
+          <div className="as-scroll" ref={scrollRef} onScroll={onScroll} tabIndex={0} role="region" aria-label={mode === 'raw' ? 'Raw events' : 'Conversation'}>
+            {body}
+          </div>
+          {ready && (feed.windowed || (!following && (feed.live || unseen > 0))) && (
+            <button type="button" className="as-jump" onClick={jumpToLatest}>
+              Jump to latest{unseen > 0 ? ` (${unseen} new)` : ''}
+            </button>
+          )}
         </div>
-        {ready && (feed.windowed || (!following && (feed.live || unseen > 0))) && (
-          <button type="button" className="as-jump" onClick={jumpToLatest}>
-            Jump to latest{unseen > 0 ? ` (${unseen} new)` : ''}
-          </button>
-        )}
-      </div>
+      )}
       {ready && (
         <div className="as-bar as-num">
           <span className="as-bar-text">
-            {events.length} {events.length === 1 ? 'event' : 'events'} loaded
+            {terminal ? 'View only' : `${events.length} ${events.length === 1 ? 'event' : 'events'} loaded`}
             {feed.live ? ', following live' : ''}
+            {terminal && feed.liveCall && feed.liveCall.tool !== '' ? `. Now: ${feed.liveCall.tool}` : ''}
           </span>
           {!feed.live && (
             <button type="button" className="as-link" onClick={feed.refresh}>

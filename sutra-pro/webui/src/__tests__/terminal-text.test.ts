@@ -1,0 +1,114 @@
+import { describe, expect, it } from 'vitest'
+import { growText, plain, sessionLines, terminalText } from '../components/session/terminalText'
+import type { TerminalInput } from '../components/session/terminalText'
+import type { TranscriptEvent } from '../api/sessionFeed'
+import { assistantText, engineCall, event, thinking, toolResult, toolUse, userPrompt } from '../test/sessionKit'
+
+/** D874: what the Terminal tab writes. `bare` drops the view's own colours, so a test reads what a person reads. */
+const bare = (s: string): string => s.replace(/\u001b\[\d+m/g, '').replace(/\d\d:\d\d:\d\d /g, '')
+const lines = (events: TranscriptEvent[], tail: 'live' | 'ended' | 'cut' = 'ended'): string[] => sessionLines(events, tail).map(bare)
+const input = (over: Partial<TerminalInput>): TerminalInput => ({ events: [], source: 'engine', tail: 'live', sessions: new Map(), running: null, liveCall: null, liveText: '', ...over })
+const kept = (i: number, session: string | null): TranscriptEvent => engineCall(i, 'W-3', { raw: { tools: { cwd: 'out', session, calls: [{ n: 1, name: 'Bash', input: { command: 'ls' }, ok: true }] } } })
+
+describe('nothing an agent wrote is obeyed by the terminal', () => {
+  it('takes out colours, cursor moves, screen clears, titles, links and clipboard writes, and keeps the words', () => {
+    expect(plain('\u001b[31mred\u001b[0m')).toBe('red')
+    expect(plain('a\u001b[2J\u001b[1;1Hb\u009b2Kc')).toBe('abc')
+    expect(plain('\u001b]0;title\u0007x\u001b]52;c;ZXZpbA==\u0007y\u001b]8;;http://e.example\u001b\\link\u001b]8;;\u001b\\')).toBe('xylink')
+    expect(plain('\u001bPq#0\u001b\\ok\u0007\u0008\u007f')).toBe('ok')
+    expect(plain('safe\u202egnp.exe')).toBe('safegnp.exe')
+    expect(plain('tab\there\r\nnext')).toBe('tab\there\nnext')
+  })
+
+  it('a sequence that never ends does not swallow the lines after it', () => {
+    expect(plain('a\u001b]0;never closed\nrm -rf x')).toBe('a\nrm -rf x')
+    expect(plain('a\u001bPnever closed\nrm -rf x')).toBe('a\nrm -rf x')
+  })
+
+  it('only the view writes escape codes, whatever field the text came in', () => {
+    const evil = '\u001b[2Jx\u001b]0;t\u0007'
+    const events = [userPrompt(0, evil), toolUse(1, 'a', evil, { command: evil }), toolUse(2, 'b', 'Bash', { command: evil }), toolResult(3, 'b', evil), assistantText(4, evil),
+      toolUse(5, 'c', 'Edit', { file_path: evil, old_string: evil, new_string: evil }), event(6, { type: 'system', subtype: evil })]
+    const all = terminalText(input({ events, source: 'claude' })) + terminalText(input({ events: [engineCall(1, 'W-3', { raw: { raw: evil } })], liveText: evil, running: { call: 2, session: null, live: true }, liveCall: { call: 2, since: 0, step: 0, text: evil, tool: '', tools: 0 } }))
+    expect(all.replace(/\u001b\[(?:0|1|31|32|34|90)m/g, '')).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/)
+  })
+
+  it('a carriage return cannot hide the start of a command, but a progress bar is drawn once', () => {
+    expect(lines([toolUse(0, 'a', 'Bash', { command: 'rm -rf x\rls' })], 'live')).toEqual(['$ rm -rf x', '  ls'])
+    expect(lines([toolUse(0, 'a', 'Bash', { command: 'get' }), toolResult(1, 'a', '10%\r50%\r100%\ndone')])).toEqual(['$ get', '  100%', '  done'])
+  })
+})
+
+describe('a session as terminal lines', () => {
+  it('commands with their output, a read, an edit with its change, words and thinking, in the order they happened', () => {
+    expect(
+      lines([
+        userPrompt(0, 'Build it'),
+        thinking(1, ''),
+        toolUse(2, 'a', 'Bash', { command: 'pytest -q' }),
+        toolResult(3, 'a', '', { toolUseResult: { stdout: '1 failed', stderr: 'warn' } }, true),
+        toolUse(4, 'b', 'Edit', { file_path: '/x/report.md', old_string: 'old', new_string: 'new' }),
+        toolResult(5, 'b', 'The file was updated'),
+        assistantText(6, 'Fixed.\nAll good.'),
+      ]),
+    ).toEqual(['> Build it', 'Thought for 4 s', '$ pytest -q', '  1 failed', '  warn', 'Edit report.md  +1 -1', '  - old', '  + new', 'Fixed.', '  All good.'])
+  })
+
+  it('results that come later say which command they are of, and one that never came is said only when the session ended', () => {
+    const events = [toolUse(0, 'a', 'Bash', { command: 'one' }), toolUse(1, 'b', 'Bash', { command: 'two' }), toolResult(2, 'a', 'A')]
+    expect(lines(events, 'live')).toEqual(['$ one', '$ two', '  output of one:', '  A'])
+    expect(lines(events, 'ended').at(-1)).toBe('  no result came from two')
+  })
+
+  it('a long output keeps its first and last lines and says how many are left out', () => {
+    const text = Array.from({ length: 100 }, (_, i) => `l${i}`).join('\n')
+    const got = lines([toolUse(0, 'a', 'Bash', { command: 'x' }), toolResult(1, 'a', text)])
+    expect(got).toHaveLength(1 + 10 + 1 + 20)
+    expect(got.slice(10, 13)).toEqual(['  l9', '  … 70 more lines, see Conversation', '  l80'])
+  })
+
+  it('only grows as records come', () => {
+    const events = [userPrompt(0, 'Go'), toolUse(1, 'a', 'Bash', { command: 'x' }), toolResult(2, 'a', 'ok'), assistantText(3, 'Done')]
+    let before = ''
+    for (let n = 1; n <= events.length; n++) {
+      const now = terminalText(input({ sessions: new Map([['s', { events: events.slice(0, n), more: false }]]), running: { call: 1, session: 's', live: true } }))
+      expect(now.startsWith(before) && now.length > before.length).toBe(true)
+      before = now
+    }
+  })
+})
+
+describe('an engine agent: its calls, then the one that runs', () => {
+  const S = new Map([['s', { events: [toolUse(0, 'a', 'Bash', { command: 'make' }), toolResult(1, 'a', 'built')], more: false }]])
+  const text = (over: Partial<TerminalInput>): string[] => bare(terminalText(input(over))).trimEnd().split('\n')
+
+  it('a session that a retry continued is drawn once, at its newest call', () => {
+    expect(text({ events: [kept(1, 's'), kept(2, 's')], sessions: S })).toEqual(['── Call 2 ──', '$ make', '  built'])
+    expect(text({ events: [kept(1, 's')], sessions: S, running: { call: 2, session: 's', live: true } })).toEqual(['── Call 2 ──', '$ make', '  built'])
+  })
+
+  it('a finished call reads the same before and after its row is written', () => {
+    const gap = terminalText(input({ sessions: S, running: { call: 1, session: 's', live: false } }))
+    expect(terminalText(input({ events: [kept(1, 's')], sessions: S }))).toBe(gap)
+  })
+
+  it('a call with no session shows its tools and reply, and says the output was not kept', () => {
+    expect(text({ events: [kept(3, null)] })).toEqual(['── Call 3 ──', '$ ls', '  The output was not kept', 'reply of call 3'])
+    expect(text({ events: [kept(3, 'unread')] })[2]).toBe('  The output is in Conversation')
+  })
+
+  it('a running call that keeps no session shows its reply so far; one that does waits for its records', () => {
+    const liveCall = { call: 4, since: 0, step: 0, text: 'half a', tool: '', tools: 0 }
+    expect(text({ running: { call: 4, session: null, live: true }, liveCall, liveText: 'half a' })).toEqual(['── Call 4 ──', 'half a'])
+    expect(text({ running: { call: 4, session: 'new', live: true }, liveCall, liveText: 'half a' })).toEqual(['── Call 4 ──'])
+  })
+})
+
+describe('the reply so far', () => {
+  it('goes on growing past the characters the server keeps', () => {
+    const all = Array.from({ length: 1500 }, (_, i) => `w${i} `).join('')
+    expect(growText(all.slice(0, 5000), all.slice(2000, 6000))).toBe(all.slice(0, 6000))
+    expect(growText('', 'a')).toBe('a')
+    expect(growText('abc', 'new')).toBe('new')
+  })
+})

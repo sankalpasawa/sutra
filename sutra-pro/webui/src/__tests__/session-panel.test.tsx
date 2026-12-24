@@ -131,8 +131,8 @@ describe('AgentSessionPanel', () => {
     await openPanel()
     const dialog = screen.getByRole('dialog')
     const order = Array.from(dialog.querySelectorAll<HTMLElement>('button, [tabindex="0"]')).map((el) => el.getAttribute('aria-label') ?? el.textContent)
-    expect(order.slice(0, 4)).toEqual(['Conversation', 'Raw', 'Open in Claude Code: copy the command that resumes this session', 'Close the session'])
-    expect(order[4]).toBe('Conversation') // the scrolling region (aria-label) comes after the header
+    expect(order.slice(0, 5)).toEqual(['Conversation', 'Raw', 'Terminal', 'Open in Claude Code: copy the command that resumes this session', 'Close the session'])
+    expect(order[5]).toBe('Conversation') // the scrolling region (aria-label) comes after the header
     expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Conversation' }))
   })
 

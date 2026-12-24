@@ -142,7 +142,7 @@ describe('the golden Claude page in conversation mode', () => {
     expect(within(header).getByText('Claude session')).toBeInTheDocument()
     expect(within(header).getByText('Done')).toBeInTheDocument()
     const buttons = within(header).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)
-    expect(buttons).toEqual(['Conversation', 'Raw', 'Open in Claude Code: copy the command that resumes this session', 'Close the session'])
+    expect(buttons).toEqual(['Conversation', 'Raw', 'Terminal', 'Open in Claude Code: copy the command that resumes this session', 'Close the session'])
     fireEvent.click(within(header).getByLabelText('Close the session'))
     expect(onClose).toHaveBeenCalledTimes(1)
   })

@@ -180,7 +180,7 @@ def test_live_call_only_while_listed_in_agent_live(rig):
     assert rig.page(rig.w3)["live_call"] is None and rig.page(rig.w3)["live"] is False
     shutil.copy(LIVE, rig.run_dir / "agent_live.json")
     page = rig.page(rig.w3)
-    assert page["live"] is True and page["live_call"] == {"call": 7, "since": 1796462999.1, "step": 3, "text": "Drafting the footer with the opening hours", "tool": "Read", "tools": 2}
+    assert page["live"] is True and page["live_call"] == {"call": 7, "since": 1796462999.1, "step": 3, "text": "Drafting the footer with the opening hours", "tool": "Read", "tools": 2, "session": None}
     other = rig.page(rig.w4)                                                  # another agent of the same run is not listed: it is not working now
     assert other["live"] is False and other["live_call"] is None
     rig.live({"W-3": {"call": 8, "since": 1.0, "step": 3, "text": f"secret {ENV_SECRET}", "tool": "", "tools": 0}, "W-4": {"call": 9, "since": 2.0, "step": 4, "text": "menu", "tool": "", "tools": 0}})
@@ -190,8 +190,19 @@ def test_live_call_only_while_listed_in_agent_live(rig):
     rig.live({"W-3": {"call": 8, "text": "left behind", "tools": 1}})
     rig.t.projector.mark_ended(rig.task, "crashed", "killed")                  # a killed run leaves its last entries behind: the run is over, so nothing is live
     assert rig.page(rig.w3)["live_call"] is None and rig.page(rig.w3)["live"] is False
+    assert rig.page(rig.w3)["run_live"] is False
     (rig.run_dir / "agent_live.json").write_text("not json", encoding="utf-8")
     assert rig.page(rig.w3)["live_call"] is None
+
+
+def test_a_live_call_names_its_session_and_the_run_goes_on_between_calls(rig):
+    """D874: the id only (never the folder), and only a plain one; `run_live` stays true when no call runs, so a page keeps looking for the next."""
+    rig.live({"W-3": {"call": 8, "since": 1.0, "step": 3, "text": "", "tool": "", "tools": 0, "session": "s-1", "cwd": "out"},
+              "W-4": {"call": 9, "since": 1.0, "step": 4, "text": "", "tool": "", "tools": 0, "session": "../s-1", "cwd": "out"}})
+    assert rig.page(rig.w3)["live_call"] == {"call": 8, "since": 1.0, "step": 3, "text": "", "tool": "", "tools": 0, "session": "s-1"}
+    assert rig.page(rig.w4)["live_call"]["session"] is None
+    rig.live({})
+    assert rig.page(rig.w3)["live"] is False and rig.page(rig.w3)["run_live"] is True
 
 
 def test_a_live_call_is_shown_before_the_first_row_is_written(rig):

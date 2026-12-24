@@ -2,7 +2,7 @@ import type { ReactElement } from 'react'
 import { CopyButton } from '../ui/CopyButton'
 import { Icon } from '../ui/Icon'
 
-export type SessionMode = 'conversation' | 'raw'
+export type SessionMode = 'conversation' | 'raw' | 'terminal'
 export type SessionState = 'running' | 'done' | 'unchecked' | 'unfinished' | 'failed' | 'stopped'
 
 export interface SessionHeaderProps {
@@ -69,6 +69,9 @@ export function SessionHeader({ name, chip, state, mode, onMode, resume, meta, o
             </button>
             <button type="button" className="as-btn" aria-pressed={mode === 'raw'} onClick={() => onMode('raw')}>
               Raw
+            </button>
+            <button type="button" className="as-btn" aria-pressed={mode === 'terminal'} onClick={() => onMode('terminal')}>
+              Terminal
             </button>
           </div>
           {resume !== null && (

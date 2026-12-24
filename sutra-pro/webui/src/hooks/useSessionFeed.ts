@@ -18,6 +18,8 @@ import type {
 
 /** How often a live session is read for newer events. */
 export const POLL_MS = 1000
+/** How often an engine agent is looked at between two of its calls, while its run goes on (D874): a step's retry is a new call. */
+export const IDLE_POLL_MS = 3000
 /** How often an agent target (no pinned run) is looked up again: the agent may have started a new session. */
 export const RERESOLVE_MS = 10_000
 /** D537: a live tail is a bounded ring of the newest events. Past it the oldest (following) or the newest (paging back) are dropped. */
@@ -83,6 +85,8 @@ interface Feed {
   droppedOldest: number
   windowed: boolean
   loadingEarlier: boolean
+  /** a call was seen in flight: when it ends its row is not written yet, and the agent has still made a call */
+  sawCall: boolean
 }
 
 type Resolution =
@@ -103,7 +107,7 @@ const errorText = (e: unknown): string => (e instanceof Error ? e.message : Stri
 function freshFeed(sid: string, q: string): Feed {
   return {
     sid, q, loaded: false, error: null, events: [], meta: null, live: false, liveCall: null, resume: null,
-    source: 'none', reason: '', agent: null, skipped: {}, prevBefore: null, droppedOldest: 0, windowed: false, loadingEarlier: false,
+    source: 'none', reason: '', agent: null, skipped: {}, prevBefore: null, droppedOldest: 0, windowed: false, loadingEarlier: false, sawCall: false,
   }
 }
 
@@ -167,6 +171,7 @@ export function useSessionFeed(target: SessionTarget, opts: { refreshKey?: strin
     let fetching = false
     let again = false
     let finalPending = false
+    let runLive = false
     let loadingEarlier = false
     let cursor: number | null = null
     const f = freshFeed(sid, q)
@@ -176,7 +181,9 @@ export function useSessionFeed(target: SessionTarget, opts: { refreshKey?: strin
       f.source = page.source
       f.reason = page.reason
       f.live = page.live
+      runLive = page.run_live === true
       f.liveCall = page.live_call
+      if (page.live_call) f.sawCall = true
       f.resume = page.resume
       f.agent = page.agent
       if (page.meta) f.meta = page.meta
@@ -209,7 +216,8 @@ export function useSessionFeed(target: SessionTarget, opts: { refreshKey?: strin
       }
       void forward()
     }
-    /** What happens next: read again at once (more is waiting), after a second (live, or the one last read), or stop. */
+    /** What happens next: read again at once (more is waiting), after a second (live, or the one last read), after three (between two calls
+     *  of a run that goes on), or stop. */
     const settle = (more: boolean): void => {
       if (dead) return
       if (more) schedule(0)
@@ -217,7 +225,7 @@ export function useSessionFeed(target: SessionTarget, opts: { refreshKey?: strin
       else if (finalPending) {
         finalPending = false
         schedule(POLL_MS)
-      }
+      } else if (runLive) schedule(IDLE_POLL_MS)
     }
 
     const loadTail = async (): Promise<void> => {
@@ -375,8 +383,8 @@ export function useSessionFeed(target: SessionTarget, opts: { refreshKey?: strin
     reason = res.reason
   } else if (!cur || !cur.loaded) status = cur?.error ? 'error' : 'loading'
   // a call in flight with no row yet is not "empty": an engine call's row is written when it ENDS (j2 `_log_call`), so a working step has
-  // none until then; the conversation draws its Running row from `liveCall`
-  else if (cur.events.length === 0 && !q && !(cur.live && cur.liveCall)) {
+  // none until then, nor for a moment after; the conversation draws its Running row from `liveCall`
+  else if (cur.events.length === 0 && !q && !cur.sawCall) {
     status = 'empty'
     // the server's reason when it gave one; an engine agent with no row (after the walk back) has not made a call, it has no "Claude session" to start
     reason = cur.reason || (cur.source === 'engine' ? 'no_agent_calls' : 'no_turn_yet')

@@ -787,7 +787,8 @@ class Router:
         scripted = req.scripted if provider == "stub" else None
         # the owner's folder when the call's tag asks for it (D127); "" leaves the call as it was. A builder tools call (D245) works in its run folder only
         folder = "" if req.run_tools is not None else self.folder_for(req.ctx.tag)
-        on_event = self._watched(req.ctx.tag, provider, _progress(on_progress, req.run_tools.root if req.run_tools is not None else folder, provider))
+        on_event = self._watched(req.ctx.tag, provider, _progress(on_progress, req.run_tools.root if req.run_tools is not None else folder, provider,
+                                                                          _kept_folder(req, connector, folder)))
         system = self._grounded(req.system, folder)
         if req.schema is None:
             kw: dict[str, Any] = {"scripted": scripted} if scripted is not None else {}
@@ -1355,9 +1356,22 @@ def _failed(provider: str, err: ConnectorError, action: str, delay_s: float, nex
             "delay_s": round(float(delay_s), 3), "next_provider": next_provider}
 
 
-def _progress(on_progress: Optional[Callable[[dict], None]], folder: str = "", provider: str = "claude") -> Optional[Callable[[ConnectorEvent], None]]:
+def _kept_folder(req: AskRequest, connector: ModelConnector, folder: "Folder | str") -> Optional[str]:
+    """D874: where a call that asked to keep its Claude session (a builder's tools call, D549; `keep`, D565) keeps it: its folder relative to the run folder, the `tools.cwd` its row will
+    have. "" when this connector, or a call in the owner's folder, keeps none; None for a call that never asked."""
+    spot = req.run_tools if req.run_tools is not None else req.keep
+    if spot is None:
+        return None
+    if not connector.capabilities.keeps_session or folder:
+        return ""
+    return os.path.relpath(os.path.realpath(spot.cwd), os.path.realpath(spot.root))
+
+
+def _progress(on_progress: Optional[Callable[[dict], None]], folder: str = "", provider: str = "claude", kept: Optional[str] = None) -> Optional[Callable[[ConnectorEvent], None]]:
     """J2's progress events: `{"chars": n, "text": text so far}` after every piece of the reply, and `{"tool": title}` for each tool call of the model
-    (what an agent that works in the owner's folder is doing; a consumer that does not know the key ignores it)."""
+    (what an agent that works in the owner's folder is doing; a consumer that does not know the key ignores it). A call that asked to keep its Claude session (`kept`, D874) also says,
+    each time a program starts, `{"session": <its id>, "cwd": kept}`, so the session can be read while the call runs; a program that keeps none says `{"session": None, "cwd": ""}`,
+    which takes back what an earlier attempt said."""
     if on_progress is None:
         return None
     acc = {"text": "", "sent": None}
@@ -1365,6 +1379,9 @@ def _progress(on_progress: Optional[Callable[[dict], None]], folder: str = "", p
     def on_event(event: ConnectorEvent) -> None:
         if event.kind == "started":
             acc["text"], acc["sent"] = "", None
+            if kept is not None:
+                sid = event.data.get("session_id")
+                on_progress({"session": sid, "cwd": kept} if kept and isinstance(sid, str) and sid else {"session": None, "cwd": ""})
             return
         if event.kind == "tool_call":
             if event.data.get("name") != "StructuredOutput":       # Claude's own way of handing back the reply of a schema call: not work to show

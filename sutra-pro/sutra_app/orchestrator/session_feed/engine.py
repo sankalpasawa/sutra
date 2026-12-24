@@ -19,6 +19,9 @@ Guards (read only throughout; the client names only the chat session id):
 | G9 | a session with nothing to read is a page with a `reason`, never an error |
 | G10 | `?call=N` (D549, D565): the call's `tools.session` must be a plain id (no `/`, no `..`), its `tools.cwd` a relative folder (a builder's folder, or a function agent's `agent-sessions/<agent>`) whose real path lies inside the run folder; the file is then found by `claude.locate` under the projects folder (G3 to G5) |
 
+While a call that keeps its session runs it has no row yet, but its entry in `agent_live.json` names the same two facts (`session`, `cwd`), so `?call=N` reads its session as it grows
+(D874), under the same G10. `live_call.session` is that id, and `run_live` says the run goes on: the agent may start another call.
+
 `live_call` and `live` are true only while the agent is listed in `agent_live.json` AND its run is live: a run that was killed leaves its last entries behind.
 """
 import json
@@ -99,8 +102,8 @@ def _file(run_real: str, name: str) -> tuple[str | None, str]:
     return (real, "") if real is not None else (None, "file_missing")
 
 
-def _live_entry(run_real: str, agent: str, scrub: Callable[[Any], Any] | None) -> dict | None:
-    """`{call, since, step, text, tool, tools}` of the agent's entry in `agent_live.json`, redacted, or None when it is not listed (or the file is not ours)."""
+def _live_raw(run_real: str, agent: str) -> dict | None:
+    """The agent's entry in `agent_live.json` as the engine wrote it, or None when it is not listed (or the file is not ours)."""
     from sutra_app.orchestrator.runs import LIVE_FILE, LIVE_SCHEMA            # imported here: `runs` is a heavy module and only a live read needs its two names
     real, _ = _file(run_real, LIVE_FILE)
     if real is None:
@@ -113,17 +116,37 @@ def _live_entry(run_real: str, agent: str, scrub: Callable[[Any], Any] | None) -
         return None
     agents = doc.get("agents") if isinstance(doc, dict) and doc.get("schema") == LIVE_SCHEMA else None
     entry = agents.get(agent) if isinstance(agents, dict) else None
-    if not isinstance(entry, dict):
+    return entry if isinstance(entry, dict) else None
+
+
+def _live_entry(run_real: str, agent: str, scrub: Callable[[Any], Any] | None) -> dict | None:
+    """`{call, since, step, text, tool, tools, session}` of the agent's entry in `agent_live.json`, redacted, or None when it is not listed. `session` is the id of
+    the Claude session the call keeps (D874), None when it keeps none; the folder it is keyed by is not served."""
+    entry = _live_raw(run_real, agent)
+    if entry is None:
         return None
 
     def num(value: Any) -> int | float:
         return value if isinstance(value, (int, float)) and not isinstance(value, bool) else 0
 
     text, tool = entry.get("text"), entry.get("tool")
-    live = {"call": entry.get("call") if isinstance(entry.get("call"), int) and not isinstance(entry.get("call"), bool) else None, "since": num(entry.get("since")),
+    live = {"call": _live_call_id(entry), "since": num(entry.get("since")),
             "step": num(entry.get("step")), "text": (text if isinstance(text, str) else "")[-STRING_CAP:], "tool": tool if isinstance(tool, str) else "",
-            "tools": int(num(entry.get("tools")))}
+            "tools": int(num(entry.get("tools"))), "session": entry.get("session") if _plain_id(entry.get("session")) else None}
     return scrub_value(live, scrub)
+
+
+def _live_call_id(entry: dict) -> int | None:
+    call = entry.get("call")
+    return call if isinstance(call, int) and not isinstance(call, bool) else None
+
+
+def _live_as(found: Engine, call: int) -> dict | None:
+    """The `tools` a running call `call` will have in its row (`session` and `cwd`), from its live entry, or None when that call is not running now (D874)."""
+    if not found.run_live or found.run_real is None or found.agent is None:
+        return None
+    entry = _live_raw(found.run_real, found.agent["name"])
+    return {"session": entry.get("session"), "cwd": entry.get("cwd")} if entry is not None and _live_call_id(entry) == call else None
 
 
 # ---- the rows of one agent ---------------------------------------------------------------------------------------------------------------------
@@ -241,7 +264,8 @@ def _meta(page: Page) -> dict:
 
 def _envelope(found: Engine, *, source: str, reason: str, live: bool, live_call: dict | None) -> dict:
     return {"session_id": found.session_id, "source": source, "reason": reason, "agent": found.agent, "live": live, "provider_session_id": None, "resume": None,
-            "events": [], "next_after": 0, "prev_before": None, "size": 0, "reset": False, "skipped": {}, "meta": None, "live_call": live_call, "truncated": False}
+            "events": [], "next_after": 0, "prev_before": None, "size": 0, "reset": False, "skipped": {}, "meta": None, "live_call": live_call, "truncated": False,
+            "run_live": found.run_live}
 
 
 def page_of_engine(db: Database, store: Any, session_id: str, *, scrub: Callable[[Any], Any] | None = None, after: int | None = None,
@@ -330,23 +354,27 @@ def _plain_id(value: Any) -> bool:
     return isinstance(value, str) and bool(SESSION_ID.match(value)) and ".." not in value
 
 
-def _locate_call(found: Engine, call: int, projects_dir: str | os.PathLike | None) -> Resolved:
+def _locate_call(found: Engine, call: int, projects_dir: str | os.PathLike | None, running: dict | None = None) -> Resolved:
     """The Claude file of call `call` of the engine agent `found`, as a `Resolved` (`path` None with a `reason` when there is none). Raises NotFound for a call
-    the agent never made. The call's folder (a builder's, or a function agent's `agent-sessions/<agent>`) is the row's `tools.cwd` under the run folder, and the CLI keys its session folder by that real path."""
+    the agent never made. The call's folder (a builder's, or a function agent's `agent-sessions/<agent>`) is the row's `tools.cwd` under the run folder, and the CLI keys its session folder by that real path.
+    `running` is the same two facts of a call that has no row yet (`_live_as`): they pass the same checks, and `calls.jsonl` is not looked through."""
     assert found.run_real is not None and found.agent is not None
     session_id = found.session_id
-    path, why = _file(found.run_real, CALLS_FILE)
-    if path is None:
-        return Resolved(session_id, None, None, None, why)
-    try:
-        row, whole = _row_of_call(path, found.agent["name"], call)
-    except OSError:
-        return Resolved(session_id, None, None, None, "file_missing")
-    if row is None:
-        if whole:
-            raise NotFound("that call")
-        return Resolved(session_id, None, None, None, "file_missing")
-    tools = row.get("tools") if isinstance(row.get("tools"), dict) else {}
+    if running is not None:
+        tools = running
+    else:
+        path, why = _file(found.run_real, CALLS_FILE)
+        if path is None:
+            return Resolved(session_id, None, None, None, why)
+        try:
+            row, whole = _row_of_call(path, found.agent["name"], call)
+        except OSError:
+            return Resolved(session_id, None, None, None, "file_missing")
+        if row is None:
+            if whole:
+                raise NotFound("that call")
+            return Resolved(session_id, None, None, None, "file_missing")
+        tools = row.get("tools") if isinstance(row.get("tools"), dict) else {}
     uuid, cwd = tools.get("session"), tools.get("cwd")
     if not _plain_id(uuid):
         return Resolved(session_id, None, None, None, "file_missing")     # the call kept no session, or names one that is not an id (a path is never followed)
@@ -371,7 +399,8 @@ def page_of_call(db: Database, store: Any, session_id: str, call: int, *, projec
     found = resolve(db, store, session_id)
     if found.run_real is None or found.agent is None:
         return _envelope(found, source="none", reason=found.reason or "no_run", live=False, live_call=None)
-    out = session_feed.page_of_resolved(_locate_call(found, call, projects_dir), scrub=scrub, after=after, before=before, limit=limit, q=q or "")
+    running = _live_as(found, call)
+    out = session_feed.page_of_resolved(_locate_call(found, call, projects_dir, running), scrub=scrub, after=after, before=before, limit=limit, q=q or "", live=running is not None)
     out["agent"] = found.agent
     return out
 
@@ -382,4 +411,4 @@ def jsonl_of_call(db: Database, store: Any, session_id: str, call: int, *, proje
     found = resolve(db, store, session_id)
     if found.run_real is None or found.agent is None:
         return session_feed.Jsonl("none", found.reason or "no_run", b"", False)
-    return session_feed.jsonl_of_resolved(_locate_call(found, call, projects_dir), scrub=scrub)
+    return session_feed.jsonl_of_resolved(_locate_call(found, call, projects_dir, _live_as(found, call)), scrub=scrub)

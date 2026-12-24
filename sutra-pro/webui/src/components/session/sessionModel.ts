@@ -220,8 +220,8 @@ export const ENGINE_CALL_NOT_KEPT = "This call's tool results and thinking are n
 /** The same card for a call that kept its Claude session (D549): the output is in that session, which the turn offers to open. */
 export const ENGINE_SESSION_NOTE = "The output is in this call's full Claude session, below"
 
-const HANDSHAKE_PROMPT = 'Continue from where you left off.'
-const HANDSHAKE_REPLY = 'No response requested.'
+export const HANDSHAKE_PROMPT = 'Continue from where you left off.'
+export const HANDSHAKE_REPLY = 'No response requested.'
 
 // ---------------------------------------------------------------- small helpers
 
@@ -395,13 +395,13 @@ export function rawLabel(ev: SessionEvent): string {
   return sub ? `${type}/${sub}` : type
 }
 
-function thinkingLabel(ms: number | null): string {
+export function thinkingLabel(ms: number | null): string {
   if (ms === null) return 'Thought'
   const s = Math.round(ms / 1000)
   return s < 1 ? 'Thought for <1 s' : `Thought for ${s} s`
 }
 
-function systemLine(r: Record<string, unknown>): string {
+export function systemLine(r: Record<string, unknown>): string {
   const sub = str(r.subtype)
   if (sub === 'stop_hook_summary') {
     const n = Array.isArray(r.hookInfos) ? r.hookInfos.length : 0
@@ -423,7 +423,7 @@ function resultText(content: unknown): string {
 }
 
 /** A result carrying the Bash shape ({stdout, stderr} in `toolUseResult`) keeps the two streams apart; any other is its content text. */
-function outputOf(block: Record<string, unknown>, toolUseResult: unknown): ToolOutput {
+export function outputOf(block: Record<string, unknown>, toolUseResult: unknown): ToolOutput {
   const isError = block.is_error === true
   const tur = obj(toolUseResult)
   if (typeof tur.stdout === 'string') {

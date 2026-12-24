@@ -67,6 +67,29 @@ def test_the_text_events_are_as_before_and_tool_calls_do_not_disturb_them():
     assert got == [{"chars": 2, "text": "ab"}, {"tool": "Reading a"}, {"chars": 4, "text": "abcd"}]
 
 
+def test_a_call_that_keeps_its_session_says_which_when_its_program_starts():
+    """D874: the id and the folder, once per program; a program that keeps none (Codex after a fallback) takes back what the first said; a call that never asked says nothing."""
+    started = ConnectorEvent(kind="started", data={"session_id": "s-1"})
+    for kept, said in (("out/W-3", [{"session": "s-1", "cwd": "out/W-3"}]), ("", [{"session": None, "cwd": ""}]), (None, [])):
+        got = []
+        _progress(got.append, kept=kept)(started)
+        assert got == said, kept
+    got = []
+    _progress(got.append, kept="out")(ConnectorEvent(kind="started", data={"session_id": None}))
+    assert got == [{"session": None, "cwd": ""}]
+
+
+@pytest.mark.parametrize("capable, folder, said", [(True, "", "out"), (False, "", ""), (True, "/owner", "")])
+def test_where_a_call_keeps_its_session(tmp_path, capable, folder, said):
+    from types import SimpleNamespace as NS
+
+    from sutra_app.connectors.router import _kept_folder
+    (tmp_path / "out").mkdir()
+    spot, connector = NS(cwd=str(tmp_path / "out"), root=str(tmp_path)), NS(capabilities=NS(keeps_session=capable))
+    assert _kept_folder(NS(run_tools=None, keep=spot), connector, folder) == said
+    assert _kept_folder(NS(run_tools=None, keep=None), connector, folder) is None
+
+
 def test_no_callback_no_listener():
     assert _progress(None) is None
 

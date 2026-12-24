@@ -229,3 +229,55 @@ def test_a_function_agents_session_that_is_not_a_plain_id_is_refused(env, sessio
     build_function(env, session=session)
     body = feed(env, env.identity, f"call={FN_CALL}").json()
     assert (body["source"], body["reason"], body["events"], body["provider_session_id"]) == ("none", "file_missing", [], None)
+
+
+# ---- a call that is still running (D874) -------------------------------------------------------------------------------------------------
+
+def running(env, *, session=SESSION, cwd="out", call_id=CALL, agent="W-3") -> None:
+    entry = {"call": call_id, "since": 1.0, "step": 3, "text": "", "tool": "", "tools": 0, "session": session, "cwd": cwd}
+    (env.run_dir / "agent_live.json").write_text(json.dumps({"schema": "agent-live/1", "at": 1.0, "agents": {agent: entry}}), encoding="utf-8")
+
+
+def test_a_running_call_reads_its_session_before_it_has_a_row_and_follows_it(env):
+    build(env, call_id=1)                                         # call 1 ended; call 12 runs and has no row
+    running(env)
+    page = feed(env, env.w3, f"call={CALL}&limit=200").json()
+    assert (page["source"], page["live"], page["provider_session_id"]) == ("claude", True, SESSION) and page["events"]
+    path = env.claude_dir.parent / encode_cwd(os.path.realpath(env.run_dir / "out")) / f"{SESSION}.jsonl"
+    with open(path, "ab") as fh:
+        fh.write(json.dumps({"type": "user", "message": {"role": "user", "content": "newest"}}).encode() + b"\n")
+    more = feed(env, env.w3, f"call={CALL}&after={page['next_after']}").json()
+    assert [e["raw"]["message"]["content"] for e in more["events"]] == ["newest"] and more["live"] is True
+
+
+def test_the_first_call_of_a_run_is_read_before_calls_jsonl_exists(env):
+    build(env)
+    env.calls.unlink()
+    running(env)
+    assert feed(env, env.w3, f"call={CALL}").json()["source"] == "claude"
+
+
+def test_a_running_call_whose_file_is_not_written_yet_is_a_live_page_with_a_reason(env):
+    running(env)
+    page = feed(env, env.w3, f"call={CALL}").json()
+    assert (page["source"], page["reason"], page["events"], page["live"]) == ("none", "file_missing", [], True)
+
+
+def test_only_the_agents_own_running_call_of_a_live_run_is_read(env):
+    build(env, call_id=1)
+    running(env)
+    error_of(feed(env, env.w3, "call=99"), 404, "not_found")
+    error_of(feed(env, env.w4, f"call={CALL}"), 404, "not_found")
+    env.t.projector.mark_ended(env.task, "crashed", "killed")                    # a killed run leaves its entry behind: it is not running
+    error_of(feed(env, env.w3, f"call={CALL}"), 404, "not_found")
+
+
+@pytest.mark.parametrize("session, cwd", [(f"sub/../{SESSION}", "out"), ("..", "out"), (None, "out"), (7, "out"), (SESSION, "../outside"), (SESSION, "/abs/outside"), (SESSION, ""), (SESSION, None)])
+def test_a_running_call_passes_the_same_guards(env, session, cwd):
+    build(env, call_id=1)
+    running(env, session=session, cwd=cwd)
+    if isinstance(cwd, str) and cwd.startswith(("..", "/")):
+        folder = env.claude_dir.parent / encode_cwd(os.path.realpath(os.path.join(env.run_dir, cwd)))
+        shutil.move(env.claude_dir.parent / encode_cwd(os.path.realpath(env.run_dir / "out")), folder)
+    body = feed(env, env.w3, f"call={CALL}").json()
+    assert (body["source"], body["reason"], body["events"]) == ("none", "file_missing", [])

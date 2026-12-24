@@ -66,6 +66,8 @@ export interface TranscriptLiveCall {
   text: string
   tool: string
   tools: number
+  /** The Claude session the call keeps (D874): `?call=<call>` reads it while the call runs. Null or absent when it keeps none. */
+  session?: string | null
 }
 
 /** The answer of GET /api/chats/{sid}/transcript. */
@@ -91,6 +93,8 @@ export interface TranscriptPage {
   meta: TranscriptMeta | null
   live_call: TranscriptLiveCall | null
   truncated: boolean
+  /** Engine source only (D874): the agent's run goes on, so it may start another call although none runs now. */
+  run_live?: boolean
 }
 
 /** TaskOut — models.py:622. */

@@ -1048,3 +1048,31 @@
     transition: none;
   }
 }
+
+/* ---- the terminal (D874): xterm.js draws inside .as-term-box; its colours come from the tokens (TerminalView readTheme) ------------------ */
+.as-term {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.as-term-tools {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+.as-term-box {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  margin: var(--space-2) 0 var(--space-2) var(--space-3);
+}
+.as-inline .as-term-box {
+  flex: none;
+  height: 420px;
+}
