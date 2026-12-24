@@ -161,6 +161,26 @@ def test_without_a_login_a_shared_library_or_a_usable_name_nothing_is_prepared(d
     assert branches(shared) == ["main"] and opened == []
 
 
+def test_what_a_run_sent_is_taken_by_another_computer_once_merged_and_that_computer_never_sends_it_back(desk, tmp_path, monkeypatch):
+    L, shared, data, library, opened, kw = desk
+    mine = made(L, "Made-up cafe menu", "made-up espresso")
+    run_template(L)
+    sent = shared_auto.after_run(str(data), str(library), RUN, made_with="0.0.0", who=kw["who"], names=[], pr=kw["pr"])
+    assert sent["ok"] is True and len(sent["sent"]) == 2
+    run_git(shared.bare, "update-ref", "refs/heads/main", f"refs/heads/{sent['branch']}")            # the review: a person merges the pull request
+    other, theirs = tmp_path / "other", tmp_path / "other" / "library"
+    theirs.mkdir(parents=True)
+    turn_on(other, shared)
+    monkeypatch.setenv("J2_LIBRARY_DIR", str(theirs))
+    got = shared_library.sync(str(other), str(theirs))
+    assert got["counts"] == {"taken": 2, "shared": 0, "refused": 0} and {r["author"] for r in got["items"]} == {ME}
+    assert L.get("Made-up cafe menu@1", "website", "Section").compute_sha() == mine.compute_sha(), "the other computer's library holds the same template"
+    assert L.get_run_template("made-up-cafe-site").workflows[0].section_template == "Made-up cafe menu@1"
+    assert shared_auto.run_refs(str(other), str(theirs), RUN) == [], "what was taken from the shared library is never sent back"
+    back = shared_auto.after_run(str(other), str(theirs), RUN, who=kw["who"], names=[], pr=kw["pr"])
+    assert back["ok"] is False and back["refusal"] == "This run made no template of its own." and len(opened) == 1
+
+
 # ---- what a run made, and the setting ---------------------------------------------------------------------------------------
 def test_only_what_this_run_made_is_listed_templates_first_and_never_one_taken_from_the_shared_library(world):  # noqa: F811
     L, shared, data, library = world
