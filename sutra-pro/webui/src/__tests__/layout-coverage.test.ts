@@ -14,8 +14,7 @@ const REQUIRED_ROUTES = [
   '/project/prj_0a1b2c3d4e5f',
   '/vault?note=departments%2Fweb%2Fruns%2Fr1%2Freport.md',
   '/library?tab=skills',
-  '/library?tab=catalog',
-  '/library?tab=rules',
+  '/library?tab=artifacts',
   '/agent-org?view=chart',
 ]
 

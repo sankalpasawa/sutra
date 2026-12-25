@@ -761,6 +761,57 @@ def view_page(p: Optional[str], name: str = "", meta: Optional[dict] = None) -> 
             f"{html.escape(text)}</pre></body>")
 
 
+# A run's page is served at /site/<key>?dept= or /view?name=<file>&dept=: a relative link in it ("style.css") resolves to /site/style.css or /style.css,
+# with no dept and no run, so the page's own stylesheet, script and pictures never loaded (a styled site showed as bare HTML, its script dead).
+# The page's own files go into the page as data: URLs instead, each only through served_inside (the run's list, inside its folder, 2 MB at most).
+# A data: URL keeps everything else as the author wrote it: the order, `defer`, `async`, `media`, `type="module"`.
+PAGE_ASSET_TYPES = {".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", **IMAGE_TYPES}
+_ASSET_TAG = re.compile(r"<(link|script|img|source)\b[^>]*>", re.I)
+_ASSET_ATTR = re.compile(r"""(\s(?:href|src)\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))""", re.I)
+_STYLESHEET = re.compile(r"""\srel\s*=\s*(?:"[^"]*\bstylesheet\b[^"]*"|'[^']*\bstylesheet\b[^']*'|stylesheet\b)""", re.I)
+_NOT_RELATIVE = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|/|#|\?)", re.I)      # a scheme (https:, data:), an absolute or protocol-relative path, an anchor
+
+
+def _page_asset(d, page: str, value: str) -> Optional[str]:
+    """The data: URL of the file a relative `value` in `page` names, when the run serves that file; None for anything else."""
+    v = html.unescape(value).strip()
+    if not v or _NOT_RELATIVE.match(v) or "\\" in v:
+        return None
+    v = urllib.parse.unquote(v.split("#", 1)[0].split("?", 1)[0])
+    name = os.path.normpath(os.path.join(os.path.dirname(page), v)).replace("\\", "/")
+    kind = PAGE_ASSET_TYPES.get(os.path.splitext(name)[1].lower())
+    if not kind or name == ".." or name.startswith("../") or os.path.isabs(name):
+        return None
+    p = served_inside(d, name)
+    if not p:
+        return None
+    with open(p, "rb") as f:
+        return f"data:{kind};base64,{base64.b64encode(f.read()).decode()}"
+
+
+def with_page_assets(text: str, d, page: str) -> str:
+    """`text`, an HTML page that is the run's file `page`, with the src or href of each of its stylesheets (<link rel=stylesheet>), scripts and
+    pictures (<img>, <source>) that names a file of the run beside it replaced by that file's data: URL. Other links are left as they are."""
+    if not d or not page:
+        return text
+
+    def tag(m: "re.Match[str]") -> str:
+        t = m.group(0)
+        if m.group(1).lower() == "link" and not _STYLESHEET.search(t):
+            return t
+
+        def attr(a: "re.Match[str]") -> str:
+            raw = next(g for g in a.groups()[1:] if g is not None)
+            url = _page_asset(d, page, raw)
+            return f'{a.group(1)}"{url}"' if url else a.group(0)
+        return _ASSET_ATTR.sub(attr, t)
+    return _ASSET_TAG.sub(tag, text)
+
+
+def _html_page(name: str) -> bool:
+    return os.path.splitext(str(name))[1].lower() in (".html", ".htm")
+
+
 def record(ctx: RunCtx, q: dict) -> Reply:
     """The Simple view's record of one part (`?sec=`) or of one deliverable (`?art=`): goal, method, output and check, built by code from
     the run's snapshot and its artifact list (studio/1, `j2_studio.record` and `deliverable_record`; J2 sync 4).
@@ -892,7 +943,8 @@ def view(ctx: RunCtx, q: dict) -> Reply:
     """`GET /view?name=<file>`: any file the run's artifact list names, as a readable page (`view_page`): the Simple view's output tabs."""
     d, name = _dir(ctx), str(q.get("name") or "")
     p = served_inside(d, name)
-    return Reply(200, view_page(p, name, doc_meta(d, name) if p else None), "text/html")
+    page = view_page(p, name, doc_meta(d, name) if p else None)
+    return Reply(200, with_page_assets(page, d, name) if p and _html_page(name) else page, "text/html")
 
 
 # --------------------------------------------------------------------------------------------------------- rows 18 to 21
@@ -983,7 +1035,7 @@ def _folder_page(ctx: RunCtx, q: dict, noun: str) -> Reply:
     page = None if j2.j2_types.pre_d840(d) else min((f for f in files if f.rsplit("/", 1)[-1].lower() == "index.html"),
                                                      key=lambda f: (f.count("/"), f), default=None)
     if page and served_inside(d, page):
-        return Reply(200, view_page(served_inside(d, page), page), "text/html")
+        return Reply(200, with_page_assets(view_page(served_inside(d, page), page), d, page), "text/html")
     extra = "".join(f"&{k}={urllib.parse.quote(str(q[k]))}" for k in ("dept", "run") if q.get(k))
     items = "".join(f"<li><a href='/view?name={urllib.parse.quote(f)}{extra}' target='_blank' rel='noopener'>{html.escape(f)}</a></li>"
                     for f in files)

@@ -7,6 +7,10 @@ a template goes in through J2's own `store`, a run template through J2's own `sa
 
     <data>/shared-library.json           {"repo": "<address>"}: where the shared repository is. SUTRA_SHARED_LIBRARY in the
                                          environment wins. No address: nothing here does anything.
+                                         D881 adds "folder": the shared library is that one folder of the repository
+                                         (`"repo": "https://github.com/sankalpasawa/sutra.git", "folder": "shared-library"`:
+                                         the Sutra repository itself). The layout below then starts in that folder, the copy
+                                         holds that folder only, and a share touches nothing outside it.
     <data>/library-shared/repo/          the read-only copy (shared_repo.py); the app never writes in it
     <data>/library-shared/state.json     what this computer knows: when it last synced and how that went, every shared item
                                          it has seen with its digest, and where each one it took went in the library
@@ -32,7 +36,7 @@ adds, and a run template whose name a local one already has is skipped and named
 layer in phase 1: it is listed, to view and to copy, and no run starts from it.
 
     address(data_dir)                     the shared repository's address, or ""
-    status(data_dir)                      {"schema", "connected", "repo", "last_synced", "last_ok", "commit", "error", "items", "counts"}
+    status(data_dir)                      {"schema", "connected", "repo", "folder", "last_synced", "last_ok", "commit", "error", "items", "counts"}
     sync(data_dir, library, pull=...)     pull, check, take; -> status. Never raises.
     origins(data_dir)                     {"<type>/<section slug>/<name slug>@<local version>": {"author", "version", "kind"}} and
                                           {"run-template/<id>": {...}}: which library items came from the shared repository
@@ -53,8 +57,8 @@ from sutra_app import oslayer
 from . import j2_template_lib as L
 from . import shared_clean, shared_repo
 
-__all__ = ["SCHEMA", "ITEM_SCHEMA", "STATUS_SCHEMA", "ENV_NAME", "SETTINGS_FILE", "address", "shared_dir", "repo_dir", "status", "sync", "origins",
-           "read_items", "item_digest", "mark_shelf", "sync_soon"]
+__all__ = ["SCHEMA", "ITEM_SCHEMA", "STATUS_SCHEMA", "ENV_NAME", "SETTINGS_FILE", "address", "folder", "shared_dir", "repo_dir", "items_dir", "pull_copy",
+           "is_library", "status", "sync", "origins", "read_items", "item_digest", "mark_shelf", "sync_soon"]
 
 SCHEMA = "shared-library/1"
 ITEM_SCHEMA = "shared-item/1"
@@ -107,6 +111,36 @@ def address(data_dir):
         return env.strip()
     got = _read(os.path.join(str(data_dir), SETTINGS_FILE)) or {}
     return got["repo"].strip() if isinstance(got.get("repo"), str) else ""
+
+
+def folder(data_dir):
+    """The one folder of the repository that is the shared library (D881): `folder` of <data>/shared-library.json without its outer
+    slashes, or "" when the repository itself is the library."""
+    got = _read(os.path.join(str(data_dir), SETTINGS_FILE)) or {}
+    return got["folder"].strip().strip("/") if isinstance(got.get("folder"), str) else ""
+
+
+def items_dir(data_dir):
+    """Where the items are in the copy: the copy itself, or its one folder (D881). A folder name that is refused is never joined."""
+    f = folder(data_dir)
+    return os.path.join(repo_dir(data_dir), *f.split("/")) if f and not shared_repo.folder_problem(f) else repo_dir(data_dir)
+
+
+def pull_copy(data_dir, pull=None):
+    """Bring the copy up to date: `shared_repo.sync`'s answer. `pull` stands in for it in a test."""
+    f, do = folder(data_dir), pull or shared_repo.sync
+    problem = shared_repo.folder_problem(f)
+    if problem:
+        return shared_repo.Result(False, commit=shared_repo.head(repo_dir(data_dir)), error=problem)
+    return do(address(data_dir), repo_dir(data_dir), f) if f else do(address(data_dir), repo_dir(data_dir))
+
+
+def is_library(root):
+    """Does `root` hold a shared library: its library.json names this layout."""
+    return (_read(os.path.join(root, "library.json")) or {}).get("schema") == SCHEMA
+
+
+NO_FOLDER = "The shared library's folder is not in the repository yet, or it holds no library.json."
 
 
 def _state(data_dir):
@@ -170,7 +204,7 @@ def _item(repo, kind, parts, vname):
 
 def read_items(repo):
     """Every item of a copy of the shared repository, by its fixed layout, sorted. A copy that is not a shared library has none."""
-    if (_read(os.path.join(repo, "library.json")) or {}).get("schema") != SCHEMA:
+    if not is_library(repo):
         return []
     rows = []
 
@@ -270,7 +304,7 @@ ORDER = ("template", "run-template", "program")          # a run template names 
 
 def _apply(data_dir, library, state):
     """Check the copy's items against what this computer has seen, take the new ones, and write the rows the status shows."""
-    repo = repo_dir(data_dir)
+    repo = items_dir(data_dir)
     seen, taken, rows = state["seen"], state["taken"], []
     for item in sorted(read_items(repo), key=lambda r: (ORDER.index(r["kind"]), r["key"], r["version"])):
         ident = f"{item['key']}@{item['version']}"
@@ -312,7 +346,7 @@ def sync(data_dir, library, pull=None):
     with _SYNC:
         state = _state(data_dir)
         try:
-            got = (pull or shared_repo.sync)(where, repo_dir(data_dir))
+            got = pull_copy(data_dir, pull)
         except Exception:  # noqa: BLE001  a pull must never take the app down
             got = shared_repo.Result(False, commit=state.get("commit"), error="The shared library could not be pulled.")
         state["last_synced"], state["error"] = _stamp(), got["error"]
@@ -320,6 +354,8 @@ def sync(data_dir, library, pull=None):
             state["last_ok"], state["commit"] = state["last_synced"], got["commit"]
             try:
                 state = _apply(data_dir, library, state)
+                if folder(data_dir) and not is_library(items_dir(data_dir)):
+                    state["error"] = NO_FOLDER
             except Exception:  # noqa: BLE001
                 state["error"] = "The shared library was pulled, but its items could not be read."
         try:
@@ -331,11 +367,11 @@ def sync(data_dir, library, pull=None):
 
 def status(data_dir):
     where = address(data_dir)
-    problem = shared_repo.address_problem(where) if where else ""
+    problem = (shared_repo.address_problem(where) or shared_repo.folder_problem(folder(data_dir))) if where else ""
     state = _state(data_dir)
     items = state["items"] if where else []
     counts = {s: sum(1 for r in items if r.get("state") == s) for s in ("taken", "shared", "refused")}
-    return {"schema": STATUS_SCHEMA, "connected": bool(where) and not problem, "repo": shared_repo.shown(where),
+    return {"schema": STATUS_SCHEMA, "connected": bool(where) and not problem, "repo": shared_repo.shown(where), "folder": folder(data_dir) if where and not problem else "",
             "last_synced": state["last_synced"] if where else None, "last_ok": state["last_ok"] if where else None,
             "commit": state["commit"] if where else None, "error": problem or (state["error"] if where else ""), "items": items, "counts": counts}
 

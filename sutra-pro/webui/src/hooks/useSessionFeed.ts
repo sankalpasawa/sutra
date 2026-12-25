@@ -22,6 +22,10 @@ export const POLL_MS = 1000
 export const RERESOLVE_MS = 10_000
 /** D537: a live tail is a bounded ring of the newest events. Past it the oldest (following) or the newest (paging back) are dropped. */
 export const RING_EVENTS = 500
+/** An engine agent's rows can all lie before the newest page: the server reads only the last 4 MB of `calls.jsonl` (cursor.TAIL_BYTES), and an
+ *  early step of a long run made its calls near the top. An empty newest page that says there is more (`prev_before`) is followed back this
+ *  many pages at most (about 32 MB), never further. */
+export const EMPTY_WALK_PAGES = 8
 
 export type SessionFeedStatus = 'resolving' | 'loading' | 'ready' | 'empty' | 'error'
 
@@ -222,6 +226,15 @@ export function useSessionFeed(target: SessionTarget, opts: { refreshKey?: strin
         const page = await fetchTranscript(sid, { limit: PAGE_LIMIT, q })
         if (dead) return
         useAsTail(page)
+        // the newest page is empty but the server says there is more before it: walk back until a page has events (or there is no more).
+        // `cursor` stays the newest page's `next_after`, so following a live session still reads forward from the end of the file
+        for (let hops = 0; f.events.length === 0 && f.prevBefore !== null && hops < EMPTY_WALK_PAGES; hops++) {
+          const earlier = await fetchTranscript(sid, { before: f.prevBefore, limit: PAGE_LIMIT, q })
+          if (dead) return
+          f.events = earlier.events
+          f.prevBefore = earlier.prev_before
+          addSkipped(earlier.skipped)
+        }
         f.loaded = true
         f.error = null
         commit()
@@ -361,9 +374,12 @@ export function useSessionFeed(target: SessionTarget, opts: { refreshKey?: strin
     status = 'empty'
     reason = res.reason
   } else if (!cur || !cur.loaded) status = cur?.error ? 'error' : 'loading'
-  else if (cur.events.length === 0 && !q) {
+  // a call in flight with no row yet is not "empty": an engine call's row is written when it ENDS (j2 `_log_call`), so a working step has
+  // none until then; the conversation draws its Running row from `liveCall`
+  else if (cur.events.length === 0 && !q && !(cur.live && cur.liveCall)) {
     status = 'empty'
-    reason = cur.reason || 'no_turn_yet'
+    // the server's reason when it gave one; an engine agent with no row (after the walk back) has not made a call, it has no "Claude session" to start
+    reason = cur.reason || (cur.source === 'engine' ? 'no_agent_calls' : 'no_turn_yet')
   } else status = 'ready'
 
   return {

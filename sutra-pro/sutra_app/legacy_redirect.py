@@ -89,7 +89,7 @@ def _team_page(dept: str, query: Query) -> str:
         if tab in _AGENT_OF_TAB:
             return _loc(_team(dept), [("agent", _AGENT_OF_TAB[tab])])
         if tab == "library":
-            return _loc("/library", [("team", dept), ("tab", "catalog")])
+            return _loc("/library", [("team", dept), ("tab", "artifacts")])
         if tab == "graph":
             return _loc("/agent-org")
         if tab == "orgchart":
@@ -99,7 +99,7 @@ def _team_page(dept: str, query: Query) -> str:
 
 
 def _library(dept: str, query: Query) -> str:
-    tab = {"templates": "templates", "artifacts": "catalog"}.get(_one(query, "view") or "")
+    tab = {"templates": "templates", "artifacts": "artifacts"}.get(_one(query, "view") or "")
     return _loc("/library", [("team", dept), ("tab", tab or "")])
 
 

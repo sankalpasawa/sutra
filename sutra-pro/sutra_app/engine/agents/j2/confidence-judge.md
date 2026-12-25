@@ -32,7 +32,7 @@ Every workflow gets the fixed questions below. Code also adds:
 | D4 | done_test | Code or Audit can run the done-test without a judgement call |
 | Z1 | zone_fit | Its shape matches its certainty zone under the Certainty section of `adaptation.md` |
 | S1 | size | It needs only one kind of thinking |
-| S2 | size | It fits one builder's run: one coherent output, not a bundle of unrelated ones |
+| S2 | size | It makes one result (R8), or the whole goal is small: a person who does such work makes and checks all of it within a day. Its own test file is its check, not a second result. What the finished product can only hold in one file is one result. Joining parts that others made is one result; making a new part as well is two |
 
 ## How to answer
 
@@ -79,7 +79,7 @@ Answer every question id you were given for every workflow. Ids you leave out co
 
 - **Start and deductions:** the score starts at 0.95. Each `no` takes off its weight:
   - I1, I2, M1, D1 and Z1 take 0.25 each, so any one of them alone puts the workflow below the 0.80 gate;
-  - S1 takes 0.15, D3 0.10, each K question 0.10, each F question 0.08, and the rest 0.06 to 0.08.
+  - S1 and S2 take 0.15 each, D3 0.10, each K question 0.10, each F question 0.08, and the rest 0.06 to 0.08.
 - **When a check is `no`:** a critical question failed, or its failed weights add up to 0.15 or more. Any check that
   is `no` keeps the score under 0.80.
 - **The weakest check** is the one that lost the most.

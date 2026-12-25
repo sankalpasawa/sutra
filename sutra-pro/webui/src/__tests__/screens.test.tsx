@@ -13,7 +13,7 @@ describe('LibraryScreen', () => {
       </MemoryRouter>,
     )
     expect(screen.getByRole('heading', { name: 'Library', level: 1 })).toBeInTheDocument()
-    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Templates', 'Skills', 'Catalog', 'Rules'])
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Templates', 'Skills', 'Artifacts'])
     expect(await screen.findByText(/No templates yet/)).toBeInTheDocument()
     expect(screen.queryByText('Money movement')).toBeNull()
     net.restore()

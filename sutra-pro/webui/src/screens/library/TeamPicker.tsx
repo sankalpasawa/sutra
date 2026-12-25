@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 
-/** The team whose work the Catalog, Shared library and Rules are about. The library is one for the
+/** The team whose work the Artifacts tab and the Shared library are about. The library is one for the
  *  whole app (D26), but every engine route carries the asking team, and Rules are per-team — so one
  *  picker drives all three. */
 export function TeamPicker({

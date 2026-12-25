@@ -1,8 +1,10 @@
 """The central library's routes (D501). Sutra's own, not J2 rows: what `engine/shared_library.py` knows and does.
 
-    GET  /api/shared-library?dept=          the Shared layer's status: {schema, connected, repo, last_synced, last_ok, commit, error, counts,
+    GET  /api/shared-library?dept=          the Shared layer's status: {schema, connected, repo, folder, last_synced, last_ok, commit, error, counts,
                                             items: [{kind, key, name, version, author, state: "taken" | "shared" | "refused", why, local}]}.
-                                            Reads only this computer's own record; it never reaches the network.
+                                            Reads only this computer's own record; it never reaches the network. D880 adds
+                                            `after_run` (is sending a run's templates on) and `sent` (the last runs' records:
+                                            {run, at, ok, pr, branch, note, refusal, sent, skipped}, oldest first).
     POST /api/shared-library/sync?dept=     pulls the shared repository now, checks it and takes what passes; answers the new status
     POST /api/shared-library/share/check    {kind, ...}: what a share of one library item would send, and the cleaning check's findings. Nothing
                                             leaves this computer: {ok, kind, key, name, version, digest, files, left_out, findings, refusal, already, branch}
@@ -27,7 +29,7 @@ from fastapi.responses import Response
 
 from sutra_app import __version__
 
-from .. import shared_library, shared_share
+from .. import shared_auto, shared_library, shared_share
 from .commands import read_json_body
 from .ctx import build_ctx
 from .reply import json_reply, to_response
@@ -44,13 +46,19 @@ def library_of(services) -> str:
     return os.path.join(str(services.data_dir), "library")
 
 
+def _with_sent(status: dict, services) -> dict:
+    """The status with what D880 adds: is sending after a run on, and the last runs' records."""
+    data = str(services.data_dir)
+    return {**status, "after_run": shared_auto.enabled(data), "sent": shared_auto.sent(data)[-5:]}
+
+
 def add_routes(router: APIRouter, services, dept_dep) -> None:
     def status(request: Request, dept: str = Depends(dept_dep)) -> Response:
-        return to_response(json_reply(shared_library.status(str(services.data_dir))), services.redact)
+        return to_response(json_reply(_with_sent(shared_library.status(str(services.data_dir)), services)), services.redact)
 
     async def sync(request: Request, dept: str = Depends(dept_dep)) -> Response:
         got = await run_in_threadpool(shared_library.sync, str(services.data_dir), library_of(services))
-        return to_response(json_reply(got), services.redact)
+        return to_response(json_reply(_with_sent(got, services)), services.redact)
 
     def share_route(action):
         def act(body: dict, dept: str) -> Response:

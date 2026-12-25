@@ -138,9 +138,14 @@
     return {say: say.join("\n"), qs};
   }
 
+  // An option's words on its button: the one the team recommends (its text ends with "(recommended)", D875) carries a mark instead of the word.
+  const PICKED = /\s*\(recommended\)$/i;
+  const optionHtml = o => esc(clean(o).replace(PICKED, "")) + (PICKED.test(clean(o)) ? '<span class="sugt">Suggested</span>' : "");
+  const optionClass = o => (PICKED.test(clean(o)) ? ' class="sug"' : "");
+
   function optionButtons(ask, i) {
     return '<div class="opts" data-q="' + (i + 1) + '" data-n="' + ask.qs.length + '">' + ask.qs[i].opts.map((o, j) =>
-      '<button type="button" data-act="option" data-opt="' + (j + 1) + '">' + esc(clean(o)) + "</button>").join("") + "</div>";
+      '<button type="button"' + optionClass(o) + ' data-act="option" data-opt="' + (j + 1) + '">' + optionHtml(o) + "</button>").join("") + "</div>";
   }
 
   // The inside of a question's bubble: what the agent said, the question once and its option buttons (no numbered list) when the question is
@@ -277,7 +282,7 @@
       '<h2 class="cask">' + (dept ? esc(dept) + " has a question for you" : "A team has a question for you") + "</h2>" +
       '<p class="cquestion">' + safeText(body) + "</p>" +
       (answered ? '<p class="canswer">Answered</p>'
-        : (options.length ? '<div class="opts" data-n="1">' + options.map((o, i) => '<button type="button" data-act="answer-option" data-opt="' + (i + 1) + '" data-text="' + esc(o) + '">' + esc(o) + "</button>").join("") + "</div>" : "") +
+        : (options.length ? '<div class="opts" data-n="1">' + options.map((o, i) => '<button type="button"' + optionClass(o) + ' data-act="answer-option" data-opt="' + (i + 1) + '" data-text="' + esc(o) + '">' + optionHtml(o) + "</button>").join("") + "</div>" : "") +
           '<div class="row cans"><textarea class="canswerbox" aria-label="Your answer" placeholder="Or type your own answer\u2026"></textarea><button type="button" class="send" data-act="answer">Answer</button></div>') +
       "</div>";
   }

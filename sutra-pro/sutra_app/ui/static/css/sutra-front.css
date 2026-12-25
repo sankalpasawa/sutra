@@ -137,6 +137,8 @@ body.home .swacts .sethint { color: var(--s-muted); font-size: 13px; }
 .fdopt:hover { border-color: var(--s-accent); background: var(--s-accentbg); color: var(--s-ink); }
 .fdopt:has(.fdoptwhy) { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; flex: 1 1 260px; }
 .fdoptwhy { font-weight: 400; font-size: 14px; color: var(--s-muted); }
+.fdopt:has(.sugt) { border-color: var(--s-accent); background: var(--s-accentbg); }      /* D875: the option the team recommends */
+.fdopts + .fdreply { margin-top: 10px; }
 
 /* the five faces under the box */
 .fdfaces { display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap; margin: 20px 0 0; }

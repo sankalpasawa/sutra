@@ -1,4 +1,5 @@
 {
+  "/api/tasks?limit=100": [],
   "/api/vault/library?kind=template&offset=0&limit=24": {
     "kind": "template",
     "items": [],

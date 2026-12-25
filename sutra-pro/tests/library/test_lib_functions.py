@@ -175,8 +175,8 @@ def test_intake_rules():
     says(refused("identity", "intake", questions=[{"question": "q?"}]), "ask no questions")
     ask = {"enough": False, "goal": None, "next": "Requester", "questions": [{"question": "What is the business called?"}]}
     assert parse("identity", "intake", **ask).questions[0].options == []
-    says(refused("identity", "intake", **{**ask, "questions": []}), "ask 1 to 4 questions")
-    says(refused("identity", "intake", **{**ask, "questions": [{"question": f"q{i}?"} for i in range(5)]}), "questions")
+    says(refused("identity", "intake", **{**ask, "questions": []}), "ask 1 to 5 questions")
+    says(refused("identity", "intake", **{**ask, "questions": [{"question": f"q{i}?"} for i in range(6)]}), "questions")
     says(refused("identity", "intake", **{**ask, "goal": CHARTER}), "enough is false", "goal must be left out")
     says(refused("identity", "intake", **{**ask, "next": "Adaptation"}), "next must be Requester")
     both = refused("identity", "intake", enough=False, goal=CHARTER, questions=[], next="Adaptation")

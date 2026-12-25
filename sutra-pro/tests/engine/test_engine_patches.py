@@ -1051,7 +1051,7 @@ def test_p9_the_delay_lines_of_call_use_call_delay_and_the_other_two_sites_are_u
     text = (Path(__file__).resolve().parents[2] / "sutra_app" / "engine" / "j2.py").read_text(encoding="utf-8")
     assert text.count("if self.calls and call_delay():") == 3 and text.count("time.sleep(call_delay())") == 3
     at = text.index("system = system_prompt(fn, reply_format, self._builder_for(fn))")
-    assert text[at:at + 400].count("system_addendum") == 1 and text[at:at + 600].count("call_delay()") == 2
+    assert text[at:at + 400].count("system_addendum") == 1 and text[at:at + 720].count("call_delay()") == 2
 
 
 def test_p9_an_addendum_still_reaches_the_prompt_with_the_new_delay(j2, make_run, mock_mode):

@@ -6,6 +6,7 @@ import {
   mapShareSent,
   mapStatus,
   sendShare,
+  sentLine,
   statusLine,
   syncSharedLibrary,
   when,
@@ -124,6 +125,30 @@ describe('the routes (fetch stubbed: nothing reaches a server)', () => {
     expect(seen.digest).toBe('d1')
     await sendShare('web', ref, seen.digest)
     expect(call(f, 1)).toMatchObject({ url: '/api/shared-library/share?dept=web', method: 'POST', body: { ...ref, digest: 'd1' } })
+  })
+})
+
+describe('D880: what the last run sent when it ended', () => {
+  const run = { run: 'j2-made-up', at: '2026-12-24T16:05:00', ok: true, pr: 'https://github.com/acme/shared/pull/9', branch: 'share/run-j2-made-up', note: '', refusal: '',
+    sent: [{ kind: 'template', name: 'A', version: 1 }, { kind: 'run-template', name: 'B', version: 1 }], skipped: [{ kind: 'template', name: 'C', why: 'x' }] }
+
+  it('says nothing when sending after a run is off, whatever the record holds', () => {
+    expect(mapStatus(STATUS).afterRun).toBe(false)
+    expect(sentLine(mapStatus({ ...STATUS, sent: [run] }))).toBe('')
+  })
+
+  it('on with no run yet: says what will happen; with a run: how many were sent, how, and how many were left out', () => {
+    expect(sentLine(mapStatus({ ...STATUS, after_run: true }))).toBe('Templates a run makes are sent for review when the run ends. No run has ended since this was turned on.')
+    expect(sentLine(mapStatus({ ...STATUS, after_run: true, sent: [{ ...run, at: '2026-12-01T10:00:00' }, run] }))).toBe('Last run (24 Dec 2026, 16:05): 2 templates sent for review as one pull request. 1 left out.')
+    expect(sentLine(mapStatus({ ...STATUS, after_run: true, sent: [{ ...run, pr: null, skipped: [], sent: [run.sent[0]], note: 'Open it on GitHub.' }] }))).toBe(
+      'Last run (24 Dec 2026, 16:05): 1 template sent for review as branch share/run-j2-made-up. Open it on GitHub.',
+    )
+  })
+
+  it('a run that sent nothing says why in the server\'s own words', () => {
+    expect(sentLine(mapStatus({ ...STATUS, after_run: true, sent: [{ ...run, ok: false, pr: null, branch: null, sent: [], skipped: [], refusal: 'This run made no template of its own.' }] }))).toBe(
+      'Last run (24 Dec 2026, 16:05): nothing sent. This run made no template of its own.',
+    )
   })
 })
 

@@ -1088,6 +1088,49 @@ def test_a_folder_run_shows_its_folder_page_or_its_files_live_and_saved(w, tmp_p
         os.remove(index)
 
 
+def test_a_folder_page_carries_its_own_stylesheet_script_and_picture_live_saved_and_in_view(w):
+    """The page is served at /site/latest?dept= and /view?name=, so a relative link in it ("style.css") resolved to /site/style.css with no dept:
+    a styled site showed as bare HTML and its script never ran. The page's own files go in as data: URLs (only files the run serves); every
+    other link is left exactly as written."""
+    import base64
+    b64 = lambda data: base64.b64encode(data if isinstance(data, bytes) else data.encode()).decode()
+    live = live_ctx(w, w.site)
+    files = sorted(r["file"] for r in w.j2.j2_artifacts.listing(w.site.dir)["deliverables"])
+    folder = os.path.dirname(os.path.join(w.site.dir, files[0]))
+    rel = os.path.relpath(folder, w.site.dir).replace("\\", "/")
+    png = b"\x89PNG\r\n\x1a\n-a-picture"
+    page = ('<!doctype html><link rel="stylesheet" href="style.css"><link rel="icon" href="style.css">'
+            '<script src="app.js" defer></script><img alt="x" src=\'pic.png\'><a href="#menu">menu</a>'
+            '<script src="https://cdn.example/x.js"></script><link rel=stylesheet href="../../../outside.css"><script src="missing.js"></script>')
+    made = {"index.html": page, "style.css": "body{color:red}", "app.js": "var x = 1;", "pic.png": png}
+    try:
+        for name, data in made.items():
+            with open(os.path.join(folder, name), "wb") as fh:
+                fh.write(data if isinstance(data, bytes) else data.encode())
+        shown = {"site, live": text_of(call(w, "site", live, key="latest")),
+                 "site, saved": text_of(call(w, "site", saved_ctx(w, SITE_ID), key="latest")),
+                 "view": text_of(call(w, "view", live, name=f"{rel}/index.html"))}
+        for where, html_ in shown.items():
+            assert f'<link rel="stylesheet" href="data:text/css;base64,{b64("body{color:red}")}">' in html_, where
+            assert f'<script src="data:text/javascript;base64,{b64("var x = 1;")}" defer></script>' in html_, where
+            assert f'<img alt="x" src="data:image/png;base64,{b64(png)}">' in html_, where
+            for kept in ('<link rel="icon" href="style.css">', 'href="#menu"', 'src="https://cdn.example/x.js"',
+                         'href="../../../outside.css"', 'src="missing.js"'):
+                assert kept in html_, (where, kept)
+        assert text_of(call(w, "view", live, name=f"{rel}/style.css")).count("data:") == 0      # only a page is changed
+    finally:
+        for name in made:
+            os.remove(os.path.join(folder, name))
+
+
+def test_a_page_asset_never_leaves_the_run_folder_or_names_another_kind_of_file(w, tmp_path):
+    d = w.site.dir
+    for value in ("", "#top", "?q=1", "/abs.css", "//host/x.css", "https://x/y.css", "data:text/css,x", "javascript:x", "..\\x.css",
+                  "../../../../etc/passwd.css", "notes.txt", "page.html"):
+        assert w.views._page_asset(d, "site/index.html", value) is None, value
+    assert w.views.with_page_assets("<link rel=stylesheet href=a.css>", None, "index.html") == "<link rel=stylesheet href=a.css>"
+
+
 # ---- index and vendor ---------------------------------------------------------------------------------------------------
 def test_index_and_vendor_need_the_folder_the_adapter_was_given(w, tmp_path):
     ctx = idle_ctx(w)
