@@ -37,6 +37,7 @@ SYNC7_ADDED = {"ready_now", "real_run"}
 D634_ADDED = {"usd_raise"}
 # D698 (P206): a line the Requester wrote while the team works, and Identity's answer to it
 D698_ADDED = {"aside"}
+D890_ADDED = {"board"}      # a question on the board (ask) or its answer (answer)
 
 USER_LINE = {"id": 1, "t": "12:48:35", "who": "user", "step": 0,
              "text": "A one-page website for Brew Lab, a small specialty coffee shop in Indiranagar, Bengaluru."}
@@ -71,8 +72,8 @@ def deep(levels: int):
 # ---- MessageMeta --------------------------------------------------------------------------------------------------
 
 def test_the_key_set_is_the_design_list_plus_what_the_scan_of_j2_found_since():
-    assert set(META_KEYS) == SECTION_10 | SCAN_ADDED | SYNC4_ADDED | SYNC6_ADDED | SYNC7_ADDED | D634_ADDED | D698_ADDED
-    assert len(META_KEYS) == len(set(META_KEYS)) == 69      # D698: + aside
+    assert set(META_KEYS) == SECTION_10 | SCAN_ADDED | SYNC4_ADDED | SYNC6_ADDED | SYNC7_ADDED | D634_ADDED | D698_ADDED | D890_ADDED
+    assert len(META_KEYS) == len(set(META_KEYS)) == 70      # D698: + aside; D890: + board
     assert set(MessageMeta.model_fields) == set(META_KEYS)
 
 

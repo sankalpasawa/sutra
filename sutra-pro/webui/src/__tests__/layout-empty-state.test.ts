@@ -76,6 +76,7 @@ describe('live-empty: what the server sends when there is nothing', () => {
         '/api/recipes',
         '/api/recurring',
         '/api/sections',
+        '/api/tasks?limit=100',
         '/api/usage?include_stub=0&newest=true&limit=50',
         '/api/vault/library?kind=skill&offset=0&limit=12',
         '/api/vault/library?kind=template&offset=0&limit=24',

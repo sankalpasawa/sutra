@@ -21,6 +21,7 @@ Exit codes: 0 normal (also a stop line), 2 bad run folder or task, 3 could not s
 `make_port(sink=..., mock=..., task=..., paths=...)` replaces the default port.
 """
 import argparse
+import glob
 import importlib
 import json
 import os
@@ -971,6 +972,9 @@ class Host:
             status = "crashed"
             outcome = llm.cap_outcome(reached, self.meter.limit_words(reached))      # D610: which limit, and its value
         self.ended_status, self.ended_outcome = status, outcome        # what the `handoff` step of a node's run says (MAN-6)
+        from .. import j2      # imported by now (the run is ending)
+        for cache in glob.glob(os.path.join(glob.escape(str(self.paths.run_dir)), "*", j2.WORK_CACHE)):      # D888: the builders' download caches, kept for the run, go with it
+            shutil.rmtree(cache, ignore_errors=True)
         finish.run_steps(self, status)             # D142, D143: the steps of a run that ended well; the heartbeat still beats
         self.heartbeat.stop()
         try:

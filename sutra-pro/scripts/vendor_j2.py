@@ -18382,6 +18382,44 @@ GEN_SYSTEM = ("You are J2's template generator. You write closed JSON templates 
 )
 # END P288_EDITS
 
+# BEGIN P300_EDITS
+P300_EDITS = (      # D822: installed packages count toward no builder limit; a builder's download caches live in its folder and go after each call
+    Over('P300', 'j2.py', r'''def product_files(folder, limit=PRODUCT_FILES_MAX):
+''',
+         r'''def installed_path(root, rel):
+    """P300 (D822): whether a file (rel, from root) lies in a folder a tool installed (installed_folder): packages a builder installed are not its
+    work, so they count toward no folder limit and are no file it wrote. The download cache (WORK_CACHE) is a tool's too: a wave's snapshot may
+    still list a file of it that another member's cleanup removed."""
+    parts = rel.split(os.sep)
+    return any(c == WORK_CACHE or installed_folder(os.path.join(root, *parts[:i]), c) for i, c in enumerate(parts[:-1]))
+
+
+def product_files(folder, limit=PRODUCT_FILES_MAX):
+'''),
+    Over('P300', 'j2.py', r'''            if mine(k) and ours(k) and before.get(k) != after[k]:
+''',
+         r'''            if mine(k) and ours(k) and before.get(k) != after[k] and not installed_path(self.dir, k):      # P300 (D822)
+''', supersedes=('P150',)),
+    Over('P300', 'j2.py', r'''        held = [k for k in after if mine(k)]
+''',
+         r'''        held = [k for k in after if mine(k) and not installed_path(self.dir, k)]      # P300 (D822): installed packages count toward no limit
+'''),
+    Over('P300', 'j2.py', r'''PRODUCT_FILES_SKIP = ("node_modules", "__pycache__")''',
+         r'''WORK_CACHE = ".sutra-cache"      # P300 (D822): where a builder's commands keep downloads (sutra_app.connectors.env.work_caches); kept for the run's later builders, removed when the run ends (D888)
+PRODUCT_FILES_SKIP = ("node_modules", "__pycache__")'''),
+    Edit('P300', 'templates/builder.md', r'''  script for it in the folder, test it, and use it.
+''',
+         r'''  script for it in the folder, test it, and use it.
+- Install what the work needs with its usual package manager, into your folder (a node_modules folder, a virtual
+  environment), and pin exact versions in its manifest (package.json, requirements.txt) so it installs the same again.
+  Installed packages count toward no limit of your folder; the files you write do. A tool that cannot write its cache or
+  home folder: point it into the .sutra-cache folder in your folder, which code clears when the run ends.
+- The shell already starts in your folder: start no command with `cd <folder> &&`, which the rules refuse. A command
+  refused as a whole: run its parts one at a time. Wait for each command to finish: run none in the background.
+'''),
+)
+# END P300_EDITS
+
 # BEGIN P291_EDITS
 P291_EDITS = (      # D810: a real run and its dry run have no time limit unless the plan or J2_REAL_RUN_TIMEOUT sets one
     Over('P291', 'j2.py', r'''def real_run_timeout(rr):
@@ -20950,7 +20988,7 @@ P311_EDITS = (
          "BUILDERS WORK WITH TOOLS: every builder reads, writes and edits files in the run's output folder, runs commands there, and can search and fetch the web. Plan what the brief needs, not what a fixed format allows.\nMISSING CAPABILITIES: when the work needs something no builder tool gives (a file converter, a parser, a chart or image generator, a client for an outside service), plan a workflow before the ones that need it whose atom builds it as a small script in the output folder, with its own test: its expected_output names the script and the test as files, and its verification checks that both exist and, when the run can run tests, that the test passes. Name the script in the how of every later workflow that uses it. It stays in the run's output as an artifact, so a later run can reuse it.\nWORK ON THE REQUESTER'S OWN FILES: a done-when item that needs acting on the Requester's real files (not only building and testing) is never assigned to a builder: no workflow covers it, because a builder cannot write there. It is checked from the real run's receipt, so list it in that run's checks; the deliverable counts as workable only after that.\n"),
 )
 EDITS = EDITS + P311_EDITS      # D841: last, over the text of everything above
-EDITS = EDITS + P291_EDITS + P292_EDITS + P294_EDITS + P297_EDITS      # merge of #470 with #473: D809-D818 over the one-flow engine (D816/P295 and D817/P296 dropped 24 Dec; D812, P293, withdrawn: #473 keeps a change at J2.a only while the charter waits on a fact)
+EDITS = EDITS + P291_EDITS + P292_EDITS + P294_EDITS + P297_EDITS + P300_EDITS      # merge of #470 with #473: D809-D818 over the one-flow engine (D816/P295 and D817/P296 dropped 24 Dec; D812, P293, withdrawn: #473 keeps a change at J2.a only while the charter waits on a fact)
 
 P312_EDITS = (      # D871: the charter names who the work is for (business), and the template library keys on it, never on the title
     Over('P312', 'j2.py', '\'short name for it), "audience": str, "standards": [str], "rules": [str], \'',
@@ -21102,7 +21140,168 @@ P317_EDITS = (      # D878: the plan is made with the run's dollars in view; whe
 )
 EDITS = EDITS + P317_EDITS
 
+P318_EDITS = (      # D882: a template carries the business it was made for; a field that names a file fits by the workflow's declared output
+    Over('P318', 'j2_template_lib.py', 'class Context(BaseModel):\n    model_config = ConfigDict(extra="forbid")\n    business_type: str\n',
+         'class Context(BaseModel):\n    model_config = ConfigDict(extra="forbid")\n    business_type: str\n'
+         '    business: str = NOT_RECORDED      # P318 (D882): who it was made for (the charter\'s business); not part of the sha\n'),
+    Over('P318', 'j2_template_lib.py', """        same = next((v for v in entry["versions"] if v["sha"] == sha), None)
+        if same:
+            return get(""", """        same = next((v for v in entry["versions"] if v["sha"] == sha), None)
+        if same:
+            if _fill_business(entry, same, t):      # P318 (D882)
+                _save_index(idx)
+            return get("""),
+    Over('P318', 'j2_template_lib.py', """            "created": time.strftime("%Y-%m-%dT%H:%M:%S"), "fingerprints": [t.context.fingerprint],
+            "used_by": []}
+""", """            "created": time.strftime("%Y-%m-%dT%H:%M:%S"), "fingerprints": [t.context.fingerprint],
+            "used_by": [], **_own_business(t)}      # P318 (D882)
+"""),
+    Over('P318', 'j2_template_lib.py', """def _version_row(t, meta):
+""", """def _own_business(t):
+    \"\"\"P318 (D882): {"business": {name, type}} when the template itself says who it was made for, else {}. A version that came from
+    another computer has no run here to read it from.\"\"\"
+    name = " ".join(str(t.context.business or "").split())
+    return {"business": {"name": name, "type": t.context.business_type}} if name and name != NOT_RECORDED else {}
+
+
+def _fill_business(entry, v, t):
+    \"\"\"P318 (D882): a stored version whose business was never recorded takes it from the same template (the same sha) that says it:
+    in meta.json and the index row, never in the spec. A recorded one is never changed. True when it wrote.\"\"\"
+    own = _own_business(t)
+    if not own or (v.get("business") or {}).get("name") not in (None, "", NOT_RECORDED):
+        return False
+    d = vdir(entry["artifact"], entry["section"], entry["slug"], v["version"])
+    meta = _read(os.path.join(d, "meta.json")) or {}
+    meta.update(own)
+    _write(os.path.join(d, "meta.json"), meta)
+    v.update(own)
+    return True
+
+
+def _version_row(t, meta):
+"""),
+    Over('P318', 'j2_template_lib.py', """            "made_by": t.made_by.model_dump(), "used_by": list(meta.get("used_by") or [])}
+
+
+def mark_used""", """            "made_by": t.made_by.model_dump(), "used_by": list(meta.get("used_by") or []), **_own_business(t)}
+
+
+def mark_used"""),
+    Over('P318', 'j2_template_lib.py', """           "business": {"name": made["business"], "type": made["business_type"]}, "mock": made["mock"],
+           "collected_from\"""", """           "business": {"name": made["business"], "type": made["business_type"]}, "mock": made["mock"], **_own_business(t),
+           "collected_from\""""),
+    Over('P318', 'j2_template_lib.py', """           "business": {"name": made["business"], "type": made["business_type"]}, "mock": made["mock"]}
+    missing""", """           "business": {"name": made["business"], "type": made["business_type"]}, "mock": made["mock"], **_own_business(t)}
+    missing"""),
+    Over('P318', 'j2_template_lib.py', """                                "atom": str(ctx.get("atom") or ""), "agent": agent},
+                    "context": {"business_type": need["business_type"], \"""", """                                "atom": str(ctx.get("atom") or ""), "agent": agent},
+                    "context": {"business_type": need["business_type"], "business": str(need.get("site") or NOT_RECORDED)[:300], \""""),
+    Over('P318', 'j2_template_lib.py', """"agent": str(ctx.get("agent") or "template generator")},
+            "context": {"business_type": need["business_type"], \"""", """"agent": str(ctx.get("agent") or "template generator")},
+            "context": {"business_type": need["business_type"], "business": str(need.get("site") or NOT_RECORDED)[:300], \""""),
+    Over('P318', 'j2_template_lib.py', """def shape_fit(t, gen, need, cited=None):
+""", """FILE_WORDS = {"file", "files"}      # P318: the last word of a field's name that says the field names a file
+
+
+def declared_output(f, need):
+    \"\"\"P318 (D882): the file this workflow declares that a file field names, else None. Only a field whose name ends in "file" or
+    "files" and whose type is text (test_file, page_files): every other word of its name must be a word of ONE declared file's own
+    name (test_file: site/test_page.py). A folder's name never counts, and neither does a field that names content.\"\"\"
+    words = _tokens_seq(f.name.replace("_", " "))
+    if len(words) < 2 or words[-1] not in FILE_WORDS or f.type not in ("string", "list[string]"):
+        return None
+    mine = set(words[:-1]) - SHAPE_PLAIN_WORDS
+    if not mine:
+        return None
+    return next((str(o) for o in need.get("_outputs") or []
+                 if mine <= _tokens(os.path.splitext(str(o).replace("\\\\", "/").rsplit("/", 1)[-1])[0].replace("_", " "))), None)
+
+
+def shape_fit(t, gen, need, cited=None):
+""", supersedes=('P298',)),
+    Over('P318', 'j2_template_lib.py', """    fact", "fact"}); else it is a misfit: this need gives no ground for it. A""", """    fact", "fact"}), or it names a file and the workflow declares that file ({"field", "by": "declared output", "output"}, P318:
+    declared_output); else it is a misfit: this need gives no ground for it. A""", supersedes=('P298',)),
+    Over('P318', 'j2_template_lib.py', """list(need.get("facts") or []))[:300]})
+        else:
+            misfits.append(f.name)""", """list(need.get("facts") or []))[:300]})
+        elif declared_output(f, need):
+            fits.append({"field": f.name, "by": "declared output", "output": declared_output(f, need)[:300]})
+        else:
+            misfits.append(f.name)""", supersedes=('P298',)),
+    Over('P318', 'j2.py', """        need["inputs"] = {}      # no earlier document""", """        need["_outputs"] = [str(o) for o in w.get("outputs") or []]      # P318 (D882): the files it declares (never in a prompt)
+        need["inputs"] = {}      # no earlier document""", supersedes=('P137',)),
+)
+EDITS = EDITS + P318_EDITS
+
+# BEGIN P319_EDITS
+P319_EDITS = (      # D889: every function knows the Requester's folder gets the output only when the run ends
+    Over('P319', 'agents/j2/team.md', """  failure twice in a row), Identity asks the Requester to add budget, drop the item or ship as is.
+""", """  failure twice in a row), Identity asks the Requester to add budget, drop the item or ship as is.
+- The Requester's own folder (the team's working folder) gets a copy of the run's output folder only when the run
+  ends; until then it may hold an earlier run's copy. Judge the work in the run's output folder, never by that copy.
+""", supersedes=('P311',)),
+)
+EDITS = EDITS + P319_EDITS
+# END P319_EDITS
+
+# BEGIN P320_EDITS
+P320_EDITS = (      # D890: a board question is answered from a plan, routed to Identity, reused, saved; one more attempt once
+    Over('P320', 'j2.py', '            self.decisions.append(d)\n        if p and p["handoff"].get("budget_stop"):      # P51 (D467)\n',
+         '            self.decisions.append(d)\n            self._board_requester_answered(p, d.get("picked") or last_user)      # P320 (D890)\n        if p and p["handoff"].get("budget_stop"):      # P51 (D467)\n', supersedes=('P311',)),
+    Over('P320', 'j2.py', '            return self._ask_user(r.get("say", ""), q, "question", to=resume["to"], handoff=resume["handoff"])\n',
+         '            self._ask_user(r.get("say", ""), q, "question", to=resume["to"], handoff=resume["handoff"])\n            if self._board_settle(h.get("question"), None, "identity") and self.paused:      # P320 (D890): the Requester\'s answer goes on the entry\n                self.board_waiting = (re.match(r"(Q-\\d+) \\(", str(h.get("question"))).group(1), self.paused["msg"])\n            return\n        self._board_settle(h.get("question"), r.get("answer") or r.get("say"), "identity")      # P320 (D890)\n'),
+    Over('P320', 'j2.py', '            while attempt < MAX_CHECK_ATTEMPTS and w["calls_used"] < max_calls + attempt:\n',
+         '            extra = 0      # P320 (D890): one more attempt, once, for a builder that was blocked and got its question answered\n            used = False      # P320 (D890): it had its one turn to use an answer that came while it was blocked\n            while attempt < MAX_CHECK_ATTEMPTS + extra and w["calls_used"] < max_calls + attempt + extra:\n', supersedes=('P311',)),
+    Over('P320', 'j2.py', '                    again = f"\\nATTEMPT {attempt} OF {MAX_CHECK_ATTEMPTS}. THESE CHECKS FAILED ON YOUR LAST ATTEMPT:\\n" \\\n',
+         '                    again = f"\\nATTEMPT {attempt} OF {MAX_CHECK_ATTEMPTS + extra}. THESE CHECKS FAILED ON YOUR LAST ATTEMPT:\\n" \\\n', supersedes=('P247',)),
+    Over('P320', 'j2.py', '                    continue\n                if isinstance(r, dict) and isinstance(r.get("question"), dict) and r["question"].get("to"):      # P243 (D748)\n',
+         '                    continue\n                answered = False      # P320 (D890)\n                if isinstance(r, dict) and isinstance(r.get("question"), dict) and r["question"].get("to"):      # P243 (D748)\n'),
+    Over('P320', 'j2.py', '                if isinstance(r, dict) and r.get("blocked") is True:      # P107 (D594): the builder says a retry can\'t help; only the boolean counts\n                    last = attempt >= MAX_CHECK_ATTEMPTS or w["calls_used"] >= max_calls + attempt      # P155 (D632)\n',
+         '                        answered = True\n                if isinstance(r, dict) and r.get("blocked") is True:      # P107 (D594): the builder says a retry can\'t help; only the boolean counts\n                    last = attempt >= MAX_CHECK_ATTEMPTS + extra or w["calls_used"] >= max_calls + attempt + extra      # P155 (D632)\n                    if last and answered and not extra:      # P320 (D890): its answer came on its last attempt: it gets one more, once, before _park\n                        extra, last = 1, False\n                        self._event(fn, "board_extra_attempt", f"{fn}: blocked, and its question {entry[\'id\']} was answered; one more attempt")\n', supersedes=('P243', 'P311',)),
+    Over('P320', 'j2.py', '    BOARD_FMT = (\'"question": null|{"to": str (another workflow\\\'s atom id, from your task, STATE or BOARD), "about": str, "text": str, \'\n',
+         '    BOARD_FMT = (\'"question": null|{"to": str (a workflow or atom id, one of identity|adaptation|priority|coordination|audit, or requester), \'      # P320 (D890)\n                 \'"about": str, "text": str, \'\n', supersedes=('P311',)),
+    Over('P320', 'j2.py', '        a built workflow or another function. A valid question gets one short answer-only call, which costs no\n        credits: to the target\'s builder, given its recorded section and agent_output, or to the target function.\n        A builder\'s correction of its own output is kept on the entry (artifact_update)."""\n',
+         '        a workflow of this run or another function. A valid question gets one short answer-only call, which costs no\n        credits: to the target\'s builder, given its recorded section and agent_output, or to the target function.\n        A builder\'s correction of its own output is kept on the entry (artifact_update). P320 (D890): a workflow that is not\n        built yet answers from its recorded plan; the same question to the same target, answered before, gets that answer\n        with no call; an answer that is "not mine" or "not recorded" takes Identity\'s path, as a question for the Requester\n        does; and board.json is saved on every change."""\n', supersedes=('P311',)),
+    Over('P320', 'j2.py', '                  "the target atom isn\'t in the manifest" if kind == "workflow" and "." in str(to) and to not in atoms_v1 else\n                  "the target atom isn\'t built yet"\n                      if kind == "workflow" and "." in str(to) and atoms_v1[to]["status"] != "closed" else\n                  "the target workflow isn\'t built yet"\n                      if kind == "workflow" and "." not in str(to) and target.get("status") != "done" else None)\n',
+         '                  "the target atom isn\'t in the manifest" if kind == "workflow" and "." in str(to) and to not in atoms_v1 else None)      # P320 (D890): not built yet answers from its plan\n        prev = None if builder and any(e["atom"] == asking for e in self.board["entries"]) else \\\n            j2_board.same_answered(self.board, to, text)      # P320 (D890): asked and answered before; the one-per-atom rule still holds\n'),
+    Over('P320', 'j2.py', '        self.board["entries"].append(entry)\n        if squash(str(to or "")).lstrip("@") in ("requester", "user", "you"):\n',
+         '        self.board["entries"].append(entry)\n        if prev:      # P320 (D890): the stored answer, with no new call; the earlier entry records who used it\n            entry.update(status="answered", answer=prev["answer"], answered_by=prev["answered_by"],\n                         answered_from=prev.get("answered_from"))\n            prev["used_by"] = [*(prev.get("used_by") or []), asking]\n            self.post("system", f"Board {entry[\'id\']}: asked and answered before, in {prev[\'id\']}; that answer is used again: "\n                                f"{prev[\'answer\']}")\n            self._save_board()\n            return entry\n        if squash(str(to or "")).lstrip("@") in ("requester", "user", "you"):\n'),
+    Over('P320', 'j2.py', '                                "who talks to them; the board itself is agent to agent.")\n            return entry\n',
+         '                                "who talks to them; the board itself is agent to agent.")\n            self._save_board()      # P320 (D890)\n            return entry\n'),
+    Over('P320', 'j2.py', '            self.post("system", f"Board {entry[\'id\']}: {asked_by}\'s question to {to} refused — {reason}.")\n            return entry\n',
+         '            self.post("system", f"Board {entry[\'id\']}: {asked_by}\'s question to {to} refused — {reason}.")\n            self._save_board()      # P320 (D890)\n            return entry\n', supersedes=('P311',)),
+    Over('P320', 'j2.py', '        if not answer or answer.lower() in ("not mine", "n/a", "none"):\n            entry["status"] = "unanswered"      # the existing Adaptation path takes it from here, same as any block\n',
+         '        if not answer or answer.lower() in ("n/a", "none") or answer.lower().startswith(("not mine", "not recorded")):\n            # P320 (D890): nobody it asked could answer, so it takes Identity\'s path, as a question for the Requester does: Identity\n            # answers it from the charter or asks the Requester, and the answer is stored on this entry (_board_settle)\n            entry["status"] = j2_board.ROUTED\n            self.board_asks.append({"frm": asked_by, "question": f"{entry[\'id\']} ({about or \'no subject recorded\'}): "\n                                                                 f"{text}"})\n            self.post("system", f"Board {entry[\'id\']}: {NAMES.get(answerer, answerer)} could not answer it, so it goes to "\n                                "Identity, who answers from the charter or asks the Requester.")\n'),
+    Over('P320', 'j2.py', '                                    f"{str(update.get(\'doc\')).upper()} refused — {why}.")\n                return entry\n',
+         '                                    f"{str(update.get(\'doc\')).upper()} refused — {why}.")\n                self._save_board()      # P320 (D890)\n                return entry\n', supersedes=('P311',)),
+    Over('P320', 'j2.py', '            self.post(answerer, f"@{label} {entry[\'id\']}: {answer}" + (" (updated my section)" if updated else ""))\n        return entry\n\n',
+         '            self.post(answerer, f"@{label} {entry[\'id\']}: {answer}" + (" (updated my section)" if updated else ""), board="answer")\n        self._save_board()      # P320 (D890)\n        return entry\n\n    def _save_board(self):\n        """P320 (D890): board.json, the run\'s board/1, written on every change, so a finished run still shows its questions\n        (views.board, j2_story and j2_map read it). D841 kept it in memory only."""\n        self.save("board.json", self.board)\n\n    def _board_requester_answered(self, p, answer):\n        """P320 (D890): the Requester answered the pause `p`; when Identity asked it for a routed board question, the answer goes on that\n        entry. The question is known by the pause\'s message id (board_waiting), not by its words."""\n        bw = self.__dict__.pop("board_waiting", None)\n        return self._board_settle(f"{bw[0]} (", answer, "requester") if bw and bw[1] == p.get("msg") else None\n\n    def _board_settle(self, question, answer, by):\n        """P320 (D890): Identity\'s answer to a board question it was routed (its text starts "Q-n ("), or the Requester\'s after\n        Identity asked them, goes on that entry, so a later attempt, a fix or the same question again reads it. Returns the entry."""\n        m = re.match(r"(Q-\\d+) \\(", str(question or ""))\n        e = next((x for x in self.board["entries"] if m and x["id"] == m.group(1) and x["status"] == j2_board.ROUTED), None)\n        if e and str(answer or "").strip():\n            e.update(status="answered", answer=str(answer).strip(), answered_by=by, answered_from={"function": "identity"})\n            self._save_board()\n        return e\n\n'),
+    Over('P320', 'j2.py', '                               "human_output": a.get("human_output")} for a in target.get("atoms") or []]}\n',
+         '                               "human_output": a.get("human_output")} for a in target.get("atoms") or []],\n                    # P320 (D890): a workflow not built yet answers from its plan\n                    **({"plan": {k: target.get(k) for k in ("purpose", "completion_check", "covers_text") if target.get(k)}}\n                       if target.get("status") != "done" else {})}\n', supersedes=('P311',)),
+    Over('P320', 'j2_board.py', 'board.jsonl) went; nothing here touches the disk.\n"""\n',
+         'board.jsonl) went; nothing here touches the disk. D890: the run saves its board to board.json again on every change (j2.py\n_save_board), and an answered question is reused when it is asked again (same_answered).\n"""\nimport re\n\n', supersedes=('P311',)),
+    Over('P320', 'j2_board.py', '# D841: write() and log_event() (board.json, board.jsonl) went with the J2_BOARD switch: a run keeps its board in memory only\n',
+         '# D841: write() and log_event() (board.json, board.jsonl) went with the J2_BOARD switch: a run keeps its board in memory only\n# (D890: j2.py saves board.json itself; board.jsonl stays gone)\n\n\ndef norm(text):\n    """D890: a question or target as it is compared: lower case, punctuation as spaces, one space between words."""\n    return " ".join(re.sub(r"[^\\w\\s]", " ", str(text or "").lower()).split())\n\n\ndef same_answered(board, to, question):\n    """D890: the answered entry that asked the same target the same question (both as norm() reads them), else None. Nothing\n    else is compared: a question in other words is a new question."""\n    key = (norm(to), norm(question))\n    return next((e for e in board["entries"] if e.get("status") == "answered" and e.get("answer")\n                 and (norm(e.get("to")), norm(e.get("question"))) == key), None)\n'),
+    Over('P320', 'j2.py', '        self.post(asked_by, f"@{NAMES.get(answerer, answerer)} {entry[\'id\']}: {text}")\n',
+         '        self.post(asked_by, f"@{NAMES.get(answerer, answerer)} {entry[\'id\']}: {text}", board="ask")      # P320 (D890): the team\'s log says it was asked\n'),
+    Over('P320', 'j2_studio.py', '        line = None\n        if who == "identity" and not m.get("to_user") and not m.get("test"):\n',
+         '        line = None\n        if m.get("board") in ("ask", "answer"):      # P320 (D890): a question between two of them, or its answer: neither a build nor an audit\n            line = {**({"role": ROLES[who]} if who in ROLES else {"who": {"identity": "asha", "audit": "nora"}.get(who) or person.get(who, "mira")}),\n                    "text": f"{\'sent a question to\' if m[\'board\'] == \'ask\' else \'answered a question from\'} {name.get((re.findall(r\'W-[0-9]+\', t.split(\': \')[0]) or [None])[0], \'the team\')}."}\n        elif who == "identity" and not m.get("to_user") and not m.get("test"):\n'),
+    Over('P320', 'j2.py', '                  "J2_TOOL_LOG_CHARS": "2000", "J2_SANDBOX_CMD": "srt"}\n',
+         '                  "J2_TOOL_LOG_CHARS": "2000", "J2_SANDBOX_CMD": "srt",\n                  "J2_BOARD_FILES_BYTES": "16384"}      # P320 (D890): the most of a finished workflow\'s own files it is shown when it answers a question; 0: none\n'),
+    Over('P320', 'j2.py', '                    if self._proven(w, failed):      # P311 (D856): what it could not do is not part of what it owes\n',
+         '                    if answered and not used and self._proven(w, failed):      # P320 (D890): the work passes but its answer came just now: one turn to use it\n                        used, evidence = True, ""\n                        # that turn\'s reply brings its own notes; if the turn is cut off, the ones it wrote while it waited do not stand\n                        r = {**r, "blocked": False, "item_status": [x for x in r.get("item_status") or []\n                                                                    if not (isinstance(x, dict) and x.get("status") == "blocked")]}\n                        self._event(fn, "board_answer_turn", f"{fn}: blocked, and its question {entry[\'id\']} was answered; one turn to use the answer")\n                        continue\n                    if self._proven(w, failed):      # P311 (D856): what it could not do is not part of what it owes\n', supersedes=('P311',)),
+    Over('P320', 'j2.py', '                             ask + f"YOUR RECORDED WORK: {json.dumps(recorded, ensure_ascii=False)}\\n" + rules,\n                             lambda: json.dumps({"answer": "not recorded"}), answer_only=True) or {}\n',
+         '                             ask + f"YOUR RECORDED WORK: {json.dumps(recorded, ensure_ascii=False)}\\n" + self._board_files(target) + rules,\n                             lambda: json.dumps({"answer": "not recorded"}), answer_only=True) or {}\n'),
+    Over('P320', 'j2.py', '    def _save_audits(self):\n        """audits.json: the audits."""\n',
+         '    def _board_files(self, target):\n        """P320 (D890): the text of a finished workflow\'s own output files, as the folder holds them now, for the question it answers ("" for\n        a workflow not done, and when there is no text). Smallest first, J2_BOARD_FILES_BYTES in all. Secrets are hidden as in what Audit\n        reads (j2_runout.redactor, with every secret file the plan names), over the whole file and before it is cut, so no part of one is\n        left at the cut. A file it cannot show whole, or at all, is named."""\n        room, root = int(agent_setting("J2_BOARD_FILES_BYTES")), self._out_dir()\n        if target.get("status") != "done" or room <= 0:\n            return ""\n        plans = [w["real_run"] for w in self._all_wfs() if isinstance(w.get("real_run"), dict)]\n        redact = j2_runout.redactor({"secret_files": {f"{i}.{k}": p for i, rr in enumerate(plans) for k, p in (rr.get("secret_files") or {}).items()}})\n        found, shown, left = [], [], []\n        for rel in dict.fromkeys(str(o) for o in target.get("outputs") or []):\n            path = os.path.join(self.dir, rel)\n            if not os.path.isfile(path) or not j2_runout._inside(path, root):      # a link out of the folder is not its file\n                continue\n            try:\n                with open(path, "rb") as f:\n                    text = j2_runout._text_of(f.read())\n            except OSError:\n                continue\n            if text and text.strip():\n                found.append((os.path.relpath(path, root).replace(os.sep, "/"), redact(text).encode("utf-8")))\n            elif text is None:\n                left.append(os.path.relpath(path, root).replace(os.sep, "/"))\n        for name, data in sorted(found, key=lambda x: (len(x[1]), x[0])):\n            if room <= 0:\n                left.append(name)\n                continue\n            shown.append(f"--- {name}{\'\' if len(data) <= room else \' (its start only)\'} ---\\n{data[:room].decode(\'utf-8\', \'ignore\')}")\n            room -= len(data)\n        if not shown:\n            return ""\n        return ("YOUR OUTPUT FILES AS THEY ARE NOW (by code, secrets hidden; part of your record):\\n" + "\\n".join(shown) + "\\n"\n                + (f"NOT SHOWN: {\', \'.join(left)}\\n" if left else ""))\n\n    def _save_audits(self):\n        """audits.json: the audits."""\n'),
+)
+EDITS = EDITS + P320_EDITS      # D890: over every patch above
+# END P320_EDITS
+
 PATCH_NOTES = {
+    "P320": "(D890; prompt-changing per D249 in two places: BOARD_FMT's `to` names a workflow or atom id, one of the five functions, or the requester, and a finished workflow's answer prompt shows its own output files, `_board_files`) a builder's board question to a workflow not built yet is answered from its recorded plan (`plan`: purpose, completion_check, covers_text), never refused for that; an answer that is \"not mine\" or \"not recorded\" (or none) takes Identity's path (status routed to Identity, `board_asks`), and Identity's answer, or the Requester's when Identity asks them (`board_waiting`, by the pause's message id), is stored on the Q-n entry (`_board_settle`, `_board_requester_answered`); the same question to the same target, answered before (`j2_board.same_answered`, lower case and punctuation ignored), gets that answer with no call, the earlier entry naming the atom in `used_by`, and one question per atom still holds; a builder that answers blocked on its last attempt while its question was answered gets one more attempt, once (`board_extra_attempt`), before `_park`; a builder that answers blocked while every check of its work passes, and whose question was answered on that attempt, gets one turn to use the answer before it counts as built (`board_answer_turn`; once), and the blocked item notes it wrote while it waited do not stand; a finished workflow answers a question with the text of its own output files before it (`_board_files`: smallest first, J2_BOARD_FILES_BYTES in all, 16384 by default and 0 for none, secrets hidden as in what Audit reads and before the cut); board.json is written on every change of the board (`_save_board`; D841 kept it in memory only). The question's post and the answer's are marked (`board`: ask or answer), and `j2_studio.stream` reads the mark: the team's log says one sent a question and the other answered it (never the words themselves), where it called a builder's post a finished part and counted Audit's answer as an audit. Deferred to a later patch (the owner, 23 Dec 2026): the functions asking, a BOARD block in prompts, a function resume line and a question per attempt",
+    "P319": "(D889; prompt-changing per D249) team.md: the Requester's own folder gets the run's output only when the run ends; judge the work in the run's output folder",
+    "P318": "(D882; amends P298 and P312; no prompt changes) a template's `context` holds `business`, the need's `site` (the charter's business), outside the sha; `_own_business` puts it on the version's meta.json and index row when it is stored, so a version from another computer has it, and `_fill_business` gives it to a stored version of the same sha that had none. `shape_fit`: a required field that names a file (its name ends in `file` or `files`) also fits when the workflow declares a file whose own name holds the field's other words (`declared_output`, recorded as `by: declared output`); `_template_need` passes the declared files as `_outputs`, a key no prompt shows",
     "P316": "(D877; amends D674; prompt-changing per D249: the planner's rules, the judge's size question, and one new planning call when a workflow is opened) rule R8, one result per workflow: after the first plan `Session.split` opens each workflow that delivers more than `PARTS_MAX` of the judge's item questions (`parts_over`) and Adaptation cuts it or keeps it whole with a reason; `apply_splits` takes a cut only when the pieces deliver the same items once each, share no file and keep the plan sound, sends the others back once and then keeps those workflows whole. The judge's S2 asks for one result and weighs 0.15; a workflow whose only fault is its size gets one round and is never refused for it (`only_size`)",
     "P317": "(D878; prompt-changing per D249, only in a run with a dollar limit: one paragraph in the planner's task) `_money_note` asks the planner which done-when items could come later, the one missed least first, and tells it no amount. When the plan's workflows at `USD_PER_WORKFLOW` (measured) come to more than the run's dollars, `_ask_money` asks the Requester once, before anything is built: the main part first (code takes no more of those items than the money asks for, and leaves out the workflows only they need, `j2_realization.without`; a part that still costs more than the run has says what it adds), more money, or start and be asked when it runs out. Their own words are read as at every limit question; only a click takes the option's own amount. Decide for me starts as before",
     "P315": "(D876; prompt-changing per D249: every workflow agent's system prompt outside the Builder role, and the planner's format and stage table) `WORK_AS`: a workflow agent's prompt opens with its stage's role and approach (stages.json), before its role text; the plan format and adaptation.md say a factor's `stages` are the ones that own it, which is what `plan_faults` checks; the notes of the two research stages say what the no-web rule says",
@@ -21161,6 +21360,7 @@ PATCH_NOTES = {
     "P294": "(D813, R-147; prompt-changing per D249: Audit's real-data rule and finding format; the owner chose this, 22 Dec) pulse-slack-32: Audit said a fix would not solve the real case (A-27, 16:50), code started the 36-minute dry run on the real data anyway, and it failed the same way. A finding may now say fails_on_real_data (one line why); code keeps it for the audited build (_real_data_gate) and, before a real run's dry run, sends the fix back (_real_run_back) when Audit said so for an item that run checks. Code reads only the field.",
     "P297": "(D818) A builder call has no time limit by default (a day); 0 means no limit, not the router's 15 minutes",
     "P292": "(D811, R-145) pulse-slack-32: the real run sent all three DMs and also created state/pending.json, its own send guard, and P35 failed every item without Audit. `expect_undeclared` takes the created files no glob of expect.created names out of the mismatch and gives them to Audit's real-run judgment (NOT IN ITS PLAN line); a changed or deleted file the plan did not name is still a mismatch.",
+    "P300": "(D822) Installed packages count toward no builder limit; download caches live in the folder (.sutra-cache) and go after each call; builders are told to install and pin",
     "P291": "(D810, R-144) the owner, 22 Dec: a real run and its dry run have no time limit by default; the plan's real_run.timeout or J2_REAL_RUN_TIMEOUT still sets one. `real_run_timeout` returns None, never 0 (subprocess reads 0 as stop at once), and the planner's TIME rule says so.",
     "P290": "(D808, R-141) pulse-slack-31: Audit marked \"the test suite passes\" BLOCKED_BY_EVIDENCE because its sandbox had no pytest and could not open the build's environment, while the item had its own test-passed check code could run; and after the owner declined the real-data run, the run said \"The real runs have run\". Now code runs the item's own check when Audit was blocked (not real-run or render checks, not items a real run decides) and passes it on code's evidence; the message says no real run ran and why.",
     "P289": "(D806, R-142) pulse-slack-31's Audit could not run the build's tests: its shell had the system Python 3.9 without pytest, and the build's own 3.11 environment sits in the app's data folder, which every tools call is denied. Audit's shell now gets that environment's paths to read (never write) and is told its Python.",

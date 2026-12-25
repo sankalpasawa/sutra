@@ -230,7 +230,7 @@ function RulesCard({ s, selected }: { s: LibrarySkill; selected: boolean }): Rea
 
 /** The Skills tab: a skill is listed only when the server proved a run made it (`GET /api/vault/library?kind=skill`). With workflow skills
  *  on (D679) a run writes or takes the skills its builders read, and each is shown with where it stands (on trial, proven) and its
- *  record; with none made the tab says so. The packaged practice packs are not skills: they are picked for a team under Rules. */
+ *  record; with none made the tab says so. The packaged practice packs are not skills. */
 export function SkillsTab(): ReactElement {
   const [params, setParams] = useSearchParams()
   // a link to a skill (`?entry=<name>`) lists the skills of that name, with the entry selected; a search of the person's own replaces it
@@ -238,7 +238,6 @@ export function SkillsTab(): ReactElement {
   const q = queryOf(params) || entry?.name || ''
 
   const onSearch = useCommitSearch()
-  const toRules = (): void => setParams(libraryParams({ tab: 'rules', team: addressOf(params).team }))
   const toAll = (): void => setParams(libraryParams({ tab: 'skills', team: addressOf(params).team }))
 
   const { list, items } = useLibraryPager('skill', { origins: [], q, defaultSize: DEFAULT_SIZE, sizes: SKILL_SIZES })
@@ -306,9 +305,6 @@ export function SkillsTab(): ReactElement {
                 <Link className="btn" to="/settings?group=engine">
                   Open the engine settings
                 </Link>
-                <button type="button" className="btn ghost" onClick={toRules}>
-                  Practice packs you can pick for a team are under Rules
-                </button>
               </>
             )}
           </div>

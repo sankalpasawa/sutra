@@ -230,6 +230,10 @@ class EngineSettings(BaseModel):
     memory_test_lessons: bool = False
     workspace: Literal["auto", "off"] = "auto"      # the workspace capability (D127): agents read the owner's working folder; "off" gives them none
     builder_timeout: float = Field(0, ge=0, allow_inf_nan=False)      # D818: 0, no limit by default;      # J2 sync 5: seconds a builder's AI call may run before it is stopped and tried once more; 0 = no limit (J2_BUILDER_TIMEOUT)
+    # D884: the most a builder's folder may hold after a call, a stop for a runaway and never a limit on normal work (installed packages count toward neither, D822).
+    # The engine alone, unset, keeps J2's 200 files and 5 MB (j2.AGENT_DEFAULTS); the app always passes these
+    agent_max_files: int = Field(10_000, ge=1)
+    agent_max_bytes: int = Field(1_000_000_000, ge=1)
     parallel_builders: int = Field(3, ge=1, le=4)      # D626 (P150), D629: how many builders of one Coordination turn may build at the same time; 1 = one at a time, 3 by default (J2_PARALLEL_BUILDERS)
     artifact_schema: bool = False
     template_library: bool = False  # the template library (J2_TEMPLATE_LIBRARY): a builder with tools follows a template the router picks or writes from the goal (D782); implies artifact_schema

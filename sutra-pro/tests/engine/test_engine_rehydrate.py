@@ -151,6 +151,20 @@ def source(finished, tmp_path):
     return copy
 
 
+def test_a_restored_workflow_can_be_built_in_a_new_process(j2, source, new_run, monkeypatch):
+    """D885: a real Continue is a new process, whose registry of agents holds only the functions. A workflow the earlier run left
+    registered crashed the run (KeyError: 'W-3') when Priority spoke to its builder."""
+    for registry in (j2.NAMES, j2.ROUTES):
+        for agent in [a for a in registry if j2.is_wf_agent(a)]:
+            monkeypatch.delitem(registry, agent)
+    run = new_run()
+    importlib.import_module(f"{ENGINE}.rehydrate").rehydrate(run, source)
+    ids = [w["id"] for w in run.workflows]
+    assert ids and all(j2.NAMES.get(i) == f"{i} Builder" and j2.ROUTES.get(i) == ("coordination",) for i in ids)
+    run._say("priority", "Envelope check: within limits. Runs now.", ids[0], None, auto=True)
+    assert run.chat[-1]["text"].startswith(f"@{ids[0]} Builder")
+
+
 # ---- (1) the classic path ----------------------------------------------------------------------------------------------
 def test_a_classic_follow_up_reaches_done_with_one_more_workflow(j2, finished, new_run):
     before = tree_sha(Path(finished.dir))
@@ -376,6 +390,16 @@ def test_a_stopped_or_crashed_source_is_continued_by_continue_and_by_a_follow_up
     follow.rehydrate(source)
     assert follow.done and follow.goal and follow.workflows and follow.outcome.startswith("Crashed")
     assert resuming_line("j2-1").startswith("Continuing run j2-1, which stopped before it finished")
+
+
+def test_a_workflow_the_crash_left_running_waits_again(j2, source, new_run):      # D887: horse run, 25 Dec: W-15 showed running all through the continued run
+    edit_json(source / "summary.json", status="crashed")
+    rows = json.loads((source / "workflows.json").read_text())
+    rows[0]["status"] = "running"
+    (source / "workflows.json").write_text(json.dumps(rows))
+    follow = new_run()
+    follow.rehydrate(source)
+    assert follow.workflows[0]["status"] == "registered"
 
 
 def test_a_stopped_source_with_no_charter_is_refused_in_its_own_words(j2, source, new_run):      # D787: the host then looks further back

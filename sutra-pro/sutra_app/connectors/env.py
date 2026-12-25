@@ -16,7 +16,7 @@ import os
 import re
 from typing import Mapping, Optional
 
-__all__ = ["PASS_NAMES", "WINDOWS_PASS_NAMES", "SECRET_PATTERN", "is_secret_name", "child_env"]
+__all__ = ["PASS_NAMES", "WINDOWS_PASS_NAMES", "SECRET_PATTERN", "is_secret_name", "child_env", "WORK_CACHE", "work_caches"]
 
 _PROXY = ("HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "ALL_PROXY")
 
@@ -69,3 +69,17 @@ def child_env(provider: str, extra: Optional[Mapping[str, str]] = None, *, envir
             raise ValueError(f"{provider}: the value of {name} must be a string without NUL")
         env[name] = value
     return env
+
+
+# D822: a sandboxed builder writes only in its folder, and package managers keep their downloads in the home folder (npm in ~/.npm: `npm install`
+# failed in the sandbox, measured 23 Dec). Each is pointed at its own folder under WORK_CACHE in the builder's folder, which the engine removes
+# after each call (P300). A tool not listed here is the builder's to point there (templates/builder.md).
+WORK_CACHE = ".sutra-cache"
+CACHE_VARS = {"npm_config_cache": "npm", "YARN_CACHE_FOLDER": "yarn", "npm_config_store_dir": "pnpm", "PIP_CACHE_DIR": "pip",
+              "UV_CACHE_DIR": "uv", "GOMODCACHE": "go", "CARGO_HOME": "cargo"}
+
+
+def work_caches(folder: str) -> dict[str, str]:
+    """D822: the environment that points each package manager's download cache into `folder`'s WORK_CACHE."""
+    root = os.path.join(os.path.realpath(folder), WORK_CACHE)
+    return {name: os.path.join(root, sub) for name, sub in CACHE_VARS.items()}

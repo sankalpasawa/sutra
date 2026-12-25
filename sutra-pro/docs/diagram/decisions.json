@@ -3997,6 +3997,66 @@
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
+  "id": "D879",
+  "label": "Library: Templates, Skills, Artifacts (D879)",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D880",
+  "label": "A run's templates go to the shared library as one pull request (D880)",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D881",
+  "label": "The shared library is the shared-library folder of the Sutra repository (D881)",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D882",
+  "label": "A template carries its business; a declared file lets a file field fit (D882)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D883",
+  "label": "Library > Artifacts opens on the newest team and syncs itself (D883)",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D890",
+  "label": "A builder's question on the board gets an answer, and the run keeps it (D890)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D884",
+  "label": "Builder folder limits are settings (D884)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D885",
+  "label": "A continued run names its restored agents (D885)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D886",
+  "label": "An answer then silence is the answer (D886)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D887",
+  "label": "A crash's running workflow waits again (D887)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D888",
+  "label": "Download cache kept for the run (D888)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D889",
+  "label": "Requester's folder copied at run end (D889)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
   "id": "D891",
   "label": "An agent's work is read live in a Terminal tab; xterm.js draws it, view only (D891)",
   "anchor": "band:EXPERIENCE"

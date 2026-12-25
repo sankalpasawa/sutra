@@ -191,9 +191,10 @@ def _choice(dec: dict | None) -> dict:
         return {}
     refused = [{"template": _clip(r.get("template"), 300), "why": _clip(r.get("why"), 600)}
                for r in (dec.get("pick_rejected") or [])[:10] if isinstance(r, dict)]
-    fits = [{"field": _clip(f.get("field"), 80), "by": f.get("by") if f.get("by") in ("need field", "cited fact") else "fact word",
+    fits = [{"field": _clip(f.get("field"), 80), "by": f.get("by") if f.get("by") in ("need field", "cited fact", "declared output") else "fact word",
              "words": [str(w)[:80] for w in f.get("words") or []][:10],
-             **({"fact": _clip(f.get("fact"), 300)} if f.get("by") == "cited fact" else {})}
+             **({"fact": _clip(f.get("fact"), 300)} if f.get("by") == "cited fact" else {}),
+             **({"output": _clip(f.get("output"), 300)} if f.get("by") == "declared output" else {})}
             for f in (dec.get("shape_fit") or [])[:25] if isinstance(f, dict)]
     return {"chosen_by": by, "pick_rejected": refused, "shape_fit": fits}
 

@@ -24,7 +24,7 @@ export function chosenWords(by: 'adaptation' | 'code'): string {
 /** D819: how each field a picked template requires fit: "Fits: items (asked for), whatsapp_url (the facts say whatsapp)". */
 export function fitWords(fits: ShapeFit[]): string {
   const one = (f: ShapeFit): string =>
-    f.by === 'need field' ? `${f.field} (asked for)` : f.by === 'cited fact' ? `${f.field} (Adaptation cited: “${f.fact}”)` : `${f.field} (the facts say ${f.words.join(', ')})`
+    f.by === 'declared output' ? `${f.field} (the workflow makes ${f.output})` : f.by === 'need field' ? `${f.field} (asked for)` : f.by === 'cited fact' ? `${f.field} (Adaptation cited: “${f.fact}”)` : `${f.field} (the facts say ${f.words.join(', ')})`
   return `Fits: ${fits.map(one).join(', ')}`
 }
 

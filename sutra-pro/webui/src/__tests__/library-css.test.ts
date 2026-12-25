@@ -78,9 +78,8 @@ describe('Library card alignment contract', () => {
     expect(tag).toContain('justify-self: start')
   })
 
-  it('the Rules list gives its words one column too', () => {
-    expect(rule(libraryPro, '.rl-row')).toContain('grid-template-columns: 6.5rem minmax(0, 1fr) auto')
-    expect(rule(libraryPro, '.rl-row .rule-tag')).toContain('max-width: 6.5rem')
+  it('keeps no style of the removed Rules tab (D879)', () => {
+    expect(libraryPro).not.toMatch(/\.rl-/)
   })
 
   it('keeps no style of the removed combined tab (the three explainer tiles, the action badge)', () => {

@@ -5,12 +5,11 @@ import { act, cleanup, fireEvent, renderHook, screen, waitFor } from '@testing-l
 import { afterEach, describe, expect, it } from 'vitest'
 import { useCatalog } from '../hooks/useCatalog'
 import { useOrgChart } from '../hooks/useOrgChart'
-import { useRules } from '../hooks/useRules'
 import { useSharedLibrary } from '../hooks/useSharedLibrary'
 import { useTeamRules } from '../hooks/useTeamRules'
 import { CHANGES_FIXTURE, CHART_FIXTURE, CHART_VIEW_FIXTURE, WORKFLOW_FIXTURE } from '../test/fixtures/org/graph'
 import { teamRulesFixture } from '../test/fixtures/org/rules'
-import { DEPARTMENTS, PACKS, SHARED_STATUS, libraryPage, teamRules, templateRows, wireArtifact } from '../test/fixtures/library'
+import { DEPARTMENTS, SHARED_STATUS, libraryPage, templateRows, wireArtifact } from '../test/fixtures/library'
 import { mountLibrary, teardownLibrary } from '../test/libraryKit'
 import { errorEnvelope, routeFetch, type Harness, type RouteTable } from '../test/liveHarness'
 
@@ -28,10 +27,6 @@ afterEach(() => {
   teardownLibrary()
 })
 
-const RULES = [
-  { tag: 'always', text: 'Keep it plain.' },
-  { tag: 'ask', text: 'Ask before emailing.' },
-]
 const DOWN = (): Response => errorEnvelope(500, 'internal', 'down')
 
 describe('useOrgChart reads only the network', () => {
@@ -114,7 +109,7 @@ describe('useTeamRules reads only the network', () => {
   })
 })
 
-describe('useCatalog / useSharedLibrary / useRules read only the network', () => {
+describe('useCatalog / useSharedLibrary read only the network', () => {
   it('useCatalog: loading, never a sample artifact; no team reads nothing; a failure is the error state', async () => {
     const h = serve({ 'GET /api/catalog?dept=web': DOWN })
     const none = renderHook(() => useCatalog(null))
@@ -133,55 +128,20 @@ describe('useCatalog / useSharedLibrary / useRules read only the network', () =>
     await waitFor(() => expect(result.current.status).toBe('error'))
     expect(asked(h)).toEqual(['GET /api/shared-library?dept=web'])
   })
-
-  it('useRules: the rules and the packs are the two reads; one failing is the error state', async () => {
-    const h = serve({ 'GET /api/departments/web/rules': DOWN, 'GET /api/packs': PACKS })
-    const { result } = renderHook(() => useRules('web'))
-    expect(result.current.status).toBe('loading')
-    await waitFor(() => expect(result.current.status).toBe('error'))
-    expect(asked(h).sort()).toEqual(['GET /api/departments/web/rules', 'GET /api/packs'])
-  })
-
-  it('useRules: a save is a PUT stub call and a refused one changes nothing on screen', async () => {
-    const h = serve({
-      'GET /api/departments/web/rules': teamRules(RULES),
-      'GET /api/packs': PACKS,
-      'PUT /api/departments/web/rules': () => errorEnvelope(500, 'internal', 'down'),
-    })
-    const { result } = renderHook(() => useRules('web'))
-    await waitFor(() => expect(result.current.status).toBe('ready'))
-    let out = { ok: true, error: '' }
-    await act(async () => {
-      out = await result.current.save({ rules: [{ tag: 'never', text: 'x' }], rev: 'abc123def456' })
-    })
-    expect(out.ok).toBe(false)
-    expect(asked(h).filter((c) => c.startsWith('PUT'))).toEqual(['PUT /api/departments/web/rules'])
-    expect(result.current.status).toBe('ready')
-    if (result.current.status === 'ready') expect(result.current.rules.rules.map((r) => r.text)).toEqual(['Keep it plain.', 'Ask before emailing.'])
-  })
 })
 
 describe('the Library team panel reads the one shared team list', () => {
   const base = {
     'GET /api/departments': DEPARTMENTS,
     'GET /api/needs-you': [],
-    'GET /api/packs': PACKS,
     'GET /api/vault/library?kind=template&offset=0&limit=24': libraryPage('template', templateRows(1, 1), 1, 0, 24),
   }
 
   it('the team choice lists the teams the server has, and only those', async () => {
-    const { net: n } = await mountLibrary('/library?tab=catalog', { ...base, 'GET /api/catalog?dept=web': { schema: 'library/1', artifacts: [] }, 'GET /api/shared-library?dept=web': SHARED_STATUS })
+    const { net: n } = await mountLibrary('/library?tab=artifacts', { ...base, 'GET /api/tasks?limit=100': [], 'GET /api/catalog?dept=web': { schema: 'library/1', artifacts: [] }, 'GET /api/shared-library?dept=web': SHARED_STATUS })
     const picker = await screen.findByRole('combobox', { name: 'Pick a team' })
     await waitFor(() => expect([...picker.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Web', 'Web design']))
-    expect(n.calls().map((c) => `${c.method} ${c.url}`).sort()).toEqual(['GET /api/catalog?dept=web', 'GET /api/departments', 'GET /api/needs-you', 'GET /api/shared-library?dept=web'])
-  })
-
-  it('when the teams cannot load, Rules says so and shows no sample team or rule', async () => {
-    await mountLibrary('/library?tab=rules', { ...base, 'GET /api/departments': DOWN })
-    expect(await screen.findByRole('alert')).toHaveTextContent('Teams could not load right now.')
-    expect(screen.queryByText('Growth')).toBeNull()
-    expect(screen.queryByText(/Keep the brand voice/)).toBeNull()
-    expect(screen.queryByRole('option', { name: 'Operations' })).toBeNull()
+    expect(n.calls().map((c) => `${c.method} ${c.url}`).sort()).toEqual(['GET /api/catalog?dept=web', 'GET /api/departments', 'GET /api/needs-you', 'GET /api/shared-library?dept=web', 'GET /api/tasks?limit=100'])
   })
 })
 
@@ -206,7 +166,7 @@ describe('a program shows only what the server recorded', () => {
   })
 
   async function openHumanShelf(t: RouteTable): Promise<Harness> {
-    const { net: n } = await mountLibrary('/library?tab=catalog&team=web', t)
+    const { net: n } = await mountLibrary('/library?tab=artifacts&team=web', t)
     fireEvent.click(await screen.findByRole('button', { name: /CSV tidy tool/ }))
     fireEvent.click(await screen.findByRole('tab', { name: 'Human-readable' }))
     await screen.findByRole('button', { name: 'main.py' })
