@@ -1,0 +1,11 @@
+{
+  "author": "kaivan292shah",
+  "files": {
+    "spec.json": "cc2e9ed4d6fbef36f22bcc97beb10b782442d68ed9b448b0aaa47d18b957b893"
+  },
+  "kind": "template",
+  "made_with": "0.17.8",
+  "name": "Settings module with test",
+  "schema": "shared-item/1",
+  "version": 1
+}
