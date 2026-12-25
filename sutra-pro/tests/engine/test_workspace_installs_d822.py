@@ -59,6 +59,8 @@ def test_a_folder_named_env_that_is_no_virtual_environment_is_the_teams_work(j2)
     root = os.path.realpath(os.getcwd())
     assert j2.installed_path(root, os.path.join("out", "node_modules", "a.js"))
     assert not j2.installed_path(root, os.path.join("out", "env", "settings.py"))
+    # a wave's snapshot may list a cache file another member's cleanup removed (horse run, 25 Dec: FileNotFoundError .sutra-cache/scuff.js)
+    assert j2.installed_path(root, os.path.join("out", j2.WORK_CACHE, "scuff.js"))
 
 
 def test_the_folder_limits_a_builder_gets_are_the_owners_settings(j2, monkeypatch):

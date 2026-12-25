@@ -18388,9 +18388,10 @@ P300_EDITS = (      # D822: installed packages count toward no builder limit; a 
 ''',
          r'''def installed_path(root, rel):
     """P300 (D822): whether a file (rel, from root) lies in a folder a tool installed (installed_folder): packages a builder installed are not its
-    work, so they count toward no folder limit and are no file it wrote."""
+    work, so they count toward no folder limit and are no file it wrote. The download cache (WORK_CACHE) is a tool's too: a wave's snapshot may
+    still list a file of it that another member's cleanup removed."""
     parts = rel.split(os.sep)
-    return any(installed_folder(os.path.join(root, *parts[:i]), c) for i, c in enumerate(parts[:-1]))
+    return any(c == WORK_CACHE or installed_folder(os.path.join(root, *parts[:i]), c) for i, c in enumerate(parts[:-1]))
 
 
 def product_files(folder, limit=PRODUCT_FILES_MAX):
