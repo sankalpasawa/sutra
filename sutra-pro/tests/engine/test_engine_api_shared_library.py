@@ -35,7 +35,7 @@ def test_with_no_shared_library_set_the_status_says_not_connected_and_sync_pulls
     svc, client, shared = api
     got = client.get("/api/shared-library?dept=web")
     assert got.status_code == 200 and got.headers["cache-control"] == "no-store"
-    assert got.json() == {"schema": "shared-library-status/1", "connected": False, "repo": "", "last_synced": None, "last_ok": None, "commit": None,
+    assert got.json() == {"schema": "shared-library-status/1", "connected": False, "repo": "", "folder": "", "last_synced": None, "last_ok": None, "commit": None,
                           "error": "", "items": [], "counts": {"taken": 0, "shared": 0, "refused": 0}, "after_run": False, "sent": []}
     done = client.post("/api/shared-library/sync?dept=web", headers={"X-Sutra-Token": svc.token})
     assert done.status_code == 200 and done.json()["connected"] is False and not (svc.data_dir / "library-shared").exists()

@@ -1,6 +1,6 @@
 """The central library's routes (D501). Sutra's own, not J2 rows: what `engine/shared_library.py` knows and does.
 
-    GET  /api/shared-library?dept=          the Shared layer's status: {schema, connected, repo, last_synced, last_ok, commit, error, counts,
+    GET  /api/shared-library?dept=          the Shared layer's status: {schema, connected, repo, folder, last_synced, last_ok, commit, error, counts,
                                             items: [{kind, key, name, version, author, state: "taken" | "shared" | "refused", why, local}]}.
                                             Reads only this computer's own record; it never reaches the network. D880 adds
                                             `after_run` (is sending a run's templates on) and `sent` (the last runs' records:

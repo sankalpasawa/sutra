@@ -8,6 +8,13 @@ that clone forward; it never commits, never pushes and never changes a file in i
         a clone of `address`    `git fetch`, then a fast-forward only; a history that was rewritten is refused and the last
                                 copy stays
         a clone of another      a fresh clone of the new address replaces it
+    sync(address, dest, folder)   D881: the shared library is ONE FOLDER of a larger repository (`shared-library/` of the Sutra
+                                repository). The copy then holds that folder and nothing else of the repository: one commit deep,
+                                files fetched for that folder only (a sparse checkout of a partial clone), so a large repository
+                                costs a small download. A copy made for another folder, or for the whole repository, is replaced.
+    fetch_copy(address, into, folder)   one such clone into an empty or new folder: (git's exit code, its error text), as `git`
+                                answers. A share works in one.
+    folder_problem(f)    -> plain words when `f` is not a folder name this module will read, else ""
     head(dest)           -> the commit the copy is at, or None
     address_problem(a)   -> plain words when `a` is not an address this module will pull, else ""
     shown(address)       -> the address as a page may show it (never a password: an address that holds one is refused anyway)
@@ -29,13 +36,15 @@ import shutil
 import subprocess
 import tempfile
 
-__all__ = ["TIMEOUT_S", "Result", "sync", "head", "address_problem", "shown", "git"]
+__all__ = ["TIMEOUT_S", "Result", "sync", "head", "address_problem", "folder_problem", "fetch_copy", "shown", "git"]
 
 TIMEOUT_S = 60
 # never asks, never runs a hook, never follows a link or a submodule
 CONFIG = ("-c", "core.hooksPath=/dev/null", "-c", "core.symlinks=false", "-c", "submodule.recurse=false", "-c", "credential.interactive=false",
           "-c", "protocol.ext.allow=never", "-c", "advice.detachedHead=false")
 WITH_LOGIN = re.compile(r"^(?:[a-z][a-z0-9+.-]*://[^/@\s]*:[^/@\s]*@|https://[^/@\s]*@)", re.IGNORECASE)      # scheme://user:password@host, and any login in an https address: https://<token>@host
+FOLDER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}(?:/[A-Za-z0-9][A-Za-z0-9_.-]{0,79}){0,3}")      # a folder of the repository, at most four deep; no part starts with a dot
+FOLDER_KEY = "sutra.folder"                 # the copy's own record of which folder it was made for
 ALLOWED = re.compile(r"^(?:https://|ssh://|git@[A-Za-z0-9.-]+:|file://|/|[A-Za-z]:[\\/])")      # https, ssh, and a folder on this computer
 
 
@@ -53,6 +62,13 @@ def address_problem(address):
         return "The shared library's address holds a password or a token. Use the address without it; git uses your own login."
     if not ALLOWED.match(a):
         return "The shared library's address must be an https or ssh address, or a folder on this computer."
+    return ""
+
+
+def folder_problem(folder):
+    f = str(folder or "")
+    if f and (not FOLDER.fullmatch(f) or ".." in f):
+        return "The shared library's folder is not a name this app can use."
     return ""
 
 
@@ -120,12 +136,42 @@ def _origin(dest):
     return out if code == 0 else None
 
 
-def _clone(address, dest):
+def _folder(dest):
+    code, out, _ = git(["config", "--get", FOLDER_KEY], cwd=dest)
+    return out if code == 0 else ""
+
+
+def fetch_copy(address, into, folder=""):
+    """Clone `address` into `into` (empty, or not there yet): (exit code, error text) as `git` answers, 0 when it is there. With
+    `folder` (D881) the clone is one commit deep and holds that folder only: the sparse patterns are written by hand, so any git
+    that knows a sparse checkout does it."""
+    if not folder:
+        code, _, err = git(["clone", "--quiet", "--no-tags", "--single-branch", "--no-recurse-submodules", "--", address, into])
+        return code, err
+    code, _, err = git(["clone", "--quiet", "--no-tags", "--single-branch", "--no-recurse-submodules", "--depth", "1", "--filter=blob:none", "--no-checkout",
+                        "--", address, into])
+    if code != 0:
+        return code, err
+    for step in (["config", "core.sparseCheckout", "true"], ["config", "core.sparseCheckoutCone", "false"], ["config", FOLDER_KEY, folder]):
+        code, _, err = git(step, cwd=into)
+        if code != 0:
+            return code, err
+    try:
+        os.makedirs(os.path.join(into, ".git", "info"), exist_ok=True)
+        with open(os.path.join(into, ".git", "info", "sparse-checkout"), "w", encoding="utf-8") as f:
+            f.write(f"/{folder}/\n")
+    except OSError:
+        return 1, ""
+    code, _, err = git(["read-tree", "-mu", "HEAD"], cwd=into)
+    return code, err
+
+
+def _clone(address, dest, folder=""):
     parent = os.path.dirname(os.path.abspath(dest))
     os.makedirs(parent, exist_ok=True)
     fresh = tempfile.mkdtemp(dir=parent, prefix=".clone-")
     try:
-        code, _, err = git(["clone", "--quiet", "--no-tags", "--single-branch", "--no-recurse-submodules", "--", address, fresh])
+        code, err = fetch_copy(address, fresh, folder)
         if code != 0:
             return Result(False, error=_why(code, err))
         commit = head(fresh)
@@ -144,15 +190,16 @@ def _clone(address, dest):
         shutil.rmtree(fresh, ignore_errors=True)
 
 
-def sync(address, dest):
-    """Bring the copy at `dest` up to the shared repository at `address`. See the module's words."""
-    problem = address_problem(address)
+def sync(address, dest, folder=""):
+    """Bring the copy at `dest` up to the shared repository at `address`, or to its one folder `folder`. See the module's words."""
+    problem = address_problem(address) or folder_problem(folder)
     if problem:
         return Result(False, commit=head(dest), error=problem)
     address = str(address).strip()
     before = head(dest)
-    if before is None or _origin(dest) != address:
-        got = _clone(address, dest)
+    folder = str(folder or "")
+    if before is None or _origin(dest) != address or _folder(dest) != folder:
+        got = _clone(address, dest, folder)
         return got if got["ok"] else Result(False, commit=before, error=got["error"])
     code, _, err = git(["fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "origin"], cwd=dest)
     if code != 0:

@@ -28,13 +28,16 @@ What is refused, in plain words, before anything leaves this computer:
     `gh` is not installed or not signed in (the login is who made the item, and whose pull request it is)
     the item is not there, or J2's own check refuses it
     a run template that names a section template the shared repository does not hold yet (share that template first)
-    ANY finding of the cleaning check: a secret, a home path, an email, a name this computer knows, a link, run data, size, a kind of
+    ANY finding of the cleaning check: a secret, a home path, an email, a phone number, a name this computer knows, a link, run data, size, a kind of
     file the item may not carry
     the same content is already shared (`already`): there is nothing to send
     `digest` is not the digest of what would be sent now: the item changed since the person looked
 
 Versions never change: the version of a share is the next free number of that item in the shared repository, and its branch is
-`share/<kind>-<name>-v<N>`. The commit adds the item's own folder and nothing else. A program's files that are not code or tests
+`share/<kind>-<name>-v<N>`. The commit adds the item's own folder and nothing else. When the shared library is one folder of a
+larger repository (D881: `shared-library/` of the Sutra repository), the item's folder is inside it, the commit is checked to touch
+nothing outside it, and a repository whose folder holds no library.json is sent nothing. The pull request is against the
+repository's default branch (the one a clone gets), and it is never merged from here. A program's files that are not code or tests
 (by extension) are left out and listed, never sent.
 """
 import getpass
@@ -280,7 +283,7 @@ def _pack(kind, ref, data_dir, library, runs_dir, author, made_with, out, also=N
     import hashlib
     if kind not in PACKERS or not isinstance(ref, dict):
         raise Refused(NOT_THERE)
-    copy = shared_library.repo_dir(data_dir)
+    copy = shared_library.items_dir(data_dir)
     with shared_library._library(library):
         parts, name, version, already, files, left = PACKERS[kind](ref, copy, runs_dir=runs_dir, also=also)
     rel = "/".join([shared_library.LAYOUT[kind][0], *parts, f"v{version}"])
@@ -302,7 +305,7 @@ def _checked(kind, ref, data_dir, library, runs_dir, redact, made_with, names, p
     where = shared_library.address(data_dir)
     if not where:
         raise Refused(NOT_SET)
-    got = (pull or shared_repo.sync)(where, shared_library.repo_dir(data_dir))      # the next free version is the shared repository's, as it is now
+    got = shared_library.pull_copy(data_dir, pull)      # the next free version is the shared repository's, as it is now
     if not got["ok"]:
         raise Refused(got["error"] or "The shared library could not be pulled.")
     author = (who or login)()
@@ -346,6 +349,21 @@ def _git(args, cwd):
     return code == 0, err
 
 
+NO_LIBRARY = "The shared library's folder is not in the repository yet, so nothing was sent."
+
+
+def _work(where, work, data_dir):
+    """A clone to make the branch in: (the path every item's path starts with in it, "") or (None, why not). With a folder (D881)
+    that is "<folder>/", and the clone holds that folder only."""
+    folder = shared_library.folder(data_dir)
+    code, _ = shared_repo.fetch_copy(where, work, folder)
+    if code != 0:
+        return None, "The shared library could not be reached to send."
+    if not shared_library.is_library(os.path.join(work, *folder.split("/")) if folder else work):
+        return None, NO_LIBRARY
+    return (folder + "/" if folder else ""), ""
+
+
 def send(kind, ref, digest, data_dir, library, runs_dir=None, redact=None, made_with="", names=None, pull=None, who=None, pr=None):
     """Check again, then push the item's branch and open the pull request. `digest` is the digest `what` answered: what is sent is
     what the person saw. Never raises; nothing is pushed unless every check passed."""
@@ -357,15 +375,15 @@ def send(kind, ref, digest, data_dir, library, runs_dir=None, redact=None, made_
         if digest != item["digest"]:
             return {**_public(item), "ok": False, "refusal": CHANGED, "branch": None, "pr": None, "note": ""}
         work = os.path.join(out, "work")
-        ok, _ = _git(["clone", "--quiet", "--no-tags", "--single-branch", "--no-recurse-submodules", "--", where, work], None)
-        if not ok:
-            return {**_public(item), "ok": False, "refusal": "The shared library could not be reached to send the item.", "branch": None, "pr": None, "note": ""}
-        branch, target = item["branch"], os.path.join(work, *item["path"].split("/"))
+        pre, why = _work(where, work, data_dir)
+        if pre is None:
+            return {**_public(item), "ok": False, "refusal": why, "branch": None, "pr": None, "note": ""}
+        branch, target = item["branch"], os.path.join(work, *(pre + item["path"]).split("/"))
         if os.path.exists(target):
             return {**_public(item), "ok": False, "refusal": CHANGED, "branch": None, "pr": None, "note": ""}
         shutil.copytree(item["folder"], target)
         title = f"Share {kind.replace('-', ' ')}: {item['name']} v{item['version']}"
-        steps = (["checkout", "--quiet", "-b", branch], ["add", "--", item["path"]],
+        steps = (["checkout", "--quiet", "-b", branch], ["add", "--", pre + item["path"]],
                  ["-c", f"user.name={author}", "-c", f"user.email={author}@users.noreply.github.com", "-c", "commit.gpgsign=false",
                   "commit", "--quiet", "-m", title + "\n\nShared from Sutra. The cleaning check found nothing in it."])
         for step in steps:
@@ -374,13 +392,13 @@ def send(kind, ref, digest, data_dir, library, runs_dir=None, redact=None, made_
                 return {**_public(item), "ok": False, "refusal": "The item could not be prepared as a branch.", "branch": None, "pr": None, "note": ""}
         code, names_only, _ = shared_repo.git(["show", "--name-only", "--format=", "HEAD"], cwd=work)
         sent = sorted(n for n in names_only.splitlines() if n.strip())
-        if code != 0 or not sent or any(not n.startswith(item["path"] + "/") for n in sent):          # the commit holds the item's own folder and nothing else
+        if code != 0 or not sent or any(not n.startswith(pre + item["path"] + "/") for n in sent):          # the commit holds the item's own folder and nothing else
             return {**_public(item), "ok": False, "refusal": "The item could not be prepared as a branch.", "branch": None, "pr": None, "note": ""}
         ok, _ = _git(["push", "--quiet", "origin", f"HEAD:refs/heads/{branch}"], work)
         if not ok:
             return {**_public(item), "ok": False, "refusal": NO_PUSH, "branch": None, "pr": None, "note": ""}
         body = (f"Shared from Sutra by {author}.\n\n- Kind: {kind}\n- Name: {item['name']}\n- Version: {item['version']}\n- Files: {len(item['files'])}\n\n"
-                "The cleaning check found no secret, home path, email address, run data or link in it. Please review before merging: "
+                "The cleaning check found no secret, home path, email address, phone number, run data or link in it. Please review before merging: "
                 "a personal name or a business fact written in prose cannot be found by code.")
         url = (pr or open_pr)(where, branch, title, body)
         note = "" if url else (NO_PR if github_repo(where) else NOT_GITHUB).format(branch=branch)
@@ -414,7 +432,7 @@ def send_many(refs, label, data_dir, library, runs_dir=None, redact=None, made_w
         where = shared_library.address(data_dir)
         if not where:
             raise Refused(NOT_SET)
-        got = (pull or shared_repo.sync)(where, shared_library.repo_dir(data_dir))
+        got = shared_library.pull_copy(data_dir, pull)
         if not got["ok"]:
             raise Refused(got["error"] or "The shared library could not be pulled.")
         author = (who or login)()
@@ -444,16 +462,16 @@ def send_many(refs, label, data_dir, library, runs_dir=None, redact=None, made_w
         sent = [{"kind": i["kind"], "name": i["name"], "version": i["version"], "path": i["path"]} for i in items]
         branch, work = f"share/run-{label}", os.path.join(out, "work")
         fail = {**blank, "skipped": skipped}
-        ok, _ = _git(["clone", "--quiet", "--no-tags", "--single-branch", "--no-recurse-submodules", "--", where, work], None)
-        if not ok:
-            return {**fail, "refusal": "The shared library could not be reached to send the items."}
+        pre, why = _work(where, work, data_dir)
+        if pre is None:
+            return {**fail, "refusal": why}
         for item in items:
-            target = os.path.join(work, *item["path"].split("/"))
+            target = os.path.join(work, *(pre + item["path"]).split("/"))
             if os.path.exists(target):
                 return {**fail, "refusal": CHANGED}
             shutil.copytree(item["folder"], target)
         title = f"Share from a run: {len(items)} item{'' if len(items) == 1 else 's'}"
-        steps = (["checkout", "--quiet", "-b", branch], ["add", "--", *[i["path"] for i in items]],
+        steps = (["checkout", "--quiet", "-b", branch], ["add", "--", *[pre + i["path"] for i in items]],
                  ["-c", f"user.name={author}", "-c", f"user.email={author}@users.noreply.github.com", "-c", "commit.gpgsign=false",
                   "commit", "--quiet", "-m", title + "\n\nShared from Sutra when a run ended. The cleaning check found nothing in these items."])
         for step in steps:
@@ -462,14 +480,14 @@ def send_many(refs, label, data_dir, library, runs_dir=None, redact=None, made_w
                 return {**fail, "refusal": "The items could not be prepared as a branch."}
         code, names_only, _ = shared_repo.git(["show", "--name-only", "--format=", "HEAD"], cwd=work)
         files = sorted(n for n in names_only.splitlines() if n.strip())
-        if code != 0 or not files or any(not any(n.startswith(i["path"] + "/") for i in items) for n in files):      # the items' own folders and nothing else
+        if code != 0 or not files or any(not any(n.startswith(pre + i["path"] + "/") for i in items) for n in files):      # the items' own folders and nothing else
             return {**fail, "refusal": "The items could not be prepared as a branch."}
         ok, _ = _git(["push", "--quiet", "origin", f"HEAD:refs/heads/{branch}"], work)
         if not ok:
             return {**fail, "refusal": NO_PUSH}
         lines = "\n".join(f"- {i['kind']}: {i['name']} v{i['version']}" for i in items)
         body = (f"Shared from Sutra by {author} when a run ended.\n\n{lines}\n\n"
-                "The cleaning check found no secret, home path, email address, run data or link in them. Please review before merging: "
+                "The cleaning check found no secret, home path, email address, phone number, run data or link in them. Please review before merging: "
                 "a personal name or a business fact written in prose cannot be found by code.")
         url = (pr or open_pr)(where, branch, title, body)
         note = "" if url else (NO_PR if github_repo(where) else NOT_GITHUB).format(branch=branch)
