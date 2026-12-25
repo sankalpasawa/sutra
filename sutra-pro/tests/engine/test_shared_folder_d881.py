@@ -108,18 +108,40 @@ def test_a_copy_of_the_whole_repository_is_replaced_when_the_folder_is_set_and_t
     assert "README.md" in files_in(copy)
 
 
-def test_a_folder_that_is_not_there_or_holds_no_library_json_is_said_and_nothing_is_taken_or_sent(world, tmp_path, monkeypatch):  # noqa: F811
+def test_a_folder_with_other_files_and_no_library_json_is_said_and_nothing_is_taken_or_sent(world, tmp_path, monkeypatch):  # noqa: F811
     L, _, data, library = world
     shared = InFolder(tmp_path / "sutra", library_json=False)
     shared.push()
     monkeypatch.setattr(shared_repo, "gh_login", lambda: ())
-    for folder in (FOLDER, "no-such-folder"):
-        settings(data, shared, folder=folder)
-        got = shared_library.sync(str(data), str(library))
-        assert got["error"] == shared_library.NO_FOLDER and got["items"] == []
-        t = made(L, f"Made-up cafe menu {folder}", "made-up espresso")
-        sent = shared_share.send_many([ref_of(L, t)], "run-x", data_dir=str(data), library=str(library), who=lambda: ME, names=[], pr=lambda *a: PR)
-        assert sent["ok"] is False and sent["refusal"] == shared_share.NO_LIBRARY and branches(shared) == ["main"]
+    settings(data, shared)
+    got = shared_library.sync(str(data), str(library))
+    assert got["error"] == shared_library.NO_FOLDER and got["items"] == []
+    t = made(L, "Made-up cafe menu", "made-up espresso")
+    kw = {"data_dir": str(data), "library": str(library), "who": lambda: ME, "names": [], "pr": lambda *a: PR}
+    sent = shared_share.send_many([ref_of(L, t)], "run-x", **kw)
+    assert sent["ok"] is False and sent["refusal"] == shared_share.NO_LIBRARY and branches(shared) == ["main"]
+    seen = shared_share.what("template", ref_of(L, t)[1], **{k: v for k, v in kw.items() if k != "pr"})
+    assert shared_share.send("template", ref_of(L, t)[1], seen["digest"], **kw)["refusal"] == shared_share.NO_LIBRARY and branches(shared) == ["main"]
+
+
+def test_the_first_send_starts_a_folder_that_is_not_in_the_repository_yet_and_still_touches_nothing_outside_it(world, tmp_path, monkeypatch):  # noqa: F811
+    """The folder reaches the repository's main branch with this change, so the first share can come before it: that pull request then
+    brings library.json with it, written exactly as the repository's own file is, so the two never conflict."""
+    L, _, data, library = world
+    shared = InFolder(tmp_path / "sutra")
+    shared.push()
+    monkeypatch.setattr(shared_repo, "gh_login", lambda: ())
+    settings(data, shared, folder="new-library")
+    assert shared_library.sync(str(data), str(library))["error"] == shared_library.NO_FOLDER
+    t = made(L, "Made-up cafe menu", "made-up espresso")
+    sent = shared_share.send_many([ref_of(L, t)], "run-x", data_dir=str(data), library=str(library), who=lambda: ME, names=[], pr=lambda *a: PR)
+    base = "new-library/templates/website/section/made-up-cafe-menu/v1/"
+    assert sent["ok"] is True and changed(shared, sent["branch"]) == ["new-library/library.json", base + "item.json", base + "spec.json"]
+    ours = Path(__file__).resolve().parents[3] / FOLDER / "library.json"
+    if ours.is_file():
+        assert run_git(shared.bare, "show", f"{sent['branch']}:new-library/library.json") == ours.read_text(encoding="utf-8").strip(), "byte for byte the repository's own"
+    run_git(shared.bare, "update-ref", "refs/heads/main", f"refs/heads/{sent['branch']}")
+    assert shared_library.sync(str(data), str(library))["error"] == "", "once it is merged the folder is a shared library"
 
 
 @pytest.mark.parametrize("folder", ["../outside", "a/../b", ".git", "a//b", "/a b", "a/b/c/d/e", "-x", "a..b"])
@@ -177,6 +199,30 @@ def test_what_one_computer_sent_is_taken_by_another_once_a_person_merged_it(desk
     assert got["counts"] == {"taken": 1, "shared": 0, "refused": 0} and got["items"][0]["author"] == ME
     assert L.get("Made-up cafe menu@1", "website", "Section").compute_sha() == mine.compute_sha()
     assert shared_auto.run_refs(str(other), str(theirs), RUN) == [], "it is never sent back"
+
+
+def test_over_a_real_transport_the_copy_is_one_commit_deep_without_the_other_files_and_still_pulls_and_sends(desk, tmp_path, monkeypatch):
+    """A path on this computer is cloned whole whatever is asked (git ignores the depth and the filter for it). `file://` is served as GitHub
+    serves https: this is the one test where the copy really is shallow and partial, for the pull, the later pull and the push."""
+    L, shared, data, library, opened, kw = desk
+    run_git(shared.bare, "config", "uploadpack.allowFilter", "true")
+    run_git(shared.bare, "config", "uploadpack.allowAnySHA1InWant", "true")
+    (shared.top / "sutra-pro" / "big.bin").write_bytes(os.urandom(300_000))
+    shared.push("made-up large file beside the library")
+    shared.address = "file://" + str(shared.bare)
+    settings(data, shared)
+    assert shared_library.sync(str(data), str(library))["error"] == ""
+    copy = shared_library.repo_dir(str(data))
+    assert run_git(copy, "rev-list", "--count", "HEAD") == "1" and files_in(copy) == [f"{FOLDER}/library.json"]
+    packed = sum(p.stat().st_size for p in Path(copy, ".git").rglob("*") if p.is_file())
+    assert packed < 150_000, "the large file beside the folder was never downloaded"
+    share_template(L, shared, a_template(L, name="Made-up opening hours", fact="made-up nine to five"))
+    shared.push()
+    assert shared_library.sync(str(data), str(library))["counts"]["taken"] == 1, "a later pull fast-forwards the shallow copy"
+    made(L, "Made-up cafe menu", "made-up espresso")
+    row = shared_auto.after_run(str(data), str(library), RUN, who=kw["who"], names=[], pr=kw["pr"])
+    assert row["ok"] is True and run_git(shared.bare, "rev-list", "--count", f"main..{row['branch']}") == "1"
+    assert changed(shared, row["branch"]) == [f"{FOLDER}/templates/website/section/made-up-cafe-menu/v1/item.json", f"{FOLDER}/templates/website/section/made-up-cafe-menu/v1/spec.json"]
 
 
 # ---- the cleaning check still runs first, and a phone number is a finding -----------------------------------------------------
