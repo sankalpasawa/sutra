@@ -3977,13 +3977,13 @@
   "anchor": "Claude connector (extends base)"
  },
  {
-  "id": "D876",
-  "label": "Library: Templates, Skills, Artifacts (D876)",
+  "id": "D879",
+  "label": "Library: Templates, Skills, Artifacts (D879)",
   "anchor": "band:EXPERIENCE"
  },
  {
-  "id": "D877",
-  "label": "A run's templates go to the shared library as one pull request (D877)",
+  "id": "D880",
+  "label": "A run's templates go to the shared library as one pull request (D880)",
   "anchor": "band:EXPERIENCE"
  }
 ]

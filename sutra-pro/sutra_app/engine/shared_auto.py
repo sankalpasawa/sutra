@@ -1,4 +1,4 @@
-"""After a run: the templates it made go to the shared library as ONE pull request (D877). Sutra's own module, not a vendored file.
+"""After a run: the templates it made go to the shared library as ONE pull request (D880). Sutra's own module, not a vendored file.
 
 Off unless `<data>/shared-library.json` says `"share_after_run": true` beside the repository's address. With it on, the engine host
 calls `after_run` once when a run ended well (`host/finish.py`, the last step): the section templates whose record says THIS run made

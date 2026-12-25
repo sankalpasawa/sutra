@@ -1,4 +1,4 @@
-"""D877: git gets `gh`'s login for GitHub, a run's own templates go to the shared library as ONE pull request, and only when the setting is on.
+"""D880: git gets `gh`'s login for GitHub, a run's own templates go to the shared library as ONE pull request, and only when the setting is on.
 
 Every item, name, login, run and secret here is made up. The "shared repository" is a bare git repository in a temp folder and `gh` is never
 run: the login and the pull request are stand-ins. No network is used."""

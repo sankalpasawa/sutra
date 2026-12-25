@@ -1,6 +1,6 @@
 /** The Library's address: `?tab=templates|skills|artifacts[&team=][&q=][&origin=builtin|agent][&entry=<name>@<version>[&family=]][&page=][&size=]`.
  *  On the Templates tab an entry opens that template's page (D805); on the Skills tab it selects the skill's card.
- *  `?tab=catalog` is the Artifacts tab's old name (D876): it is still read, and the screen rewrites the address.
+ *  `?tab=catalog` is the Artifacts tab's old name (D879): it is still read, and the screen rewrites the address.
  *  Pure helpers; the page and the size belong to `usePagedList` (mode 'url'), which keeps the keys here in front of its own. */
 import type { OriginFilter } from '../../api/libraryItems'
 
@@ -18,7 +18,7 @@ export const SEARCH_MAX = 300
 
 export const isLibraryTab = (v: string | null): v is LibraryTab => LIBRARY_TABS.some((t) => t.key === v)
 
-/** The Artifacts tab's name before D876. An address that still says it opens Artifacts. */
+/** The Artifacts tab's name before D879. An address that still says it opens Artifacts. */
 export const OLD_ARTIFACTS_TAB = 'catalog'
 
 /** The open tab; an absent value is Templates, an unknown one is Templates too (the screen then replaces the address). */

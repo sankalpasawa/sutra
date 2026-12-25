@@ -6561,7 +6561,7 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Tests: tests/connectors/test_claude_cache_ttl_d874.py.
 - Diagram: box Claude connector; label "Engine calls cache for five minutes (D874)".
 
-## D876 — The Library has three tabs: the Rules tab is gone and Catalog is named Artifacts
+## D879 — The Library has three tabs: the Rules tab is gone and Catalog is named Artifacts
 - Date: 2026-12-24
 - Sources: the owner's request of 24 Dec 2026: remove the Rules tab completely, and rename Catalog to Artifacts with old links still working.
 - Checked first: the engine still uses a team's standing rules in every run. `orchestrator/tasks.py` puts them in front of the run's framing (`standing_rules.framing_for`), the engine host posts that as the line "Context from the team lead: ..." (`engine/host/loop.py`), and J2 gives every agent the chat with that line in it (`j2.py` `chat_view`). So only the tab went, not the feature.
@@ -6570,9 +6570,9 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Known limit: a practice pick can no longer be chosen or taken off by hand; it is accepted or refused on the org chat's suggestion card, and the org chart's panel shows it. The `/api/packs` route stays, unused by the new page.
 - Rejected: removing the feature too (teams that have rules would silently lose them in runs, and their prompts would change); keeping `?tab=rules` as a link to the org chart (no team is named in most old links).
 - Tests: webui `library-tabs.test.tsx` (three tabs; the old `?tab=catalog` link; `?tab=rules` asks for no rules), `library-skills.test.tsx`, `library-entry.test.tsx`, `library-css.test.ts`, `layout-coverage.test.ts`.
-- Diagram: label "Library: Templates, Skills, Artifacts (D876)", pill on band:EXPERIENCE.
+- Diagram: label "Library: Templates, Skills, Artifacts (D879)", pill on band:EXPERIENCE.
 
-## D877 — The shared library reads GitHub with gh's login, a template has a Share button, and a run's templates can go as one pull request (extends D501)
+## D880 — The shared library reads GitHub with gh's login, a template has a Share button, and a run's templates can go as one pull request (extends D501)
 - Date: 2026-12-24
 - Sources: the owner's request of 24 Dec 2026 (templates shared through GitHub as the J2 prototype pushed its runs), and the Library line "This computer has no access to the shared library" on a computer whose GitHub login works.
 - Found: `shared_repo.py` runs git without the computer's system settings (D501, so nothing of a pulled repository's world is trusted). On a Mac, Apple's git names its only credential helper, the keychain, in that system file. So git had no login, GitHub refused, and the page said there was no access. Reproduced with the app's exact call: it fails; the same call with the system settings works; the app's call with `gh`'s login works. A share's push failed the same way.
@@ -6584,5 +6584,5 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Not chosen now: a pull request per template (a run makes several); pushing straight to the shared repository's main branch as the prototype's `J2_PUSH_RUNS` did (no review, and it reverses D501: no app writes there directly).
 - Why a review stays: a template is made for one business and holds its facts in prose. The cleaning check finds a secret, a home path, an email, a link and run data. It cannot find a business fact. A person reading the pull request can.
 - Known limits: the setting is a line in a file, not a switch on a page. The step reaches the network at the end of a run (a pull, a push, `gh`), so a run can end a few seconds later; it never fails the run. A second run on another computer that makes the same template under the same name at the same time gets the same version number: the second pull request then conflicts and is redone by hand. The shared repository must exist, be private, hold `library.json`, and give its sharers write access: the app never creates it (D501). The Shared library line shows on the Artifacts tab only.
-- Tests: tests/engine/test_shared_after_run_d877.py, tests/engine/test_engine_api_shared_library.py; webui `shared-library-live.test.ts`, `library-template-detail.test.tsx`.
-- Diagram: label "A run's templates go to the shared library as one pull request (D877)", pill on band:EXPERIENCE.
+- Tests: tests/engine/test_shared_after_run_d880.py, tests/engine/test_engine_api_shared_library.py; webui `shared-library-live.test.ts`, `library-template-detail.test.tsx`.
+- Diagram: label "A run's templates go to the shared library as one pull request (D880)", pill on band:EXPERIENCE.

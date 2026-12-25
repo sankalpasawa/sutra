@@ -2,7 +2,7 @@
 
     GET  /api/shared-library?dept=          the Shared layer's status: {schema, connected, repo, last_synced, last_ok, commit, error, counts,
                                             items: [{kind, key, name, version, author, state: "taken" | "shared" | "refused", why, local}]}.
-                                            Reads only this computer's own record; it never reaches the network. D877 adds
+                                            Reads only this computer's own record; it never reaches the network. D880 adds
                                             `after_run` (is sending a run's templates on) and `sent` (the last runs' records:
                                             {run, at, ok, pr, branch, note, refusal, sent, skipped}, oldest first).
     POST /api/shared-library/sync?dept=     pulls the shared repository now, checks it and takes what passes; answers the new status
@@ -47,7 +47,7 @@ def library_of(services) -> str:
 
 
 def _with_sent(status: dict, services) -> dict:
-    """The status with what D877 adds: is sending after a run on, and the last runs' records."""
+    """The status with what D880 adds: is sending after a run on, and the last runs' records."""
     data = str(services.data_dir)
     return {**status, "after_run": shared_auto.enabled(data), "sent": shared_auto.sent(data)[-5:]}
 

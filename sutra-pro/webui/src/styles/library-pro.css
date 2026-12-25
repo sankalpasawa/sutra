@@ -123,7 +123,7 @@
   color: var(--muted);
   margin: 6px 0;
 }
-/* D877: what the last run sent when it ended, under the Shared library line */
+/* D880: what the last run sent when it ended, under the Shared library line */
 .sl-sent {
   margin: 0 0 12px;
   overflow-wrap: anywhere;
@@ -131,7 +131,7 @@
 .sl-sent a {
   color: var(--accent);
 }
-/* D877: the Share button of a template's own page */
+/* D880: the Share button of a template's own page */
 .tpl-share {
   margin-top: 10px;
 }

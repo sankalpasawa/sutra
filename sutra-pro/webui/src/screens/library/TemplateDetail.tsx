@@ -20,7 +20,7 @@ const n = (k: number, one: string, many = `${one}s`): string => `${k.toLocaleStr
 
 type Read = { status: 'loading' } | { status: 'ready'; detail: Detail } | { status: 'missing' } | { status: 'failed' }
 
-/** What names this template for a share (D877): the three parts of its family (`library/<artifact>/<section>/<slug>`) and the version shown.
+/** What names this template for a share (D880): the three parts of its family (`library/<artifact>/<section>/<slug>`) and the version shown.
  *  Null for a template no run made (it ships with Sutra: there is nothing of this computer's to share) and for a family of another shape. */
 export function shareRefOf(d: Detail): Extract<ShareRef, { kind: 'template' }> | null {
   const m = /^library\/([a-z0-9-]+)\/([a-z0-9-]+)\/([a-z0-9-]+)$/.exec(d.family)
@@ -164,7 +164,7 @@ export function TemplateDetail({ entry, family }: { entry: LibraryEntry; family:
 
   const d = read.detail
   const latest = d.versions.length ? Math.max(...d.versions.map((v) => v.version)) : d.latest
-  // D877: a template a run of this computer made can be shared; the team that asks is the one whose run made it
+  // D880: a template a run of this computer made can be shared; the team that asks is the one whose run made it
   const shareRef = shareRefOf(d)
   const shareTeam = d.maker?.team ?? params.get('team') ?? ''
   return (

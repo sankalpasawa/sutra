@@ -10,7 +10,7 @@ the person's own GitHub login (`gh`). A person reviews and merges it on GitHub; 
                              "findings": [...], "refusal": "<plain words>", "already": <version> | None, "branch"}
     send(kind, ref, digest, ...)   the same check again, then the branch and the pull request:
                             {"ok", "branch", "pr": "<url>" | None, "note": "<plain words>", ...the fields above}
-    send_many(refs, label, ...)    D877: the items a run made, as ONE branch (`share/run-<label>`) and ONE pull request. Each item gets
+    send_many(refs, label, ...)    D880: the items a run made, as ONE branch (`share/run-<label>`) and ONE pull request. Each item gets
                             the same packing and the same cleaning check as a single share; an item with a finding, one that is
                             already shared and one that cannot be packed is LEFT OUT and named, and the rest are sent:
                             {"ok", "branch", "pr", "note", "refusal", "sent": [{"kind", "name", "version", "path"}],
@@ -127,7 +127,7 @@ def _write(path, data):
 
 
 def _shared_versions(copy, kind, parts, also=None):
-    """{version: folder} of one item in the copy of the shared repository, and in `also`: the items the same send already packed (D877)."""
+    """{version: folder} of one item in the copy of the shared repository, and in `also`: the items the same send already packed (D880)."""
     out = {}
     for root in (copy, also):
         if not root:
@@ -275,7 +275,7 @@ PACKERS = {"template": _pack_template, "run-template": _pack_run_template, "prog
 
 
 def _pack(kind, ref, data_dir, library, runs_dir, author, made_with, out, also=None):
-    """Write the item into `out` as the shared repository would hold it; -> the fields of `what`. `also` (D877): the folder the items
+    """Write the item into `out` as the shared repository would hold it; -> the fields of `what`. `also` (D880): the folder the items
     of the same send were packed into, read beside the shared repository's copy."""
     import hashlib
     if kind not in PACKERS or not isinstance(ref, dict):
@@ -393,7 +393,7 @@ def send(kind, ref, digest, data_dir, library, runs_dir=None, redact=None, made_
         shutil.rmtree(out, ignore_errors=True)
 
 
-# ---------------------------------------------------------------------------------------------------------------- a run's items, one pull request (D877)
+# ---------------------------------------------------------------------------------------------------------------- a run's items, one pull request (D880)
 NOTHING = "Nothing of this run is new to the shared library."
 LABEL = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 

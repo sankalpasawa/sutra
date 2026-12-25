@@ -145,7 +145,7 @@ def test_a_share_the_cleaning_check_refuses_is_an_answer_with_findings_and_the_a
     assert missing == {"ok": False, "refusal": "This item is not in this library.", "findings": []}
 
 
-def test_the_status_says_whether_a_runs_templates_are_sent_and_holds_the_last_records_d877(api):
+def test_the_status_says_whether_a_runs_templates_are_sent_and_holds_the_last_records_d880(api):
     svc, client, shared = api
     from sutra_app.engine import shared_auto
     (svc.data_dir / shared_library.SETTINGS_FILE).write_text(json.dumps({"repo": shared.address, shared_auto.SETTING: True}), encoding="utf-8")

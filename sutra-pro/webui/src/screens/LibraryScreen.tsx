@@ -14,7 +14,7 @@ import type { LibraryTab } from './library/libraryParams'
 /** Library (deck screen 10): three tabs that live in the address (`?tab=templates|skills|artifacts`), each with its own search and,
  *  where it lists many things, its own pager. Templates and Skills are separate: a template is listed when it is built in or an agent
  *  made it, a skill only when an agent made it (the server proves both). Artifacts is about one team (`?team=`; the first
- *  team when none is given). A team's standing rules are edited on the org chart, in the team's panel (D876). User-facing name is "Library", never "Obsidian". */
+ *  team when none is given). A team's standing rules are edited on the org chart, in the team's panel (D879). User-facing name is "Library", never "Obsidian". */
 export function LibraryScreen(): ReactElement {
   const [params, setParams] = useSearchParams()
   const tab = addressOf(params).tab

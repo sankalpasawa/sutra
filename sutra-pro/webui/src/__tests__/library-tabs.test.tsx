@@ -2,7 +2,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { DEPARTMENTS, SHARED_STATUS, libraryPage, templateRows } from '../test/fixtures/library'
 import { back, mountLibrary, teardownLibrary, trail, where } from '../test/libraryKit'
 
-/** The Library has three tabs that live in the address: Templates, Skills, Artifacts (D876: no Rules tab; Catalog is the old name of Artifacts). Every URL is an exact match in the harness table. */
+/** The Library has three tabs that live in the address: Templates, Skills, Artifacts (D879: no Rules tab; Catalog is the old name of Artifacts). Every URL is an exact match in the harness table. */
 
 afterEach(teardownLibrary)
 
@@ -43,7 +43,7 @@ describe('Library tabs', () => {
     expect(trail()).toEqual(['POP /library?tab=bogus', 'REPLACE /library?tab=templates'])
   })
 
-  it('the old name ?tab=catalog opens Artifacts and the address is rewritten in place, with its team, search and page kept (D876)', async () => {
+  it('the old name ?tab=catalog opens Artifacts and the address is rewritten in place, with its team, search and page kept (D879)', async () => {
     const { net } = await mountLibrary('/library?tab=catalog&team=web&q=report', {
       ...table(),
       'GET /api/catalog?dept=web': { schema: 'library/1', artifacts: [] },
@@ -57,7 +57,7 @@ describe('Library tabs', () => {
     expect(net.calls().map((c) => c.url).filter((u) => u.includes('kind=template'))).toEqual([]) // Artifacts from the first draw: Templates is never shown on the way
   })
 
-  it('the Rules tab is gone: ?tab=rules is an unknown tab, so it opens Templates and asks for no rules (D876)', async () => {
+  it('the Rules tab is gone: ?tab=rules is an unknown tab, so it opens Templates and asks for no rules (D879)', async () => {
     const { net } = await mountLibrary('/library?tab=rules&team=web', table())
     await screen.findByText('Template 1')
     expect(screen.queryByRole('tab', { name: 'Rules' })).toBeNull()

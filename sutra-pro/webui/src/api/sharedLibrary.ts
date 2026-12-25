@@ -32,7 +32,7 @@ export interface SharedItem {
   why: string
 }
 
-/** D877: what one run sent to the shared library when it ended (shared_auto.py `sent`). */
+/** D880: what one run sent to the shared library when it ended (shared_auto.py `sent`). */
 export interface SentRun {
   run: string
   at: string | null
@@ -46,7 +46,7 @@ export interface SentRun {
 }
 
 export interface SharedStatus {
-  /** D877: is sending a run's templates when it ends on, and the last runs' records (oldest first). */
+  /** D880: is sending a run's templates when it ends on, and the last runs' records (oldest first). */
   afterRun: boolean
   sent: SentRun[]
   connected: boolean
@@ -209,7 +209,7 @@ export function statusLine(s: SharedStatus): string {
   return `synced ${at}.${parts.length ? ` ${parts.join(', ')}.` : ''}`
 }
 
-/** D877: one line about the last run whose templates were sent when it ended; '' when sending is off or no run has ended since. */
+/** D880: one line about the last run whose templates were sent when it ended; '' when sending is off or no run has ended since. */
 export function sentLine(s: SharedStatus): string {
   if (!s.afterRun) return ''
   const last = s.sent[s.sent.length - 1]

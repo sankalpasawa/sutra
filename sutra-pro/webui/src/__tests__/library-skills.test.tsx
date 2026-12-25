@@ -20,7 +20,7 @@ describe('Skills tab', () => {
     expect(screen.queryByText('Product build')).toBeNull()
   })
 
-  it('the empty Skills tab has no shortcut to a Rules tab: there is none (D876)', async () => {
+  it('the empty Skills tab has no shortcut to a Rules tab: there is none (D879)', async () => {
     await mountLibrary('/library?tab=skills&team=web', { [S]: libraryPage('skill', [], 0, 0, 12), 'GET /api/departments': DEPARTMENTS, 'GET /api/needs-you': [] })
     await screen.findByText('No skills yet.')
     expect(screen.queryByRole('button', { name: /Rules/ })).toBeNull()

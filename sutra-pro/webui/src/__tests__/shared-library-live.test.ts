@@ -128,7 +128,7 @@ describe('the routes (fetch stubbed: nothing reaches a server)', () => {
   })
 })
 
-describe('D877: what the last run sent when it ended', () => {
+describe('D880: what the last run sent when it ended', () => {
   const run = { run: 'j2-made-up', at: '2026-12-24T16:05:00', ok: true, pr: 'https://github.com/acme/shared/pull/9', branch: 'share/run-j2-made-up', note: '', refusal: '',
     sent: [{ kind: 'template', name: 'A', version: 1 }, { kind: 'run-template', name: 'B', version: 1 }], skipped: [{ kind: 'template', name: 'C', why: 'x' }] }
 

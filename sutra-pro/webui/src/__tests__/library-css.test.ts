@@ -78,7 +78,7 @@ describe('Library card alignment contract', () => {
     expect(tag).toContain('justify-self: start')
   })
 
-  it('keeps no style of the removed Rules tab (D876)', () => {
+  it('keeps no style of the removed Rules tab (D879)', () => {
     expect(libraryPro).not.toMatch(/\.rl-/)
   })
 

@@ -17,7 +17,7 @@ crashed run none.
     catalog       `j2_template_lib.collect(<team runs folder>, runs=[<this run>])` under the library lock (P10): the templates this run
                   stored reach the catalog. Only when the template library is on for the run (`EngineSettings.effective()`, D178; D841: auto reuse went), the run is not a mock run (a scripted
                   run teaches the library nothing) and it stored templates. A lock that stays taken for the whole wait skips the step.
-    share         D877, last, and only for a run of a computer whose `<data>/shared-library.json` says `"share_after_run": true`
+    share         D880, last, and only for a run of a computer whose `<data>/shared-library.json` says `"share_after_run": true`
                   (`SHARE_STEPS`: any other run does not even get a trace line for it): the templates this run made go to the shared
                   library as ONE pull request (`shared_auto.after_run`). Never for a mock run. It reaches the network (a pull, a
                   push, `gh`), so it can be slow: it is the last step, and nothing waits behind it.
@@ -117,7 +117,7 @@ def export(host) -> dict:
 
 
 def share(host) -> dict:
-    """This run's own templates to the shared library, as one pull request (D877): see shared_auto.py. After `catalog`, which is what
+    """This run's own templates to the shared library, as one pull request (D880): see shared_auto.py. After `catalog`, which is what
     puts the run's templates in the library's index."""
     from .. import shared_auto
     data = str(host.paths.data_dir)
@@ -133,7 +133,7 @@ def share(host) -> dict:
 
 
 def share_is_on(host) -> bool:
-    """Does this computer's `shared-library.json` ask for the share step (D877)? Read here as plain JSON: `shared_auto` imports J2's
+    """Does this computer's `shared-library.json` ask for the share step (D880)? Read here as plain JSON: `shared_auto` imports J2's
     library, which this module must not import before a step runs. Anything unreadable is "no"."""
     import json
     try:
@@ -145,7 +145,7 @@ def share_is_on(host) -> bool:
 
 
 STEPS: tuple[tuple[str, Step], ...] = (("agent_views", agent_views), ("export", export), ("catalog", catalog))      # export before the catalog: its lock may wait 30 s (D428)
-SHARE_STEPS: tuple[tuple[str, Step], ...] = (("share", share),)          # D877: added after `STEPS` only when the setting is on, so every other run has the steps (and the trace lines) it always had
+SHARE_STEPS: tuple[tuple[str, Step], ...] = (("share", share),)          # D880: added after `STEPS` only when the setting is on, so every other run has the steps (and the trace lines) it always had
 STOPPED_STEPS: tuple[tuple[str, Step], ...] = (("export", export),)      # D718 (R-72): a stopped run's files still reach the project folder
 NODE_STEPS: tuple[tuple[str, Step], ...] = (("handoff", handoff),)       # added after `STEPS` for the run of a node only: any other run has the steps (and the trace lines) it always had (MAN-6)
 
@@ -165,7 +165,7 @@ def run_steps(host, status: str, steps: Optional[tuple[tuple[str, Step], ...]] =
     if steps is None:
         steps = (NODE_STEPS if getattr(getattr(host, "task", None), "node", None) is not None else ()) + STEPS     # a node's hand-off goes FIRST: a slow step must never cost it its hand-off (G1, D311)
         if share_is_on(host):
-            steps = steps + SHARE_STEPS                              # D877: last, it reaches the network
+            steps = steps + SHARE_STEPS                              # D880: last, it reaches the network
     for name, step in steps:
         row: dict[str, Any] = {"step": name}
         asked_to_stop = getattr(host, "stopping", None)

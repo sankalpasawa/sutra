@@ -19,7 +19,7 @@ const table = (name: string): HTMLElement => screen.getByRole('heading', { level
 const rows = (name: string): string[][] =>
   Array.from(table(name).querySelectorAll('tbody tr')).map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => (td.textContent ?? '').replace(/\s+/g, ' ').trim()))
 
-describe('D877: a template a run made can be shared from its own page', () => {
+describe('D880: a template a run made can be shared from its own page', () => {
   const CHECK = 'POST /api/shared-library/share/check?dept=web'
   const seen = { ok: true, kind: 'template', name: NAME, version: 1, digest: 'd1', files: [{ path: 'spec.json', bytes: 10 }], left_out: [], findings: [], refusal: '', already: null }
 

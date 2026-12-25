@@ -17,7 +17,7 @@ is refused, it took too long. The copy a failed sync leaves is the last good one
 login fails at once instead of waiting for a person), without hooks, without submodules, and with links checked out as plain
 text files, so nothing in a pulled repository runs or points anywhere.
 
-The login (D877): git runs without the computer's system settings, and on a Mac the only saved GitHub login is often there (Apple's
+The login (D880): git runs without the computer's system settings, and on a Mac the only saved GitHub login is often there (Apple's
 git names the keychain helper in its own system file). So for github.com git is also given `gh`'s login, when `gh` is installed:
 `gh auth git-credential` answers with the account `gh` is signed in as, which is the account a share is made with. Nothing is
 stored or printed by this module, and an address on another host is asked nothing new.
@@ -69,7 +69,7 @@ def _env():
 
 
 def gh_login():
-    """The git settings that let `gh` answer for github.com, or () when `gh` is not installed (D877). A test replaces this."""
+    """The git settings that let `gh` answer for github.com, or () when `gh` is not installed (D880). A test replaces this."""
     gh = shutil.which("gh")
     if gh is None:
         return ()
