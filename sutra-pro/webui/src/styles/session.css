@@ -1049,7 +1049,7 @@
   }
 }
 
-/* ---- the terminal (D874): xterm.js draws inside .as-term-box; its colours come from the tokens (TerminalView readTheme) ------------------ */
+/* ---- the terminal (D879): xterm.js draws inside .as-term-box; its colours come from the tokens (TerminalView readTheme) ------------------ */
 .as-term {
   flex: 1 1 auto;
   min-height: 0;

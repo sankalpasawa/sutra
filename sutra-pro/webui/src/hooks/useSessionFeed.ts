@@ -18,7 +18,7 @@ import type {
 
 /** How often a live session is read for newer events. */
 export const POLL_MS = 1000
-/** How often an engine agent is looked at between two of its calls, while its run goes on (D874): a step's retry is a new call. */
+/** How often an engine agent is looked at between two of its calls, while its run goes on (D879): a step's retry is a new call. */
 export const IDLE_POLL_MS = 3000
 /** How often an agent target (no pinned run) is looked up again: the agent may have started a new session. */
 export const RERESOLVE_MS = 10_000

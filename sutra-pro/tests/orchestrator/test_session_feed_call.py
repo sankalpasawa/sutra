@@ -231,7 +231,7 @@ def test_a_function_agents_session_that_is_not_a_plain_id_is_refused(env, sessio
     assert (body["source"], body["reason"], body["events"], body["provider_session_id"]) == ("none", "file_missing", [], None)
 
 
-# ---- a call that is still running (D874) -------------------------------------------------------------------------------------------------
+# ---- a call that is still running (D879) -------------------------------------------------------------------------------------------------
 
 def running(env, *, session=SESSION, cwd="out", call_id=CALL, agent="W-3") -> None:
     entry = {"call": call_id, "since": 1.0, "step": 3, "text": "", "tool": "", "tools": 0, "session": session, "cwd": cwd}

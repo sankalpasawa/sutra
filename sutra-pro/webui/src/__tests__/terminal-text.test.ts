@@ -4,7 +4,7 @@ import type { TerminalInput } from '../components/session/terminalText'
 import type { TranscriptEvent } from '../api/sessionFeed'
 import { assistantText, engineCall, event, thinking, toolResult, toolUse, userPrompt } from '../test/sessionKit'
 
-/** D874: what the Terminal tab writes. `bare` drops the view's own colours, so a test reads what a person reads. */
+/** D879: what the Terminal tab writes. `bare` drops the view's own colours, so a test reads what a person reads. */
 const bare = (s: string): string => s.replace(/\u001b\[\d+m/g, '').replace(/\d\d:\d\d:\d\d /g, '')
 const lines = (events: TranscriptEvent[], tail: 'live' | 'ended' | 'cut' = 'ended'): string[] => sessionLines(events, tail).map(bare)
 const input = (over: Partial<TerminalInput>): TerminalInput => ({ events: [], source: 'engine', tail: 'live', sessions: new Map(), running: null, liveCall: null, liveText: '', ...over })

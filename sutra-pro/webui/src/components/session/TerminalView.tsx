@@ -39,7 +39,7 @@ function readTheme(): ITheme {
 
 const monoFont = (): string => getComputedStyle(document.documentElement).getPropertyValue('--font-mono').trim() || 'monospace'
 
-/** A terminal to read, never to type in (D874): it writes `text` and, while that only grows, just its new end. xterm.js draws inside the one
+/** A terminal to read, never to type in (D879): it writes `text` and, while that only grows, just its new end. xterm.js draws inside the one
  *  box this component gives it, as Three.js draws in its canvas; the text comes from `terminalText`, with every control code of an agent's own taken out. */
 export default function TerminalView({ text, label }: { text: string; label: string }): ReactElement {
   const box = useRef<HTMLDivElement>(null)

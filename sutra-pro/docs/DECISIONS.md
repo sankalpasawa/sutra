@@ -6550,7 +6550,7 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Tests: tests/engine/test_wf_template_library_d861.py.
 - Diagram label: Adaptation picks which kept templates a plan starts from, as it picks skills (D873)
 
-## D874 — An agent's work can be watched live in a Terminal tab, drawn by xterm.js and never typed in
+## D879 — An agent's work can be watched live in a Terminal tab, drawn by xterm.js and never typed in
 
 - Date: 2026-12-24
 - Source: a request for more agent visibility that suggested xterm.js, and the go-ahead in chat on 24 December: one terminal for each agent, "lets not replace anything with this, lets create a separate tab as Terminal".
@@ -6562,4 +6562,4 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Prompt change (D249): none.
 - Rejected: an interactive terminal (a PTY on the server). The engine's calls are one-shot, so there is nothing to type into; it would be a second `claude --resume` outside the engine's limits, its raw output would pass by the redaction, and on Windows a builder's command can reach this server (D768). One screen with all agents: not asked for now.
 - Tests: tests/orchestrator/test_session_feed_call.py, test_session_feed_engine.py, test_runs_watcher_partials.py, tests/connectors/test_router_progress.py, tests/engine/test_engine_agent_live.py, webui/src/__tests__/terminal-text.test.ts, terminal-tab.test.tsx.
-- Diagram label: An agent's work is read live in a Terminal tab; xterm.js draws it, view only (D874)
+- Diagram label: An agent's work is read live in a Terminal tab; xterm.js draws it, view only (D879)

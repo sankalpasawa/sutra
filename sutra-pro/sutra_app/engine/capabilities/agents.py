@@ -99,7 +99,7 @@ class AgentLiveCapability(Capability):
     and `{"tool": title}` (a tool call); the router's `finish_hooks` say when a call ends. The capability adds nothing to a call; it only watches it.
 
     The file: `{"schema": "agent-live/1", "at": <epoch>, "agents": {"W-3": {"call", "since", "step", "text", "tool", "tools"}}}`, replaced atomically (0600).
-    A call that keeps its Claude session also has "session" and "cwd" (D874), the two keys its row of `calls.jsonl` gets when it ends, so the session can be read while it works.
+    A call that keeps its Claude session also has "session" and "cwd" (D879), the two keys its row of `calls.jsonl` gets when it ends, so the session can be read while it works.
     An agent is listed from its first event of a call until the call ends. `write_now()` writes at once (the thread calls it, throttled; tests call
     it directly); `threaded=False` leaves the thread out."""
 
@@ -168,7 +168,7 @@ class AgentLiveCapability(Capability):
             if isinstance(tool, str):
                 entry["tool"] = tool
                 entry["tools"] += 1
-            if "session" in event:                         # D874: a program that keeps none (a fallback to Codex) takes back what an earlier attempt said
+            if "session" in event:                         # D879: a program that keeps none (a fallback to Codex) takes back what an earlier attempt said
                 entry.pop("session", None), entry.pop("cwd", None)
                 if isinstance(event["session"], str) and isinstance(event.get("cwd"), str):
                     entry["session"], entry["cwd"] = event["session"], event["cwd"]

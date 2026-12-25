@@ -127,7 +127,7 @@ export function AgentSession({
   const tail: SessionTail = feed.windowed ? 'cut' : feed.live ? 'live' : 'ended'
   const turns = useMemo(() => (feed.source === 'none' ? [] : buildConversation(events, feed.source, tail)), [events, feed.source, tail])
 
-  // ---- the terminal (D874): the agent's calls with what each one's Claude session holds, the running one's too
+  // ---- the terminal (D879): the agent's calls with what each one's Claude session holds, the running one's too
   const terminal = mode === 'terminal'
   const callSessions = useCallSessions(feed.resolved?.sid ?? null, events, feed.liveCall, terminal && feed.source === 'engine')
   const liveText = useRef({ call: -1, text: '' })

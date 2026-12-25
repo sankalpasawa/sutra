@@ -196,7 +196,7 @@ def test_live_call_only_while_listed_in_agent_live(rig):
 
 
 def test_a_live_call_names_its_session_and_the_run_goes_on_between_calls(rig):
-    """D874: the id only (never the folder), and only a plain one; `run_live` stays true when no call runs, so a page keeps looking for the next."""
+    """D879: the id only (never the folder), and only a plain one; `run_live` stays true when no call runs, so a page keeps looking for the next."""
     rig.live({"W-3": {"call": 8, "since": 1.0, "step": 3, "text": "", "tool": "", "tools": 0, "session": "s-1", "cwd": "out"},
               "W-4": {"call": 9, "since": 1.0, "step": 4, "text": "", "tool": "", "tools": 0, "session": "../s-1", "cwd": "out"}})
     assert rig.page(rig.w3)["live_call"] == {"call": 8, "since": 1.0, "step": 3, "text": "", "tool": "", "tools": 0, "session": "s-1"}

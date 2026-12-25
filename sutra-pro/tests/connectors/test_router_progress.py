@@ -68,7 +68,7 @@ def test_the_text_events_are_as_before_and_tool_calls_do_not_disturb_them():
 
 
 def test_a_call_that_keeps_its_session_says_which_when_its_program_starts():
-    """D874: the id and the folder, once per program; a program that keeps none (Codex after a fallback) takes back what the first said; a call that never asked says nothing."""
+    """D879: the id and the folder, once per program; a program that keeps none (Codex after a fallback) takes back what the first said; a call that never asked says nothing."""
     started = ConnectorEvent(kind="started", data={"session_id": "s-1"})
     for kept, said in (("out/W-3", [{"session": "s-1", "cwd": "out/W-3"}]), ("", [{"session": None, "cwd": ""}]), (None, [])):
         got = []

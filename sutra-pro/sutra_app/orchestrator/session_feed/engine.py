@@ -20,7 +20,7 @@ Guards (read only throughout; the client names only the chat session id):
 | G10 | `?call=N` (D549, D565): the call's `tools.session` must be a plain id (no `/`, no `..`), its `tools.cwd` a relative folder (a builder's folder, or a function agent's `agent-sessions/<agent>`) whose real path lies inside the run folder; the file is then found by `claude.locate` under the projects folder (G3 to G5) |
 
 While a call that keeps its session runs it has no row yet, but its entry in `agent_live.json` names the same two facts (`session`, `cwd`), so `?call=N` reads its session as it grows
-(D874), under the same G10. `live_call.session` is that id, and `run_live` says the run goes on: the agent may start another call.
+(D879), under the same G10. `live_call.session` is that id, and `run_live` says the run goes on: the agent may start another call.
 
 `live_call` and `live` are true only while the agent is listed in `agent_live.json` AND its run is live: a run that was killed leaves its last entries behind.
 """
@@ -121,7 +121,7 @@ def _live_raw(run_real: str, agent: str) -> dict | None:
 
 def _live_entry(run_real: str, agent: str, scrub: Callable[[Any], Any] | None) -> dict | None:
     """`{call, since, step, text, tool, tools, session}` of the agent's entry in `agent_live.json`, redacted, or None when it is not listed. `session` is the id of
-    the Claude session the call keeps (D874), None when it keeps none; the folder it is keyed by is not served."""
+    the Claude session the call keeps (D879), None when it keeps none; the folder it is keyed by is not served."""
     entry = _live_raw(run_real, agent)
     if entry is None:
         return None
@@ -142,7 +142,7 @@ def _live_call_id(entry: dict) -> int | None:
 
 
 def _live_as(found: Engine, call: int) -> dict | None:
-    """The `tools` a running call `call` will have in its row (`session` and `cwd`), from its live entry, or None when that call is not running now (D874)."""
+    """The `tools` a running call `call` will have in its row (`session` and `cwd`), from its live entry, or None when that call is not running now (D879)."""
     if not found.run_live or found.run_real is None or found.agent is None:
         return None
     entry = _live_raw(found.run_real, found.agent["name"])

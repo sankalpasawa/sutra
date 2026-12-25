@@ -1,4 +1,4 @@
-/** terminalText.ts — what the Terminal tab writes (D874). Pure: transcript events in, one string for xterm.js out. No React, no fetch.
+/** terminalText.ts — what the Terminal tab writes (D879). Pure: transcript events in, one string for xterm.js out. No React, no fetch.
  *
  *  The string only grows while an agent works, in the order things happened, so the view can write just the new end of it. Nothing an agent wrote
  *  reaches the terminal as a control code: `plain` takes them all out, and the only colour codes in the string are the ones made here. */

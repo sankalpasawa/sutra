@@ -66,7 +66,7 @@ export interface TranscriptLiveCall {
   text: string
   tool: string
   tools: number
-  /** The Claude session the call keeps (D874): `?call=<call>` reads it while the call runs. Null or absent when it keeps none. */
+  /** The Claude session the call keeps (D879): `?call=<call>` reads it while the call runs. Null or absent when it keeps none. */
   session?: string | null
 }
 
@@ -93,7 +93,7 @@ export interface TranscriptPage {
   meta: TranscriptMeta | null
   live_call: TranscriptLiveCall | null
   truncated: boolean
-  /** True for the engine source only (D874): the agent's run goes on, so it may start another call although none runs now. */
+  /** True for the engine source only (D879): the agent's run goes on, so it may start another call although none runs now. */
   run_live?: boolean
 }
 

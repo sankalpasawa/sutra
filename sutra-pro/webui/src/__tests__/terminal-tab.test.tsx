@@ -5,7 +5,7 @@ import { IDLE_POLL_MS, POLL_MS } from '../hooks/useSessionFeed'
 import type { TranscriptEvent } from '../api/sessionFeed'
 import { assistantText, engineCall, page, toolResult, toolUse } from '../test/sessionKit'
 
-/** D874: the Terminal tab. xterm.js needs a real canvas, so it is stood in for only here, by an object that keeps what is written to it. */
+/** D879: the Terminal tab. xterm.js needs a real canvas, so it is stood in for only here, by an object that keeps what is written to it. */
 const made = vi.hoisted(() => ({ cols: 80, resize: null as null | (() => void), terms: [] as { options: Record<string, unknown>; cols: number; shown: string; resets: number; writes: string[]; disposed: boolean; keys: (e: KeyboardEvent) => boolean }[] }))
 vi.mock('@xterm/xterm', () => ({
   Terminal: class {
