@@ -53,6 +53,10 @@
       "$ref": "#/$defs/JsonValue",
       "default": null
     },
+    "board": {
+      "$ref": "#/$defs/JsonValue",
+      "default": null
+    },
     "board_read": {
       "default": [],
       "items": {
