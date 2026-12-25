@@ -3,6 +3,12 @@
     "Context": {
       "additionalProperties": false,
       "properties": {
+        "business": {
+          "default": "not recorded",
+          "maxLength": 300,
+          "title": "Business",
+          "type": "string"
+        },
         "business_type": {
           "maxLength": 300,
           "title": "Business Type",

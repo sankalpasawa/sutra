@@ -98,28 +98,6 @@ export const DEPARTMENTS = [
 
 export const SHARED_STATUS = { connected: false, repo: '', counts: {}, items: [] }
 
-export const PACKS = [
-  {
-    id: 'money-movement',
-    name: 'Money movement',
-    use_case: 'Teams that move money.',
-    fits: 'Payments.',
-    lines: [{ function: 'audit', tag: 'always', text: 'Record every transfer with who approved it.' }],
-  },
-]
-
-export function teamRules(rules: { tag: string; text: string }[], pack: string | null = null): Record<string, unknown> {
-  return {
-    dept_id: 'web',
-    rules,
-    pack: pack ? PACKS.find((p) => p.id === pack) : null,
-    declined: [],
-    rev: 'rev-1',
-    max_rules: 20,
-    max_chars: 300,
-  }
-}
-
 /** D805: one template whole, as `GET /api/vault/template` answers (template-detail/1). Made up: no business, run or file here is real. */
 export function wireTemplateDetail(over: Record<string, unknown> = {}): Record<string, unknown> {
   return {

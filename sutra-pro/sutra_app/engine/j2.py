@@ -14735,6 +14735,7 @@ class J2Run:
         need["asks"] = {"goal": atom.get("goal"), "expected_output": [x.get("text") for x in atom.get("expected_output")
                                                                       or [] if isinstance(x, dict)],
                         "context": atom.get("context"), "constraints": atom.get("constraints")}
+        need["_outputs"] = [str(o) for o in w.get("outputs") or []]      # P318 (D882): the files it declares (never in a prompt)
         need["inputs"] = {}      # no earlier document: a document is a file of the product (D472, D591)
         return need
 

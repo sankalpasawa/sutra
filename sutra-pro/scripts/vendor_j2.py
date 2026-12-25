@@ -21102,7 +21102,101 @@ P317_EDITS = (      # D878: the plan is made with the run's dollars in view; whe
 )
 EDITS = EDITS + P317_EDITS
 
+P318_EDITS = (      # D882: a template carries the business it was made for; a field that names a file fits by the workflow's declared output
+    Over('P318', 'j2_template_lib.py', 'class Context(BaseModel):\n    model_config = ConfigDict(extra="forbid")\n    business_type: str\n',
+         'class Context(BaseModel):\n    model_config = ConfigDict(extra="forbid")\n    business_type: str\n'
+         '    business: str = NOT_RECORDED      # P318 (D882): who it was made for (the charter\'s business); not part of the sha\n'),
+    Over('P318', 'j2_template_lib.py', """        same = next((v for v in entry["versions"] if v["sha"] == sha), None)
+        if same:
+            return get(""", """        same = next((v for v in entry["versions"] if v["sha"] == sha), None)
+        if same:
+            if _fill_business(entry, same, t):      # P318 (D882)
+                _save_index(idx)
+            return get("""),
+    Over('P318', 'j2_template_lib.py', """            "created": time.strftime("%Y-%m-%dT%H:%M:%S"), "fingerprints": [t.context.fingerprint],
+            "used_by": []}
+""", """            "created": time.strftime("%Y-%m-%dT%H:%M:%S"), "fingerprints": [t.context.fingerprint],
+            "used_by": [], **_own_business(t)}      # P318 (D882)
+"""),
+    Over('P318', 'j2_template_lib.py', """def _version_row(t, meta):
+""", """def _own_business(t):
+    \"\"\"P318 (D882): {"business": {name, type}} when the template itself says who it was made for, else {}. A version that came from
+    another computer has no run here to read it from.\"\"\"
+    name = " ".join(str(t.context.business or "").split())
+    return {"business": {"name": name, "type": t.context.business_type}} if name and name != NOT_RECORDED else {}
+
+
+def _fill_business(entry, v, t):
+    \"\"\"P318 (D882): a stored version whose business was never recorded takes it from the same template (the same sha) that says it:
+    in meta.json and the index row, never in the spec. A recorded one is never changed. True when it wrote.\"\"\"
+    own = _own_business(t)
+    if not own or (v.get("business") or {}).get("name") not in (None, "", NOT_RECORDED):
+        return False
+    d = vdir(entry["artifact"], entry["section"], entry["slug"], v["version"])
+    meta = _read(os.path.join(d, "meta.json")) or {}
+    meta.update(own)
+    _write(os.path.join(d, "meta.json"), meta)
+    v.update(own)
+    return True
+
+
+def _version_row(t, meta):
+"""),
+    Over('P318', 'j2_template_lib.py', """            "made_by": t.made_by.model_dump(), "used_by": list(meta.get("used_by") or [])}
+
+
+def mark_used""", """            "made_by": t.made_by.model_dump(), "used_by": list(meta.get("used_by") or []), **_own_business(t)}
+
+
+def mark_used"""),
+    Over('P318', 'j2_template_lib.py', """           "business": {"name": made["business"], "type": made["business_type"]}, "mock": made["mock"],
+           "collected_from\"""", """           "business": {"name": made["business"], "type": made["business_type"]}, "mock": made["mock"], **_own_business(t),
+           "collected_from\""""),
+    Over('P318', 'j2_template_lib.py', """           "business": {"name": made["business"], "type": made["business_type"]}, "mock": made["mock"]}
+    missing""", """           "business": {"name": made["business"], "type": made["business_type"]}, "mock": made["mock"], **_own_business(t)}
+    missing"""),
+    Over('P318', 'j2_template_lib.py', """                                "atom": str(ctx.get("atom") or ""), "agent": agent},
+                    "context": {"business_type": need["business_type"], \"""", """                                "atom": str(ctx.get("atom") or ""), "agent": agent},
+                    "context": {"business_type": need["business_type"], "business": str(need.get("site") or NOT_RECORDED)[:300], \""""),
+    Over('P318', 'j2_template_lib.py', """"agent": str(ctx.get("agent") or "template generator")},
+            "context": {"business_type": need["business_type"], \"""", """"agent": str(ctx.get("agent") or "template generator")},
+            "context": {"business_type": need["business_type"], "business": str(need.get("site") or NOT_RECORDED)[:300], \""""),
+    Over('P318', 'j2_template_lib.py', """def shape_fit(t, gen, need, cited=None):
+""", """FILE_WORDS = {"file", "files"}      # P318: the last word of a field's name that says the field names a file
+
+
+def declared_output(f, need):
+    \"\"\"P318 (D882): the file this workflow declares that a file field names, else None. Only a field whose name ends in "file" or
+    "files" and whose type is text (test_file, page_files): every other word of its name must be a word of ONE declared file's own
+    name (test_file: site/test_page.py). A folder's name never counts, and neither does a field that names content.\"\"\"
+    words = _tokens_seq(f.name.replace("_", " "))
+    if len(words) < 2 or words[-1] not in FILE_WORDS or f.type not in ("string", "list[string]"):
+        return None
+    mine = set(words[:-1]) - SHAPE_PLAIN_WORDS
+    if not mine:
+        return None
+    return next((str(o) for o in need.get("_outputs") or []
+                 if mine <= _tokens(os.path.splitext(str(o).replace("\\\\", "/").rsplit("/", 1)[-1])[0].replace("_", " "))), None)
+
+
+def shape_fit(t, gen, need, cited=None):
+""", supersedes=('P298',)),
+    Over('P318', 'j2_template_lib.py', """    fact", "fact"}); else it is a misfit: this need gives no ground for it. A""", """    fact", "fact"}), or it names a file and the workflow declares that file ({"field", "by": "declared output", "output"}, P318:
+    declared_output); else it is a misfit: this need gives no ground for it. A""", supersedes=('P298',)),
+    Over('P318', 'j2_template_lib.py', """list(need.get("facts") or []))[:300]})
+        else:
+            misfits.append(f.name)""", """list(need.get("facts") or []))[:300]})
+        elif declared_output(f, need):
+            fits.append({"field": f.name, "by": "declared output", "output": declared_output(f, need)[:300]})
+        else:
+            misfits.append(f.name)""", supersedes=('P298',)),
+    Over('P318', 'j2.py', """        need["inputs"] = {}      # no earlier document""", """        need["_outputs"] = [str(o) for o in w.get("outputs") or []]      # P318 (D882): the files it declares (never in a prompt)
+        need["inputs"] = {}      # no earlier document""", supersedes=('P137',)),
+)
+EDITS = EDITS + P318_EDITS
+
 PATCH_NOTES = {
+    "P318": "(D882; amends P298 and P312; no prompt changes) a template's `context` holds `business`, the need's `site` (the charter's business), outside the sha; `_own_business` puts it on the version's meta.json and index row when it is stored, so a version from another computer has it, and `_fill_business` gives it to a stored version of the same sha that had none. `shape_fit`: a required field that names a file (its name ends in `file` or `files`) also fits when the workflow declares a file whose own name holds the field's other words (`declared_output`, recorded as `by: declared output`); `_template_need` passes the declared files as `_outputs`, a key no prompt shows",
     "P316": "(D877; amends D674; prompt-changing per D249: the planner's rules, the judge's size question, and one new planning call when a workflow is opened) rule R8, one result per workflow: after the first plan `Session.split` opens each workflow that delivers more than `PARTS_MAX` of the judge's item questions (`parts_over`) and Adaptation cuts it or keeps it whole with a reason; `apply_splits` takes a cut only when the pieces deliver the same items once each, share no file and keep the plan sound, sends the others back once and then keeps those workflows whole. The judge's S2 asks for one result and weighs 0.15; a workflow whose only fault is its size gets one round and is never refused for it (`only_size`)",
     "P317": "(D878; prompt-changing per D249, only in a run with a dollar limit: one paragraph in the planner's task) `_money_note` asks the planner which done-when items could come later, the one missed least first, and tells it no amount. When the plan's workflows at `USD_PER_WORKFLOW` (measured) come to more than the run's dollars, `_ask_money` asks the Requester once, before anything is built: the main part first (code takes no more of those items than the money asks for, and leaves out the workflows only they need, `j2_realization.without`; a part that still costs more than the run has says what it adds), more money, or start and be asked when it runs out. Their own words are read as at every limit question; only a click takes the option's own amount. Decide for me starts as before",
     "P315": "(D876; prompt-changing per D249: every workflow agent's system prompt outside the Builder role, and the planner's format and stage table) `WORK_AS`: a workflow agent's prompt opens with its stage's role and approach (stages.json), before its role text; the plan format and adaptation.md say a factor's `stages` are the ones that own it, which is what `plan_faults` checks; the notes of the two research stages say what the no-web rule says",

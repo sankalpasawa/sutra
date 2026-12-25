@@ -21,6 +21,9 @@ a finding names the file, the line and the rule, never the secret, the address o
                     checked against), or one of the app's known secret values when a redactor is given
     home-path       a path under a person's home folder: /Users/<name>/, /home/<name>/, C:\\Users\\<name>\\, ~/
     email           an email address, other than one at a made-up domain (EXAMPLE_DOMAINS)
+    phone           D881: a phone number: +<country> and 8 to 15 digits written any usual way, 415 555 2671 with spaces, dots,
+                    hyphens or brackets, and ten digits that start 6 to 9 (98765 43210). A made-up one passes: a number that
+                    ends in seven zeros, and the film numbers 555-0100 to 555-0199
     name            one of the names given in `names` (the people this computer knows: the caller passes them), as a whole word
 
     check(folder, kind, names=(), redact=None) -> [{"file", "line", "rule", "words"}]      kind: "template" | "run-template" | "program"
@@ -61,6 +64,12 @@ HOME_PATH = re.compile(r"""(?x)
     | (?<![\w./-])~/                              # ~/ at the start of a path
 """)
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+)")
+# measured on a real library and on this product's own text (D881): it finds the numbers and no line range, date, version or digest
+PHONE = re.compile(r"""(?x)
+      (?<![\w.+-])\+\d(?:[\s.-]?\(?\d\)?){7,14}(?![\w-])      # +<country> ..., one separator at most between two digits
+    | (?<![\w.-])\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}(?![\w-])   # 415 555 2671, (415) 555-2671, 415.555.2671
+    | (?<![\w.-])[6-9]\d{4}[\s-]?\d{5}(?![\w.-])               # 98765 43210, 9876543210
+""")
 
 WORDS = {
     "link": "a link, not a file of its own",
@@ -76,6 +85,7 @@ WORDS = {
     "secret": "text with the shape of a secret",
     "home-path": "a path under a person's home folder",
     "email": "an email address",
+    "phone": "a phone number",
     "name": "a person's name this computer knows",
 }
 
@@ -102,6 +112,11 @@ def _is_example(domain):
     return d in EXAMPLE_DOMAINS or any(d.endswith("." + e) for e in EXAMPLE_DOMAINS) or d.endswith(EXAMPLE_ENDINGS)
 
 
+def _is_made_up_phone(text):
+    digits = re.sub(r"\D", "", text)
+    return digits.endswith("0000000") or digits[-7:-2] == "55501"
+
+
 def _matches(rel, patterns):
     parts = rel.lower().split("/")
     return any(fnmatch.fnmatch(p, pat) for p in parts for pat in patterns)
@@ -126,6 +141,8 @@ def _text_findings(rel, text, names, redact):
             found.append(_finding(rel, "home-path", i))
         if any(not _is_example(m.group(1)) for m in EMAIL.finditer(row)):
             found.append(_finding(rel, "email", i))
+        if any(not _is_made_up_phone(m.group(0)) for m in PHONE.finditer(row)):
+            found.append(_finding(rel, "phone", i))
         if any(p.search(row) for p in names):
             found.append(_finding(rel, "name", i))
     return found

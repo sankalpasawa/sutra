@@ -3995,5 +3995,25 @@
   "id": "D878",
   "label": "A plan that costs more than the run has is asked about before anything is built (D878)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D879",
+  "label": "Library: Templates, Skills, Artifacts (D879)",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D880",
+  "label": "A run's templates go to the shared library as one pull request (D880)",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D881",
+  "label": "The shared library is the shared-library folder of the Sutra repository (D881)",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D882",
+  "label": "A template carries its business; a declared file lets a file field fit (D882)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

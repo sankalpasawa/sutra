@@ -17,6 +17,10 @@ crashed run none.
     catalog       `j2_template_lib.collect(<team runs folder>, runs=[<this run>])` under the library lock (P10): the templates this run
                   stored reach the catalog. Only when the template library is on for the run (`EngineSettings.effective()`, D178; D841: auto reuse went), the run is not a mock run (a scripted
                   run teaches the library nothing) and it stored templates. A lock that stays taken for the whole wait skips the step.
+    share         D880, last, and only for a run of a computer whose `<data>/shared-library.json` says `"share_after_run": true`
+                  (`SHARE_STEPS`: any other run does not even get a trace line for it): the templates this run made go to the shared
+                  library as ONE pull request (`shared_auto.after_run`). Never for a mock run. It reaches the network (a pull, a
+                  push, `gh`), so it can be slow: it is the last step, and nothing waits behind it.
 
 The steps run in the engine process (D14: files only, the server never writes the library) and every one of them is guarded. An exception,
 a `SystemExit` (`j2_agent_views.build` raises one for a folder that is not there) or a step that took more than `STEP_SECONDS` is traced
@@ -31,6 +35,7 @@ step returns: a step cannot be cut short from outside without leaving a half-wri
 The J2 modules are imported inside the steps, never here: the host sets the J2 environment before J2 is first imported, and this module
 is imported by `loop.py` before that.
 """
+import os
 import time
 from collections.abc import Callable
 from typing import Any, Optional
@@ -39,7 +44,7 @@ from sutra_app.library.types import clip
 
 from ..events import END_STATUSES
 
-__all__ = ["run_steps", "agent_views", "catalog", "export", "handoff", "Skip", "STEPS", "STOPPED_STEPS", "NODE_STEPS", "ENDED_WELL", "STEP_SECONDS", "TRACE_TYPE"]
+__all__ = ["run_steps", "agent_views", "catalog", "export", "handoff", "share", "Skip", "STEPS", "STOPPED_STEPS", "NODE_STEPS", "SHARE_STEPS", "share_is_on", "ENDED_WELL", "STEP_SECONDS", "TRACE_TYPE"]
 
 ENDED_WELL = END_STATUSES[:2]                      # the `run.ended` statuses that get the steps (`done`, `done_with_open_items`): the statuses have one owner, events.py (D188, R-3)
 STEP_SECONDS = 10.0                                # a step that takes longer ends the rest (D142)
@@ -111,7 +116,36 @@ def export(host) -> dict:
     return export_module.step(host)
 
 
+def share(host) -> dict:
+    """This run's own templates to the shared library, as one pull request (D880): see shared_auto.py. After `catalog`, which is what
+    puts the run's templates in the library's index."""
+    from .. import shared_auto
+    data = str(host.paths.data_dir)
+    if not shared_auto.enabled(data):
+        raise Skip("sending a run's templates to the shared library is off")
+    if host.mock:
+        raise Skip("a mock run shares nothing")
+    from sutra_app import __version__
+
+    from .. import runout
+    row = shared_auto.after_run(data, str(host.paths.library_dir), host.paths.run_id, redact=runout.redactor(), made_with=__version__)
+    return {"sent": len(row["sent"]), "left_out": len(row["skipped"]), "pull_request": bool(row["pr"]), "pushed": bool(row["ok"])}
+
+
+def share_is_on(host) -> bool:
+    """Does this computer's `shared-library.json` ask for the share step (D880)? Read here as plain JSON: `shared_auto` imports J2's
+    library, which this module must not import before a step runs. Anything unreadable is "no"."""
+    import json
+    try:
+        with open(os.path.join(str(host.paths.data_dir), "shared-library.json"), encoding="utf-8") as f:
+            got = json.load(f)
+    except (OSError, ValueError, AttributeError, TypeError):
+        return False
+    return isinstance(got, dict) and got.get("share_after_run") is True
+
+
 STEPS: tuple[tuple[str, Step], ...] = (("agent_views", agent_views), ("export", export), ("catalog", catalog))      # export before the catalog: its lock may wait 30 s (D428)
+SHARE_STEPS: tuple[tuple[str, Step], ...] = (("share", share),)          # D880: added after `STEPS` only when the setting is on, so every other run has the steps (and the trace lines) it always had
 STOPPED_STEPS: tuple[tuple[str, Step], ...] = (("export", export),)      # D718 (R-72): a stopped run's files still reach the project folder
 NODE_STEPS: tuple[tuple[str, Step], ...] = (("handoff", handoff),)       # added after `STEPS` for the run of a node only: any other run has the steps (and the trace lines) it always had (MAN-6)
 
@@ -130,6 +164,8 @@ def run_steps(host, status: str, steps: Optional[tuple[tuple[str, Step], ...]] =
     slow: Optional[str] = None                                    # the name of the first step over the limit
     if steps is None:
         steps = (NODE_STEPS if getattr(getattr(host, "task", None), "node", None) is not None else ()) + STEPS     # a node's hand-off goes FIRST: a slow step must never cost it its hand-off (G1, D311)
+        if share_is_on(host):
+            steps = steps + SHARE_STEPS                              # D880: last, it reaches the network
     for name, step in steps:
         row: dict[str, Any] = {"step": name}
         asked_to_stop = getattr(host, "stopping", None)

@@ -1281,6 +1281,39 @@ def test_the_old_products_workflows_do_not_start_on_a_change_that_only_touches_t
         pytest.skip("the old product's workflows are not beside these")
 
 
+def starts_on(wf, event, files):
+    """Would GitHub start this workflow for `event` on a change of exactly `files`? Its rule: a path filter starts the workflow when
+    at least one changed file matches one of its patterns; no filter starts it on any change. `files` come with a branch, never a tag."""
+    on = triggers(wf)
+    if event not in on:
+        return False
+    rule = on[event] or {}
+    if event == "push" and "tags" in rule and "branches" not in rule:
+        return False                                              # a push of a tag only: a branch never starts it
+    filters = rule.get("paths")
+    return True if filters is None else any(fnmatch.fnmatchcase(f, pattern) for f in files for pattern in filters)
+
+
+def test_a_pull_request_that_only_changes_the_shared_library_folder_starts_no_workflow_and_a_change_to_code_starts_the_whole_gate():
+    """D881: the app opens pull requests that add templates under shared-library/ at the repository's root and touch nothing else. None of
+    them may spend the 20 minutes of this product's gate (or any other workflow), and a change to the code must still run all of it."""
+    shared = ["shared-library/templates/website/section/made-up/v1/item.json", "shared-library/templates/website/section/made-up/v1/spec.json",
+              "shared-library/run-templates/made-up/v1/template.json", "shared-library/library.json"]
+    every = sorted(WORKFLOWS.glob("*.yml"))
+    assert "sutra-pro-ci.yml" in [p.name for p in every]
+    for path in every:
+        for event in ("pull_request", "push"):
+            assert not starts_on(load(path), event, shared), f"{path.name} would start on a {event} that only adds shared templates"
+    code = ["sutra-pro/sutra_app/engine/shared_share.py"]
+    for name in ("ci.yml", "vendor-check.yml"):
+        for event in ("pull_request", "push"):
+            assert starts_on(named(name), event, code), f"{name} must start on a {event} that changes this product's code"
+            assert starts_on(named(name), event, shared + code), f"{name} must start when a change to code comes with shared templates"
+    wanted = {"backend-smoke", "engine", "webui", "layout", "e2e", "desktop", "package", "windows-sandbox"}
+    assert set(named("ci.yml")["jobs"]) == wanted, "a change to code runs every job: none of them has a path condition of its own"
+    assert not [name for name, job in named("ci.yml")["jobs"].items() if "if" in job]
+
+
 # ---------------------------------------------------------------- sutra-pro-release-windows.yml
 
 @pytest.fixture(scope="module")
