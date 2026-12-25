@@ -433,5 +433,6 @@
     "usd": 0.4321
   },
   "live_call": null,
-  "truncated": false
+  "truncated": false,
+  "run_live": false
 }

@@ -93,7 +93,7 @@ export interface TranscriptPage {
   meta: TranscriptMeta | null
   live_call: TranscriptLiveCall | null
   truncated: boolean
-  /** Engine source only (D874): the agent's run goes on, so it may start another call although none runs now. */
+  /** True for the engine source only (D874): the agent's run goes on, so it may start another call although none runs now. */
   run_live?: boolean
 }
 
