@@ -160,6 +160,12 @@
           "title": "Audience",
           "type": "string"
         },
+        "business": {
+          "default": "",
+          "maxLength": 120,
+          "title": "Business",
+          "type": "string"
+        },
         "business_type": {
           "default": "",
           "maxLength": 120,
@@ -945,6 +951,12 @@
           "default": "",
           "maxLength": 600,
           "title": "Audience",
+          "type": "string"
+        },
+        "business": {
+          "default": "",
+          "maxLength": 120,
+          "title": "Business",
           "type": "string"
         },
         "business_type": {

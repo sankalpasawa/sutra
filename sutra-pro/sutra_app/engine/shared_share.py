@@ -165,6 +165,21 @@ def _template_sha(folder):
         return None
 
 
+def _business_of(folder):
+    """The business a shared template says it was made for, or "" (D882: one shared before it was recorded says none)."""
+    got = ((_json(os.path.join(folder, "spec.json")) or {}).get("context") or {}).get("business")
+    return got if isinstance(got, str) and got != L.NOT_RECORDED else ""
+
+
+def _with_business(t, meta):
+    """D882: a template made before its own record held the business takes it from this library's record of the version, so the shared
+    copy says who it was made for: another computer has no run to read it from."""
+    name = ((meta or {}).get("business") or {}).get("name")
+    if t.context.business in ("", L.NOT_RECORDED) and isinstance(name, str) and name.strip():
+        t.context.business = name.strip()[:300]
+    return t
+
+
 def _pack_template(ref, copy, also=None, **_):
     parts = [ref.get("artifact"), ref.get("section"), ref.get("slug")]
     version = ref.get("version")
@@ -177,10 +192,13 @@ def _pack_template(ref, copy, also=None, **_):
         t = L.SpecialisedTemplate.model_validate({**got[0], "used_by": []})
     except Exception:  # noqa: BLE001
         raise Refused("The template library's own check refuses this template, so it is not shared.") from None
+    t = _with_business(t, got[1])
+    mine = "" if t.context.business == L.NOT_RECORDED else t.context.business
     parts = [t.artifact, L.slug(t.section), L.slug(t.name)]
     there = _shared_versions(copy, "template", parts, also)
     sha = t.compute_sha()
-    already = next((n for n, folder in sorted(there.items()) if _template_sha(folder) == sha), None)
+    # the sha does not cover the business: a shared version that says none does not stand for one that does (D882)
+    already = next((n for n, folder in sorted(there.items()) if _template_sha(folder) == sha and (_business_of(folder) or not mine)), None)
     n = max(there, default=0) + 1
     spec = t.model_dump(exclude={"used_by"})
     spec["version"], spec["sha"] = n, sha

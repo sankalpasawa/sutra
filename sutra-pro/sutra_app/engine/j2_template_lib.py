@@ -99,6 +99,7 @@ class MadeBy(BaseModel):
 class Context(BaseModel):
     model_config = ConfigDict(extra="forbid")
     business_type: str
+    business: str = NOT_RECORDED      # P318 (D882): who it was made for (the charter's business); not part of the sha
     facts_used: List[str]
     fingerprint: str
 
@@ -1067,6 +1068,8 @@ def _store(t, fingerprint=None):
     if entry:
         same = next((v for v in entry["versions"] if v["sha"] == sha), None)
         if same:
+            if _fill_business(entry, same, t):      # P318 (D882)
+                _save_index(idx)
             return get(f"{t.name}@{same['version']}", t.artifact, t.section), same["version"], False
         version = max(_numbers_taken(idx, t.artifact, t.section, tslug)) + 1
     else:
@@ -1085,7 +1088,7 @@ def _store(t, fingerprint=None):
     meta = {"schema": SCHEMA, "name": t.name, "version": version, "sha": sha, "schema_sha": sha_of(schema),
             "model_sha": hashlib.sha256(src.encode("utf-8")).hexdigest(), "class": class_name(t),
             "created": time.strftime("%Y-%m-%dT%H:%M:%S"), "fingerprints": [t.context.fingerprint],
-            "used_by": []}
+            "used_by": [], **_own_business(t)}      # P318 (D882)
     _write(os.path.join(d, "meta.json"), meta)
     entry["versions"].append(_version_row(t, meta))
     entry["description"] = t.description
@@ -1093,11 +1096,32 @@ def _store(t, fingerprint=None):
     return t, version, True
 
 
+def _own_business(t):
+    """P318 (D882): {"business": {name, type}} when the template itself says who it was made for, else {}. A version that came from
+    another computer has no run here to read it from."""
+    name = " ".join(str(t.context.business or "").split())
+    return {"business": {"name": name, "type": t.context.business_type}} if name and name != NOT_RECORDED else {}
+
+
+def _fill_business(entry, v, t):
+    """P318 (D882): a stored version whose business was never recorded takes it from the same template (the same sha) that says it:
+    in meta.json and the index row, never in the spec. A recorded one is never changed. True when it wrote."""
+    own = _own_business(t)
+    if not own or (v.get("business") or {}).get("name") not in (None, "", NOT_RECORDED):
+        return False
+    d = vdir(entry["artifact"], entry["section"], entry["slug"], v["version"])
+    meta = _read(os.path.join(d, "meta.json")) or {}
+    meta.update(own)
+    _write(os.path.join(d, "meta.json"), meta)
+    v.update(own)
+    return True
+
+
 def _version_row(t, meta):
     return {"version": t.version, "sha": t.sha, "schema_sha": meta["schema_sha"], "description": t.description,
             "fingerprints": list(meta.get("fingerprints") or []), "business_type": t.context.business_type,
             "facts": list(t.context.facts_used), "fields": [f.name for f in t.fields], "enums": _enums(t),
-            "made_by": t.made_by.model_dump(), "used_by": list(meta.get("used_by") or [])}
+            "made_by": t.made_by.model_dump(), "used_by": list(meta.get("used_by") or []), **_own_business(t)}
 
 
 def mark_used(t, use, fingerprint=None):
@@ -1668,11 +1692,29 @@ def _tokens_seq(text):
     return re.findall(r"[a-z0-9]+", str(text or "").lower())
 
 
+FILE_WORDS = {"file", "files"}      # P318: the last word of a field's name that says the field names a file
+
+
+def declared_output(f, need):
+    """P318 (D882): the file this workflow declares that a file field names, else None. Only a field whose name ends in "file" or
+    "files" and whose type is text (test_file, page_files): every other word of its name must be a word of ONE declared file's own
+    name (test_file: site/test_page.py). A folder's name never counts, and neither does a field that names content."""
+    words = _tokens_seq(f.name.replace("_", " "))
+    if len(words) < 2 or words[-1] not in FILE_WORDS or f.type not in ("string", "list[string]"):
+        return None
+    mine = set(words[:-1]) - SHAPE_PLAIN_WORDS
+    if not mine:
+        return None
+    return next((str(o) for o in need.get("_outputs") or []
+                 if mine <= _tokens(os.path.splitext(str(o).replace("\\", "/").rsplit("/", 1)[-1])[0].replace("_", " "))), None)
+
+
 def shape_fit(t, gen, need, cited=None):
     """(fits, misfits) for each field a template requires beyond the generic's. A field fits when it is a field of the need
     ({"field", "by": "need field"}), a word of its name is a word of the need's facts ({"field", "by": "fact word", "words"}), or
     Adaptation named the fact of this need that holds it and code found that fact (cited: {field: quote}; {"field", "by": "cited
-    fact", "fact"}); else it is a misfit: this need gives no ground for it. A whole-page template offered for one section requires
+    fact", "fact"}), or it names a file and the workflow declares that file ({"field", "by": "declared output", "output"}, P318:
+    declared_output); else it is a misfit: this need gives no ground for it. A whole-page template offered for one section requires
     the other sections' fields, which no fact of the section holds, so it does not fit. The plain words of a name (SHAPE_PLAIN_WORDS)
     never make a field fit."""
     cited = cited if isinstance(cited, dict) else {}
@@ -1688,6 +1730,8 @@ def shape_fit(t, gen, need, cited=None):
             fits.append({"field": f.name, "by": "fact word", "words": words})
         elif cited_fact(cited.get(f.name), list(need.get("facts") or [])):
             fits.append({"field": f.name, "by": "cited fact", "fact": cited_fact(cited.get(f.name), list(need.get("facts") or []))[:300]})
+        elif declared_output(f, need):
+            fits.append({"field": f.name, "by": "declared output", "output": declared_output(f, need)[:300]})
         else:
             misfits.append(f.name)
     return fits, misfits
@@ -1917,7 +1961,7 @@ def route(need, ctx, ask=None, first=None, closest=None, choice=None):
                     "kind": "specialised", "extends": generic_ref(need["artifact"], need["section"]),
                     "made_by": {"run": str(ctx.get("run") or ""), "workflow": str(ctx.get("workflow") or ""),
                                 "atom": str(ctx.get("atom") or ""), "agent": agent},
-                    "context": {"business_type": need["business_type"], "facts_used": list(need["facts"]),
+                    "context": {"business_type": need["business_type"], "business": str(need.get("site") or NOT_RECORDED)[:300], "facts_used": list(need["facts"]),
                                 "fingerprint": need["fingerprint"]}}
             bad = refusal(data)
             if not bad:
@@ -2300,7 +2344,7 @@ def _accept(reply, need, gen, cands, ctx):
             "extends": generic_ref(need["artifact"], need["section"]),
             "made_by": {"run": str(ctx.get("run") or ""), "workflow": str(ctx.get("workflow") or ""),
                         "atom": str(ctx.get("atom") or ""), "agent": str(ctx.get("agent") or "template generator")},
-            "context": {"business_type": need["business_type"], "facts_used": list(need["facts"]),
+            "context": {"business_type": need["business_type"], "business": str(need.get("site") or NOT_RECORDED)[:300], "facts_used": list(need["facts"]),
                         "fingerprint": need["fingerprint"]}}
     for f in data["fields"] + [x for o in data["objects"] for x in (o.get("fields") or [])]:
         if isinstance(f, dict):
@@ -2586,7 +2630,7 @@ def _provenance(entry, v, t, facts_of):
     meta = _read(os.path.join(d, "meta.json")) or {}
     made = facts_of(t.made_by.run)
     add = {"made_by": {**t.made_by.model_dump(), "date": run_date(t.made_by.run)},
-           "business": {"name": made["business"], "type": made["business_type"]}, "mock": made["mock"]}
+           "business": {"name": made["business"], "type": made["business_type"]}, "mock": made["mock"], **_own_business(t)}
     missing = {k: x for k, x in add.items() if k not in meta}
     if missing:
         meta.update(missing)
@@ -2638,7 +2682,7 @@ def _place(idx, spec, meta, rid, d, where, facts_of):
            "created": meta.get("created") or run_date(t.made_by.run),
            "fingerprints": list(dict.fromkeys(list(meta.get("fingerprints") or []) + [t.context.fingerprint])),
            "made_by": {**t.made_by.model_dump(), "date": run_date(t.made_by.run)},
-           "business": {"name": made["business"], "type": made["business_type"]}, "mock": made["mock"],
+           "business": {"name": made["business"], "type": made["business_type"]}, "mock": made["mock"], **_own_business(t),
            "collected_from": {"run": rid, "where": where}, "used_by": [_use(rid, d)],
            **{k: meta[k] for k in ("adapted_from", "renamed_from") if meta.get(k)}}
     if renumbered:

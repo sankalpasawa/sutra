@@ -4010,5 +4010,10 @@
   "id": "D881",
   "label": "The shared library is the shared-library folder of the Sutra repository (D881)",
   "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D882",
+  "label": "A template carries its business; a declared file lets a file field fit (D882)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
