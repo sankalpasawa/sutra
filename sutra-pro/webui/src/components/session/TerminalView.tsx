@@ -7,6 +7,7 @@ import '@xterm/xterm/css/xterm.css'
 import { useTheme } from '../../lib/theme'
 import { colourResolver } from '../../three/scenePaint'
 import { CopyButton } from '../ui/CopyButton'
+import { layouter } from './terminalText'
 
 /** Lines kept above the screen: more than the loaded events can make in practice, and still bounded. */
 const SCROLLBACK = 20_000
@@ -17,16 +18,18 @@ function readTheme(): ITheme {
   const c = colourResolver()
   try {
     return {
-      background: c.of('var(--surface)'),
+      background: c.of('var(--bg)'),
       foreground: c.of('var(--ink)'),
-      cursor: c.of('var(--surface)'), // nothing is typed here: no cursor to see
-      cursorAccent: c.of('var(--surface)'),
+      cursor: c.of('var(--bg)'), // nothing is typed here: no cursor to see
+      cursorAccent: c.of('var(--bg)'),
       selectionBackground: c.of('var(--blue-bg)'),
       selectionForeground: c.of('var(--ink)'),
       red: c.of('var(--red)'),
       green: c.of('var(--green)'),
       yellow: c.of('var(--amber)'),
       blue: c.of('var(--blue)'),
+      magenta: c.of('var(--accent)'), // the line above a call
+      white: c.of('var(--muted)'), // a command's output
       brightBlack: c.of('var(--muted)'),
     }
   } finally {
@@ -42,7 +45,25 @@ export default function TerminalView({ text, label }: { text: string; label: str
   const box = useRef<HTMLDivElement>(null)
   const term = useRef<Terminal | null>(null)
   const written = useRef('')
+  const latest = useRef(text)
+  const lay = useRef(layouter())
   const { effective } = useTheme()
+
+  /** Writes what is new of the text; all of it again when something above changed (earlier events, a call's row in place of its live text) or the
+   *  width did, and then leaves a reader who scrolled up where they were. */
+  const draw = (t: Terminal): void => {
+    const now = lay.current(latest.current, t.cols)
+    if (now === written.current) return
+    if (written.current !== '' && now.startsWith(written.current)) t.write(now.slice(written.current.length))
+    else {
+      const { viewportY, baseY } = t.buffer.active
+      t.reset()
+      t.write(now, () => {
+        if (viewportY < baseY) t.scrollToLine(viewportY)
+      })
+    }
+    written.current = now
+  }
 
   useEffect(() => {
     const el = box.current
@@ -79,7 +100,11 @@ export default function TerminalView({ text, label }: { text: string; label: str
     fit.fit()
     term.current = t
     written.current = ''
-    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => fit.fit())
+    const watch = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => {
+      const was = t.cols
+      fit.fit()
+      if (t.cols !== was) draw(t)
+    })
     watch?.observe(el)
     return () => {
       watch?.disconnect()
@@ -93,18 +118,8 @@ export default function TerminalView({ text, label }: { text: string; label: str
   }, [effective])
 
   useEffect(() => {
-    const t = term.current
-    if (!t || text === written.current) return
-    if (written.current !== '' && text.startsWith(written.current)) t.write(text.slice(written.current.length))
-    else {
-      // something above changed (earlier events, a call's row in place of its live text): draw it all again, and leave a reader who scrolled up where they were
-      const { viewportY, baseY } = t.buffer.active
-      t.reset()
-      t.write(text, () => {
-        if (viewportY < baseY) t.scrollToLine(viewportY)
-      })
-    }
-    written.current = text
+    latest.current = text
+    if (term.current) draw(term.current)
   }, [text])
 
   return (
@@ -115,7 +130,9 @@ export default function TerminalView({ text, label }: { text: string; label: str
         </button>
         <CopyButton label="terminal text" value={text.replace(COLOUR_CODES, '')} text="Copy all" className="as-btn" ariaLabel="Copy all the terminal shows" />
       </div>
-      <div className="as-term-box" ref={box} role="group" aria-label={label} />
+      <div className="as-term-frame">
+        <div className="as-term-box" ref={box} role="group" aria-label={label} />
+      </div>
     </div>
   )
 }

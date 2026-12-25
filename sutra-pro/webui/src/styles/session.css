@@ -1065,14 +1065,25 @@
   padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--line);
 }
+.as-term-frame {
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  display: flex;
+  margin: var(--space-3);
+  padding: var(--space-3) var(--space-1) var(--space-3) var(--space-3);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+/* no padding here: xterm's fit measures this box */
 .as-term-box {
   flex: 1 1 auto;
   min-height: 0;
   min-width: 0;
   overflow: hidden;
-  margin: var(--space-2) 0 var(--space-2) var(--space-3);
 }
-.as-inline .as-term-box {
+.as-inline .as-term-frame {
   flex: none;
   height: 420px;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { growText, plain, sessionLines, terminalText } from '../components/session/terminalText'
+import { growText, layouter, plain, sessionLines, terminalText } from '../components/session/terminalText'
 import type { TerminalInput } from '../components/session/terminalText'
 import type { TranscriptEvent } from '../api/sessionFeed'
 import { assistantText, engineCall, event, thinking, toolResult, toolUse, userPrompt } from '../test/sessionKit'
@@ -8,6 +8,7 @@ import { assistantText, engineCall, event, thinking, toolResult, toolUse, userPr
 const bare = (s: string): string => s.replace(/\u001b\[\d+m/g, '').replace(/\d\d:\d\d:\d\d /g, '')
 const lines = (events: TranscriptEvent[], tail: 'live' | 'ended' | 'cut' = 'ended'): string[] => sessionLines(events, tail).map(bare)
 const input = (over: Partial<TerminalInput>): TerminalInput => ({ events: [], source: 'engine', tail: 'live', sessions: new Map(), running: null, liveCall: null, liveText: '', ...over })
+const HEAD = /^── Call \d+( · \d\d:\d\d)?$/
 const kept = (i: number, session: string | null): TranscriptEvent => engineCall(i, 'W-3', { raw: { tools: { cwd: 'out', session, calls: [{ n: 1, name: 'Bash', input: { command: 'ls' }, ok: true }] } } })
 
 describe('nothing an agent wrote is obeyed by the terminal', () => {
@@ -30,7 +31,7 @@ describe('nothing an agent wrote is obeyed by the terminal', () => {
     const events = [userPrompt(0, evil), toolUse(1, 'a', evil, { command: evil }), toolUse(2, 'b', 'Bash', { command: evil }), toolResult(3, 'b', evil), assistantText(4, evil),
       toolUse(5, 'c', 'Edit', { file_path: evil, old_string: evil, new_string: evil }), event(6, { type: 'system', subtype: evil })]
     const all = terminalText(input({ events, source: 'claude' })) + terminalText(input({ events: [engineCall(1, 'W-3', { raw: { raw: evil } })], liveText: evil, running: { call: 2, session: null, live: true }, liveCall: { call: 2, since: 0, step: 0, text: evil, tool: '', tools: 0 } }))
-    expect(all.replace(/\u001b\[(?:0|1|31|32|34|90)m/g, '')).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/)
+    expect(all.replace(/\u001b\[(?:0|1|3[1-57]|90)m/g, '')).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/)
   })
 
   it('a carriage return cannot hide the start of a command, but a progress bar is drawn once', () => {
@@ -51,7 +52,7 @@ describe('a session as terminal lines', () => {
         toolResult(5, 'b', 'The file was updated'),
         assistantText(6, 'Fixed.\nAll good.'),
       ]),
-    ).toEqual(['> Build it', 'Thought for 4 s', '$ pytest -q', '  1 failed', '  warn', 'Edit report.md  +1 -1', '  - old', '  + new', 'Fixed.', '  All good.'])
+    ).toEqual(['> Build it', 'Thought for 4 s', '$ pytest -q', '  1 failed', '  warn', 'Edit report.md  +1 -1', '  - old', '  + new', 'Fixed.', 'All good.'])
   })
 
   it('results that come later say which command they are of, and one that never came is said only when the session ended', () => {
@@ -80,11 +81,11 @@ describe('a session as terminal lines', () => {
 
 describe('an engine agent: its calls, then the one that runs', () => {
   const S = new Map([['s', { events: [toolUse(0, 'a', 'Bash', { command: 'make' }), toolResult(1, 'a', 'built')], more: false }]])
-  const text = (over: Partial<TerminalInput>): string[] => bare(terminalText(input(over))).trimEnd().split('\n')
+  const text = (over: Partial<TerminalInput>): string[] => bare(terminalText(input(over))).trimEnd().split('\n').map((l) => (HEAD.test(l) ? l.replace(/ · .*/, '') : l))
 
   it('a session that a retry continued is drawn once, at its newest call', () => {
-    expect(text({ events: [kept(1, 's'), kept(2, 's')], sessions: S })).toEqual(['── Call 2 ──', '$ make', '  built'])
-    expect(text({ events: [kept(1, 's')], sessions: S, running: { call: 2, session: 's', live: true } })).toEqual(['── Call 2 ──', '$ make', '  built'])
+    expect(text({ events: [kept(1, 's'), kept(2, 's')], sessions: S })).toEqual(['── Call 2', '$ make', '  built'])
+    expect(text({ events: [kept(1, 's')], sessions: S, running: { call: 2, session: 's', live: true } })).toEqual(['── Call 2', '$ make', '  built'])
   })
 
   it('a finished call reads the same before and after its row is written', () => {
@@ -93,14 +94,14 @@ describe('an engine agent: its calls, then the one that runs', () => {
   })
 
   it('a call with no session shows its tools and reply, and says the output was not kept', () => {
-    expect(text({ events: [kept(3, null)] })).toEqual(['── Call 3 ──', '$ ls', '  The output was not kept', 'reply of call 3'])
+    expect(text({ events: [kept(3, null)] })).toEqual(['── Call 3', '$ ls', '  The output was not kept', 'reply of call 3'])
     expect(text({ events: [kept(3, 'unread')] })[2]).toBe('  The output is in Conversation')
   })
 
   it('a running call that keeps no session shows its reply so far; one that does waits for its records', () => {
     const liveCall = { call: 4, since: 0, step: 0, text: 'half a', tool: '', tools: 0 }
-    expect(text({ running: { call: 4, session: null, live: true }, liveCall, liveText: 'half a' })).toEqual(['── Call 4 ──', 'half a'])
-    expect(text({ running: { call: 4, session: 'new', live: true }, liveCall, liveText: 'half a' })).toEqual(['── Call 4 ──'])
+    expect(text({ running: { call: 4, session: null, live: true }, liveCall, liveText: 'half a' })).toEqual(['── Call 4', 'half a'])
+    expect(text({ running: { call: 4, session: 'new', live: true }, liveCall, liveText: 'half a' })).toEqual(['── Call 4'])
   })
 })
 
@@ -110,5 +111,72 @@ describe('the reply so far', () => {
     expect(growText(all.slice(0, 5000), all.slice(2000, 6000))).toBe(all.slice(0, 6000))
     expect(growText('', 'a')).toBe('a')
     expect(growText('abc', 'new')).toBe('new')
+  })
+})
+
+describe('the lines as they fit the panel', () => {
+  const ESC = '\u001b['
+  const at = (t: string): string => `${ESC}90m${t}${ESC}0m `
+  const lay = (text: string, cols: number): string[] => layouter()(text, cols).replace(/\u001b\[\d+m/g, '').split('\n')
+
+  it('breaks between words, and what goes on stands beside the time, not under it', () => {
+    expect(lay(`${at('14:06:32')}I only need to know what menu and opening hours to show\nsecond line\n`, 40)).toEqual([
+      '14:06:32 I only need to know what menu',
+      '         and opening hours to show',
+      '         second line',
+      '',
+    ])
+  })
+
+  it('keeps an output under its command, a line\'s own indent and its tabs, and cuts only a word longer than a line', () => {
+    expect(lay('  one two three four five six seven\n', 40)).toEqual(['           one two three four five six', '           seven', ''])
+    expect(lay(`  ${ESC}37m    x\ty${ESC}0m\n`, 60)[0]).toBe(`${' '.repeat(15)}x   y`)
+    expect(lay(`${'p'.repeat(70)}\n`, 40)).toEqual([' '.repeat(9) + 'p'.repeat(31), ' '.repeat(9) + 'p'.repeat(31), ' '.repeat(9) + 'p'.repeat(8), ''])
+  })
+
+  it('a narrow terminal gives the times no column', () => {
+    expect(lay(`${at('14:06:32')}one two three four\n`, 20)).toEqual(['14:06:32 one two', '  three four', ''])
+  })
+
+  it('no line is wider than the terminal and no word is lost', () => {
+    const text = `${at('14:06:32')}${Array.from({ length: 80 }, (_, i) => (i % 9 === 0 ? '日本語' : 'w'.repeat((i % 13) + 1))).join(' ')}\n`
+    for (const cols of [12, 40, 52, 120]) {
+      const got = lay(text, cols)
+      expect(Math.max(...got.map((l) => [...l].reduce((n, c) => n + (c > '\u2e80' ? 2 : 1), 0)))).toBeLessThanOrEqual(cols)
+      expect(got.join('').replace(/\s/g, '')).toBe(text.replace(/\u001b\[\d+m/g, '').replace(/\s/g, ''))
+    }
+  })
+
+  it('a reply that is still being written only grows, and ends as if it had come at once', () => {
+    const text = `${at('14:06:32')}${Array.from({ length: 60 }, (_, i) => 'w'.repeat((i % 11) + 1)).join(' ')}\nlast line here\n`
+    const one = layouter()
+    let before = ''
+    for (let n = at('14:06:32').length; n <= text.length; n++) {
+      const now = one(text.slice(0, n), 44)
+      expect(now.startsWith(before)).toBe(true)
+      before = now
+    }
+    expect(before).toBe(layouter()(text, 44))
+  })
+
+  it('the line above a call runs to the edge and has space above it', () => {
+    const all = terminalText(input({ events: [kept(1, null), kept(2, null)] }))
+    const got = lay(all, 50)
+    const heads = got.map((l, i) => ({ l, i })).filter(({ l }) => l.startsWith('── Call'))
+    expect(heads.map(({ l }) => l.length)).toEqual([50, 50])
+    expect(heads[0].i).toBe(0)
+    expect(got[heads[1].i - 1].trim()).toBe('')
+    expect(heads[1].l).toMatch(/^── Call 2 · \d\d:\d\d ─+$/)
+  })
+})
+
+describe('colours', () => {
+  it('a passing line is green and a failing one red; other output is quieter, and "0 failed" is no failure', () => {
+    const of = (out: string): string => sessionLines([toolUse(0, 'a', 'Bash', { command: 'x' }), toolResult(1, 'a', out)], 'ended')[1]
+    expect(of('5 passed in 1s')).toBe('  \u001b[32m5 passed in 1s\u001b[0m')
+    expect(of('1 failed, 4 passed')).toContain('\u001b[31m')
+    expect(of('5 passed, 0 failed')).toContain('\u001b[32m')
+    expect(of('ValueError: no')).toContain('\u001b[31m')
+    expect(of('index.html')).toContain('\u001b[37m')
   })
 })

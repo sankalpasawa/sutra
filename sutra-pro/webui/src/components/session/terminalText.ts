@@ -21,8 +21,15 @@ const dim = paint('90')
 const bold = paint('1')
 const green = paint('32')
 const red = paint('31')
+const amber = paint('33')
 const blue = paint('34')
+const accent = paint('35')
+const soft = paint('37')
 const same: Paint = (s) => s
+/** A command's output is quieter than what the agent says; a line that gives a verdict has its colour. Only a colour: the words are always there. */
+const FAILS = /\b[1-9]\d* (?:failed|failures?|errors?)\b|\b(?:FAILED|FAIL|ERROR|Traceback)\b|\b\w*(?:Error|Exception):/
+const PASSES = /\b[1-9]\d* passed\b|\bPASS(?:ED)?\b|^\s*[✓✔]/
+const output: Paint = (s) => (FAILS.test(s) ? red(s) : PASSES.test(s) ? green(s) : soft(s))
 
 /** Lines of one output that are written: its first ones and its last ones (a test's verdict is at the end). */
 const HEAD_LINES = 10
@@ -75,7 +82,7 @@ function commandLines(name: string, input: unknown, ts: string | null | undefine
   }
   const what = linesOf(toolSummary(name, input))[0]
   const diff = diffOf({ name, input })
-  const head = `${stamp(ts)}${blue(plain(name) || 'Tool')} ${what}`
+  const head = `${stamp(ts)}${(toolKind(name) === 'edit' ? amber : blue)(plain(name) || 'Tool')} ${what}`
   if (!diff) return [head]
   const count = `  ${green(`+${diff.added}`)} ${red(`-${diff.removed}`)}`
   const shown = diff.lines.slice(0, DIFF_LINES).map((l) => `  ${(l.kind === 'add' ? green : red)(`${l.kind === 'add' ? '+' : '-'} ${clip(plain(l.text))}`)}`)
@@ -100,7 +107,7 @@ export function sessionLines(events: SessionEvent[], tail: SessionTail): string[
           const text = str(b.text)
           if (text.trim() === '' || text.trim() === HANDSHAKE_REPLY) continue
           const [first, ...rest] = linesOf(text)
-          out.push(`${stamp(ev.ts)}${first}`, ...rest.map((l) => (l === '' ? '' : `  ${l}`)))
+          out.push(`${stamp(ev.ts)}${first}`, ...rest)
           latest = ''
         } else if (b.type === 'thinking') {
           out.push(`${stamp(ev.ts)}${dim(thinkingLabel(typeof r.thinkingDurationMs === 'number' ? r.thinkingDurationMs : null))}`)
@@ -125,7 +132,7 @@ export function sessionLines(events: SessionEvent[], tail: SessionTail): string[
         if (id !== latest) out.push(dim(`  output of ${tool ? clip(tool.line) : 'an earlier command'}:`))
         latest = id
         const [head, last] = kind === 'read' ? [SHORT_LINES, 0] : [HEAD_LINES, TAIL_LINES]
-        if (res.text.trim() !== '') out.push(...block(lastDrawing(res.text), head, last, res.isError ? red : same))
+        if (res.text.trim() !== '') out.push(...block(lastDrawing(res.text), head, last, res.isError ? red : kind === 'run' ? output : soft))
         if (res.stderr.trim() !== '') out.push(...block(lastDrawing(res.stderr), head, last, red))
         if (res.text.trim() === '' && res.stderr.trim() === '') out.push(dim('  (no output)'))
       }
@@ -155,12 +162,17 @@ function rowLines(r: Record<string, unknown>, ts: string | null | undefined, kep
   for (const text of said) {
     if (text.trim() === '') continue
     const [first, ...rest] = block(text, HEAD_LINES, TAIL_LINES, same)
-    out.push(`${stamp(ts)}${first.trimStart()}`, ...rest)
+    out.push(`${stamp(ts)}${first.trimStart()}`, ...rest.map((l) => l.replace(/^ {2}/, '')))
   }
   return out
 }
 
-const rule = (call: number | null): string => dim(`── ${call === null ? 'Call' : `Call ${call}`} ──`)
+const RULE = `${ESC}35m── `
+/** The line above a call: its number and the time of the first thing it shows. `layout` draws it on to the edge. */
+const rule = (call: number | null, ts: string | null | undefined): string => {
+  const at = fmtClock(ts).slice(0, 5)
+  return accent(`── ${call === null ? 'Call' : `Call ${call}`}${at === '' ? '' : ` · ${at}`}`)
+}
 
 export interface TerminalInput {
   events: SessionEvent[]
@@ -181,6 +193,11 @@ export function terminalText({ events, source, tail, sessions, running, liveCall
     const s = sessions.get(id)
     return s ? [...(s.more ? [dim('  Earlier records of this call are in Conversation')] : []), ...sessionLines(s.events, t)] : null
   }
+  const startOf = (id: string): string | null | undefined => sessions.get(id)?.events.find((e) => fmtClock(e.ts) !== '')?.ts
+  const begin = (call: number | null, ts: string | null | undefined): void => {
+    if (out.length > 0) out.push('')
+    out.push(rule(call, ts))
+  }
   const lastOf = new Map<string, number>() // a retry continues its session: the session is drawn once, at the newest call that has it
   events.forEach((ev, i) => {
     const k = keptBy(ev.raw)
@@ -195,12 +212,14 @@ export function terminalText({ events, source, tail, sessions, running, liveCall
     const k = keptBy(ev.raw)
     const id = k?.session ?? ''
     if (id !== '' && (lastOf.get(id) !== i || running?.session === id)) return
-    out.push(rule(k?.call ?? null), ...((id === '' ? null : session(id, 'ended')) ?? rowLines(r, ev.ts, id !== '')))
+    const lines = id === '' ? null : session(id, 'ended')
+    begin(k?.call ?? null, lines ? startOf(id) : ev.ts)
+    out.push(...(lines ?? rowLines(r, ev.ts, id !== '')))
   })
   let end = ''
   if (running) {
-    out.push(rule(running.call))
     const lines = running.session ? session(running.session, running.live ? 'live' : 'cut') : null
+    begin(running.call, running.session ? startOf(running.session) : null)
     if (lines) out.push(...lines)
     else if (running.session === null && liveCall) end = plain(liveText)
   }
@@ -213,4 +232,83 @@ export function growText(had: string, now: string): string {
   const probe = had.slice(-200)
   const at = now.lastIndexOf(probe)
   return at >= 0 ? had + now.slice(at + probe.length) : now
+}
+
+// ---- the lines as they fit a terminal of some width ----------------------------------------------------------------------------------------
+
+const STAMP = /^\u001b\[90m\d\d:\d\d:\d\d\u001b\[0m /
+const GUTTER = 9 // "14:09:41 "
+/** A terminal narrower than this has no room for a column of times: they stand in the line, and what follows is indented by two. */
+const GUTTER_MIN_COLS = 40
+const TAB = 8
+
+/** The cells a character takes. Too many only wraps a little early; xterm.js itself wraps what is too long. */
+function cells(ch: string): number {
+  if (/[\p{M}\u200b-\u200d\ufe0f]/u.test(ch)) return 0
+  const c = ch.codePointAt(0) ?? 0
+  return (c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0xa4cf) || (c >= 0xac00 && c <= 0xd7a3) || (c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe30 && c <= 0xfe6f) || (c >= 0xff00 && c <= 0xff60) || c >= 0x1f300 ? 2 : 1
+}
+const cellsOf = (s: string): number => (/^[\x20-\x7e]*$/.test(s) ? s.length : [...s].reduce((n, ch) => n + cells(ch), 0))
+
+/** One line, broken between words. `open` says more of it may come: its last word is then held back, as it may not be whole and would have to move. */
+function layLine(line: string, cols: number, open: boolean): string {
+  if (line.startsWith(RULE)) return `${line} ${accent('─'.repeat(Math.max(0, cols - cellsOf(line.replace(/\u001b\[\d+m/g, '')) - 1)))}`
+  const wide = cols >= GUTTER_MIN_COLS
+  const time = STAMP.exec(line)?.[0] ?? ''
+  const body = line.slice(time.length)
+  const lead = /^ */.exec(body)?.[0] ?? ''
+  if (body === '') return time
+  const first = time !== '' ? time + lead : wide ? ' '.repeat(GUTTER) + lead : lead
+  const next = ' '.repeat(wide ? GUTTER : time === '' ? 0 : 2) + lead
+  const parts = body.slice(lead.length).match(/\u001b\[\d+m|[ \t]+|[^ \t\u001b]+/g) ?? []
+  if (open && parts.length > 0 && !/^[ \t\u001b]/.test(parts[parts.length - 1])) parts.pop()
+  let out = first
+  let room = Math.max(1, cols - (time !== '' ? GUTTER : wide ? GUTTER : 0) - lead.length)
+  const roomNext = Math.max(1, cols - next.length)
+  let col = 0
+  let gap = 0
+  const turn = (): void => {
+    out += `\n${next}`
+    room = roomNext
+    col = 0
+    gap = 0
+  }
+  for (const p of parts) {
+    if (p[0] === '\u001b') out += p
+    else if (p[0] === ' ' || p[0] === '\t') for (const ch of p) gap += ch === '\t' ? TAB - ((col + gap) % TAB) : 1
+    else {
+      const w = cellsOf(p)
+      if (col === 0) gap = Math.min(gap, room >> 1) // the line's own indent, never most of a narrow terminal
+      else if (col + gap + w > room) turn()
+      out += ' '.repeat(gap)
+      col += gap
+      gap = 0
+      if (col + w <= room) {
+        out += p
+        col += w
+      } else
+        for (const ch of p) { // one word longer than a line: a path, a link
+          const n = cells(ch)
+          if (col > 0 && col + n > room) turn()
+          out += ch
+          col += n
+        }
+    }
+  }
+  return out
+}
+
+/** `text` for a terminal of `cols` columns: words stay whole, the times have a column of their own, and a longer text gives a longer result with the
+ *  same start, so the view can go on writing only the new end. Each function made here remembers the whole lines it did last. */
+export function layouter(): (text: string, cols: number) => string {
+  let done = { cols: 0, text: '', out: '' }
+  return (text, cols) => {
+    if (done.cols !== cols || !text.startsWith(done.text)) done = { cols, text: '', out: '' }
+    const end = text.lastIndexOf('\n') + 1
+    if (end > done.text.length) {
+      const fresh = text.slice(done.text.length, end - 1).split('\n').map((l) => `${layLine(l, cols, false)}\n`)
+      done = { cols, text: text.slice(0, end), out: done.out + fresh.join('') }
+    }
+    return end === text.length ? done.out : done.out + layLine(text.slice(end), cols, true)
+  }
 }

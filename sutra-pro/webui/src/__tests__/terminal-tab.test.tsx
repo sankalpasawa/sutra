@@ -6,10 +6,11 @@ import type { TranscriptEvent } from '../api/sessionFeed'
 import { assistantText, engineCall, page, toolResult, toolUse } from '../test/sessionKit'
 
 /** D874: the Terminal tab. xterm.js needs a real canvas, so it is stood in for only here, by an object that keeps what is written to it. */
-const made = vi.hoisted(() => ({ terms: [] as { options: Record<string, unknown>; shown: string; resets: number; writes: string[]; disposed: boolean; keys: (e: KeyboardEvent) => boolean }[] }))
+const made = vi.hoisted(() => ({ cols: 80, resize: null as null | (() => void), terms: [] as { options: Record<string, unknown>; cols: number; shown: string; resets: number; writes: string[]; disposed: boolean; keys: (e: KeyboardEvent) => boolean }[] }))
 vi.mock('@xterm/xterm', () => ({
   Terminal: class {
     options: Record<string, unknown>
+    cols = made.cols
     shown = ''
     resets = 0
     writes: string[] = []
@@ -41,7 +42,11 @@ vi.mock('@xterm/xterm', () => ({
     }
   },
 }))
-vi.mock('@xterm/addon-fit', () => ({ FitAddon: class { fit(): void {} } }))
+vi.mock('@xterm/addon-fit', () => ({ FitAddon: class {
+  fit(): void {
+    for (const t of made.terms) t.cols = made.cols
+  }
+} }))
 
 const SID = 'cs_w3'
 const AGENT = { name: 'W-3', kind: 'step', run_id: 'r1', task_id: 't1' }
@@ -67,7 +72,7 @@ function answer(url: string): unknown {
 }
 
 const row = (id: number, session: string | null): TranscriptEvent => engineCall(id, 'W-3', { raw: { tools: { cwd: 'out', session, calls: [] } } })
-const bare = (s: string): string => s.replace(/\u001b\[\d+m/g, '').replace(/\d\d:\d\d:\d\d /g, '')
+const bare = (s: string): string => s.replace(/\u001b\[\d+m/g, '').replace(/\d\d:\d\d:\d\d /g, '').replace(/^ {9}/gm, '').replace(/^(── Call \d+).*/gm, '$1')
 const shown = (): string => bare(made.terms[made.terms.length - 1]?.shown ?? '')
 const openTerminal = async (): Promise<void> => {
   fireEvent.click(await screen.findByRole('button', { name: 'Terminal' }))
@@ -77,6 +82,7 @@ const pass = (ms: number): Promise<void> => act(async () => void (await vi.advan
 
 beforeEach(() => {
   made.terms.length = 0
+  made.cols = 80
   calls = []
   rows = [row(1, 's1')]
   live = null
@@ -108,7 +114,7 @@ describe('the Terminal tab', () => {
   it('shows what a finished call did, from the session it kept, and takes no typing', async () => {
     render(<AgentSession sessionId={SID} />)
     await openTerminal()
-    await waitFor(() => expect(shown()).toBe('── Call 1 ──\n$ ls\n  index.html\n'))
+    await waitFor(() => expect(shown()).toBe('── Call 1\n$ ls\n  index.html\n'))
     expect(calls).toContain(`/api/chats/${SID}/transcript?call=1&limit=200`)
     expect(made.terms[0].options.disableStdin).toBe(true)
     const tab = new KeyboardEvent('keydown', { key: 'Tab', cancelable: true })
@@ -124,10 +130,10 @@ describe('the Terminal tab', () => {
     runLive = true
     render(<AgentSession sessionId={SID} />)
     await openTerminal()
-    await waitFor(() => expect(shown()).toContain('── Call 2 ──'))
+    await waitFor(() => expect(shown()).toContain('── Call 2'))
     sessions[2] = [toolUse(0, 'b', 'Bash', { command: 'make' })]
     await pass(POLL_MS + 50)
-    await waitFor(() => expect(shown()).toMatch(/Call 2 ──\n\$ make\n$/))
+    await waitFor(() => expect(shown()).toMatch(/Call 2\n\$ make\n$/))
     expect(screen.getByText(/following live\. Now: Running make/)).toBeInTheDocument()
     const resets = made.terms[0].resets
     sessions[2] = [...sessions[2], toolResult(1, 'b', 'built'), assistantText(2, 'Done.')]
@@ -140,6 +146,30 @@ describe('the Terminal tab', () => {
     await pass(IDLE_POLL_MS + POLL_MS)
     expect(shown()).toBe(done)
     expect(made.terms[0].resets).toBe(resets)
+  })
+
+  it('draws the text again for the width it gets, and copies it with no breaks of its own', async () => {
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(f: () => void) {
+        made.resize = f
+      }
+      observe(): void {}
+      disconnect(): void {}
+    })
+    const said = 'one two three four five six seven eight nine ten eleven twelve'
+    sessions = { 1: [assistantText(0, said)] }
+    render(<AgentSession sessionId={SID} />)
+    await openTerminal()
+    await waitFor(() => expect(shown()).toContain(said))
+    made.cols = 40
+    act(() => made.resize?.())
+    expect(shown()).toContain('one two three four five six\nseven eight nine ten eleven\ntwelve\n')
+    expect(made.terms[0].shown.split(said.slice(0, 7))).toHaveLength(2)
+    const copy = vi.fn(async (_: string) => undefined)
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText: copy } }))
+    fireEvent.click(screen.getByRole('button', { name: 'Copy all the terminal shows' }))
+    await waitFor(() => expect(copy).toHaveBeenCalled())
+    expect(copy.mock.calls[0][0]).toContain(said)
   })
 
   it('stays on the screen when the agent\'s first call ends and its row is not written yet', async () => {
