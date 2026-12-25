@@ -6673,3 +6673,14 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Known limits: the shared copy now names the business in a field of its own (it was already in the facts of the template in most cases), so D881's rule stands: sharing stays off until the repository is private. An app from before D882 refuses a template that has the new key, since its record is closed; no released app reads the shared folder. `page_file` for `index.html` still rests on a fact word, not on the declared file.
 - Tests: tests/engine/test_template_business_d882.py, tests/library/test_lib_templates.py (an old spec reads and writes unchanged), webui `library-template-detail.test.tsx`.
 - Diagram label: A template carries its business; a declared file lets a file field fit (D882)
+
+## D883 — Library > Artifacts opens on the team of the newest finished run, and the shared library line syncs itself when its word is old (amends D501, D879)
+- Date: 2026-12-25
+- Sources: the owner saw "The shared library's folder is not in the repository yet, or it holds no library.json" half an hour after the folder was merged, and a Finished work list with two items from three weeks before though newer runs had ended.
+- Found: nothing was lost. The app syncs once at its start, so an error from then stayed until somebody pressed Sync. The list is one team's, and with no team in the address it opened on the first team of the list, the oldest.
+- Decided, the team: with no `?team=`, the page reads `GET /api/tasks` once and opens on the team of the newest run that ended done or done with open items; with none, or when that team is gone or the read fails, on the first team as before. Nothing is drawn before the choice is made, and a run that ends later does not move the page. A team in the address, or one picked, always wins.
+- Decided, the sync: opening the page syncs once by itself when a shared library is set and the last sync failed, never ran or is over ten minutes old. A sync that fails again is not repeated until the page is opened again; the Sync button stays.
+- Not chosen: an "All teams" list (it needs a server change; `/api/catalog` answers for one team); syncing on a timer while nobody looks.
+- Known limits: the newest finished run is looked for among the last 100 tasks. Only this page starts the sync, not the Templates or Skills tab.
+- Tests: webui `library-artifacts-fresh.test.tsx`, `org-library-no-sample.test.tsx`.
+- Diagram label: Library > Artifacts opens on the newest team and syncs itself (D883)

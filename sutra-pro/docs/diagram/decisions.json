@@ -4015,5 +4015,10 @@
   "id": "D882",
   "label": "A template carries its business; a declared file lets a file field fit (D882)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D883",
+  "label": "Library > Artifacts opens on the newest team and syncs itself (D883)",
+  "anchor": "band:EXPERIENCE"
  }
 ]

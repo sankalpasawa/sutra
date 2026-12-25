@@ -2,6 +2,7 @@ import '../styles/library-pro.css'
 import { useEffect, useRef } from 'react'
 import type { KeyboardEvent, ReactElement } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { useRecentTeams } from '../hooks/useRecentTeams'
 import { useTeamList } from '../hooks/useTeamList'
 import { TeamPicker } from './library/TeamPicker'
 import { TemplatesTab } from './library/TemplatesTab'
@@ -13,8 +14,8 @@ import type { LibraryTab } from './library/libraryParams'
 
 /** Library (deck screen 10): three tabs that live in the address (`?tab=templates|skills|artifacts`), each with its own search and,
  *  where it lists many things, its own pager. Templates and Skills are separate: a template is listed when it is built in or an agent
- *  made it, a skill only when an agent made it (the server proves both). Artifacts is about one team (`?team=`; the first
- *  team when none is given). A team's standing rules are edited on the org chart, in the team's panel (D879). User-facing name is "Library", never "Obsidian". */
+ *  made it, a skill only when an agent made it (the server proves both). Artifacts is about one team (`?team=`; the team of
+ *  the newest finished run when none is given, D883). A team's standing rules are edited on the org chart, in the team's panel (D879). User-facing name is "Library", never "Obsidian". */
 export function LibraryScreen(): ReactElement {
   const [params, setParams] = useSearchParams()
   const tab = addressOf(params).tab
@@ -101,16 +102,26 @@ function TeamPanel(): ReactElement {
   const teams = useTeamList()
   const onSearch = useCommitSearch()
   const q = queryOf(params)
-  const activeDept = params.get('team') || teams.teams[0]?.id || ''
+  const named = params.get('team') ?? ''
+  const recent = useRecentTeams(named === '')
+  // No team in the address: the team of the newest finished run, else the first team. Nothing is drawn before both reads are in, so
+  // the page never opens on one team and jumps to another.
+  const choosing = named === '' && (recent === null || teams.status === 'loading')
+  const newest = recent?.find((id) => teams.teams.some((t) => t.id === id))
+  const activeDept = named || (choosing ? '' : newest || teams.teams[0]?.id || '')
   const pickTeam = (id: string): void => setParams(libraryParams({ ...addressOf(params), team: id }), { replace: true })
   return (
     <>
       <div className="lib-toolbar">
         <LibrarySearch label="artifacts" value={q} onCommit={onSearch} />
-        {teams.teams.length > 0 && <TeamPicker teams={teams.teams} value={activeDept} onChange={pickTeam} />}
+        {teams.teams.length > 0 && !choosing && <TeamPicker teams={teams.teams} value={activeDept} onChange={pickTeam} />}
       </div>
       <div className="lib-section-scroll">
-        <CatalogView dept={activeDept} query={q} />
+        {choosing ? (
+          <div className="cat-state" role="status">Loading the catalog…</div>
+        ) : (
+          <CatalogView dept={activeDept} query={q} />
+        )}
       </div>
     </>
   )

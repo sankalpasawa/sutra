@@ -191,6 +191,16 @@ export function when(iso: string | null): string {
   return `${Number(m[3])} ${MONTHS[month - 1]} ${m[1]}, ${m[4]}:${m[5]}`
 }
 
+/** D883: how old the last sync may be before opening the page syncs again. */
+export const SYNC_AFTER_MS = 10 * 60_000
+
+/** D883: is the record worth a sync now: a library is set, and the last sync failed, never ran, or is older than SYNC_AFTER_MS. */
+export function syncDue(s: SharedStatus, now: number): boolean {
+  if (!s.connected) return false
+  const at = s.lastSynced ? Date.parse(s.lastSynced) : NaN
+  return s.error !== '' || Number.isNaN(at) || now - at > SYNC_AFTER_MS
+}
+
 /** The status' one-line summary, as the old page said it (shared_library.js lineHtml). */
 export function statusLine(s: SharedStatus): string {
   if (s.error) {

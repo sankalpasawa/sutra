@@ -138,10 +138,10 @@ describe('the Library team panel reads the one shared team list', () => {
   }
 
   it('the team choice lists the teams the server has, and only those', async () => {
-    const { net: n } = await mountLibrary('/library?tab=artifacts', { ...base, 'GET /api/catalog?dept=web': { schema: 'library/1', artifacts: [] }, 'GET /api/shared-library?dept=web': SHARED_STATUS })
+    const { net: n } = await mountLibrary('/library?tab=artifacts', { ...base, 'GET /api/tasks?limit=100': [], 'GET /api/catalog?dept=web': { schema: 'library/1', artifacts: [] }, 'GET /api/shared-library?dept=web': SHARED_STATUS })
     const picker = await screen.findByRole('combobox', { name: 'Pick a team' })
     await waitFor(() => expect([...picker.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Web', 'Web design']))
-    expect(n.calls().map((c) => `${c.method} ${c.url}`).sort()).toEqual(['GET /api/catalog?dept=web', 'GET /api/departments', 'GET /api/needs-you', 'GET /api/shared-library?dept=web'])
+    expect(n.calls().map((c) => `${c.method} ${c.url}`).sort()).toEqual(['GET /api/catalog?dept=web', 'GET /api/departments', 'GET /api/needs-you', 'GET /api/shared-library?dept=web', 'GET /api/tasks?limit=100'])
   })
 })
 

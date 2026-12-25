@@ -1,13 +1,22 @@
 import type { ReactElement } from 'react'
-import { useEffect, useState } from 'react'
-import { checkShare, sendShare, sentLine, SHARE_KIND_WORDS, statusLine } from '../../api/sharedLibrary'
+import { useEffect, useRef, useState } from 'react'
+import { checkShare, sendShare, sentLine, SHARE_KIND_WORDS, statusLine, syncDue } from '../../api/sharedLibrary'
 import type { ShareRef, ShareResult, ShareSeen } from '../../api/sharedLibrary'
 import { useSharedLibrary } from '../../hooks/useSharedLibrary'
 
 /** The Shared library line (D501): synced-when + the counts, with a Sync button. Nothing shows when
- *  no shared library is set (`connected` false and no error) — exactly as the old page did. */
+ *  no shared library is set (`connected` false and no error) — exactly as the old page did. Opening the page syncs once by itself when
+ *  the last sync failed or is over ten minutes old (D883): the app syncs at its start only, so its last word could be hours old. */
 export function SharedLibraryBar({ dept }: { dept: string }): ReactElement | null {
   const shared = useSharedLibrary(dept)
+  const { sync } = shared
+  const due = shared.status === 'ready' && syncDue(shared.data, Date.now())
+  const asked = useRef(false) // once per opening: a sync that fails again is not tried in a loop
+  useEffect(() => {
+    if (!due || asked.current) return
+    asked.current = true
+    void sync()
+  }, [due, sync])
   if (shared.status === 'loading') {
     return (
       <div className="sl-bar" role="status">
