@@ -329,6 +329,17 @@ def test_the_timeout_and_cancel_reasons_come_before_everything_else():
     assert code_of(ok, reason="cancelled").code == "cancelled"
 
 
+def test_an_answer_then_silence_is_the_answer():
+    """D879: horse run, 25 Dec: the builder answered and ended its turn, then the CLI waited on a command it ran in the background,
+    sent nothing for 120 s, and the idle limit threw the finished work away."""
+    said = lambda *blocks: {"type": "assistant", "message": {"content": list(blocks)}}
+    text, call = {"type": "text", "text": '{"say": "done"}'}, {"type": "tool_use", "id": "t1", "name": "Bash", "input": {}}
+    assert finish([said(call), {"type": "user", "message": {"content": []}}, said(text)], reason="idle_timeout", idle_timeout_s=3.0).text == '{"say": "done"}'
+    assert code_of([said(text), said(call)], reason="idle_timeout", idle_timeout_s=3.0).detail["which"] == "idle"      # a tool call came after it
+    assert code_of([said(text), {"type": "user", "message": {"content": []}}], reason="idle_timeout", idle_timeout_s=3.0).detail["which"] == "idle"
+    assert code_of([said(text)], reason="total_timeout", timeout_s=7.0).detail["which"] == "total"
+
+
 def test_a_lost_session_needs_zero_turns_and_the_words():
     lines = [result(subtype="error_during_execution", is_error=True, num_turns=0, errors=["No conversation found with session ID: z"])]
     assert code_of(lines).code == "session_lost"

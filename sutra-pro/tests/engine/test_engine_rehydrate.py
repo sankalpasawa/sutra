@@ -392,6 +392,16 @@ def test_a_stopped_or_crashed_source_is_continued_by_continue_and_by_a_follow_up
     assert resuming_line("j2-1").startswith("Continuing run j2-1, which stopped before it finished")
 
 
+def test_a_workflow_the_crash_left_running_waits_again(j2, source, new_run):      # D880: horse run, 25 Dec: W-15 showed running all through the continued run
+    edit_json(source / "summary.json", status="crashed")
+    rows = json.loads((source / "workflows.json").read_text())
+    rows[0]["status"] = "running"
+    (source / "workflows.json").write_text(json.dumps(rows))
+    follow = new_run()
+    follow.rehydrate(source)
+    assert follow.workflows[0]["status"] == "registered"
+
+
 def test_a_stopped_source_with_no_charter_is_refused_in_its_own_words(j2, source, new_run):      # D787: the host then looks further back
     edit_json(source / "summary.json", status="stopped")
     (source / "goal.json").unlink()

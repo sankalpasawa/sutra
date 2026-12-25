@@ -6585,3 +6585,19 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Rejected: a default name where a name is read (every reader would need it, and the routes too).
 - Tests: tests/engine/test_engine_rehydrate.py (test_a_restored_workflow_can_be_built_in_a_new_process).
 - Diagram: band DEPARTMENT RUNTIME; label "A continued run names its restored agents (D876)".
+
+## D879 — An answer followed by silence is the answer
+- Sources: the horse game run of 25 Dec: W-32's builder gave its final answer at 09:40:37, then the CLI waited on a command the builder had run in the background, sent nothing for 120 s, and the idle limit stopped it at 09:42:37. Its 46 minutes of work were thrown away and the workflow ran again. In the same run about 12 builder commands that began with `cd <folder> &&` were refused.
+- Decided: when a builder's call reaches the idle limit with no result line, but its last assistant message was text with no tool call after it (and no tool result came back since), the claude connector returns that text as the answer. builder.md (P300) also says: start no command with `cd <folder> &&`, run the parts of a refused command one at a time, and run no command in the background.
+- Why: a model that wrote text with no tool call has ended its turn; the silence after it is the CLI waiting, not the model. The CLI never writes its result line then, so the call's cost is not known (usd 0).
+- Rejected: a longer idle limit (the wait for a background command has no end); killing background commands (the CLI owns them).
+- Tests: tests/connectors/test_claude_errors.py (test_an_answer_then_silence_is_the_answer).
+- Diagram: band DEPARTMENT RUNTIME; label "An answer then silence is the answer (D879)".
+
+## D880 — A workflow a crash left running waits again in the continued run
+- Sources: the same run: after the crash, W-15 was restored as running and showed so to the end; nothing ran it, Coordination had to say each round that it must not start, and Identity listed its item as not built.
+- Decided: `rehydrate` sets a restored workflow that was running back to registered, so it is run, or replaced by name, like any other.
+- Why: its call ended with the earlier process.
+- Rejected: failed (a failed workflow is not replaced by a new one of the same name).
+- Tests: tests/engine/test_engine_rehydrate.py (test_a_workflow_the_crash_left_running_waits_again).
+- Diagram: band DEPARTMENT RUNTIME; label "A crash's running workflow waits again (D880)".

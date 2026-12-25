@@ -324,6 +324,8 @@ def rehydrate(run, src_dir) -> dict:
     for w in run.workflows:      # D876: J2 names a workflow's agent when it registers the workflow; this process never registered these
         if j2.is_wf_agent(w.get("id")):
             j2.add_workflow_agent(w["id"])
+        if w.get("status") == "running":      # D880: its call ended with the earlier process; waiting again, it is run (or replaced) like any other
+            w["status"] = "registered"
     run.sections, run.sites = rec["sections"], rec["sites"]
     run.request = summary.get("brief") or first_user or ""
     run.calls = max(int(summary.get("ai_calls") or 0), max((int(c.get("id") or 0) for c in rec["calls_logged"]), default=0))

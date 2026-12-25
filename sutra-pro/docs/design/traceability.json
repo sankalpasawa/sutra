@@ -1,14 +1,14 @@
 {
  "schema": "traceability/1",
  "counts": {
-  "decisions": 798,
+  "decisions": 800,
   "packages": 78,
   "endpoints": 42,
   "chips": 13,
   "steps": 7,
   "owner_rules": 7
  },
- "max_decision": 876,
+ "max_decision": 880,
  "owner_rules": [
   {
    "rule": "This is a new app, no relation to the old sutra-ui. Its design is the J2 prototype's design.",
@@ -987,7 +987,9 @@
     "D873",
     "D874",
     "D875",
-    "D876"
+    "D876",
+    "D879",
+    "D880"
    ],
    "modules": [
     "docs/DECISIONS.md",
@@ -11172,6 +11174,29 @@
    "status": "implemented",
    "superseded_by": [],
    "diagram": "band DEPARTMENT RUNTIME; label \"A continued run names its restored agents (D876)\"."
+  },
+  {
+   "id": "D879",
+   "title": "An answer followed by silence is the answer",
+   "packages": [
+    "CN-3",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"An answer then silence is the answer (D879)\"."
+  },
+  {
+   "id": "D880",
+   "title": "A workflow a crash left running waits again in the continued run",
+   "packages": [
+    "E1",
+    "E5",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"A crash's running workflow waits again (D880)\"."
   }
  ],
  "packages": [

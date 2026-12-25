@@ -3990,5 +3990,15 @@
   "id": "D876",
   "label": "A continued run names its restored agents (D876)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D879",
+  "label": "An answer then silence is the answer (D879)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D880",
+  "label": "A crash's running workflow waits again (D880)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

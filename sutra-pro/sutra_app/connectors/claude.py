@@ -170,6 +170,7 @@ class ClaudeParser(LineParser):
         self.init_model: Optional[str] = None
         self.assistant_error: Optional[str] = None
         self.assistant_text = ""
+        self.final_text: Optional[str] = None      # D879: the text of the last assistant message with no tool call: the answer, if the turn ended
         self.quota: Optional[Quota] = None
         self.result: Optional[dict] = None
         self.cum_usd = None
@@ -279,6 +280,12 @@ class ClaudeParser(LineParser):
             self.assistant_error = obj["error"]
         events: list[ConnectorEvent] = []
         errored = isinstance(obj.get("error"), str) or obj.get("is_api_error_message") is True
+        texts = [b["text"] for b in content if isinstance(b, dict) and b.get("type") == "text" and isinstance(b.get("text"), str)]
+        calls = any(isinstance(b, dict) and b.get("type") == "tool_use" for b in content)
+        if calls or errored:
+            self.final_text = None
+        elif texts:
+            self.final_text = "".join(texts)
         for block in content:
             if not isinstance(block, dict):
                 continue
@@ -296,6 +303,7 @@ class ClaudeParser(LineParser):
         return events
 
     def _on_user(self, obj: dict) -> list[ConnectorEvent]:
+        self.final_text = None      # D879: the model has more to answer
         message = obj.get("message") if isinstance(obj.get("message"), dict) else {}
         content = message.get("content") if isinstance(message.get("content"), list) else []
         events = []
@@ -337,6 +345,10 @@ class ClaudeParser(LineParser):
             raise
 
     def _finish(self, exit: ExitInfo) -> TurnResult:
+        if exit.reason == "idle_timeout" and self.result is None and self.plan.schema is None and (self.final_text or "").strip():
+            # D879: the model answered and ended its turn, then the CLI stayed open with no output (it waits for a command the model ran in the
+            # background): the answer stands. The CLI never wrote its result line, so the cost of this call is not known (usd 0)
+            return self._turn_result({"subtype": "success", "session_id": self.session_id}, self.final_text, None)
         if exit.reason in ("total_timeout", "idle_timeout"):                      # C22
             which = "idle" if exit.reason == "idle_timeout" else "total"
             seconds = self.plan.idle_timeout_s if which == "idle" else self.plan.timeout_s
