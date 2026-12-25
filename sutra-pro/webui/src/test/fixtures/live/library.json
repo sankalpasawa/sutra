@@ -594,6 +594,29 @@
       "unverified": 0
     }
   },
+  "/api/tasks?limit=100": [
+    {
+      "id": "tsk_000000000002",
+      "dept_id": "web-design",
+      "dept_name": "Web design",
+      "scope_node_id": null,
+      "title": "A made-up finished task",
+      "status": "done",
+      "run_id": null,
+      "parent_task_id": null,
+      "depends_on": [],
+      "outcome": "Done.",
+      "created_at": "2026-12-01T09:00:00Z",
+      "started_at": "2026-12-01T09:00:00Z",
+      "ended_at": "2026-12-01T09:10:00Z",
+      "usage": {
+        "calls": 0,
+        "usd": null,
+        "tokens_in": null,
+        "tokens_out": null
+      }
+    }
+  ],
   "/api/shared-library?dept=web-design": {
     "connected": false,
     "repo": "",
