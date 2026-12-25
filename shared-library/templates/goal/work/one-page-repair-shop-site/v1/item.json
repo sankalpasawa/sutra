@@ -1,0 +1,11 @@
+{
+  "author": "kaivan292shah",
+  "files": {
+    "spec.json": "f051417c1d741ef5a08d010f9f10f0e36654ff6047cb4201c609b8c6a7d42d6b"
+  },
+  "kind": "template",
+  "made_with": "0.17.8",
+  "name": "One-page repair shop site",
+  "schema": "shared-item/1",
+  "version": 1
+}
