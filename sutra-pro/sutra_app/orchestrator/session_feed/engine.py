@@ -58,6 +58,7 @@ TALK_CHARS = 2_000                    # characters of one message served
 LIVE_READ_BYTES = 1_000_000           # `agent_live.json` is at most 64 agents of 20,000 characters; a larger file is not ours
 _CLOCK = re.compile(r"^([01][0-9]|2[0-3]):([0-5][0-9]):([0-5][0-9])$")
 _DAY = re.compile(r"^([0-9]{4})-([0-9]{2})-([0-9]{2})$")
+_MENTION = re.compile(r"^@(Requester|User|Identity|Adaptation|Priority|Coordination|Audit|Validator|W-\d+)\b", re.I)
 _PLAIN_NAME = re.compile(r"^[A-Za-z0-9_.:\- ]{1,80}$")       # an agent name the raw-line prefilter can match byte for byte (the engine writes ASCII names)
 
 
@@ -177,11 +178,23 @@ def _chat(path: str, mtime_ns: int, size: int) -> tuple[dict, ...]:
     return tuple(out)
 
 
+def _recipients(m: dict) -> list[str]:
+    """Who a message was for, from what the chat recorded: `next`, `audience`, `to_user` and the @name it starts with. The same reading as the engine's
+    `j2_agent.recipients` (a test holds the two together); this package imports nothing of the engine, so that it can never write."""
+    to = [str(m[key]) for key in ("next", "audience") if m.get(key)]
+    if m.get("to_user"):
+        to.append("user")
+    hit = _MENTION.match(m["text"])
+    if hit:
+        name = hit[1]
+        to.append("user" if name.lower() in ("requester", "user") else name if name.upper().startswith("W-") else name.lower())
+    return [who for who in dict.fromkeys(to) if who != m["who"]]
+
+
 def _talk(run_real: str, agent: str, scrub: Callable[[Any], Any] | None, limit: int) -> list[dict]:
     """What the agent was told and what it said (D892): the newest `limit` messages of `chat.jsonl` that it wrote or that were for it, oldest first, as
-    `{id, ts, who, to, text}`, redacted. Who a message was for is what the chat recorded (`j2_agent.recipients`); the owner's own words are for Identity, who
+    `{id, ts, who, to, text}`, redacted. Who a message was for is what the chat recorded (`_recipients`); the owner's own words are for Identity, who
     speaks with the owner, unless they name someone else."""
-    from sutra_app.engine.j2_agent import recipients
     path, _ = _file(run_real, CHAT_FILE)
     if path is None:
         return []
@@ -192,7 +205,7 @@ def _talk(run_real: str, agent: str, scrub: Callable[[Any], Any] | None, limit: 
         return []
     out: list[dict] = []
     for m in reversed(rows):
-        to = recipients(m) or (["identity"] if m["who"] == "user" else [])
+        to = _recipients(m) or (["identity"] if m["who"] == "user" else [])
         if m["who"] != agent and agent not in to:
             continue
         said = scrub_value({"who": m["who"], "to": to, "text": m["text"]}, scrub)

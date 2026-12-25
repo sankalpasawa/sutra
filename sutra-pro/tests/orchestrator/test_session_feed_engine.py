@@ -237,6 +237,18 @@ def test_a_page_carries_what_the_agent_was_told_and_what_it_said(rig, monkeypatc
     assert rig.page(rig.w3, before=5)["messages"] == []
 
 
+def test_who_a_message_was_for_is_read_as_the_engine_reads_it():
+    """D892: the feed imports nothing of the engine (test_session_feed_readonly), so its own reading is held to the engine's here."""
+    from sutra_app.engine.j2_agent import recipients
+    texts = ["plain", "@Requester hi", "@user hi", "@Identity: x", "@AUDIT x", "@W-12 Builder go", "@w-3 go", "@Validator x", "@Nobody x", "see @Audit", "", " @Audit x"]
+    extras = [{}, {"next": "priority"}, {"next": "user", "to_user": True}, {"audience": "adaptation", "next": "adaptation"}, {"next": "identity"}, {"next": None, "audience": ""}]
+    for text in texts:
+        for extra in extras:
+            for who in ("identity", "W-3", "user"):
+                m = {"id": 1, "who": who, "text": text, **extra}
+                assert engine._recipients(m) == recipients(m), m
+
+
 # ---- the guards --------------------------------------------------------------------------------------------------------------------------
 
 def test_symlinked_calls_jsonl_is_refused(rig, tmp_path):
