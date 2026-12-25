@@ -6619,7 +6619,7 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Tests: tests/engine/test_plan_money_d878.py.
 - Diagram label: A plan that costs more than the run has is asked about before anything is built (D878)
 
-## D879 — An agent's work can be watched live in a Terminal tab, drawn by xterm.js and never typed in
+## D891 — An agent's work can be watched live in a Terminal tab, drawn by xterm.js and never typed in
 
 - Date: 2026-12-24
 - Source: a request for more agent visibility that suggested xterm.js, and the go-ahead in chat on 24 December: one terminal for each agent, "lets not replace anything with this, lets create a separate tab as Terminal".
@@ -6631,4 +6631,17 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Prompt change (D249): none.
 - Rejected: an interactive terminal (a PTY on the server). The engine's calls are one-shot, so there is nothing to type into; it would be a second `claude --resume` outside the engine's limits, its raw output would pass by the redaction, and on Windows a builder's command can reach this server (D768). One screen with all agents: not asked for now.
 - Tests: tests/orchestrator/test_session_feed_call.py, test_session_feed_engine.py, test_runs_watcher_partials.py, tests/connectors/test_router_progress.py, tests/engine/test_engine_agent_live.py, webui/src/__tests__/terminal-text.test.ts, terminal-tab.test.tsx.
-- Diagram label: An agent's work is read live in a Terminal tab; xterm.js draws it, view only (D879)
+- Diagram label: An agent's work is read live in a Terminal tab; xterm.js draws it, view only (D891)
+
+## D892 — The Terminal tab says who gave an agent each input, a human or another agent, and who its reply went to
+
+- Date: 2026-12-25
+- Source: a review of the Terminal tab on 25 December: in one agent's chat "either a human is putting the input, or some other agent is giving the input, right? Are you able to see that?"
+- Found: The tab showed an agent's work and its replies, not what it was called with. Conversation reads the sender from the call's prompt, which is served up to 20,000 characters: in a local run of 16 calls, 6 had lost it.
+- Decided: Amends D891. (1) An engine page carries `messages`: the agent's own part of the team's `chat.jsonl`, with who wrote each and who it was for as the chat recorded it (`j2_agent.recipients`); the owner's words are for Identity unless they name someone else. (2) The tab writes them between the calls: IN with HUMAN, AGENT or CODE (the validator) and the sender's name, OUT with the receiver's. A call was made after the first N messages, which its row says (`inputs`, "35 messages"); what came since the agent last spoke stands under that call. (3) The engine's prompt and the JSON record a call ends with are not written where the messages say the same. A call with nothing new says so, and a reply that was not posted stands without a receiver.
+- Safety: read only, no new route. `chat.jsonl` is opened under the same guard G7, each message is redacted and then cut at 2,000 characters, and control codes are taken out as in D891.
+- Bounded: the last 4 MB of the chat; the agent's 200 newest messages on a first page, 30 on a page of newer events.
+- Prompt change (D249): none.
+- Rejected: one screen with the talk of all agents (not what was asked); reading the sender from the prompt as Conversation does (it is cut, and a builder's prompt does not name who sent it).
+- Tests: tests/orchestrator/test_session_feed_engine.py, test_session_feed_api.py, webui/src/__tests__/terminal-text.test.ts, terminal-tab.test.tsx.
+- Diagram label: The Terminal tab says who gave an agent each input and who its reply went to (D892)

@@ -14,13 +14,13 @@ Guards (read only throughout; the client names only the chat session id):
 
 | # | Rule |
 |---|---|
-| G7 | the run folder comes from `tasks.store.run_dir_of` (a SELECT), `calls.jsonl` and `agent_live.json` are opened by `safe_child(<real run folder>, name)` and refused when the name is a link |
+| G7 | the run folder comes from `tasks.store.run_dir_of` (a SELECT), `calls.jsonl`, `chat.jsonl` and `agent_live.json` are opened by `safe_child(<real run folder>, name)` and refused when the name is a link |
 | G6 | the same byte caps as a Claude file: 8 MB per tailing request, 12 MB scanned by `q`, 200 events and 1.5 MB per page, 6 MB for a download |
 | G9 | a session with nothing to read is a page with a `reason`, never an error |
 | G10 | `?call=N` (D549, D565): the call's `tools.session` must be a plain id (no `/`, no `..`), its `tools.cwd` a relative folder (a builder's folder, or a function agent's `agent-sessions/<agent>`) whose real path lies inside the run folder; the file is then found by `claude.locate` under the projects folder (G3 to G5) |
 
 While a call that keeps its session runs it has no row yet, but its entry in `agent_live.json` names the same two facts (`session`, `cwd`), so `?call=N` reads its session as it grows
-(D879), under the same G10. `live_call.session` is that id, and `run_live` says the run goes on: the agent may start another call.
+(D891), under the same G10. `live_call.session` is that id, and `run_live` says the run goes on: the agent may start another call.
 
 `live_call` and `live` are true only while the agent is listed in `agent_live.json` AND its run is live: a run that was killed leaves its last entries behind.
 """
@@ -31,6 +31,7 @@ import stat
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta, timezone
+from functools import lru_cache
 from typing import Any
 
 from sutra_app.orchestrator import session_feed
@@ -49,6 +50,11 @@ __all__ = ["Engine", "resolve", "page_of_engine", "jsonl_of_engine", "page_of_ca
 
 CALLS_FILE = "calls.jsonl"
 CALL_SCAN_BYTES = 48_000_000          # the most of `calls.jsonl` looked through to find one call's row (`?call=`); a row is found by its id, so a run's rows are read once
+CHAT_FILE = "chat.jsonl"
+CHAT_READ_BYTES = 4_000_000           # the end of the team's chat that is read for an agent's messages; a message is a few hundred characters
+TALK_FIRST = 200                      # messages of the agent on a first page, and on a page of newer events (the page keeps what it has, by id)
+TALK_NEWER = 30
+TALK_CHARS = 2_000                    # characters of one message served
 LIVE_READ_BYTES = 1_000_000           # `agent_live.json` is at most 64 agents of 20,000 characters; a larger file is not ours
 _CLOCK = re.compile(r"^([01][0-9]|2[0-3]):([0-5][0-9]):([0-5][0-9])$")
 _DAY = re.compile(r"^([0-9]{4})-([0-9]{2})-([0-9]{2})$")
@@ -121,7 +127,7 @@ def _live_raw(run_real: str, agent: str) -> dict | None:
 
 def _live_entry(run_real: str, agent: str, scrub: Callable[[Any], Any] | None) -> dict | None:
     """`{call, since, step, text, tool, tools, session}` of the agent's entry in `agent_live.json`, redacted, or None when it is not listed. `session` is the id of
-    the Claude session the call keeps (D879), None when it keeps none; the folder it is keyed by is not served."""
+    the Claude session the call keeps (D891), None when it keeps none; the folder it is keyed by is not served."""
     entry = _live_raw(run_real, agent)
     if entry is None:
         return None
@@ -142,11 +148,59 @@ def _live_call_id(entry: dict) -> int | None:
 
 
 def _live_as(found: Engine, call: int) -> dict | None:
-    """The `tools` a running call `call` will have in its row (`session` and `cwd`), from its live entry, or None when that call is not running now (D879)."""
+    """The `tools` a running call `call` will have in its row (`session` and `cwd`), from its live entry, or None when that call is not running now (D891)."""
     if not found.run_live or found.run_real is None or found.agent is None:
         return None
     entry = _live_raw(found.run_real, found.agent["name"])
     return {"session": entry.get("session"), "cwd": entry.get("cwd")} if entry is not None and _live_call_id(entry) == call else None
+
+
+# ---- the messages of one agent -----------------------------------------------------------------------------------------------------------------
+
+@lru_cache(maxsize=8)
+def _chat(path: str, mtime_ns: int, size: int) -> tuple[dict, ...]:
+    """The messages of the team's chat in the last `CHAT_READ_BYTES` of the file. A line that is no message (the header, a torn or foreign one) is left out.
+    A live agent is read every second, so the parsed file is kept until its stamp changes."""
+    with open(path, "rb") as fh:
+        start = max(0, size - CHAT_READ_BYTES)
+        fh.seek(start)
+        lines = fh.read(CHAT_READ_BYTES).split(b"\n")
+    out = []
+    for line in lines[1:] if start else lines:
+        try:
+            m = json.loads(line.decode("utf-8", errors="replace"))
+        except (ValueError, RecursionError):
+            continue
+        if (isinstance(m, dict) and isinstance(m.get("id"), int) and not isinstance(m["id"], bool) and isinstance(m.get("who"), str) and isinstance(m.get("text"), str)
+                and not unencodable(m)):
+            out.append(m)
+    return tuple(out)
+
+
+def _talk(run_real: str, agent: str, scrub: Callable[[Any], Any] | None, limit: int) -> list[dict]:
+    """What the agent was told and what it said (D892): the newest `limit` messages of `chat.jsonl` that it wrote or that were for it, oldest first, as
+    `{id, ts, who, to, text}`, redacted. Who a message was for is what the chat recorded (`j2_agent.recipients`); the owner's own words are for Identity, who
+    speaks with the owner, unless they name someone else."""
+    from sutra_app.engine.j2_agent import recipients
+    path, _ = _file(run_real, CHAT_FILE)
+    if path is None:
+        return []
+    try:
+        st = os.stat(path)
+        rows = _chat(path, st.st_mtime_ns, st.st_size)
+    except OSError:
+        return []
+    out: list[dict] = []
+    for m in reversed(rows):
+        to = recipients(m) or (["identity"] if m["who"] == "user" else [])
+        if m["who"] != agent and agent not in to:
+            continue
+        said = scrub_value({"who": m["who"], "to": to, "text": m["text"]}, scrub)
+        text = said["text"] if len(said["text"]) <= TALK_CHARS else said["text"][:TALK_CHARS] + "…"
+        out.append({"id": m["id"], "ts": iso_of_row(m, st.st_mtime), "who": said["who"], "to": said["to"], "text": text})
+        if len(out) >= limit:
+            break
+    return out[::-1]
 
 
 # ---- the rows of one agent ---------------------------------------------------------------------------------------------------------------------
@@ -265,7 +319,7 @@ def _meta(page: Page) -> dict:
 def _envelope(found: Engine, *, source: str, reason: str, live: bool, live_call: dict | None) -> dict:
     return {"session_id": found.session_id, "source": source, "reason": reason, "agent": found.agent, "live": live, "provider_session_id": None, "resume": None,
             "events": [], "next_after": 0, "prev_before": None, "size": 0, "reset": False, "skipped": {}, "meta": None, "live_call": live_call, "truncated": False,
-            "run_live": found.run_live}
+            "run_live": found.run_live, "messages": []}
 
 
 def page_of_engine(db: Database, store: Any, session_id: str, *, scrub: Callable[[Any], Any] | None = None, after: int | None = None,
@@ -283,6 +337,8 @@ def page_of_engine(db: Database, store: Any, session_id: str, *, scrub: Callable
     live = entry is not None
     path, why = _file(found.run_real, CALLS_FILE)
     out = _envelope(found, source="engine", reason="", live=live, live_call=entry)
+    if before is None:                                  # earlier calls are paged back; their messages came with the first page
+        out["messages"] = _talk(found.run_real, name, scrub, TALK_FIRST if after is None else TALK_NEWER)
     try:
         source = FileSource(path) if path is not None else None
     except OSError:

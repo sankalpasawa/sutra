@@ -3997,8 +3997,13 @@
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
-  "id": "D879",
-  "label": "An agent's work is read live in a Terminal tab; xterm.js draws it, view only (D879)",
+  "id": "D891",
+  "label": "An agent's work is read live in a Terminal tab; xterm.js draws it, view only (D891)",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D892",
+  "label": "The Terminal tab says who gave an agent each input and who its reply went to (D892)",
   "anchor": "band:EXPERIENCE"
  }
 ]

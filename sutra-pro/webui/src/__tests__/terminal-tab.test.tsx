@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { AgentSession } from '../components/session/AgentSession'
 import { IDLE_POLL_MS, POLL_MS } from '../hooks/useSessionFeed'
-import type { TranscriptEvent } from '../api/sessionFeed'
+import type { TranscriptEvent, TranscriptMessage } from '../api/sessionFeed'
 import { assistantText, engineCall, page, toolResult, toolUse } from '../test/sessionKit'
 
-/** D879: the Terminal tab. xterm.js needs a real canvas, so it is stood in for only here, by an object that keeps what is written to it. */
+/** D891: the Terminal tab. xterm.js needs a real canvas, so it is stood in for only here, by an object that keeps what is written to it. */
 const made = vi.hoisted(() => ({ cols: 80, resize: null as null | (() => void), terms: [] as { options: Record<string, unknown>; cols: number; shown: string; resets: number; writes: string[]; disposed: boolean; keys: (e: KeyboardEvent) => boolean }[] }))
 vi.mock('@xterm/xterm', () => ({
   Terminal: class {
@@ -55,6 +55,7 @@ let calls: string[] = []
 let rows: TranscriptEvent[] = []
 let live: typeof LIVE | null = null
 let runLive = true
+let messages: TranscriptMessage[] = []
 let sessions: Record<number, TranscriptEvent[]> = {}
 
 /** A server that holds an agent's rows and sessions and answers each read from them, by offset, as the real one does. */
@@ -68,7 +69,7 @@ function answer(url: string): unknown {
   const events = after === null ? all : all.filter((e) => e.off >= Number(after))
   const next_after = all.length > 0 ? all[all.length - 1].end : 0
   if (call !== null) return page({ session_id: SID, agent: AGENT, events, next_after })
-  return page({ session_id: SID, source: 'engine', agent: AGENT, events, next_after, live: live !== null, live_call: live, run_live: runLive })
+  return page({ session_id: SID, source: 'engine', agent: AGENT, events, next_after, live: live !== null, live_call: live, run_live: runLive, messages })
 }
 
 const row = (id: number, session: string | null): TranscriptEvent => engineCall(id, 'W-3', { raw: { tools: { cwd: 'out', session, calls: [] } } })
@@ -87,6 +88,7 @@ beforeEach(() => {
   rows = [row(1, 's1')]
   live = null
   runLive = false
+  messages = []
   sessions = { 1: [toolUse(0, 'a', 'Bash', { command: 'ls' }), toolResult(1, 'a', 'index.html')] }
   vi.useFakeTimers({ shouldAdvanceTime: true })
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
@@ -123,6 +125,19 @@ describe('the Terminal tab', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Raw' }))
     expect(made.terms[0].disposed).toBe(true)
     expect(screen.getByRole('list', { name: 'Every event of the session' })).toBeInTheDocument()
+  })
+
+  it('shows a message that comes after the page was read, once, although the server sends it again', async () => {
+    const m = (id: number, who: string, to: string): TranscriptMessage => ({ id, ts: null, who, to: [to], text: `message ${id}` })
+    rows = [engineCall(1, 'W-3', { raw: { inputs: [['chat', '1 messages']] } })]
+    messages = [m(1, 'priority', 'W-3')]
+    runLive = true
+    render(<AgentSession sessionId={SID} />)
+    await openTerminal()
+    await waitFor(() => expect(shown()).toContain('IN  AGENT Budget lead (Priority) → W-3\n  message 1\nreply of call 1\n'))
+    messages = [...messages, m(2, 'W-3', 'coordination')]
+    await pass(2 * IDLE_POLL_MS)
+    await waitFor(() => expect(shown()).toBe('── Call 1\nIN  AGENT Budget lead (Priority) → W-3\n  message 1\nOUT W-3 → Scheduler (Coordination)\n  message 2\n'))
   })
 
   it('follows a running call and writes only what is new; its end and its row change nothing on the screen', async () => {

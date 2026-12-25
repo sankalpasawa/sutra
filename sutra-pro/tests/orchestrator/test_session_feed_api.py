@@ -83,7 +83,7 @@ def test_a_session_without_a_turn_is_200_source_none_with_a_reason(env):
     body = page.json()
     assert (body["session_id"], body["source"], body["reason"], body["events"], body["provider_session_id"], body["live"]) == (env.chat, "none", "no_turn_yet", [], None, False)
     assert set(body) == {"session_id", "source", "reason", "agent", "live", "provider_session_id", "resume", "events", "next_after", "prev_before", "size", "reset", "skipped", "meta",
-                         "live_call", "truncated", "run_live"}
+                         "live_call", "truncated", "run_live", "messages"}
     other = env.client.get(url(env.w3)).json()                                   # an agent that has made no call: a page too
     assert (other["source"], other["reason"], other["events"]) == ("none", "no_calls", [])
 

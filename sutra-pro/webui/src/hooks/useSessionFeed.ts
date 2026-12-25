@@ -11,6 +11,7 @@ import type {
   TranscriptAgent,
   TranscriptEvent,
   TranscriptLiveCall,
+  TranscriptMessage,
   TranscriptMeta,
   TranscriptPage,
   TranscriptResume,
@@ -18,7 +19,7 @@ import type {
 
 /** How often a live session is read for newer events. */
 export const POLL_MS = 1000
-/** How often an engine agent is looked at between two of its calls, while its run goes on (D879): a step's retry is a new call. */
+/** How often an engine agent is looked at between two of its calls, while its run goes on (D891): a step's retry is a new call. */
 export const IDLE_POLL_MS = 3000
 /** How often an agent target (no pinned run) is looked up again: the agent may have started a new session. */
 export const RERESOLVE_MS = 10_000
@@ -40,6 +41,8 @@ export interface SessionFeed {
   meta: TranscriptMeta | null
   live: boolean
   liveCall: TranscriptLiveCall | null
+  /** What an engine agent was told and what it said, oldest first (D892). The same list until a new message comes. */
+  messages: TranscriptMessage[]
   resume: TranscriptResume | null
   source: 'claude' | 'engine' | 'none'
   /** Why there is nothing to show: a server code (`no_turn_yet`…) or a sentence. `reasonCopy` words it. */
@@ -76,6 +79,7 @@ interface Feed {
   meta: TranscriptMeta | null
   live: boolean
   liveCall: TranscriptLiveCall | null
+  messages: TranscriptMessage[]
   resume: TranscriptResume | null
   source: 'claude' | 'engine' | 'none'
   reason: string
@@ -96,6 +100,7 @@ type Resolution =
   | { kind: 'error'; message: string }
 
 const PENDING: Resolution = { kind: 'pending' }
+const NO_MESSAGES: TranscriptMessage[] = []
 
 interface Active {
   loadEarlier: () => void
@@ -106,7 +111,7 @@ const errorText = (e: unknown): string => (e instanceof Error ? e.message : Stri
 
 function freshFeed(sid: string, q: string): Feed {
   return {
-    sid, q, loaded: false, error: null, events: [], meta: null, live: false, liveCall: null, resume: null,
+    sid, q, loaded: false, error: null, events: [], meta: null, live: false, liveCall: null, messages: [], resume: null,
     source: 'none', reason: '', agent: null, skipped: {}, prevBefore: null, droppedOldest: 0, windowed: false, loadingEarlier: false, sawCall: false,
   }
 }
@@ -184,6 +189,9 @@ export function useSessionFeed(target: SessionTarget, opts: { refreshKey?: strin
       runLive = page.run_live === true
       f.liveCall = page.live_call
       if (page.live_call) f.sawCall = true
+      const newest = f.messages.length > 0 ? f.messages[f.messages.length - 1].id : 0
+      const said = (page.messages ?? []).filter((m) => m.id > newest) // the chat only grows
+      if (said.length > 0) f.messages = f.messages.concat(said)
       f.resume = page.resume
       f.agent = page.agent
       if (page.meta) f.meta = page.meta
@@ -397,6 +405,7 @@ export function useSessionFeed(target: SessionTarget, opts: { refreshKey?: strin
     meta: cur?.meta ?? null,
     live: cur?.live ?? false,
     liveCall: cur?.liveCall ?? null,
+    messages: cur?.messages ?? NO_MESSAGES,
     resume: cur?.resume ?? null,
     source: cur?.source ?? 'none',
     reason,

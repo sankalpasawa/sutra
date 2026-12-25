@@ -108,7 +108,7 @@ def read_live(run_dir: Path) -> "tuple[tuple[int, int] | None, dict[str, tuple[s
     for who, entry in list(agents.items())[:LIVE_MAX_AGENTS]:
         if isinstance(who, str) and isinstance(entry, dict):
             text, tool = entry.get("text"), entry.get("tool")
-            if text or tool:              # D879: an entry can hold only the call's Claude session, before its first word: nothing to show in the chat yet
+            if text or tool:              # D891: an entry can hold only the call's Claude session, before its first word: nothing to show in the chat yet
                 found[who] = (text if isinstance(text, str) else "", tool if isinstance(tool, str) else "")
     return stamp, found
 

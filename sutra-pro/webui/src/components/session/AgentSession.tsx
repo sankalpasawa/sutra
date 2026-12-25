@@ -127,7 +127,7 @@ export function AgentSession({
   const tail: SessionTail = feed.windowed ? 'cut' : feed.live ? 'live' : 'ended'
   const turns = useMemo(() => (feed.source === 'none' ? [] : buildConversation(events, feed.source, tail)), [events, feed.source, tail])
 
-  // ---- the terminal (D879): the agent's calls with what each one's Claude session holds, the running one's too
+  // ---- the terminal (D891): the agent's calls with what each one's Claude session holds, the running one's too
   const terminal = mode === 'terminal'
   const callSessions = useCallSessions(feed.resolved?.sid ?? null, events, feed.liveCall, terminal && feed.source === 'engine')
   const liveText = useRef({ call: -1, text: '' })
@@ -137,8 +137,8 @@ export function AgentSession({
   }
   const grown = feed.liveCall ? liveText.current.text : ''
   const text = useMemo(
-    () => (terminal && feed.source !== 'none' ? terminalText({ events, source: feed.source, tail, sessions: callSessions.sessions, running: callSessions.running, liveCall: feed.liveCall, liveText: grown }) : ''),
-    [terminal, events, feed.source, tail, callSessions, feed.liveCall, grown],
+    () => (terminal && feed.source !== 'none' ? terminalText({ events, messages: feed.messages, agent: feed.agent?.name ?? '', earlier: feed.hasEarlier, windowed: feed.windowed, source: feed.source, tail, sessions: callSessions.sessions, running: callSessions.running, liveCall: feed.liveCall, liveText: grown }) : ''),
+    [terminal, events, feed.messages, feed.agent?.name, feed.hasEarlier, feed.windowed, feed.source, tail, callSessions, feed.liveCall, grown],
   )
 
   // ---- raw toolbar state

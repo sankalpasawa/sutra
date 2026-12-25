@@ -66,8 +66,17 @@ export interface TranscriptLiveCall {
   text: string
   tool: string
   tools: number
-  /** The Claude session the call keeps (D879): `?call=<call>` reads it while the call runs. Null or absent when it keeps none. */
+  /** The Claude session the call keeps (D891): `?call=<call>` reads it while the call runs. Null or absent when it keeps none. */
   session?: string | null
+}
+
+/** One message of the team's chat that an engine agent wrote or that was for it (D892). `who` and `to` are the engine's names ("user" is the owner). */
+export interface TranscriptMessage {
+  id: number
+  ts: string | null
+  who: string
+  to: string[]
+  text: string
 }
 
 /** The answer of GET /api/chats/{sid}/transcript. */
@@ -93,8 +102,10 @@ export interface TranscriptPage {
   meta: TranscriptMeta | null
   live_call: TranscriptLiveCall | null
   truncated: boolean
-  /** True for the engine source only (D879): the agent's run goes on, so it may start another call although none runs now. */
+  /** True for the engine source only (D891): the agent's run goes on, so it may start another call although none runs now. */
   run_live?: boolean
+  /** The engine source only (D892): the agent's newest messages, oldest first; fewer on a page of newer events (keep what you have, by id). */
+  messages?: TranscriptMessage[]
 }
 
 /** TaskOut — models.py:622. */

@@ -196,7 +196,7 @@ def test_live_call_only_while_listed_in_agent_live(rig):
 
 
 def test_a_live_call_names_its_session_and_the_run_goes_on_between_calls(rig):
-    """D879: the id only (never the folder), and only a plain one; `run_live` stays true when no call runs, so a page keeps looking for the next."""
+    """D891: the id only (never the folder), and only a plain one; `run_live` stays true when no call runs, so a page keeps looking for the next."""
     rig.live({"W-3": {"call": 8, "since": 1.0, "step": 3, "text": "", "tool": "", "tools": 0, "session": "s-1", "cwd": "out"},
               "W-4": {"call": 9, "since": 1.0, "step": 4, "text": "", "tool": "", "tools": 0, "session": "../s-1", "cwd": "out"}})
     assert rig.page(rig.w3)["live_call"] == {"call": 8, "since": 1.0, "step": 3, "text": "", "tool": "", "tools": 0, "session": "s-1"}
@@ -209,6 +209,32 @@ def test_a_live_call_is_shown_before_the_first_row_is_written(rig):
     rig.live({"W-3": {"call": 1, "since": 1.0, "step": 3, "text": "first words", "tool": "", "tools": 0}})
     page = rig.page(rig.w3)                                                   # calls.jsonl does not exist: the row is written when the call ENDS
     assert (page["source"], page["reason"], page["events"], page["live"], page["live_call"]["text"]) == ("engine", "no_calls", [], True, "first words")
+
+
+def _say(i: int, who: str, text: str, **over) -> str:
+    return json.dumps({"id": i, "t": f"10:00:{i % 60:02d}", "who": who, "text": text, "step": 1, **over}) + "\n"
+
+
+def test_a_page_carries_what_the_agent_was_told_and_what_it_said(rig, monkeypatch):
+    """D892: only the agent's own talk, with who it is from and for as the chat recorded it; the owner speaks to Identity; redacted, then cut."""
+    chat = rig.run_dir / "chat.jsonl"
+    assert rig.page(rig.w3)["messages"] == []                                  # no chat yet
+    chat.write_text(json.dumps({"meta": True, "run": "r"}) + "\n" + _say(1, "user", f"Build it, key {ENV_SECRET}") + _say(2, "priority", "@W-3 Builder go", next="W-3")
+                    + "not json\n" + _say(3, "system", "Paused") + _say(4, "W-3", "@Coordination built", next="coordination") + _say(5, "user", "@W-3 make it blue")
+                    + '{"id": 6, "who": "W-3", "text": "torn', encoding="utf-8")
+    got = rig.page(rig.w3)["messages"]
+    assert [(m["id"], m["who"], m["to"], m["text"]) for m in got] == [(2, "priority", ["W-3"], "@W-3 Builder go"), (4, "W-3", ["coordination"], "@Coordination built"),
+                                                                      (5, "user", ["W-3"], "@W-3 make it blue")]
+    assert set(got[0]) == {"id", "ts", "who", "to", "text"} and got[0]["ts"].endswith("Z")
+    assert [(m["id"], m["to"], m["text"]) for m in rig.page(rig.identity)["messages"]] == [(1, ["identity"], "Build it, key [redacted]")]
+    with open(chat, "a", encoding="utf-8") as fh:
+        fh.write('"}\n' + _say(7, "W-3", "x" * (engine.TALK_CHARS + 5)))
+    monkeypatch.setattr(engine, "TALK_NEWER", 2)
+    assert [m["id"] for m in rig.page(rig.w3)["messages"]] == [2, 4, 5, 6, 7]  # the chat grew: it is read again
+    rig.write(call(1))
+    newer = rig.page(rig.w3, after=0)["messages"]
+    assert [m["id"] for m in newer] == [6, 7] and newer[1]["text"] == "x" * engine.TALK_CHARS + "…"
+    assert rig.page(rig.w3, before=5)["messages"] == []
 
 
 # ---- the guards --------------------------------------------------------------------------------------------------------------------------

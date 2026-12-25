@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { growText, layouter, plain, sessionLines, terminalText } from '../components/session/terminalText'
 import type { TerminalInput } from '../components/session/terminalText'
-import type { TranscriptEvent } from '../api/sessionFeed'
+import type { TranscriptEvent, TranscriptMessage } from '../api/sessionFeed'
 import { assistantText, engineCall, event, thinking, toolResult, toolUse, userPrompt } from '../test/sessionKit'
 
-/** D879: what the Terminal tab writes. `bare` drops the view's own colours, so a test reads what a person reads. */
+/** D891: what the Terminal tab writes. `bare` drops the view's own colours, so a test reads what a person reads. */
 const bare = (s: string): string => s.replace(/\u001b\[\d+m/g, '').replace(/\d\d:\d\d:\d\d /g, '')
 const lines = (events: TranscriptEvent[], tail: 'live' | 'ended' | 'cut' = 'ended'): string[] => sessionLines(events, tail).map(bare)
-const input = (over: Partial<TerminalInput>): TerminalInput => ({ events: [], source: 'engine', tail: 'live', sessions: new Map(), running: null, liveCall: null, liveText: '', ...over })
+const input = (over: Partial<TerminalInput>): TerminalInput => ({ events: [], messages: [], agent: 'W-3', earlier: false, windowed: false, source: 'engine', tail: 'live', sessions: new Map(), running: null, liveCall: null, liveText: '', ...over })
 const HEAD = /^── Call \d+( · \d\d:\d\d)?$/
 const kept = (i: number, session: string | null): TranscriptEvent => engineCall(i, 'W-3', { raw: { tools: { cwd: 'out', session, calls: [{ n: 1, name: 'Bash', input: { command: 'ls' }, ok: true }] } } })
 
@@ -102,6 +102,75 @@ describe('an engine agent: its calls, then the one that runs', () => {
     const liveCall = { call: 4, since: 0, step: 0, text: 'half a', tool: '', tools: 0 }
     expect(text({ running: { call: 4, session: null, live: true }, liveCall, liveText: 'half a' })).toEqual(['── Call 4', 'half a'])
     expect(text({ running: { call: 4, session: 'new', live: true }, liveCall, liveText: 'half a' })).toEqual(['── Call 4'])
+  })
+})
+
+describe('who gave an agent its input, and who its reply went to', () => {
+  const msg = (id: number, who: string, to: string[], text: string): TranscriptMessage => ({ id, ts: null, who, to, text })
+  /** Identity's call `id`, made when the chat had `heard` messages. */
+  const made = (id: number, heard: number, raw = `reply ${id}`, session: string | null = null): TranscriptEvent =>
+    engineCall(id, 'identity', { raw: { raw, inputs: [['ledger', 'budget 1/2 used'], ['chat', `${heard} messages (1-2 summarised)`]], tools: { cwd: 'x', session, calls: [] } } })
+  const text = (over: Partial<TerminalInput>): string[] =>
+    bare(terminalText(input({ agent: 'identity', ...over }))).trimEnd().split('\n').map((l) => (HEAD.test(l) ? l.replace(/ · .*/, '') : l))
+  const TALK = [
+    msg(1, 'user', ['identity'], 'Build a page'),
+    msg(2, 'identity', ['user'], '@Requester Which menu?'),
+    msg(4, 'user', ['identity'], 'You choose'),
+    msg(5, 'identity', ['adaptation'], '@Adaptation the charter is recorded'),
+    msg(9, 'audit', ['identity'], '@Identity all pass'),
+    msg(10, 'identity', ['user'], '@Requester Done'),
+  ]
+
+  it('names a human and an agent apart, puts each input under the call it was for, and each reply after it', () => {
+    expect(text({ events: [made(1, 1), made(2, 4), made(7, 9)], messages: TALK })).toEqual([
+      '── Call 1', 'IN  HUMAN You → Asha (Identity)', '  Build a page', 'OUT Asha (Identity) → You', '  Which menu?', '',
+      '── Call 2', 'IN  HUMAN You → Asha (Identity)', '  You choose', 'OUT Asha (Identity) → Planner (Adaptation)', '  the charter is recorded', '',
+      '── Call 7', 'IN  AGENT Nora (Audit) → Asha (Identity)', '  all pass', 'OUT Asha (Identity) → You', '  Done',
+    ])
+  })
+
+  it('the engine\'s own code is neither a human nor an agent', () => {
+    expect(text({ events: [made(1, 1)], messages: [msg(1, 'validator', ['identity'], 'Charter valid')] })[1]).toBe('IN  CODE Validator → Asha (Identity)')
+  })
+
+  it('a second call with nothing new says so, and a reply that was sent to no one is still shown', () => {
+    expect(text({ events: [made(1, 1), made(2, 1)], messages: TALK.slice(0, 2) })).toEqual([
+      '── Call 1', 'IN  HUMAN You → Asha (Identity)', '  Build a page', 'reply 1', '',
+      '── Call 2', 'IN  no new message: it goes on from before', 'OUT Asha (Identity) → You', '  Which menu?',
+    ])
+  })
+
+  it('messages answered without a call stand after the calls, each turn apart', () => {
+    const talk = [...TALK.slice(0, 2), msg(3, 'audit', ['identity'], 'ping'), msg(4, 'identity', ['audit'], 'pong')]
+    expect(text({ events: [made(1, 1)], messages: talk }).slice(3)).toEqual(['OUT Asha (Identity) → You', '  Which menu?', '', 'IN  AGENT Nora (Audit) → Asha (Identity)', '  ping', 'OUT Asha (Identity) → Nora (Audit)', '  pong'])
+  })
+
+  it('a running call shows its input while it works, and its row and reply only add to that', () => {
+    const work = [userPrompt(0, 'STATE:\n{"a": 1}\n\nYOUR TURN: go'), toolUse(1, 'a', 'Bash', { command: 'make' }), toolResult(2, 'a', 'built')]
+    const sessions = new Map([['s', { events: work, more: false }]])
+    const live = text({ events: [made(1, 1)], messages: TALK.slice(0, 3), sessions, running: { call: 2, session: 's', live: true } })
+    expect(live.slice(-5)).toEqual(['── Call 2', 'IN  HUMAN You → Asha (Identity)', '  You choose', '$ make', '  built'])
+    const after = text({ events: [made(1, 1), made(2, 4, 'x', 's')], messages: TALK.slice(0, 4), sessions, running: { call: 2, session: 's', live: true } })
+    expect(after).toEqual([...live, 'OUT Asha (Identity) → Planner (Adaptation)', '  the charter is recorded'])
+  })
+
+  it('the record a session ends with reads as words until the message is sent, and is not written twice', () => {
+    const answer = '{"say":"@Adaptation the charter is recorded"}'
+    const sessions = new Map([['s', { events: [assistantText(0, answer)], more: false }]])
+    const events = [made(2, 4, answer, 's')]
+    expect(text({ events, messages: TALK.slice(0, 3), sessions }).at(-1)).toBe('the charter is recorded')
+    expect(text({ events, messages: TALK.slice(0, 4), sessions }).filter((l) => l.includes('charter'))).toEqual(['  the charter is recorded'])
+  })
+
+  it('with earlier calls not loaded, or in an older window, what belongs to calls that are not here is left out', () => {
+    expect(text({ events: [made(2, 4)], messages: TALK.slice(0, 4), earlier: true })[0]).toBe('── Call 2')
+    expect(text({ events: [made(1, 1)], messages: TALK, windowed: true }).join('\n')).not.toContain('Done')
+  })
+
+  it('a message cannot command the terminal', () => {
+    const evil = '\u001b[2Jx\u001b]0;t\u0007'
+    const all = terminalText(input({ agent: 'identity', messages: [msg(1, evil, [evil, 'identity'], evil), msg(2, 'identity', [evil], evil)], events: [made(1, 1)] }))
+    expect(all.replace(/\u001b\[(?:0|1|3[1-57]|90)m/g, '')).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/)
   })
 })
 

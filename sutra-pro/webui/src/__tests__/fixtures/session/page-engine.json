@@ -128,5 +128,6 @@
     "session": null
   },
   "truncated": false,
-  "run_live": true
+  "run_live": true,
+  "messages": []
 }

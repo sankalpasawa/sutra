@@ -24,7 +24,7 @@ function feed(over: Partial<SessionFeed> = {}): SessionFeed {
     events: [userPrompt(0, 'The prompt in view')],
     meta: null,
     live: false,
-    liveCall: null,
+    liveCall: null, messages: [],
     resume: null,
     source: 'claude',
     reason: '',

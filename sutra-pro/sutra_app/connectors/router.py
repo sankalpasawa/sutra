@@ -1357,7 +1357,7 @@ def _failed(provider: str, err: ConnectorError, action: str, delay_s: float, nex
 
 
 def _kept_folder(req: AskRequest, connector: ModelConnector, folder: "Folder | str") -> Optional[str]:
-    """D879: where a call that asked to keep its Claude session (a builder's tools call, D549; `keep`, D565) keeps it: its folder relative to the run folder, the `tools.cwd` its row will
+    """D891: where a call that asked to keep its Claude session (a builder's tools call, D549; `keep`, D565) keeps it: its folder relative to the run folder, the `tools.cwd` its row will
     have. "" when this connector, or a call in the owner's folder, keeps none; None for a call that never asked."""
     spot = req.run_tools if req.run_tools is not None else req.keep
     if spot is None:
@@ -1369,7 +1369,7 @@ def _kept_folder(req: AskRequest, connector: ModelConnector, folder: "Folder | s
 
 def _progress(on_progress: Optional[Callable[[dict], None]], folder: str = "", provider: str = "claude", kept: Optional[str] = None) -> Optional[Callable[[ConnectorEvent], None]]:
     """J2's progress events: `{"chars": n, "text": text so far}` after every piece of the reply, and `{"tool": title}` for each tool call of the model
-    (what an agent that works in the owner's folder is doing; a consumer that does not know the key ignores it). A call that asked to keep its Claude session (`kept`, D879) also says,
+    (what an agent that works in the owner's folder is doing; a consumer that does not know the key ignores it). A call that asked to keep its Claude session (`kept`, D891) also says,
     each time a program starts, `{"session": <its id>, "cwd": kept}`, so the session can be read while the call runs; a program that keeps none says `{"session": None, "cwd": ""}`,
     which takes back what an earlier attempt said."""
     if on_progress is None:

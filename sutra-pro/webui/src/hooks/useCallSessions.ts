@@ -46,7 +46,7 @@ export function keptBy(raw: unknown): { session: string; call: number } | null {
   return { session: typeof tools.session === 'string' ? tools.session : '', call: raw.id }
 }
 
-/** The Claude sessions behind an engine agent's calls (D879): each is read once through `?call=N`, and the running call's is followed every
+/** The Claude sessions behind an engine agent's calls (D891): each is read once through `?call=N`, and the running call's is followed every
  *  second. A retry continues the session of the try before it, so sessions are kept by their own id, not by call. */
 export function useCallSessions(sid: string | null, rows: TranscriptEvent[], liveCall: TranscriptLiveCall | null, enabled: boolean): CallSessions {
   const store = useRef<{ sid: string | null; held: Map<string, Held> }>({ sid: null, held: new Map() })

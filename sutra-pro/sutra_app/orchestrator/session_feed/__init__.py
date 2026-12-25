@@ -24,7 +24,7 @@ Q_MAX = 200
 def _envelope(found: Resolved, *, live: bool) -> dict:
     return {"session_id": found.session_id, "source": "none", "reason": "", "agent": None, "live": live, "provider_session_id": found.provider_session_id,
             "resume": found.resume, "events": [], "next_after": 0, "prev_before": None, "size": 0, "reset": False, "skipped": {}, "meta": None,
-            "live_call": None, "truncated": False, "run_live": False}
+            "live_call": None, "truncated": False, "run_live": False, "messages": []}
 
 
 def _refuse(message: str, path: str = "query") -> AppError:

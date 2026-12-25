@@ -1,12 +1,12 @@
-/** terminalText.ts — what the Terminal tab writes (D879). Pure: transcript events in, one string for xterm.js out. No React, no fetch.
+/** terminalText.ts — what the Terminal tab writes (D891). Pure: transcript events in, one string for xterm.js out. No React, no fetch.
  *
  *  The string only grows while an agent works, in the order things happened, so the view can write just the new end of it. Nothing an agent wrote
  *  reaches the terminal as a control code: `plain` takes them all out, and the only colour codes in the string are the ones made here. */
 import type { CallSession, RunningCall } from '../../hooks/useCallSessions'
 import { keptBy } from '../../hooks/useCallSessions'
-import type { TranscriptLiveCall } from '../../api/sessionFeed'
+import type { TranscriptLiveCall, TranscriptMessage } from '../../api/sessionFeed'
 import { fmtClock } from './format'
-import { readCall } from './readableCall'
+import { readCall, replyOf, splitAddressee, who } from './readableCall'
 import { HANDSHAKE_PROMPT, HANDSHAKE_REPLY, diffOf, outputOf, systemLine, thinkingLabel, toolKind, toolSummary } from './sessionModel'
 import type { SessionEvent, SessionTail } from './sessionModel'
 
@@ -89,8 +89,15 @@ function commandLines(name: string, input: unknown, ts: string | null | undefine
   return [head + count, ...shown, ...(diff.lines.length > shown.length ? [more(diff.lines.length - shown.length)] : [])]
 }
 
-/** A Claude session as terminal lines, in the order of its records. */
-export function sessionLines(events: SessionEvent[], tail: SessionTail): string[] {
+/** Which of a call's messages the terminal writes itself: none, what the agent was given, or its reply too. */
+type Sent = 'none' | 'in' | 'both'
+const isRecord = (text: string): boolean => /^\s*\{[^]*\}\s*$/.test(text)
+/** An engine's prompt: its state as JSON, then the task; or the note of a picture that came with it. */
+const isState = (text: string): boolean => /^(?:STATE:\n|\[Image: source: )/.test(text)
+
+/** A Claude session as terminal lines, in the order of its records. `sent`: the messages of the call are written around it (D892), so the engine's
+ *  prompt, and at 'both' the record the agent answered with, are not written a second time. */
+export function sessionLines(events: SessionEvent[], tail: SessionTail, sent: Sent = 'none'): string[] {
   const out: string[] = []
   const open = new Map<string, { name: string; line: string }>()
   let latest = '' // the tool call the last line belongs to: a result right below its command needs no label
@@ -104,7 +111,10 @@ export function sessionLines(events: SessionEvent[], tail: SessionTail): string[
       for (const raw of Array.isArray(content) ? content : []) {
         const b = obj(raw)
         if (b.type === 'text') {
-          const text = str(b.text)
+          let text = str(b.text)
+          const reply = sent !== 'none' && isRecord(text) ? replyOf({ raw: text }) : null
+          if (reply && sent === 'both') continue
+          if (reply) text = readCall({ raw: text }).messages.map((m) => m.text).join('\n') || text
           if (text.trim() === '' || text.trim() === HANDSHAKE_REPLY) continue
           const [first, ...rest] = linesOf(text)
           out.push(`${stamp(ev.ts)}${first}`, ...rest)
@@ -137,7 +147,7 @@ export function sessionLines(events: SessionEvent[], tail: SessionTail): string[
         if (res.text.trim() === '' && res.stderr.trim() === '') out.push(dim('  (no output)'))
       }
       const text = typeof content === 'string' ? content : blocks.map((b) => (b.type === 'text' ? str(b.text) : '')).filter((s) => s !== '').join('\n')
-      if (text.trim() === '' || text.trim() === HANDSHAKE_PROMPT) continue
+      if (text.trim() === '' || text.trim() === HANDSHAKE_PROMPT || (sent !== 'none' && isState(text))) continue
       const [first, ...rest] = block(text, SHORT_LINES, 0, dim)
       out.push(`${stamp(ev.ts)}${dim('>')}${first.slice(1)}`, ...rest)
       latest = ''
@@ -147,8 +157,8 @@ export function sessionLines(events: SessionEvent[], tail: SessionTail): string[
   return out
 }
 
-/** One engine call that has no Claude session to show: the tools its row names, then its reply. */
-function rowLines(r: Record<string, unknown>, ts: string | null | undefined, kept: boolean): string[] {
+/** One engine call that has no Claude session to show: the tools its row names, then its reply unless that is written as the messages it sent (`answered`). */
+function rowLines(r: Record<string, unknown>, ts: string | null | undefined, kept: boolean, answered: boolean): string[] {
   const out: string[] = []
   const calls = obj(r.tools).calls
   for (const raw of Array.isArray(calls) ? calls : []) {
@@ -157,6 +167,7 @@ function rowLines(r: Record<string, unknown>, ts: string | null | undefined, kep
     if (c.ok === false) out.push(red('  failed'))
   }
   if (out.length > 0) out.push(dim(kept ? '  The output is in Conversation' : '  The output was not kept'))
+  if (answered) return out
   const call = readCall(r)
   const said = call.parsed && call.messages.length > 0 ? call.messages.map((m) => m.text) : [str(r.raw)]
   for (const text of said) {
@@ -165,6 +176,27 @@ function rowLines(r: Record<string, unknown>, ts: string | null | undefined, kep
     out.push(`${stamp(ts)}${first.trimStart()}`, ...rest.map((l) => l.replace(/^ {2}/, '')))
   }
   return out
+}
+
+/** "user" is the owner of the run, "validator" is code: neither is an agent. */
+const nameOf = (role: string): string => plain(role === 'user' ? 'You' : role === 'validator' ? 'Validator' : who(role))
+const kindOf = (role: string): string => (role === 'user' ? amber('HUMAN') : role === 'validator' || role === 'system' ? dim('CODE') : blue('AGENT'))
+
+/** One message to the agent (IN: from a human, another agent or the engine's code) or from it (OUT), with who it is from and who it is for. */
+function messageLines(m: TranscriptMessage, agent: string): string[] {
+  const out = m.who === agent
+  const to = m.to.length > 0 ? m.to.map(nameOf).join(', ') : 'the team'
+  const head = out ? `${green('OUT')} ${bold(nameOf(m.who))} → ${bold(to)}` : `${amber('IN')}  ${kindOf(m.who)} ${bold(nameOf(m.who))} → ${bold(nameOf(agent))}`
+  return [`${stamp(m.ts)}${head}`, ...block(splitAddressee(m.text).text, HEAD_LINES, TAIL_LINES, same)]
+}
+
+/** How many messages the team's chat had when a call was made: its row's `inputs` say "35 messages". Null when the row does not say. */
+function heardBy(r: Record<string, unknown>): number | null {
+  for (const pair of Array.isArray(r.inputs) ? r.inputs : []) {
+    const m = Array.isArray(pair) && pair[0] === 'chat' ? /^(\d+) messages/.exec(str(pair[1])) : null
+    if (m) return Number(m[1])
+  }
+  return null
 }
 
 const RULE = `${ESC}35m── `
@@ -176,6 +208,13 @@ const rule = (call: number | null, ts: string | null | undefined): string => {
 
 export interface TerminalInput {
   events: SessionEvent[]
+  /** What the agent was told and what it said (D892), oldest first. */
+  messages: TranscriptMessage[]
+  /** The engine's name of the agent ("identity", "W-3"). */
+  agent: string
+  /** There are calls before the first of `events`; `windowed`: after the last of them too. */
+  earlier: boolean
+  windowed: boolean
   source: 'claude' | 'engine'
   tail: SessionTail
   sessions: ReadonlyMap<string, CallSession>
@@ -186,12 +225,12 @@ export interface TerminalInput {
 }
 
 /** Everything the terminal shows, as one string with `\n` line ends. */
-export function terminalText({ events, source, tail, sessions, running, liveCall, liveText }: TerminalInput): string {
+export function terminalText({ events, messages, agent, earlier, windowed, source, tail, sessions, running, liveCall, liveText }: TerminalInput): string {
   if (source === 'claude') return sessionLines(events, tail).map((l) => `${l}\n`).join('')
   const out: string[] = []
-  const session = (id: string, t: SessionTail): string[] | null => {
+  const session = (id: string, t: SessionTail, sent: Sent): string[] | null => {
     const s = sessions.get(id)
-    return s ? [...(s.more ? [dim('  Earlier records of this call are in Conversation')] : []), ...sessionLines(s.events, t)] : null
+    return s ? [...(s.more ? [dim('  Earlier records of this call are in Conversation')] : []), ...sessionLines(s.events, t, sent)] : null
   }
   const startOf = (id: string): string | null | undefined => sessions.get(id)?.events.find((e) => fmtClock(e.ts) !== '')?.ts
   const begin = (call: number | null, ts: string | null | undefined): void => {
@@ -203,6 +242,33 @@ export function terminalText({ events, source, tail, sessions, running, liveCall
     const k = keptBy(ev.raw)
     if (k && k.session !== '') lastOf.set(k.session, i)
   })
+  // a call whose row is here is over, although the file of running calls may still name it for a moment
+  const run = running && !events.some((ev) => keptBy(ev.raw)?.call === running.call) ? running : null
+
+  // The messages stand between the calls (D892). A call was made after the first `heardBy` messages of the chat: the ones that came to the agent since
+  // it last spoke are what it was called with, and stand under the call's line; the ones before them belong to what is above.
+  const heard = events.map((ev) => (ev.kind === 'call' ? heardBy(obj(ev.raw)) : null))
+  let at = 0
+  const upTo = (id: number): { before: TranscriptMessage[]; given: TranscriptMessage[] } => {
+    const from = at
+    while (at < messages.length && messages[at].id <= id) at++
+    const list = messages.slice(from, at)
+    const cut = list.reduce((n, m, i) => (m.who === agent ? i + 1 : n), 0)
+    return { before: list.slice(0, cut), given: list.slice(cut) }
+  }
+  const between = (list: TranscriptMessage[]): void =>
+    list.forEach((m, i) => {
+      if (m.who !== agent && out.length > 0 && (i === 0 || list[i - 1].who === agent)) out.push('') // a new turn of the talk
+      out.push(...messageLines(m, agent))
+    })
+  /** The agent said something between this call and its next one: that is the call's reply, as it was sent. */
+  const answered = (i: number): boolean => {
+    const from = heard[i]
+    const next = heard.slice(i + 1).find((h) => h !== null) ?? Infinity
+    return from !== null && messages.some((m) => m.who === agent && m.id > from && m.id <= next)
+  }
+
+  let first = true
   events.forEach((ev, i) => {
     if (ev.kind !== 'call') {
       if (ev.kind === 'unreadable') out.push(dim('A record could not be read'))
@@ -211,17 +277,30 @@ export function terminalText({ events, source, tail, sessions, running, liveCall
     const r = obj(ev.raw)
     const k = keptBy(ev.raw)
     const id = k?.session ?? ''
-    if (id !== '' && (lastOf.get(id) !== i || running?.session === id)) return
-    const lines = id === '' ? null : session(id, 'ended')
+    if (id !== '' && (lastOf.get(id) !== i || run?.session === id)) return
+    const said = heard[i]
+    const { before, given } = said === null ? { before: [], given: [] } : upTo(said)
+    if (!first || !earlier) between(before)
+    first = false
+    const known = said !== null && messages.length > 0 && messages[0].id <= said
+    const sent: Sent = !known ? 'none' : answered(i) ? 'both' : 'in'
+    const lines = id === '' ? null : session(id, 'ended', sent)
     begin(k?.call ?? null, lines ? startOf(id) : ev.ts)
-    out.push(...(lines ?? rowLines(r, ev.ts, id !== '')))
+    given.forEach((m) => out.push(...messageLines(m, agent)))
+    if (known && given.length === 0) out.push(dim('IN  no new message: it goes on from before'))
+    out.push(...(lines ?? rowLines(r, ev.ts, id !== '', sent === 'both')))
   })
+  if (windowed) return out.map((l) => `${l}\n`).join('') // an older window: what is newer is not here
+  const { before, given } = upTo(Infinity)
+  if (!run) between([...before, ...given])
   let end = ''
-  if (running) {
-    const lines = running.session ? session(running.session, running.live ? 'live' : 'cut') : null
-    begin(running.call, running.session ? startOf(running.session) : null)
+  if (run) {
+    if (!first || !earlier) between(before)
+    const lines = run.session ? session(run.session, run.live ? 'live' : 'cut', given.length > 0 ? 'in' : 'none') : null
+    begin(run.call, run.session ? startOf(run.session) : null)
+    given.forEach((m) => out.push(...messageLines(m, agent)))
     if (lines) out.push(...lines)
-    else if (running.session === null && liveCall) end = plain(liveText)
+    else if (run.session === null && liveCall) end = plain(liveText)
   }
   return out.map((l) => `${l}\n`).join('') + end
 }

@@ -190,7 +190,7 @@ def test_the_partial_is_a_control_event_of_the_bus_shown_never_stored(tmp_path):
 
 
 def test_an_entry_with_only_a_session_is_not_a_chat_line_yet(tmp_path):
-    """D879: the entry exists from the start of the call; the chat shows an agent from its first word or tool."""
+    """D891: the entry exists from the start of the call; the chat shows an agent from its first word or tool."""
     (tmp_path / LIVE_FILE).write_text(json.dumps({"schema": "agent-live/1", "agents": {
         "W-3": {"text": "", "tool": "", "session": "s-1", "cwd": "out"}, "W-4": {"text": "", "tool": "Reading a.py"}}}), encoding="utf-8")
     assert read_live(tmp_path)[1] == {"W-4": ("", "Reading a.py")}

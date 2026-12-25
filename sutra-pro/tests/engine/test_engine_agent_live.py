@@ -54,7 +54,7 @@ def test_an_agent_is_listed_with_its_text_its_last_tool_and_the_tool_count(live,
 
 
 def test_the_entry_names_the_session_the_call_keeps_from_its_start_until_a_program_that_keeps_none(live, tmp_path):
-    """D879: before the first word, so the call's session can be read while it works."""
+    """D891: before the first word, so the call's session can be read while it works."""
     live.progress(tag(), {"session": "s-1", "cwd": "out"})
     live.write_now()
     assert read(tmp_path)["agents"] == {"W-3": {"call": 7, "since": 1000.0, "step": 0, "text": "", "tool": "", "tools": 0, "session": "s-1", "cwd": "out"}}
