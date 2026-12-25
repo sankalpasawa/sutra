@@ -51,13 +51,16 @@ export interface TemplateVersionRow {
 /** D819: one required field of a picked template, and how it fit the workflow. */
 export interface ShapeFit {
   field: string
-  /** need field: the section asked for it; fact word: a word of its name is in the facts; cited fact: Adaptation named the fact that holds it, and code found it (D819) */
-  by: 'need field' | 'fact word' | 'cited fact'
+  /** need field: the section asked for it; fact word: a word of its name is in the facts; cited fact: Adaptation named the fact that holds it, and code found it (D819);
+   *  declared output: it names a file, and the workflow declares that file (D882) */
+  by: 'need field' | 'fact word' | 'cited fact' | 'declared output'
   words: string[]
   fact: string
+  /** The declared file, for 'declared output' only. */
+  output?: string
 }
 
-const FIT_BY = ['need field', 'fact word', 'cited fact'] as const
+const FIT_BY = ['need field', 'fact word', 'cited fact', 'declared output'] as const
 
 /** One recorded fit, as the server sent it; null when it names no field. */
 export function toShapeFit(raw: unknown): ShapeFit | null {
@@ -65,7 +68,7 @@ export function toShapeFit(raw: unknown): ShapeFit | null {
   const s = (v: unknown): string => (typeof v === 'string' ? v : '')
   if (!s(x.field)) return null
   const by = FIT_BY.find((b) => b === x.by) ?? 'fact word'
-  return { field: s(x.field), by, words: (Array.isArray(x.words) ? x.words : []).map(s).filter(Boolean), fact: s(x.fact) }
+  return { field: s(x.field), by, words: (Array.isArray(x.words) ? x.words : []).map(s).filter(Boolean), fact: s(x.fact), ...(by === 'declared output' ? { output: s(x.output) } : {}) }
 }
 
 export interface TemplateUse {

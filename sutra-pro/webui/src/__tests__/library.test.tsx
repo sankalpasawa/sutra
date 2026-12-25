@@ -18,8 +18,8 @@ describe('LibraryScreen', () => {
     expect(screen.queryByText('Money movement')).toBeNull()
   })
 
-  it('the deep link ?team=web-design&tab=catalog asks that team\'s catalog', async () => {
-    const { net } = await mountLibrary('/library?team=web-design&tab=catalog', {
+  it('the deep link ?team=web-design&tab=artifacts asks that team\'s catalog', async () => {
+    const { net } = await mountLibrary('/library?team=web-design&tab=artifacts', {
       'GET /api/departments': DEPARTMENTS,
       'GET /api/shared-library?dept=web-design': { connected: false, repo: '', counts: {}, items: [] },
       'GET /api/catalog?dept=web-design': { schema: 'library/1', artifacts: [] },

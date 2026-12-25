@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 
-import { RING_EVENTS, useSessionFeed } from '../hooks/useSessionFeed'
+import { EMPTY_WALK_PAGES, RING_EVENTS, useSessionFeed } from '../hooks/useSessionFeed'
+import { reasonCopy } from '../api/sessionFeed'
 import type { SessionTarget, TranscriptEvent } from '../api/sessionFeed'
 
 const T = (sid = 'cs_abc') => `/api/chats/${sid}/transcript`
@@ -439,6 +440,47 @@ describe('useSessionFeed: refresh, search, errors', () => {
     expect(result.current.resume).toEqual({ cwd: '/w', session_id: 'u-1' })
     expect(result.current.liveCall?.call).toBe(12)
     expect(result.current.source).toBe('engine')
+  })
+})
+
+describe('useSessionFeed: an engine agent whose newest page holds none of its rows', () => {
+  const engine = (over: Record<string, unknown> = {}) => page({ source: 'engine', ...over })
+
+  it('walks back while the page is empty and the server says there is more, and keeps following from the end', async () => {
+    // the shape of a real case: W-3's one row lies at 6% of an 11.8 MB calls.jsonl, the newest page reads the last 4 MB
+    const calls = serve({
+      [`${T()}?limit=100`]: [ok(engine({ next_after: 1000, prev_before: 800 }))],
+      [`${T()}?before=800&limit=100`]: [ok(engine({ prev_before: 400 }))],
+      [`${T()}?before=400&limit=100`]: [ok(engine({ events: evs(6, 7), prev_before: 0 }))],
+    })
+    const { result } = mount()
+    await tick()
+    expect(calls).toEqual([`${T()}?limit=100`, `${T()}?before=800&limit=100`, `${T()}?before=400&limit=100`])
+    expect(result.current.status).toBe('ready')
+    expect(offs(result.current.events)).toEqual([60])
+    // "Load earlier" still reaches the rest of the file
+    expect(result.current.hasEarlier).toBe(true)
+  })
+
+  it(`stops after ${EMPTY_WALK_PAGES} pages, and an agent with no row says it has not run (not "no Claude session")`, async () => {
+    const script: Record<string, Reply[]> = { [`${T()}?limit=100`]: [ok(engine({ next_after: 99_999, prev_before: 9000 }))] }
+    for (let k = 0; k < EMPTY_WALK_PAGES; k++) script[`${T()}?before=${9000 - k * 1000}&limit=100`] = [ok(engine({ prev_before: 8000 - k * 1000 }))]
+    const calls = serve(script)
+    const { result } = mount()
+    await tick()
+    expect(calls).toHaveLength(1 + EMPTY_WALK_PAGES)
+    expect(result.current.status).toBe('empty')
+    expect(result.current.reason).toBe('no_agent_calls')
+    expect(reasonCopy(result.current.reason)).toBe('This agent has not run yet.')
+  })
+
+  it('a call in flight with no row yet is shown as running, not as empty', async () => {
+    serve({ [`${T()}?limit=100`]: [ok(engine({ live: true, next_after: 50, live_call: { call: 7, since: 1, step: 2, text: 'Writing the schedule script', tool: '', tools: 0 } }))] })
+    const { result } = mount()
+    await tick()
+    expect(result.current.status).toBe('ready')
+    expect(result.current.events).toEqual([])
+    expect(result.current.liveCall?.text).toBe('Writing the schedule script')
   })
 })
 

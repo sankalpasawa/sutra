@@ -1026,7 +1026,7 @@ function parseAsk(text){   // "@Requester say\n1. question\n   Option 1: text" -
     else if (!qs.length) say.push(l); });
   return {say: say.join("\n"), qs};
 }
-function optLabel(kind, o){ return plain(o); }   // options say what you get, amounts included, in plain words
+function optLabel(kind, o){ return plain(o).replace(/ \(recommended\)$/i, ""); }   // options say what you get, amounts included, in plain words; D875: the recommended one is marked on its button instead
 // The chat holds only your messages and the Client Lead's (Identity's messages for you); nothing from the functions or builders.
 // What Identity asks you (the Needs you items) is a question card; a send or a budget raise is an approval card. Both answer through /api/say.
 const APPROVE = ["send_confirm", "approval", "ruling_budget"];     // pause kinds that ask for an OK: real emails, more work credits
@@ -1148,20 +1148,21 @@ function sFinish(s){
 // ---- the question card: in Asha's panel and on the work. The same buttons answer through /api/say.
 function qCard(s, m, live, where){      // one card per Needs you item: the question, its suggested answers, your own words, Answer later
   const a = askParts(s, m, live), kind = (live && s.paused && s.paused.kind) || m.pause, ok = APPROVE.includes(kind), later = SLATER.has(String(m.id));
-  const qs = a.qs.length ? a.qs : [{q: "", opts: []}], one = qs.length === 1, ro = !live ? " ro" : "", sug = live && s.paused ? s.paused.suggested : null;
+  const qs = a.qs.length ? a.qs : [{q: "", opts: []}], one = qs.length === 1, ro = !live ? " ro" : "", sug = one && live && s.paused ? s.paused.suggested : null;
   const M = sModel(s), qp = M.parts.find(p => p.st === "ask");
   let h = `<div class="qcard${ok ? " approve" : ""}${later ? " later" : ""}${ro}" data-msg="${esc(m.id)}" data-kind="${esc(kind || "")}" data-where="${where || "chat"}">`
     + `<div class="qhead">${face("asha", 34, {label: false})}<div><span class="qtag">${ok ? "Needs your OK" : "Quick question"}</span><small>${qp ? `About ${esc(qp.name.toLowerCase())}` : "From Asha, your Client Lead"}</small></div></div>`;
   qs.forEach((q, i) => {
     h += q.q ? sQText(q.q) : "";
-    if (ok) h += q.opts.length ? `<p class="qnote">${esc(q.opts.map(plain).join(" · "))}</p>` : "";
-    else if (q.opts.length) h += `<div class="opts" data-q="${i + 1}" data-n="${qs.length}">${q.opts.map((o, j) => `<button type="button" data-opt="${j + 1}"${one && sug === j + 1 ? ' class="sug"' : ""}${live ? "" : " disabled"}><kbd aria-hidden="true">${j + 1}</kbd><span>${esc(optLabel(kind, o))}${one && sug === j + 1 ? '<span class="sugt">Suggested</span>' : ""}</span></button>`).join("")}</div>`; });
+    const best = q.opts.findIndex(o => / \(recommended\)$/i.test(o)) + 1 || sug;      // D875: the one the team recommends, else the one Decide for me would take
+    if (ok) h += q.opts.length ? `<p class="qnote">${esc(q.opts.map(o => optLabel(kind, o)).join(" · "))}</p>` : "";
+    else if (q.opts.length) h += `<div class="opts" data-q="${i + 1}" data-n="${qs.length}">${q.opts.map((o, j) => `<button type="button" data-opt="${j + 1}"${best === j + 1 ? ' class="sug"' : ""}${live ? "" : " disabled"}><kbd aria-hidden="true">${j + 1}</kbd><span>${esc(optLabel(kind, o))}${best === j + 1 ? '<span class="sugt">Suggested</span>' : ""}</span></button>`).join("")}</div>`; });
   if (!live) return h + `<p class="qnote">This question was waiting when the project was saved.</p></div>`;
   if (ok) h += sRaise(s, kind, live) + `<div class="acts"><button type="button" class="pri" data-approve="yes">Approve</button><button type="button" class="ghost" data-approve="no">Not now</button></div>`;
   else h += sRaise(s, kind, live) + `<div class="own"><input aria-label="Your answer" placeholder="${one && qs[0].opts.length ? (live && s.paused && s.paused.usd ? "Or type an amount, like $5…" : "Or say it in your own words…") : "Type your answer…"}"><button type="button" class="pri" data-own>Send</button></div>`
     + `<div class="acts"><button type="button" class="ghost" data-later>Answer later</button></div>`;
   if (later) h += `<p class="qnote">Saved for later. The team waits for your answer. <button type="button" class="ghost" data-now>Answer now</button></p>`;
-  else h += `<p class="qnote">${(s.paused || {}).auto_waits ? "Decide for me never answers this one: it needs you." : qp ? `${PEOPLE[qp.person].name} waits on this.` : "The team waits for your answer."}</p>`;
+  else h += `<p class="qnote">${(s.paused || {}).auto_waits && !qs.some(q => q.opts.includes("Decide the rest for me")) ? "Decide for me never answers this one: it needs you." : qp ? `${PEOPLE[qp.person].name} waits on this.` : "The team waits for your answer."}</p>`;
   return h + "</div>";
 }
 function sQText(t){      // a question that asks several things ("Please send these: a; b; c") reads as a short list

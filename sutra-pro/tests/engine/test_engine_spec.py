@@ -223,8 +223,8 @@ J2_DEFAULTS = {
     "memory_test_lessons": False,     # :2848 == "1"
     "workspace": "auto",              # D127: Sutra's own, not J2's: the workspace capability
     "builder_timeout": 0,             # J2 sync 5; D818 (P297): seconds one builder AI call may take, 0 = no limit (the default)
-    "agent_max_files": 10_000,        # D875: a stop for a runaway builder, not J2's 200 (the engine alone, unset, keeps J2's)
-    "agent_max_bytes": 1_000_000_000, # D875: 1 GB, not J2's 5 MB
+    "agent_max_files": 10_000,        # D884: a stop for a runaway builder, not J2's 200 (the engine alone, unset, keeps J2's)
+    "agent_max_bytes": 1_000_000_000, # D884: 1 GB, not J2's 5 MB
     "parallel_builders": 3,           # D626 (P150), D629: three builders at a time by default (the engine alone, unset, is one); j2.py reads it through waves.cap()
     "artifact_schema": False,         # J2: os.environ.get("J2_ARTIFACT_SCHEMA") == "1" (the template library implies it, effective())
     "template_library": False,        # J2: os.environ.get("J2_TEMPLATE_LIBRARY") == "1"; restored at main's version at the merge with main (D841)
@@ -243,7 +243,7 @@ J2_DEFAULTS = {
 def test_engine_settings_default_to_j2s_values():
     assert EngineSettings().model_dump() == J2_DEFAULTS
     assert list(EngineSettings.model_fields) == list(J2_DEFAULTS)
-    assert len(J2_DEFAULTS) == 42      # D875: agent_max_files, agent_max_bytes; D819 (P298): template_choice; D841: six went (fixes, change, board, run_templates, auto_reuse, force_question); workflow_templates, template_library and artifact_schema stay
+    assert len(J2_DEFAULTS) == 42      # D884: agent_max_files, agent_max_bytes; D819 (P298): template_choice; D841: six went (fixes, change, board, run_templates, auto_reuse, force_question); workflow_templates, template_library and artifact_schema stay
 
 
 def test_the_flags_that_are_on_in_j2_are_on_and_the_others_off():

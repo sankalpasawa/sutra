@@ -140,6 +140,7 @@ class GoalDraft(Value):
 
     statement: Annotated[str, StringConstraints(min_length=1, max_length=600)]
     title: Label = ""                                                          # D841: what is delivered is called (older charters: site_name, product_name)
+    business: Label = ""                                                       # D871, D882: who the work is for, as Identity names it; "" when the brief names none
     audience: Annotated[str, StringConstraints(max_length=600)] = ""
     standards: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=300)]], Field(max_length=30)] = []
     rules: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=300)]], Field(max_length=30)] = []

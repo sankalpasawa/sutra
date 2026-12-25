@@ -16,6 +16,9 @@
  *      conversation does not draw is counted in `Turn.otherRecords` ("see Raw").
  */
 
+import { readCall } from './readableCall'
+import type { ReadableCall } from './readableCall'
+
 // ---------------------------------------------------------------- wire
 
 /** One transcript event as the server sends it. */
@@ -188,6 +191,14 @@ export interface Turn {
   otherRecords: number
   /** engine call with a full Claude session behind it (D549): the call id to drill into with `?call=` */
   drillCall: number | null
+  /** engine call whose reply reads as messages (readableCall.ts): drawn instead of the raw prompt and reply, which stay one click away */
+  readable?: ReadableTurn
+}
+
+export interface ReadableTurn {
+  call: ReadableCall
+  /** the reply exactly as the model typed it, for "Show the original" */
+  rawReply: string
 }
 
 export interface Usage {
@@ -437,7 +448,10 @@ function buildEngineCall(b: Builder, r: Record<string, unknown>, ev: SessionEven
   t.systemPrompt = str(r.system) || null
   const blocks: Block[] = []
   const reply = str(r.raw)
-  if (reply.trim() !== '') blocks.push({ kind: 'text', id: `m:${key}:reply`, text: reply })
+  // a reply that reads as messages is drawn from them; the raw text then lives under "Show the original", not as a second bubble
+  const rc = readCall(r)
+  if (rc.parsed && rc.messages.length > 0) t.readable = { call: rc, rawReply: reply }
+  else if (reply.trim() !== '') blocks.push({ kind: 'text', id: `m:${key}:reply`, text: reply })
   const toolsObj = obj(r.tools)
   // D549: `tools.session` is the id (a string) of the Claude session the call kept; a call that kept none has null or no key
   const kept = typeof toolsObj.session === 'string' && toolsObj.session !== ''

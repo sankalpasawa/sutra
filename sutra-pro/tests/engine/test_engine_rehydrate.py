@@ -152,7 +152,7 @@ def source(finished, tmp_path):
 
 
 def test_a_restored_workflow_can_be_built_in_a_new_process(j2, source, new_run, monkeypatch):
-    """D876: a real Continue is a new process, whose registry of agents holds only the functions. A workflow the earlier run left
+    """D885: a real Continue is a new process, whose registry of agents holds only the functions. A workflow the earlier run left
     registered crashed the run (KeyError: 'W-3') when Priority spoke to its builder."""
     for registry in (j2.NAMES, j2.ROUTES):
         for agent in [a for a in registry if j2.is_wf_agent(a)]:
@@ -392,7 +392,7 @@ def test_a_stopped_or_crashed_source_is_continued_by_continue_and_by_a_follow_up
     assert resuming_line("j2-1").startswith("Continuing run j2-1, which stopped before it finished")
 
 
-def test_a_workflow_the_crash_left_running_waits_again(j2, source, new_run):      # D880: horse run, 25 Dec: W-15 showed running all through the continued run
+def test_a_workflow_the_crash_left_running_waits_again(j2, source, new_run):      # D887: horse run, 25 Dec: W-15 showed running all through the continued run
     edit_json(source / "summary.json", status="crashed")
     rows = json.loads((source / "workflows.json").read_text())
     rows[0]["status"] = "running"

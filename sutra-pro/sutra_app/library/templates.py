@@ -137,6 +137,7 @@ class MadeBy(Value):
 
 class Context(Value):
     business_type: Annotated[str, StringConstraints(max_length=300)]
+    business: Annotated[str, StringConstraints(max_length=300)] = "not recorded"      # D882 (P318): who the template was made for; it travels with a shared copy
     facts_used: Annotated[list[Annotated[str, StringConstraints(max_length=1000)]], Field(max_length=300)]
     fingerprint: Annotated[str, StringConstraints(max_length=128)]
 
@@ -420,6 +421,8 @@ def spec_json(t) -> dict[str, Any]:
         data = t.model_dump(exclude_none=True, exclude={"schema_version"})
     else:
         data = t.model_dump(exclude={"used_by", "schema_version"})
+        if "business" not in t.context.model_fields_set:
+            data["context"].pop("business", None)      # D882: a spec written before the business was recorded reads and writes as it was
     data["rules"] = [r.as_j2() for r in t.rules]
     return data
 

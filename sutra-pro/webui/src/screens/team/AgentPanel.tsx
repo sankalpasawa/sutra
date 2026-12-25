@@ -9,16 +9,9 @@ import { useAgentCounters } from '../../hooks/useAgentCounters'
 import { isFunctionKey } from '../project/agentCopy'
 import { counterFacts } from '../project/agentFacts'
 import { TeamAvatar } from './TeamAvatar'
-import { FUNCTION_PERSON, PERSONAS } from './persona'
+import { BACKSTAGE, FUNCTION_PERSON, PERSONAS } from './persona'
 import type { CrewLine } from './crew'
 import '../../styles/team-chat.css'
-
-/** The three agents that work backstage: no face, a plain name and what they do (the Agent Org card's words). */
-const BACKSTAGE: Record<string, { name: string; does: string }> = {
-  adaptation: { name: 'Planner', does: 'Plans the work' },
-  priority: { name: 'Budget lead', does: 'Picks what comes first' },
-  coordination: { name: 'Scheduler', does: 'Hands out the work' },
-}
 
 /** The agent a person is: Asha is the Identity agent, Nora the Audit agent. */
 const PERSON_FUNCTION: Partial<Record<PersonKey, string>> = { asha: 'identity', nora: 'audit' }

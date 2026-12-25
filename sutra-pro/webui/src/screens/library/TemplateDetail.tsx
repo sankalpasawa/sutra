@@ -8,6 +8,8 @@ import { ActionChip, tooFewWords, chosenWords, fitWords } from './ActionChip'
 import type { LibraryOrigin } from '../../api/libraryItems'
 import { libraryAddress, teamRoute } from '../../lib/routes'
 import { addressOf, entryWords, libraryEntry, libraryParams } from './libraryParams'
+import { ShareBox } from './SharedLibrary'
+import type { ShareRef } from '../../api/sharedLibrary'
 import type { LibraryEntry } from './libraryParams'
 
 const ORIGIN_WORDS: Record<LibraryOrigin, string> = { base: 'Built-in', starter: 'Built-in example', agent: 'Made by an agent' }
@@ -17,6 +19,13 @@ const CHECKS_TONE: Record<ChecksWord, string> = { passed: 'pill-done', failed: '
 const n = (k: number, one: string, many = `${one}s`): string => `${k.toLocaleString()} ${k === 1 ? one : many}`
 
 type Read = { status: 'loading' } | { status: 'ready'; detail: Detail } | { status: 'missing' } | { status: 'failed' }
+
+/** What names this template for a share (D880): the three parts of its family (`library/<artifact>/<section>/<slug>`) and the version shown.
+ *  Null for a template no run made (it ships with Sutra: there is nothing of this computer's to share) and for a family of another shape. */
+export function shareRefOf(d: Detail): Extract<ShareRef, { kind: 'template' }> | null {
+  const m = /^library\/([a-z0-9-]+)\/([a-z0-9-]+)\/([a-z0-9-]+)$/.exec(d.family)
+  return d.origin === 'agent' && m ? { kind: 'template', artifact: m[1], section: m[2], slug: m[3], version: d.version } : null
+}
 
 /** The summary line: "5 fields · 3 rules · used 4 times in 2 runs · last used 2026-12-01", or "not used yet". */
 export function summaryWords(d: Detail): string {
@@ -87,6 +96,7 @@ function UseRow({ u }: { u: TemplateUse }): ReactElement {
  *  run's "Template:" link, a step's Library row or the address `?tab=templates&entry=<name>@<version>[&family=]`; Back returns to where it was opened. */
 export function TemplateDetail({ entry, family }: { entry: LibraryEntry; family: string | null }): ReactElement {
   const [params, setParams] = useSearchParams()
+  const [sharing, setSharing] = useState(false)
   const [read, setRead] = useState<Read>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
   const asked = libraryEntry(entry.name, entry.version)
@@ -154,6 +164,9 @@ export function TemplateDetail({ entry, family }: { entry: LibraryEntry; family:
 
   const d = read.detail
   const latest = d.versions.length ? Math.max(...d.versions.map((v) => v.version)) : d.latest
+  // D880: a template a run of this computer made can be shared; the team that asks is the one whose run made it
+  const shareRef = shareRefOf(d)
+  const shareTeam = d.maker?.team ?? params.get('team') ?? ''
   return (
     <article className="tpl-page" aria-labelledby="tpl-name">
       {back}
@@ -210,6 +223,14 @@ export function TemplateDetail({ entry, family }: { entry: LibraryEntry; family:
           </p>
         ) : (
           d.origin !== 'agent' && <p className="tpl-sub">Ships with Sutra; no run made it.</p>
+        )}
+        {shareRef && shareTeam && (
+          <div className="tpl-share">
+            <button type="button" className="btn ghost" aria-expanded={sharing} onClick={() => setSharing((v) => !v)}>
+              {sharing ? 'Hide share' : 'Share to shared library'}
+            </button>
+            {sharing && <ShareBox key={`${d.family}@${d.version}`} dept={shareTeam} refItem={shareRef} onClose={() => setSharing(false)} />}
+          </div>
         )}
       </header>
 

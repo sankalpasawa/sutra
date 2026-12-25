@@ -48,7 +48,18 @@ test("a question with options is answered by its buttons, and a long option read
     options: ["Keep going: more parts", "Finish as it is"]}), {});
   assert.match(html, /data-act="fd-option" data-msg="8" data-opt="1" data-text="Keep going: more parts"><b>Keep going<\/b><span class="fdoptwhy">more parts<\/span>/);
   assert.match(html, /data-opt="2" data-text="Finish as it is">Finish as it is<\/button>/);
-  assert.doesNotMatch(html, /fd-answer/);
+  assert.match(html, /<textarea class="fdbox"[^>]*placeholder="Or say it in your own words…"/, "an answer that is none of the options can be written");
+});
+
+test("the option the team recommends is marked, without the word on its button", () => {
+  const html = FD.needCard(question(8, {text: "Which one?\n   Option 1: A page (recommended)\n   Option 2: An email", options: ["A page (recommended)", "An email"]}), {});
+  assert.match(html, /data-opt="1"[^>]*>A page<span class="sugt">Suggested<\/span><\/button>/);
+  assert.match(html, /data-opt="2"[^>]*>An email<\/button>/);
+});
+
+test("a question that takes dollars has its amount box, and a box for any other answer", () => {
+  const html = FD.needCard(question(8, {text: "How should we go on?\n   Option 1: Add $8 and build all of it [adds $8]\n   Option 2: Start", options: ["Add $8 and build all of it", "Start"]}), {});
+  assert.match(html, /fd-raise[\s\S]*placeholder="Or say it in your own words…"[\s\S]*fd-answer/);
 });
 
 test("'send these: a; b; c' becomes three numbered questions under the lead-in", () => {

@@ -3957,11 +3957,6 @@
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
-  "id": "D822",
-  "label": "Builders install packages (D822)",
-  "anchor": "band:DEPARTMENT RUNTIME"
- },
- {
   "id": "D871",
   "label": "The charter names who the work is for; the template library keys on it, not the title (D871)",
   "anchor": "Template library"
@@ -3983,22 +3978,67 @@
  },
  {
   "id": "D875",
-  "label": "Builder folder limits are settings (D875)",
+  "label": "A short brief is thought through as a professional would; five questions at most, one at a time (D875)",
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
   "id": "D876",
-  "label": "A continued run names its restored agents (D876)",
+  "label": "A workflow starts with its role and its way of working (D876)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D877",
+  "label": "A workflow makes one result; one that makes several is cut once more (D877)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D878",
+  "label": "A plan that costs more than the run has is asked about before anything is built (D878)",
   "anchor": "band:DEPARTMENT RUNTIME"
  },
  {
   "id": "D879",
-  "label": "An answer then silence is the answer (D879)",
-  "anchor": "band:DEPARTMENT RUNTIME"
+  "label": "Library: Templates, Skills, Artifacts (D879)",
+  "anchor": "band:EXPERIENCE"
  },
  {
   "id": "D880",
-  "label": "A crash's running workflow waits again (D880)",
+  "label": "A run's templates go to the shared library as one pull request (D880)",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D881",
+  "label": "The shared library is the shared-library folder of the Sutra repository (D881)",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D882",
+  "label": "A template carries its business; a declared file lets a file field fit (D882)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D883",
+  "label": "Library > Artifacts opens on the newest team and syncs itself (D883)",
+  "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D884",
+  "label": "Builder folder limits are settings (D884)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D885",
+  "label": "A continued run names its restored agents (D885)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D886",
+  "label": "An answer then silence is the answer (D886)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D887",
+  "label": "A crash's running workflow waits again (D887)",
   "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

@@ -330,7 +330,7 @@ def test_the_timeout_and_cancel_reasons_come_before_everything_else():
 
 
 def test_an_answer_then_silence_is_the_answer():
-    """D879: horse run, 25 Dec: the builder answered and ended its turn, then the CLI waited on a command it ran in the background,
+    """D886: horse run, 25 Dec: the builder answered and ended its turn, then the CLI waited on a command it ran in the background,
     sent nothing for 120 s, and the idle limit threw the finished work away."""
     said = lambda *blocks: {"type": "assistant", "message": {"content": list(blocks)}}
     text, call = {"type": "text", "text": '{"say": "done"}'}, {"type": "tool_use", "id": "t1", "name": "Bash", "input": {}}

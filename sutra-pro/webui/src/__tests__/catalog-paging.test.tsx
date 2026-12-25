@@ -22,7 +22,7 @@ const count = (): string | null => screen.getByText(/ of \d+$/).textContent
 
 async function typeSearch(text: string): Promise<void> {
   vi.useFakeTimers()
-  fireEvent.change(screen.getByRole('searchbox', { name: 'Search catalog' }), { target: { value: text } })
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Search artifacts' }), { target: { value: text } })
   act(() => {
     vi.advanceTimersByTime(300)
   })
@@ -31,7 +31,7 @@ async function typeSearch(text: string): Promise<void> {
 
 describe('Catalog paging', () => {
   it('30 artifacts: page 1 shows 12 "1–12 of 30", page 2 the next 12, page 3 the last 6', async () => {
-    const { net } = await mountLibrary('/library?tab=catalog&team=web', table(many(30)))
+    const { net } = await mountLibrary('/library?tab=artifacts&team=web', table(many(30)))
     await screen.findByText('Artifact 1')
     expect(titles()).toHaveLength(12)
     expect(titles()[0]).toBe('Artifact 1')
@@ -48,37 +48,37 @@ describe('Catalog paging', () => {
   })
 
   it('the page is in the address: a click pushes ?page=, Back walks the pages, and a deep link opens that page', async () => {
-    await mountLibrary('/library?tab=catalog&team=web', table(many(30)))
+    await mountLibrary('/library?tab=artifacts&team=web', table(many(30)))
     await screen.findByText('Artifact 1')
     fireEvent.click(screen.getByRole('button', { name: 'Page 2' }))
-    expect(where()).toBe('/library?tab=catalog&team=web&page=2')
+    expect(where()).toBe('/library?tab=artifacts&team=web&page=2')
     fireEvent.click(screen.getByRole('button', { name: 'Page 3' }))
-    expect(where()).toBe('/library?tab=catalog&team=web&page=3')
-    expect(trail()).toEqual(['POP /library?tab=catalog&team=web', 'PUSH /library?tab=catalog&team=web&page=2', 'PUSH /library?tab=catalog&team=web&page=3'])
+    expect(where()).toBe('/library?tab=artifacts&team=web&page=3')
+    expect(trail()).toEqual(['POP /library?tab=artifacts&team=web', 'PUSH /library?tab=artifacts&team=web&page=2', 'PUSH /library?tab=artifacts&team=web&page=3'])
     act(() => back())
     await waitFor(() => expect(count()).toBe('13–24 of 30'))
     expect(titles()[0]).toBe('Artifact 13')
     act(() => back())
     await waitFor(() => expect(count()).toBe('1–12 of 30'))
-    expect(where()).toBe('/library?tab=catalog&team=web')
+    expect(where()).toBe('/library?tab=artifacts&team=web')
   })
 
   it('a deep link to page 3 shows it at once, and keeps it while the catalog is loading (no clamp against an empty list)', async () => {
-    await mountLibrary('/library?tab=catalog&team=web&page=3', table(many(30)))
+    await mountLibrary('/library?tab=artifacts&team=web&page=3', table(many(30)))
     await screen.findByText('Artifact 25')
     expect(count()).toBe('25–30 of 30')
-    expect(trail()).toEqual(['POP /library?tab=catalog&team=web&page=3']) // nothing was replaced on the way
+    expect(trail()).toEqual(['POP /library?tab=artifacts&team=web&page=3']) // nothing was replaced on the way
   })
 
   it('a page past the end is replaced (not pushed) by the last page', async () => {
-    await mountLibrary('/library?tab=catalog&team=web&page=9', table(many(30)))
+    await mountLibrary('/library?tab=artifacts&team=web&page=9', table(many(30)))
     await screen.findByText('Artifact 25')
-    await waitFor(() => expect(where()).toBe('/library?tab=catalog&team=web&page=3'))
-    expect(trail()).toEqual(['POP /library?tab=catalog&team=web&page=9', 'REPLACE /library?tab=catalog&team=web&page=3'])
+    await waitFor(() => expect(where()).toBe('/library?tab=artifacts&team=web&page=3'))
+    expect(trail()).toEqual(['POP /library?tab=artifacts&team=web&page=9', 'REPLACE /library?tab=artifacts&team=web&page=3'])
   })
 
   it('12 or fewer artifacts show no pager', async () => {
-    await mountLibrary('/library?tab=catalog&team=web', table(many(12)))
+    await mountLibrary('/library?tab=artifacts&team=web', table(many(12)))
     await screen.findByText('Artifact 12')
     expect(screen.queryByRole('navigation', { name: 'Finished work pages' })).toBeNull()
     expect(screen.queryByText(/ of \d+$/)).toBeNull()
@@ -94,11 +94,11 @@ describe('Catalog paging', () => {
       wireArtifact(105, { date: '2026-findme' }),
       wireArtifact(106, { status: 'findme-status' }),
     ]
-    const { net } = await mountLibrary('/library?tab=catalog&team=web', table(arts))
+    const { net } = await mountLibrary('/library?tab=artifacts&team=web', table(arts))
     await screen.findByText('Artifact 7')
     const before = net.calls().length
     await typeSearch('findme')
-    await waitFor(() => expect(where()).toBe('/library?tab=catalog&team=web&q=findme'))
+    await waitFor(() => expect(where()).toBe('/library?tab=artifacts&team=web&q=findme'))
     await waitFor(() => expect(titles()).toHaveLength(6))
     expect(titles()).toEqual(['Has FINDME in the label', 'Artifact 102', 'Artifact 103', 'Artifact 104', 'Artifact 105', 'Artifact 106'])
     expect(net.calls()).toHaveLength(before)
@@ -106,7 +106,7 @@ describe('Catalog paging', () => {
   })
 
   it('a search returns to page 1 of the matches', async () => {
-    await mountLibrary('/library?tab=catalog&team=web', table(many(30)))
+    await mountLibrary('/library?tab=artifacts&team=web', table(many(30)))
     await screen.findByText('Artifact 1')
     fireEvent.click(screen.getByRole('button', { name: 'Page 3' }))
     expect(count()).toBe('25–30 of 30')
@@ -116,12 +116,12 @@ describe('Catalog paging', () => {
   })
 
   it('says exactly when no finished work matches', async () => {
-    await mountLibrary('/library?tab=catalog&team=web&q=zzz', table(many(3)))
+    await mountLibrary('/library?tab=artifacts&team=web&q=zzz', table(many(3)))
     expect(await screen.findByText('No finished work matches “zzz”.')).toBeInTheDocument()
   })
 
   it('opening one on page 2 keeps its detail pane while paging', async () => {
-    await mountLibrary('/library?tab=catalog&team=web', table(many(30)))
+    await mountLibrary('/library?tab=artifacts&team=web', table(many(30)))
     await screen.findByText('Artifact 1')
     fireEvent.click(screen.getByRole('button', { name: 'Page 2' }))
     fireEvent.click(within(rail()).getByRole('button', { name: /Artifact 15/ }))
@@ -133,20 +133,20 @@ describe('Catalog paging', () => {
   })
 
   it('the team in the address picks the catalog: another team asks its own URL', async () => {
-    const { net } = await mountLibrary('/library?tab=catalog&team=web-design', table(many(2), 'web-design'))
+    const { net } = await mountLibrary('/library?tab=artifacts&team=web-design', table(many(2), 'web-design'))
     await screen.findByText('Artifact 2')
     expect(net.calls().map((c) => c.url)).toContain('/api/catalog?dept=web-design')
     expect(net.calls().map((c) => c.url)).not.toContain('/api/catalog?dept=web')
   })
 
   it('with no team in the address the first team is used', async () => {
-    const { net } = await mountLibrary('/library?tab=catalog', table(many(2)))
+    const { net } = await mountLibrary('/library?tab=artifacts', table(many(2)))
     await screen.findByText('Artifact 2')
     expect(net.calls().map((c) => c.url)).toContain('/api/catalog?dept=web')
   })
 
   it('says nothing is finished yet, with the exact copy', async () => {
-    await mountLibrary('/library?tab=catalog&team=web', table([]))
+    await mountLibrary('/library?tab=artifacts&team=web', table([]))
     expect(await screen.findByText('Nothing finished yet. Whole artifacts a run produces appear here.')).toBeInTheDocument()
   })
 })

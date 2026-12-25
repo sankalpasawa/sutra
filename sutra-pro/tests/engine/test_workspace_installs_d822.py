@@ -64,7 +64,7 @@ def test_a_folder_named_env_that_is_no_virtual_environment_is_the_teams_work(j2)
 
 
 def test_the_folder_limits_a_builder_gets_are_the_owners_settings(j2, monkeypatch):
-    """D875: the engine reads both limits from the settings the app passes; one team's file wins over the file for every team."""
+    """D884: the engine reads both limits from the settings the app passes; one team's file wins over the file for every team."""
     from sutra_app.engine.spec import EngineSettings
 
     def limits(*layers):

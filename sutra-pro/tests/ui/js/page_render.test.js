@@ -309,6 +309,21 @@ test("E4: the finish card of a finished run links to the preview with the run fi
   assert.equal(rendered().out.finish, "", "the captured run still waits for an answer: no finish card");
 });
 
+test("the question card marks the option the team recommends, takes other words, and leaves the choice to the team without saying it cannot (D875)", t => {
+  const state = readJson(fixture("state.json")), options = ["A web page (recommended)", "An app", "Decide the rest for me"];
+  const ask = state.chat.find(m => m.id === state.paused.msg);
+  ask.text = "@Requester\n1. What do you want to have?\n" + options.map((o, i) => `   Option ${i + 1}: ${o}`).join("\n");
+  state.paused = {...state.paused, kind: "info", questions: [{question: "What do you want to have?", options}], choices: null, suggested: null, auto_waits: true};
+  const card = runHarness(RENDER, [PAGE, variant(t, "ask-state.json", state)]).out.inline;
+  assert.match(card, /data-opt="1" class="sug"[^>]*>.*?<span>A web page<span class="sugt">Suggested<\/span>/);
+  assert.equal(card.split("Suggested").length, 2, "one option is marked");
+  assert.match(card, /placeholder="Or say it in your own words/);
+  assert.doesNotMatch(card, /recommended|Decide for me never answers/);
+  ask.text += "\n2. Where?\n   Option 1: Here\n   Option 2: There (recommended)";
+  const two = runHarness(RENDER, [PAGE, variant(t, "ask-two.json", state)]).out.inline;
+  assert.equal(two.split("Suggested").length, 3, "with two questions on a card each keeps its mark");
+});
+
 test("the feed lists a function's calls, plans and judgements only while its thinking is shown (the harness's think input)", t => {
   const thinking = variant(t, "render-docs-think.json", {...readJson(fixture("render-docs.json")), think: true});
   const on = runHarness(RENDER, [PAGE, fixture("state.json"), fixture("previews.json"), thinking]).out.feed;
