@@ -4005,5 +4005,10 @@
   "id": "D880",
   "label": "A run's templates go to the shared library as one pull request (D880)",
   "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D881",
+  "label": "The shared library is the shared-library folder of the Sutra repository (D881)",
+  "anchor": "band:EXPERIENCE"
  }
 ]
