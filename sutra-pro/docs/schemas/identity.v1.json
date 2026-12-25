@@ -608,7 +608,7 @@
     },
     "Intake": {
       "additionalProperties": false,
-      "description": "J2.a (J2:4027-4032; ROLE:identity): is there enough to write the charter? Enough: the charter and no questions,\nhanded to Adaptation. Not enough: 1 to 4 questions and no charter, handed to the Requester.",
+      "description": "J2.a (J2:4027-4032; ROLE:identity): is there enough to write the charter? Enough: the charter and no questions,\nhanded to Adaptation. Not enough: 1 to 5 questions and no charter, handed to the Requester.",
       "properties": {
         "date_rule_items": {
           "default": [],
@@ -694,7 +694,7 @@
           "items": {
             "$ref": "#/$defs/Question"
           },
-          "maxItems": 4,
+          "maxItems": 5,
           "title": "Questions",
           "type": "array"
         },

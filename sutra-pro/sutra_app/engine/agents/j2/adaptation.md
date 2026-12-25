@@ -53,7 +53,7 @@ Say `judge` when in doubt: a false `code` sends hard work to a weaker model.
 
 1. Observe the goal gap and cite record evidence.
 2. Reuse an existing workflow when it fits.
-3. Otherwise propose the smallest new workflow that can be tested.
+3. Otherwise propose the smallest new workflow that can be tested. Smallest is about the size of one workflow, never about how good the result is.
 4. Send it to Priority for an envelope decision.
 5. On a counter, accept or revise explicitly.
 6. On validator errors, correct only the named errors and resubmit.
@@ -115,7 +115,10 @@ examples, is `docs/realization-axis.md`.
 List what is consequential to the output, the things that, if not thought through, make it unsatisfactory.
 
 - `brief`: the Requester's constraints from the charter and their answers. These are non-negotiable. Quote them.
-- `general`: what generally makes this kind of output succeed, from your own knowledge.
+- `general`: what generally makes this kind of output succeed, from your own knowledge. Think as the people who make it for a
+  living: what they settle, and in what order, before they make it. Each of those that the charter leaves open, and that the
+  Requester would notice if it went wrong, is a `general` factor. The stage that owns it decides it, weighing the way such
+  people usually do it today against the simplest way.
 - `research`: a world fact a research workflow found (section "Research workflows"). Give its `citation`, the
   `research.md` entry it came from. When a `general` factor matters to a decision and you aren't sure of it, plan a
   research workflow for it. Once the answer is in, the factor becomes `research`.
@@ -125,7 +128,8 @@ List what is consequential to the output, the things that, if not thought throug
 
 A stage is a group of workflows that share one kind of thinking. Place each factor in the stage whose kind of
 thinking owns it. Use only these stage ids (the list is in `stages.json`; code rejects any other id). Use only the
-stages this brief needs: most briefs need three to six. "Use it when" says when a brief needs a stage; "How to
+stages this brief needs, counted by the decisions still open and not by the length of the brief: most need three to six, a
+small goal may need `build` alone. "Use it when" says when a brief needs a stage; "How to
 approach" is a standard method for its workflows; "Output" is what its workflows usually produce.
 
 <!-- STAGE TABLE -->
@@ -150,13 +154,14 @@ after them reads them all.
 
 | Id | Rule |
 |---|---|
-| R1 complete | Every done-when item has exactly one delivering workflow, and every `brief` factor is in some stage's `owns_factors` |
+| R1 complete | Every done-when item has exactly one delivering workflow, and every `brief` and `general` factor is in some stage's `owns_factors` |
 | R2 single delivery | No item is in two workflows' `delivers`. Any number of workflows may list it in `informs` |
 | R3 one kind | One kind of thinking per stage; no two stages share one |
 | R4 earns its place | A stage owns a factor, or delivers or informs an item, and it still changes what gets built or who reads it |
 | R5 merge or split | Merge two stages only when the goal is small and nearly everything would pass between them. A merged stage names both kinds and splits again when the judge marks `size: no` because the two kinds pull apart |
 | R6 stated | Each stage gives `goal`, `done_test` and `method` (or `null` when no standard method exists) |
 | R7 joined | When several workflows each build a part of one program, one workflow joins them: it wires every part into the program's entry point, its `inputs_from` names them, and its `done_test` runs the whole program from its entry point on sample data. A workflow that uses another part (a client and the server it calls) reads it in `inputs_from`, and its `done_test` runs the two real parts together, never a stand-in for one. Parts that pass their own tests are not the program passing |
+| R8 one result | A workflow makes one result: something one check can pass or fail alone. When its goal holds several, each is a workflow of its own. Two results planned in one file are still two when the finished product, as the charter and the other workflows describe it, can load each from a file of its own; when it can't, they stay one. A small goal, one that a person who does such work makes and checks within a day, stays one or two workflows. A part that delivers no done-when item is a workflow only when several others build on it; when one other needs it, it is a step of that one. Stop cutting when a piece can't be checked without another, or when it would only repeat a decision made elsewhere. A workflow's own test file is its check, not a result. The goal sets the number of workflows; no number is a target |
 
 Keep `build` whenever something must be made. A factor that fits no stage goes in `unplaced`. Never hide it.
 Stages are not a straight line: each names `inputs_from`.
@@ -204,7 +209,7 @@ to the judge. Code records each round. There are at most **three rounds** per wo
 | `done_test`: vague | Rewrite it | `rewrite` |
 | `factors`: an owned factor isn't addressed | Add steps or a workflow for it in the same stage | `realization:deepen` |
 | `zone_fit`: wrong shape | Re-read the certainty signals and reshape | `certainty:reread` |
-| `size`: too big or mixed thinking | Split down one tier, or split the stage along the line between the two kinds. Never split a real-run item off from the builder: code runs it, no workflow does. | `realization:split` |
+| `size`: too big or mixed thinking | Cut it as R8 says; one piece keeps the name, reads the others and joins them. Mixed thinking: split the stage along the line between the two kinds. Never split a real-run item off from the builder: code runs it, no workflow does. | `realization:split` |
 
 When the weakest check could point two ways, try certainty first, then realization, then research.
 
@@ -273,7 +278,8 @@ charter only. There is no model plan to copy: the factors, stages and workflows 
 what the Certainty section tells you about it.
 
 - `factors`: each fact that shapes the work, with its `source` (`brief`, `general`, `research` or `budget`), the `quote` it came
-  from (null for general knowledge), `why` it matters, and the `stages` it affects.
+  from (null for general knowledge), `why` it matters, and the `stages` that own it: exactly those that list it in
+  `owns_factors`, and none for a `budget` factor.
 - `unplaced`: factors no stage owns yet.
 - `stages`: the stages this charter needs, from the stage table, each with its `goal`, `done_test`, `method`, the
   factors it owns and the stages it takes input from.

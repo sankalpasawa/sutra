@@ -81,3 +81,10 @@ test("a card of an older shape (needs_you) is drawn as it was", () => {
   assert.match(html, /data-card="needs_you"/);
   assert.match(html, /data-act="answer-option"/);
 });
+
+test("the option the team recommends is marked on the card and in the chat, without the word on its button (D875)", () => {
+  const text = "@Requester Which one?\n   Option 1: A page (recommended)\n   Option 2: An email";
+  const card = ChatView.card({type: "needs_you", dept_id: "web", dept_name: "Web", question_message_id: 2, text, options: ["A page (recommended)", "An email"]}, {deptSession: SID});
+  assert.match(card, /class="sug" data-act="answer-option" data-opt="1"[^>]*>A page<span class="sugt">Suggested<\/span>/);
+  assert.match(card, /<button type="button" data-act="answer-option" data-opt="2"[^>]*>An email<\/button>/);
+});

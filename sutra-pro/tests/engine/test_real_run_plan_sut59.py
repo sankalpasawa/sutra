@@ -131,7 +131,7 @@ def test_mutation_the_old_behaviour_restored_goes_red(monkeypatch):
     assert rule_faults(plan([1, 2])) == ["R1: item 3 has no delivering workflow"]
     assert "REAL-RUN" not in R.judge_task(GOAL, plan([1, 2]), R.judge_spec(plan([1, 2]), []), {})
     score, asked, _ = judged()
-    assert score["score"] == 0.72 and score["checks"]["size"] == "no"      # the reporter's number
+    assert score["score"] == 0.65 and score["checks"]["size"] == "no"      # the reporter's number
     assert "K3" in json.dumps(asked[0])      # and the real-run item is asked about again
 
 

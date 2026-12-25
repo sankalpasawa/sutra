@@ -138,10 +138,13 @@
   }
 
   // "Keep going: you get more of the missing parts built" reads as a choice and what it means: the choice in bold, the meaning under it.
+  const PICKED = / \(recommended\)$/i;
   function optionLabel(t) {
     t = String(t).replace(/ \[adds [^\]]*\]$/, "");      // D423: the "[adds $Z]" tail is the engine's, not the owner's words
+    const best = PICKED.test(t) ? '<span class="sugt">Suggested</span>' : "";      // D875
+    t = t.replace(PICKED, "");
     const m = /^([^:]{2,40}):\s*(.+)$/.exec(t);
-    return m ? "<b>" + esc(m[1]) + '</b><span class="fdoptwhy">' + esc(m[2]) + "</span>" : esc(t);
+    return m ? "<b>" + esc(m[1]) + best + '</b><span class="fdoptwhy">' + esc(m[2]) + "</span>" : esc(t) + best;
   }
 
   function waited(item, elapsedMs) {
@@ -186,18 +189,18 @@
       (ask.qs.length > 1 ? '<ol class="fdqs">' + ask.qs.map(q => "<li>" + esc(clean(q.q)) + "</li>").join("") + "</ol>"
         : ask.qs.length === 1 && ask.qs[0].q ? '<p class="fdq">' + esc(clean(ask.qs[0].q)) + "</p>" : "");
     const body = lines || '<p class="fdq">' + esc(clean(item.text)) + "</p>";
-    const answer = ask.options.length
-      ? '<div class="fdopts">' + ask.options.map((t, i) => '<button type="button" class="fdbtn fdopt" data-act="fd-option" data-msg="' + esc(msg) + '" data-opt="' + (i + 1) +
-        '" data-text="' + esc(t) + '"' + dis + ">" + optionLabel(t) + "</button>").join("") + "</div>"
-      : '<div class="fdreply"><textarea class="fdbox" rows="1" data-msg="' + esc(msg) + '" aria-label="Your answer to ' + esc(who) + '" placeholder="Your answer"' + dis + "></textarea>" +
-        '<button type="button" class="fdbtn fdyes" data-act="fd-answer" data-msg="' + esc(msg) + '"' + dis + ">Send</button></div>";
     // D423: a dollar raise question also takes a typed amount, the suggested one filled in (its "[adds $Z]" tail in the question text)
     const add = BC() && !busy ? BC().raiseFromText(item.text) : null;
     const raise = add !== null ? BC().raiseHtml(add, 'data-act="fd-raise" data-msg="' + esc(msg) + '"', /\bRaise budget by \$/.test(item.text)) : "";
+    const answer = (ask.options.length
+      ? '<div class="fdopts">' + ask.options.map((t, i) => '<button type="button" class="fdbtn fdopt" data-act="fd-option" data-msg="' + esc(msg) + '" data-opt="' + (i + 1) +
+        '" data-text="' + esc(t) + '"' + dis + ">" + optionLabel(t) + "</button>").join("") + "</div>" : "") +
+      raise + '<div class="fdreply"><textarea class="fdbox" rows="1" data-msg="' + esc(msg) + '" aria-label="Your answer to ' + esc(who) + '" placeholder="' + (ask.options.length ? "Or say it in your own words\u2026" : "Your answer") + '"' + dis + "></textarea>" +
+        '<button type="button" class="fdbtn fdyes" data-act="fd-answer" data-msg="' + esc(msg) + '"' + dis + ">Send</button></div>";
     const open = dept ? '<a class="fdopen" href="' + esc(teamHref(dept)) + '">Open ' + esc(who) + "</a>" : "";
     return '<article class="fdcard fdask" data-msg="' + esc(msg) + '" data-kind="question"' + (dept ? ' data-dept="' + esc(dept) + '"' : "") + ">" +
-      '<header class="fdhead">' + asha(36, "ask", "ask") + '<span class="fdhw"><b class="fdasker">' + (ask.qs.length > 1 ? "Asha needs " + ask.qs.length + " answers" : "Asha needs one answer") +
-      '</b><span class="fdwho">' + esc(who) + "</span></span>" + waited(item, o.elapsedMs) + "</header>" + body + err + answer + raise +
+      '<header class="fdhead">' + asha(36, "ask", "ask") + '<span class="fdhw"><b class="fdasker">' + (ask.qs.length > 1 ? "Asha needs " + ask.qs.length + " answers" : ask.options.includes("Decide the rest for me") ? "Asha has a few questions" : "Asha needs one answer") +
+      '</b><span class="fdwho">' + esc(who) + "</span></span>" + waited(item, o.elapsedMs) + "</header>" + body + err + answer +
       (open ? '<footer class="fdfoot">' + open + "</footer>" : "") + "</article>";
   }
 

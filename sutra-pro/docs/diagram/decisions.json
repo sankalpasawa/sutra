@@ -3977,6 +3977,26 @@
   "anchor": "Claude connector (extends base)"
  },
  {
+  "id": "D875",
+  "label": "A short brief is thought through as a professional would; five questions at most, one at a time (D875)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D876",
+  "label": "A workflow starts with its role and its way of working (D876)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D877",
+  "label": "A workflow makes one result; one that makes several is cut once more (D877)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D878",
+  "label": "A plan that costs more than the run has is asked about before anything is built (D878)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
   "id": "D879",
   "label": "Library: Templates, Skills, Artifacts (D879)",
   "anchor": "band:EXPERIENCE"
