@@ -23,7 +23,7 @@ export function outcomeWords(q: BoardQuestion): string {
   return 'Waiting for an answer.'
 }
 
-/** The questions as lines, "Q-1 W-2 → W-1: question", the answer under each (D875): in How it was made and in a part's panel. */
+/** The questions as lines, "Q-1 W-2 → W-1: question", the answer under each (D890): in How it was made and in a part's panel. */
 export function QuestionList({ rows }: { rows: BoardQuestion[] }): ReactElement {
   return (
     <ul className="team-rec-list team-tpl-list">
@@ -43,7 +43,7 @@ export function QuestionList({ rows }: { rows: BoardQuestion[] }): ReactElement 
   )
 }
 
-/** "Questions" in How it was made (D875): what the workflows and functions asked each other. Closed until opened, like Templates: the page
+/** "Questions" in How it was made (D890): what the workflows and functions asked each other. Closed until opened, like Templates: the page
  *  asks nothing more until the person looks (`GET /api/board` then). */
 export function RunBoard({ dept, run, live }: { dept: string; run: string | undefined; live: boolean }): ReactElement {
   return (
