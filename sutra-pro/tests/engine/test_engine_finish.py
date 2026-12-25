@@ -215,6 +215,15 @@ def test_the_steps_run_right_after_the_publisher_stopped_and_before_the_heartbea
     assert events(run_dir)[-1]["t"] == "run.ended"
 
 
+def test_the_builders_download_caches_go_when_the_run_ends(j2, make_run_dir):      # D888: kept for the run, never left behind
+    run_dir = brew(make_run_dir)
+    cache = Path(run_dir) / "game" / ".sutra-cache" / "npm"
+    cache.mkdir(parents=True)
+    (cache / "blob").write_text("z")
+    assert Running(run_dir, "--mock").wait() == 0
+    assert not cache.parent.exists() and (Path(run_dir) / "game").is_dir()
+
+
 def test_a_step_that_takes_a_while_does_not_stop_the_heartbeat(j2, make_run_dir, monkeypatch):
     run_dir = brew(make_run_dir)
     beats = {}

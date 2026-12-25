@@ -52,6 +52,8 @@ const FIELD_TEXT: Record<string, [string, string]> = {
     'The planner says what know-how each part needs and picks a skill for it from the Library, a listed source, or writes one. The builder reads the skill before it works, and each use is recorded.',
   ],
   builder_timeout: ['Builder time limit (seconds)', 'A builder’s AI call that runs longer is stopped and tried once more; 0 means no limit.'],
+  agent_max_files: ['Most files in a builder’s folder', 'A safety stop for a runaway build. Installed packages do not count.'],
+  agent_max_bytes: ['Largest builder folder (bytes)', 'A safety stop for a runaway build; 1000000000 is 1 GB. Installed packages do not count.'],
   fixes: ['Fix pass', 'Let a run make a second pass to repair what the checks refused.'],
   usd_budget: [
     'Budget (API price, $)',

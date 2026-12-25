@@ -4021,9 +4021,39 @@
   "label": "Library > Artifacts opens on the newest team and syncs itself (D883)",
   "anchor": "band:EXPERIENCE"
  },
-  {
+ {
   "id": "D890",
   "label": "A builder's question on the board gets an answer, and the run keeps it (D890)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D884",
+  "label": "Builder folder limits are settings (D884)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D885",
+  "label": "A continued run names its restored agents (D885)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D886",
+  "label": "An answer then silence is the answer (D886)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D887",
+  "label": "A crash's running workflow waits again (D887)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D888",
+  "label": "Download cache kept for the run (D888)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D889",
+  "label": "Requester's folder copied at run end (D889)",
   "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

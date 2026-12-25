@@ -1,14 +1,14 @@
 {
  "schema": "traceability/1",
  "counts": {
-  "decisions": 794,
+  "decisions": 811,
   "packages": 78,
   "endpoints": 42,
   "chips": 13,
   "steps": 7,
   "owner_rules": 7
  },
- "max_decision": 873,
+ "max_decision": 890,
  "owner_rules": [
   {
    "rule": "This is a new app, no relation to the old sutra-ui. Its design is the J2 prototype's design.",
@@ -983,7 +983,24 @@
     "D870",
     "D871",
     "D872",
-    "D873"
+    "D873",
+    "D874",
+    "D875",
+    "D876",
+    "D877",
+    "D878",
+    "D879",
+    "D880",
+    "D881",
+    "D882",
+    "D883",
+    "D884",
+    "D885",
+    "D886",
+    "D887",
+    "D888",
+    "D889",
+    "D890"
    ],
    "modules": [
     "docs/DECISIONS.md",
@@ -11071,7 +11088,8 @@
    "title": "The charter names who the work is for (`business`), and the template library keys on it, never on the title (P312)",
    "packages": [
     "E1",
-    "GAP-E1B"
+    "GAP-E1B",
+    "L3"
    ],
    "status": "implemented",
    "superseded_by": [],
@@ -11095,6 +11113,214 @@
    "status": "documented only",
    "superseded_by": [],
    "diagram": ""
+  },
+  {
+   "id": "D874",
+   "title": "An engine call keeps its prompt in Anthropic's cache for five minutes, not one hour",
+   "packages": [
+    "CN-1",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "box Claude connector; label \"Engine calls cache for five minutes (D874)\"."
+  },
+  {
+   "id": "D875",
+   "title": "A short brief is thought through as a professional would, and at most five questions come one at a time (P314)",
+   "packages": [
+    "E1",
+    "GAP-E1B",
+    "UI-2",
+    "UI-6"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D876",
+   "title": "A workflow starts with its role and its way of working; two planning instructions say what the code checks (P315)",
+   "packages": [
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D877",
+   "title": "A workflow makes one result: one that makes several is cut once more (P316)",
+   "packages": [
+    "E1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D878",
+   "title": "A plan that costs more than the run has is asked about once, before anything is built (P317)",
+   "packages": [
+    "E1",
+    "E3",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D879",
+   "title": "The Library has three tabs: the Rules tab is gone and Catalog is named Artifacts",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "label \"Library: Templates, Skills, Artifacts (D879)\", pill on band:EXPERIENCE."
+  },
+  {
+   "id": "D880",
+   "title": "The shared library reads GitHub with gh's login, a template has a Share button, and a run's templates can go as one pull request (extends D501)",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": "label \"A run's templates go to the shared library as one pull request (D880)\", pill on band:EXPERIENCE."
+  },
+  {
+   "id": "D881",
+   "title": "The shared library is the `shared-library/` folder of the Sutra repository; a phone number is a finding (extends D501, D880)",
+   "packages": [
+    "REL-1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "label \"The shared library is the shared-library folder of the Sutra repository (D881)\", pill on band:EXPERIENCE."
+  },
+  {
+   "id": "D882",
+   "title": "A template carries the business it was made for, and a field that names a file fits by the workflow's declared output (P318; amends D819, D871; extends D881)",
+   "packages": [
+    "E1",
+    "GAP-E1B",
+    "L3",
+    "L7"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D883",
+   "title": "Library > Artifacts opens on the team of the newest finished run, and the shared library line syncs itself when its word is old (amends D501, D879)",
+   "packages": [],
+   "status": "documented only",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D890",
+   "title": "A builder's question on the board gets an answer, and the run keeps it (P320)",
+   "packages": [
+    "E1",
+    "E2",
+    "GAP-E1B",
+    "L3"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D884",
+   "title": "The limits on a builder's folder are settings, and high enough to stop only a runaway",
+   "packages": [
+    "E0"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Builder folder limits are settings (D884)\"."
+  },
+  {
+   "id": "D885",
+   "title": "A continued run names the agents of the workflows it brings back",
+   "packages": [
+    "CN-5",
+    "CN-6",
+    "CT-1",
+    "E0",
+    "E1",
+    "E2",
+    "E3",
+    "E4",
+    "E5",
+    "E6",
+    "E7",
+    "GAP-CONSOLE",
+    "GAP-E1B",
+    "GAP-LIVE",
+    "L3",
+    "L4",
+    "L5",
+    "L6",
+    "L7",
+    "L8",
+    "L9",
+    "ORCH-1",
+    "ORCH-3",
+    "ORCH-6",
+    "UI-0",
+    "UI-2",
+    "UI-4",
+    "UI-6",
+    "UI-8"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"A continued run names its restored agents (D885)\"."
+  },
+  {
+   "id": "D886",
+   "title": "An answer followed by silence is the answer",
+   "packages": [
+    "CN-3",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"An answer then silence is the answer (D886)\"."
+  },
+  {
+   "id": "D887",
+   "title": "A workflow a crash left running waits again in the continued run",
+   "packages": [
+    "E1",
+    "E5",
+    "GAP-E1B"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"A crash's running workflow waits again (D887)\"."
+  },
+  {
+   "id": "D888",
+   "title": "A builder's download cache stays for the run and goes when it ends",
+   "packages": [
+    "GAP-E1B",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Download cache kept for the run (D888)\"."
+  },
+  {
+   "id": "D889",
+   "title": "Every function knows the Requester's folder gets the output only when the run ends (P319)",
+   "packages": [
+    "E1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Requester's folder copied at run end (D889)\"."
   }
  ],
  "packages": [

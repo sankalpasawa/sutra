@@ -18382,6 +18382,44 @@ GEN_SYSTEM = ("You are J2's template generator. You write closed JSON templates 
 )
 # END P288_EDITS
 
+# BEGIN P300_EDITS
+P300_EDITS = (      # D822: installed packages count toward no builder limit; a builder's download caches live in its folder and go after each call
+    Over('P300', 'j2.py', r'''def product_files(folder, limit=PRODUCT_FILES_MAX):
+''',
+         r'''def installed_path(root, rel):
+    """P300 (D822): whether a file (rel, from root) lies in a folder a tool installed (installed_folder): packages a builder installed are not its
+    work, so they count toward no folder limit and are no file it wrote. The download cache (WORK_CACHE) is a tool's too: a wave's snapshot may
+    still list a file of it that another member's cleanup removed."""
+    parts = rel.split(os.sep)
+    return any(c == WORK_CACHE or installed_folder(os.path.join(root, *parts[:i]), c) for i, c in enumerate(parts[:-1]))
+
+
+def product_files(folder, limit=PRODUCT_FILES_MAX):
+'''),
+    Over('P300', 'j2.py', r'''            if mine(k) and ours(k) and before.get(k) != after[k]:
+''',
+         r'''            if mine(k) and ours(k) and before.get(k) != after[k] and not installed_path(self.dir, k):      # P300 (D822)
+''', supersedes=('P150',)),
+    Over('P300', 'j2.py', r'''        held = [k for k in after if mine(k)]
+''',
+         r'''        held = [k for k in after if mine(k) and not installed_path(self.dir, k)]      # P300 (D822): installed packages count toward no limit
+'''),
+    Over('P300', 'j2.py', r'''PRODUCT_FILES_SKIP = ("node_modules", "__pycache__")''',
+         r'''WORK_CACHE = ".sutra-cache"      # P300 (D822): where a builder's commands keep downloads (sutra_app.connectors.env.work_caches); kept for the run's later builders, removed when the run ends (D888)
+PRODUCT_FILES_SKIP = ("node_modules", "__pycache__")'''),
+    Edit('P300', 'templates/builder.md', r'''  script for it in the folder, test it, and use it.
+''',
+         r'''  script for it in the folder, test it, and use it.
+- Install what the work needs with its usual package manager, into your folder (a node_modules folder, a virtual
+  environment), and pin exact versions in its manifest (package.json, requirements.txt) so it installs the same again.
+  Installed packages count toward no limit of your folder; the files you write do. A tool that cannot write its cache or
+  home folder: point it into the .sutra-cache folder in your folder, which code clears when the run ends.
+- The shell already starts in your folder: start no command with `cd <folder> &&`, which the rules refuse. A command
+  refused as a whole: run its parts one at a time. Wait for each command to finish: run none in the background.
+'''),
+)
+# END P300_EDITS
+
 # BEGIN P291_EDITS
 P291_EDITS = (      # D810: a real run and its dry run have no time limit unless the plan or J2_REAL_RUN_TIMEOUT sets one
     Over('P291', 'j2.py', r'''def real_run_timeout(rr):
@@ -20950,7 +20988,7 @@ P311_EDITS = (
          "BUILDERS WORK WITH TOOLS: every builder reads, writes and edits files in the run's output folder, runs commands there, and can search and fetch the web. Plan what the brief needs, not what a fixed format allows.\nMISSING CAPABILITIES: when the work needs something no builder tool gives (a file converter, a parser, a chart or image generator, a client for an outside service), plan a workflow before the ones that need it whose atom builds it as a small script in the output folder, with its own test: its expected_output names the script and the test as files, and its verification checks that both exist and, when the run can run tests, that the test passes. Name the script in the how of every later workflow that uses it. It stays in the run's output as an artifact, so a later run can reuse it.\nWORK ON THE REQUESTER'S OWN FILES: a done-when item that needs acting on the Requester's real files (not only building and testing) is never assigned to a builder: no workflow covers it, because a builder cannot write there. It is checked from the real run's receipt, so list it in that run's checks; the deliverable counts as workable only after that.\n"),
 )
 EDITS = EDITS + P311_EDITS      # D841: last, over the text of everything above
-EDITS = EDITS + P291_EDITS + P292_EDITS + P294_EDITS + P297_EDITS      # merge of #470 with #473: D809-D818 over the one-flow engine (D816/P295 and D817/P296 dropped 24 Dec; D812, P293, withdrawn: #473 keeps a change at J2.a only while the charter waits on a fact)
+EDITS = EDITS + P291_EDITS + P292_EDITS + P294_EDITS + P297_EDITS + P300_EDITS      # merge of #470 with #473: D809-D818 over the one-flow engine (D816/P295 and D817/P296 dropped 24 Dec; D812, P293, withdrawn: #473 keeps a change at J2.a only while the charter waits on a fact)
 
 P312_EDITS = (      # D871: the charter names who the work is for (business), and the template library keys on it, never on the title
     Over('P312', 'j2.py', '\'short name for it), "audience": str, "standards": [str], "rules": [str], \'',
@@ -21195,6 +21233,17 @@ def shape_fit(t, gen, need, cited=None):
 )
 EDITS = EDITS + P318_EDITS
 
+# BEGIN P319_EDITS
+P319_EDITS = (      # D889: every function knows the Requester's folder gets the output only when the run ends
+    Over('P319', 'agents/j2/team.md', """  failure twice in a row), Identity asks the Requester to add budget, drop the item or ship as is.
+""", """  failure twice in a row), Identity asks the Requester to add budget, drop the item or ship as is.
+- The Requester's own folder (the team's working folder) gets a copy of the run's output folder only when the run
+  ends; until then it may hold an earlier run's copy. Judge the work in the run's output folder, never by that copy.
+""", supersedes=('P311',)),
+)
+EDITS = EDITS + P319_EDITS
+# END P319_EDITS
+
 # BEGIN P320_EDITS
 P320_EDITS = (      # D890: a board question is answered from a plan, routed to Identity, reused, saved; one more attempt once
     Over('P320', 'j2.py', '            self.decisions.append(d)\n        if p and p["handoff"].get("budget_stop"):      # P51 (D467)\n',
@@ -21251,6 +21300,7 @@ EDITS = EDITS + P320_EDITS      # D890: over every patch above
 
 PATCH_NOTES = {
     "P320": "(D890; prompt-changing per D249 in two places: BOARD_FMT's `to` names a workflow or atom id, one of the five functions, or the requester, and a finished workflow's answer prompt shows its own output files, `_board_files`) a builder's board question to a workflow not built yet is answered from its recorded plan (`plan`: purpose, completion_check, covers_text), never refused for that; an answer that is \"not mine\" or \"not recorded\" (or none) takes Identity's path (status routed to Identity, `board_asks`), and Identity's answer, or the Requester's when Identity asks them (`board_waiting`, by the pause's message id), is stored on the Q-n entry (`_board_settle`, `_board_requester_answered`); the same question to the same target, answered before (`j2_board.same_answered`, lower case and punctuation ignored), gets that answer with no call, the earlier entry naming the atom in `used_by`, and one question per atom still holds; a builder that answers blocked on its last attempt while its question was answered gets one more attempt, once (`board_extra_attempt`), before `_park`; a builder that answers blocked while every check of its work passes, and whose question was answered on that attempt, gets one turn to use the answer before it counts as built (`board_answer_turn`; once), and the blocked item notes it wrote while it waited do not stand; a finished workflow answers a question with the text of its own output files before it (`_board_files`: smallest first, J2_BOARD_FILES_BYTES in all, 16384 by default and 0 for none, secrets hidden as in what Audit reads and before the cut); board.json is written on every change of the board (`_save_board`; D841 kept it in memory only). The question's post and the answer's are marked (`board`: ask or answer), and `j2_studio.stream` reads the mark: the team's log says one sent a question and the other answered it (never the words themselves), where it called a builder's post a finished part and counted Audit's answer as an audit. Deferred to a later patch (the owner, 23 Dec 2026): the functions asking, a BOARD block in prompts, a function resume line and a question per attempt",
+    "P319": "(D889; prompt-changing per D249) team.md: the Requester's own folder gets the run's output only when the run ends; judge the work in the run's output folder",
     "P318": "(D882; amends P298 and P312; no prompt changes) a template's `context` holds `business`, the need's `site` (the charter's business), outside the sha; `_own_business` puts it on the version's meta.json and index row when it is stored, so a version from another computer has it, and `_fill_business` gives it to a stored version of the same sha that had none. `shape_fit`: a required field that names a file (its name ends in `file` or `files`) also fits when the workflow declares a file whose own name holds the field's other words (`declared_output`, recorded as `by: declared output`); `_template_need` passes the declared files as `_outputs`, a key no prompt shows",
     "P316": "(D877; amends D674; prompt-changing per D249: the planner's rules, the judge's size question, and one new planning call when a workflow is opened) rule R8, one result per workflow: after the first plan `Session.split` opens each workflow that delivers more than `PARTS_MAX` of the judge's item questions (`parts_over`) and Adaptation cuts it or keeps it whole with a reason; `apply_splits` takes a cut only when the pieces deliver the same items once each, share no file and keep the plan sound, sends the others back once and then keeps those workflows whole. The judge's S2 asks for one result and weighs 0.15; a workflow whose only fault is its size gets one round and is never refused for it (`only_size`)",
     "P317": "(D878; prompt-changing per D249, only in a run with a dollar limit: one paragraph in the planner's task) `_money_note` asks the planner which done-when items could come later, the one missed least first, and tells it no amount. When the plan's workflows at `USD_PER_WORKFLOW` (measured) come to more than the run's dollars, `_ask_money` asks the Requester once, before anything is built: the main part first (code takes no more of those items than the money asks for, and leaves out the workflows only they need, `j2_realization.without`; a part that still costs more than the run has says what it adds), more money, or start and be asked when it runs out. Their own words are read as at every limit question; only a click takes the option's own amount. Decide for me starts as before",
@@ -21310,6 +21360,7 @@ PATCH_NOTES = {
     "P294": "(D813, R-147; prompt-changing per D249: Audit's real-data rule and finding format; the owner chose this, 22 Dec) pulse-slack-32: Audit said a fix would not solve the real case (A-27, 16:50), code started the 36-minute dry run on the real data anyway, and it failed the same way. A finding may now say fails_on_real_data (one line why); code keeps it for the audited build (_real_data_gate) and, before a real run's dry run, sends the fix back (_real_run_back) when Audit said so for an item that run checks. Code reads only the field.",
     "P297": "(D818) A builder call has no time limit by default (a day); 0 means no limit, not the router's 15 minutes",
     "P292": "(D811, R-145) pulse-slack-32: the real run sent all three DMs and also created state/pending.json, its own send guard, and P35 failed every item without Audit. `expect_undeclared` takes the created files no glob of expect.created names out of the mismatch and gives them to Audit's real-run judgment (NOT IN ITS PLAN line); a changed or deleted file the plan did not name is still a mismatch.",
+    "P300": "(D822) Installed packages count toward no builder limit; download caches live in the folder (.sutra-cache) and go after each call; builders are told to install and pin",
     "P291": "(D810, R-144) the owner, 22 Dec: a real run and its dry run have no time limit by default; the plan's real_run.timeout or J2_REAL_RUN_TIMEOUT still sets one. `real_run_timeout` returns None, never 0 (subprocess reads 0 as stop at once), and the planner's TIME rule says so.",
     "P290": "(D808, R-141) pulse-slack-31: Audit marked \"the test suite passes\" BLOCKED_BY_EVIDENCE because its sandbox had no pytest and could not open the build's environment, while the item had its own test-passed check code could run; and after the owner declined the real-data run, the run said \"The real runs have run\". Now code runs the item's own check when Audit was blocked (not real-run or render checks, not items a real run decides) and passes it on code's evidence; the message says no real run ran and why.",
     "P289": "(D806, R-142) pulse-slack-31's Audit could not run the build's tests: its shell had the system Python 3.9 without pytest, and the build's own 3.11 environment sits in the app's data folder, which every tools call is denied. Audit's shell now gets that environment's paths to read (never write) and is told its Python.",

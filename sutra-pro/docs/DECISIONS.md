@@ -6701,3 +6701,52 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Not checked live: an answer from the plan of a workflow not built yet, a question routed to Identity, a reused answer, and the extra attempt before parking. In 66 Beta runs before this a builder asked once, so how often live builders use the field unprompted is not known.
 - Tests: tests/engine/test_board_ask_answer_d890.py, webui/src/__tests__/team-questions.test.tsx. Each new behaviour's test fails when its code is undone.
 - Diagram label: A builder's question on the board gets an answer, and the run keeps it (D890)
+
+## D884 — The limits on a builder's folder are settings, and high enough to stop only a runaway
+- Sources: the owner, 24 Dec: "why are we adding limit? what would be ideal limit?", then "go with the ideal one and plz no hard coding". A 3D game run kept a 14.4 MB horse model, went over J2's 5 MB, failed the attempt and cut the model down.
+- Decided: `agent_max_files` (10,000) and `agent_max_bytes` (1,000,000,000) are fields of `EngineSettings`, so they follow the same layers as every engine setting (`engine.json` for every team or one team, `J2_AGENT_MAX_FILES`, `J2_AGENT_MAX_BYTES`) and show in Settings. No engine code changes: `j2.agent_setting` already reads both variables.
+- Why: 5 MB and 200 files are J2's numbers for small websites. One good model, a few textures or some sound is more than that, and a refused attempt costs money and lowers the result. A stuck script must still not fill the disk.
+- Rejected: no limit at all (a runaway fills the disk); a higher number written in the engine (the owner could not change it); a number per kind of output (code would name types).
+- Known limits: the same two settings bound the copies of files a brief names (`_input_copies`), so a large named folder is now copied more fully. A continued run reads the new values; a run in progress keeps its own.
+- Tests: tests/engine/test_engine_spec.py; tests/engine/test_workspace_installs_d822.py.
+- Diagram: band DEPARTMENT RUNTIME; label "Builder folder limits are settings (D884)".
+
+## D885 — A continued run names the agents of the workflows it brings back
+- Sources: a game run continued on 24 Dec crashed at 17:54 with `KeyError: 'W-3'`, the first time a workflow of the stopped run was started.
+- Decided: `rehydrate` calls `j2.add_workflow_agent` for every workflow it restores, as registration does.
+- Why: J2 keeps its agents' names and routes in the module, filled when a workflow is registered. A continued run is a new process that registered none of the restored ones, so the first line to such a builder failed. Earlier tests continued a run in the process that had made it, where the names were still there.
+- Rejected: a default name where a name is read (every reader would need it, and the routes too).
+- Tests: tests/engine/test_engine_rehydrate.py (test_a_restored_workflow_can_be_built_in_a_new_process).
+- Diagram: band DEPARTMENT RUNTIME; label "A continued run names its restored agents (D885)".
+
+## D886 — An answer followed by silence is the answer
+- Sources: the horse game run of 25 Dec: W-32's builder gave its final answer at 09:40:37, then the CLI waited on a command the builder had run in the background, sent nothing for 120 s, and the idle limit stopped it at 09:42:37. Its 46 minutes of work were thrown away and the workflow ran again. In the same run about 12 builder commands that began with `cd <folder> &&` were refused.
+- Decided: when a builder's call reaches the idle limit with no result line, but its last assistant message was text with no tool call after it (and no tool result came back since), the claude connector returns that text as the answer. builder.md (P300) also says: start no command with `cd <folder> &&`, run the parts of a refused command one at a time, and run no command in the background.
+- Why: a model that wrote text with no tool call has ended its turn; the silence after it is the CLI waiting, not the model. The CLI never writes its result line then, so the call's cost is not known (usd 0).
+- Rejected: a longer idle limit (the wait for a background command has no end); killing background commands (the CLI owns them).
+- Tests: tests/connectors/test_claude_errors.py (test_an_answer_then_silence_is_the_answer).
+- Diagram: band DEPARTMENT RUNTIME; label "An answer then silence is the answer (D886)".
+
+## D887 — A workflow a crash left running waits again in the continued run
+- Sources: the same run: after the crash, W-15 was restored as running and showed so to the end; nothing ran it, Coordination had to say each round that it must not start, and Identity listed its item as not built.
+- Decided: `rehydrate` sets a restored workflow that was running back to registered, so it is run, or replaced by name, like any other.
+- Why: its call ended with the earlier process.
+- Rejected: failed (a failed workflow is not replaced by a new one of the same name).
+- Tests: tests/engine/test_engine_rehydrate.py (test_a_workflow_the_crash_left_running_waits_again).
+- Diagram: band DEPARTMENT RUNTIME; label "A crash's running workflow waits again (D887)".
+
+## D888 — A builder's download cache stays for the run and goes when it ends
+- Sources: the horse game run of 25 Dec: every builder downloaded three.js and the other packages again, because P300 (D822) removed `.sutra-cache` after each call.
+- Decided: the engine no longer removes `.sutra-cache` after a call; `Host._conclude` removes every `<run folder>/*/.sutra-cache` when the run ends, whatever its ending. builder.md says the folder is cleared when the run ends.
+- Why: a later builder of the same run reuses what an earlier one downloaded. The cache counts toward no limit and is no builder's write (installed_path), and export skips hidden folders, so it never reaches the Requester's folder.
+- Rejected: a cache shared across runs (disk to manage, stale versions).
+- Tests: tests/engine/test_engine_finish.py (test_the_builders_download_caches_go_when_the_run_ends); tests/engine/test_workspace_installs_d822.py (test_installed_packages_and_caches_count_toward_no_limit_and_the_cache_stays_for_the_run).
+- Diagram: band DEPARTMENT RUNTIME; label "Download cache kept for the run (D888)".
+
+## D889 — Every function knows the Requester's folder gets the output only when the run ends (P319)
+- Sources: the horse game run of 25 Dec: Identity listed the Requester's folder, found an earlier run's copy without the game, and called it "an open delivery fault" that "blocks the goal". The planner alone was told (P187, D671) that a finished run's folder is only copied afterwards.
+- Decided: team.md, which every function reads, says the Requester's own folder gets a copy of the run's output folder only when the run ends, and that the work is judged in the run's output folder.
+- Why: a stale copy is not a fault of the run, and a false blocker costs rounds.
+- Rejected: copying to the Requester's folder after every workflow (writes into the owner's folder mid-run, before the work is workable).
+- Tests: tests/engine/test_engine_vendor.py (the patch list names P319).
+- Diagram: band DEPARTMENT RUNTIME; label "Requester's folder copied at run end (D889)".
