@@ -3297,7 +3297,7 @@ def shorts(texts, n=12):
 
 
 PRODUCT_FILES_MAX = 300      # P93 (D562): a folder with a browser download in it lists this many, then says how many more
-WORK_CACHE = ".sutra-cache"      # P300 (D822): where a builder's commands keep downloads (sutra_app.connectors.env.work_caches); removed after each call
+WORK_CACHE = ".sutra-cache"      # P300 (D822): where a builder's commands keep downloads (sutra_app.connectors.env.work_caches); kept for the run's later builders, removed when the run ends (D888)
 PRODUCT_FILES_SKIP = ("node_modules", "__pycache__")      # and every hidden folder (.venv, .cache), and a virtual environment (installed_folder)
 
 
@@ -5554,7 +5554,6 @@ class J2Run:
         the files written or removed in the builder's folder (sha256 of each written), every changed file outside it
         that J2 did not write, the folder's size against the limits, the tool calls, cost and stop reason."""
         shutil.rmtree(os.path.join(tools["cwd"], ".claude"), ignore_errors=True)      # P34 (D437): the Claude CLI's own folder (its cwd is the output folder), whatever it holds
-        shutil.rmtree(os.path.join(tools["cwd"], WORK_CACHE), ignore_errors=True)      # P300 (D822): the download caches of its commands (env.work_caches)
         view = getattr(self, "wave_view", None)      # P150 (D626): a call of a wave: the round's before and after, and this builder's share of it
         after = view["after"] if view else file_states(self.dir)
         pre = os.path.relpath(tools["cwd"], self.dir) + os.sep

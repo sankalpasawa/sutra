@@ -1,14 +1,14 @@
 {
  "schema": "traceability/1",
  "counts": {
-  "decisions": 808,
+  "decisions": 810,
   "packages": 78,
   "endpoints": 42,
   "chips": 13,
   "steps": 7,
   "owner_rules": 7
  },
- "max_decision": 887,
+ "max_decision": 889,
  "owner_rules": [
   {
    "rule": "This is a new app, no relation to the old sutra-ui. Its design is the J2 prototype's design.",
@@ -997,7 +997,9 @@
     "D884",
     "D885",
     "D886",
-    "D887"
+    "D887",
+    "D888",
+    "D889"
    ],
    "modules": [
     "docs/DECISIONS.md",
@@ -11284,6 +11286,27 @@
    "status": "implemented",
    "superseded_by": [],
    "diagram": "band DEPARTMENT RUNTIME; label \"A crash's running workflow waits again (D887)\"."
+  },
+  {
+   "id": "D888",
+   "title": "A builder's download cache stays for the run and goes when it ends",
+   "packages": [
+    "GAP-E1B",
+    "GAP-W1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Download cache kept for the run (D888)\"."
+  },
+  {
+   "id": "D889",
+   "title": "Every function knows the Requester's folder gets the output only when the run ends (P319)",
+   "packages": [
+    "E1"
+   ],
+   "status": "implemented",
+   "superseded_by": [],
+   "diagram": "band DEPARTMENT RUNTIME; label \"Requester's folder copied at run end (D889)\"."
   }
  ],
  "packages": [

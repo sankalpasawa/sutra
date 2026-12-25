@@ -24,7 +24,7 @@ def tools_call(run, make):
     return cwd, run.call_log[-1]["tools"]
 
 
-def test_installed_packages_and_caches_count_toward_no_limit_and_the_cache_goes(j2, make_run):
+def test_installed_packages_and_caches_count_toward_no_limit_and_the_cache_stays_for_the_run(j2, make_run):
     run = make_run()
     run.post("user", "go")
 
@@ -44,7 +44,8 @@ def test_installed_packages_and_caches_count_toward_no_limit_and_the_cache_goes(
     cwd, rec = tools_call(run, make)
     assert rec["over_limits"] == [] and rec["folder_files"] == 2
     assert sorted(w["path"] for w in rec["files_written"]) == ["index.html", "package.json"]
-    assert not (cwd / ".sutra-cache").exists() and (cwd / "node_modules" / "three" / "build" / "part0.js").exists()
+    # D888: the cache stays for the run's later builders (the host removes it when the run ends)
+    assert (cwd / ".sutra-cache" / "npm" / "blob").exists() and (cwd / "node_modules" / "three" / "build" / "part0.js").exists()
 
 
 def test_the_builders_own_files_still_count(j2, make_run):

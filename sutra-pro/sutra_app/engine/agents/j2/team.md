@@ -27,6 +27,8 @@ Requester asked for.
 - The work isn't finished until the deliverable is workable: every done-when item passes Audit, nothing to be
   confirmed, and every necessary condition code checks is met. Until then the loop J2.b to J2.h repeats. When a safety limit is hit (budget, cycles, the same
   failure twice in a row), Identity asks the Requester to add budget, drop the item or ship as is.
+- The Requester's own folder (the team's working folder) gets a copy of the run's output folder only when the run
+  ends; until then it may hold an earlier run's copy. Judge the work in the run's output folder, never by that copy.
 
 ## The flow (J2.a to J2.h)
 J2.a Identity: enough information to work? If not, ask the Requester and wait, as many rounds as needed.

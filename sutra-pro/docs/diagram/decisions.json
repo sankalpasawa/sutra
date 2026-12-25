@@ -4040,5 +4040,15 @@
   "id": "D887",
   "label": "A crash's running workflow waits again (D887)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D888",
+  "label": "Download cache kept for the run (D888)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D889",
+  "label": "Requester's folder copied at run end (D889)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

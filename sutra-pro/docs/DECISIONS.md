@@ -6717,3 +6717,20 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Rejected: failed (a failed workflow is not replaced by a new one of the same name).
 - Tests: tests/engine/test_engine_rehydrate.py (test_a_workflow_the_crash_left_running_waits_again).
 - Diagram: band DEPARTMENT RUNTIME; label "A crash's running workflow waits again (D887)".
+
+## D888 — A builder's download cache stays for the run and goes when it ends
+- Sources: the horse game run of 25 Dec: every builder downloaded three.js and the other packages again, because P300 (D822) removed `.sutra-cache` after each call.
+- Decided: the engine no longer removes `.sutra-cache` after a call; `Host._conclude` removes every `<run folder>/*/.sutra-cache` when the run ends, whatever its ending. builder.md says the folder is cleared when the run ends.
+- Why: a later builder of the same run reuses what an earlier one downloaded. The cache counts toward no limit and is no builder's write (installed_path), and export skips hidden folders, so it never reaches the Requester's folder.
+- Rejected: a cache shared across runs (disk to manage, stale versions).
+- Tests: tests/engine/test_engine_finish.py (test_the_builders_download_caches_go_when_the_run_ends); tests/engine/test_workspace_installs_d822.py (test_installed_packages_and_caches_count_toward_no_limit_and_the_cache_stays_for_the_run).
+- Diagram: band DEPARTMENT RUNTIME; label "Download cache kept for the run (D888)".
+
+## D889 — Every function knows the Requester's folder gets the output only when the run ends (P319)
+- Sources: the horse game run of 25 Dec: Identity listed the Requester's folder, found an earlier run's copy without the game, and called it "an open delivery fault" that "blocks the goal". The planner alone was told (P187, D671) that a finished run's folder is only copied afterwards.
+- Decided: team.md, which every function reads, says the Requester's own folder gets a copy of the run's output folder only when the run ends, and that the work is judged in the run's output folder.
+- Why: a stale copy is not a fault of the run, and a false blocker costs rounds.
+- Rejected: copying to the Requester's folder after every workflow (writes into the owner's folder mid-run, before the work is workable).
+- Tests: tests/engine/test_engine_vendor.py (the patch list names P319).
+- Diagram: band DEPARTMENT RUNTIME; label "Requester's folder copied at run end (D889)".
+

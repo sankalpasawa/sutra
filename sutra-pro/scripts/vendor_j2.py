@@ -18396,21 +18396,16 @@ P300_EDITS = (      # D822: installed packages count toward no builder limit; a 
 
 def product_files(folder, limit=PRODUCT_FILES_MAX):
 '''),
-    Over('P300', 'j2.py', r'''        shutil.rmtree(os.path.join(tools["cwd"], ".claude"), ignore_errors=True)      # P34 (D437): the Claude CLI's own folder (its cwd is the output folder), whatever it holds
-''',
-         r'''        shutil.rmtree(os.path.join(tools["cwd"], ".claude"), ignore_errors=True)      # P34 (D437): the Claude CLI's own folder (its cwd is the output folder), whatever it holds
-        shutil.rmtree(os.path.join(tools["cwd"], WORK_CACHE), ignore_errors=True)      # P300 (D822): the download caches of its commands (env.work_caches)
-''', supersedes=('P150',)),
     Over('P300', 'j2.py', r'''            if mine(k) and ours(k) and before.get(k) != after[k]:
 ''',
          r'''            if mine(k) and ours(k) and before.get(k) != after[k] and not installed_path(self.dir, k):      # P300 (D822)
-'''),
+''', supersedes=('P150',)),
     Over('P300', 'j2.py', r'''        held = [k for k in after if mine(k)]
 ''',
          r'''        held = [k for k in after if mine(k) and not installed_path(self.dir, k)]      # P300 (D822): installed packages count toward no limit
 '''),
     Over('P300', 'j2.py', r'''PRODUCT_FILES_SKIP = ("node_modules", "__pycache__")''',
-         r'''WORK_CACHE = ".sutra-cache"      # P300 (D822): where a builder's commands keep downloads (sutra_app.connectors.env.work_caches); removed after each call
+         r'''WORK_CACHE = ".sutra-cache"      # P300 (D822): where a builder's commands keep downloads (sutra_app.connectors.env.work_caches); kept for the run's later builders, removed when the run ends (D888)
 PRODUCT_FILES_SKIP = ("node_modules", "__pycache__")'''),
     Edit('P300', 'templates/builder.md', r'''  script for it in the folder, test it, and use it.
 ''',
@@ -18418,7 +18413,7 @@ PRODUCT_FILES_SKIP = ("node_modules", "__pycache__")'''),
 - Install what the work needs with its usual package manager, into your folder (a node_modules folder, a virtual
   environment), and pin exact versions in its manifest (package.json, requirements.txt) so it installs the same again.
   Installed packages count toward no limit of your folder; the files you write do. A tool that cannot write its cache or
-  home folder: point it into the .sutra-cache folder in your folder, which code clears after you finish.
+  home folder: point it into the .sutra-cache folder in your folder, which code clears when the run ends.
 - The shell already starts in your folder: start no command with `cd <folder> &&`, which the rules refuse. A command
   refused as a whole: run its parts one at a time. Wait for each command to finish: run none in the background.
 '''),
@@ -21238,7 +21233,19 @@ def shape_fit(t, gen, need, cited=None):
 )
 EDITS = EDITS + P318_EDITS
 
+# BEGIN P319_EDITS
+P319_EDITS = (      # D889: every function knows the Requester's folder gets the output only when the run ends
+    Over('P319', 'agents/j2/team.md', """  failure twice in a row), Identity asks the Requester to add budget, drop the item or ship as is.
+""", """  failure twice in a row), Identity asks the Requester to add budget, drop the item or ship as is.
+- The Requester's own folder (the team's working folder) gets a copy of the run's output folder only when the run
+  ends; until then it may hold an earlier run's copy. Judge the work in the run's output folder, never by that copy.
+""", supersedes=('P311',)),
+)
+EDITS = EDITS + P319_EDITS
+# END P319_EDITS
+
 PATCH_NOTES = {
+    "P319": "(D889; prompt-changing per D249) team.md: the Requester's own folder gets the run's output only when the run ends; judge the work in the run's output folder",
     "P318": "(D882; amends P298 and P312; no prompt changes) a template's `context` holds `business`, the need's `site` (the charter's business), outside the sha; `_own_business` puts it on the version's meta.json and index row when it is stored, so a version from another computer has it, and `_fill_business` gives it to a stored version of the same sha that had none. `shape_fit`: a required field that names a file (its name ends in `file` or `files`) also fits when the workflow declares a file whose own name holds the field's other words (`declared_output`, recorded as `by: declared output`); `_template_need` passes the declared files as `_outputs`, a key no prompt shows",
     "P316": "(D877; amends D674; prompt-changing per D249: the planner's rules, the judge's size question, and one new planning call when a workflow is opened) rule R8, one result per workflow: after the first plan `Session.split` opens each workflow that delivers more than `PARTS_MAX` of the judge's item questions (`parts_over`) and Adaptation cuts it or keeps it whole with a reason; `apply_splits` takes a cut only when the pieces deliver the same items once each, share no file and keep the plan sound, sends the others back once and then keeps those workflows whole. The judge's S2 asks for one result and weighs 0.15; a workflow whose only fault is its size gets one round and is never refused for it (`only_size`)",
     "P317": "(D878; prompt-changing per D249, only in a run with a dollar limit: one paragraph in the planner's task) `_money_note` asks the planner which done-when items could come later, the one missed least first, and tells it no amount. When the plan's workflows at `USD_PER_WORKFLOW` (measured) come to more than the run's dollars, `_ask_money` asks the Requester once, before anything is built: the main part first (code takes no more of those items than the money asks for, and leaves out the workflows only they need, `j2_realization.without`; a part that still costs more than the run has says what it adds), more money, or start and be asked when it runs out. Their own words are read as at every limit question; only a click takes the option's own amount. Decide for me starts as before",
