@@ -1,14 +1,14 @@
 {
  "schema": "traceability/1",
  "counts": {
-  "decisions": 810,
+  "decisions": 811,
   "packages": 78,
   "endpoints": 42,
   "chips": 13,
   "steps": 7,
   "owner_rules": 7
  },
- "max_decision": 889,
+ "max_decision": 890,
  "owner_rules": [
   {
    "rule": "This is a new app, no relation to the old sutra-ui. Its design is the J2 prototype's design.",
@@ -999,7 +999,8 @@
     "D886",
     "D887",
     "D888",
-    "D889"
+    "D889",
+    "D890"
    ],
    "modules": [
     "docs/DECISIONS.md",
@@ -11213,6 +11214,19 @@
    "title": "Library > Artifacts opens on the team of the newest finished run, and the shared library line syncs itself when its word is old (amends D501, D879)",
    "packages": [],
    "status": "documented only",
+   "superseded_by": [],
+   "diagram": ""
+  },
+  {
+   "id": "D890",
+   "title": "A builder's question on the board gets an answer, and the run keeps it (P320)",
+   "packages": [
+    "E1",
+    "E2",
+    "GAP-E1B",
+    "L3"
+   ],
+   "status": "implemented",
    "superseded_by": [],
    "diagram": ""
   },

@@ -3,6 +3,7 @@ import type { ChatRow, DocFile, TeamState } from '../../api/teamRun'
 import { fileHref } from '../../api/teamRun'
 import type { ArtifactsRead } from '../../hooks/useTeamRun'
 import { ActivityLog } from './ActivityLog'
+import { RunBoard } from './RunBoard'
 import { RunTemplates } from './RunTemplates'
 import { PartCard, PartSkeleton } from './PartCard'
 import { TeamAvatar } from './TeamAvatar'
@@ -142,6 +143,8 @@ export function MadeTab({
       )}
 
       <RunTemplates dept={dept} run={run} live={running} />
+
+      <RunBoard dept={dept} run={run} live={running} />
 
       <ActivityLog state={state} />
     </div>

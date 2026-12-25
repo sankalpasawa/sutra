@@ -325,6 +325,26 @@ function workflowTemplate(v: unknown): WorkflowTemplate | null {
 }
 
 /** One part's record (j2_studio.record): goal, method, output and check, what it runs on, and its history. */
+/** One question of the run's board (board/1): who asked whom, and what came back (D890). */
+export interface BoardQuestion {
+  id: string
+  askedBy: string
+  to: string
+  question: string
+  /** '' while nobody has answered. */
+  answer: string
+  answeredBy: string
+  /** `answered`, `refused`, `unanswered`, `routed to Identity`, `open`: the engine's own words. */
+  status: string
+}
+
+export const boardQuestions = (raw: unknown): BoardQuestion[] =>
+  list(raw).flatMap((e): BoardQuestion[] =>
+    isObj(e) && str(e.id) && str(e.question)
+      ? [{ id: str(e.id), askedBy: str(e.asked_by), to: str(e.to), question: str(e.question), answer: str(e.answer), answeredBy: str(e.answered_by), status: str(e.status) }]
+      : [],
+  )
+
 export interface PartRecord {
   goal: string
   method: string
@@ -334,6 +354,8 @@ export interface PartRecord {
   /** Empty for a run saved before D558, and for a part whose workflows have no certainty zone. */
   how: PartHow[]
   history: Array<{ name: string; fix: boolean; done: boolean }>
+  /** What this part's workflows asked, or were asked (D890); empty when none, and from an older server. */
+  questions: BoardQuestion[]
 }
 
 const recordLines = (raw: unknown): RecordLine[] =>
@@ -367,6 +389,7 @@ export function mapPartRecord(raw: unknown): PartRecord {
     checked: r.checked === true,
     how: partHow(r.how),
     history: list(r.history).flatMap((h) => (isObj(h) ? [{ name: str(h.name), fix: h.fix === true, done: typeof h.settled === 'boolean' ? h.settled : h.status === 'done' }] : [])),
+    questions: boardQuestions(r.questions),
   }
 }
 
@@ -426,6 +449,12 @@ export async function fetchArtifacts(dept: string, run?: string): Promise<Artifa
 /** GET /api/record?dept=&sec=[&run=]: one part's record. An ApiError with status 404 means "This part has no record." */
 export async function fetchPartRecord(dept: string, sec: string, run?: string): Promise<PartRecord> {
   return mapPartRecord(await api.get<unknown>(`/api/record?dept=${enc(dept)}&sec=${enc(sec)}${withRun(run)}`))
+}
+
+/** GET /api/board?dept=[&run=]: every question of the run, in the order asked: the live board while it runs, else its board.json. */
+export async function fetchBoard(dept: string, run?: string): Promise<BoardQuestion[]> {
+  const raw = await api.get<unknown>(`/api/board?dept=${enc(dept)}${withRun(run)}`)
+  return boardQuestions(isObj(raw) ? raw.entries : null)
 }
 
 /** GET /api/record?dept=&art=[&run=]: one deliverable's record. */
