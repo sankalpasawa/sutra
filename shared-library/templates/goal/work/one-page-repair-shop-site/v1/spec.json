@@ -1,0 +1,222 @@
+{
+  "artifact": "goal",
+  "context": {
+    "business_type": "not recorded",
+    "facts_used": [
+      "15",
+      "45",
+      "8",
+      "A section headed \"how a repair works\" explains a repair in three steps.",
+      "The hero at the top of the page shows the shop name Spoke & Chain.",
+      "The hero shows one line about same-day repairs.",
+      "The opening hours section shows Tue to Sat, 9 to 6.",
+      "The page contains no contact form.",
+      "The page is readable on a phone screen and a desktop screen without sideways scrolling.",
+      "The page shows no email address.",
+      "The page shows no phone number.",
+      "The page's wording is plain and friendly throughout.",
+      "The service list shows brake tune priced at 15.",
+      "The service list shows full service priced at 45.",
+      "The service list shows puncture fix priced at 8.",
+      "Tue to Sat, 9 to 6",
+      "brake tune",
+      "full service",
+      "puncture fix"
+    ],
+    "fingerprint": "11b72907d4862ca3e7efbce91e3d6a29edbfa864dc7155e115e087bf5fd52358"
+  },
+  "description": "A one-page repair shop website and its page test, readable on phone and desktop, in plain and friendly wording",
+  "extends": "goal/work@generic/1",
+  "fields": [
+    {
+      "description": "what this output is for and what it holds, in the charter's own words",
+      "enum": null,
+      "name": "purpose",
+      "nullable": false,
+      "required": true,
+      "type": "string"
+    },
+    {
+      "description": "the one-page website",
+      "enum": null,
+      "name": "page_file",
+      "nullable": false,
+      "required": true,
+      "type": "string"
+    },
+    {
+      "description": "the page test that passes against the page",
+      "enum": null,
+      "name": "test_file",
+      "nullable": false,
+      "required": true,
+      "type": "string"
+    },
+    {
+      "description": "the shop name shown in the hero at the top of the page",
+      "enum": null,
+      "name": "shop_name",
+      "nullable": false,
+      "required": true,
+      "type": "string"
+    },
+    {
+      "description": "the one same-day repairs line in the hero; it promises nothing",
+      "enum": null,
+      "name": "same_day_line",
+      "nullable": false,
+      "required": true,
+      "type": "string"
+    },
+    {
+      "description": "the service list, each service with its price",
+      "enum": null,
+      "name": "services",
+      "nullable": false,
+      "required": true,
+      "type": "list[Service]"
+    },
+    {
+      "description": "what the opening hours section shows",
+      "enum": null,
+      "name": "opening_hours",
+      "nullable": false,
+      "required": true,
+      "type": "string"
+    },
+    {
+      "description": "the heading of the section explaining a repair",
+      "enum": null,
+      "name": "repair_heading",
+      "nullable": false,
+      "required": true,
+      "type": "string"
+    },
+    {
+      "description": "the three repair steps explaining how a repair works",
+      "enum": null,
+      "name": "repair_steps",
+      "nullable": false,
+      "required": true,
+      "type": "list[RepairStep]"
+    },
+    {
+      "description": "what the page must not contain, such as a contact form, email address or phone number",
+      "enum": null,
+      "name": "exclusions",
+      "nullable": false,
+      "required": true,
+      "type": "list[string]"
+    },
+    {
+      "description": "the charter facts this output is made from, copied exactly",
+      "enum": null,
+      "name": "facts_used",
+      "nullable": false,
+      "required": false,
+      "type": "list[string]"
+    },
+    {
+      "description": "facts you had to assume, each one line",
+      "enum": null,
+      "name": "assumptions",
+      "nullable": false,
+      "required": false,
+      "type": "list[string]"
+    }
+  ],
+  "kind": "specialised",
+  "made_by": {
+    "agent": "template generator (claude)",
+    "atom": "W-1.a1",
+    "run": "j2-20261225-071857-a396",
+    "workflow": "W-1"
+  },
+  "name": "One-page repair shop site",
+  "objects": [
+    {
+      "fields": [
+        {
+          "description": "the service name",
+          "enum": null,
+          "name": "name",
+          "nullable": false,
+          "required": true,
+          "type": "string"
+        },
+        {
+          "description": "the price shown for the service, with no currency sign or name",
+          "enum": null,
+          "name": "price",
+          "nullable": false,
+          "required": true,
+          "type": "integer"
+        }
+      ],
+      "name": "Service"
+    },
+    {
+      "fields": [
+        {
+          "description": "step order: step-1, step-2, step-3",
+          "enum": null,
+          "name": "id",
+          "nullable": false,
+          "required": true,
+          "type": "string"
+        },
+        {
+          "description": "one repair step in plain, friendly words",
+          "enum": null,
+          "name": "text",
+          "nullable": false,
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "name": "RepairStep"
+    }
+  ],
+  "rules": [
+    {
+      "from": "D782",
+      "name": "the output says what it is for",
+      "path": "purpose",
+      "rule": "not_empty"
+    },
+    {
+      "from": "charter facts",
+      "name": "the hero shows the shop name",
+      "path": "shop_name",
+      "rule": "not_empty"
+    },
+    {
+      "from": "charter facts",
+      "name": "the hero has a same-day line",
+      "path": "same_day_line",
+      "rule": "not_empty"
+    },
+    {
+      "from": "charter facts",
+      "name": "the service list is filled",
+      "path": "services",
+      "rule": "not_empty"
+    },
+    {
+      "from": "charter facts",
+      "name": "the repair steps are filled",
+      "path": "repair_steps",
+      "rule": "not_empty"
+    },
+    {
+      "from": "charter facts",
+      "name": "repair steps are numbered in order",
+      "path": "repair_steps",
+      "prefix": "step-",
+      "rule": "ids_sequential"
+    }
+  ],
+  "section": "Work",
+  "sha": "7216d815849406d2489abcbf79cc64eb675adb22ca097aa65630384a0231cf8b",
+  "version": 1
+}
