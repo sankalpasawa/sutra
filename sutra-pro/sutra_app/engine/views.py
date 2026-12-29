@@ -846,7 +846,11 @@ def _part_how(snap: dict, sec: Optional[str], d: Optional[str] = None) -> list:
     library template's name, version, action, reason and too_few_facts), and a workflow whose `template` names its D628 workflow
     template ("W-6 template v1", not a library template) has `workflow_template`: that template's files and checks in plain words."""
     part = next((p for p in j2_studio.parts(snap) if p["sec"] == sec), None)
-    ids = set(part["workflows"]) if part else set()
+    return workflow_how(snap, set(part["workflows"]) if part else set(), d)
+
+
+def workflow_how(snap: dict, ids: set, d: Optional[str] = None) -> list:
+    """The `how` rows of the workflows `ids` (see `_part_how`)."""
     decisions = _run_decisions(d)
     out = []
     for w in snap.get("workflows") or []:

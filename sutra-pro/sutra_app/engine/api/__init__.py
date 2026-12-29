@@ -19,7 +19,7 @@ if not _os.environ.get("J2_TYPES_DIR"):
 from fastapi import APIRouter, FastAPI
 from fastapi.routing import APIRoute
 
-from . import agent_counters, artifact_files, audit_scores, commands, files, library, rawchat, run_output, run_views, sandbox, settings, shared_library, state
+from . import agent_counters, artifact_files, audit_scores, commands, files, library, rawchat, run_output, run_panels, run_views, sandbox, settings, shared_library, state
 from .. import shared_library as engine_shared
 from .ctx import dept_dependency
 from .ports import DeptLike, EngineServices
@@ -58,6 +58,7 @@ def build_router(services) -> APIRouter:
     shared_library.add_routes(router, services, dept_dep) # Sutra's own: the central library's Shared layer (D501: /api/shared-library, /sync)
     audit_scores.add_routes(router, services, dept_dep)   # Sutra's own: what the judge and Audit scored, read from the run's files (D569: /api/audit-scores)
     agent_counters.add_routes(router, services, dept_dep) # Sutra's own: what the function agents did, counted from the run's files (D578: /api/agent-counters)
+    run_panels.add_routes(router, services, dept_dep)     # Sutra's own: one workflow in detail, and what the team decided without asking (D896: /api/workflow, /api/decisions)
     settings.add_routes(router, services)
     sandbox.add_routes(router, services)                  # Sutra's own: the sandbox's live state, its one-time setup on a click (D571: /api/engine/sandbox)
     return router

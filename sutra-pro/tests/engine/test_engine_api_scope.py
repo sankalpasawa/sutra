@@ -87,6 +87,7 @@ def test_the_route_table_is_the_40_j2_rows_the_two_settings_routes_the_capabilit
                                                                                   ("GET", "/api/artifact/program"), ("POST", "/api/artifact/open"), ("POST", "/api/artifact/folder"),      # D500
                                                                                   ("GET", "/api/audit-scores"),      # D569
                                                                                   ("GET", "/api/agent-counters"),      # D578
+                                                                                  ("GET", "/api/workflow"), ("GET", "/api/decisions"),      # D896
                                                                                   ("GET", "/api/shared-library"), ("POST", "/api/shared-library/sync"),
                                                                                   ("POST", "/api/shared-library/share/check"), ("POST", "/api/shared-library/share")} \
         | SANDBOX_ROUTES      # D501; D571, D574

@@ -1,0 +1,81 @@
+"""What the right column of a run reads: one workflow in detail, and what the team decided without asking (D896)."""
+import json
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from sutra_app.engine.api import mount
+
+FLOW = {"id": "W-2", "name": "refund rules", "purpose": "Says what goes back.", "status": "running", "cycle": 1, "outputs": ["rules.py"], "dependencies": ["W-1"],
+        "how": {"model": "opus", "effort": "high", "template": "none", "skills": [], "reason": "It needs care."},
+        "atoms": [{"id": "W-2.a1", "goal": "g", "how": {"kind": "llm", "steps": ["Write it.", "Test it."]},
+                   "verification": [{"text": "all of it until a day before"}, {"text": "half after that"}, {"text": "two at once"}],
+                   "results": [{"check": "all of it until a day before", "pass": False, "evidence": "first try"},
+                               {"check": "all of it until a day before", "pass": True, "evidence": "12 tests"},
+                               {"check": "half after that", "pass": False, "evidence": "gave 0"}]}]}
+
+
+@pytest.fixture
+def api(fake_services):
+    fake_services.add_department("web")
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    mount(app, fake_services)
+    client = TestClient(app, raise_server_exceptions=False)
+
+    def of(files, path):
+        ref = fake_services.add_run("web", files=files)
+        return client.get(f"{path}{'&' if '?' in path else '?'}dept=web&run={ref.run_id}")
+    return of
+
+
+def files(**more):
+    chat = [{"meta": True}, {"id": 1, "t": "10:00:01", "who": "user", "text": "Build it."}]
+    return {"workflows.json": [{"id": "W-1", "name": "price", "status": "done", "atoms": [], "completion_check": "it adds up"}, FLOW],
+            "chat.jsonl": "".join(json.dumps(x) + "\n" for x in chat), "rules.py": "a\nb\nc\n", **more}
+
+
+def test_each_check_has_its_last_result_and_one_that_did_not_run_has_none(api):
+    got = api(files(), "/api/workflow?id=W-2").json()
+    assert got["checks"] == [{"text": "all of it until a day before", "met": True, "note": ""}, {"text": "half after that", "met": False, "note": "gave 0"},
+                             {"text": "two at once", "met": None, "note": ""}]
+    assert (got["purpose"], got["method"], got["lines"]) == ("Says what goes back.", "Write it. Test it.", {"rules.py": 3})
+    assert (got["how"]["model"], got["how"]["effort"]) == ("opus", "high")
+
+
+def test_a_workflow_without_checks_of_its_own_shows_the_planned_one(api):
+    got = api(files(), "/api/workflow?id=W-1").json()
+    assert got["checks"] == [{"text": "it adds up", "met": None, "note": ""}] and got["how"] is None and got["asked"] == []
+
+
+def test_what_it_asked_and_was_asked_comes_from_the_board(api):
+    board = {"schema": "board/1", "entries": [{"id": "Q-1", "asked_by": "W-2", "to": "W-1.a1", "question": "Is the tax in it?", "answer": "Yes.", "answered_by": "W-1", "status": "answered"},
+                                              {"id": "Q-2", "asked_by": "W-3", "to": "W-2", "question": "In cents?", "status": "open"}, {"id": "Q-3", "asked_by": "W-3", "to": "W-1"}]}
+    got = api(files(**{"board.json": board}), "/api/workflow?id=W-2").json()
+    assert [(e["id"], e["answer"]) for e in got["asked"]] == [("Q-1", "Yes."), ("Q-2", None)]
+
+
+def test_an_unknown_workflow_is_404_and_a_file_outside_the_run_is_not_read(api):
+    assert api(files(), "/api/workflow?id=W-9").status_code == 404
+    assert api(files(), "/api/workflow").status_code == 404
+    out = {**FLOW, "outputs": ["../../secret.txt"]}
+    assert api(files(**{"workflows.json": [out]}), "/api/workflow?id=W-2").json()["lines"] == {}
+
+
+def test_decisions_are_the_questions_the_team_answered_itself_and_what_the_plan_assumed(api):
+    chat = [{"meta": True}, {"id": 2, "t": "10:00:02", "who": "identity", "text": "@Requester Which day starts a week?", "pause": "info"},
+            {"id": 3, "t": "10:00:03", "who": "user", "text": "Option 1", "auto": True, "auto_label": "Monday"},
+            {"id": 4, "t": "10:00:04", "who": "identity", "text": "Which colour?", "pause": "info"}, {"id": 5, "t": "10:00:05", "who": "user", "text": "Blue"}]
+    plan = {"plan": {"open_facts": [{"fact": "the opening hours", "workflow": "refund rules", "handling": "nine to five"}, {"fact": "the logo", "workflow": "price", "handling": ""}]}}
+    got = api(files(**{"chat.jsonl": "".join(json.dumps(x) + "\n" for x in chat), "realization.json": plan}), "/api/decisions").json()["decisions"]
+    assert got == [{"id": "answer-3", "kind": "answer", "t": "10:00:03", "text": "Monday", "about": "Which day starts a week?", "workflow": ""},
+                   {"id": "fact-0", "kind": "fact", "t": "", "text": "nine to five", "about": "the opening hours", "workflow": "W-2"}]
+
+
+def test_a_team_without_a_run_decided_nothing(fake_services):
+    fake_services.add_department("web")
+    app = FastAPI()
+    mount(app, fake_services)
+    client = TestClient(app, raise_server_exceptions=False)
+    assert client.get("/api/decisions?dept=web").json() == {"decisions": []}
+    assert client.get("/api/workflow?dept=web&id=W-1").status_code == 404

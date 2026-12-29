@@ -1,0 +1,130 @@
+/** What the right column of a run asks the record for: one workflow with its checks and how it was made, and what the team decided without asking.
+ *
+ *    GET /api/workflow?dept=&id=W-3[&run=]     GET /api/decisions?dept=[&run=]
+ *
+ *  Both read the run's own records and change nothing. */
+import { api, ApiError } from './client'
+
+const enc = encodeURIComponent
+const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
+const str = (v: unknown): string => (typeof v === 'string' ? v : '')
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
+const ofRun = (run?: string): string => (run ? `&run=${enc(run)}` : '')
+
+export interface FlowCheck {
+  text: string
+  /** null: it has not run yet. */
+  met: boolean | null
+  /** What was found, when it failed. */
+  note: string
+}
+/** One question between two parts of the team. `to` and `askedBy` are a workflow's id or a function's key. */
+export interface FlowAsk {
+  id: string
+  askedBy: string
+  to: string
+  question: string
+  answer: string
+}
+/** The template of a workflow. `action`: reused, extended, created, generic or none, as the record says it; '' for one that belongs to this run alone. */
+export interface UsedTemplate {
+  name: string
+  version: number | null
+  action: string
+  reason: string
+}
+export interface FlowDetail {
+  id: string
+  purpose: string
+  /** How the plan says it is to be done, '' when it says nothing. */
+  method: string
+  checks: FlowCheck[]
+  how: { model: string; effort: string; skills: string[]; reason: string; template: UsedTemplate | null } | null
+  asked: FlowAsk[]
+  /** How long each file is that it wrote; a file that is no text has none. */
+  lines: Readonly<Record<string, number>>
+}
+
+const named = (v: unknown): string => (isObj(v) ? str(v.name) : str(v))
+
+function templateOf(how: Record<string, unknown>): UsedTemplate | null {
+  const lib = isObj(how.library) ? how.library : null
+  if (lib && (str(lib.template) || str(lib.reason))) return { name: str(lib.template), version: typeof lib.version === 'number' ? lib.version : null, action: str(lib.action), reason: str(lib.reason) }
+  return named(how.template) ? { name: named(how.template), version: null, action: '', reason: '' } : null
+}
+
+export function mapFlow(raw: unknown): FlowDetail | null {
+  if (!isObj(raw) || !str(raw.id)) return null
+  const how = isObj(raw.how) ? raw.how : null
+  return {
+    id: str(raw.id),
+    purpose: str(raw.purpose),
+    method: str(raw.method),
+    checks: list(raw.checks).flatMap((c): FlowCheck[] => (isObj(c) && str(c.text) ? [{ text: str(c.text), met: typeof c.met === 'boolean' ? c.met : null, note: str(c.note) }] : [])),
+    how: how && { model: str(how.model), effort: str(how.effort), skills: list(how.skills).map(named).filter(Boolean), reason: str(how.reason), template: templateOf(how) },
+    asked: list(raw.asked).flatMap((e): FlowAsk[] => (isObj(e) && str(e.question) ? [{ id: str(e.id), askedBy: str(e.asked_by), to: str(e.to), question: str(e.question), answer: str(e.answer) }] : [])),
+    lines: Object.fromEntries(Object.entries(isObj(raw.lines) ? raw.lines : {}).filter((x): x is [string, number] => typeof x[1] === 'number')),
+  }
+}
+
+/** One workflow of a run; null when the record has none of that name. */
+export async function fetchFlow(dept: string, id: string, run?: string): Promise<FlowDetail | null> {
+  try {
+    return mapFlow(await api.get<unknown>(`/api/workflow?dept=${enc(dept)}&id=${enc(id)}${ofRun(run)}`))
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 404) return null
+    throw e
+  }
+}
+
+/** Something the team settled itself: the answer it gave to its own question (`answer`), or what it assumed where nobody had said (`fact`). */
+export interface Decision {
+  id: string
+  kind: 'answer' | 'fact'
+  t: string
+  text: string
+  /** The question, or the fact that was missing. */
+  about: string
+  workflow: string
+}
+
+export async function fetchDecisions(dept: string, run?: string): Promise<Decision[]> {
+  const raw = await api.get<unknown>(`/api/decisions?dept=${enc(dept)}${ofRun(run)}`)
+  return list(isObj(raw) ? raw.decisions : null).flatMap((d): Decision[] =>
+    isObj(d) && str(d.text) ? [{ id: str(d.id), kind: d.kind === 'fact' ? 'fact' : 'answer', t: str(d.t), text: str(d.text), about: str(d.about), workflow: str(d.workflow) }] : [],
+  )
+}
+
+/** What the change of each round asked for, by round: the first plan is the request itself and has none. */
+export async function fetchRounds(dept: string, run?: string): Promise<ReadonlyMap<number, string>> {
+  const raw = await api.get<unknown>(`/api/changes?dept=${enc(dept)}${ofRun(run)}`)
+  const rounds = new Map<number, string>()
+  for (const c of list(isObj(raw) ? raw.changes : null)) if (isObj(c) && typeof c.cycle === 'number' && str(c.request)) rounds.set(c.cycle, str(c.request))
+  return rounds
+}
+
+/** An earlier run of the project, newest first. `status` is the engine's own word for how it ended, '' when its task is gone. */
+export interface EarlierRun {
+  id: string
+  title: string
+  /** When it began, as an ISO time or ''. */
+  at: string
+  status: string
+}
+export async function fetchEarlier(dept: string): Promise<EarlierRun[]> {
+  const [runs, refs] = await Promise.all([
+    api.get<unknown>(`/api/runlist?dept=${enc(dept)}`),
+    api.get<unknown>(`/api/departments/${enc(dept)}/runs`).catch(() => []),
+  ])
+  const known = new Map(list(refs).flatMap((r): Array<[string, Record<string, unknown>]> => (isObj(r) && str(r.run_id) ? [[str(r.run_id), r]] : [])))
+  return list(isObj(runs) ? runs.runs : null).flatMap((r): EarlierRun[] => {
+    if (!isObj(r) || !str(r.id)) return []
+    const ref = known.get(str(r.id))
+    return [{ id: str(r.id), title: str(r.title) || str(r.name) || str(r.brief), at: str(ref?.started_at) || str(r.when) || startedAt(str(r.id)), status: str(ref?.status) || str(r.status) }]
+  })
+}
+/** The start of a run, which its id holds ("j2-20260512-140200"). */
+function startedAt(id: string): string {
+  const m = /^j2-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)/.exec(id)
+  return m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}` : ''
+}
