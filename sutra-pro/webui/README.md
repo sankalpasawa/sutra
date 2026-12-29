@@ -7,7 +7,7 @@ It talks to the **existing** backend — the `/api/*` routes and the SSE stream 
 
 1. **Everything is React + TypeScript.** Every screen, panel, drawer, dialog, list, form and chat is a component. No static HTML content pages, no
    server-rendered HTML, no `innerHTML` / `dangerouslySetInnerHTML`, no hand-written DOM code. The only `.html` is Vite's entry `index.html`.
-2. **Three.js draws the graph and spatial views** (Agent Org workflow graph and org chart, the Map, the Vault local and global graph, plan and step flow graphs),
+2. **Three.js draws the graph and spatial views** (the circles of a run, a project and the Agent Org, and the graph of the Vault),
    through react-three-fiber and drei, in `src/three/`. Each is lazy-loaded, sits inside `WebGLBoundary` with a 2D or List fallback, and honours
    `prefers-reduced-motion`. Every flat screen is plain React: Three.js is not for forms, tables, chat or settings.
 3. **Links stay inside the app.** Use React Router (`<Link to>` / `navigate`, HashRouter). Never link to the old server pages (`/d/<team>/`, `/console`).
@@ -70,11 +70,23 @@ webui/
     __tests__/          # unit and component tests
 ```
 
-## Design system
+## Design system (D896)
 
-Warm-paper palette and type from the deck: **Bricolage Grotesque** for display, **Figtree** for body; surfaces `#F3F1EC`/`#FFFFFF`, ink `#1F2421`, accent
-families blue/green/amber/red, terracotta accent `#9A4A2F`. All values are CSS custom properties in `src/styles/tokens.css` with a light default, a
-`prefers-color-scheme: dark` block, and a `data-theme` manual override. Fluid, not pixel-frozen.
+One neutral ground, black or white, and colour only for a state. A page says first how things stand, in one sentence, and shows each fact once.
+
+| Part | Where | Rule |
+|---|---|---|
+| Colours, sizes, type | `src/styles/tokens.css` | Every colour is a custom property with a light and a dark value; dark is the default. Green is done, amber needs you, red is a fault, the one blue is the thing to press (one blue button a page at most). No other file names a colour |
+| Type | `src/fonts` | Inter for everything; the system's monospaced font for code. A page's sentence is 26/32, weight 600 |
+| Frame | `components/shell`, `components/ui/Page.tsx` | Sidebar 248 (56 with icons on a run), bar 52, a column of 360 at the right with one thing in it at a time. The page never scrolls sideways: the body scrolls, the bar and the sentence stay |
+| Kit | `components/ui`, `src/styles/kit.css` | Buttons, tabs, rows, tables, menus, panels, `Waiting`, `Nothing`, `Failed`. Take a part from here before you write one |
+| Faces | `components/ui/Face.tsx`, `lib/faces.ts`, `motion/Movement.tsx` | One shape and colour for each job (Chief of Staff, Planner, Budget Manager, Orchestrator, Reviewer), white for a builder, with the number of the builder. A face that works moves (Reading, Typing, Thread), one that waits blinks, one of 24 px or less stands still |
+| Marks | `components/ui/Mark.tsx`, `components/ui/Icon.tsx` | The sign of a state (done, at work, needs you, failed, stopped, not started) is the same everywhere |
+| Circles | `screens/team/map/nest.ts`, `src/three/nest` | A run is a circle, its workflows are circles in it, and the files are diamonds on their edge. `nest.ts` makes the tree from the record and is the only count of workflows; the scene draws any tree of that shape (a run, a project of several teams, the company) |
+
+Words on a page are plain: no engine word, no raw error, no invented number. What no answer of the server holds is left out.
+
+Anything that is deleted asks first or can be undone for 10 seconds, and nothing is sent without a yes.
 
 ## Routing and motion (every screen inherits these)
 
