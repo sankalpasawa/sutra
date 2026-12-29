@@ -103,6 +103,11 @@ export function agentOrgRoute(o: AgentOrgRouteOpts = {}): string {
   return `/agent-org${query({ change: o.change, node: o.node, view: o.view })}`
 }
 
+/** `/raw`: what was said, word for word, of a team, one of its runs and one of its agents (a function's key or a workflow's id). */
+export function rawRoute(o: { team: string; run?: string | null; fn?: string | null }): string {
+  return `/raw${query({ fn: o.fn, run: o.run, team: o.team })}`
+}
+
 /** Where to open a thing that can be a plan, a team, or both: a plan id wins (it is the more specific page), then a
  *  team id; '/' when neither is a valid id. */
 export function routeOfRef(ref: { projectId?: string | null; deptId?: string | null }): string {
