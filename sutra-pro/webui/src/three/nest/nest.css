@@ -1,0 +1,53 @@
+/* Circles in circles (three/nest): the canvas, the words over it, the way out and the zoom. What moves is placed by the scene. */
+.nest { position: absolute; inset: 0; overflow: hidden; outline: 0; touch-action: none; user-select: none; cursor: grab; }
+.nest[data-cursor='go'] { cursor: pointer; }
+.nest[data-cursor='hold'] { cursor: grabbing; }
+.nest-canvas { position: absolute !important; inset: 0; pointer-events: none; }
+.nest-words { position: absolute; inset: 0; }
+.nest-words > div > *,
+.nest-hit,
+.nest-files { position: absolute; left: 0; top: 0; }
+.nest-words > div { pointer-events: none; }
+.nest-in { display: flex; flex-direction: column; align-items: center; white-space: nowrap; font-size: 12px; line-height: 16px; text-align: center; }
+.nest-in .t { color: var(--muted); }
+.nest-in .w { color: var(--muted); }
+.nest-in .w.ask { color: var(--warn); }
+.nest-in .w.bad { color: var(--bad); }
+.nest-in b { font-weight: 600; }
+.nest-sits { display: flex; justify-content: center; }
+.nest-rim { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 7px; border-radius: 10px; background: var(--bg); font-size: 13px; line-height: 20px; font-weight: 600; white-space: nowrap; }
+.nest-rim > span { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+.nest-rim.tip { box-shadow: 0 0 0 1px var(--border2); }
+.nest-face { display: inline-flex; }
+.nest-face .face-no { right: -5px; bottom: -4px; }
+.nest-face.moves .face-no { right: 0; bottom: 3px; }
+.nest-sign { display: inline-flex; padding: 2px; border-radius: 50%; background: var(--bg); }
+.nest-sign i { position: absolute; left: 14px; top: 13px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; background: var(--bg); box-shadow: inset 0 0 0 1px var(--border2); font-size: 11px; line-height: 14px; font-style: normal; font-weight: 600; text-align: center; }
+.nest-heart { width: 170px; display: flex; flex-direction: column; align-items: center; text-align: center; font-size: 14px; line-height: 20px; margin-top: 4px; }
+.nest-heart .box { width: 40px; height: 40px; border-radius: 10px; border: 1.5px solid var(--border2); background: var(--card); color: var(--fg2); display: flex; align-items: center; justify-content: center; margin-bottom: 7px; }
+.nest-heart b { max-width: 100%; font-weight: 600; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.nest-heart small { font-size: 12px; line-height: 16px; color: var(--muted); }
+.nest-heart.alone { width: 256px; margin-top: 0; }
+.nest-heart.alone .box { width: 48px; height: 48px; border-radius: 12px; margin-bottom: 12px; }
+.nest-heart.alone p { margin-top: 5px; color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; }
+.nest-words > div > .nest-veil { inset: 0 0 auto; height: 26px; background: linear-gradient(var(--bg), transparent); }
+.nest-hit { border: 0; padding: 0; border-radius: 50%; background: transparent; cursor: inherit; }
+.nest-files { height: 28px; padding: 0 9px; border: 0; border-radius: 14px; background: transparent; color: var(--fg); font-size: 12px; font-weight: 500; line-height: 28px; text-align: left; white-space: nowrap; cursor: inherit; }
+
+.nest-trail { position: absolute; left: 24px; top: 12px; display: flex; flex-direction: column; max-width: 240px; pointer-events: none; }
+.nest-trail .btn { height: 26px; padding: 0 8px; align-self: flex-start; max-width: 100%; background: var(--bg); font-weight: 400; pointer-events: auto; }
+.nest-trail .btn .icon { color: var(--muted); }
+.nest-zoom { position: absolute; right: 32px; bottom: 16px; display: flex; gap: 8px; }
+.nest-zoom > * { background: var(--bg); }
+.nest-zoom .framed { border: 1px solid var(--border2); color: var(--fg); }
+
+.nest-list,
+.nest-list ul { list-style: none; margin: 0; padding: 0; }
+.nest-list ul { padding-left: 26px; }
+.nest-list { height: 100%; overflow-y: auto; padding: 8px 20px 16px; }
+.nest-list .k-li { flex: 1; min-width: 0; min-height: 36px; padding: 8px 10px; }
+.nest-list .k-li[aria-current] { background: var(--sel); }
+@media (max-width: 720px) {
+  .nest-trail { left: 12px; }
+  .nest-zoom { right: 12px; }
+}

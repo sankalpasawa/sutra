@@ -1,0 +1,26 @@
+import type { State } from '../../components/ui/Mark'
+
+/** One circle of the picture: a workflow, a team, or anything else that has a state and may hold others. Nothing here knows about a run. */
+export interface NestCircle {
+  id: string
+  name: string
+  /** The short name before the name ("W4"), '' when it has none. */
+  tag: string
+  state: State
+  /** The number of the builder that is at work on it, when the record says so. */
+  builder?: number
+  /** What stands under the name, '' for nothing. */
+  word: string
+  /** Of the things inside (itself, when it holds none): how many there are, and how many are done. */
+  done: number
+  total: number
+  /** How many files it made. */
+  files: number
+  /** What the diamonds say when there is room: the name of its only file, or how many. */
+  fileWord: string
+  kids: readonly NestCircle[]
+}
+
+/** The words for a reader who does not see the picture. */
+export const sayCircle = (c: NestCircle): string =>
+  `${[c.tag, c.name].filter(Boolean).join(' ')}: ${[c.word, c.kids.length ? `${c.done} of ${c.total} done` : ''].filter(Boolean).join(', ')}`.replace(/: $/, '')

@@ -1,0 +1,36 @@
+import type { ReactElement } from 'react'
+import { Mark, SAYS } from '../../components/ui/Mark'
+import type { NestCircle } from './circle'
+import './nest.css'
+
+const holds = (c: NestCircle, id: string): boolean => c.id === id || c.kids.some((k) => holds(k, id))
+
+/** The same circles as a list in lists, for a computer that cannot draw them: it says and opens the same. */
+export function NestList({ tree, at, onStep, onFiles }: { tree: NestCircle; at: string; onStep: (id: string) => void; onFiles?: (id: string) => void }): ReactElement {
+  const row = (c: NestCircle): ReactElement => {
+    const open = c.kids.length > 0 && (c === tree || holds(c, at))
+    return (
+      <li key={c.id}>
+        <div className="k-row">
+          <button type="button" className="k-li" aria-current={c.id === at ? 'true' : undefined} aria-expanded={c.kids.length ? open : undefined} onClick={() => onStep(c.id)}>
+            <span className="sign">
+              <Mark state={c.state} />
+            </span>
+            <span className="k-gr k-ell">
+              {c.tag && <span className="k-wt">{c.tag} </span>}
+              {c.name}
+            </span>
+            <span className="end">{c.kids.length ? `${c.done} of ${c.total}` : c.word || SAYS[c.state]}</span>
+          </button>
+          {onFiles && c.files > 0 && c.kids.length === 0 && (
+            <button type="button" className="btn ghost sm" onClick={() => onFiles(c.id)}>
+              {c.files === 1 ? '1 file' : `${c.files} files`}
+            </button>
+          )}
+        </div>
+        {open && <ul>{c.kids.map(row)}</ul>}
+      </li>
+    )
+  }
+  return <ul className="nest-list">{row(tree)}</ul>
+}
