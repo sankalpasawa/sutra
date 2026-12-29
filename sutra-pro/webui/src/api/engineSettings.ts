@@ -356,8 +356,8 @@ export function parseBudget(text: unknown): number | null {
 }
 
 const cents = (x: number): number => Math.round(x * 100) / 100
-/** [half, default, double], each to the cent. */
-export const budgetPresets = (def: number): [number, number, number] => [cents(def / 2), cents(def), cents(def * 2)]
+/** The usual budget, three times and six times of it, each to the cent and none over the most a request may use. */
+export const budgetPresets = (def: number): number[] => [...new Set([def, def * 3, def * 6].map((n) => Math.min(cents(n), BUDGET_MAX)))]
 
 /** GET /api/engine/settings[?dept=] → the effective usd_budget of the scope ('' = every team), the chip's default.
  *  Falls back to 20 (the engine default) when the field is missing or unreadable. */

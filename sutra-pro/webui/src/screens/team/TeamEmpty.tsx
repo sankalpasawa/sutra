@@ -1,72 +1,51 @@
-import { useId, useState } from 'react'
-import type { FormEvent, ReactElement } from 'react'
-import { ApiError } from '../../api/client'
-import { projectSendRefusal, sendToProject } from '../../api/compose'
-import { Icon } from '../../components/ui/Icon'
-import { TeamAvatar } from './TeamAvatar'
+import { useState } from 'react'
+import type { ReactElement } from 'react'
+import { BudgetChip } from '../../components/ui/BudgetChip'
+import { RequestBox } from '../start/RequestBox'
+import { dropRequest, keptRequest } from '../start/keptRequest'
+import { sendRequest } from '../start/sendRequest'
+import { useGate } from '../start/useGate'
+import { useRequestFiles } from '../start/useRequestFiles'
+import '../../styles/start-page.css'
 
-/** A team with no run: say so, and let the owner tell Asha what to make. Sending is `POST /api/say?dept=` (a 409 means the team is
- *  working, a 403 that it was deleted); an archived team cannot be written to. `onSent` runs after the server took the message. */
-export function TeamEmpty({
-  dept,
-  name,
-  archived,
-  onSent,
-}: {
-  dept: string
-  name: string
-  archived: boolean
-  onSent: () => void
-}): ReactElement {
-  const id = useId()
-  const [text, setText] = useState('')
+/** A project where nothing runs: its one box, with the request in it that did not reach the team yet (screens/new/Held). A deleted project cannot be
+ *  written to. `onSent` runs after the server took the request. */
+export function TeamEmpty({ dept, name, archived, onSent }: { dept: string; name: string; archived: boolean; onSent: () => void }): ReactElement {
+  const [kept] = useState(() => keptRequest(dept))
+  const [text, setText] = useState(kept?.text ?? '')
+  const [usd, setUsd] = useState<number | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const can = !archived && !busy && text.trim().length > 0
+  const files = useRequestFiles(kept?.files)
+  const { pass, gate } = useGate()
 
-  async function send(e: FormEvent): Promise<void> {
-    e.preventDefault()
-    if (!can) return
+  async function send(): Promise<void> {
     setBusy(true)
     setError('')
     try {
-      await sendToProject(dept, text.trim())
-      setText('')
+      if (!(await pass())) return
+      await sendRequest({ id: dept, name }, text.trim(), files.good, usd)
+      dropRequest(dept)
       onSent()
     } catch (err) {
-      setError(err instanceof ApiError ? projectSendRefusal(err.status, name) : 'Sutra Pro could not be reached. Check that it is still open.')
+      setError(err instanceof Error ? err.message : 'That did not work. Try again.')
     } finally {
       setBusy(false)
     }
   }
 
+  if (archived) return <div className="st-in"><h1 className="st-h1">This project was deleted. It cannot be changed.</h1></div>
+  const missing = kept?.files.length ?? 0
   return (
-    <div className="team-empty">
-      <TeamAvatar who="asha" size={56} />
-      <h2 className="bric">Nothing is running here. Tell Asha what to make.</h2>
-      <form className="team-ask tb" onSubmit={(e) => void send(e)}>
-        <label className="sr-only" htmlFor={id}>
-          What should Asha make?
-        </label>
-        <textarea
-          id={id}
-          className="team-ask-box"
-          rows={3}
-          value={text}
-          disabled={archived}
-          placeholder={archived ? 'This project was deleted. It cannot be changed.' : 'Write what you want made…'}
-          onChange={(e) => setText(e.target.value)}
-        />
-        <button type="submit" className="btn primary ctl tb-end" disabled={!can}>
-          <Icon name="up" size={16} />
-          <span className="lbl">Send to Asha</span>
-        </button>
-        {error && (
-          <p className="tb-note team-error" role="alert">
-            {error}
-          </p>
-        )}
-      </form>
+    <div className="st-in">
+      <h1 className="st-h1">{kept?.text ? 'Your request is still here.' : `What should ${name} do first?`}</h1>
+      {kept?.text && missing > 0 && (
+        <p className="k-t14 k-m">{missing === 1 ? 'One file' : `${missing} files`} could not be read. Try again, take {missing === 1 ? 'it' : 'them'} out, or send the request as it is.</p>
+      )}
+      <RequestBox text={text} onText={setText} files={files} focus busy={busy} error={error} onSend={() => void send()}>
+        <BudgetChip scope={dept} usd={usd} onChange={setUsd} />
+      </RequestBox>
+      {gate}
     </div>
   )
 }

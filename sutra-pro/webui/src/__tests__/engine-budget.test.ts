@@ -22,9 +22,10 @@ describe('parseBudget', () => {
 })
 
 describe('budgetPresets', () => {
-  it('is [half, default, double], to the cent', () => {
-    expect(budgetPresets(20)).toEqual([10, 20, 40])
-    expect(budgetPresets(15)).toEqual([7.5, 15, 30])
+  it('is the usual budget, three and six times of it, never over the most', () => {
+    expect(budgetPresets(20)).toEqual([20, 60, 120])
+    expect(budgetPresets(7.55)).toEqual([7.55, 22.65, 45.3])
+    expect(budgetPresets(4000)).toEqual([4000, 10_000])
   })
 })
 

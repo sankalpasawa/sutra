@@ -12,7 +12,7 @@ import { useFind } from '../../hooks/useFind'
 import { findWords, nameMatches } from '../../api/sections'
 import type { TeamRow } from '../../api/orgTeams'
 import { teamRoute } from '../../lib/routes'
-import { RECENT_KEY, readIds } from '../../lib/startPrefs'
+import { RECENT_KEY, readIds } from '../../lib/recent'
 
 interface Hit {
   key: string

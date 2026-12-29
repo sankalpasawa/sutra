@@ -16,7 +16,7 @@ import { useNeedsYouCount } from '../../hooks/useNeedsYouCount'
 import { useSectionsStore } from '../../hooks/useSections'
 import { isArchivedTeam } from '../../api/sections'
 import { teamRoute } from '../../lib/routes'
-import { RECENT_KEY, pushRecent, readIds, writeIds } from '../../lib/startPrefs'
+import { RECENT_KEY, pushRecent, readIds, writeIds } from '../../lib/recent'
 import { useMedia } from '../../lib/useMedia'
 import '../../styles/sidebar.css'
 

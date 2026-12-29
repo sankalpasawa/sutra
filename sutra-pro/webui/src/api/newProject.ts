@@ -131,6 +131,8 @@ export type Access = 'edit' | 'read'
 /** The two answers to "Allow Sutra Pro's team to read and edit files in <path>?" (create_project.js:24; connectors/workdir.py:57). */
 export const ACCESS_WORDS: Record<Access, string> = { edit: 'Read and edit', read: 'Read only' }
 
+export const ACCESS_SAYS: Record<Access, string> = { edit: 'The team may read and change it', read: 'The team may only read it' }
+
 /* ---------------- request bodies (what this page sends) ---------------- */
 
 /** TeamIn (api/teams.py:25-29). `access` goes only with a folder, as in the old box. */

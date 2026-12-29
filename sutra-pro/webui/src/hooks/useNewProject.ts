@@ -1,59 +1,47 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { sendToProjectWithBudget } from '../api/runBudget'
-import {
-  FAILED,
-  RefusedError,
-  addProjectFile,
-  createTeam,
-  fileLine,
-  newClientId,
-  readBase64,
-  startBody,
-  teamBody,
-} from '../api/newProject'
-import type { Access, StartIn, TeamMade } from '../api/newProject'
+import { FAILED, RefusedError, addProjectFile, createTeam, readBase64, teamBody } from '../api/newProject'
+import type { Access } from '../api/newProject'
+import { pinOutput } from '../api/output'
+import { saveDecideDefault } from '../api/startDecide'
+import { sectionsStore } from './useSections'
 
-/** What the owner asked for when they pressed Create. */
+/** What the owner asked for when they pressed Create, or sent a request that has no project yet. */
 export interface CreateRequest {
   name: string
+  /** A folder of the owner's own, '' for a new one. */
   folder: string
   access: Access | null
+  /** The first request, '' for none. */
   brief: string
-  /** D516: the Budget chip's dollars for the first request; null = the team's own (nothing sent). */
+  /** The dollars of the first request; null for the usual budget (nothing is sent). */
   usd: number | null
   /** Only the files that passed checkFiles. */
   files: File[]
+  /** The sidebar section it goes in, null for none. */
+  section?: string | null
+  /** What to make and whether the team decides for the owner: null keeps what the engine would do. */
+  output?: string | null
+  decide?: boolean | null
 }
 
-/** The first request: none written, sent, held back (a file could not be added, so the owner decides), or refused. */
-export type StartState = 'none' | 'sent' | 'held' | 'failed'
+/** A file on its way to the project: '' once it is there, else why it is not. */
+export interface SentFile {
+  file: File
+  problem: string
+}
 
-export interface NewProjectResult {
+export interface MadeProject {
   id: string
   name: string
-  /** The folder the server stored: the chosen one, or the Documents/Sutra Pro/<name> it made. */
+  /** The folder the server keeps: the chosen one, or the one it made. */
   folder: string
   access: Access
-  added: number
-  /** "<file>: <the server's sentence>" for each file that could not be added. */
-  failed: string[]
-  /** The request as it was written (trimmed), '' when none was: the confirmation echoes it back. */
+  files: SentFile[]
   brief: string
-  /** The dollars the owner set on the Budget chip for that request, null for the team's own. */
-  usd: number | null
-  start: StartState
-  turn: 'started' | 'queued' | null
+  /** The first request: none written, sent, held back because a file is missing, or refused. */
+  start: 'none' | 'sent' | 'held' | 'failed'
   startError: string
-  /** The client_id of the first request (unused since D708: POST /api/say takes none; removed with the plan code, stage 3). */
-  clientId: string | null
-  /** Always null since D708 (no plan is made); removed with the plan code, stage 3. */
-  projectId: string | null
-  /** The owner's line of that request in the org chat (from the 202), where the server says whether its plan could be made; null when none was sent. */
-  messageId: number | null
-  /** Why the plan of that request ended with no project, in the server's own words ('' when it gave none); null while it has not ended that way. */
-  planError: string | null
-  /** True once PLAN_WAIT_MS passed with no project and no word from the server (the plan may be stuck, or the stream dropped). */
-  overdue: boolean
 }
 
 export interface FormError {
@@ -61,151 +49,118 @@ export interface FormError {
   message: string
 }
 
-export type NewProjectState =
-  | { phase: 'editing'; error: FormError | null }
-  | { phase: 'working'; step: 'project' | 'files' | 'start' }
-  | { phase: 'done'; sending: boolean; result: NewProjectResult }
+export type NewProjectState = { phase: 'editing'; error: FormError | null } | { phase: 'working' } | { phase: 'done'; busy: boolean; made: MadeProject }
+
+const words = (err: unknown): string => (err instanceof Error && err.message ? err.message : FAILED)
 
 function formErrorOf(err: unknown): FormError {
-  if (err instanceof RefusedError) {
-    const field = err.field === 'name' ? 'name' : err.field === 'folder' || err.field === 'access' ? 'folder' : 'form'
-    return { field, message: err.message }
-  }
-  return { field: 'form', message: FAILED }
+  if (!(err instanceof RefusedError)) return { field: 'form', message: FAILED }
+  return { field: err.field === 'name' ? 'name' : err.field === 'folder' || err.field === 'access' ? 'folder' : 'form', message: err.message }
 }
 
-type Outcome = Pick<NewProjectResult, 'start' | 'turn' | 'startError' | 'messageId' | 'planError' | 'overdue'>
-
-/** The first request goes to the team that was just made, as any message to a team does (POST /api/say?dept=, with the Budget chip's
- *  dollars): it runs as that team's task and shows on its page. No multi-team plan is made (multi-team plans were removed). */
-async function sendFirst(start: StartIn): Promise<Outcome> {
+async function upload(id: string, file: File): Promise<SentFile> {
   try {
-    await sendToProjectWithBudget(start.team_id, start.text, [], start.usd_budget ?? null)
-    return { start: 'sent', turn: 'started', startError: '', messageId: null, planError: null, overdue: false }
+    if (!id) throw new Error(FAILED)
+    await addProjectFile(id, file.name, await readBase64(file))
+    return { file, problem: '' }
   } catch (err) {
-    const message = err instanceof Error && err.message ? err.message : FAILED
-    return { start: 'failed', turn: null, startError: message, messageId: null, planError: null, overdue: false }
+    return { file, problem: words(err) }
   }
 }
 
-async function uploadAll(teamId: string, files: File[]): Promise<{ added: number; failed: string[] }> {
-  let added = 0
-  const failed: string[] = []
-  for (const file of files) {
-    try {
-      if (!teamId) throw new Error(FAILED)
-      await addProjectFile(teamId, file.name, await readBase64(file))
-      added += 1
-    } catch (err) {
-      failed.push(fileLine(file.name, err instanceof Error && err.message ? err.message : FAILED))
-    }
-  }
-  return { added, failed }
-}
-
-/** The New project box. POST /api/teams makes the project (a team, listed under All projects; no model call), each
- *  file goes to POST /api/teams/{id}/files, and a written first request goes to that team (POST /api/say?dept=) with the Budget chip's
- *  dollars (D423, D516) when the owner set an amount; a refusal shows under the field it names, and nothing is ever made up. When a file could not be
- *  added the first request waits for the owner. */
+/** Makes a project and sends its first request: POST /api/teams (no model call), each file to POST /api/teams/{id}/files, then the request to that
+ *  team (POST /api/say?dept=) with its dollars. What to make and Decide for me are set on the new project first, so its run reads them. When a
+ *  file did not arrive the request waits for the owner, and goes by itself once every file is there. */
 export function useNewProject(): {
   state: NewProjectState
   create: (req: CreateRequest) => void
-  sendStart: () => void
+  /** Send the request without the files that are missing, or again after a refusal. */
+  start: () => void
+  /** Try a file that did not arrive once more. */
+  retry: (name: string) => void
   dismissError: () => void
-  reset: () => void
 } {
   const [state, setState] = useState<NewProjectState>({ phase: 'editing', error: null })
   const alive = useRef(true)
   const busy = useRef(false)
-  const pending = useRef<StartIn | null>(null)
-
+  const asked = useRef<CreateRequest | null>(null)
   useEffect(() => {
     alive.current = true
     return () => {
       alive.current = false
     }
   }, [])
-
   const put = useCallback((next: NewProjectState): void => {
     if (alive.current) setState(next)
+  }, [])
+
+  const send = useCallback(async (made: MadeProject): Promise<MadeProject> => {
+    const req = asked.current
+    if (!req || !made.brief) return { ...made, start: 'none' }
+    try {
+      if (req.output) await pinOutput(made.id, req.output)
+      if (req.decide !== null && req.decide !== undefined) await saveDecideDefault(made.id, req.decide)
+      await sendToProjectWithBudget(made.id, made.brief, [], req.usd)
+      return { ...made, start: 'sent', startError: '' }
+    } catch (err) {
+      return { ...made, start: 'failed', startError: words(err) }
+    }
   }, [])
 
   const create = useCallback(
     (req: CreateRequest): void => {
       if (busy.current) return
-      const team = teamBody(req.name, req.folder, req.access)
-      const clientId = newClientId()
-      pending.current = null
       busy.current = true
+      asked.current = req
+      put({ phase: 'working' })
       void (async () => {
-        put({ phase: 'working', step: 'project' })
-        let made: TeamMade
         try {
-          made = await createTeam(team)
+          const team = await createTeam(teamBody(req.name, req.folder, req.access))
+          if (req.section) sectionsStore.move(team.id, req.section)
+          const files: SentFile[] = []
+          for (const file of req.files) files.push(await upload(team.id, file))
+          const made: MadeProject = { ...team, files, brief: req.brief.trim(), start: 'none', startError: '' }
+          const missing = files.some((f) => f.problem)
+          const next = missing ? { ...made, start: made.brief ? ('held' as const) : ('none' as const) } : await send(made)
+          put({ phase: 'done', busy: false, made: next })
         } catch (err) {
-          busy.current = false
           put({ phase: 'editing', error: formErrorOf(err) })
-          return
-        }
-        // The first request names the team that was just made (`team_id`): the server plans it inside that team, so a new project
-        // is its own world. It can only be built now, once POST /api/teams has answered with the team's id.
-        const start = startBody(req.brief, clientId, made.id, req.usd)
-        pending.current = start
-        if (req.files.length) put({ phase: 'working', step: 'files' })
-        const { added, failed } = await uploadAll(made.id, req.files)
-        const base: NewProjectResult = {
-          ...made,
-          added,
-          failed,
-          brief: start ? start.text : '',
-          usd: start && start.usd_budget != null ? start.usd_budget : null,
-          start: 'none',
-          turn: null,
-          startError: '',
-          clientId: start ? start.client_id : null,
-          projectId: null,
-          messageId: null,
-          planError: null,
-          overdue: false,
-        }
-        if (!start || failed.length) {
+        } finally {
           busy.current = false
-          put({ phase: 'done', sending: false, result: { ...base, start: start ? 'held' : 'none' } })
-          return
         }
-        put({ phase: 'working', step: 'start' })
-        const outcome = await sendFirst(start)
-        busy.current = false
-        put({ phase: 'done', sending: false, result: { ...base, ...outcome } })
       })()
     },
-    [put],
+    [put, send],
   )
 
-  /** "Send it anyway" (held) and "Try again" (failed): the same request again. A send that reached the team before its answer was lost
-   *  would reach the team twice; a team that is already working never starts a second run for it. */
-  const sendStart = useCallback((): void => {
-    const start = pending.current
-    if (state.phase !== 'done' || !start || busy.current) return
-    const result = state.result
-    if (result.start !== 'held' && result.start !== 'failed') return
-    busy.current = true
-    setState({ phase: 'done', sending: true, result })
-    void sendFirst(start).then((outcome) => {
-      busy.current = false
-      put({ phase: 'done', sending: false, result: { ...result, ...outcome } })
-    })
-  }, [state, put])
+  /** One step on a project that is made: busy while it runs. */
+  const then = useCallback(
+    (step: (made: MadeProject) => Promise<MadeProject>): void => {
+      if (state.phase !== 'done' || busy.current) return
+      busy.current = true
+      setState({ ...state, busy: true })
+      void step(state.made).then((made) => {
+        busy.current = false
+        put({ phase: 'done', busy: false, made })
+      })
+    },
+    [state, put],
+  )
+  const start = useCallback((): void => {
+    if (state.phase === 'done' && (state.made.start === 'held' || state.made.start === 'failed')) then(send)
+  }, [state, then, send])
+  const retry = useCallback(
+    (name: string): void =>
+      then(async (made) => {
+        const files = await Promise.all(made.files.map((f) => (f.file.name === name && f.problem ? upload(made.id, f.file) : f)))
+        const next = { ...made, files }
+        return next.start === 'held' && files.every((f) => !f.problem) ? send(next) : next
+      }),
+    [then, send],
+  )
 
   const dismissError = useCallback((): void => {
     setState((prev) => (prev.phase === 'editing' && prev.error ? { phase: 'editing', error: null } : prev))
   }, [])
-
-  const reset = useCallback((): void => {
-    if (busy.current) return
-    pending.current = null
-    setState({ phase: 'editing', error: null })
-  }, [])
-
-  return { state, create, sendStart, dismissError, reset }
+  return { state, create, start, retry, dismissError }
 }
