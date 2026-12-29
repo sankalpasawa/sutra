@@ -3,8 +3,8 @@
    address, and every piece of text that comes from outside is escaped. The colours are those of the app's own dark and light themes. */
 
 const THEMES = {
-  dark: { bg: '#161513', ink: '#ece6dc', muted: '#9a9186', line: '#2e2b27' },
-  light: { bg: '#f6f2ec', ink: '#2b2620', muted: '#6b6155', line: '#e6dfd4' },
+  dark: { bg: '#0a0a0a', ink: '#f5f5f5', muted: '#a3a3a3', line: '#262626' },
+  light: { bg: '#ffffff', ink: '#171717', muted: '#636363', line: '#e5e5e5' },
 };
 
 function escapeHtml(text) {

@@ -7,6 +7,7 @@ const path = require('node:path');
 const { test } = require('node:test');
 const { isInternal, isSafeExternal } = require('../src/urls');
 const { splashPage, errorPage, dataUrl, escapeHtml } = require('../src/pages');
+const { isDark, readDark, keepDark, NAME: LOOK } = require('../src/look');
 const { menuTemplate } = require('../src/menu');
 const { createLog, MAX_BYTES } = require('../src/log');
 const { judge } = require('../src/selftest');
@@ -47,13 +48,13 @@ test('text from outside is escaped, and the pages carry no script and a policy t
   assert.ok(page.includes('&lt;img src=x onerror=alert(1)&gt;'));
   assert.ok(page.includes("default-src 'none'"));
   assert.ok(page.includes('/home/u/.sutra-pro/logs/desktop.log'));
-  assert.ok(page.includes('#161513'), 'the dark theme has the app\'s own background');
+  assert.ok(page.includes('#0a0a0a'), 'the dark theme has the app\'s own background');
 });
 
 test('the starting page says what is happening and the light theme has its own colours', () => {
   const page = splashPage({ logo: '', dark: false });
   assert.ok(page.includes('Starting the local server'));
-  assert.ok(page.includes('#f6f2ec'));
+  assert.ok(page.includes('#ffffff'));
   assert.ok(page.includes('class="spin"'));
 });
 
@@ -62,6 +63,30 @@ test('a page becomes a data address that decodes back to the same page', () => {
   const url = dataUrl(html);
   assert.ok(url.startsWith('data:text/html;charset=utf-8,'));
   assert.equal(decodeURIComponent(url.slice(url.indexOf(',') + 1)), html);
+});
+
+// ---------------------------------------------------------------- the look it opens with
+
+test('the window opens in the look the page had last, and dark until a page has said so', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'sutra-look-'));
+  assert.equal(readDark(dir), true, 'the app without a pick is dark');
+  keepDark(dir, '#ffffff');
+  assert.equal(readDark(dir), false);
+  for (const nothing of [null, undefined, '', 'white', '#fff', '#12345g']) keepDark(dir, nothing);
+  assert.equal(readDark(dir), false, 'a page that names no colour changes nothing');
+  keepDark(dir, '#0A0A0A');
+  assert.equal(readDark(dir), true);
+  fs.writeFileSync(path.join(dir, LOOK), '{ broken');
+  assert.equal(readDark(dir), true);
+  keepDark(dir, '#ffffff');
+  assert.equal(readDark(dir), false, 'a broken file is written again');
+  keepDark(path.join(dir, 'gone'), '#ffffff');
+  assert.equal(readDark(path.join(dir, 'gone')), true, 'a folder that is not there stops nobody');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('dark and light are told apart by the colour itself', () => {
+  assert.deepEqual(['#0a0a0a', '#7f7f7f', '#818181', '#ffffff', 'rgb(0,0,0)'].map(isDark), [true, true, false, false, null]);
 });
 
 // ---------------------------------------------------------------- menu

@@ -2,7 +2,7 @@
 /* Sutra Pro, the desktop app (D116, D118): a window around the local server. The server is the Python app that ships inside this one (or, from a
    checkout, the checkout's). The app finds the server that is running for the data folder or starts its own, shows its page, and stops its own when
    the window closes. src/server.js has the rules, src/runtime.js where everything is. */
-const { app, BrowserWindow, Menu, dialog, ipcMain, nativeImage, nativeTheme, session, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, nativeImage, session, shell } = require('electron');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -13,6 +13,7 @@ const { createLog } = require('./log');
 const { isInternal, isSafeExternal } = require('./urls');
 const { permissionHandlers } = require('./permissions');
 const { splashPage, errorPage, dataUrl, THEMES } = require('./pages');
+const { readDark, keepDark } = require('./look');
 const { menuTemplate } = require('./menu');
 const { runSelftest, record } = require('./selftest');
 const { createDesktopUpdates } = require('./update_main');
@@ -108,7 +109,7 @@ function logoDataUri() {
 }
 
 function createWindow() {
-  const dark = nativeTheme.shouldUseDarkColors;
+  const dark = readDark(app.getPath('userData'));
   const icon = process.platform === 'darwin' ? null : appIcon();
   win = new BrowserWindow({
     width: 1440, height: 940, minWidth: 900, minHeight: 600, title: APP_NAME, show: false,
@@ -117,6 +118,7 @@ function createWindow() {
     // folder dialog (src/folder.js), where a dropped file lives, and "open this file in its own program", which src/open.js checks itself (D570)
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, preload: path.join(__dirname, 'preload.js') },
   });
+  win.webContents.on('did-change-theme-color', (_event, color) => keepDark(app.getPath('userData'), color));
   win.once('ready-to-show', () => win.show());
   win.on('page-title-updated', (event) => event.preventDefault());       // the title is the app's: the pages say "Sutra", this app is Sutra Pro
   win.on('closed', () => {
@@ -167,7 +169,7 @@ function dataFolderError(problem) {
 let folderBlocked = Boolean(folderProblem);             // the window opened because the data folder was unusable: look at it again before any start
 
 async function startServer() {
-  show(splashPage({ logo: logoDataUri(), dark: nativeTheme.shouldUseDarkColors, appName: APP_NAME }));
+  show(splashPage({ logo: logoDataUri(), dark: readDark(app.getPath('userData')), appName: APP_NAME }));
   try {
     if (folderBlocked) {                                // Try Again: a server started in a folder that is still unusable would only say "spawn ENOTDIR"
       const problem = runtime.folderProblem(folder);
@@ -205,7 +207,7 @@ async function failed(error) {
     app.quit();
     return;
   }
-  show(errorPage({ message: String(error && error.message), output, logFile: log.file, logo: logoDataUri(), dark: nativeTheme.shouldUseDarkColors, appName: APP_NAME }));
+  show(errorPage({ message: String(error && error.message), output, logFile: log.file, logo: logoDataUri(), dark: readDark(app.getPath('userData')), appName: APP_NAME }));
   const question = {
     type: 'error', title: APP_NAME, message: error && error.dataFolder ? `${APP_NAME} cannot use its data folder.` : `${APP_NAME} could not start its server.`,
     detail: String(error && error.message),
