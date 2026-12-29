@@ -1233,17 +1233,23 @@ class Session:
         if not parts:
             return plan, []
         check = lambda p: plan_faults(p, goal, documents=documents, templates=templates)
-        whole, todo, bad = {}, parts, {}
+        whole, todo, bad, cut = {}, parts, {}, {}
         for _ in range(2):
             reply = self.ask("adaptation", planner_system(), split_task(goal, web, plan, todo, extra, [f"{n}: {f}" for n, f in bad.items()]), mock)
             reply = from_inside(reply, self.folder) if isinstance(reply, dict) else {}
             whole.update({str(x.get("workflow")): x["whole"] for x in lst(reply.get("splits")) if isinstance(x, dict) and str(x.get("workflow")) in todo and x.get("whole")})
             plan, bad = apply_splits(plan, reply, todo, goal, check)
+            have = {w.get("name") for w in plan["workflows"] if isinstance(w, dict)}
+            for x in lst(reply.get("splits")):      # P325 (D896): the names of the pieces, so the Map can draw them inside one circle
+                new = [w.get("name") for w in lst(x.get("workflows")) if isinstance(w, dict)] if isinstance(x, dict) and str(x.get("workflow")) in todo else []
+                if len(new) > 1 and str(x.get("workflow")) not in bad and have.issuperset(new):
+                    cut.setdefault(str(x["workflow"]), new)
             if not bad:
                 break
             todo = {n: parts[n] for n in bad}
         return plan, [{"workflow": n, "weakest": "size", "axis": "realization:split", "remedy": f"opened, {len(q)} checkable parts: "
-                       + (f"kept whole, the cut broke the plan ({bad[n]})" if n in bad else f"kept whole: {whole[n]}" if n in whole else "cut (R8)")} for n, q in parts.items()]
+                       + (f"kept whole, the cut broke the plan ({bad[n]})" if n in bad else f"kept whole: {whole[n]}" if n in whole else "cut (R8)"),
+                       **({"pieces": cut[n]} if n in cut else {})} for n, q in parts.items()]
 
     def checklist(self, goal, mock):
         """The per-plan item questions (TICK), written once and frozen for every round."""

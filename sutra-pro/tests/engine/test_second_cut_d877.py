@@ -106,3 +106,21 @@ def test_the_rule_names_no_kind_of_goal():
     rule = next(line for line in R.adaptation_part("PLANNING").splitlines() if line.startswith("| R8")).lower()
     for word in ("website", "page", "python", "dashboard", "email", "slack", "gmail", "api", "app ", "server", "pulse", "report", " 50", "100"):
         assert word not in text and word not in rule, word
+
+
+def test_the_change_row_names_the_pieces_of_a_cut_and_of_nothing_else(monkeypatch):
+    """P325 (D896): the Map draws the pieces inside one circle. The names are those of the cut that was taken, and a workflow kept whole or whose
+    cut was refused has none, even when its refused pieces have names that the plan knows."""
+    monkeypatch.setattr(R, "plan_faults", lambda p, *a, **k: check(p))
+    monkeypatch.setattr(R, "PARTS_MAX", 0)
+    monkeypatch.setattr(R, "from_inside", lambda reply, folder: reply)
+    broken = cut(row("Lost", (1,), file="one.x"), row("Big", (2,), file="big.x"))["splits"]
+    sound = cut(row("One", (1,), file="one.x"), row("Big", (2,), ("One",), "big.x"))["splits"]
+    whole = [{"workflow": "Reader", "whole": "one result", "workflows": []}]
+    refused = cut(row("Reader", (4,), file="lost.x"), row("Small", (), (), "small.x"), workflow="Small")["splits"]
+    replies = [{"splits": broken + sound + whole + refused}, {"splits": refused}]
+    s = R.Session.__new__(R.Session)
+    s.folder, s.log, s.ask = None, lambda m: None, lambda *a, **k: replies.pop(0)
+    after, rows = s.split(GOAL, False, plan(), CHECKLIST, None)
+    assert names(after) == ["One", "Big", "Reader", "Small"]
+    assert {r["workflow"]: r.get("pieces", "none") for r in rows} == {"Big": ["One", "Big"], "Reader": "none", "Small": "none"}

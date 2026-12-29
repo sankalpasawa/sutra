@@ -21575,7 +21575,37 @@ PICK_MARK = " (recommended)\""""),
 EDITS = EDITS + P324_EDITS      # D895: over every patch above
 # END P324_EDITS
 
+# BEGIN P325_EDITS
+P325_EDITS = (      # D896: the names of the pieces a workflow was cut into are kept, for the circles of the Map
+    Over('P325', 'j2_realization.py', """        whole, todo, bad = {}, parts, {}
+        for _ in range(2):
+""", """        whole, todo, bad, cut = {}, parts, {}, {}
+        for _ in range(2):
+""", supersedes=('P316',)),
+    Over('P325', 'j2_realization.py', """            plan, bad = apply_splits(plan, reply, todo, goal, check)
+            if not bad:
+                break
+            todo = {n: parts[n] for n in bad}
+""", """            plan, bad = apply_splits(plan, reply, todo, goal, check)
+            have = {w.get("name") for w in plan["workflows"] if isinstance(w, dict)}
+            for x in lst(reply.get("splits")):      # P325 (D896): the names of the pieces, so the Map can draw them inside one circle
+                new = [w.get("name") for w in lst(x.get("workflows")) if isinstance(w, dict)] if isinstance(x, dict) and str(x.get("workflow")) in todo else []
+                if len(new) > 1 and str(x.get("workflow")) not in bad and have.issuperset(new):
+                    cut.setdefault(str(x["workflow"]), new)
+            if not bad:
+                break
+            todo = {n: parts[n] for n in bad}
+""", supersedes=('P316',)),
+    Over('P325', 'j2_realization.py', """f"kept whole: {whole[n]}" if n in whole else "cut (R8)")} for n, q in parts.items()]
+""", """f"kept whole: {whole[n]}" if n in whole else "cut (R8)"),
+                       **({"pieces": cut[n]} if n in cut else {})} for n, q in parts.items()]
+""", supersedes=('P316',)),
+)
+EDITS = EDITS + P325_EDITS      # D896: over every patch above
+# END P325_EDITS
+
 PATCH_NOTES = {
+    "P325": "(D896; amends P316; no prompt changes) when a workflow is cut into one workflow per result, `Session.split` keeps the names of its pieces in that workflow's change row (`pieces`, round 0 of realization.json), so the Map can draw the pieces inside one circle (`map_links.py`); a workflow kept whole, or whose cut was refused, has none",
     "P320": "(D890; prompt-changing per D249 in two places: BOARD_FMT's `to` names a workflow or atom id, one of the five functions, or the requester, and a finished workflow's answer prompt shows its own output files, `_board_files`) a builder's board question to a workflow not built yet is answered from its recorded plan (`plan`: purpose, completion_check, covers_text), never refused for that; an answer that is \"not mine\" or \"not recorded\" (or none) takes Identity's path (status routed to Identity, `board_asks`), and Identity's answer, or the Requester's when Identity asks them (`board_waiting`, by the pause's message id), is stored on the Q-n entry (`_board_settle`, `_board_requester_answered`); the same question to the same target, answered before (`j2_board.same_answered`, lower case and punctuation ignored), gets that answer with no call, the earlier entry naming the atom in `used_by`, and one question per atom still holds; a builder that answers blocked on its last attempt while its question was answered gets one more attempt, once (`board_extra_attempt`), before `_park`; a builder that answers blocked while every check of its work passes, and whose question was answered on that attempt, gets one turn to use the answer before it counts as built (`board_answer_turn`; once), and the blocked item notes it wrote while it waited do not stand; a finished workflow answers a question with the text of its own output files before it (`_board_files`: smallest first, J2_BOARD_FILES_BYTES in all, 16384 by default and 0 for none, secrets hidden as in what Audit reads and before the cut); board.json is written on every change of the board (`_save_board`; D841 kept it in memory only). The question's post and the answer's are marked (`board`: ask or answer), and `j2_studio.stream` reads the mark: the team's log says one sent a question and the other answered it (never the words themselves), where it called a builder's post a finished part and counted Audit's answer as an audit. Deferred to a later patch (the owner, 23 Dec 2026): the functions asking, a BOARD block in prompts, a function resume line and a question per attempt",
     "P324": "(D895; prompt-changing per D249: one reply field after the Requester's answer, `go_on_without_running`; and, only in a settled case, a note and the reply field `finish_without_running` when Identity decides on an audit) when Audit was blocked and the item's own check could not start either, `_item_check_gate` keeps the named cause in mechanical[\"own_check_not_run\"] (`stopped` reads it; P59's `not_run`, its endings, options and repeat rule are as before). The answer is kept in without_running.json, which a continued run copies. `_settled_without_running`: the answer is true, at least one done-when item is not passed and each such item is blocked by a cause of class machine, every condition is met or unchecked, no extra issue needs a revision, Audit needs no fact, no real run is still required, no later stage is left. Then Identity is told not to ask again, and its `finish_without_running` ends the run as the Requester's own finish as it is (`_finish_without_running`: `_ship_outcome`, `_accept_open`), naming what was never run. A cause no result names is not kept, and nothing changes in any other case. Works with J2_SLIM on and off",
     "P323": "(D894; prompt-changing per D249: the user text of six kinds of call) once the run has an audit, Adaptation plans a fix (`_turn_adaptation`, task FIX_TASK) and does its side jobs (SIDE_TASKS: choosing, writing and correcting a skill, `_learn`, `_save_playbook`) on a shorter prompt, with every retry of each. The chat is never cut. A fix loses nothing: every workflow and older audit is whole, and `covers_text` and `item_status` say an item's number where they repeated its text (a text the charter does not hold stays). A side job with the whole chat reads a done workflow as Identity's row (`done_row`) with its `dependencies`, and an older audit as what did not pass and a count (`passed`); once the engine has summarised the chat it reads what a fix does. Always: the charter, the brief and the latest audit as in Identity's (`identity_state`), and there no criterion or note the task has under the same finding id (`adaptation_state`). `_short_turn` alone decides, by how the task starts: an unknown task gets the whole prompt, and so do every call before the first audit, the output type, the item checks, `_adaptation_responds`, `_adaptation_atom_failed`, disputes, `source_task`, templates, an answer to a question, a mock run, J2_SLIM=0 and any call while a conflict is not settled. A short call is measured for Audit's size limit as its whole prompt (`_note_rest`): the measure is not kept over a restart, so a short call may be the only one. The record of what Adaptation read says how many done workflows were shortened (`_cut`, `_inputs`). Identity's prompts, and every other function's, are as before. Nothing is deleted from the run",
