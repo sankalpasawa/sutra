@@ -39,6 +39,7 @@ from sutra_app.orchestrator.api.deps import TOKEN_HEADER, RedactedJSONResponse, 
 from sutra_app.orchestrator.db import run_blocking
 from sutra_app.orchestrator.errors import AppError
 from sutra_app.orchestrator.ids import iso_z
+from sutra_app.orchestrator.limits import month_start
 from sutra_app.orchestrator.models import LIVE_STATUSES
 
 __all__ = ["router", "build_router", "collect_info", "usage_report", "build_diagnostics", "tail_lines", "scrub_text", "period_start",
@@ -46,6 +47,7 @@ __all__ = ["router", "build_router", "collect_info", "usage_report", "build_diag
 
 log = logging.getLogger(__name__)
 PERIODS: dict[str, int | None] = {"today": 1, "7d": 7, "30d": 30, "all": None}      # days, counted in UTC dates, today included
+MONTH = "month"                                    # the owner's calendar month in local time: the month the spending limit counts (orchestrator/limits.py)
 DOCTOR_TTL_S = 30.0
 LOG_TAIL_LINES = 2000
 TOP_ATOMS = 10
@@ -202,7 +204,9 @@ def doctor_answer(app: Any, services: Any, refresh: bool = False) -> dict[str, A
 # ---- usage by period -----------------------------------------------------------------------------------------------------------
 
 def period_start(period: str, now: int) -> int | None:
-    """Epoch seconds of the first moment of the period (UTC midnight, `today` included), None for `all`."""
+    """Epoch seconds of the first moment of the period (UTC midnight, `today` included; local midnight of the first for `month`), None for `all`."""
+    if period == MONTH:
+        return month_start(now)
     days = PERIODS[period]
     if days is None:
         return None
@@ -225,7 +229,8 @@ def _dearest_first(groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def usage_report(services: Any, period: str, include_stub: bool, now: int) -> dict[str, Any]:
     """Usage over `period`: totals, per provider (with the basis of the dollar figure), per day, per team and function, per purpose (what the calls were for,
-    the dearest first, D159) and the ten atoms that cost most. Stub rows are left out unless `include_stub`. A sum is null when every row's part is null."""
+    the dearest first, D159), per model, how many calls have no price, and the ten atoms that cost most. Stub rows are left out unless `include_stub`. A sum is
+    null when every row's part is null. The days are UTC dates, and local dates for `month`."""
     since = period_start(period, now)
     where, args = [], []
     if since is not None:
@@ -236,7 +241,8 @@ def usage_report(services: Any, period: str, include_stub: bool, now: int) -> di
     clause = (" WHERE " + " AND ".join(where)) if where else ""
     conn = services.db.conn()
     cols = "count(*) AS calls, sum(u.usd) AS usd, sum(u.tokens_in) AS tin, sum(u.tokens_out) AS tout"
-    totals = _sums(conn.execute(f"SELECT {cols} FROM usage_ledger u{clause}", args).fetchone())
+    row = conn.execute(f"SELECT {cols}, sum(u.usd IS NULL) AS unpriced FROM usage_ledger u{clause}", args).fetchone()
+    totals = {**_sums(row), "unpriced": int(row["unpriced"] or 0)}
 
     providers: dict[str, dict[str, Any]] = {}
     for r in conn.execute(
@@ -257,8 +263,9 @@ def usage_report(services: Any, period: str, include_stub: bool, now: int) -> di
         # a dollar figure the subscription does not bill is notional: the console labels it so
         entry["notional"] = "subscription" in entry["billing"]
 
+    zone = ", 'localtime'" if period == MONTH else ""
     days = [{"key": r["k"], **_sums(r)} for r in conn.execute(
-        f"SELECT strftime('%Y-%m-%d', u.at, 'unixepoch') AS k, {cols} FROM usage_ledger u{clause} GROUP BY k ORDER BY k", args)]
+        f"SELECT strftime('%Y-%m-%d', u.at, 'unixepoch'{zone}) AS k, {cols} FROM usage_ledger u{clause} GROUP BY k ORDER BY k", args)]
 
     teams: dict[str, dict[str, Any]] = {}
     functions = []
@@ -277,6 +284,8 @@ def usage_report(services: Any, period: str, include_stub: bool, now: int) -> di
             team["usd"] = round(team["usd"], 6)
 
     purposes = _dearest_first(services.usage.summary("purpose", include_stub=include_stub, since=since))
+    models = _dearest_first([{"key": r["k"], "provider": r["provider"], **_sums(r)} for r in conn.execute(
+        f"SELECT u.model AS k, u.provider AS provider, {cols} FROM usage_ledger u{clause} GROUP BY u.model, u.provider", args)])
 
     top = []
     atom_clause = (clause + " AND " if clause else " WHERE ") + "u.atom_id IS NOT NULL"
@@ -289,7 +298,8 @@ def usage_report(services: Any, period: str, include_stub: bool, now: int) -> di
                     "team_href": f"/d/{dept}/?tab={FN_TABS[fn]}" if dept and fn in FN_TABS else None,
                     "node_href": f"/?pane=graph&node={r['node']}" if r["node"] else None})
     return {"period": period, "since": iso_z(since) if since is not None else None, "include_stub": include_stub, "totals": totals,
-            "providers": list(providers.values()), "days": days, "teams": list(teams.values()), "functions": functions, "purposes": purposes, "atoms": top}
+            "providers": list(providers.values()), "days": days, "teams": list(teams.values()), "functions": functions, "purposes": purposes, "models": models,
+            "atoms": top}
 
 
 # ---- diagnostics ---------------------------------------------------------------------------------------------------------------
@@ -381,8 +391,8 @@ def build_router() -> APIRouter:
         services = services_of(request)
         return _json(request, await run_blocking(lambda: doctor_answer(request.app, services, refresh)))
 
-    @api.get("/usage", summary="Usage over a period: totals, providers, days, teams, functions, top atoms")
-    async def get_usage(request: Request, period: Literal["today", "7d", "30d", "all"] = Query("all"),
+    @api.get("/usage", summary="Usage over a period: totals, providers, days, teams, functions, models, top atoms")
+    async def get_usage(request: Request, period: Literal["today", "7d", "30d", "month", "all"] = Query("all"),
                         include_stub: bool = Query(False)) -> RedactedJSONResponse:
         services = services_of(request)
         now = services.clock.now()

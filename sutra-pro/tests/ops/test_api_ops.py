@@ -8,6 +8,7 @@ import io
 import json
 import logging
 import sys
+import time
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -26,6 +27,7 @@ from sutra_app.main import create_app
 from sutra_app.ops import api as ops_api
 from sutra_app.ops import doctor
 from sutra_app.orchestrator import schema
+from sutra_app.orchestrator.limits import month_start
 from sutra_app.orchestrator.testing.fake_engine import FakeLauncher
 from sutra_app.orchestrator.testing.scripted import ScriptedConnector
 
@@ -206,6 +208,26 @@ def test_each_period_counts_its_own_rows_and_all_counts_everything(done):
     assert ops_api.usage_report(done.services, "all", False, NOW)["since"] is None
 
 
+def test_the_month_is_the_one_the_spending_limit_counts_and_its_days_are_local(done):
+    seed(done)
+    start = month_start(NOW)
+    at_of_first_row(done, start)
+    add_usage(done, start - 1, usd=9.0, detail=CLAUDE_DETAIL, ref="before")
+    report = ops_api.usage_report(done.services, "month", False, NOW)
+    assert report["period"] == "month" and report["totals"]["usd"] < 9.0
+    assert report["days"][0]["key"] == time.strftime("%Y-%m-01", time.localtime(NOW))
+    assert sum(d["calls"] for d in report["days"]) == report["totals"]["calls"]
+    assert done.client.get("/api/ops/usage", params={"period": "month"}).status_code == 200
+
+
+def test_the_models_and_the_calls_without_a_price_are_told(done):
+    seed(done)
+    report = ops_api.usage_report(done.services, "all", False, NOW)
+    assert sum(m["calls"] for m in report["models"]) == report["totals"]["calls"]
+    assert {m["provider"] for m in report["models"]} == {"claude", "codex"}
+    assert report["totals"]["unpriced"] == next(p for p in report["providers"] if p["key"] == "codex")["calls"]
+
+
 def test_a_row_exactly_at_the_start_of_the_period_counts_and_one_second_earlier_does_not(done):
     at_of_first_row(done, MIDNIGHT)
     assert ops_api.usage_report(done.services, "today", False, NOW)["totals"]["calls"] == 1
@@ -311,7 +333,7 @@ def test_the_usage_route_takes_period_and_include_stub_and_refuses_a_bad_period(
 
 def test_an_empty_ledger_gives_zeros_and_empty_lists(world):
     report = world.client.get("/api/ops/usage", params={"period": "today"}).json()
-    assert report["totals"] == {"calls": 0, "usd": None, "tokens_in": None, "tokens_out": None}
+    assert report["totals"] == {"calls": 0, "usd": None, "tokens_in": None, "tokens_out": None, "unpriced": 0}
     assert (report["providers"], report["days"], report["teams"], report["functions"], report["purposes"], report["atoms"]) == ([], [], [], [], [], [])
 
 

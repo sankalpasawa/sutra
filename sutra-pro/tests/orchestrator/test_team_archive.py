@@ -3,6 +3,7 @@
 The zip holds only what the run's Files tab lists, each file read with the guard `GET /api/artifact` uses (a name from the list, no `..`, no link out of the run folder,
 at most 2 MB), at most 20 MB in all, names relative. A read: no token; no model call."""
 import io
+import json
 import os
 import zipfile
 from types import SimpleNamespace
@@ -140,6 +141,17 @@ def test_the_folder_route_says_the_team_folder_with_a_tilde_and_empty_when_there
     monkeypatch.setattr(WorkFolder, "problem", lambda self, stored=None: None)
     assert client.get("/api/teams/web/folder").json() == {"path": "~/Documents/Pulse"}
     assert client.get("/api/teams/nowhere/folder").status_code == 404
+
+
+def test_the_folders_route_lists_the_projects_with_a_folder_and_what_the_team_may_do(client, tmp_path):
+    assert client.get("/api/teams/folders").json() == []
+    store = client.app.state.services.team_admin.folders.for_team("web")
+    store.path.parent.mkdir(parents=True, exist_ok=True)
+    gone = str(tmp_path / "gone")
+    store.path.write_text(json.dumps({"version": 1, "path": gone, "access": "read"}), encoding="utf-8")
+    rows = client.get("/api/teams/folders").json()
+    assert [(r["team_id"], r["access"], r["usable"]) for r in rows] == [("web", "read", False)]
+    assert rows[0]["path"].endswith("gone") and rows[0]["name"]
 
 
 @pytest.mark.parametrize("path, home, want", [

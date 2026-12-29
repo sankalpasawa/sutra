@@ -6,6 +6,7 @@
     GET    /api/teams/last                                                -> {dept}   the project last picked on Attention, "" for Let Sutra choose
     PUT    /api/teams/last       {dept}                                   -> {dept}
     GET    /api/teams/{dept_id}/archive[?run=j2-...]                      -> a zip         every file of the team's run that its Files tab lists (the current run, or the saved `run`); 404 when there is none. A read: no token
+    GET    /api/teams/folders                                             -> [{team_id, name, path, access, usable}]   every project that has a folder of its own, by name; a read
     GET    /api/teams/{dept_id}/folder                                    -> {path}        the team's own folder as `~/...` (or as it is outside the home folder), "" when it has none; a read
     GET    /api/teams/{dept_id}/file-path?name=<file>[&run=j2-...]        -> {path}        where one file of the run's own list is on this computer, a full real path; 404 for a file `GET /api/artifact` would not serve.
                                                                                            A read (D570: the desktop app's "Open in default app" sends this path to the app, which checks it again)
@@ -75,6 +76,20 @@ def build_router() -> APIRouter:
     @router.put("/last", summary="Keep the project picked on Attention", dependencies=guard)
     async def put_last(request: Request, body: PickIn) -> RedactedJSONResponse:
         return _json(request, {"dept": await run_blocking(_admin(request).set_last_pick, body.dept)})
+
+    @router.get("/folders", summary="The projects that have a folder of their own, and what each team may do in it")
+    async def get_folders(request: Request) -> RedactedJSONResponse:
+        services = services_of(request)
+
+        def read() -> list[dict[str, Any]]:
+            home, out = os.path.expanduser("~"), []
+            for team in services.departments.listing():
+                store = _admin(request).folders.for_team(team.id)
+                stored = store.stored()
+                if stored is not None:
+                    out.append({"team_id": team.id, "name": team.name, "path": tilde(stored, home), "access": store.stored_access(), "usable": store.get() is not None})
+            return sorted(out, key=lambda row: (row["name"].lower(), row["team_id"]))
+        return _json(request, await run_blocking(read))
 
     @router.patch("/{dept_id}", summary="Rename a project", dependencies=guard)
     async def patch_team(request: Request, body: RenameIn, dept_id: str = Path(pattern=DEPT_ID_RE)) -> RedactedJSONResponse:
