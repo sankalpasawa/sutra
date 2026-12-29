@@ -307,11 +307,11 @@ function NodeBox({
       }}
     >
       <title>{tooltip}</title>
-      {ring && <rect className="wgcur" x={n.x - 6} y={n.y - 6} width={n.w + 12} height={n.h + 12} rx={14} fill="none" stroke="var(--accent)" strokeWidth={2} />}
+      {ring && <rect className="wgcur" x={n.x - 6} y={n.y - 6} width={n.w + 12} height={n.h + 12} rx={14} fill="none" stroke="var(--primary)" strokeWidth={2} />}
       {look.ring && <rect className="wgring" x={n.x - 4} y={n.y - 4} width={n.w + 8} height={n.h + 8} rx={12} fill="none" stroke={stroke} strokeWidth={strokeWidth} />}
       <rect className="wgshape" x={n.x} y={n.y} width={n.w} height={n.h} rx={8} fill={fill} stroke={stroke} strokeWidth={strokeWidth} strokeDasharray={dash || undefined} />
       {n.kind === 'division' && [-16, -8, 0, 8, 16].map((dx) => <circle key={dx} className="wgdot" cx={cx + dx} cy={n.y + 5} r={2} fill="var(--muted)" />)}
-      <text className="wglab" x={cx} y={two ? cy - 3 : cy + 4.5} textAnchor="middle" fontSize={LABEL_SIZE} fill="var(--ink)">
+      <text className="wglab" x={cx} y={two ? cy - 3 : cy + 4.5} textAnchor="middle" fontSize={LABEL_SIZE} fill="var(--fg)">
         {shown1}
       </text>
       {two && (
@@ -320,19 +320,19 @@ function NodeBox({
         </text>
       )}
       {mark && (mark.mark === 'add' || mark.mark === 'move') && (
-        <text className="wgtag" x={n.x + 2} y={n.y - 5} fontSize={10} fill="var(--accent)">
+        <text className="wgtag" x={n.x + 2} y={n.y - 5} fontSize={10} fill="var(--primary)">
           {mark.mark === 'add' ? 'added' : 'moved'}
         </text>
       )}
       {look.badge && (
         <>
           <circle className="wgbadge" cx={n.x + n.w - 2} cy={n.y + 2} r={8} fill={look.badgeFill} />
-          <text x={n.x + n.w - 2} y={n.y + 6} textAnchor="middle" fontSize={12} fontWeight={700} fill="var(--accent-fg)">
+          <text x={n.x + n.w - 2} y={n.y + 6} textAnchor="middle" fontSize={12} fontWeight={700} fill="var(--primary-fg)">
             {look.badge}
           </text>
         </>
       )}
-      {unread && <circle className="wgunread" cx={n.x + 8} cy={n.y + 8} r={4} fill="var(--accent)" />}
+      {unread && <circle className="wgunread" cx={n.x + 8} cy={n.y + 8} r={4} fill="var(--primary)" />}
     </g>
   )
 }
@@ -361,7 +361,7 @@ function RowCells({ node, branch, open, ctx }: { node: TreeNode; branch: boolean
   return (
     <>
       <span className="wgochev" data-open={open ? 'true' : 'false'} aria-hidden="true">
-        {branch && <Icon name="chevron" size={14} />}
+        {branch && <Icon name="down" size={14} />}
       </span>
       <span className="wgolab" title={chip.line1}>
         {chip.line1}

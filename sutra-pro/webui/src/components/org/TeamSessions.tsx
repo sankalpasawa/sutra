@@ -43,7 +43,7 @@ export function TeamSessions({ deptId, name, onClose }: { deptId: string; name: 
         <div className="tsp-head">
           <h2 className="tsp-title trunc" title={name}>{`${name}: sessions`}</h2>
           <button type="button" className="occlose" onClick={onClose} aria-label="Close">
-            <Icon name="close" size={16} />
+            <Icon name="x" size={16} />
           </button>
         </div>
         {load.status === 'loading' && <p className="tsp-note">Loading the team's sessions…</p>}

@@ -21,7 +21,7 @@ body {
   font-family: var(--font-body);
   font-size: 14px;
   line-height: 1.55;
-  color: var(--ink);
+  color: var(--fg);
   background: var(--bg);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -77,20 +77,20 @@ dd,
 /* Thin, theme-aware scrollbars (WebKit/Electron). */
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--line-2) transparent;
+  scrollbar-color: var(--border2) transparent;
 }
 *::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 *::-webkit-scrollbar-thumb {
-  background: var(--line-2);
+  background: var(--border2);
   border: 3px solid transparent;
   background-clip: content-box;
   border-radius: 999px;
 }
 *::-webkit-scrollbar-thumb:hover {
-  background: var(--muted-2);
+  background: var(--muted);
   background-clip: content-box;
 }
 

@@ -31,7 +31,7 @@ export function ThinkingRow({ block }: { block: ThinkingBlock }): ReactElement {
         <span className="as-main trunc">{block.label}</span>
         <span className="as-end">
           <span className="as-chev" aria-hidden="true">
-            <Icon name="chevron" size={14} />
+            <Icon name="down" size={14} />
           </span>
         </span>
       </button>

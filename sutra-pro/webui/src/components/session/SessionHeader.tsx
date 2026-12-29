@@ -85,7 +85,7 @@ export function SessionHeader({ name, chip, state, mode, onMode, resume, meta, o
           )}
           {onClose && (
             <button type="button" className="as-btn as-btn-icon" onClick={onClose} aria-label="Close the session">
-              <Icon name="close" size={14} />
+              <Icon name="x" size={14} />
             </button>
           )}
         </div>

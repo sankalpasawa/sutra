@@ -10,12 +10,12 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
+  background: var(--sel);
+  border: 1px solid var(--border);
   border-radius: 999px;
   padding: 4px 6px 4px 10px;
   font-size: 12.5px;
-  color: var(--ink);
+  color: var(--fg);
   max-width: 240px;
 }
 .file-chip .fc-name {
@@ -33,8 +33,8 @@
   border-radius: 50%;
 }
 .file-chip button:hover {
-  color: var(--ink);
-  background: var(--line);
+  color: var(--fg);
+  background: var(--border);
 }
 
 /* Start's chips carry the size and the kind tile beside the name, as New project's do, so they need the room those two marks take. */
@@ -58,9 +58,9 @@
   justify-content: center;
   min-width: 30px;
   padding: 1px 4px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 4px;
-  background: var(--surface);
+  background: var(--card);
   color: var(--muted);
   font-size: 9.5px;
   font-weight: 700;
@@ -71,12 +71,12 @@
 /* The sidebar's New project button while the New project page is open: the same tint as the selected row of the primary nav
    (.navrow.active, shell.css). NavLink puts `active` on it, and aria-current="page" for assistive technology. */
 .newbtn.active {
-  background: var(--blue-bg);
+  background: var(--sel);
   border-color: transparent;
-  color: var(--blue-ink);
+  color: var(--link);
 }
 .newbtn.active:hover {
-  background: var(--blue-bg);
+  background: var(--sel);
 }
 
 .scope-wrap {
@@ -92,8 +92,8 @@
   left: 0;
   z-index: 20;
   min-width: 180px;
-  background: var(--surface);
-  border: 1px solid var(--line-2);
+  background: var(--card);
+  border: 1px solid var(--border2);
   border-radius: 10px;
   box-shadow: var(--shadow-lg);
   padding: 5px;
@@ -105,7 +105,7 @@
   text-align: left;
   border: 0;
   background: transparent;
-  color: var(--ink);
+  color: var(--fg);
   font: inherit;
   font-size: 13px;
   padding: 8px 10px;
@@ -113,9 +113,9 @@
   cursor: pointer;
 }
 .scope-menu button:hover {
-  background: var(--hover);
+  background: var(--faint);
 }
 .scope-menu button.on {
-  color: var(--accent);
+  color: var(--primary);
   font-weight: 600;
 }

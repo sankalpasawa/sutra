@@ -1,7 +1,7 @@
 /* The Map tab in the J2 look (D713). Chrome takes the app's tokens; the map's own colours are the --map-* tokens (tokens.css), both themes. */
 .jmap {
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: 14px;
   padding: 12px 16px;
 }
@@ -18,11 +18,11 @@
   margin: 0 6px 0 0;
 }
 .jmap-chip {
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 999px;
   padding: 2px 10px;
   font-size: 12.5px;
-  background: var(--surface);
+  background: var(--card);
 }
 .jmap-chip.ok {
   border-color: var(--map-ok);
@@ -41,13 +41,13 @@
 }
 .jmap-seg {
   display: inline-flex;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 999px;
   overflow: hidden;
 }
 .jmap-seg button {
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--card);
+  color: var(--fg);
   border: 0;
   padding: 3px 13px;
   cursor: pointer;
@@ -55,7 +55,7 @@
   font-size: 12.5px;
 }
 .jmap-seg button[aria-pressed='true'] {
-  background: var(--surface-2);
+  background: var(--sel);
   font-weight: 700;
 }
 .jmap-tools {
@@ -74,9 +74,9 @@
   font-size: 13px;
 }
 .jmap-tools input[type='search'] {
-  background: var(--surface);
-  color: var(--ink);
-  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--fg);
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 3px 9px;
   width: 170px;
@@ -107,7 +107,7 @@
     radial-gradient(circle at 13px 17px, color-mix(in srgb, var(--map-star) 34%, transparent) 0.8px, transparent 1.3px) 0 0 / 53px 47px,
     radial-gradient(circle at 31px 7px, color-mix(in srgb, var(--map-star) 26%, transparent) 0.6px, transparent 1.1px) 0 0 / 71px 61px,
     radial-gradient(circle at 50% 45%, var(--map-sky0) 0%, var(--map-sky1) 78%);
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 12px;
   box-shadow: inset 0 1px 4px var(--map-shadow);
   overflow: hidden;
@@ -129,8 +129,8 @@
   width: 300px;
   max-height: calc(100% - 24px);
   overflow: auto;
-  background: color-mix(in srgb, var(--surface) 95%, transparent);
-  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--card) 95%, transparent);
+  border: 1px solid var(--border);
   border-radius: 12px;
   box-shadow: var(--shadow);
 }
@@ -183,8 +183,8 @@
 }
 .jmap-acts .btn.primary {
   border-color: var(--map-acts);
-  background: color-mix(in srgb, var(--map-acts) 12%, var(--surface));
-  color: var(--ink);
+  background: color-mix(in srgb, var(--map-acts) 12%, var(--card));
+  color: var(--fg);
   font-weight: 600;
 }
 .jmap-say {
@@ -213,8 +213,8 @@
   max-width: min(520px, calc(100% - 24px));
   max-height: calc(100% - 24px);
   overflow: auto;
-  background: color-mix(in srgb, var(--surface) 95%, transparent);
-  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--card) 95%, transparent);
+  border: 1px solid var(--border);
   border-radius: 10px;
   padding: 5px 11px;
   font-size: 12.5px;
@@ -272,7 +272,7 @@
 .jmap-under td {
   text-align: left;
   padding: 4px 10px 4px 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
   vertical-align: top;
 }
 .jmap-under th {
@@ -299,9 +299,9 @@
   align-items: baseline;
   width: 100%;
   text-align: left;
-  background: var(--surface);
-  color: var(--ink);
-  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--fg);
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 6px 10px;
   cursor: pointer;

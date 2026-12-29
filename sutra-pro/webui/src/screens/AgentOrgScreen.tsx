@@ -285,7 +285,7 @@ export function AgentOrgScreen(): ReactElement {
           <div className="sub">{SUBTITLE[view]}</div>
           {view !== 'map' && org.changeLine && (
             <div className="org-drift">
-              <Icon name="tune" size={14} />
+              <Icon name="recipe" size={14} />
               {org.changeLine}
             </div>
           )}

@@ -1,0 +1,178 @@
+import { useEffect, useId, useState } from 'react'
+import type { ReactElement, ReactNode } from 'react'
+import { Button, LinkButton } from '../ui/Button'
+import { ClampText } from '../ui/ClampText'
+import { Face } from '../ui/Face'
+import { Kbd } from '../ui/controls'
+import { Mark } from '../ui/Mark'
+import type { FaceKind } from '../../lib/faces'
+import '../../styles/ask.css'
+
+export interface QuestionOption {
+  label: ReactNode
+  /** One line that says what it does. */
+  note?: ReactNode
+  /** The team suggests this one: it is chosen when the card opens. */
+  suggested?: boolean
+  /** Something to fill in, shown while this one is chosen. */
+  field?: ReactNode
+}
+export type Reply = { index: number } | { text: string }
+/** Nothing yet, on its way, sent, or refused with the words to show. */
+export interface Sending {
+  status: 'idle' | 'pending' | 'done' | 'failed'
+  error?: string
+}
+
+/** The one card for every question a team asks: the same in a project's chat and on Attention (`big`: there the numbers choose and Enter
+ *  answers). Who waits and for what, the question, why it is asked, the options, a box for the owner's own words, Later and Answer. Nothing is
+ *  sent before Answer is pressed. It only draws: whoever holds the question sends the answer. */
+export function Question({
+  who,
+  from,
+  show,
+  q,
+  why,
+  options,
+  own,
+  yes = 'Answer',
+  hint,
+  big = false,
+  disabled = false,
+  sending = { status: 'idle' },
+  onAnswer,
+  onLater,
+  children,
+}: {
+  who?: { kind: FaceKind; no?: number; line: string }
+  from?: ReactNode
+  /** Where what the question is about can be seen. */
+  show?: { to: string } | { onOpen: () => void }
+  q: string
+  why?: string
+  options: ReadonlyArray<QuestionOption>
+  /** The hint of the box for the owner's own words; without it there is no box. */
+  own?: string
+  yes?: string
+  hint?: ReactNode
+  big?: boolean
+  disabled?: boolean
+  sending?: Sending
+  onAnswer: (reply: Reply) => void
+  onLater?: () => void
+  children?: ReactNode
+}): ReactElement {
+  const suggested = options.findIndex((o) => o.suggested)
+  const [picked, setPicked] = useState(suggested)
+  const [words, setWords] = useState('')
+  const name = useId()
+  const off = disabled || sending.status === 'pending'
+  const reply: Reply | null = words.trim() ? { text: words.trim() } : picked >= 0 ? { index: picked } : null
+  const answer = (): void => {
+    if (reply && !off) onAnswer(reply)
+  }
+  const pick = (i: number): void => {
+    setPicked(i)
+    setWords('')
+  }
+
+  useEffect(() => {
+    if (!big || off) return
+    const onKey = (e: KeyboardEvent): void => {
+      const at = e.target instanceof HTMLElement ? e.target : null
+      if (e.ctrlKey || e.metaKey || e.altKey || at?.closest('[role="dialog"], [role="menu"], textarea, select, input:not([type="radio"])')) return
+      const i = Number(e.key) - 1
+      if (options[i]) pick(i)
+      else if (e.key === 'Enter' && !at?.closest('button, a')) answer()
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
+
+  if (sending.status === 'done')
+    return (
+      <p className="ask-sent" role="status">
+        <Mark state="done" /> Your answer is with the team.
+      </p>
+    )
+  return (
+    <article className={`ask${big ? ' big' : ''}`} data-ask-card="" aria-label={q} tabIndex={-1}>
+      {(who || from) && (
+        <header>
+          {who && <Face kind={who.kind} no={who.no} size={40} state="wait" />}
+          <span className="k-gr">
+            {from && (
+              <span className="k-row" style={{ gap: 8 }}>
+                <Mark state="ask" size={15} />
+                <span className="k-ell k-b5">{from}</span>
+              </span>
+            )}
+            {who && <span className="k-m k-t13">{who.line}</span>}
+          </span>
+          {show &&
+            ('to' in show ? (
+              <LinkButton look="ghost" small end="right" className="k-blue" to={show.to}>
+                Show it
+              </LinkButton>
+            ) : (
+              <Button look="ghost" small end="right" className="k-blue" onClick={show.onOpen}>
+                Show it
+              </Button>
+            ))}
+        </header>
+      )}
+      <h2>{q}</h2>
+      {why && <ClampText className="ask-why" text={why} />}
+      {children}
+      {options.length > 0 && (
+        <div className="k-pks" role="radiogroup" aria-label={q}>
+          {options.map((o, i) => (
+            <label key={i} className="k-pk">
+              <input type="radio" name={name} checked={picked === i && !words.trim()} disabled={off} onChange={() => pick(i)} />
+              <span className="k-gr">
+                <span className="k-b5 k-wrap">{o.label}</span>
+                {(o.note || o.suggested) && <span className="ask-note">{o.note || 'What the team suggests.'}</span>}
+                {picked === i && !words.trim() && o.field}
+              </span>
+              {big && i < 9 && <Kbd>{i + 1}</Kbd>}
+            </label>
+          ))}
+        </div>
+      )}
+      {own !== undefined && (
+        <textarea
+          className="k-in"
+          rows={options.length ? 1 : 3}
+          value={words}
+          disabled={off}
+          aria-label={own}
+          placeholder={own}
+          onChange={(e) => setWords(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || e.shiftKey) return
+            e.preventDefault()
+            answer()
+          }}
+        />
+      )}
+      {sending.status === 'failed' && (
+        <p className="k-bad k-t13" role="alert">
+          {sending.error ?? 'That did not go through.'}
+        </p>
+      )}
+      <footer>
+        <span className="k-gr k-t12 k-m">{hint}</span>
+        {onLater && (
+          <Button look="ghost" onClick={onLater}>
+            Later
+          </Button>
+        )}
+        <Button look="primary" disabled={off || !reply} onClick={answer}>
+          {sending.status === 'pending' ? 'Sending…' : yes}
+        </Button>
+      </footer>
+    </article>
+  )
+}

@@ -168,7 +168,7 @@ export function FolderPick({
         ) : (
           <span className="npf-saved">{savedIn(name, win)}</span>
         )}
-        <Icon name="chevron" size={14} />
+        <Icon name="down" size={14} />
       </button>
       {folder && (
         <button
@@ -179,7 +179,7 @@ export function FolderPick({
           title="Save in Documents/Sutra Pro instead"
           onClick={dropFolder}
         >
-          <Icon name="close" size={13} />
+          <Icon name="x" size={13} />
         </button>
       )}
     </div>
@@ -209,10 +209,10 @@ export function FileChips({
             key={`${f.name}-${i}`}
             title={problems[i] || undefined}
           >
-            <Icon name="attach" size={13} />
+            <Icon name="clip" size={13} />
             <span className="fc-name">{f.name}</span>
             <button type="button" aria-label={`Remove ${f.name}`} disabled={busy} onClick={() => onRemove(i)}>
-              <Icon name="close" size={12} />
+              <Icon name="x" size={12} />
             </button>
           </span>
         ))}
@@ -247,13 +247,13 @@ export function AddFilesButton({
       <input ref={input} type="file" multiple hidden onChange={onChange} tabIndex={-1} />
       <button
         type="button"
-        className="btn ghost icon-only"
+        className="iconbtn"
         title="Add files"
         aria-label="Add files"
         disabled={busy}
         onClick={() => input.current?.click()}
       >
-        <Icon name="attach" size={16} />
+        <Icon name="clip" size={16} />
       </button>
     </>
   )

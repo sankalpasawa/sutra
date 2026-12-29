@@ -343,7 +343,7 @@ export function StartScreen(): ReactElement {
                 >
                   <Icon name="folder" size={14} />
                   <span className="lbl">{scope}</span>
-                  <Icon name="chevron" size={14} />
+                  <Icon name="down" size={14} />
                 </button>
                 {scopeOpen && (
                   <div className="scope-menu" role="menu" aria-label="Where this project lives">
@@ -374,7 +374,7 @@ export function StartScreen(): ReactElement {
             )}
 
             <button type="submit" className="btn primary ctl ctl-icon tb-end" aria-label="Start" disabled={!canSend}>
-              <Icon name="send" size={16} />
+              <Icon name="up" size={16} />
             </button>
           </div>
         </form>
@@ -398,7 +398,7 @@ export function StartScreen(): ReactElement {
             old composer opened on too (home.js:557 `mode: "team"`, labelled "Plan with Sutra"). */}
         {!calm && (
           <div className="start-org">
-            <LiveChat variant="org" sid={ORG_SESSION_ID} who="Sutra" blurb="Your company's chat agent" />
+            <LiveChat variant="org" sid={ORG_SESSION_ID} status="For all your projects" />
           </div>
         )}
       </div>

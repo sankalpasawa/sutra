@@ -1,36 +1,51 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
+import { IconButton } from '../ui/Button'
+import { Kbd } from '../ui/controls'
 import { Icon } from '../ui/Icon'
-import { BadgeAnchor } from '../ui/BadgeAnchor'
+import type { IconName } from '../ui/Icon'
+import { Mark } from '../ui/Mark'
+import { FindDialog } from './FindDialog'
 import { primaryNav } from './nav'
 import { SidebarProjects } from './SidebarProjects'
+import { teamState } from './teamState'
 import { ThemeToggle } from './ThemeToggle'
 import { useTeamList } from '../../hooks/useTeamList'
 import { useNeedsYouCount } from '../../hooks/useNeedsYouCount'
-import { applyAvatarStyle, bootAvatarStyle } from '../../api/appearance'
+import { useSectionsStore } from '../../hooks/useSections'
+import { isArchivedTeam } from '../../api/sections'
+import { teamRoute } from '../../lib/routes'
+import { RECENT_KEY, pushRecent, readIds, writeIds } from '../../lib/startPrefs'
+import { useMedia } from '../../lib/useMedia'
+import '../../styles/sidebar.css'
 
-/** How long the pointer rests on the rail's left edge before the sidebar peeks out, and how long after it leaves before it goes. */
+/** How long the pointer rests on the strip's left edge before the sidebar peeks out, and how long after it leaves before it goes. */
 export const PEEK_OPEN_MS = 220
 export const PEEK_CLOSE_MS = 280
-/** The strip along the rail's left edge, in px, that the pointer must rest on. */
+/** The part of the strip, in px from its left edge, that the pointer must rest on. */
 export const PEEK_EDGE_PX = 14
+/** How many projects the strip has room for. */
+const RAIL_PROJECTS = 7
 
-/** The full 264px sidebar (deck screen 10): brand, New project, primary nav, then the
- *  projects (SidebarProjects: the Find a project box, the owner's sections, All projects, the Archived group),
- *  and the footer with the one theme toggle.
+const cls = (base: string) => ({ isActive }: { isActive: boolean }): string => `${base}${isActive ? ' active' : ''}`
+
+/** The sidebar: New, Find, Attention, the pages of the company, then the owner's projects by section, and at the foot the settings.
  *
- *  `compact` is the 68px icon rail, one grid for every icon and badge; the owner's own click on the collapse button wins
- *  over it until the page is left (the Vault asks for the rail, the other pages for the full sidebar).
+ *  `compact` is a strip of icons, for the pages where work is watched and the width belongs to the page (a project, the Vault). The owner's
+ *  own click on the panel button wins over it.
  *
- *  The rail PEEKS (deck 02): the pointer resting on its left edge, or focus entering it, floats the full sidebar over the page.
- *  "Keep sidebar open" in that panel expands the sidebar for good; Escape, leaving it, or opening a page closes the peek. */
+ *  The strip PEEKS (deck 02): the pointer resting on its left edge, or focus entering it, floats the full sidebar over the page. "Keep
+ *  sidebar open" in that panel opens it for good; Escape, leaving it, or opening a page closes the peek. */
 export function Sidebar({ compact = false }: { compact?: boolean }): ReactElement {
-  const [userCollapsed, setUserCollapsed] = useState<boolean | null>(null)
-  const collapsed = userCollapsed ?? compact
+  const [picked, setPicked] = useState<boolean | null>(null)
+  const small = useMedia('(max-width: 900px)')
+  const collapsed = picked ?? (compact || small)
   const [peeking, setPeeking] = useState(false)
+  const [finding, setFinding] = useState(false)
   const teams = useTeamList()
-  const counts = { attention: useNeedsYouCount() }
+  const { doc } = useSectionsStore()
+  const waiting = useNeedsYouCount()
   const location = useLocation()
   const rail = useRef<HTMLElement>(null)
   const panel = useRef<HTMLElement>(null)
@@ -55,67 +70,122 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
   )
   useEffect(() => cancel, [cancel])
 
-  // the team avatar style the owner chose reaches every page through the boot block; apply it once so the avatar CSS
-  // (<html data-avatars>) is right from the first paint, as the old avatars.js does (Settings changes it live)
-  useEffect(() => {
-    applyAvatarStyle(bootAvatarStyle())
-  }, [])
-
   // opening a page, or the sidebar coming back for good, ends the peek
   useEffect(() => {
     cancel()
     setPeeking(false)
   }, [location.pathname, collapsed, cancel])
 
+  // the projects opened lately, for the Find window and the Start page
+  const opened = /^\/team\/([^/]+)/.exec(location.pathname)?.[1]
+  useEffect(() => {
+    if (opened) writeIds(RECENT_KEY, pushRecent(readIds(RECENT_KEY), decodeURIComponent(opened)))
+  }, [opened])
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'k') return
+      e.preventDefault()
+      setFinding((on) => !on)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
   const stillInside = (to: EventTarget | null): boolean => to instanceof Node && (rail.current?.contains(to) === true || panel.current?.contains(to) === true)
   const closeOnEscape = (e: { key: string; stopPropagation: () => void }): void => {
     if (e.key !== 'Escape' || !peeking) return
     e.stopPropagation()
     cancel()
-    // focus that was in the panel goes back to the rail's button, so the keyboard is not left on nothing
+    // focus that was in the panel goes back to the strip's button, so the keyboard is not left on nothing
     if (panel.current?.contains(document.activeElement)) expandButton.current?.focus()
     setPeeking(false)
   }
 
-  const keepOpen = (): void => {
+  const find = (): void => {
     cancel()
-    expandButton.current?.focus() // the panel is about to go: the keyboard lands on the sidebar's own button
     setPeeking(false)
-    setUserCollapsed(false)
+    setFinding(true)
   }
+  const count = waiting > 0 && (
+    <span className="k-ct ask" aria-label={`${waiting} waiting`}>
+      {waiting}
+    </span>
+  )
 
-  const body = (peek: boolean, brandButton: ReactNode): ReactElement => (
+  const full = (brandButton: ReactNode): ReactElement => (
     <>
       <div className="brand">
-        {(!collapsed || peek) && <span className="logo bric">Sutra Pro</span>}
+        <span className="logo">Sutra Pro</span>
         {brandButton}
       </div>
-
-      <NavLink to="/new" className="newbtn">
+      <NavLink to="/" end className={cls('navrow newbtn')}>
         <Icon name="plus" size={16} />
-        <span>New project</span>
+        <span className="label">New</span>
       </NavLink>
-
-      <div className="nav-scroll">
+      <button type="button" className="navrow" onClick={find}>
+        <Icon name="search" size={16} />
+        <span className="label">Find</span>
+        <Kbd>Ctrl K</Kbd>
+      </button>
+      <NavLink to="/attention" className={cls('navrow')}>
+        <Icon name="bell" size={16} />
+        <span className="label">Attention</span>
+        {count}
+      </NavLink>
+      <hr />
+      <div className="sb-scroll">
         {primaryNav.map((item) => (
-          <NavLink key={item.to} to={item.to} className={({ isActive }) => `navrow${isActive ? ' active' : ''}`}>
-            {item.badge ? <BadgeAnchor icon={item.icon} count={counts[item.badge]} label="waiting" /> : <Icon name={item.icon} className="icon" />}
+          <NavLink key={item.to} to={item.to} className={cls('navrow')}>
+            <Icon name={item.icon} size={16} />
             <span className="label">{item.label}</span>
           </NavLink>
         ))}
-
         <SidebarProjects teams={teams.teams} teamsStatus={teams.status} reload={teams.reload} />
       </div>
-
       <div className="sidebar-foot">
-        <NavLink to="/settings" className="footlink">
-          <Icon name="settings" />
-          <span className="label">Settings &amp; logs</span>
+        <NavLink to="/settings" className={cls('navrow')}>
+          <Icon name="sliders" size={16} />
+          <span className="label">Settings and logs</span>
         </NavLink>
         <ThemeToggle />
       </div>
     </>
   )
+
+  const iconLink = (to: string, label: string, icon: IconName, more: ReactNode = null): ReactElement => (
+    <NavLink key={to} to={to} end={to === '/'} className={cls('iconbtn')} aria-label={label} title={label}>
+      <Icon name={icon} size={16} />
+      {more}
+    </NavLink>
+  )
+  const strip = (): ReactElement => {
+    // the project that is open, those that need you or are at work, then the newest
+    const rank = (t: (typeof teams.teams)[number]): number => (location.pathname === teamRoute(t.id) ? 0 : t.tone === 'needs' ? 1 : t.tone === 'making' ? 2 : 3)
+    const shown = teams.teams
+      .filter((t) => !isArchivedTeam(doc, t.id))
+      .map((t, i) => ({ t, i }))
+      .sort((a, b) => rank(a.t) - rank(b.t) || a.i - b.i)
+      .slice(0, RAIL_PROJECTS)
+      .sort((a, b) => a.i - b.i)
+    return (
+      <>
+        <IconButton ref={expandButton} icon="panel" label="Expand sidebar" aria-pressed onClick={() => setPicked(false)} />
+        {iconLink('/', 'New', 'plus')}
+        <IconButton icon="search" label="Find" onClick={find} />
+        {iconLink('/attention', 'Attention', 'bell', count)}
+        <hr />
+        {shown.map(({ t }) => (
+          <NavLink key={t.id} to={teamRoute(t.id)} className={cls('iconbtn')} aria-label={`${t.name}: ${t.word}`} title={`${t.name}: ${t.word}`}>
+            <Mark state={teamState(t)} size={14} />
+          </NavLink>
+        ))}
+        <span className="k-gr" />
+        {primaryNav.map((item) => iconLink(item.to, item.label, item.icon))}
+        {iconLink('/settings', 'Settings and logs', 'sliders')}
+      </>
+    )
+  }
 
   return (
     <>
@@ -127,7 +197,7 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
         onMouseEnter={() => collapsed && peeking && cancel()}
         onMouseMove={(e) => {
           // resting on the left edge brings the sidebar out; moving off it (or on) takes the wait back. No element is drawn for
-          // the edge: the rail's icons stay the only children on one x-centre (layout audit R7).
+          // the edge: the strip's icons stay the only children on one x-centre (layout audit R7).
           if (!collapsed || peeking) return
           if (e.clientX - e.currentTarget.getBoundingClientRect().left <= PEEK_EDGE_PX) {
             if (!timer.current) later(PEEK_OPEN_MS, true)
@@ -145,7 +215,7 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
           }, 0)
         }}
         onFocus={() => {
-          if (!collapsed || pressed.current) return
+          if (!collapsed || pressed.current || finding) return
           cancel()
           setPeeking(true)
         }}
@@ -154,20 +224,7 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
         }}
         onKeyDown={closeOnEscape}
       >
-        {body(
-          false,
-          <button
-            ref={expandButton}
-            type="button"
-            className="iconbtn"
-            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            aria-pressed={collapsed}
-            title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-            onClick={() => setUserCollapsed(!collapsed)}
-          >
-            <Icon name="collapse" />
-          </button>,
-        )}
+        {collapsed ? strip() : full(<IconButton icon="panel" label="Collapse sidebar" aria-pressed={false} onClick={() => setPicked(true)} />)}
       </nav>
       {collapsed && peeking && (
         <nav
@@ -182,14 +239,20 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
           onFocus={cancel}
           onKeyDown={closeOnEscape}
         >
-          {body(
-            true,
-            <button type="button" className="iconbtn sb-pin" aria-label="Keep sidebar open" title="Keep sidebar open" onClick={keepOpen}>
-              <Icon name="collapse" />
-            </button>,
+          {full(
+            <IconButton
+              icon="panel"
+              label="Keep sidebar open"
+              onClick={() => {
+                cancel()
+                setPeeking(false)
+                setPicked(false)
+              }}
+            />,
           )}
         </nav>
       )}
+      {finding && <FindDialog teams={teams.teams} waiting={waiting} onClose={() => setFinding(false)} />}
     </>
   )
 }

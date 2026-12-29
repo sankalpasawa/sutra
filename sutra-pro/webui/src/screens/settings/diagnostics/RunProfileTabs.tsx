@@ -11,7 +11,7 @@ type Go = (tab: string) => void
 const S = ['var(--dg-s1)', 'var(--dg-s2)', 'var(--dg-s3)', 'var(--dg-s4)', 'var(--dg-s5)', 'var(--dg-s6)']
 /** Agents and builders get colours of their own: builders (W-*) blue, agents from the rest, a failed call red. */
 const BUILDER = 'var(--dg-s1)'
-const AG = ['var(--dg-s3)', 'var(--dg-s2)', 'var(--dg-s4)', 'var(--muted-2)']
+const AG = ['var(--dg-s3)', 'var(--dg-s2)', 'var(--dg-s4)', 'var(--muted)']
 const ms = (iso: string | null | undefined): number => (iso ? Date.parse(iso) : NaN)
 const pct = (v: number | null | undefined, t: number | null | undefined): number | null => (v != null && t ? Math.round((v / t) * 100) : null)
 const isBuilder = (fn: string | null): boolean => !!fn && /^W-\d+[a-z]?$/.test(fn)
@@ -86,7 +86,7 @@ function Donut({ segs, centre, sub, fmt }: { segs: [string, number, string][]; c
         at += v
         return `${c} ${from}deg ${(at / total) * 360}deg`
       })
-    : ['var(--surface-2) 0deg 360deg']
+    : ['var(--sel) 0deg 360deg']
   return (
     <div className="dg-pv-donut">
       <div className="dg-pv-ring" style={{ background: `conic-gradient(${stops.join(', ')})` }} role="img" aria-label={`${centre} ${sub}`}>
@@ -224,7 +224,7 @@ export function TimeTab({ d }: { d: RunDiagnostic }): ReactElement {
   const wall = t.wall_seconds
   const segs: [string, number, string][] = d.stages.filter((s) => (s.seconds ?? 0) > 0).map((s, i) => [s.label, s.seconds ?? 0, S[i % S.length]])
   const model = segs.reduce((a, s) => a + s[1], 0)
-  if (wall != null && wall > model) segs.push(['Outside model calls', wall - model, 'var(--line-2)'])
+  if (wall != null && wall > model) segs.push(['Outside model calls', wall - model, 'var(--border2)'])
   segs.sort((a, b) => b[1] - a[1])
   const top = segs[0]
   const wfs = d.workflows.map((w) => ({ w, t: d.workflow_times[w.id] })).filter((x) => x.t)
@@ -337,7 +337,7 @@ export function TimeTab({ d }: { d: RunDiagnostic }): ReactElement {
                           {
                             s: ms(x.t.registered),
                             e: t1,
-                            color: 'var(--red-bg)',
+                            color: 'var(--badbg)',
                             tip: `${x.w.id} never started (${x.w.status ?? 'not recorded'})`,
                           },
                         ]
@@ -349,7 +349,7 @@ export function TimeTab({ d }: { d: RunDiagnostic }): ReactElement {
             items={[
               ['var(--dg-s4)', 'Waiting'],
               ['var(--dg-s1)', 'Running'],
-              ['var(--red-bg)', 'Never started'],
+              ['var(--badbg)', 'Never started'],
             ]}
           />
         </Panel>
@@ -475,7 +475,7 @@ export function TokensTab({ d }: { d: RunDiagnostic }): ReactElement {
     .filter((c) => c.ok)
     .sort((a, b) => (b.tokens_in ?? 0) + (b.tokens_out ?? 0) - ((a.tokens_in ?? 0) + (a.tokens_out ?? 0)))
     .slice(0, 6)
-  const color = (k: string, i: number) => (k.endsWith('others') ? 'var(--line-2)' : isBuilder(k) ? BUILDER : AG[i % AG.length])
+  const color = (k: string, i: number) => (k.endsWith('others') ? 'var(--border2)' : isBuilder(k) ? BUILDER : AG[i % AG.length])
   return (
     <>
       <Head
@@ -699,7 +699,7 @@ export function AgentsTab({ d }: { d: RunDiagnostic }): ReactElement {
               bars: a.xs.map((x) => ({
                 s: x.s,
                 e: x.e,
-                color: x.c.ok ? colorOf(a.key) : 'var(--red)',
+                color: x.c.ok ? colorOf(a.key) : 'var(--bad)',
                 tip: `${a.key} · call ${x.c.n} · ${fmtDur(x.c.seconds)}${x.c.ok ? '' : ' · did not finish'}`,
               })),
             }))}
@@ -708,7 +708,7 @@ export function AgentsTab({ d }: { d: RunDiagnostic }): ReactElement {
             items={[
               ['var(--dg-s3)', 'Agents'],
               [BUILDER, 'Builders (W-*)'],
-              ['var(--red)', 'Call did not finish'],
+              ['var(--bad)', 'Call did not finish'],
             ]}
           />
         </Panel>
@@ -914,7 +914,7 @@ export function CompareTab({
                         <i
                           style={{
                             width: `${((r.a ?? 0) / max) * 100}%`,
-                            background: 'var(--muted-2)',
+                            background: 'var(--muted)',
                           }}
                         />
                         <em>{r.a == null ? 'no data' : r.fmt(r.a)}</em>
@@ -938,7 +938,7 @@ export function CompareTab({
             </div>
             <Key
               items={[
-                ['var(--muted-2)', 'Before (this run)'],
+                ['var(--muted)', 'Before (this run)'],
                 ['var(--dg-s1)', 'After (the chosen run)'],
               ]}
             />
@@ -1102,14 +1102,14 @@ export function OptimiseTab({ d, go }: { d: RunDiagnostic; go: Go }): ReactEleme
           <Bars
             rows={withCost.map((i) => ({
               label: i.kind,
-              segs: [[i.cost ?? 0, i.confirmed ? 'var(--red)' : 'var(--amber)']],
+              segs: [[i.cost ?? 0, i.confirmed ? 'var(--bad)' : 'var(--warn)']],
               text: fmtUsd(i.cost),
             }))}
           />
           <Key
             items={[
-              ['var(--red)', 'Confirmed'],
-              ['var(--amber)', 'Worth checking'],
+              ['var(--bad)', 'Confirmed'],
+              ['var(--warn)', 'Worth checking'],
             ]}
           />
         </Panel>

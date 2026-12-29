@@ -196,7 +196,7 @@ export function RecipeView({
             <span className="rcp-view-meta">{meta}</span>
           </div>
           <button type="button" className="iconbtn rcp-close" aria-label="Close this recipe" onClick={onClose}>
-            <Icon name="close" size={16} />
+            <Icon name="x" size={16} />
           </button>
         </div>
         <h2 id="rcp-view-title" className="bric rcp-view-title">
@@ -241,7 +241,7 @@ export function RecipeView({
                 setError('')
               }}
             >
-              <Icon name="send" size={15} />
+              <Icon name="up" size={15} />
               Start
             </button>
           )}

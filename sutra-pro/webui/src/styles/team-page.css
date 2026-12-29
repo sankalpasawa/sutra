@@ -41,10 +41,10 @@
   width: 100%;
   box-sizing: border-box;
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--card);
+  color: var(--fg);
   font: inherit;
   font-size: 13px;
   text-align: left;
@@ -53,14 +53,14 @@ button.pp-row {
   cursor: pointer;
 }
 button.pp-row:hover {
-  background: var(--hover);
+  background: var(--faint);
 }
 .pp-row.ask {
-  border-color: var(--dot-warn);
-  background: var(--amber-bg);
+  border-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
 }
 .pp-row.bad {
-  border-color: var(--red);
+  border-color: var(--bad);
 }
 .pp-row.next {
   border-style: dashed;
@@ -83,7 +83,7 @@ button.pp-row:hover {
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--muted-2);
+  color: var(--muted);
 }
 .pp-ask {
   flex: none;

@@ -48,7 +48,7 @@ export function OrgNodeCard({
       <div className="ochead">
         <h4>{name}</h4>
         <button type="button" className="occlose" onClick={onClose} aria-label="Close">
-          <Icon name="close" size={16} />
+          <Icon name="x" size={16} />
         </button>
       </div>
       {address && <p className="ocaddr">{address}</p>}

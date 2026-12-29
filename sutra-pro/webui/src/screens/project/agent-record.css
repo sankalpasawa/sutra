@@ -12,7 +12,7 @@
 }
 .ar-role {
   margin: 0;
-  color: var(--ink);
+  color: var(--fg);
   font-size: 12.5px;
   font-weight: 700;
 }
@@ -25,7 +25,7 @@
 }
 .ar-facts {
   padding: var(--space-2) 0;
-  border-block: 1px solid var(--line);
+  border-block: 1px solid var(--border);
 }
 .ar-kicker {
   margin: 0 0 var(--space-2);
@@ -58,7 +58,7 @@
   line-height: 1.4;
 }
 .ar-time {
-  color: var(--muted-2);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
   line-height: 18px;
 }
@@ -69,27 +69,27 @@
   width: 18px;
   height: 18px;
   border-radius: 5px;
-  background: var(--surface);
-  color: var(--ink-soft);
+  background: var(--card);
+  color: var(--fg2);
   font-size: 11px;
   font-weight: 700;
   line-height: 1;
 }
 .ar-row[data-mark='cross'] .ar-mark {
-  background: var(--red-bg);
-  color: var(--red);
+  background: var(--badbg);
+  color: var(--bad);
 }
 .ar-row[data-mark='question'] .ar-mark {
-  background: var(--amber-bg);
-  color: var(--amber);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
+  color: var(--warn);
 }
 .ar-row[data-mark='check'] .ar-mark {
-  background: var(--green-bg);
-  color: var(--green);
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
+  color: var(--ok);
 }
 .ar-row[data-mark='retry'] .ar-mark {
-  background: var(--blue-bg);
-  color: var(--blue-ink);
+  background: var(--sel);
+  color: var(--link);
 }
 .ar-text {
   min-width: 0;
@@ -97,7 +97,7 @@
   gap: 2px;
 }
 .ar-what {
-  color: var(--ink);
+  color: var(--fg);
   overflow-wrap: anywhere;
 }
 .ar-why {
@@ -116,8 +116,8 @@
   grid-template-rows: auto minmax(0, 1fr);
   width: min(760px, 100vw);
   height: 100%;
-  background: var(--surface);
-  border-left: 1px solid var(--line);
+  background: var(--card);
+  border-left: 1px solid var(--border);
   box-shadow: var(--shadow-lg);
   outline: none;
 }
@@ -127,7 +127,7 @@
   gap: var(--space-2);
   min-width: 0;
   padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
 }
 .ar-file-title {
   flex: 1 1 auto;

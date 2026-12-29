@@ -1,0 +1,15 @@
+/* The question card (components/ask): the same in a project's chat and on Attention. */
+.ask { display: flex; flex-direction: column; gap: 10px; min-width: 0; font-size: 14px; line-height: 20px; }
+.ask:focus { outline: 0; }
+.ask > header { display: flex; align-items: center; gap: 14px; }
+.ask > header .btn { margin-right: -8px; }
+.ask > header .k-gr > * { display: flex; }
+.ask h2 { font-size: 16px; line-height: 22px; font-weight: 600; letter-spacing: -0.01em; text-wrap: pretty; overflow-wrap: anywhere; }
+.ask .ask-why { font-size: 13px; line-height: 18px; color: var(--muted); }
+.ask-note { display: block; font-size: 13px; line-height: 18px; color: var(--muted); }
+.ask > footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.ask.big { gap: 14px; }
+.ask.big h2 { font-size: 20px; line-height: 28px; }
+.ask.big .ask-why { font-size: 14px; line-height: 20px; color: var(--fg2); }
+.ask-sent { display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 20px; }
+.btn.k-blue { color: var(--link); }

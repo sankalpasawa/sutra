@@ -1,0 +1,171 @@
+import type { ReactElement } from 'react'
+import type { FullMessage, LiveTurnView } from '../../hooks/useLiveChat'
+import { faceOf } from '../../lib/faces'
+import type { FaceKind } from '../../lib/faces'
+import { howLong, when } from '../../lib/when'
+import { ClampText } from '../ui/ClampText'
+import { Face } from '../ui/Face'
+import { Icon } from '../ui/Icon'
+import { ThinkingRow } from '../session/ThinkingRow'
+import { ToolCard } from '../session/ToolCard'
+import { ChatCardView } from './ChatCardView'
+import { toToolBlock } from './blocks'
+import { Markdown } from './markdown'
+import { isBlank, liveParts, messageParts } from './messageModel'
+import type { Part } from './messageModel'
+
+/** Who answers in a chat: their face, and their number when they are a builder. */
+export interface Speaker {
+  kind: FaceKind
+  no?: number
+}
+
+/** One part of what was said: words, a thought, tool calls, a card. Files and notices stand under it (Tail). */
+function Body({ part }: { part: Part }): ReactElement | null {
+  switch (part.t) {
+    case 'text':
+      return part.streaming ? (
+        <Markdown text={part.text} streaming />
+      ) : (
+        <ClampText text={part.text}>
+          <Markdown text={part.text} />
+        </ClampText>
+      )
+    case 'thinking':
+      return part.open ? null : <ThinkingRow block={{ kind: 'thinking', id: 'thought', label: 'Thought', text: '', durationMs: null, expandable: false }} />
+    case 'tools':
+      return (
+        <div className="ch-tools">
+          {part.blocks.map((b) => (
+            <ToolCard key={b.id} tool={toToolBlock(b)} />
+          ))}
+        </div>
+      )
+    case 'card':
+      return <ChatCardView card={part.card} />
+    default:
+      return null
+  }
+}
+
+/** The files that went with a message, and what became of it when it has not arrived. */
+function Tail({ parts, onRetry }: { parts: Part[]; onRetry?: () => void }): ReactElement {
+  const names = parts.flatMap((p) => (p.t === 'files' ? p.names : []))
+  return (
+    <>
+      {names.length > 0 && (
+        <ul className="ch-files" aria-label="Files">
+          {names.map((n, i) => (
+            <li key={i} title={n}>
+              <Icon name="file" size={13} />
+              <span className="k-ell">{n}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {parts.map((p, i) =>
+        p.t === 'notice' ? (
+          <p key={i} className={`k-t12 ${p.tone === 'bad' ? 'k-bad' : 'k-m'}`} role={p.tone === 'bad' ? 'alert' : undefined}>
+            {p.text}{' '}
+            {p.retry && onRetry && (
+              <button type="button" className="k-lk blue" onClick={onRetry}>
+                Try again
+              </button>
+            )}
+          </p>
+        ) : null,
+      )}
+    </>
+  )
+}
+
+/** One message of the chat: yours in a bubble at the right, an answer beside the face of whoever gave it, a note of the app itself as one quiet
+ *  line. It draws what `messageParts` says; a message with nothing to show is not drawn. */
+export function Message({ m, speaker, hit = false, onRetry }: { m: FullMessage; speaker: Speaker; hit?: boolean; onRetry: (id: string) => void }): ReactElement | null {
+  const parts = messageParts(m)
+  if (isBlank(parts)) return null
+  const at = { 'data-mid': m.id, 'aria-current': hit ? ('true' as const) : undefined }
+  const said = when(m.at)
+  if (m.role === 'user')
+    return (
+      <div className="ch-you" {...at} title={said || undefined}>
+        {m.text.trim() !== '' && (
+          <div className="ch-bubble">
+            <ClampText text={m.text} lines={8} className="ch-plain" />
+          </div>
+        )}
+        <Tail parts={parts} onRetry={() => onRetry(m.id)} />
+      </div>
+    )
+  const body = parts.filter((p) => p.t !== 'files' && p.t !== 'notice')
+  if (m.role === 'system' || m.kind === 'note')
+    return (
+      <div className="ch-note" {...at} title={said || undefined}>
+        {body.map((p, i) => (
+          <Body key={i} part={p} />
+        ))}
+        <Tail parts={parts} />
+      </div>
+    )
+  const kind = faceOf(m.who) ?? speaker.kind
+  return (
+    <div className={`ch-msg${m.kind === 'error' ? ' error' : ''}`} {...at}>
+      <Face kind={kind} no={kind === speaker.kind ? speaker.no : undefined} size={24} />
+      <div className="ch-said">
+        {body.map((p, i) => (
+          <Body key={i} part={p} />
+        ))}
+        <Tail parts={parts} onRetry={() => onRetry(m.id)} />
+        {said && (
+          <time className="k-t12 k-m k-num" dateTime={m.at} title={m.via?.model || m.via?.provider || undefined}>
+            {said}
+          </time>
+        )}
+      </div>
+    </div>
+  )
+}
+
+const DOING: Partial<Record<LiveTurnView['state'], string>> = {
+  accepted: 'Starting…',
+  connecting: 'Connecting…',
+  running: 'Thinking…',
+  backoff: 'Trying again…',
+  stopping: 'Stopping…',
+  stopped: 'Stopped.',
+}
+/** After this much silence in the middle of an answer the chat says how long it has been quiet. */
+const QUIET_MS = 15_000
+
+/** The answer that is being written now. */
+export function Answering({ turn, speaker, onRetry }: { turn: LiveTurnView; speaker: Speaker; onRetry: (id: number) => void }): ReactElement {
+  const parts = liveParts(turn.blocks)
+  const quiet = turn.state === 'running' && turn.idleMs > QUIET_MS
+  // while words arrive they say enough; before the first one, and in every other state, one line says what goes on
+  const words = quiet ? `Quiet for ${howLong(turn.idleMs / 1000)}` : turn.state !== 'running' || isBlank(parts) || parts.some((p) => p.t === 'thinking' && p.open) ? DOING[turn.state] : undefined
+  return (
+    <div className="ch-msg" aria-live="polite">
+      <Face kind={speaker.kind} no={speaker.no} size={24} state={turn.state === 'stopped' || turn.state === 'failed' ? 'idle' : 'work'} />
+      <div className="ch-said" title={turn.model || turn.provider || undefined}>
+        {parts.map((p, i) => (
+          <Body key={i} part={p} />
+        ))}
+        {words && (
+          <span className={turn.state === 'stopped' ? 'k-m' : 'k-shine'} role="status">
+            {words}
+          </span>
+        )}
+        {turn.state === 'failed' && (
+          <p className="k-t12 k-bad" role="alert">
+            {turn.error ?? 'The model could not answer.'}{' '}
+            {turn.messageId != null && (
+              <button type="button" className="k-lk blue" onClick={() => onRetry(turn.messageId as number)}>
+                Try again
+              </button>
+            )}
+          </p>
+        )}
+      </div>
+    </div>
+  )
+}

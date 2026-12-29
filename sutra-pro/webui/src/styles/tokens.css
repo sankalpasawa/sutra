@@ -1,271 +1,132 @@
 /*
- * Sutra Pro design tokens — the warm-paper system from the concept deck
- * (screens 10/11) and the architecture doc. Light is the deck's exact palette;
- * dark is the architecture doc's companion palette.
+ * Sutra Pro design tokens (D896): one neutral ground in black and one in white, one blue for the thing to press, and colour for a STATE only
+ * (green done, amber needs you, red failed). The faces of the team are the one exception: a face has the colour of its job.
  *
- * Convention (matches the deck): defined on :root, re-declared under
- * prefers-color-scheme:dark guarded by :root:not([data-theme="light"]), and
- * again under :root[data-theme="dark"] so a manual toggle always wins.
+ * Convention: light on :root, dark under prefers-color-scheme guarded by :root:not([data-theme="light"]), and dark again under
+ * :root[data-theme="dark"], so a pick always wins. Without a pick the app is dark (lib/theme.ts sets data-theme before the first paint).
  */
 :root {
   color-scheme: light;
 
-  /* surfaces + ink */
-  --bg: #f3f1ec;
-  --surface: #ffffff;
-  --surface-2: #f8f6f2;
-  --ink: #1f2421;
-  --ink-soft: #2e332f;
-  --muted: #5a5e58;
-  --muted-2: #8a8d86;
-  --line: #e2ded5;
-  --line-2: #d3cec4;
-  /* the resting border of a box a message is written in (D576): 3:1 or more on --bg, --surface and --surface-2 (WCAG 1.4.11). --line and --line-2 are 1.5:1 and stay for dividers and cards. */
-  --field-edge: #7d807a;
-  --hover: #efebe3;
+  /* ground: the app, a card on it, what is selected, a message you wrote, the light veil of a hover */
+  --bg: #ffffff;
+  --card: #fafafa;
+  --sel: #f0f0f1;
+  --msg: #f1f1f2;
+  --pop: #ffffff;
+  --faint: #0000000a;
 
-  /* accent families */
-  --blue: #3d5a80;
-  --blue-ink: #2b4566;
-  --blue-bg: #e8edf4;
-  --green: #2c6b45;
-  --green-bg: #e2f0e6;
-  --amber: #93500e;
-  --amber-bg: #fbeedf;
-  --red: #b3412e;
-  --red-bg: #fbe9e5;
+  /* lines: between things, around a control, and around a box a message is written in (D576: 3:1 or more on --bg, --card and --sel, WCAG 1.4.11) */
+  --border: #0000001a;
+  --border2: #00000029;
+  --field-edge: #8a8a8a;
 
-  /* accent (the deck's terracotta) + wikilink */
-  --accent: #9a4a2f;
-  --accent-fg: #ffffff;
-  /* the text on a FILLED agent colour (the initials chip of an agent): white in both themes, because the agent colours are mid-tones */
-  --on-color: #ffffff;
-  --link: #2b4566;
+  /* words */
+  --fg: #171717;
+  --fg2: #404040;
+  --muted: #636363;
+  --idle: #8a8a8a;
 
-  /* project status dots */
-  --dot-ok: #3e8e5e;
-  --dot-warn: #d9822b;
-  --dot-idle: #b8b3a9;
-  --badge: #d9822b;
-  --badge-fg: #ffffff;
+  /* states */
+  --ok: #047857;
+  --warn: #b45309;
+  --bad: #b91c1c;
+  --badbg: #b91c1c12;
 
-  /* shape */
-  --radius-sm: 7px;
-  --radius: 10px;
-  --radius-lg: 14px;
-  --shadow: 0 4px 16px rgba(31, 36, 33, 0.08);
-  --shadow-lg: 0 10px 34px rgba(31, 36, 33, 0.14);
+  /* the one blue */
+  --primary: #1b4ed8;
+  --primary-fg: #ffffff;
+  --link: #1b4ed8;
 
-  /* type */
-  --font-body: 'Figtree', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-display: 'Bricolage Grotesque', 'Figtree', system-ui, sans-serif;
-  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+  /* over the page, and the thumb of a switch */
+  --scrim: #00000059;
+  --knob: #ffffff;
+  --shadow: 0 12px 32px #00000026;
+  --shadow-lg: 0 24px 64px #00000040;
 
-  /* the Map (D713): the J2 map palette, used only by the Map's canvas (three/J2MapScene) and its legend */
-  --map-sky0: #f8f2e8;
-  --map-sky1: #efe6d6;
-  --map-halo: #f3ebdf;
-  --map-star: #7d6230;
-  --map-orbit: #7d6230;
-  --map-spoke: #76674d;
-  --map-sun: #d9922f;
-  --map-sun-ink: #7a4a10;
-  --map-file: #6e52c4;
-  --map-file-ink: #5a3fb0;
-  --map-wf: #456e33;
-  --map-wf-core: #456e33;
-  --map-doc: #6e5426;
-  --map-doc-fill: #fbf3e4;
-  --map-lit: #b86a12;
-  --map-lit-fill: #fbe3b0;
-  --map-lit-ink: #7a4510;
-  --map-team: #8a4d12;
-  --map-edge: #6b6052;
-  --map-ok: #3b6429;
-  --map-warn: #7a5309;
-  --map-bad: #b0392c;
-  --map-flow-in: #80590f;
-  --map-flow-out: #6e52c4;
-  --map-reads: #4d6a8f;
-  --map-makes: #96571a;
-  --map-acts: #6e52c4;
-  --map-fn-identity: #6e52c4;
-  --map-fn-adaptation: #7d6230;
-  --map-fn-priority: #96571a;
-  --map-fn-coordination: #456e33;
-  --map-fn-audit: #a8432c;
-  --map-node: #fffdf9;
-  --map-ink: #1c1814;
-  --map-muted: #4e463c;
-  --map-on: #ffffff;
-  --map-line: #d8ccb8;
-  --map-shadow: rgb(60 40 20 / 0.22);
+  /* the edge of the white face of a builder */
+  --face-edge: #00000040;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --bg: #15140f;
-    --surface: #1d1b16;
-    --surface-2: #211f19;
-    --ink: #ece8df;
-    --ink-soft: #dcd7cc;
-    --muted: #a7a298;
-    --muted-2: #827d73;
-    --line: #312e27;
-    --line-2: #3c3830;
-    --field-edge: #78736a;
-    --hover: #262320;
-
-    --blue: #8fb0d6;
-    --blue-ink: #abc4e2;
-    --blue-bg: #1c2634;
-    --green: #7fc79a;
-    --green-bg: #17271c;
-    --amber: #e0a765;
-    --amber-bg: #2a2012;
-    --red: #e8927c;
-    --red-bg: #2c1814;
-
-    --accent: #d98a5f;
-    --accent-fg: #1a1510;
-    --link: #abc4e2;
-
-    --dot-ok: #5fb57e;
-    --dot-warn: #e0a765;
-    --dot-idle: #6b665d;
-    --badge: #d98a5f;
-    --badge-fg: #1a1510;
-
-    --shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
-    --shadow-lg: 0 10px 34px rgba(0, 0, 0, 0.55);
-
-    /* the Map (D713): the J2 map palette, used only by the Map's canvas (three/J2MapScene) and its legend */
-    --map-sky0: #24201b;
-    --map-sky1: #100f0d;
-    --map-halo: #141310;
-    --map-star: #f3e6c8;
-    --map-orbit: #c9a96e;
-    --map-spoke: #a8966f;
-    --map-sun: #ffe3a8;
-    --map-sun-ink: #ffe3a8;
-    --map-file: #b49be8;
-    --map-file-ink: #d6ccf5;
-    --map-wf: #9fc08a;
-    --map-wf-core: #eef7e6;
-    --map-doc: #c9a96e;
-    --map-doc-fill: #2a2520;
-    --map-lit: #f2b968;
-    --map-lit-fill: #3d2d16;
-    --map-lit-ink: #ffd9a0;
-    --map-team: #e0a458;
-    --map-edge: #a39786;
-    --map-ok: #9fc08a;
-    --map-warn: #e0b25c;
-    --map-bad: #ef8f7a;
-    --map-flow-in: #e6c36a;
-    --map-flow-out: #c4a6ee;
-    --map-reads: #8fa8c8;
-    --map-makes: #e0a458;
-    --map-acts: #a58be6;
-    --map-fn-identity: #a58be6;
-    --map-fn-adaptation: #c9a96e;
-    --map-fn-priority: #e0a458;
-    --map-fn-coordination: #9fc08a;
-    --map-fn-audit: #d9785f;
-    --map-node: #262420;
-    --map-ink: #f5f0e8;
-    --map-muted: #b9b0a3;
-    --map-on: #161513;
-    --map-line: #423d36;
-    --map-shadow: rgb(0 0 0 / 0.55);
+    --bg: #0a0a0a;
+    --card: #131313;
+    --sel: #191a1d;
+    --msg: #1e1e1e;
+    --pop: #131313;
+    --faint: #ffffff0d;
+    --border: #ffffff14;
+    --border2: #ffffff26;
+    --field-edge: #6b6b6b;
+    --fg: #f5f5f5;
+    --fg2: #d4d4d4;
+    --muted: #a3a3a3;
+    --idle: #6b6b6b;
+    --ok: #34d399;
+    --warn: #fbbf24;
+    --bad: #f87171;
+    --badbg: #f871711a;
+    --primary: #346bf1;
+    --link: #7da2ff;
+    --scrim: #00000080;
+    --knob: #f5f5f5;
+    --shadow: 0 12px 32px #0000004d;
+    --shadow-lg: 0 24px 64px #00000066;
+    --face-edge: transparent;
   }
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #15140f;
-  --surface: #1d1b16;
-  --surface-2: #211f19;
-  --ink: #ece8df;
-  --ink-soft: #dcd7cc;
-  --muted: #a7a298;
-  --muted-2: #827d73;
-  --line: #312e27;
-  --line-2: #3c3830;
-  --field-edge: #78736a;
-  --hover: #262320;
-
-  --blue: #8fb0d6;
-  --blue-ink: #abc4e2;
-  --blue-bg: #1c2634;
-  --green: #7fc79a;
-  --green-bg: #17271c;
-  --amber: #e0a765;
-  --amber-bg: #2a2012;
-  --red: #e8927c;
-  --red-bg: #2c1814;
-
-  --accent: #d98a5f;
-  --accent-fg: #1a1510;
-  --link: #abc4e2;
-
-  --dot-ok: #5fb57e;
-  --dot-warn: #e0a765;
-  --dot-idle: #6b665d;
-  --badge: #d98a5f;
-  --badge-fg: #1a1510;
-
-  --shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
-  --shadow-lg: 0 10px 34px rgba(0, 0, 0, 0.55);
-
-  /* the Map (D713): the J2 map palette, used only by the Map's canvas (three/J2MapScene) and its legend */
-  --map-sky0: #24201b;
-  --map-sky1: #100f0d;
-  --map-halo: #141310;
-  --map-star: #f3e6c8;
-  --map-orbit: #c9a96e;
-  --map-spoke: #a8966f;
-  --map-sun: #ffe3a8;
-  --map-sun-ink: #ffe3a8;
-  --map-file: #b49be8;
-  --map-file-ink: #d6ccf5;
-  --map-wf: #9fc08a;
-  --map-wf-core: #eef7e6;
-  --map-doc: #c9a96e;
-  --map-doc-fill: #2a2520;
-  --map-lit: #f2b968;
-  --map-lit-fill: #3d2d16;
-  --map-lit-ink: #ffd9a0;
-  --map-team: #e0a458;
-  --map-edge: #a39786;
-  --map-ok: #9fc08a;
-  --map-warn: #e0b25c;
-  --map-bad: #ef8f7a;
-  --map-flow-in: #e6c36a;
-  --map-flow-out: #c4a6ee;
-  --map-reads: #8fa8c8;
-  --map-makes: #e0a458;
-  --map-acts: #a58be6;
-  --map-fn-identity: #a58be6;
-  --map-fn-adaptation: #c9a96e;
-  --map-fn-priority: #e0a458;
-  --map-fn-coordination: #9fc08a;
-  --map-fn-audit: #d9785f;
-  --map-node: #262420;
-  --map-ink: #f5f0e8;
-  --map-muted: #b9b0a3;
-  --map-on: #161513;
-  --map-line: #423d36;
-  --map-shadow: rgb(0 0 0 / 0.55);
+  --bg: #0a0a0a;
+  --card: #131313;
+  --sel: #191a1d;
+  --msg: #1e1e1e;
+  --pop: #131313;
+  --faint: #ffffff0d;
+  --border: #ffffff14;
+  --border2: #ffffff26;
+  --field-edge: #6b6b6b;
+  --fg: #f5f5f5;
+  --fg2: #d4d4d4;
+  --muted: #a3a3a3;
+  --idle: #6b6b6b;
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --bad: #f87171;
+  --badbg: #f871711a;
+  --primary: #346bf1;
+  --link: #7da2ff;
+  --scrim: #00000080;
+  --knob: #f5f5f5;
+  --shadow: 0 12px 32px #0000004d;
+  --shadow-lg: 0 24px 64px #00000066;
+  --face-edge: transparent;
 }
 
-/*
- * Layout system tokens (F1-LAYOUT): spacing, control heights,
- * badge, shell widths, focus ring, text measure. Not themed: one :root block.
- * The primitives that use them live in layout.css.
- */
+/* The same in both themes: the faces, the type, the shapes, the measures. */
 :root {
+  /* a face has the colour of its job; its eyes are black in both themes */
+  --face-identity: #ff4d8d;
+  --face-adaptation: #a66bff;
+  --face-priority: #5a90ff;
+  --face-coordination: #1fd8e8;
+  --face-audit: #d4f03c;
+  --face-builder: #ffffff;
+  --face-eye: #0a0a0a;
+
+  /* type */
+  --font-body: 'Inter', -apple-system, 'Segoe UI', system-ui, sans-serif;
+  --font-display: var(--font-body);
+  --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+
+  /* shape */
+  --radius-sm: 8px;
+  --radius: 10px;
+  --radius-lg: 12px;
+
   /* spacing scale */
   --space-1: 4px;
   --space-2: 8px;
@@ -274,28 +135,25 @@
   --space-5: 24px;
   --space-6: 32px;
 
-  /* control heights (buttons, chips, inputs inside a .tb toolbar) */
-  --control-h-sm: 30px;
-  --control-h: 36px;
+  /* control heights */
+  --control-h-sm: 28px;
+  --control-h: 32px;
   --control-pad-x: 12px;
+
+  /* the frame: the bar over a page, the sidebar and its rail, the column at the right of a page and its folded strip */
+  --bar-h: 52px;
+  --sidebar-w: 248px;
+  --sidebar-w-collapsed: 56px;
+  --chat-w: 360px;
+  --chat-w-folded: 48px;
 
   /* badge on an icon corner */
   --badge-size: 16px;
   --badge-ring: var(--bg);
 
-  /* shell widths */
-  --sidebar-w: 264px;
-  --sidebar-w-collapsed: 68px;
-  --chat-w: 340px;
-
   /* one focus ring */
-  --ring: 2px solid var(--accent);
+  --ring: 2px solid var(--primary);
   --ring-offset: 2px;
-
-  /* what sits over the page or inside a switch, the same in both themes (D577): the dim layer behind a drawer or a dialog, and a switch's white thumb */
-  --scrim: rgba(31, 36, 33, 0.38);
-  --knob: #ffffff;
-  --knob-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
 
   /* text */
   --measure: 68ch;

@@ -3,11 +3,11 @@
    screen's own sheet (new-project.css) stays about the form. */
 
 .npf.npf-dragover {
-  outline: 2px dashed var(--accent);
+  outline: 2px dashed var(--primary);
   outline-offset: -6px;
   border-radius: 10px;
 }
 
 .npf .npf-drop {
-  color: var(--accent);
+  color: var(--primary);
 }

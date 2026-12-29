@@ -21,7 +21,7 @@
   font-size: clamp(26px, 4vw, 36px);
   line-height: 1.15;
   letter-spacing: -0.02em;
-  color: var(--ink);
+  color: var(--fg);
 }
 .npd-log {
   list-style: none;
@@ -47,16 +47,16 @@
 }
 .npd-asha .avatar {
   flex: none;
-  color: var(--on-color);
+  color: var(--primary-fg);
 }
 .npd-bubble {
   min-width: 0;
   max-width: 100%;
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--card);
+  color: var(--fg);
   font-size: 14.5px;
   line-height: 1.5;
   overflow-wrap: anywhere;
@@ -72,8 +72,8 @@
 }
 .npd-bubble.npd-bubble-me {
   max-width: min(520px, 100%);
-  background: var(--blue-bg);
-  border-color: var(--line);
+  background: var(--sel);
+  border-color: var(--border);
   align-self: flex-end;
   white-space: pre-wrap;
 }
@@ -121,18 +121,18 @@
   box-sizing: border-box;
   height: var(--control-h);
   padding: 0 var(--space-3);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--border2);
   border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--card);
+  color: var(--fg);
   font: inherit;
   font-size: 15px;
 }
 .npd-input input:focus {
-  border-color: var(--accent);
+  border-color: var(--primary);
 }
 .npd-input input::placeholder {
-  color: var(--muted-2);
+  color: var(--muted);
 }
 .npd-make {
   display: flex;
@@ -147,18 +147,18 @@
   padding: var(--space-3);
   border: 1px solid var(--field-edge);
   border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--card);
+  color: var(--fg);
   font: inherit;
   font-size: 15px;
   line-height: 1.5;
   resize: vertical;
 }
 .npd-make textarea:focus {
-  border-color: var(--accent);
+  border-color: var(--primary);
 }
 .npd-make textarea::placeholder {
-  color: var(--muted-2);
+  color: var(--muted);
 }
 .npd-tools {
   display: flex;
@@ -193,8 +193,8 @@
   white-space: normal;
 }
 .npd .npd-choice[aria-pressed='true'] {
-  border-color: var(--accent);
-  background: var(--hover);
+  border-color: var(--primary);
+  background: var(--faint);
 }
 .npd-choice-title {
   font-weight: 600;
@@ -214,8 +214,8 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
 }
@@ -225,7 +225,7 @@
   gap: var(--space-4);
   min-width: 0;
   padding: 9px 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
   font-size: 13.5px;
 }
 .npd-card > div:last-child {
@@ -240,7 +240,7 @@
   margin: 0;
   min-width: 0;
   text-align: right;
-  color: var(--ink);
+  color: var(--fg);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

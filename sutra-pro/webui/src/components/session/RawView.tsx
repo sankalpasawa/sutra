@@ -125,7 +125,7 @@ export const RawView = memo(function RawView({
           <div key={key} className={`as-row as-raw-row${isOpen ? ' is-open' : ''}`} role="listitem" data-event-row data-off={ev.off}>
             <button type="button" className="as-raw-head" aria-expanded={isOpen} aria-controls={panelId} onClick={() => open.toggle(key)}>
               <span className="as-chev" aria-hidden="true">
-                <Icon name="chevron" size={14} />
+                <Icon name="down" size={14} />
               </span>
               <span className="as-raw-n as-num">#{i + 1}</span>
               <span className="as-raw-time as-num">{time === '' ? '--:--:--' : time}</span>

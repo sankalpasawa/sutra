@@ -14,14 +14,14 @@
   align-items: center;
   gap: 16px;
   padding: 13px 24px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
 }
 .ph-left {
   min-width: 0;
 }
 .ph-crumb {
   font-size: 12px;
-  color: var(--muted-2);
+  color: var(--muted);
 }
 .ph-title {
   font-size: 19px;
@@ -94,13 +94,13 @@
   gap: 8px;
   padding: 14px 20px;
   overflow-x: auto;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
 }
 .agent-card {
   flex: 1 1 0;
   min-width: 158px;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 10px 12px;
   display: flex;
@@ -108,8 +108,8 @@
   gap: 5px;
 }
 .agent-card.working {
-  border-color: var(--blue);
-  box-shadow: inset 0 0 0 1px var(--blue);
+  border-color: var(--link);
+  box-shadow: inset 0 0 0 1px var(--link);
 }
 .ac-head {
   display: flex;
@@ -138,7 +138,7 @@
 .file-tree {
   width: 230px;
   flex: 0 0 230px;
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--border);
   overflow: auto;
   padding: 14px 10px;
 }
@@ -150,7 +150,7 @@
   font-weight: 700;
   letter-spacing: 0.07em;
   text-transform: uppercase;
-  color: var(--muted-2);
+  color: var(--muted);
   padding: 0 8px 6px;
 }
 .ft-row {
@@ -163,20 +163,20 @@
   background: transparent;
   padding: 7px 8px;
   border-radius: 7px;
-  color: var(--ink);
+  color: var(--fg);
 }
 .ft-row:hover {
-  background: var(--hover);
+  background: var(--faint);
 }
 .ft-row.sel {
-  background: var(--blue-bg);
+  background: var(--sel);
 }
 .ft-ico {
-  color: var(--muted-2);
+  color: var(--muted);
   flex: none;
 }
 .ft-row.sel .ft-ico {
-  color: var(--blue);
+  color: var(--link);
 }
 .ft-meta {
   min-width: 0;
@@ -192,7 +192,7 @@
 }
 .ft-sub {
   font-size: 11px;
-  color: var(--muted-2);
+  color: var(--muted);
 }
 
 .doc-view {
@@ -206,7 +206,7 @@
   align-items: center;
   gap: 10px;
   padding: 11px 18px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
 }
 .dv-file {
   display: inline-flex;
@@ -235,7 +235,7 @@
 }
 .dv-byline {
   font-size: 13px;
-  color: var(--muted-2);
+  color: var(--muted);
   margin-bottom: 20px;
 }
 .dv-h2 {
@@ -246,7 +246,7 @@
 .dv-doc p {
   font-size: 14.5px;
   line-height: 1.65;
-  color: var(--ink-soft);
+  color: var(--fg2);
   margin-bottom: 10px;
 }
 
@@ -266,24 +266,24 @@
 /* ---------- .seg: the segmented toggle (Agent Org view switches) ---------- */
 .seg {
   display: flex;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--border2);
   border-radius: 8px;
   overflow: hidden;
 }
 .seg button {
   padding: 6px 12px;
   border: 0;
-  background: var(--surface);
+  background: var(--card);
   font-size: 12.5px;
   font-weight: 600;
   color: var(--muted);
 }
 .seg button.on {
-  background: var(--blue-bg);
-  color: var(--blue-ink);
+  background: var(--sel);
+  color: var(--link);
 }
 .seg button + button {
-  border-left: 1px solid var(--line-2);
+  border-left: 1px solid var(--border2);
 }
 
 /* ---------- responsive ---------- */
@@ -304,7 +304,7 @@
 }
 .proj-state h1 {
   font-size: 22px;
-  color: var(--ink);
+  color: var(--fg);
 }
 .proj-state-text {
   color: var(--muted);

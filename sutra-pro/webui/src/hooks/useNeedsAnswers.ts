@@ -1,7 +1,5 @@
 import { useCallback, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { errorWords } from '../components/attention/NeedsCard'
-import type { Answer } from '../components/attention/NeedsCard'
 import {
   answerQuestion,
   decideCard,
@@ -12,6 +10,15 @@ import {
 } from '../api/attention'
 import type { NamedProjectExtras, NeedsYouItem } from '../api/attention'
 import { routeOfRef } from '../lib/routes'
+
+/** How far an answer is: on its way, sent, or refused with the words to show. */
+export interface Answer {
+  status: 'pending' | 'done' | 'failed'
+  error?: string
+  /** D427, D451: the project a yes made when one of its files could not be added. The project stands, so the card still offers to open it. */
+  projectId?: string
+}
+export const errorWords = (err: unknown): string => (err instanceof Error && err.message ? err.message : 'That did not go through')
 
 /** What a <NeedsCard> needs besides the item itself and the elapsed time. */
 export interface CardHandlers {

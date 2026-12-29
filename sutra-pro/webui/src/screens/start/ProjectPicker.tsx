@@ -117,7 +117,7 @@ export function ProjectPicker({
               aria-expanded={open}
               onClick={() => setOpen((o) => !o)}
             >
-              or pick a project <Icon name="chevron" size={14} />
+              or pick a project <Icon name="down" size={14} />
             </button>
             {menu}
           </span>
@@ -137,7 +137,7 @@ export function ProjectPicker({
         onClick={() => setOpen((o) => !o)}
       >
         {current.name || current.id}
-        <Icon name="chevron" size={16} />
+        <Icon name="down" size={16} />
       </button>
       {menu}
     </span>

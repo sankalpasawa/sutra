@@ -54,17 +54,17 @@
   max-width: 100%;
   min-height: 24px;
   padding: 0 8px 0 3px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 999px;
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--card);
+  color: var(--fg);
   font: inherit;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
 .ss-tag:hover {
-  background: var(--hover);
+  background: var(--faint);
 }
 .ss-tag .avatar {
   flex: 0 0 18px;
@@ -77,7 +77,7 @@
 }
 .ss-text {
   min-width: 0;
-  color: var(--ink);
+  color: var(--fg);
   overflow-wrap: anywhere;
   line-height: 24px;
 }
@@ -86,7 +86,7 @@
   padding-top: 2px;
 }
 .ss-time {
-  color: var(--muted-2);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
   line-height: 24px;
   white-space: nowrap;
@@ -98,7 +98,7 @@
   height: 6px;
   margin-left: 6px;
   border-radius: 50%;
-  background: var(--blue);
+  background: var(--link);
   vertical-align: middle;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -119,10 +119,10 @@
   width: 100%;
   min-width: 0;
   padding: 6px 8px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--card);
+  color: var(--fg);
   font: inherit;
   text-align: left;
 }
@@ -135,7 +135,7 @@ a.ss-open {
 }
 button.ss-open:hover,
 a.ss-open:hover {
-  background: var(--hover);
+  background: var(--faint);
 }
 .ss-item-text {
   display: grid;
@@ -153,23 +153,23 @@ a.ss-open:hover {
   flex: 0 0 auto;
   padding: 2px 7px;
   border-radius: 999px;
-  background: var(--surface-2);
+  background: var(--sel);
   color: var(--muted);
   font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
 }
 .ss-chip[data-action='reused'] {
-  background: var(--green-bg);
-  color: var(--green);
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
+  color: var(--ok);
 }
 .ss-chip[data-action='extended'] {
-  background: var(--blue-bg);
-  color: var(--blue-ink);
+  background: var(--sel);
+  color: var(--link);
 }
 .ss-chip[data-action='created'] {
-  background: var(--amber-bg);
-  color: var(--amber);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
+  color: var(--warn);
 }
 
 /* the plan's phases, ids and marks (StepList) */
@@ -183,7 +183,7 @@ a.ss-open:hover {
 }
 .pw-id {
   flex: 0 0 auto;
-  color: var(--muted-2);
+  color: var(--muted);
   font-size: 11.5px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -196,45 +196,45 @@ a.ss-open:hover {
   width: 18px;
   height: 18px;
   border-radius: 5px;
-  background: var(--surface-2);
+  background: var(--sel);
   color: var(--muted);
   font-size: 11px;
   font-weight: 700;
   line-height: 1;
 }
 .pw-mark[data-mark='done'] {
-  background: var(--green-bg);
-  color: var(--green);
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
+  color: var(--ok);
 }
 .pw-mark[data-mark='back'] {
-  background: var(--red-bg);
-  color: var(--red);
+  background: var(--badbg);
+  color: var(--bad);
 }
 .pw-mark[data-mark='ask'] {
-  background: var(--amber-bg);
-  color: var(--amber);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
+  color: var(--warn);
 }
 .pw-mark[data-mark='live'] {
-  background: var(--blue-bg);
-  color: var(--blue-ink);
+  background: var(--sel);
+  color: var(--link);
 }
 .pw-audit {
   flex: 0 0 auto;
   padding: 2px 7px;
   border-radius: 999px;
-  background: var(--surface-2);
+  background: var(--sel);
   color: var(--muted);
   font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
 }
 .pw-audit[data-kind='checking'] {
-  background: var(--blue-bg);
-  color: var(--blue-ink);
+  background: var(--sel);
+  color: var(--link);
 }
 .pw-audit[data-kind='back'] {
-  background: var(--red-bg);
-  color: var(--red);
+  background: var(--badbg);
+  color: var(--bad);
 }
 /* the state sits at the right edge of the step row */
 .pw-step-head .pw-state {

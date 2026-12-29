@@ -26,9 +26,9 @@
   min-width: 0;
   max-width: 100%;
   padding: 2px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: var(--surface-2);
+  background: var(--sel);
 }
 .ppt-team {
   display: inline-flex;
@@ -47,7 +47,7 @@
   cursor: pointer;
 }
 .ppt-team.on {
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--card);
+  color: var(--fg);
   box-shadow: var(--shadow);
 }

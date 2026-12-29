@@ -101,8 +101,8 @@ class MemoryStorage implements Storage {
 }
 const resetTheme = (): void => {
   document.documentElement.removeAttribute('data-theme')
-  document.documentElement.style.removeProperty('--amber')
-  document.documentElement.style.removeProperty('--line-2')
+  document.documentElement.style.removeProperty('--warn')
+  document.documentElement.style.removeProperty('--border2')
 }
 const realStorage = Object.getOwnPropertyDescriptor(window, 'localStorage')
 
@@ -141,14 +141,14 @@ describe('the step flow is a Three.js scene', () => {
 
   it('paints the lines with the tokens of the theme in force and repaints when the theme changes', async () => {
     const root = document.documentElement
-    root.style.setProperty('--amber', '#aa5500')
-    root.style.setProperty('--line-2', '#cccccc')
+    root.style.setProperty('--warn', '#aa5500')
+    root.style.setProperty('--border2', '#cccccc')
     render(<StepGraph snapshot={SNAP} />)
     await screen.findByTestId('r3f-canvas')
     expect(screen.getAllByTestId('edge').map((e) => e.getAttribute('data-color'))).toEqual(['#cccccc', '#cccccc', '#aa5500'])
     // the dark theme redefines the tokens; the scene follows the store
-    root.style.setProperty('--amber', '#ffcc66')
-    root.style.setProperty('--line-2', '#333333')
+    root.style.setProperty('--warn', '#ffcc66')
+    root.style.setProperty('--border2', '#333333')
     act(() => setTheme('dark'))
     expect(screen.getAllByTestId('edge').map((e) => e.getAttribute('data-color'))).toEqual(['#333333', '#333333', '#ffcc66'])
   })

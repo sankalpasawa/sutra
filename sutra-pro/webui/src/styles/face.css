@@ -1,0 +1,43 @@
+/* The faces of the team (components/ui/Face.tsx). The colours are the --face-* tokens; what moves is animated from lib/faces.ts. */
+.face {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.face svg {
+  display: block;
+  overflow: visible;
+}
+.face-head {
+  transform-origin: 24px 24px;
+}
+.face-edge {
+  stroke: var(--face-edge);
+  stroke-width: 1.5;
+}
+.face-eye {
+  fill: var(--face-eye);
+}
+.face-stitch {
+  stroke: var(--face-eye);
+  stroke-linecap: round;
+}
+.face-no {
+  position: absolute;
+  right: -6px;
+  bottom: -5px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--border2);
+  color: var(--fg);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 15px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}

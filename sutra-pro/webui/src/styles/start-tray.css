@@ -36,10 +36,10 @@
   justify-content: center;
   height: var(--control-h-sm);
   padding: 0 var(--control-pad-x);
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--border2);
   border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--ink-soft);
+  background: var(--card);
+  color: var(--fg2);
   font: inherit;
   font-size: 13px;
   font-weight: 600;
@@ -51,7 +51,7 @@
 .stq-hide:hover,
 .stq-btn:hover,
 .stq-undo:hover {
-  background: var(--hover);
+  background: var(--faint);
 }
 .stq-hide:focus-visible,
 .stq-btn:focus-visible,
@@ -65,7 +65,7 @@
 .stq-all {
   align-self: flex-start;
   margin-top: 10px;
-  color: var(--accent);
+  color: var(--primary);
   font-size: 14px;
   font-weight: 600;
   text-decoration: none;
@@ -81,9 +81,9 @@
   gap: 12px;
   min-width: 0;
   padding: 10px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--card);
 }
 .stq-dec-text {
   flex: 1 1 auto;
@@ -92,7 +92,7 @@
   flex-direction: column;
   gap: 2px;
   font-size: 14px;
-  color: var(--ink);
+  color: var(--fg);
   overflow-wrap: anywhere;
 }
 .stq-dec-where {
@@ -115,10 +115,10 @@
   width: min(780px, 100%);
   box-sizing: border-box;
   padding: 8px 12px;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--border2);
   border-radius: var(--radius);
-  background: var(--surface-2);
-  color: var(--ink-soft);
+  background: var(--sel);
+  color: var(--fg2);
   font-size: 13px;
 }
 .stq-toast > span {
@@ -131,11 +131,11 @@
   font-size: 14px;
   font-weight: 600;
   text-decoration: none;
-  border-bottom: 1px solid var(--line-2);
+  border-bottom: 1px solid var(--border2);
 }
 .stq-line:hover {
-  color: var(--accent);
-  border-bottom-color: var(--accent);
+  color: var(--primary);
+  border-bottom-color: var(--primary);
 }
 
 /* ---- Asha, above the heading ---- */
@@ -165,12 +165,12 @@
 }
 .start-asha-who b {
   font-size: 15px;
-  color: var(--ink);
+  color: var(--fg);
 }
 .start-asha-hi {
   margin: 0;
   font-size: 16px;
-  color: var(--ink-soft);
+  color: var(--fg2);
 }
 
 /* ---- Decide for me, on the composer ---- */
@@ -187,7 +187,7 @@
   width: 28px;
   height: 16px;
   border-radius: 999px;
-  background: var(--line-2);
+  background: var(--border2);
   transition: background 0.15s ease;
 }
 .start-switch-track i {
@@ -197,17 +197,17 @@
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: var(--surface);
+  background: var(--card);
   transition: transform 0.15s ease;
 }
 .start-switch.on .start-switch-track {
-  background: var(--accent);
+  background: var(--primary);
 }
 .start-switch.on .start-switch-track i {
   transform: translateX(12px);
 }
 .start-switch-note {
-  color: var(--amber);
+  color: var(--warn);
   font-size: 12px;
 }
 @media (prefers-reduced-motion: reduce) {

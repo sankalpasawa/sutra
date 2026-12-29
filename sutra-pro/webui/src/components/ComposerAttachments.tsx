@@ -19,7 +19,7 @@ export function AttachButton({ onPick }: { onPick: (files: File[]) => void }): R
     <>
       <input ref={input} type="file" multiple hidden tabIndex={-1} aria-label="Choose files to attach" onChange={onChange} />
       <button type="button" className="btn ghost ctl" title="Attach files" onClick={() => input.current?.click()}>
-        <Icon name="attach" size={16} />
+        <Icon name="clip" size={16} />
         <span className="lbl only-wide">Add files</span>
       </button>
     </>
@@ -43,7 +43,7 @@ export function AttachmentChips({
     <div className="composer-files" role="status" aria-label="Attached files">
       {files.map((f) => (
         <span className={`file-chip file-chip-${f.status}`} key={f.key} title={f.error ?? f.name}>
-          <Icon name={f.kind === 'image' ? 'file' : 'attach'} size={13} />
+          <Icon name={f.kind === 'image' ? 'file' : 'clip'} size={13} />
           <span className="fc-name">{f.name}</span>
           <FileChipMarks name={f.name} size={f.size} />
           {f.status === 'uploading' && <span className="fc-state">uploading…</span>}
@@ -57,7 +57,7 @@ export function AttachmentChips({
           )}
           {f.status === 'ready' && f.inProject && <span className="fc-state fc-state-ok">in project</span>}
           <button type="button" className="fc-remove" aria-label={`Remove ${f.name}`} onClick={() => onRemove(f.key)}>
-            <Icon name="close" size={12} />
+            <Icon name="x" size={12} />
           </button>
         </span>
       ))}

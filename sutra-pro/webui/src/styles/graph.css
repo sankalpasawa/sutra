@@ -6,7 +6,7 @@
   font-size: 11px;
   font-weight: 600;
   color: var(--muted);
-  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  background: color-mix(in srgb, var(--card) 80%, transparent);
   padding: 1px 6px;
   border-radius: 6px;
   white-space: nowrap;
@@ -14,7 +14,7 @@
   user-select: none;
 }
 .g3d-label.sel {
-  color: var(--ink);
+  color: var(--fg);
   font-weight: 700;
 }
 
@@ -26,7 +26,7 @@
   font-family: var(--font-body);
   font-size: 9.5px;
   font-weight: 600;
-  fill: var(--muted-2);
+  fill: var(--muted);
 }
 .g2d-node:hover circle {
   filter: brightness(1.12);
@@ -38,7 +38,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--muted-2);
+  color: var(--muted);
   font-size: 13px;
 }
 
@@ -61,7 +61,7 @@
   grid-template-rows: minmax(0, 1fr);
   min-height: 320px;
   position: relative;
-  background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--blue-bg) 55%, var(--bg)), var(--bg));
+  background: radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--sel) 55%, var(--bg)), var(--bg));
 }
 
 /* global vault graph overlay */
@@ -78,7 +78,7 @@
   align-items: center;
   gap: 12px;
   padding: 14px 22px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
 }
 .vglobal-title {
   font-size: 17px;
@@ -86,13 +86,13 @@
 }
 .vglobal-sub {
   font-size: 12.5px;
-  color: var(--muted-2);
+  color: var(--muted);
 }
 .vglobal-stage {
   flex: 1;
   min-height: 0;
   position: relative;
-  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--blue-bg) 45%, var(--bg)), var(--bg));
+  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--sel) 45%, var(--bg)), var(--bg));
 }
 
 /* ---------- Agent Org: live empty states + the no-WebGL project list ---------- */
@@ -105,8 +105,8 @@
   margin: 0;
   padding: 8px 14px;
   border-radius: 10px;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--card);
+  border: 1px solid var(--border);
   color: var(--muted);
   font-size: 13px;
   text-align: center;
@@ -118,7 +118,7 @@
   padding: 24px 32px;
   display: grid;
   gap: 10px;
-  color: var(--ink);
+  color: var(--fg);
 }
 .org-list li {
   display: flex;

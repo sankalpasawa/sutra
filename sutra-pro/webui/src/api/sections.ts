@@ -118,7 +118,7 @@ export function newSectionId(taken: Iterable<string>, random: (n: number) => str
 
 export type SectionChange = { ok: true; doc: SectionsDoc } | { ok: false; problem: string }
 
-/** Pure: a new document with a section named `name` at the end (a fresh id, no teams, FOLDED SHUT: every group starts closed, D536), as the old sidebar's add(). */
+/** Pure: a new document with a section named `name` at the end (a fresh id, no teams, open: the next thing the owner does is fill it). */
 export function addSection(
   doc: SectionsDoc,
   name: string,
@@ -128,7 +128,7 @@ export function addSection(
   const problem = sectionNameProblem(clean)
   if (problem) return { ok: false, problem }
   if (doc.sections.length >= MAX_SECTIONS) return { ok: false, problem: TOO_MANY_SECTIONS }
-  const section: SectionEntry = { id: newSectionId(doc.sections.map((s) => s.id), random), name: clean, teams: [], collapsed: true, archived: false }
+  const section: SectionEntry = { id: newSectionId(doc.sections.map((s) => s.id), random), name: clean, teams: [], collapsed: false, archived: false }
   const copy = copyDoc(doc)
   return { ok: true, doc: build([...copy.sections, section], copy.archivedTeams), section }
 }

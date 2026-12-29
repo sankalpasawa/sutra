@@ -1,518 +1,378 @@
-/** LiveChat — the ONE live chat component the whole app mounts: Start (the org chat), a project (the
- *  team chat) and the node drawer all render `<LiveChat sid=… variant=… />`. It owns the header, the
- *  optional chat switcher, in-chat search, the provider pill, the streaming transcript (tool calls and
- *  thinking drawn with the shared session cards), scroll pinning with a "N new messages below" pill, the
- *  Agents tab, the Session view (this chat's Claude session) and the composer. The brain is useLiveChat; this file is the view. Migration of chat_live_view.js +
- *  chat_view.js + chat_switch.js glue.
- */
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { fetchNode } from '../../api/node'
-import { useLiveChat } from '../../hooks/useLiveChat'
-import type { FullMessage, LiveTurnView } from '../../hooks/useLiveChat'
+import { fetchTeamAgents } from '../../api/chat'
 import type { ChatSessionOut, TeamAgent, ThreadMessage } from '../../api/chat'
-import { ORG_PHASE_LABEL } from '../../api/orgChat'
-import { Avatar, AGENT_COLOR } from '../ui/Avatar'
-import { ClampText } from '../ui/ClampText'
-import { Icon } from '../ui/Icon'
-import { Markdown } from './markdown'
-import { toToolBlock } from './blocks'
-import { isBlank, liveParts, messageParts } from './messageModel'
-import type { Part } from './messageModel'
+import { useLiveChat } from '../../hooks/useLiveChat'
+import { JOB, faceOf, isJob } from '../../lib/faces'
+import type { AgentKey } from '../../api/types'
 import { AgentSession } from '../session/AgentSession'
 import { AgentSessionPanel } from '../session/AgentSessionPanel'
-import { ThinkingRow } from '../session/ThinkingRow'
-import { ToolCard } from '../session/ToolCard'
-import { ChatCardView } from './ChatCardView'
+import { Button, IconButton } from '../ui/Button'
+import { Face } from '../ui/Face'
+import type { FaceState } from '../ui/Face'
+import { Icon } from '../ui/Icon'
+import { Menu } from '../ui/Menu'
+import type { MenuEntry, MenuItem } from '../ui/Menu'
+import { Seg, Switch } from '../ui/controls'
+import { ChatRuns } from './ChatRuns'
+import { ChatSearch } from './ChatSearch'
 import { Composer } from './Composer'
 import type { DraftSeed } from './Composer'
-import { ProviderPill } from './ProviderPill'
-import { ChatSearchBox } from './ChatSearchBox'
-import { ChatSwitcher } from './ChatSwitcher'
-import { AgentsTab } from './AgentsTab'
-import { distance, lastId, newCount, pillLabel } from './scroll'
+import { Answering, Message } from './Message'
+import type { Speaker } from './Message'
+import { loadMode, saveMode } from './draft'
+import type { ComposerMode } from './draft'
 import { messageKey } from './hitlink'
+import { distance, lastId, newCount, pillLabel } from './scroll'
 import '../../styles/session.css'
-import '../../styles/livechat.css'
-import '../../styles/livechat-hit.css'
+import '../../styles/chat.css'
 
-function whoColor(who: string): string {
-  if (who === 'Asha') return 'var(--accent)'
-  if (who === 'Identity') return AGENT_COLOR.identity
-  if (who === 'sutra' || who === 'Sutra') return 'var(--accent)'
-  return 'var(--blue)'
+/** What each function is good to talk to about. */
+const ABOUT: Record<AgentKey, string> = {
+  identity: 'for anything',
+  adaptation: 'how the work is split',
+  priority: 'what it costs',
+  coordination: 'who does what, and when',
+  audit: 'what was checked',
 }
-
-/* ---------------- one part of a message ---------------- */
-/** A part of a message that sits in the body bubble (files and notices sit below it). */
-function BodyPart({ part, user }: { part: Part; user: boolean }): ReactElement | null {
-  switch (part.t) {
-    case 'text':
-      if (part.streaming) return <Markdown text={part.text} streaming />
-      return user ? (
-        <ClampText text={part.text} className="lc-plain">
-          {part.text}
-        </ClampText>
-      ) : (
-        <ClampText text={part.text}>
-          <Markdown text={part.text} />
-        </ClampText>
-      )
-    case 'thinking':
-      // a thought that is still going has no record to open yet; a settled one is the shared row (the chat keeps no thinking text).
-      return part.open ? (
-        <div className="lc-cards">
-          <div className="as-row as-think as-think-empty" data-kind="thinking">
-            <span className="as-badge as-badge-think" aria-hidden="true">
-              &hellip;
-            </span>
-            <span className="as-main trunc">Thinking&hellip;</span>
-            <span className="as-end" />
-          </div>
-        </div>
-      ) : (
-        <div className="lc-cards">
-          <ThinkingRow block={{ kind: 'thinking', id: 'thought', label: 'Thought', text: '', durationMs: null, expandable: false }} />
-        </div>
-      )
-    case 'tools':
-      return (
-        <div className="lc-cards">
-          {part.blocks.map((b) => (
-            <ToolCard key={b.id} tool={toToolBlock(b)} />
-          ))}
-        </div>
-      )
-    case 'card':
-      return <ChatCardView card={part.card} />
-    default:
-      return null
-  }
-}
-
-const inBody = (p: Part): boolean => p.t !== 'files' && p.t !== 'notice'
-
-/** The notices and the file list that sit under the body bubble. */
-function Tail({ parts, onRetry }: { parts: Part[]; onRetry?: () => void }): ReactElement {
-  const names = parts.flatMap((p) => (p.t === 'files' ? p.names : []))
-  return (
-    <>
-      {names.length > 0 && (
-        <ul className="lc-msg-files">
-          {names.map((n, i) => (
-            <li key={i} title={n}>
-              <Icon name="file" size={12} />
-              <span className="lc-msg-file">{n}</span>
-            </li>
-          ))}
-        </ul>
-      )}
-      {parts.map((p, i) =>
-        p.t === 'notice' ? (
-          <div key={i} className={`lc-sendstate${p.tone === 'bad' ? ' bad' : ''}`}>
-            <span>{p.text}</span>
-            {p.retry && onRetry && (
-              <button type="button" className="linkbtn" onClick={onRetry}>
-                Try again
-              </button>
-            )}
-          </div>
-        ) : null,
-      )}
-    </>
-  )
-}
-
-/* ---------------- one stored message ---------------- */
-/** Draws what `messageParts` says and nothing else: a message with nothing to show is not drawn (null),
- *  so there is never a head with no body under it. */
-function MessageView({ m, who, onRetrySend, hit = false }: { m: FullMessage; who: string; onRetrySend: (id: string) => void; hit?: boolean }): ReactElement | null {
-  const parts = messageParts(m)
-  if (isBlank(parts)) return null
-  const role = m.role
-  const author = role === 'user' ? 'You' : m.who && m.who !== 'user' && m.who !== 'sutra' ? m.who : who
-  const via = m.via
-  const body = parts.filter(inBody)
-
-  return (
-    <div
-      className={`lc-msg lc-${role}${m.send === 'failed' ? ' failed' : ''}${m.kind === 'error' ? ' error' : ''}${m.kind === 'note' ? ' note' : ''}${hit ? ' lc-hit' : ''}`}
-      data-mid={m.id}
-      aria-current={hit ? 'true' : undefined}
-    >
-      <div className="lc-msg-head">
-        <span className="lc-msg-who">{author}</span>
-        {via?.provider && role !== 'user' && <span className="lc-via">{via.model || via.provider}</span>}
-      </div>
-      {body.length > 0 && (
-        <div className="lc-msg-body">
-          {body.map((p, i) => (
-            <BodyPart key={i} part={p} user={role === 'user'} />
-          ))}
-        </div>
-      )}
-      <Tail parts={parts} onRetry={() => onRetrySend(m.id)} />
-    </div>
-  )
-}
-
-/* ---------------- the turn streaming right now ---------------- */
-function LiveTurn({ turn, who, onStop, onRetry }: { turn: LiveTurnView; who: string; onStop: () => void; onRetry: (id: number) => void }): ReactElement {
-  const stateLabel: Record<string, string> = {
-    accepted: 'Starting…',
-    connecting: 'Connecting…',
-    running: '',
-    backoff: 'Retrying…',
-    stopping: 'Stopping…',
-    done: '',
-    stopped: 'Stopped',
-    failed: '',
-  }
-  const parts = liveParts(turn.blocks)
-  // the model has said and done nothing yet: one bubble with a working indicator, never a bare head.
-  const working = turn.state === 'running' && isBlank(parts)
-  return (
-    <div className="lc-msg lc-agent lc-live" aria-live="polite">
-      <div className="lc-msg-head">
-        <span className="lc-msg-who">{turn.who || who}</span>
-        {turn.provider && <span className="lc-via">{turn.model || turn.provider}</span>}
-      </div>
-      {(!isBlank(parts) || working) && (
-        <div className="lc-msg-body">
-          {parts.map((p, i) => (
-            <BodyPart key={i} part={p} user={false} />
-          ))}
-          {working && (
-            <span className="lc-dots lc-working" role="img" aria-label="Working">
-              <span />
-              <span />
-              <span />
-            </span>
-          )}
-        </div>
-      )}
-      {turn.state !== 'running' && turn.state !== 'done' && stateLabel[turn.state] !== '' && (
-        <div className="lc-turn-state" role="status">
-          <span className="lc-dots" aria-hidden="true">
-            <span />
-            <span />
-            <span />
-          </span>
-          {stateLabel[turn.state]}
-          {turn.state === 'running' && turn.idleLimitS && turn.idleMs > 2000 ? ` (quiet ${Math.round(turn.idleMs / 1000)}s)` : ''}
-        </div>
-      )}
-      {turn.state === 'failed' && (
-        <div className="lc-sendstate bad">
-          <span>{turn.error ?? 'The model could not answer.'}</span>
-          {turn.messageId != null && (
-            <button type="button" className="linkbtn" onClick={() => onRetry(turn.messageId as number)}>
-              Try again
-            </button>
-          )}
-        </div>
-      )}
-      {(turn.state === 'running' || turn.state === 'connecting' || turn.state === 'accepted') && (
-        <button type="button" className="lc-stop-inline" onClick={onStop}>
-          Stop
-        </button>
-      )}
-    </div>
-  )
-}
-
-/** A figure the session does not carry: the panel prints a dash for anything that is not a number. */
-const NOT_SENT = null as unknown as number
-
-/** The agent row of a chat whose session is an agent's (function or step); `null` for a team or company chat, which has no such row.
- *  Only what the session itself says goes in: the figures the server did not send stay empty, so the panel shows a dash. */
-function sessionAgent(session: ChatSessionOut | undefined, live: boolean): TeamAgent | null {
-  if (!session || (session.kind !== 'function' && session.kind !== 'step')) return null
-  return {
-    agent: session.node_id,
-    label: session.title,
-    kind: session.kind,
-    title: session.title,
-    session_id: session.id,
-    node_id: session.node_id,
-    run_id: session.run_id ?? null,
-    task_id: null,
-    state: live ? 'running' : session.status,
-    live,
-    status: session.status,
-    own: null,
-    effective: { provider: session.connector, model: session.model },
-    usage: { calls: NOT_SENT, usd: NOT_SENT, tokens_in: NOT_SENT, tokens_out: NOT_SENT, by_purpose: {} },
-    last_at: null,
-  }
-}
-
-/** The team an agent chat belongs to, for the wide dialog (it follows that team's agent row): the opener's own `deptId`, else the team of
- *  the chat's node (`GET /api/graph/nodes/{id}`), read only once the dialog is asked for. Undefined while unknown or when the node has none. */
-function useAgentDept(given: string | undefined, nodeId: string | undefined, wanted: boolean): string | undefined {
-  const [found, setFound] = useState<{ node: string; dept: string } | null>(null)
-  useEffect(() => {
-    if (given || !wanted || !nodeId) return
-    let alive = true
-    fetchNode(nodeId).then(
-      (n) => {
-        if (alive && n.deptId) setFound({ node: nodeId, dept: n.deptId })
-      },
-      () => {
-        /* no team to follow: the dialog keeps the facts it was opened with */
-      },
-    )
-    return () => {
-      alive = false
-    }
-  }, [given, wanted, nodeId])
-  return given ?? (found !== null && found.node === nodeId ? found.dept : undefined)
-}
-
-/** How many of the newest messages a chat shows; "Show earlier messages" adds this many more. */
+/** How many of the newest messages a chat shows; "Earlier messages" adds this many more. */
 const WINDOW = 100
 
-/* ---------------- the component ---------------- */
 export interface LiveChatProps {
+  /** The chat of this page. Another chat (an agent of the team, one a search found) opens in its place, in the same column. */
   sid?: string
   variant?: 'org' | 'team' | 'node'
+  /** Who answers: their name and face. Without a name the chat's own title stands over it. */
   who?: string
-  blurb?: string
+  speaker?: Speaker
+  /** What they do now, for the face, and one line of it under the name. */
+  state?: FaceState
+  status?: ReactNode
+  /** At the right of the head (the switch "Decide for me"). */
+  side?: ReactNode
+  /** The column can be folded to a strip: the page keeps whether it is. Without it the chat fills the room it is given. */
+  fold?: { folded: boolean; onFold: (folded: boolean) => void }
+  /** The page's own entries at the top of the menu under the name. */
+  menu?: ReadonlyArray<MenuEntry>
+  /** The team whose agents can be talked to, and the numbers the page gives its builders (by workflow id). */
   deptId?: string
+  numbers?: Readonly<Record<string, number>>
+  /** What is shown when there is no chat to read. */
   fallback?: ThreadMessage[]
-  onClose?: () => void
-  /** open another chat. `messageId` is the message a search hit matched, when the caller came from
-   *  one: the route carries it as `?m=<id>` (hitlink.ts) so the chat lands on that line. */
+  /** Open another chat (at one message) somewhere else than here. Without it, it opens in this column. */
   onOpenChat?: (sid: string, messageId?: number) => void
-  /** land on one stored message instead of the newest: scroll to it and mark it. Fed by the
-   *  `?m=<id>` of /chat/:sid (ChatPage), which an in-chat search hit writes. */
+  /** Land on one message instead of the newest: scroll to it and mark it. */
   focusMessageId?: number
-  showSwitcher?: boolean
-  /** The message box's hint, when the caller knows better than the composer's own (the team page's follows the run). */
   placeholder?: string
-  /** Words the message box starts with when the caller asks (the team page's "Ask for a change"); see Composer's `DraftSeed`. */
   draftSeed?: DraftSeed
-  /** extra content (a decision card, a progress log) rendered at the end of the transcript. */
+  /** Shown after the last message. */
   children?: ReactNode
-  /** A control that sits just above the message box (Pause, Stop), outside the scrolling transcript. */
-  controls?: ReactNode
-  /** D698: the team's run is working (the team page): the box writes to the run, where Asha (Identity) answers at once. */
+  /** In the place of the message box: the open question. */
+  foot?: ReactNode
+  /** The team's run is working: the words go to the run, where the Chief of Staff answers at once and every agent reads them at its next step
+   *  (D698). There is no choice of where they go. */
   teamWorking?: boolean
 }
 
+/** The one chat of the app: at the right of a project, of the company, in the drawer of an agent, and as a page of its own. A face and a name
+ *  with one menu (whom to talk to, look something up, what it runs on), what was said, and the message box. */
 export function LiveChat(props: LiveChatProps): ReactElement {
-  const { sid, variant = 'team', who = 'Sutra', blurb = '', deptId, fallback = [], onClose, onOpenChat, focusMessageId, showSwitcher = false, placeholder, draftSeed, children, controls, teamWorking } = props
-  const chat = useLiveChat(sid, fallback)
-  const [panel, setPanel] = useState<'none' | 'search' | 'model' | 'agents' | 'session'>('none')
+  const { sid, onOpenChat, fold, focusMessageId } = props
+  const [other, setOther] = useState<{ sid: string; message?: number; agent?: TeamAgent } | null>(null)
+  useEffect(() => setOther(null), [sid])
+  const open = useCallback(
+    (to: string, message?: number, agent?: TeamAgent): void => {
+      if (onOpenChat) onOpenChat(to, message)
+      else setOther(to === sid && message === undefined ? null : { sid: to, message, agent })
+    },
+    [sid, onOpenChat],
+  )
+  const name = props.who || (props.variant === 'org' ? JOB.identity : '')
+
+  if (fold?.folded)
+    return (
+      <aside className="chat-strip" aria-label={`Chat with the ${name || 'team'}, folded`}>
+        <IconButton icon="panelR" size={15} label="Open the chat" onClick={() => fold.onFold(false)} />
+        <Face kind={props.speaker?.kind ?? 'identity'} no={props.speaker?.no} size={28} state={props.state} />
+        <span className="chat-strip-words">{props.status}</span>
+      </aside>
+    )
+  return <Chat key={`${other?.sid ?? sid ?? ''}:${other?.message ?? focusMessageId ?? ''}`} {...props} shown={other?.sid ?? sid} other={other} open={open} name={name} />
+}
+
+type Look = 'chat' | 'search' | 'session'
+
+function Chat({
+  shown,
+  other,
+  open,
+  name,
+  sid,
+  variant = 'team',
+  speaker = { kind: 'identity' },
+  state,
+  status,
+  side,
+  fold,
+  menu = [],
+  deptId,
+  numbers = {},
+  fallback = [],
+  focusMessageId,
+  placeholder,
+  draftSeed,
+  children,
+  foot,
+  teamWorking = false,
+}: LiveChatProps & { shown?: string; other: { sid: string; message?: number; agent?: TeamAgent } | null; open: (sid: string, message?: number, agent?: TeamAgent) => void; name: string }): ReactElement {
+  const home = shown === sid
+  const chat = useLiveChat(shown, home ? fallback : [])
+  const [look, setLook] = useState<Look>('chat')
   const [wide, setWide] = useState(false)
-  const scrollRef = useRef<HTMLDivElement>(null)
-  const hitKey = focusMessageId != null ? messageKey(focusMessageId) : ''
-  // a chat opened at one message starts parked, so the pinning below never yanks the reader
-  // off the line the search hit matched.
-  const [parked, setParked] = useState(hitKey !== '')
-  const [seenId, setSeenId] = useState(0)
-  const prevCount = useRef(chat.messages.length)
-  const [hit, setHit] = useState(hitKey)
-  const hitDone = useRef('')
-  // the newest WINDOW messages are drawn; one button shows WINDOW more (a client-side window over the loaded tail).
-  const [shown, setShown] = useState(WINDOW)
-  const grow = useRef<number | null>(null)
-  useEffect(() => setShown(WINDOW), [sid])
+  const [ask, setAsk] = useState(false)
+  // the company's chat plans a request into projects; every other chat answers here when it can
+  const opening: ComposerMode = variant === 'org' || !chat.canAskModel ? 'team' : 'direct'
+  const [picked, setPicked] = useState<ComposerMode | ''>(() => (shown ? loadMode(shown) : ''))
+  const choice = chat.canAskModel && !chat.isAgentChat && !teamWorking
+  const mode: ComposerMode = choice ? picked || opening : 'team'
 
-  useEffect(() => {
-    if (panel === 'model' && !chat.providers) chat.loadProviders()
-  }, [panel, chat])
+  /* ---- who is on the other side ---- */
+  const [agents, setAgents] = useState<TeamAgent[]>([])
+  const readAgents = useCallback((): void => {
+    if (deptId) fetchTeamAgents(deptId).then((a) => setAgents(Array.isArray(a) ? a : []), () => undefined)
+  }, [deptId])
+  useEffect(readAgents, [readAgents])
 
-  // scroll pinning: follow the newest line unless the reader moved up.
+  const agent = other?.agent ?? agents.find((a) => a.session_id === shown)
+  const builder = (a: TeamAgent): string => (numbers[a.agent] ? `Builder ${numbers[a.agent]}` : 'Builder')
+  const who = (a: TeamAgent): string => (a.kind === 'function' ? (isJob(a.agent) ? JOB[a.agent] : a.label) : builder(a))
+  const them: Speaker = home || !agent ? speaker : { kind: faceOf(agent.agent) ?? 'builder', no: numbers[agent.agent] }
+  const title = home || !agent ? (home && name) || chat.session?.title || name || 'Chat' : who(agent)
+  const line = home ? status : agent ? (agent.kind === 'function' && isJob(agent.agent) ? ABOUT[agent.agent] : agent.title || agent.label) : 'An older chat'
+
+  const talk = (a: TeamAgent): MenuItem => ({
+    label: who(a),
+    sub: a.kind === 'function' && isJob(a.agent) ? ABOUT[a.agent] : a.title || a.label,
+    face: { kind: faceOf(a.agent) ?? 'builder', no: numbers[a.agent] },
+    on: a.session_id === shown,
+    onPick: () => open(a.session_id, undefined, a),
+  })
+  // the chat of the page is the Chief of Staff's: its own agent chat is not a second one
+  const functions = agents.filter((a) => a.kind === 'function' && a.agent !== 'identity')
+  const builders = agents.filter((a) => a.kind !== 'function').sort((a, b) => Number(b.live) - Number(a.live) || (b.last_at ?? '').localeCompare(a.last_at ?? ''))
+  const first = builders.find((a) => a.live)
+  const others = builders.filter((a) => a !== first)
+  const people: Array<MenuEntry | false> =
+    agents.length === 0
+      ? home || !sid
+        ? []
+        : [{ label: name || 'Back to the chat', icon: 'back', onPick: () => open(sid) }]
+      : [
+          { label: name || JOB.identity, sub: ABOUT.identity, face: { kind: speaker.kind, no: speaker.no }, on: home, onPick: () => sid && open(sid) },
+          ...functions.map(talk),
+          first ? talk(first) : false,
+          '-',
+          others.length > 0 && { label: first ? 'Another builder' : 'A builder', icon: 'users', items: others.slice(0, 40).map(talk), itemsLabel: 'Builders' },
+        ]
+
+  /* ---- what was said: follow the newest line until the reader moves up ---- */
+  const target = other?.message ?? (home ? focusMessageId : undefined)
+  const hit = target === undefined ? '' : messageKey(target)
+  const scroll = useRef<HTMLDivElement>(null)
+  const [parked, setParked] = useState(hit !== '')
+  const [seen, setSeen] = useState(0)
+  const before = useRef(chat.messages.length)
+  const above = useRef(0)
   useLayoutEffect(() => {
-    const el = scrollRef.current
+    const el = scroll.current
     if (!el) return
-    const grew = chat.messages.length > prevCount.current
-    prevCount.current = chat.messages.length
-    const atBottom = distance(el) <= 24
-    if (!parked && (atBottom || grew)) {
+    const grew = chat.messages.length > before.current
+    before.current = chat.messages.length
+    if (!parked && (grew || distance(el) <= 24)) {
       el.scrollTop = el.scrollHeight
-      setSeenId(lastId(chat.messages))
+      setSeen(lastId(chat.messages))
     }
-  }, [chat.messages, chat.live, parked])
-
-  // a search hit opened this chat at one message (`?m=<id>` -> focusMessageId): stop following the
-  // newest line, and mark that message. Opening another hit in the same chat re-arms this.
-  useEffect(() => {
-    setHit(hitKey)
-    hitDone.current = ''
-    if (hitKey !== '') setParked(true)
-  }, [hitKey])
-
-  // …then put it in view, once the history that holds it has arrived.
-  useLayoutEffect(() => {
-    if (hit === '' || hitDone.current === hit) return
-    const el = scrollRef.current
+  }, [chat.messages, chat.live, parked, look])
+  const onScroll = (): void => {
+    const el = scroll.current
     if (!el) return
+    if (distance(el) <= 24) {
+      setParked(false)
+      setSeen(lastId(chat.messages))
+    } else if (el.scrollTop < above.current - 1) setParked(true)
+    above.current = el.scrollTop
+  }
+  const toNewest = (): void => {
+    if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight
+    setParked(false)
+    setSeen(lastId(chat.messages))
+  }
+
+  // one message a search found: in view once the history that holds it is here
+  const landed = useRef(false)
+  useLayoutEffect(() => {
+    const el = scroll.current
+    if (hit === '' || landed.current || !el) return
     const node = el.querySelector<HTMLElement>(`[data-mid="${hit}"]`)
     if (!node) return
-    hitDone.current = hit
-    node.scrollIntoView?.({ block: 'center' })
-    // jsdom and any browser that refuses scrollIntoView still land near the line.
+    landed.current = true
     el.scrollTop = Math.max(0, node.offsetTop - Math.floor(el.clientHeight / 3))
   }, [hit, chat.messages])
 
-  // a search hit older than the window opens the window to it.
-  const hitAt = hit === '' ? -1 : chat.messages.findIndex((m) => m.id === hit)
-  const count = Math.max(shown, hitAt >= 0 ? chat.messages.length - hitAt : 0)
+  // a window over what was loaded: the newest messages, back to the one that was looked for
+  const [more, setMore] = useState(WINDOW)
+  const at = hit === '' ? -1 : chat.messages.findIndex((m) => m.id === hit)
+  const count = Math.max(more, at >= 0 ? chat.messages.length - at : 0)
   const hidden = Math.max(0, chat.messages.length - count)
-  const visible = hidden > 0 ? chat.messages.slice(hidden) : chat.messages
-
-  // after earlier messages are drawn above, keep the reader on the line they were reading.
+  const height = useRef<number | null>(null)
   useLayoutEffect(() => {
-    const el = scrollRef.current
-    if (!el || grow.current === null) return
-    el.scrollTop += el.scrollHeight - grow.current
-    grow.current = null
+    const el = scroll.current
+    if (el && height.current !== null) el.scrollTop += el.scrollHeight - height.current // stay on the line that was being read
+    height.current = null
   }, [count])
 
-  const showEarlier = (): void => {
-    grow.current = scrollRef.current?.scrollHeight ?? null
-    setShown(count + WINDOW)
-  }
+  const pill = parked ? pillLabel(newCount(chat.messages, seen), { live: chat.replying }) : ''
+  const session = chat.session
+  // the raw session is read again whenever the chat moves
+  const moved = `${session?.live?.seq ?? ''}:${lastId(chat.messages)}:${chat.live?.state ?? ''}:${chat.live?.blocks.length ?? 0}`
 
-  const onScroll = (): void => {
-    const el = scrollRef.current
-    if (!el) return
-    const d = distance(el)
-    if (d <= 24) {
-      setParked(false)
-      setSeenId(lastId(chat.messages))
-    } else if (el.scrollTop < (el as HTMLElement & { _prev?: number })._prev! - 1) {
-      setParked(true)
-    }
-    ;(el as HTMLElement & { _prev?: number })._prev = el.scrollTop
-  }
-
-  const jumpLatest = (): void => {
-    const el = scrollRef.current
-    if (!el) return
-    el.scrollTop = el.scrollHeight
-    setParked(false)
-    setSeenId(lastId(chat.messages))
-  }
-
-  // the Session view reads now whenever the chat moves: a stored message arrives, or the streaming turn gains a block or changes state.
-  const liveSeq = `${chat.session?.live?.seq ?? ''}:${lastId(chat.messages)}:${chat.live?.state ?? ''}:${chat.live?.blocks.length ?? 0}`
-  // "Open wide" is the panel of an AGENT's session (its facts are an agent row); a team or company chat has no such row.
-  const wideAgent = sessionAgent(chat.session, chat.live !== null)
-  // the dialog follows its team's agent row: a chat opened with no team (the /chat/:sid page) finds it from its node
-  const wideDept = useAgentDept(deptId, wideAgent?.node_id, wide)
-
-  const pending = newCount(chat.messages, seenId)
-  const pill = pillLabel(pending, { live: chat.replying && parked })
-  const title = variant === 'org' ? 'Company' : who && who !== 'Sutra' ? who : chat.session?.title || who
+  const hint = chat.isAgentChat
+    ? `A note for the ${title}, read at the next step…`
+    : (home && placeholder) || (mode === 'team' ? 'Tell the team what to do next…' : ask ? 'Ask a question. Nothing is changed…' : 'Ask anything, or tell the team a change…')
 
   return (
-    <aside className="lc" aria-label={`Chat with ${title}`}>
-      <header className="lc-head">
-        <Avatar initials={title.charAt(0)} color={whoColor(who)} size={26} />
-        <div className="lc-who">
-          <div className="lc-name">{title}</div>
-          {blurb && <div className="lc-blurb">{blurb}</div>}
-        </div>
-        {/* the org conversation's progress phase (GET /api/chats/{sid} `phase`, org sessions only —
-            models.py:218). The old Home drew it as the #sprog strip; it is the chat's own state, so
-            it belongs to the one chat component, not to a second org-only panel. */}
-        {variant === 'org' && chat.session?.phase && (
-          <span className="lc-phase" title="What the chat agent is doing now">
-            {ORG_PHASE_LABEL[chat.session.phase]}
-          </span>
-        )}
-        <div className="lc-head-tools">
-          <button type="button" className={`iconbtn${panel === 'search' ? ' on' : ''}`} aria-label="Search this chat" aria-pressed={panel === 'search'} onClick={() => setPanel((p) => (p === 'search' ? 'none' : 'search'))}>
-            <Icon name="search" size={15} />
-          </button>
-          {sid && (
-            <button type="button" className="as-btn" aria-pressed={panel === 'session'} onClick={() => setPanel((p) => (p === 'session' ? 'none' : 'session'))}>
-              Session
+    <aside className={`chat${fold ? ' col' : ''}`} aria-label={`Chat with the ${title}`}>
+      <header className="ch-head">
+        <Face kind={them.kind} no={them.no} size={28} state={home ? state : agent?.live ? 'work' : 'idle'} />
+        <Menu
+          label="This chat"
+          width={336}
+          align="start"
+          items={[
+            ...menu,
+            menu.length > 0 && '-',
+            ...people,
+            shown !== undefined && { label: 'Look something up in this chat', icon: 'search', onPick: () => setLook('search') },
+            shown !== undefined && { label: 'Every word of it', sub: 'its raw session, step by step', icon: 'code', onPick: () => setLook('session') },
+            shown !== undefined && !chat.isAgentChat && '-',
+            shown !== undefined && !chat.isAgentChat && 'This chat runs on',
+            shown !== undefined && !chat.isAgentChat && { node: <ChatRuns providers={chat.providers} load={chat.loadProviders} onChoose={(b) => void chat.choose(b)} /> },
+            choice && {
+              node: (
+                <>
+                  <Seg
+                    small
+                    label="Where your words go"
+                    value={mode}
+                    options={[
+                      { value: 'direct', label: 'Answered here' },
+                      { value: 'team', label: 'To the team' },
+                    ]}
+                    onChange={(m: ComposerMode) => {
+                      setPicked(m)
+                      if (shown) saveMode(shown, m)
+                    }}
+                  />
+                  {mode === 'direct' && <Switch label="Ask only, change nothing" checked={ask} onChange={setAsk} />}
+                </>
+              ),
+            },
+          ]}
+          trigger={(p) => (
+            <button
+              type="button"
+              className="ch-who"
+              {...p}
+              onClick={() => {
+                readAgents()
+                p.onClick()
+              }}
+            >
+              <span className="ch-name">
+                <span className="k-ell">{title}</span>
+                <Icon name="down" size={12} />
+              </span>
+              {line && <span className="ch-line k-ell">{line}</span>}
             </button>
           )}
-          {panel === 'session' && wideAgent && (
-            <button type="button" className="as-btn" onClick={() => setWide(true)}>
-              Open wide
-            </button>
-          )}
-          <button type="button" className={`iconbtn${panel === 'model' ? ' on' : ''}`} aria-label="Model and provider" aria-pressed={panel === 'model'} onClick={() => setPanel((p) => (p === 'model' ? 'none' : 'model'))}>
-            <Icon name="tune" size={15} />
-          </button>
-          {variant !== 'org' && deptId && (
-            <button type="button" className={`iconbtn${panel === 'agents' ? ' on' : ''}`} aria-label="The team's agents" aria-pressed={panel === 'agents'} onClick={() => setPanel((p) => (p === 'agents' ? 'none' : 'agents'))}>
-              <Icon name="org" size={15} />
-            </button>
-          )}
-          {onClose && (
-            <button type="button" className="iconbtn" aria-label="Close chat" onClick={onClose}>
-              <Icon name="close" size={15} />
-            </button>
-          )}
-        </div>
+        />
+        {home && side}
+        {fold && <IconButton icon="panelR" size={15} label="Fold the chat" onClick={() => fold.onFold(true)} />}
       </header>
 
-      {showSwitcher && onOpenChat && <ChatSwitcher activeSid={sid} onOpen={onOpenChat} />}
-
-      {panel === 'search' && <ChatSearchBox session={chat.session} deptId={deptId} onOpen={(s, mid) => onOpenChat?.(s, mid)} />}
-      {panel === 'model' && chat.providers && <ProviderPill providers={chat.providers} onChoose={(b) => void chat.choose(b)} />}
-
-      {panel === 'session' && sid ? (
-        <AgentSession sessionId={sid} variant="column" refreshKey={liveSeq} onClose={() => setPanel('none')} />
-      ) : panel === 'agents' ? (
-        <AgentsTab deptId={deptId} activeSid={sid} onOpen={(s) => onOpenChat?.(s)} />
+      {look !== 'chat' && (
+        <div className="ch-back">
+          <Button look="ghost" small icon="back" onClick={() => setLook('chat')}>
+            Back to the chat
+          </Button>
+          {look === 'session' && agent && (
+            <Button look="ghost" small icon="expand" onClick={() => setWide(true)}>
+              Open wide
+            </Button>
+          )}
+        </div>
+      )}
+      {look === 'search' ? (
+        <ChatSearch session={session} deptId={deptId} onOpen={(s, m) => (s === shown ? open(s, m, agent) : open(s, m))} />
+      ) : look === 'session' && shown ? (
+        <AgentSession sessionId={shown} variant="column" refreshKey={moved} onClose={() => setLook('chat')} />
       ) : (
         <>
-          <div className="lc-scroll" ref={scrollRef} onScroll={onScroll} tabIndex={0}>
-            {chat.status === 'error' && (
-              <div className="lc-note bad" role="alert">
-                {chat.error ?? 'This chat could not load.'}
-              </div>
-            )}
-            {chat.status === 'ready' && chat.messages.length === 0 && !chat.live && (
-              <div className="lc-empty">No messages yet.</div>
-            )}
-            {hidden > 0 && (
-              <button type="button" className="lc-earlier" onClick={showEarlier}>
-                Show earlier messages
-              </button>
-            )}
-            {visible.map((m) => (
-              <MessageView key={m.id} m={m} who={who} onRetrySend={chat.retrySend} hit={hit !== '' && m.id === hit} />
-            ))}
-            {chat.live && chat.live.state !== 'done' && <LiveTurn turn={chat.live} who={who} onStop={chat.stop} onRetry={chat.retryTurn} />}
-            {children}
+          <div className={`ch-scroll${home && foot ? ' low' : ''}`} ref={scroll} onScroll={onScroll} tabIndex={0}>
+            <div className="ch-thread">
+              {chat.status === 'error' && (
+                <p className="k-t13 k-bad" role="alert">
+                  {chat.error ?? 'This chat could not be read.'}
+                </p>
+              )}
+              {chat.status === 'ready' && chat.messages.length === 0 && !chat.live && <p className="ch-none">{chat.isAgentChat ? 'Nothing was said here yet.' : 'Nothing yet. Write the first line.'}</p>}
+              {hidden > 0 && (
+                <Button
+                  look="ghost"
+                  small
+                  onClick={() => {
+                    height.current = scroll.current?.scrollHeight ?? null
+                    setMore(count + WINDOW)
+                  }}
+                >
+                  Earlier messages
+                </Button>
+              )}
+              {chat.messages.slice(hidden).map((m) => (
+                <Message key={m.id} m={m} speaker={them} hit={hit !== '' && m.id === hit} onRetry={chat.retrySend} />
+              ))}
+              {chat.live && chat.live.state !== 'done' && <Answering turn={chat.live} speaker={them} onRetry={chat.retryTurn} />}
+              {home && children}
+            </div>
           </div>
           {pill && (
-            <button type="button" className="lc-jump" onClick={jumpLatest}>
+            <Button small icon="down" className="ch-new" onClick={toNewest}>
               {pill}
-            </button>
+            </Button>
           )}
-          {controls}
-          <Composer
-            sid={sid}
-            who={title}
-            /* the org chat opens on "Tell the team" (POST /messages — the staged path that plans the
-               brief into projects), as the old Home composer did (home.js:557 `mode: "team"`, its
-               label there "Plan with Sutra"); every other chat keeps the composer's own default. */
-            defaultMode={variant === 'org' ? 'team' : undefined}
-            placeholder={placeholder}
-            seed={draftSeed}
-            canSend={chat.canSend}
-            canAskModel={chat.canAskModel}
-            isAgentChat={chat.isAgentChat}
-            teamWorking={teamWorking}
-            replying={chat.replying}
-            onSendTeam={chat.sendToTeam}
-            onAskModel={(t, o) => chat.askModel(t, o)}
-            onSteer={chat.steer}
-            onStop={chat.stop}
-          />
+          {(home && foot) || (
+            <Composer
+              sid={shown}
+              who={title}
+              placeholder={hint}
+              seed={home ? draftSeed : undefined}
+              writable={chat.canSend || chat.isAgentChat}
+              note={chat.isAgentChat}
+              replying={chat.replying}
+              onSend={(text, files) => {
+                if (chat.isAgentChat) chat.steer(text)
+                else if (mode === 'team') chat.sendToTeam(text, files)
+                else chat.askModel(text, { ask, attachments: files.map((f) => f.id), names: files.map((f) => f.name) })
+                setParked(false)
+              }}
+              onStop={chat.stop}
+            />
+          )}
         </>
       )}
-      {wide && wideAgent && <AgentSessionPanel agent={wideAgent} deptId={wideDept} onClose={() => setWide(false)} />}
+      {wide && agent && <AgentSessionPanel agent={agent} deptId={deptId} onClose={() => setWide(false)} />}
     </aside>
   )
 }
+
+export type { ChatSessionOut }

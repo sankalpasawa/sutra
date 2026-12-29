@@ -48,6 +48,6 @@ describe('the sidebar New project button', () => {
 
   it('has a selected tint in the stylesheet: the nav row tint, from tokens', () => {
     const text = extras.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ')
-    expect(text).toContain('.newbtn.active { background: var(--blue-bg); border-color: transparent; color: var(--blue-ink); }')
+    expect(text).toContain('.newbtn.active { background: var(--sel); border-color: transparent; color: var(--link); }')
   })
 })

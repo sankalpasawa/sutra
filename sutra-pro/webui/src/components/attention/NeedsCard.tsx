@@ -14,6 +14,7 @@ import {
   waitedWords,
 } from '../../api/attention'
 import type { NamedProjectExtras, NeedsYouItem } from '../../api/attention'
+import type { Answer } from '../../hooks/useNeedsAnswers'
 import { checkFiles } from '../../api/newProject'
 import type { Access } from '../../api/newProject'
 import { AddFilesButton, FileChips, FolderPick } from '../ui/ProjectSourcePick'
@@ -30,22 +31,6 @@ import '../../styles/attention-source.css'
  * card shows the question, its options or a text box, the "Name it…" box of an approval that starts a
  * project and the dollar raise of a budget question. The answers themselves are sent by the caller
  * (hooks/useNeedsAnswers.ts). */
-
-/** Per-card answer progress — pending while the POST is in flight, then done or
- *  failed (RULE 7: these POSTs resume a run, so they are only ever reached by a
- *  real click in the served app; tests drive them with a stubbed fetch). */
-export type AnswerStatus = 'pending' | 'done' | 'failed'
-export interface Answer {
-  status: AnswerStatus
-  error?: string
-  /** D427/D451: the project a "Name it…" yes made when one of its files could not be added. The
-   *  project stands, so the card still offers to open it (create_project.js:222-226). */
-  projectId?: string
-}
-
-
-export const errorWords = (err: unknown): string =>
-  err instanceof Error && err.message ? err.message : 'That did not go through'
 
 /** A waited/since label advanced by the elapsed time since the last read (heads_up_view.js
  *  waitedSeconds): null stays ''. */
@@ -188,7 +173,7 @@ export function NeedsCard({
               disabled={busy || !draft.trim()}
               onClick={() => onSend(draft.trim())}
             >
-              <Icon name="send" size={15} /> Send
+              <Icon name="up" size={15} /> Send
             </button>
           </div>
         ))}

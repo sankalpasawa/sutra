@@ -31,7 +31,7 @@
 }
 .aud-num {
   flex: 0 0 auto;
-  color: var(--ink);
+  color: var(--fg);
   font-size: 13px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -42,9 +42,9 @@
   flex: 1 1 auto;
   min-width: 56px;
   height: 8px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 999px;
-  background: var(--surface-2);
+  background: var(--sel);
 }
 .aud-fill {
   position: absolute;
@@ -53,13 +53,13 @@
   left: 0;
   max-width: 100%;
   border-radius: 999px;
-  background: var(--green);
+  background: var(--ok);
 }
 .aud-meter[data-state='below'] .aud-fill {
-  background: var(--red);
+  background: var(--bad);
 }
 .aud-meter[data-state='none'] .aud-fill {
-  background: var(--muted-2);
+  background: var(--muted);
 }
 /* the gate: a tick across the bar at the score a workflow needs to pass */
 .aud-gate {
@@ -69,13 +69,13 @@
   width: 2px;
   margin-left: -1px;
   border-radius: 1px;
-  background: var(--ink);
+  background: var(--fg);
 }
 .aud-chip {
   flex: 0 0 auto;
   padding: 2px 7px;
   border-radius: 999px;
-  background: var(--surface-2);
+  background: var(--sel);
   color: var(--muted);
   font-size: 11px;
   font-weight: 700;
@@ -83,16 +83,16 @@
   white-space: nowrap;
 }
 .aud-chip[data-tone='ok'] {
-  background: var(--green-bg);
-  color: var(--green);
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
+  color: var(--ok);
 }
 .aud-chip[data-tone='warn'] {
-  background: var(--amber-bg);
-  color: var(--amber);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
+  color: var(--warn);
 }
 .aud-chip[data-tone='bad'] {
-  background: var(--red-bg);
-  color: var(--red);
+  background: var(--badbg);
+  color: var(--bad);
 }
 /* the workflows of the run, in a disclosure that starts closed */
 .aud-top {
@@ -116,16 +116,16 @@
   box-sizing: border-box;
   min-width: 0;
   padding: 6px 8px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--card);
+  color: var(--fg);
   font-size: 12.5px;
 }
 .aud-ref {
   flex: 0 0 auto;
   min-width: 36px;
-  color: var(--muted-2);
+  color: var(--muted);
   font-size: 11.5px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;

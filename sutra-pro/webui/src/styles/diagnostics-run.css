@@ -2,16 +2,16 @@
    Run Monitor prototype's individual run report and its profiling tabs, on the app's tokens. Every class is prefixed dg-. */
 
 .dg-rr {
-  --dg-s1: var(--blue);
-  --dg-s2: var(--accent);
-  --dg-s3: var(--green);
-  --dg-s4: var(--amber);
-  --dg-s5: var(--red);
-  --dg-s6: var(--muted-2);
+  --dg-s1: var(--link);
+  --dg-s2: var(--primary);
+  --dg-s3: var(--ok);
+  --dg-s4: var(--warn);
+  --dg-s5: var(--bad);
+  --dg-s6: var(--muted);
   max-width: 1200px;
   margin: 0 auto;
   padding: 20px 26px 48px;
-  color: var(--ink);
+  color: var(--fg);
 }
 .dg-page-run {
   max-width: 1320px;
@@ -72,21 +72,21 @@
   margin-top: 22px;
   padding: 8px 11px;
   border-radius: 9px;
-  background: var(--amber-bg);
-  color: var(--amber);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
+  color: var(--warn);
   font-size: 13px;
 }
 .dg-run-state.ok {
-  background: var(--green-bg);
-  color: var(--green);
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
+  color: var(--ok);
 }
 .dg-run-state.bad {
-  background: var(--red-bg);
-  color: var(--red);
+  background: var(--badbg);
+  color: var(--bad);
 }
 .dg-run-state.info {
-  background: var(--blue-bg);
-  color: var(--blue);
+  background: var(--sel);
+  color: var(--link);
 }
 .dg-rr-nav {
   display: flex;
@@ -96,26 +96,26 @@
   top: -22px;
   z-index: 8;
   padding: 9px 0 11px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
   background: var(--bg);
 }
 .dg-rr-nav button {
   flex: none;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--border2);
   border-radius: 18px;
   padding: 6px 12px;
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--card);
+  color: var(--fg);
   font: inherit;
   font-size: 12.5px;
   cursor: pointer;
 }
 .dg-rr-nav button:hover {
-  border-color: var(--accent);
+  border-color: var(--primary);
 }
 .dg-rr-nav button[aria-current='page'] {
-  background: var(--ink);
-  color: var(--surface);
+  background: var(--fg);
+  color: var(--card);
 }
 .dg-rr-foot {
   display: flex;
@@ -123,7 +123,7 @@
   gap: 10px;
   margin-top: 24px;
   padding-top: 14px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border);
   color: var(--muted);
   font-size: 12px;
 }
@@ -144,17 +144,17 @@
   gap: 15px;
   margin: 15px 0;
   padding: 18px 20px;
-  border: 1px solid var(--amber);
+  border: 1px solid var(--warn);
   border-radius: 13px;
-  background: var(--amber-bg);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
 }
 .dg-rs-hero.ok {
-  border-color: var(--green);
-  background: var(--green-bg);
+  border-color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
 }
 .dg-rs-hero.bad {
-  border-color: var(--red);
-  background: var(--red-bg);
+  border-color: var(--bad);
+  background: var(--badbg);
 }
 .dg-rs-hero h2,
 .dg-rs-intro h2 {
@@ -176,16 +176,16 @@
   align-self: center;
   padding: 8px 10px;
   border-radius: 18px;
-  background: var(--surface);
-  color: var(--amber);
+  background: var(--card);
+  color: var(--warn);
   white-space: nowrap;
   font-size: 12px;
 }
 .dg-rs-hero.ok > b {
-  color: var(--green);
+  color: var(--ok);
 }
 .dg-rs-hero.bad > b {
-  color: var(--red);
+  color: var(--bad);
 }
 .dg-rs-metrics {
   display: grid;
@@ -199,9 +199,9 @@
 .dg-rs-metrics article,
 .dg-rs-card {
   padding: 14px 16px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 11px;
-  background: var(--surface);
+  background: var(--card);
   min-width: 0;
 }
 .dg-rs-metrics article small,
@@ -239,7 +239,7 @@
   color: var(--muted);
 }
 .dg-rs-card.root {
-  border-left: 3px solid var(--red);
+  border-left: 3px solid var(--bad);
 }
 .dg-rs-flow {
   display: flex;
@@ -252,7 +252,7 @@
 .dg-rs-flow span {
   padding: 9px 10px;
   border-radius: 8px;
-  background: var(--surface-2);
+  background: var(--sel);
   font-size: 12px;
 }
 .dg-rs-flow i {
@@ -277,8 +277,8 @@
   min-width: 0;
   padding: 10px 12px;
   border-radius: 9px;
-  border-top: 3px solid var(--line-2);
-  background: var(--surface-2);
+  border-top: 3px solid var(--border2);
+  background: var(--sel);
   cursor: help;
 }
 .dg-rs-step small,
@@ -294,28 +294,28 @@
   font-size: 13px;
 }
 .dg-rs-step.t-ok {
-  border-top-color: var(--green);
+  border-top-color: var(--ok);
 }
 .dg-rs-step.t-ok b {
-  color: var(--green);
+  color: var(--ok);
 }
 .dg-rs-step.t-warn {
-  border-top-color: var(--amber);
+  border-top-color: var(--warn);
 }
 .dg-rs-step.t-warn b {
-  color: var(--amber);
+  color: var(--warn);
 }
 .dg-rs-step.t-bad {
-  border-top-color: var(--red);
+  border-top-color: var(--bad);
 }
 .dg-rs-step.t-bad b {
-  color: var(--red);
+  color: var(--bad);
 }
 .dg-rs-step.t-info {
-  border-top-color: var(--blue);
+  border-top-color: var(--link);
 }
 .dg-rs-step.t-info b {
-  color: var(--blue);
+  color: var(--link);
 }
 .dg-rs-step.t-miss b {
   color: var(--muted);
@@ -335,7 +335,7 @@
   margin-top: 8px;
   padding: 10px 12px;
   border-radius: 8px;
-  background: var(--surface-2);
+  background: var(--sel);
   font-size: 13px;
 }
 .dg-rs-two .dg-rs-card {
@@ -358,12 +358,12 @@
 }
 .dg-rs-list {
   padding: 0 14px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 11px;
-  background: var(--surface);
+  background: var(--card);
 }
 .dg-rs-list details {
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border);
 }
 .dg-rs-list details:first-child {
   border-top: 0;
@@ -426,7 +426,7 @@
   margin: 0 !important;
   padding: 8px;
   border-radius: 8px;
-  background: var(--surface-2);
+  background: var(--sel);
 }
 .dg-rs-issues {
   display: grid;
@@ -436,9 +436,9 @@
   display: flex;
   gap: 10px;
   padding: 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 10px;
-  background: var(--surface);
+  background: var(--card);
 }
 .dg-rs-issues article > i {
   display: grid;
@@ -447,13 +447,13 @@
   height: 22px;
   flex: none;
   border-radius: 50%;
-  background: var(--amber-bg);
-  color: var(--amber);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
+  color: var(--warn);
   font-style: normal;
 }
 .dg-rs-issues article > i.ok {
-  background: var(--green-bg);
-  color: var(--green);
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
+  color: var(--ok);
 }
 .dg-rs-issues article > div {
   flex: 1;
@@ -482,19 +482,19 @@
   align-items: center;
   gap: 10px;
   padding: 8px 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border);
   font-size: 13px;
 }
 .dg-cost-row > div {
   height: 8px;
   border-radius: 8px;
-  background: var(--surface-2);
+  background: var(--sel);
   overflow: hidden;
 }
 .dg-cost-row > div i {
   display: block;
   height: 100%;
-  background: var(--accent);
+  background: var(--primary);
 }
 .dg-cost-row > b,
 .dg-cost-row > small {
@@ -528,10 +528,10 @@
   flex: none;
 }
 .dg-rs-list em.ok {
-  color: var(--green);
+  color: var(--ok);
 }
 .dg-rs-list em.bad {
-  color: var(--amber);
+  color: var(--warn);
 }
 .dg-rs-compact summary small {
   margin-top: 0;
@@ -554,26 +554,26 @@
   margin: 8px 0 10px;
 }
 .dg-act-filters button {
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--border2);
   border-radius: 16px;
   padding: 4px 11px;
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--card);
+  color: var(--fg);
   font: inherit;
   font-size: 12px;
   cursor: pointer;
 }
 .dg-act-filters button[aria-pressed='true'] {
-  background: var(--ink);
-  color: var(--surface);
+  background: var(--fg);
+  color: var(--card);
 }
 .dg-act-filters small {
   opacity: 0.7;
 }
 .dg-act {
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 11px;
-  background: var(--surface);
+  background: var(--card);
   overflow: hidden;
 }
 .dg-act-row {
@@ -582,7 +582,7 @@
   gap: 10px;
   align-items: baseline;
   padding: 6px 12px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border);
   font-size: 12.5px;
 }
 .dg-act-row:first-child {
@@ -640,7 +640,7 @@
   font-size: 14px;
 }
 .dg-pv-hl {
-  color: var(--accent);
+  color: var(--primary);
 }
 .dg-pv-hero {
   display: grid;
@@ -666,9 +666,9 @@
   align-content: start;
   gap: 4px;
   padding: 14px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 12px;
-  background: var(--surface);
+  background: var(--card);
   min-width: 0;
 }
 .dg-pv-tile > small {
@@ -686,26 +686,26 @@
   color: var(--muted);
 }
 .dg-pv-tile.t-ok {
-  border-top: 3px solid var(--green);
+  border-top: 3px solid var(--ok);
 }
 .dg-pv-tile.t-warn {
-  border-top: 3px solid var(--amber);
+  border-top: 3px solid var(--warn);
 }
 .dg-pv-tile.t-bad {
-  border-top: 3px solid var(--red);
+  border-top: 3px solid var(--bad);
 }
 .dg-pv-tile.t-ok > b {
-  color: var(--green);
+  color: var(--ok);
 }
 .dg-pv-tile.t-bad > b {
-  color: var(--red);
+  color: var(--bad);
 }
 .dg-pv-meter {
   display: block;
   height: 6px;
   margin-top: 6px;
   border-radius: 3px;
-  background: var(--surface-2);
+  background: var(--sel);
 }
 .dg-pv-meter i {
   display: block;
@@ -715,9 +715,9 @@
 .dg-pv-panel {
   margin: 12px 0;
   padding: 16px 18px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 14px;
-  background: var(--surface);
+  background: var(--card);
   min-width: 0;
 }
 .dg-pv-hero .dg-pv-panel,
@@ -759,7 +759,7 @@
   place-content: center;
   text-align: center;
   border-radius: 50%;
-  background: var(--surface);
+  background: var(--card);
 }
 .dg-pv-ring b {
   font-size: 19px;
@@ -826,7 +826,7 @@
   display: flex;
   height: 16px;
   border-radius: 5px;
-  background: var(--surface-2);
+  background: var(--sel);
   overflow: hidden;
 }
 .dg-pv-bt i {
@@ -859,9 +859,9 @@
 }
 .dg-pv-more {
   margin: 14px 0;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 12px;
-  background: var(--surface);
+  background: var(--card);
 }
 .dg-pv-more > summary {
   padding: 12px 16px;
@@ -896,7 +896,7 @@
   position: relative;
   height: 14px;
   border-radius: 3px;
-  background: var(--surface-2);
+  background: var(--sel);
 }
 .dg-pv-track i {
   position: absolute;
@@ -926,8 +926,8 @@
 .dg-pv-flow span {
   padding: 5px 9px;
   border-radius: 8px;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
+  background: var(--sel);
+  border: 1px solid var(--border);
 }
 .dg-pv-flow i {
   text-align: center;
@@ -942,9 +942,9 @@
   display: grid;
   gap: 2px;
   padding: 10px 12px;
-  border-left: 3px solid var(--red);
+  border-left: 3px solid var(--bad);
   border-radius: 8px;
-  background: var(--red-bg);
+  background: var(--badbg);
   margin-bottom: 8px;
 }
 .dg-pv-stuck small {
@@ -962,8 +962,8 @@
   max-width: 360px;
   border: 1px solid var(--field-edge);
   border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--card);
+  color: var(--fg);
   font: inherit;
   font-size: 12px;
 }
@@ -971,7 +971,7 @@
   margin: 10px 0;
   padding: 11px 14px;
   border-radius: 10px;
-  background: var(--amber-bg);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
   font-size: 13px;
 }
 .dg-pv-pairs {
@@ -1016,15 +1016,15 @@
   gap: 5px;
   text-align: left;
   padding: 13px 14px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 12px;
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--card);
+  color: var(--fg);
   font: inherit;
   cursor: pointer;
 }
 .dg-pv-gl:hover {
-  border-color: var(--accent);
+  border-color: var(--primary);
 }
 .dg-pv-gl small {
   color: var(--muted);
@@ -1039,13 +1039,13 @@
   margin: 12px 0;
 }
 .dg-pv-find {
-  border: 1px solid var(--line);
-  border-left: 4px solid var(--amber);
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--warn);
   border-radius: 12px;
-  background: var(--surface);
+  background: var(--card);
 }
 .dg-pv-find.conf {
-  border-left-color: var(--red);
+  border-left-color: var(--bad);
 }
 .dg-pv-find > summary {
   display: grid;
@@ -1075,7 +1075,7 @@
 .dg-pv-fimp em {
   padding: 3px 8px;
   border-radius: 7px;
-  background: var(--surface-2);
+  background: var(--sel);
   font-style: normal;
   font-size: 12px;
   font-weight: 650;
@@ -1086,7 +1086,7 @@
   grid-template-columns: 1.2fr 1fr;
   gap: 18px;
   padding: 4px 16px 14px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border);
 }
 .dg-pv-fbody h4 {
   margin: 10px 0 4px;

@@ -15,7 +15,7 @@
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--ink);
+  color: var(--fg);
   font: inherit;
   font-size: 13.5px;
   line-height: 1.2;
@@ -23,7 +23,7 @@
   cursor: pointer;
 }
 .ui-disc-head:hover {
-  background: var(--hover);
+  background: var(--faint);
 }
 .ui-disc-head:focus-visible {
   outline: var(--ring);

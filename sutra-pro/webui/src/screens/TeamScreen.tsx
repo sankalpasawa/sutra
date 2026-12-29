@@ -1,12 +1,14 @@
 import { useCallback, useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
 import { continuableTask } from '../api/teamActions'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import type { DepartmentWire } from '../api/orgTeams'
 import { isPersonKey } from '../api/teamRun'
 import type { ChatRow, TeamState } from '../api/teamRun'
 import { ArchivedBanner } from '../components/ArchivedBanner'
 import { TeamAgents } from '../components/session/TeamAgents'
+import { LinkButton } from '../components/ui/Button'
+import { Failed, Nothing, Waiting } from '../components/ui/States'
 import { useArchivedBanner } from '../hooks/useArchivedBanner'
 import { useTeamList } from '../hooks/useTeamList'
 import { useArtifacts, useTeamDept, useTeamRun } from '../hooks/useTeamRun'
@@ -14,7 +16,7 @@ import { agentOrgRoute, teamRoute } from '../lib/routes'
 import type { TeamTab } from '../lib/routes'
 import { AgentPanel } from './team/AgentPanel'
 import type { DraftSeed } from '../components/chat/Composer'
-import { AshaChat } from './team/AshaChat'
+import { TeamChat } from './team/TeamChat'
 import { CenterTabs, resolveTab } from './team/CenterTabs'
 import { CrewRail } from './team/CrewRail'
 import { MadeTab } from './team/MadeTab'
@@ -28,7 +30,7 @@ import { TeamEmpty } from './team/TeamEmpty'
 import { TeamHeader } from './team/TeamHeader'
 import { crew } from './team/crew'
 import { progressOf } from './team/journey'
-import { addressText, ashaProgress, chatPlaceholder, isAsking, isRunning, settledCount, titleOf } from './team/phase'
+import { addressText, isAsking, isRunning, settledCount, titleOf } from './team/phase'
 import { useCrumb } from './team/crumb'
 import { useTeamAsks } from './team/useTeamAsks'
 import '../styles/team.css'
@@ -42,35 +44,14 @@ export function TeamScreen(): ReactElement {
   const { deptId } = useParams()
   const { read, reload } = useTeamDept(deptId)
 
-  if (read.status === 'loading') {
+  if (read.status === 'loading') return <Waiting rows={6} label="Loading the team…" />
+  if (read.status === 'missing')
     return (
-      <div className="team team-state" role="status" aria-live="polite">
-        <p className="team-none">Loading the team…</p>
-      </div>
+      <Nothing title={`No team called ${deptId ?? ''}`.trim()} text="It may have been deleted, or the link is out of date.">
+        <LinkButton to={agentOrgRoute()}>See all teams</LinkButton>
+      </Nothing>
     )
-  }
-  if (read.status === 'missing') {
-    return (
-      <div className="team team-state" role="alert">
-        <h1 className="bric">{`No team called ${deptId ?? ''}`.trim()}</h1>
-        <p className="team-none">It may have been deleted, or the link is out of date.</p>
-        <Link className="btn ghost" to={agentOrgRoute()}>
-          See all teams
-        </Link>
-      </div>
-    )
-  }
-  if (read.status === 'error') {
-    return (
-      <div className="team team-state" role="alert">
-        <h1 className="bric">This team could not be read</h1>
-        <p className="team-none">{read.message}</p>
-        <button type="button" className="btn" onClick={reload}>
-          Try again
-        </button>
-      </div>
-    )
-  }
+  if (read.status === 'error') return <Failed title="This team could not be read" text={read.message} onRetry={reload} />
   return <TeamPage key={deptId} deptId={deptId as string} dept={read.dept} />
 }
 
@@ -95,33 +76,13 @@ function TeamPage({ deptId, dept }: { deptId: string; dept: DepartmentWire }): R
       { replace: true },
     )
 
-  if (read.status === 'loading') {
-    return (
-      <div className="team team-state" role="status" aria-live="polite">
-        <p className="team-none">Loading the team…</p>
-      </div>
-    )
-  }
-  if (read.status === 'error') {
-    return (
-      <div className="team team-state" role="alert">
-        <h1 className="bric">This team could not be read</h1>
-        <p className="team-none">{read.message}</p>
-        <button type="button" className="btn" onClick={reload}>
-          Try again
-        </button>
-      </div>
-    )
-  }
+  if (read.status === 'loading') return <Waiting rows={6} label="Loading the team…" />
+  if (read.status === 'error') return <Failed title="This team could not be read" text={read.message} onRetry={reload} />
   if (read.status === 'empty') {
     return run ? (
-      <div className="team team-state" role="alert">
-        <h1 className="bric">That saved run could not be found</h1>
-        <p className="team-none">It may have been removed.</p>
-        <Link className="btn ghost" to={teamRoute(deptId)}>
-          Back to {name}
-        </Link>
-      </div>
+      <Nothing title="That saved run could not be found" text="It may have been removed.">
+        <LinkButton to={teamRoute(deptId)}>Back to {name}</LinkButton>
+      </Nothing>
     ) : (
       <div className="team">
         <ArchivedBanner archived={archived.archived} note={archived.note} />
@@ -302,17 +263,17 @@ function TeamRunView({
               }}
             >
               {openChat ? (
-                <AshaChat
+                <TeamChat
                   deptId={deptId}
-                  asks={asks}
+                  sessionId={typeof dept.session_id === 'string' && dept.session_id ? dept.session_id : null}
                   state={state}
                   chat={chat}
-                  sessionId={typeof dept.session_id === 'string' && dept.session_id ? dept.session_id : null}
+                  asks={asks}
                   archived={archived.archived}
-                  progress={ashaProgress(state, chat, asks.items)}
-                  placeholder={chatPlaceholder(state, chat, asks.items)}
                   seed={seed}
-                  onClose={closeSide}
+                  numbers={{}}
+                  folded={false}
+                  onFold={closeSide}
                 />
               ) : (
                 openAgent && (

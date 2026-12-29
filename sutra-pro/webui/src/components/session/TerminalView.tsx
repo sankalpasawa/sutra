@@ -19,16 +19,16 @@ function readTheme(): ITheme {
   try {
     return {
       background: c.of('var(--bg)'),
-      foreground: c.of('var(--ink)'),
+      foreground: c.of('var(--fg)'),
       cursor: c.of('var(--bg)'), // nothing is typed here: no cursor to see
       cursorAccent: c.of('var(--bg)'),
-      selectionBackground: c.of('var(--blue-bg)'),
-      selectionForeground: c.of('var(--ink)'),
-      red: c.of('var(--red)'),
-      green: c.of('var(--green)'),
-      yellow: c.of('var(--amber)'),
-      blue: c.of('var(--blue)'),
-      magenta: c.of('var(--accent)'), // the line above a call
+      selectionBackground: c.of('var(--sel)'),
+      selectionForeground: c.of('var(--fg)'),
+      red: c.of('var(--bad)'),
+      green: c.of('var(--ok)'),
+      yellow: c.of('var(--warn)'),
+      blue: c.of('var(--link)'),
+      magenta: c.of('var(--primary)'), // the line above a call
       white: c.of('var(--muted)'), // a command's output
       brightBlack: c.of('var(--muted)'),
     }

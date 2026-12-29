@@ -34,7 +34,7 @@
 /* the file tree's own heading: these are the owner's files */
 .ft-title {
   padding: 0 8px 8px;
-  color: var(--ink);
+  color: var(--fg);
   font-size: 12px;
   font-weight: 700;
 }

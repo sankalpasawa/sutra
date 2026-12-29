@@ -30,7 +30,7 @@
   position: relative;
   display: inline-flex;
   align-items: center;
-  color: var(--muted-2);
+  color: var(--muted);
 }
 .work-select select {
   appearance: none;
@@ -38,15 +38,15 @@
   font: inherit;
   font-size: 13px;
   font-weight: 600;
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--line-2);
+  color: var(--fg);
+  background: var(--card);
+  border: 1px solid var(--border2);
   border-radius: var(--radius-sm);
   padding: 6px 30px 6px 12px;
   cursor: pointer;
 }
 .work-select select:hover {
-  border-color: var(--muted-2);
+  border-color: var(--muted);
 }
 .work-select .icon {
   position: absolute;
@@ -62,9 +62,9 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  border: 1px solid var(--line-2);
-  background: var(--surface);
-  color: var(--ink-soft);
+  border: 1px solid var(--border2);
+  background: var(--card);
+  color: var(--fg2);
   border-radius: 999px;
   padding: 4px 11px;
   font-size: 12.5px;
@@ -73,20 +73,20 @@
   transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
 }
 .work-chip:hover {
-  border-color: var(--muted-2);
+  border-color: var(--muted);
 }
 .work-chip .n {
-  color: var(--muted-2);
+  color: var(--muted);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .work-chip[aria-pressed='true'] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-fg);
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-fg);
 }
 .work-chip[aria-pressed='true'] .n {
-  color: var(--accent-fg);
+  color: var(--primary-fg);
   opacity: 0.8;
 }
 .work-clear {
@@ -109,7 +109,7 @@
   min-height: 19px;
   margin: 0 2px 10px;
   font-size: 12.5px;
-  color: var(--muted-2);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 .work-live {
@@ -122,8 +122,8 @@
   gap: 10px;
 }
 .work-item {
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 13px 16px;
   display: flex;
@@ -133,7 +133,7 @@
 }
 .work-item:hover {
   box-shadow: var(--shadow);
-  border-color: var(--line-2);
+  border-color: var(--border2);
 }
 .work-list[aria-busy='true'] .work-item {
   opacity: 0.72;
@@ -154,13 +154,13 @@
   letter-spacing: 0.03em;
   text-transform: uppercase;
   text-align: center;
-  background: var(--surface-2);
+  background: var(--sel);
   color: var(--muted);
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
 }
 .work-kind.project {
-  background: var(--blue-bg);
-  color: var(--blue-ink);
+  background: var(--sel);
+  color: var(--link);
   border-color: transparent;
 }
 .work-main {
@@ -173,7 +173,7 @@
 .work-title {
   font-size: 14.5px;
   font-weight: 600;
-  color: var(--ink);
+  color: var(--fg);
   line-height: 1.35;
   overflow-wrap: anywhere;
 }
@@ -181,22 +181,22 @@ a.work-title {
   align-self: flex-start;
 }
 a.work-title:hover {
-  color: var(--accent);
+  color: var(--primary);
 }
 .work-meta {
   display: flex;
   flex-wrap: wrap;
   gap: 2px 10px;
   font-size: 12px;
-  color: var(--muted-2);
+  color: var(--muted);
 }
 .work-team {
   font-weight: 600;
   color: var(--muted);
 }
 .work-pill-failed {
-  background: var(--red-bg);
-  color: var(--red);
+  background: var(--badbg);
+  color: var(--bad);
 }
 .work-row > .pill {
   flex: none;
@@ -221,11 +221,11 @@ a.work-title:hover {
   gap: 5px;
   padding: 2px 10px;
   border-radius: 999px;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
+  background: var(--sel);
+  border: 1px solid var(--border);
   font-size: 12px;
   font-weight: 600;
-  color: var(--ink-soft);
+  color: var(--fg2);
   line-height: 1.45;
 }
 /* the tags and the Change tags button share one row: one height, from the F1 token */
@@ -235,17 +235,17 @@ a.work-title:hover {
   height: var(--control-h-sm);
 }
 .work-tag-btn:hover {
-  border-color: var(--muted-2);
+  border-color: var(--muted);
 }
 .work-tag-btn[aria-pressed='true'] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-fg);
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-fg);
 }
 .work-btn {
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--border2);
   background: transparent;
-  color: var(--ink-soft);
+  color: var(--fg2);
   border-radius: var(--radius-sm);
   padding: 4px 11px;
   font-size: 12.5px;
@@ -254,19 +254,19 @@ a.work-title:hover {
   transition: background 0.14s ease, border-color 0.14s ease;
 }
 .work-btn:hover:not(:disabled) {
-  background: var(--hover);
+  background: var(--faint);
 }
 .work-btn:disabled {
   opacity: 0.55;
   cursor: default;
 }
 .work-btn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--accent-fg);
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-fg);
 }
 .work-btn.primary:hover:not(:disabled) {
-  background: var(--accent);
+  background: var(--primary);
   filter: brightness(1.06);
 }
 
@@ -276,9 +276,9 @@ a.work-title:hover {
   flex-direction: column;
   gap: 8px;
   padding: 11px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--surface-2);
+  background: var(--sel);
 }
 .work-edit-box {
   display: flex;
@@ -286,26 +286,26 @@ a.work-title:hover {
   align-items: center;
   gap: 6px;
   padding: 6px 8px;
-  background: var(--surface);
-  border: 1px solid var(--line-2);
+  background: var(--card);
+  border: 1px solid var(--border2);
   border-radius: var(--radius-sm);
 }
 .work-edit-box:focus-within {
-  border-color: var(--accent);
+  border-color: var(--primary);
 }
 .work-edit-box input {
   flex: 1;
   min-width: 140px;
   border: 0;
   background: transparent;
-  color: var(--ink);
+  color: var(--fg);
   font: inherit;
   font-size: 13px;
   padding: 2px 2px;
   outline: none;
 }
 .work-edit-box input::placeholder {
-  color: var(--muted-2);
+  color: var(--muted);
 }
 .work-tag-x {
   display: inline-flex;
@@ -320,8 +320,8 @@ a.work-title:hover {
   color: var(--muted);
 }
 .work-tag-x:hover {
-  background: var(--hover);
-  color: var(--ink);
+  background: var(--faint);
+  color: var(--fg);
 }
 .work-suggest {
   display: flex;
@@ -334,7 +334,7 @@ a.work-title:hover {
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--muted-2);
+  color: var(--muted);
   margin-right: 2px;
 }
 .work-hint {
@@ -345,7 +345,7 @@ a.work-title:hover {
 .work-error {
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--red);
+  color: var(--bad);
   line-height: 1.45;
 }
 .work-edit-actions {
@@ -359,17 +359,17 @@ a.work-title:hover {
   flex-direction: column;
   gap: 5px;
   padding: 11px 14px;
-  border-left: 3px solid var(--blue);
-  background: var(--surface-2);
+  border-left: 3px solid var(--link);
+  background: var(--sel);
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   font-size: 13px;
-  color: var(--ink-soft);
+  color: var(--fg2);
   line-height: 1.5;
 }
 .work-sum h3 {
   font-weight: 800;
   font-size: 13.5px;
-  color: var(--ink);
+  color: var(--fg);
 }
 .work-sum-wait {
   color: var(--muted);
@@ -381,7 +381,7 @@ a.work-title:hover {
   gap: 4px;
   margin-top: 4px;
   padding-top: 7px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border);
 }
 .work-steps li {
   display: flex;
@@ -391,13 +391,13 @@ a.work-title:hover {
 }
 .work-steps b {
   font-weight: 600;
-  color: var(--ink);
+  color: var(--fg);
 }
 .work-step-state {
   color: var(--muted);
 }
 .work-step-facts {
-  color: var(--muted-2);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -424,8 +424,8 @@ a.work-title:hover {
 }
 .work-badge-muted {
   color: var(--muted);
-  background: var(--surface-2);
-  border: 1px solid var(--line);
+  background: var(--sel);
+  border: 1px solid var(--border);
 }
 
 @media (max-width: 760px) {

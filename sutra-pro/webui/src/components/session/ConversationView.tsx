@@ -138,7 +138,7 @@ function SystemPrompt({ text }: { text: string }): ReactElement {
         <span className="as-main trunc">System prompt</span>
         <span className="as-end">
           <span className="as-chev" aria-hidden="true">
-            <Icon name="chevron" size={14} />
+            <Icon name="down" size={14} />
           </span>
         </span>
       </button>
@@ -225,7 +225,7 @@ function OriginalCall({ system, prompt, reply }: { system: string | null; prompt
         <span className="as-main trunc">Show the original prompt and reply</span>
         <span className="as-end">
           <span className="as-chev" aria-hidden="true">
-            <Icon name="chevron" size={14} />
+            <Icon name="down" size={14} />
           </span>
         </span>
       </button>

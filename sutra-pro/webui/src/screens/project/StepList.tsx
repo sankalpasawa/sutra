@@ -51,7 +51,7 @@ function Step({
     <li className="pw-step" data-state={clean(n.state)} data-open={d.open ? 'true' : 'false'}>
       <button type="button" className="pw-step-top pw-step-head" {...d.buttonProps}>
         <span className="pw-step-chev" aria-hidden="true">
-          <Icon name="chevron" size={14} />
+          <Icon name="down" size={14} />
         </span>
         <span className="pw-mark" data-mark={row.mark} role="img" aria-label={MARK_WORD[row.mark]}>
           {MARK_GLYPH[row.mark]}

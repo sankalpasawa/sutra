@@ -63,7 +63,7 @@ export function ArtifactDialog({
           </h2>
           <FileChip result={result} />
           <button type="button" className="iconbtn" aria-label="Close the file" onClick={onClose}>
-            <Icon name="close" size={16} />
+            <Icon name="x" size={16} />
           </button>
         </div>
         <div className="ar-file-body">

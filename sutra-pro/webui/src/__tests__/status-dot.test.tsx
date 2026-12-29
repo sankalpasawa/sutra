@@ -61,14 +61,14 @@ describe('StatusDot: one dot, five meanings', () => {
 
 describe('the dot looks like the deck', () => {
   it('amber asks, green is done: solid fills from the status tokens', () => {
-    expect(rule('.dot.needs')).toContain('background: var(--dot-warn)')
-    expect(rule('.dot.done')).toContain('background: var(--dot-ok)')
+    expect(rule('.dot.needs')).toContain('background: var(--warn)')
+    expect(rule('.dot.done')).toContain('background: var(--ok)')
   })
 
   it('a hollow ring has not started: no fill, a grey border', () => {
     const idle = rule('.dot.idle')
     expect(idle).toContain('background: transparent')
-    expect(idle).toMatch(/border: [\d.]+px solid var\(--dot-idle\)/)
+    expect(idle).toMatch(/border: [\d.]+px solid var\(--idle\)/)
   })
 
   it('a ring that spins is being made, and it spins only for a person who has not asked for reduced motion', () => {
@@ -80,11 +80,11 @@ describe('the dot looks like the deck', () => {
     expect(css).toMatch(/@keyframes dot-spin \{[^}]*to \{[^}]*rotate\(360deg\)/)
     // reduced motion: a still, whole ring (the gap closed), blue and thick where idle is grey and thin
     const still = /@media \(prefers-reduced-motion: reduce\) \{\s*\.dot\.making \{([^}]*)\}/.exec(css)
-    expect(still?.[1]).toContain('border-right-color: var(--blue)')
+    expect(still?.[1]).toContain('border-right-color: var(--link)')
   })
 
   it('a team being made that has nothing active (D621, Waiting) has the still, whole ring and never the spin, whatever the person asked for', () => {
-    expect(rule('.dot.making.still')).toContain('border-right-color: var(--blue)')
+    expect(rule('.dot.making.still')).toContain('border-right-color: var(--link)')
     expect(rule('.dot.making.still')).not.toContain('animation')
     // the spin rule leaves it out: a `still` dot is not matched by the animated selector
     expect(css).not.toMatch(/@media \(prefers-reduced-motion: no-preference\) \{\s*\.dot\.making \{/)

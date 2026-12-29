@@ -1,9 +1,9 @@
 /** THE EDGE OF A BOX YOU WRITE IN IS SEEN AT REST (D576, old issue 155: "the text input area has no visible boundary in its default state").
  *
- *  The chat composer's border was --line-2 on a --surface fill: 1.57:1 in the light theme and 1.48:1 in the dark one (the numbers of the issue, reproduced below), under
+ *  The chat composer's border was --border2 on a --card fill: 1.57:1 in the light theme and 1.48:1 in the dark one (the numbers of the issue, reproduced below), under
  *  the 3:1 WCAG 1.4.11 asks of a control's boundary. The rule now is: every box listed in the layout audit's `fieldBoxes` (config.mjs: the chat composer, the Start and
  *  New project composer, the Asha dialogue's make box, the empty team's ask box, the Attention answer box and its Start-from box, the answer field of a decision card) has the resting border
- *  `1px solid var(--field-edge)`, and --field-edge is 3:1 or more on --bg, --surface and --surface-2 in the light theme and in BOTH dark blocks of tokens.css.
+ *  `1px solid var(--field-edge)`, and --field-edge is 3:1 or more on --bg, --card and --sel in the light theme and in BOTH dark blocks of tokens.css.
  *
  *  Two proofs of one rule. This file judges the TOKENS and the sheets as written (it fails the moment a sheet gives a box another border, or a theme gives the token a
  *  weaker colour); the layout audit's R18 judges the colours the browser PAINTS on every audited page (it fails when a later rule overrides the border). The contrast
@@ -48,7 +48,7 @@ const THEMES: [string, Record<string, string>][] = [
   ['dark (data-theme)', DARK_ATTR],
 ]
 /** What a box a message is written in can sit on: the page, a card, a pane. */
-const SURFACES = ['--bg', '--surface', '--surface-2'] as const
+const SURFACES = ['--bg', '--card', '--sel'] as const
 
 const raw = import.meta.glob('../**/*.css', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 const sheets: Record<string, string> = {}
@@ -67,11 +67,11 @@ export function borderDeclarations(files: Record<string, string>, selector: stri
 }
 
 describe('the helper is the audit\'s, and it reproduces the numbers old issue 155 measured', () => {
-  it('--line-2 on --surface is 1.57:1 in the light theme and 1.48:1 in the dark one: the faint edge', () => {
-    expect(contrastRatio(LIGHT['--line-2']!, LIGHT['--surface']!)!.toFixed(2)).toBe('1.57')
-    expect(contrastRatio(DARK_ATTR['--line-2']!, DARK_ATTR['--surface']!)!.toFixed(2)).toBe('1.48')
-    expect(contrastRatio(LIGHT['--line-2']!, LIGHT['--surface-2']!)!.toFixed(2)).toBe('1.45')
-    expect(contrastRatio(DARK_ATTR['--line-2']!, DARK_ATTR['--surface-2']!)!.toFixed(2)).toBe('1.41')
+  it('--border2 on --card is 1.57:1 in the light theme and 1.48:1 in the dark one: the faint edge', () => {
+    expect(contrastRatio(LIGHT['--border2']!, LIGHT['--card']!)!.toFixed(2)).toBe('1.57')
+    expect(contrastRatio(DARK_ATTR['--border2']!, DARK_ATTR['--card']!)!.toFixed(2)).toBe('1.48')
+    expect(contrastRatio(LIGHT['--border2']!, LIGHT['--sel']!)!.toFixed(2)).toBe('1.45')
+    expect(contrastRatio(DARK_ATTR['--border2']!, DARK_ATTR['--sel']!)!.toFixed(2)).toBe('1.41')
   })
 })
 
@@ -103,9 +103,9 @@ describe('every box a message is written in takes that border at rest', () => {
 
 describe('the scanner itself (so the gate cannot go quietly blind)', () => {
   it('finds a border of exactly the selector, in a list, and in a block of an @media, and ignores other selectors', () => {
-    const css = '.a, .b { border: 1px solid var(--line-2) } @media (max-width: 600px) { .a { border-color: red } } .a:focus { border-color: var(--accent) } .ab { border: 0 }'
-    expect(borderDeclarations({ 'x.css': css }, '.a')).toEqual(['x.css: border: 1px solid var(--line-2)', 'x.css: border-color: red'])
-    expect(borderDeclarations({ 'x.css': css }, '.b')).toEqual(['x.css: border: 1px solid var(--line-2)'])
+    const css = '.a, .b { border: 1px solid var(--border2) } @media (max-width: 600px) { .a { border-color: red } } .a:focus { border-color: var(--primary) } .ab { border: 0 }'
+    expect(borderDeclarations({ 'x.css': css }, '.a')).toEqual(['x.css: border: 1px solid var(--border2)', 'x.css: border-color: red'])
+    expect(borderDeclarations({ 'x.css': css }, '.b')).toEqual(['x.css: border: 1px solid var(--border2)'])
     expect(borderDeclarations({ 'x.css': css }, '.c')).toEqual([])
   })
   it('reads the tokens of a block, the later declaration winning', () => {

@@ -85,7 +85,7 @@ export function Disclosure({
         onClick={toggle}
       >
         <span className="ui-disc-chev" aria-hidden="true">
-          <Icon name="chevron" size={14} />
+          <Icon name="down" size={14} />
         </span>
         {icon !== undefined && <span className="ui-disc-icon">{icon}</span>}
         <span className="ui-disc-title">{title}</span>

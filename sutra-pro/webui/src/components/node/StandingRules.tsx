@@ -27,7 +27,7 @@ export function StandingRules({ deptId }: { deptId: string }): ReactElement {
             <li key={i} className="nd-rule">
               <span className="nd-rule-text">{r.text}</span>
               <button type="button" className="nd-rule-rm" aria-label="Remove this rule" disabled={state.saving} onClick={() => state.remove(i)}>
-                <Icon name="close" size={14} />
+                <Icon name="x" size={14} />
               </button>
             </li>
           ))}

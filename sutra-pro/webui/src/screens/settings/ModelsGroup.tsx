@@ -2,7 +2,6 @@ import type { ReactElement } from 'react'
 import type { ProviderStatus } from '../../api/types'
 import {
   EFFORTS,
-  EFFORT_LABEL,
   POLICY_REFUSED,
   failureWords,
   firstModelNote,
@@ -132,7 +131,7 @@ export function ModelsGroup({ providers }: { providers: ProviderStatus[] | null 
             >
               {EFFORTS.map((e) => (
                 <option key={e} value={e}>
-                  {EFFORT_LABEL[e]}
+                  {e}
                 </option>
               ))}
             </select>

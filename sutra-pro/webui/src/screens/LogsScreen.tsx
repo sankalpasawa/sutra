@@ -473,7 +473,7 @@ function AtomLogPanel(): ReactElement {
                               toggle(r.seq)
                             }}
                           >
-                            <Icon name="chevron" size={13} />
+                            <Icon name="down" size={13} />
                             <span>{r.seq}</span>
                           </button>
                         </td>

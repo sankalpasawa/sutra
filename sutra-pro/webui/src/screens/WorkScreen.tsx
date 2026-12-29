@@ -152,7 +152,7 @@ function TagEditor({
           <span className="work-tag" key={normalizeTag(t)}>
             {normalizeTag(t)}
             <button type="button" className="work-tag-x" aria-label={`Remove ${normalizeTag(t)}`} onClick={() => remove(t)}>
-              <Icon name="close" size={10} />
+              <Icon name="x" size={10} />
             </button>
           </span>
         ))}
@@ -428,7 +428,7 @@ export function WorkScreenView({ view }: { view: WorkView }): ReactElement {
                     </option>
                   ))}
                 </select>
-                <Icon name="chevron" size={14} />
+                <Icon name="down" size={14} />
               </div>
               {chips.length > 0 && (
                 <div className="work-chips" role="group" aria-label="Show work by tag">

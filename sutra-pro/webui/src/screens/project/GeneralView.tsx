@@ -725,7 +725,7 @@ function ProjectContextPanel({
           <h2 className="bric">Project files and memory</h2>
           <span className="pcx-sub">{projectName}</span>
           <button ref={closeRef} type="button" className="pcx-close" aria-label="Close" onClick={onClose}>
-            <Icon name="close" size={15} />
+            <Icon name="x" size={15} />
           </button>
         </div>
         <p className="pcx-intro">
@@ -789,7 +789,7 @@ export function GeneralView({
       <div className="pcx-bar">
         <span className={`pcx-summary${state.status === 'ready' ? '' : ' muted'}`}>{summaryLine(state)}</span>
         <button type="button" className="btn ghost" onClick={() => setPanelOpen(true)}>
-          <Icon name="tune" size={15} />
+          <Icon name="recipe" size={15} />
           Project files &amp; memory
         </button>
       </div>

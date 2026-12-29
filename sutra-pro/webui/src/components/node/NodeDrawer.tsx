@@ -92,7 +92,7 @@ export function NodeDrawer({ nodeId, onClose }: { nodeId: string; onClose: () =>
             )}
           </div>
           <button type="button" className="iconbtn nd-close" aria-label="Close" onClick={onClose}>
-            <Icon name="close" />
+            <Icon name="x" />
           </button>
         </header>
 

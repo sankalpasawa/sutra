@@ -1,7 +1,7 @@
 /** scenePaint — how one box of the Agent Org scenes is painted. A box is a plane in the Three.js scene whose texture is drawn here, on a
  *  2D canvas, from the same look the 2D fallback uses (graphRender): status stroke, fill, dash, ring and badge; the change mark; the
  *  unseen dot. Text is drawn here, not with DOM overlays or a font file, so it needs no network and follows the theme tokens.
- *  Colours arrive as CSS values (`var(--surface)`, `color-mix(...)`); `colourResolver` turns them into what a canvas accepts, reading
+ *  Colours arrive as CSS values (`var(--card)`, `color-mix(...)`); `colourResolver` turns them into what a canvas accepts, reading
  *  the live theme, so a theme switch just repaints with a new resolver. */
 import { chipText, fit, LABEL_SIZE, nodeAppearance, SUB_SIZE } from './graphRender'
 import type { LaidNode } from './graphLayout'
@@ -115,7 +115,7 @@ export function paintNode(canvas: HTMLCanvasElement, s: PaintSpec, c: Colours): 
   ctx.clearRect(-PAD, -PAD, s.w + 2 * PAD, s.h + 2 * PAD)
 
   const stroke = c.of(s.stroke)
-  const accent = c.of('var(--accent)')
+  const accent = c.of('var(--primary)')
   if (s.current) {
     box(ctx, -6, -6, s.w + 12, s.h + 12, 14)
     ctx.lineWidth = 2
@@ -158,7 +158,7 @@ export function paintNode(canvas: HTMLCanvasElement, s: PaintSpec, c: Colours): 
   ctx.textBaseline = 'middle'
   const two = s.line2 !== ''
   ctx.font = `600 ${LABEL_SIZE}px ${c.font}`
-  ctx.fillStyle = c.of('var(--ink)')
+  ctx.fillStyle = c.of('var(--fg)')
   ctx.fillText(s.line1, s.w / 2, two ? s.h / 2 - 7 : s.h / 2, s.w - 8)
   if (two) {
     ctx.font = `400 ${SUB_SIZE}px ${c.font}`
@@ -181,7 +181,7 @@ export function paintNode(canvas: HTMLCanvasElement, s: PaintSpec, c: Colours): 
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     ctx.font = `700 12px ${c.font}`
-    ctx.fillStyle = c.of('var(--accent-fg)')
+    ctx.fillStyle = c.of('var(--primary-fg)')
     ctx.fillText(s.badge, s.w - 2, 2.5)
   }
   if (s.unread) {

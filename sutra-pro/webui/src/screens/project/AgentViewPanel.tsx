@@ -76,7 +76,7 @@ export function AgentViewPanel({
               <span className="av-sub">Every message and call</span>
             </div>
             <button type="button" className="iconbtn" aria-label="Close the agent view" onClick={onClose}>
-              <Icon name="close" size={16} />
+              <Icon name="x" size={16} />
             </button>
           </div>
           {steps.length === 0 ? (

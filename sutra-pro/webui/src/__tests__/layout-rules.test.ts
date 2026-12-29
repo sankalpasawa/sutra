@@ -349,7 +349,7 @@ describe('R17 clipped-top', () => {
 })
 
 describe('R18 field-edge', () => {
-  // the faint edge issue 155 measured: --line-2 (#d3cec4) on the white box, light theme: 1.57:1
+  // the faint edge issue 155 measured: --border2 (#d3cec4) on the white box, light theme: 1.57:1
   const faint = { sel: 'textarea.lc-area', edge: 'rgb(211, 206, 196)', edgeWidth: 1, edgeStyle: 'solid', fill: 'rgb(255, 255, 255)', behind: 'rgb(248, 246, 242)' }
   const strong = { ...faint, edge: 'rgb(125, 128, 122)' }
   it('flags an edge under 3:1 against what is behind the box, and against its own fill, with the numbers', () => {

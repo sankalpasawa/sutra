@@ -79,8 +79,8 @@ export interface LiveChatView {
   canAskModel: boolean
   /** an agent chat (function/step): only a steer note is accepted. */
   isAgentChat: boolean
-  /** send the owner's line to the team (POST /messages). */
-  sendToTeam: (text: string) => void
+  /** send the owner's line to the team, with the files that go with it (POST /messages, D451). */
+  sendToTeam: (text: string, files?: ReadonlyArray<{ id: string; name: string }>) => void
   /** ask the chat model directly (POST /direct); `ask` uses the Ask mode (DV-1). */
   askModel: (text: string, opts?: { ask?: boolean; attachments?: string[]; names?: string[] }) => void
   /** write a note to an agent, read at its next call (POST /steer). */
@@ -102,6 +102,7 @@ interface PendingLine {
   text: string
   via: 'team' | 'direct'
   ask?: boolean
+  files?: ReadonlyArray<{ id: string; name: string }>
   send: 'pending' | 'sent' | 'failed'
   serverId?: number
   error?: string
@@ -375,9 +376,9 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
 
   /* ---- sends ---- */
   const postTeam = useCallback(
-    (key: string, text: string) => {
+    (key: string, text: string, files?: PendingLine['files']) => {
       if (!sid) return
-      sendChatMessage(sid, text)
+      sendChatMessage(sid, text, files)
         .then((res) => setPending((prev) => prev.map((p) => (p.key === key ? { ...p, send: 'sent', serverId: res.message_id } : p))))
         .catch((err: unknown) => setPending((prev) => prev.map((p) => (p.key === key ? { ...p, send: 'failed', error: errText(err) } : p))))
     },
@@ -395,12 +396,12 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
   )
 
   const sendToTeam = useCallback(
-    (raw: string) => {
+    (raw: string, files?: PendingLine['files']) => {
       const text = raw.trim()
       if (!text || !sid) return
       const key = `p-${keyRef.current++}`
-      setPending((prev) => [...prev, { key, text, via: 'team', send: 'pending' }])
-      postTeam(key, text)
+      setPending((prev) => [...prev, { key, text, via: 'team', files, send: 'pending' }])
+      postTeam(key, text, files)
     },
     [sid, postTeam],
   )
@@ -443,7 +444,7 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
       setPending((prev) => {
         const line = prev.find((p) => p.key === id)
         if (!line) return prev
-        if (line.via === 'team') postTeam(id, line.text)
+        if (line.via === 'team') postTeam(id, line.text, line.files)
         else postAsk(id, { text: line.text, client_id: id.replace(/[^A-Za-z0-9_-]/g, '') + Math.random().toString(36).slice(2, 10) }, line.ask === true)
         return prev.map((p) => (p.key === id ? { ...p, send: 'pending', error: undefined } : p))
       })
@@ -482,7 +483,7 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
     const seen = new Set(visible.map((m) => m.id))
     const extra = pending
       .filter((p) => !(p.serverId != null && seen.has(`m-${p.serverId}`)))
-      .map<FullMessage>((p) => ({ id: p.key, role: 'user', who: 'user', text: p.text, kind: 'text', send: p.send, error: p.error } as FullMessage))
+      .map<FullMessage>((p) => ({ id: p.key, role: 'user', who: 'user', text: p.text, kind: 'text', attachments: p.files?.map((f) => ({ ...f })), send: p.send, error: p.error } as FullMessage))
     return [...visible, ...extra]
   }, [stored, pending])
 

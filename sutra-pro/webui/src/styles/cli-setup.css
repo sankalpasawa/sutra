@@ -4,16 +4,16 @@
   gap: 14px;
 }
 .cs-card {
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--card);
   padding: 14px 16px;
   display: grid;
   gap: 10px;
   min-width: 0;
 }
 .cs-card[data-ready='true'] {
-  border-color: var(--dot-ok);
+  border-color: var(--ok);
 }
 .cs-head {
   display: flex;
@@ -30,18 +30,18 @@
   font-size: 0.78rem;
   padding: 2px 9px;
   border-radius: 999px;
-  background: var(--surface-2);
+  background: var(--sel);
   color: var(--muted);
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
 }
 .cs-pill[data-tone='ok'] {
-  background: var(--green-bg);
-  color: var(--green);
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
+  color: var(--ok);
   border-color: transparent;
 }
 .cs-pill[data-tone='warn'] {
-  background: var(--amber-bg);
-  color: var(--amber);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
+  color: var(--warn);
   border-color: transparent;
 }
 .cs-steps {
@@ -62,28 +62,28 @@
   height: 18px;
   margin-top: 2px;
   border-radius: 50%;
-  border: 2px solid var(--line-2);
+  border: 2px solid var(--border2);
   display: grid;
   place-items: center;
   font-size: 0.7rem;
   line-height: 1;
-  color: var(--on-color);
+  color: var(--primary-fg);
 }
 .cs-step[data-state='done'] .cs-mark {
-  background: var(--dot-ok);
-  border-color: var(--dot-ok);
+  background: var(--ok);
+  border-color: var(--ok);
 }
 .cs-step[data-state='skipped'] .cs-mark {
-  background: var(--dot-idle);
-  border-color: var(--dot-idle);
+  background: var(--idle);
+  border-color: var(--idle);
 }
 .cs-step[data-state='failed'] .cs-mark {
-  background: var(--red);
-  border-color: var(--red);
+  background: var(--bad);
+  border-color: var(--bad);
 }
 .cs-step[data-state='running'] .cs-mark,
 .cs-step[data-state='waiting'] .cs-mark {
-  border-color: var(--dot-warn);
+  border-color: var(--warn);
   border-top-color: transparent;
   animation: cs-spin 0.9s linear infinite;
 }
@@ -94,7 +94,7 @@
   .cs-step[data-state='running'] .cs-mark,
   .cs-step[data-state='waiting'] .cs-mark {
     animation: none;
-    border-top-color: var(--dot-warn);
+    border-top-color: var(--warn);
   }
 }
 @keyframes cs-spin {
@@ -117,7 +117,7 @@
   overflow: auto;
   padding: 8px 10px;
   border-radius: var(--radius-sm);
-  background: var(--surface-2);
+  background: var(--sel);
   color: var(--muted);
   font-family: var(--font-mono);
   font-size: 0.78rem;
@@ -130,7 +130,7 @@
   letter-spacing: 0.08em;
 }
 .cs-fail {
-  color: var(--red);
+  color: var(--bad);
   margin: 0;
 }
 .cs-acts {

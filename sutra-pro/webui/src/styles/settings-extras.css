@@ -16,7 +16,7 @@
   font-size: 13px;
 }
 .pml {
-  color: var(--ink-soft);
+  color: var(--fg2);
 }
 .pmp {
   font-variant-numeric: tabular-nums;
@@ -32,20 +32,20 @@
   display: block;
   height: 6px;
   border-radius: 999px;
-  background: var(--line-2);
+  background: var(--border2);
   overflow: hidden;
 }
 .pmbar > i {
   display: block;
   height: 100%;
   border-radius: 999px;
-  background: var(--green);
+  background: var(--ok);
 }
 .pmw[data-sev='warn'] .pmbar > i {
-  background: var(--amber);
+  background: var(--warn);
 }
 .pmw[data-sev='bad'] .pmbar > i {
-  background: var(--red);
+  background: var(--bad);
 }
 .pmasof {
   margin: 2px 0 0;
@@ -61,14 +61,14 @@
   gap: 8px;
 }
 .sg-ok-text {
-  color: var(--green);
+  color: var(--ok);
 }
 .set-signin {
   margin: 8px 0;
   padding: 10px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--surface-2);
+  background: var(--sel);
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -87,7 +87,7 @@
   padding: 2px 8px;
   border-radius: var(--radius-sm);
   background: var(--bg);
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
 }
 .set-cli {
   margin-top: 8px;
@@ -129,16 +129,16 @@
 }
 /* The pill is a `.ctl` (36px, one line, layout.css): its height, padding and gap come from there. */
 .bchippill {
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 999px;
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--card);
+  color: var(--fg);
   font: inherit;
   font-size: 13px;
   cursor: pointer;
 }
 .bchippill:hover {
-  background: var(--hover);
+  background: var(--faint);
 }
 .bchipcaret {
   color: var(--muted);
@@ -150,9 +150,9 @@
   z-index: 40;
   min-width: 230px;
   padding: 10px 12px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--card);
   box-shadow: var(--shadow-lg);
 }
 .bchippop[hidden] {
@@ -171,40 +171,40 @@
 }
 .bchippick {
   padding: 4px 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 999px;
-  background: var(--surface-2);
-  color: var(--ink);
+  background: var(--sel);
+  color: var(--fg);
   font: inherit;
   font-size: 13px;
   cursor: pointer;
 }
 .bchippick[aria-pressed='true'] {
-  background: var(--accent);
-  color: var(--accent-fg);
-  border-color: var(--accent);
+  background: var(--primary);
+  color: var(--primary-fg);
+  border-color: var(--primary);
 }
 .bchiptag {
   color: var(--muted);
   font-size: 11px;
 }
 .bchippick[aria-pressed='true'] .bchiptag {
-  color: var(--accent-fg);
+  color: var(--primary-fg);
 }
 .bchipcustom {
   display: inline-flex;
   align-items: center;
   gap: 2px;
   padding: 2px 8px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 999px;
-  background: var(--surface-2);
+  background: var(--sel);
 }
 .bchipown {
   width: 6em;
   border: none;
   background: transparent;
-  color: var(--ink);
+  color: var(--fg);
   font: inherit;
   font-size: 13px;
 }
@@ -213,7 +213,7 @@
 }
 .bchiperr {
   margin: 6px 0 0;
-  color: var(--red);
+  color: var(--bad);
   font-size: 12px;
 }
 .bchipnote {

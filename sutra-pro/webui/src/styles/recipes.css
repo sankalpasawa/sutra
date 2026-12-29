@@ -29,7 +29,7 @@
   min-height: 0;
   overflow: auto;
   padding: 18px 16px 32px 24px;
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -54,8 +54,8 @@
 .rcp-seg {
   display: inline-flex;
   align-self: flex-start;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
+  background: var(--sel);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 3px;
   gap: 2px;
@@ -71,11 +71,11 @@
   transition: background 0.14s ease, color 0.14s ease;
 }
 .rcp-seg button:hover {
-  color: var(--ink);
+  color: var(--fg);
 }
 .rcp-seg button.on {
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--card);
+  color: var(--fg);
   box-shadow: var(--shadow);
 }
 
@@ -88,11 +88,11 @@
 .rcp-grouphd h2 {
   font-size: 14px;
   font-weight: 800;
-  color: var(--ink);
+  color: var(--fg);
 }
 .rcp-n {
   font-size: 12px;
-  color: var(--muted-2);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -110,20 +110,20 @@
   flex-direction: column;
   gap: 4px;
   padding: 12px 14px;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  color: var(--ink);
+  color: var(--fg);
   font: inherit;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .rcp-card:hover {
-  border-color: var(--line-2);
+  border-color: var(--border2);
   box-shadow: var(--shadow);
 }
 .rcp-card.sel {
-  border-color: var(--accent);
-  box-shadow: inset 3px 0 0 var(--accent);
+  border-color: var(--primary);
+  box-shadow: inset 3px 0 0 var(--primary);
 }
 .rcp-card-top {
   display: flex;
@@ -141,7 +141,7 @@
   flex: none;
   font-size: 11.5px;
   font-weight: 600;
-  color: var(--muted-2);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 .rcp-card-ov {
@@ -155,7 +155,7 @@
 }
 .rcp-card-meta {
   font-size: 11.5px;
-  color: var(--muted-2);
+  color: var(--muted);
 }
 
 /* a blank: $1 stands for the first thing the recipe asks for */
@@ -164,8 +164,8 @@
   padding: 0 5px;
   margin: 0 1px;
   border-radius: 5px;
-  background: var(--amber-bg);
-  color: var(--amber);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
+  color: var(--warn);
   font-family: var(--font-mono);
   font-size: 0.86em;
   font-weight: 600;
@@ -210,7 +210,7 @@
   font-size: 26px;
   font-weight: 800;
   line-height: 1.15;
-  color: var(--ink);
+  color: var(--fg);
 }
 .rcp-overview {
   font-size: 15px;
@@ -242,10 +242,10 @@
   gap: 10px 14px;
   padding: 12px 14px;
   border-radius: var(--radius);
-  background: var(--amber-bg);
-  border: 1px solid color-mix(in srgb, var(--amber) 30%, transparent);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
+  border: 1px solid color-mix(in srgb, var(--warn) 30%, transparent);
   font-size: 13.5px;
-  color: var(--ink-soft);
+  color: var(--fg2);
 }
 .rcp-banner > span:first-child {
   flex: 1 1 260px;
@@ -264,24 +264,24 @@
 .rcp-hint code,
 .rcp-off code {
   font-size: 11.5px;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
+  background: var(--sel);
+  border: 1px solid var(--border);
   border-radius: 4px;
   padding: 0 4px;
 }
 .rcp-error {
   font-size: 13.5px;
   line-height: 1.45;
-  color: var(--red);
-  background: var(--red-bg);
+  color: var(--bad);
+  background: var(--badbg);
   border-radius: var(--radius-sm);
   padding: 9px 12px;
 }
 .rcp-note {
   font-size: 13.5px;
   line-height: 1.45;
-  color: var(--blue-ink);
-  background: var(--blue-bg);
+  color: var(--link);
+  background: var(--sel);
   border-radius: var(--radius-sm);
   padding: 9px 12px;
 }
@@ -292,8 +292,8 @@
   gap: 8px 12px;
   padding: 12px 14px;
   border-radius: var(--radius);
-  background: var(--green-bg);
-  color: var(--ink-soft);
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
+  color: var(--fg2);
   font-size: 13.5px;
   line-height: 1.45;
 }
@@ -307,8 +307,8 @@
   flex-direction: column;
   gap: 10px;
   padding: 16px;
-  background: var(--surface);
-  border: 1px solid var(--line-2);
+  background: var(--card);
+  border: 1px solid var(--border2);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
 }
@@ -316,7 +316,7 @@
   font-family: var(--font-display);
   font-size: 16px;
   font-weight: 800;
-  color: var(--ink);
+  color: var(--fg);
 }
 
 /* the parts */
@@ -327,14 +327,14 @@
 }
 .rcp-part {
   padding: 14px 0 6px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border);
 }
 .rcp-part h3 {
   font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: var(--muted-2);
+  color: var(--muted);
   margin-bottom: 8px;
 }
 .rcp-part ol,
@@ -345,15 +345,15 @@
   gap: 6px;
   font-size: 14.5px;
   line-height: 1.5;
-  color: var(--ink-soft);
+  color: var(--fg2);
 }
 .rcp-part li::marker {
-  color: var(--muted-2);
+  color: var(--muted);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .rcp-part-forbidden li::marker {
-  color: var(--red);
+  color: var(--bad);
 }
 .rcp-part .rcp-needs {
   list-style: none;
@@ -381,19 +381,19 @@
   align-items: center;
   gap: 4px 12px;
   padding: 9px 8px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border);
 }
 .rcp-versions li:first-child {
   border-top: 0;
 }
 .rcp-versions li.shown {
-  background: var(--surface-2);
+  background: var(--sel);
   border-radius: var(--radius-sm);
 }
 .rcp-v-n {
   min-width: 76px;
   font-weight: 600;
-  color: var(--ink);
+  color: var(--fg);
   font-variant-numeric: tabular-nums;
 }
 .rcp-v-note {
@@ -403,7 +403,7 @@
 }
 .rcp-v-date {
   font-size: 12px;
-  color: var(--muted-2);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 .rcp-v-acts {
@@ -432,26 +432,26 @@
 .rcp-field label {
   font-size: 13px;
   font-weight: 600;
-  color: var(--ink-soft);
+  color: var(--fg2);
 }
 .rcp-count {
   margin-left: auto;
   font-size: 11.5px;
-  color: var(--muted-2);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 .rcp-count.over {
-  color: var(--red);
+  color: var(--bad);
   font-weight: 600;
 }
 .rcp-field input,
 .rcp-field textarea {
   width: 100%;
   padding: 9px 12px;
-  background: var(--surface);
-  color: var(--ink);
-  border: 1px solid var(--line-2);
+  background: var(--card);
+  color: var(--fg);
+  border: 1px solid var(--border2);
   border-radius: var(--radius);
   font: inherit;
   font-size: 14px;
@@ -464,11 +464,11 @@
 }
 .rcp-field input:focus,
 .rcp-field textarea:focus {
-  border-color: var(--accent);
+  border-color: var(--primary);
 }
 .rcp-field input::placeholder,
 .rcp-field textarea::placeholder {
-  color: var(--muted-2);
+  color: var(--muted);
 }
 .rcp-field textarea.rcp-mono {
   font-family: var(--font-mono);
@@ -500,7 +500,7 @@
 .rcp-pane-state h2 {
   font-size: 20px;
   font-weight: 800;
-  color: var(--ink);
+  color: var(--fg);
 }
 .rcp-pane-idle {
   max-width: 520px;
@@ -518,7 +518,7 @@
 .rcp-off h2 {
   font-size: 22px;
   font-weight: 800;
-  color: var(--ink);
+  color: var(--fg);
 }
 .rcp-off p {
   font-size: 14px;
@@ -547,8 +547,8 @@
 .rcp-skel {
   height: 76px;
   border-radius: var(--radius);
-  border: 1px solid var(--line);
-  background: linear-gradient(100deg, var(--surface) 30%, var(--hover) 50%, var(--surface) 70%);
+  border: 1px solid var(--border);
+  background: linear-gradient(100deg, var(--card) 30%, var(--faint) 50%, var(--card) 70%);
   background-size: 200% 100%;
   animation: rcp-shimmer 1.3s ease-in-out infinite;
 }

@@ -58,7 +58,7 @@ export function TeamEmpty({
           onChange={(e) => setText(e.target.value)}
         />
         <button type="submit" className="btn primary ctl tb-end" disabled={!can}>
-          <Icon name="send" size={16} />
+          <Icon name="up" size={16} />
           <span className="lbl">Send to Asha</span>
         </button>
         {error && (

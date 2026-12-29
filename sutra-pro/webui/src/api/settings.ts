@@ -61,16 +61,9 @@ export function localDay(d: Date = new Date()): string {
 const POLICY_PATH = '/api/connectors/policy'
 const MODELS_PATH = '/api/connectors/models'
 
-/** `Effort` (sutra_app/connectors/models.py:29). */
+/** `Effort` (sutra_app/connectors/models.py:29). The app shows them by these very names, the ones Claude uses. */
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 export type Effort = (typeof EFFORTS)[number]
-export const EFFORT_LABEL: Record<Effort, string> = {
-  low: 'Low',
-  medium: 'Medium',
-  high: 'High',
-  xhigh: 'Extra high',
-  max: 'Max',
-}
 export const isEffort = (v: unknown): v is Effort => typeof v === 'string' && (EFFORTS as readonly string[]).includes(v)
 
 const PROVIDER_NAMES: Record<string, string> = { claude: 'Claude', codex: 'Codex' }

@@ -23,7 +23,7 @@ export function GraphFallback2D({
         const a = p2[e.source]
         const b = p2[e.target]
         if (!a || !b) return null
-        return <line key={i} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="var(--line-2)" strokeWidth={1.2} />
+        return <line key={i} x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke="var(--border2)" strokeWidth={1.2} />
       })}
       {data.nodes.map((node) => {
         const c = p2[node.id]

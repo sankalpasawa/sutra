@@ -67,9 +67,9 @@ export function statusWord(status: string, kind: string, waitOn?: unknown): stri
 }
 
 /* ---------------- the status look ---------------- */
-// This app's tokens (tokens.css): --green ok, --red bad, --amber waiting, --surface panel, --accent.
-const PANEL = 'var(--surface)'
-const AMBER = 'var(--amber)'
+// This app's tokens (tokens.css): --ok ok, --bad bad, --warn waiting, --card panel, --primary.
+const PANEL = 'var(--card)'
+const AMBER = 'var(--warn)'
 export interface StatusLook {
   status: string
   stroke: string
@@ -87,19 +87,19 @@ const makeLook = (stroke: string, width: number, fill: string, dash: string, bad
   fill,
   dash,
   badge,
-  badgeFill: badge === '!' ? 'var(--red)' : AMBER,
+  badgeFill: badge === '!' ? 'var(--bad)' : AMBER,
   ring,
 })
 const LOOKS: Record<string, StatusLook> = {
-  idle: makeLook('var(--line-2)', 1.5, PANEL, '', '', false),
+  idle: makeLook('var(--border2)', 1.5, PANEL, '', '', false),
   running: makeLook('var(--muted)', 1.5, PANEL, '', '', true),
   waiting: makeLook(AMBER, 4, PANEL, '', '?', false),
   waiting_on_you: makeLook(AMBER, 4, PANEL, '', '?', false),
-  fault: makeLook('var(--red)', 4, PANEL, '', '!', false),
-  filed: makeLook('var(--green)', 1.5, 'color-mix(in srgb, var(--green) 16%, var(--surface))', '', '', false),
+  fault: makeLook('var(--bad)', 4, PANEL, '', '!', false),
+  filed: makeLook('var(--ok)', 1.5, 'color-mix(in srgb, var(--ok) 16%, var(--card))', '', '', false),
   done_unchecked: makeLook(AMBER, 4, PANEL, '2 3', '', false),
   left_open: makeLook('var(--muted)', 1.5, PANEL, '6 4', '', false),
-  not_made: makeLook('var(--line-2)', 1.5, 'none', '', '', false),
+  not_made: makeLook('var(--border2)', 1.5, 'none', '', '', false),
 }
 /** statusLook(status) -> the look of a node, with `status` the word it belongs to (idle for an unknown one). */
 export function statusLook(status: string): StatusLook {
@@ -112,8 +112,8 @@ export function statusLook(status: string): StatusLook {
  *  dashed in the accent colour, a moved one is ringed). Every renderer (the Three.js scenes and the 2D fallback) reads this one function. */
 export function nodeAppearance(status: string, mark?: { mark?: string }): { look: StatusLook; stroke: string; strokeWidth: number; fill: string; dash: string } {
   const look = statusLook(status)
-  if (mark?.mark === 'add') return { look, stroke: 'var(--accent)', strokeWidth: 1.8, fill: 'color-mix(in srgb, var(--accent) 12%, var(--surface))', dash: '5 3' }
-  if (mark?.mark === 'move') return { look, stroke: 'var(--accent)', strokeWidth: 2.4, fill: look.fill, dash: '' }
+  if (mark?.mark === 'add') return { look, stroke: 'var(--primary)', strokeWidth: 1.8, fill: 'color-mix(in srgb, var(--primary) 12%, var(--card))', dash: '5 3' }
+  if (mark?.mark === 'move') return { look, stroke: 'var(--primary)', strokeWidth: 2.4, fill: look.fill, dash: '' }
   return { look, stroke: look.stroke, strokeWidth: look.width, fill: look.fill, dash: look.dash }
 }
 
@@ -164,7 +164,7 @@ const EDGE_LOOKS: Record<string, { tone: EdgeTone; verb: string; dotted: boolean
   step: { tone: 'reads', verb: 'leads to', dotted: false },
 }
 export const toneColor = (tone: EdgeTone): string =>
-  tone === 'org' ? 'var(--line-2)' : tone === 'reads' ? 'var(--blue)' : tone === 'makes' ? 'var(--green)' : 'var(--accent)'
+  tone === 'org' ? 'var(--border2)' : tone === 'reads' ? 'var(--link)' : tone === 'makes' ? 'var(--ok)' : 'var(--primary)'
 export function edgeLook(kind: string, label?: unknown): { kind: string; tone: EdgeTone; verb: string; dotted: boolean } {
   const known = kind in EDGE_LOOKS ? kind : 'step'
   const base = EDGE_LOOKS[known]

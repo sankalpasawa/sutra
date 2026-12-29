@@ -2,11 +2,11 @@
    right. Tokens only (tokens.css); shared pieces reused: .topbar/.sub/.bric, .btn, .sr-only. The
    studio face colours (--s-*) are defined here from the theme tokens (team.css has its own set for the team page). */
 .rc {
-  --s-asha: var(--blue);
-  --s-nora: var(--accent);
-  --s-kabir: var(--green);
-  --s-mira: var(--amber);
-  --s-dev: color-mix(in srgb, var(--blue) 60%, var(--red));
+  --s-asha: var(--link);
+  --s-nora: var(--primary);
+  --s-kabir: var(--ok);
+  --s-mira: var(--warn);
+  --s-dev: color-mix(in srgb, var(--link) 60%, var(--bad));
   --s-muted: var(--muted);
 
   flex: 1;
@@ -41,9 +41,9 @@
 .rc-field select,
 .rc-search input {
   font: inherit;
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--line-2);
+  color: var(--fg);
+  background: var(--card);
+  border: 1px solid var(--border2);
   border-radius: var(--radius-sm);
   box-sizing: border-box;
   height: var(--control-h);
@@ -59,8 +59,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  background: var(--surface);
-  border: 1px solid var(--line-2);
+  background: var(--card);
+  border: 1px solid var(--border2);
   border-radius: var(--radius-sm);
   box-sizing: border-box;
   height: var(--control-h);
@@ -84,7 +84,7 @@
   gap: 6px;
   font-size: 12px;
   font-weight: 600;
-  color: var(--green);
+  color: var(--ok);
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -92,12 +92,12 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--dot-ok);
-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--dot-ok) 50%, transparent);
+  background: var(--ok);
+  box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 50%, transparent);
   animation: rc-pulse 1.8s infinite;
 }
 @keyframes rc-pulse {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--dot-ok) 50%, transparent); }
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 50%, transparent); }
   70% { box-shadow: 0 0 0 7px transparent; }
   100% { box-shadow: 0 0 0 0 transparent; }
 }
@@ -112,8 +112,8 @@
   justify-content: space-between;
   gap: 12px;
   padding: 10px 14px;
-  background: var(--amber-bg);
-  color: var(--amber);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
+  color: var(--warn);
   border-radius: var(--radius-sm);
   font-size: 14px;
 }
@@ -125,14 +125,14 @@
   display: grid;
   grid-template-columns: minmax(300px, 420px) 1fr;
   gap: 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border);
 }
 /* the call rail: the rows scroll, the pager stays under them */
 .rc-list {
   min-height: 0;
   min-width: 0;
   overflow: hidden;
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
 }
@@ -146,16 +146,16 @@
 .rc-pager {
   flex: none;
   padding: 0 12px;
-  border-top: 1px solid var(--line);
-  background: var(--surface-2);
+  border-top: 1px solid var(--border);
+  background: var(--sel);
 }
 .rc-list-head {
   position: sticky;
   top: 0;
   z-index: 1;
   padding: 10px 16px;
-  background: var(--surface-2);
-  border-bottom: 1px solid var(--line);
+  background: var(--sel);
+  border-bottom: 1px solid var(--border);
 }
 .rc-count {
   font-size: 12px;
@@ -179,14 +179,14 @@
   border-radius: var(--radius-sm);
   background: transparent;
   cursor: pointer;
-  color: var(--ink);
+  color: var(--fg);
 }
 .rc-row:hover {
-  background: var(--hover);
+  background: var(--faint);
 }
 .rc-row.on {
-  background: var(--blue-bg);
-  border-color: var(--blue);
+  background: var(--sel);
+  border-color: var(--link);
 }
 .rc-row:focus-visible {
   outline: var(--ring);
@@ -202,7 +202,7 @@
   place-items: center;
   font-size: 11px;
   font-weight: 700;
-  color: var(--accent-fg);
+  color: var(--primary-fg);
   background: var(--rc-c, var(--s-muted));
 }
 .rc-rowmain {
@@ -227,12 +227,12 @@
 }
 .rc-num {
   font-size: 11px;
-  color: var(--muted-2);
+  color: var(--muted);
   font-family: var(--font-mono);
 }
 .rc-rowtop time {
   font-size: 11px;
-  color: var(--muted-2);
+  color: var(--muted);
   margin-left: auto;
 }
 .rc-rowmeta {
@@ -241,20 +241,20 @@
 }
 .rc-prev {
   font-size: 12px;
-  color: var(--ink-soft);
+  color: var(--fg2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .rc-liverow {
-  background: var(--green-bg);
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
 }
 .rc-livechip {
   font-size: 10px;
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--green);
+  color: var(--ok);
 }
 
 /* ---------- the transcript ---------- */
@@ -287,8 +287,8 @@
   gap: 2px;
   margin-left: auto;
   padding: 3px;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
+  background: var(--sel);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
 }
 .rc-seg-btn {
@@ -305,8 +305,8 @@
   cursor: pointer;
 }
 .rc-seg-btn[aria-pressed='true'] {
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--card);
+  color: var(--fg);
   box-shadow: var(--shadow);
 }
 .rc-seg-btn:focus-visible {
@@ -344,21 +344,21 @@
 }
 .rc-headmeta {
   font-size: 12px;
-  color: var(--muted-2);
+  color: var(--muted);
 }
 .rc-hits {
   margin-left: auto;
   font-size: 12px;
-  color: var(--blue-ink);
-  background: var(--blue-bg);
+  color: var(--link);
+  background: var(--sel);
   padding: 3px 8px;
   border-radius: 999px;
 }
 
 .rc-turn {
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: var(--surface);
+  background: var(--card);
   overflow: hidden;
 }
 .rc-turn > header,
@@ -367,8 +367,8 @@
   align-items: center;
   gap: 10px;
   padding: 8px 12px;
-  background: var(--surface-2);
-  border-bottom: 1px solid var(--line);
+  background: var(--sel);
+  border-bottom: 1px solid var(--border);
   cursor: default;
   list-style: none;
 }
@@ -386,21 +386,21 @@
 }
 .rc-size {
   font-size: 11px;
-  color: var(--muted-2);
+  color: var(--muted);
 }
 .rc-copy {
   margin-left: auto;
   font: inherit;
   font-size: 12px;
   padding: 3px 10px;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--border2);
   border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--ink-soft);
+  background: var(--card);
+  color: var(--fg2);
   cursor: pointer;
 }
 .rc-copy:hover {
-  background: var(--hover);
+  background: var(--faint);
 }
 .rc-copy:focus-visible {
   outline: var(--ring);
@@ -414,27 +414,27 @@
   line-height: 1.6;
   white-space: pre-wrap;
   word-break: break-word;
-  color: var(--ink);
+  color: var(--fg);
   max-height: 460px;
   overflow: auto;
 }
 .rc-pre mark {
-  background: var(--amber-bg);
-  color: var(--amber);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
+  color: var(--warn);
   border-radius: 2px;
 }
 .rc-prompt {
-  border-color: var(--blue);
+  border-color: var(--link);
 }
 .rc-raw {
-  border-color: var(--green);
+  border-color: var(--ok);
 }
 .rc-reason {
   margin: 0;
   font-size: 13px;
-  color: var(--ink-soft);
-  background: var(--surface-2);
-  border: 1px dashed var(--line-2);
+  color: var(--fg2);
+  background: var(--sel);
+  border: 1px dashed var(--border2);
   border-radius: var(--radius-sm);
   padding: 10px 12px;
 }
@@ -469,14 +469,14 @@
 .rc-skel-row {
   height: 54px;
   border-radius: var(--radius-sm);
-  background: linear-gradient(90deg, var(--surface-2), var(--hover), var(--surface-2));
+  background: linear-gradient(90deg, var(--sel), var(--faint), var(--sel));
   background-size: 200% 100%;
   animation: rc-shimmer 1.3s infinite;
 }
 .rc-skel-block {
   height: 90px;
   border-radius: var(--radius-sm);
-  background: linear-gradient(90deg, var(--surface-2), var(--hover), var(--surface-2));
+  background: linear-gradient(90deg, var(--sel), var(--faint), var(--sel));
   background-size: 200% 100%;
   animation: rc-shimmer 1.3s infinite;
 }

@@ -10,7 +10,7 @@
   overflow-wrap: anywhere;
 }
 .sbx-note {
-  color: var(--red);
+  color: var(--bad);
 }
 .sbx-acts {
   display: flex;
@@ -21,26 +21,26 @@
 }
 .sbx[data-state='broken'] > .sbx-line:first-child,
 .sbx[data-state='unreadable'] > .sbx-line:first-child {
-  color: var(--red);
+  color: var(--bad);
 }
 .sbx[data-state='needs_setup'] > .sbx-line:first-child {
-  color: var(--amber);
+  color: var(--warn);
 }
 .sbx[data-state='ready'] > .sbx-line:first-child {
-  color: var(--green);
+  color: var(--ok);
 }
 .cc .sbx {
   margin-top: 8px;
 }
 .sbx-unfenced {
-  color: var(--amber);
+  color: var(--warn);
 }
 .sbx-badge {
   display: inline-block;
   padding: 1px 8px;
   border-radius: var(--radius-sm);
-  background: var(--amber-bg);
-  color: var(--amber);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
+  color: var(--warn);
   font-weight: 600;
   white-space: nowrap;
 }

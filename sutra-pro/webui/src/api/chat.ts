@@ -155,8 +155,8 @@ export const MAX_MESSAGE_CHARS = 200000 // D638: direct_turns.MAX_TEXT, what the
 
 /** POST /api/chats/{sid}/messages {text}. Returns the stored id of the owner's line
  *  (Accepted for the org chat, Delivery for a team chat). */
-export function sendChatMessage(sid: string, text: string): Promise<SendResult> {
-  return api.post<SendResult>(`/api/chats/${enc(sid)}/messages`, { text })
+export function sendChatMessage(sid: string, text: string, files: ReadonlyArray<{ id: string; name: string }> = []): Promise<SendResult> {
+  return api.post<SendResult>(`/api/chats/${enc(sid)}/messages`, files.length ? { text, files: files.map(({ id, name }) => ({ id, name })) } : { text })
 }
 
 /* ======================================================================================

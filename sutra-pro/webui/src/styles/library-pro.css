@@ -5,7 +5,7 @@
   display: flex;
   gap: 4px;
   padding: 10px 32px 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
 }
 .lib-tabs button {
   appearance: none;
@@ -21,11 +21,11 @@
   cursor: pointer;
 }
 .lib-tabs button:hover {
-  color: var(--ink);
+  color: var(--fg);
 }
 .lib-tabs button.on {
-  color: var(--ink);
-  border-bottom-color: var(--accent);
+  color: var(--fg);
+  border-bottom-color: var(--primary);
 }
 
 .lib-section-scroll {
@@ -65,9 +65,9 @@
 .lp-team select {
   font: inherit;
   font-size: 13.5px;
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--line-2);
+  color: var(--fg);
+  background: var(--card);
+  border: 1px solid var(--border2);
   border-radius: var(--radius);
   padding: 7px 10px;
 }
@@ -81,7 +81,7 @@
   background: transparent;
   border: 0;
   padding: 0;
-  color: var(--accent);
+  color: var(--primary);
   font: inherit;
   cursor: pointer;
   text-align: left;
@@ -97,8 +97,8 @@
   gap: 10px;
   padding: 10px 14px;
   margin-bottom: 16px;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
+  background: var(--sel);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
   font-size: 13px;
 }
@@ -112,11 +112,11 @@
   margin-left: auto;
 }
 .sl-dim {
-  color: var(--muted-2);
+  color: var(--muted);
   font-size: 12px;
 }
 .sl-kind {
-  color: var(--muted-2);
+  color: var(--muted);
 }
 .sl-note {
   font-size: 13px;
@@ -129,7 +129,7 @@
   overflow-wrap: anywhere;
 }
 .sl-sent a {
-  color: var(--accent);
+  color: var(--primary);
 }
 /* D880: the Share button of a template's own page */
 .tpl-share {
@@ -137,9 +137,9 @@
 }
 /* share box */
 .sharebox {
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--border2);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--card);
   padding: 14px 16px;
   margin: 10px 0 16px;
 }
@@ -147,7 +147,7 @@
   font-size: 11.5px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--muted-2);
+  color: var(--muted);
   margin: 10px 0 4px;
 }
 .share-what ul {
@@ -220,19 +220,19 @@
   gap: 5px;
   width: 100%;
   text-align: left;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: 12px 14px;
   cursor: pointer;
   font: inherit;
 }
 .cat-card:hover {
-  border-color: var(--line-2);
+  border-color: var(--border2);
   box-shadow: var(--shadow);
 }
 .cat-card.sel {
-  border-color: var(--accent);
+  border-color: var(--primary);
 }
 .cat-card-top {
   display: flex;
@@ -255,13 +255,13 @@
 }
 .cat-card-meta {
   font-size: 12px;
-  color: var(--muted-2);
+  color: var(--muted);
 }
 .cat-pane {
   min-height: 0;
   overflow: auto;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: 18px 20px;
 }
@@ -297,7 +297,7 @@
 .ad-shelves {
   display: flex;
   gap: 4px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
   margin-bottom: 14px;
 }
 .ad-shelves button {
@@ -314,8 +314,8 @@
   cursor: pointer;
 }
 .ad-shelves button.on {
-  color: var(--ink);
-  border-bottom-color: var(--accent);
+  color: var(--fg);
+  border-bottom-color: var(--primary);
 }
 .ad-note {
   color: var(--muted);
@@ -333,7 +333,7 @@
   display: contents;
 }
 .ad-summary dt {
-  color: var(--muted-2);
+  color: var(--muted);
 }
 .ad-checks {
   list-style: none;
@@ -369,7 +369,7 @@
   font-size: 11.5px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--muted-2);
+  color: var(--muted);
   margin: 0 0 6px;
 }
 .pf-list {
@@ -388,7 +388,7 @@
 }
 .pf-role {
   margin-left: 8px;
-  color: var(--muted-2);
+  color: var(--muted);
   font-size: 11.5px;
 }
 

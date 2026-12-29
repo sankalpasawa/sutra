@@ -27,10 +27,10 @@
   max-width: 100%;
   min-height: var(--control-h-sm);
   padding: 0 10px 0 5px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 999px;
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--card);
+  color: var(--fg);
   font: inherit;
   font-size: 12.5px;
   line-height: 20px;
@@ -38,10 +38,10 @@
 }
 .sa-chip:hover,
 .sa-chip.selected {
-  background: var(--hover);
+  background: var(--faint);
 }
 .sa-chip.selected {
-  border-color: var(--blue);
+  border-color: var(--link);
 }
 .sa-chip .avatar {
   flex: 0 0 20px;
@@ -63,7 +63,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--blue);
+  background: var(--link);
   animation: sa-pulse 1.2s ease-in-out infinite;
 }
 @keyframes sa-pulse {
@@ -81,9 +81,9 @@
   width: max-content;
   max-width: 260px;
   padding: 8px 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--card);
   box-shadow: var(--shadow-lg);
   font-size: 12px;
   line-height: 1.4;
@@ -99,7 +99,7 @@
 }
 .sa-card-go {
   margin-top: 4px;
-  color: var(--blue);
+  color: var(--link);
   font-weight: 600;
 }
 
@@ -109,8 +109,8 @@
   grid-template-columns: 240px minmax(0, 1fr);
   width: min(960px, 100vw);
   height: 100%;
-  background: var(--surface);
-  border-left: 1px solid var(--line);
+  background: var(--card);
+  border-left: 1px solid var(--border);
   box-shadow: var(--shadow-lg);
   outline: none;
 }
@@ -120,8 +120,8 @@
   flex-direction: column;
   gap: var(--space-3);
   padding: var(--space-4) var(--space-3);
-  border-right: 1px solid var(--line);
-  background: var(--surface-2);
+  border-right: 1px solid var(--border);
+  background: var(--sel);
   overflow-y: auto;
 }
 .av-head {
@@ -162,7 +162,7 @@
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--ink);
+  color: var(--fg);
   font: inherit;
   font-size: 13px;
   text-align: left;
@@ -170,10 +170,10 @@
 }
 .av-step:hover,
 .av-step.selected {
-  background: var(--hover);
+  background: var(--faint);
 }
 .av-step.selected {
-  border-color: var(--blue);
+  border-color: var(--link);
 }
 .av-step:focus-visible {
   outline: var(--ring);
@@ -204,7 +204,7 @@
   display: grid;
   gap: 8px;
   padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
 }
 .av-step-title {
   margin: 0;
@@ -228,7 +228,7 @@
   }
   .av-steps {
     border-right: 0;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--border);
     max-height: 200px;
   }
 }

@@ -31,7 +31,7 @@ function Feed({ feed }: { feed: DecisionsFeed }): ReactElement {
         {pageSlice(rows, pager).map((r) => (
           <li key={r.seq} className="ll-row">
             <span className="ll-time">{r.time}</span>
-            <Avatar initials={r.letter} color="var(--accent)" size={22} />
+            <Avatar initials={r.letter} color="var(--primary)" size={22} />
             <span className="ll-text">
               <b className="trunc">{r.who}</b>
               <span> · {r.text}</span>
@@ -78,7 +78,7 @@ export function LiveLineButton({ line, feed, onOpen }: { line: LiveLine; feed: D
         <span className="ll-line clamp-2" role="status">
           {line.text}
         </span>
-        <Icon name="chevron" size={14} />
+        <Icon name="down" size={14} />
       </button>
       {open && (
         <section id={id} className="ll-pop" aria-label="Decisions so far">

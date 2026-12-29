@@ -1,10 +1,10 @@
 /** ONE FOCUS RING: a keyboard-focused control rings in the accent, from the `--ring` tokens, and nowhere in another colour.
  *
- *  a11y.css holds the one global ring (`outline: var(--ring)`; --ring = 2px solid var(--accent), --ring-offset = 2px). A class selector
- *  out-ranks that bare `:focus-visible`, so a screen rule that sets its own `outline: 2px solid var(--blue)` rings blue and the app has
+ *  a11y.css holds the one global ring (`outline: var(--ring)`; --ring = 2px solid var(--primary), --ring-offset = 2px). A class selector
+ *  out-ranks that bare `:focus-visible`, so a screen rule that sets its own `outline: 2px solid var(--link)` rings blue and the app has
  *  two ring colours. This test reads every stylesheet under src/ and fails on a `:focus` / `:focus-visible` / `:focus-within` rule that
  *    - declares an `outline` that is not `none`, `0` or `var(--ring)` (a hand-written colour or width), or any `outline-color`, or
- *    - colours the focus state (outline, border colour, box-shadow, stroke, fill) with `--blue` (the accent is the one focus colour).
+ *    - colours the focus state (outline, border colour, box-shadow, stroke, fill) with `--link` (the accent is the one focus colour).
  *  It does not read hover rules, and a rule that removes the ring on purpose (`outline: none`) stays allowed.
  *
  *  KNOWN is the debt the gate was added with. It can only SHRINK: a new offence fails, and an entry whose offence is gone fails too
@@ -13,7 +13,7 @@
  *  The scanner tests below seed offenders, so a loosened scanner goes red. */
 import { describe, expect, it } from 'vitest'
 
-/** The colour-bearing declarations a focus rule may not point at --blue. */
+/** The colour-bearing declarations a focus rule may not point at --link. */
 const FOCUS_COLOUR_PROPS = /^(outline|outline-color|border|border-color|border-[a-z]+-color|box-shadow|stroke|fill|background|background-color|color)$/
 
 /** CSS with comments gone and whitespace squashed. */
@@ -44,7 +44,7 @@ export function focusOffences(css: string): string[] {
       const bad =
         (prop === 'outline' && !/^(none|0|var\(--ring\))$/.test(value)) ||
         prop === 'outline-color' ||
-        (FOCUS_COLOUR_PROPS.test(prop) && /var\(--blue\b/.test(value))
+        (FOCUS_COLOUR_PROPS.test(prop) && /var\(--link\b/.test(value))
       if (bad) found.push(`${selector} { ${prop}: ${value} }`)
     }
   }
@@ -63,7 +63,7 @@ describe('one keyboard focus ring: the accent, from the --ring tokens', () => {
     expect(Object.keys(sheets).length).toBeGreaterThan(40)
     expect(sheets['styles/a11y.css']).toContain('outline: var(--ring)')
     expect(sheets['styles/rawchat.css']).toContain('.rc-row:focus-visible')
-    expect(sheets['styles/tokens.css']).toContain('--ring: 2px solid var(--accent)')
+    expect(sheets['styles/tokens.css']).toContain('--ring: 2px solid var(--primary)')
   })
 
   it('has no NEW offence: every focus rule outside KNOWN rings with var(--ring) or not at all', () => {
@@ -72,7 +72,7 @@ describe('one keyboard focus ring: the accent, from the --ring tokens', () => {
       const offences = focusOffences(css)
       if (offences.length > (KNOWN[file] ?? 0)) fresh.push(`${file}: ${offences.join(' | ')}`)
     }
-    expect(fresh, 'use `outline: var(--ring)` (and --accent for a focused field border); never --blue').toEqual([])
+    expect(fresh, 'use `outline: var(--ring)` (and --primary for a focused field border); never --link').toEqual([])
   })
 
   it('has no STALE entry: every KNOWN offence still exists (delete the entry once the sheet is fixed)', () => {
@@ -95,24 +95,24 @@ describe('the scanner itself (so the gate cannot go quietly blind)', () => {
   const one = (selector: string, decl: string): string[] => focusOffences(`${selector} { ${decl} }`)
 
   it('catches a hand-written ring, a coloured outline and a blue focus colour', () => {
-    expect(one('.x:focus-visible', 'outline: 2px solid var(--blue); outline-offset: 1px')).toEqual([
-      '.x:focus-visible { outline: 2px solid var(--blue) }',
+    expect(one('.x:focus-visible', 'outline: 2px solid var(--link); outline-offset: 1px')).toEqual([
+      '.x:focus-visible { outline: 2px solid var(--link) }',
     ])
-    expect(one('.x:focus-visible', 'outline: 2px solid var(--accent)')).toHaveLength(1)
+    expect(one('.x:focus-visible', 'outline: 2px solid var(--primary)')).toHaveLength(1)
     expect(one('.x:focus', 'outline-color: red')).toHaveLength(1)
-    expect(one('.x:focus-within', 'border-color: var(--blue)')).toHaveLength(1)
-    expect(one('.a:hover, .b:focus-visible', 'box-shadow: 0 0 0 2px var(--blue)')).toHaveLength(1)
-    expect(one('.x:focus-visible .shape', 'stroke: var(--blue)')).toHaveLength(1)
-    expect(focusOffences('@media (hover: none) { .x:focus-visible { outline: 3px dashed var(--blue) } }')).toHaveLength(1)
+    expect(one('.x:focus-within', 'border-color: var(--link)')).toHaveLength(1)
+    expect(one('.a:hover, .b:focus-visible', 'box-shadow: 0 0 0 2px var(--link)')).toHaveLength(1)
+    expect(one('.x:focus-visible .shape', 'stroke: var(--link)')).toHaveLength(1)
+    expect(focusOffences('@media (hover: none) { .x:focus-visible { outline: 3px dashed var(--link) } }')).toHaveLength(1)
   })
 
   it('leaves the token ring, a removed ring, an accent border and non-focus rules alone', () => {
     expect(one('.x:focus-visible', 'outline: var(--ring); outline-offset: -2px')).toEqual([])
-    expect(one('.x:focus', 'outline: none; border-color: var(--accent)')).toEqual([])
+    expect(one('.x:focus', 'outline: none; border-color: var(--primary)')).toEqual([])
     expect(one('.x:focus-visible', 'outline: 0')).toEqual([])
-    expect(one('.x:focus-visible', 'background: var(--hover); opacity: 1')).toEqual([])
-    expect(one('.x:hover', 'border-color: var(--blue); outline: 2px solid var(--blue)')).toEqual([])
-    expect(one('.x', 'outline: 2px dashed var(--accent)')).toEqual([])
-    expect(focusOffences('/* .x:focus-visible { outline: 2px solid var(--blue) } */ .y { color: red }')).toEqual([])
+    expect(one('.x:focus-visible', 'background: var(--faint); opacity: 1')).toEqual([])
+    expect(one('.x:hover', 'border-color: var(--link); outline: 2px solid var(--link)')).toEqual([])
+    expect(one('.x', 'outline: 2px dashed var(--primary)')).toEqual([])
+    expect(focusOffences('/* .x:focus-visible { outline: 2px solid var(--link) } */ .y { color: red }')).toEqual([])
   })
 })

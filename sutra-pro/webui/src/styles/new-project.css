@@ -31,10 +31,10 @@
 .npf .npf-name {
   width: 100%;
   border: 0;
-  border-bottom: 2px dashed var(--line-2);
+  border-bottom: 2px dashed var(--border2);
   border-radius: 0;
   background: transparent;
-  color: var(--ink);
+  color: var(--fg);
   font-family: var(--font-display);
   font-weight: 800;
   font-size: clamp(30px, 5vw, 46px);
@@ -44,17 +44,17 @@
   padding: 2px 10px 6px;
 }
 .npf .npf-name::placeholder {
-  color: var(--muted-2);
+  color: var(--muted);
   opacity: 0.55;
 }
 .npf .npf-name:hover {
-  border-bottom-color: var(--muted-2);
+  border-bottom-color: var(--muted);
 }
 /* the focus mark is the underline turning solid accent (like the composer's border) */
 .npf .npf-name:focus {
   outline: none;
   border-bottom-style: solid;
-  border-bottom-color: var(--accent);
+  border-bottom-color: var(--primary);
 }
 
 /* ---------------- where the work lives ---------------- */
@@ -89,13 +89,13 @@
   font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 500;
-  color: var(--ink-soft);
+  color: var(--fg2);
 }
 .npf-access {
   flex: none;
   padding-left: 8px;
-  border-left: 1px solid var(--line-2);
-  color: var(--ink-soft);
+  border-left: 1px solid var(--border2);
+  color: var(--fg2);
 }
 /* the round x of the Attention screen's source picker (components/ui/ProjectSourcePick.tsx) */
 .npf-x {
@@ -108,8 +108,8 @@
   color: var(--muted);
 }
 .npf-x:hover:not(:disabled) {
-  background: var(--hover);
-  color: var(--ink);
+  background: var(--faint);
+  color: var(--fg);
 }
 
 /* the where chip's menu: two explicit choices under the chip (WhereMenu) */
@@ -130,9 +130,9 @@
   flex-direction: column;
   gap: 2px;
   padding: var(--space-1);
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--card);
   box-shadow: var(--shadow-lg);
 }
 .npf-opt {
@@ -145,13 +145,13 @@
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--ink);
+  color: var(--fg);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 .npf-opt:hover {
-  background: var(--hover);
+  background: var(--faint);
 }
 .npf-opt-dot {
   flex: none;
@@ -160,10 +160,10 @@
   height: 16px;
   margin-top: 2px;
   border-radius: 50%;
-  border: 1.5px solid var(--line-2);
+  border: 1.5px solid var(--border2);
 }
 .npf-opt[aria-checked='true'] .npf-opt-dot {
-  border: 5px solid var(--accent);
+  border: 5px solid var(--primary);
 }
 .npf-opt-text {
   flex: 1 1 auto;
@@ -196,17 +196,17 @@
   font: inherit;
   font-family: var(--font-mono);
   font-size: 13px;
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--line-2);
+  color: var(--fg);
+  background: var(--card);
+  border: 1px solid var(--border2);
   border-radius: var(--radius);
   padding: 8px 11px;
 }
 .npf-pathrow input:focus {
-  border-color: var(--accent);
+  border-color: var(--primary);
 }
 .npf-pathrow input::placeholder {
-  color: var(--muted-2);
+  color: var(--muted);
 }
 
 /* the trust question (create_project.js folderHtml): an amber edge, like an Attention decision */
@@ -216,9 +216,9 @@
   flex-direction: column;
   gap: 11px;
   padding: 14px 16px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--amber);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--warn);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
 }
@@ -226,7 +226,7 @@
   font-size: 14.5px;
   font-weight: 600;
   line-height: 1.45;
-  color: var(--ink);
+  color: var(--fg);
 }
 .npf code {
   font-family: var(--font-mono);
@@ -234,9 +234,9 @@
   font-weight: 500;
   padding: 1px 5px;
   border-radius: 5px;
-  border: 1px solid var(--line);
-  background: var(--surface-2);
-  color: var(--ink-soft);
+  border: 1px solid var(--border);
+  background: var(--sel);
+  color: var(--fg2);
   overflow-wrap: anywhere;
 }
 .npf-acts {
@@ -253,9 +253,9 @@
   white-space: nowrap;
 }
 .npf .file-chip.npf-chip-bad {
-  border-color: var(--red);
-  background: var(--red-bg);
-  color: var(--red);
+  border-color: var(--bad);
+  background: var(--badbg);
+  color: var(--bad);
 }
 .npf-file-errs {
   list-style: none;
@@ -265,7 +265,7 @@
   padding: 0 2px 2px;
   font-size: 12.5px;
   line-height: 1.45;
-  color: var(--red);
+  color: var(--bad);
 }
 
 /* a11y.css squares every focused button (border-radius 5px); the folder pill keeps its shape, the ring follows it */
@@ -281,14 +281,14 @@
 .npf-hint {
   font-size: 12.5px;
   line-height: 1.45;
-  color: var(--muted-2);
+  color: var(--muted);
   text-align: center;
   overflow-wrap: anywhere;
 }
 .npf-err {
   font-size: 13px;
   line-height: 1.45;
-  color: var(--red);
+  color: var(--bad);
   text-align: center;
 }
 
@@ -300,8 +300,8 @@
   align-items: flex-start;
   gap: 12px;
   padding: 26px 28px;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow);
 }
@@ -310,8 +310,8 @@
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--green);
-  background: var(--green-bg);
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
   padding: 3px 10px;
   border-radius: 999px;
 }
@@ -321,7 +321,7 @@
   font-size: 28px;
   line-height: 1.15;
   letter-spacing: -0.01em;
-  color: var(--ink);
+  color: var(--fg);
   overflow-wrap: anywhere;
 }
 .npf-facts {
@@ -335,7 +335,7 @@
   gap: 16px;
   min-width: 0;
   padding: 9px 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
   font-size: 13px;
 }
 .npf-facts dt {
@@ -346,13 +346,13 @@
   margin: 0;
   min-width: 0;
   text-align: right;
-  color: var(--ink);
+  color: var(--fg);
   overflow-wrap: anywhere;
 }
 .npf-said {
   font-size: 14px;
   line-height: 1.5;
-  color: var(--ink-soft);
+  color: var(--fg2);
 }
 /* the owner's request, echoed back as written */
 .npf-echo {
@@ -373,12 +373,12 @@
   margin: 0;
   min-width: 0;
   padding: 8px 12px;
-  border-left: 3px solid var(--line-2);
-  background: var(--surface-2);
+  border-left: 3px solid var(--border2);
+  background: var(--sel);
   border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
   font-size: 14px;
   line-height: 1.5;
-  color: var(--ink);
+  color: var(--fg);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -392,7 +392,7 @@
   gap: 4px;
   font-size: 13.5px;
   line-height: 1.5;
-  color: var(--ink-soft);
+  color: var(--fg2);
 }
 .npf-done .npf-err {
   text-align: left;

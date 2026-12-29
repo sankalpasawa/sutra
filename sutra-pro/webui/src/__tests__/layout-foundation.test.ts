@@ -39,7 +39,7 @@ const TOKENS: Record<string, string> = {
   '--sidebar-w': '264px',
   '--sidebar-w-collapsed': '68px',
   '--chat-w': '340px',
-  '--ring': '2px solid var(--accent)',
+  '--ring': '2px solid var(--primary)',
   '--ring-offset': '2px',
   '--measure': '68ch',
 }
@@ -170,7 +170,7 @@ describe('layout foundation: base.css and a11y.css', () => {
     const ring = rule(a11y, flat.slice(0, flat.indexOf('{')).trim())
     expect(ring).toContain('outline: var(--ring)')
     expect(ring).toContain('outline-offset: var(--ring-offset)')
-    expect(flat).not.toContain('var(--blue)')
+    expect(flat).not.toContain('var(--link)')
     expect(flat).toContain('.sr-only')
   })
 })

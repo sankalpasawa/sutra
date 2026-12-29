@@ -32,19 +32,19 @@
 /* ---------- tones ---------- */
 .logs [data-tone] {
   --tone: var(--muted);
-  --tone-bg: var(--surface-2);
+  --tone-bg: var(--sel);
 }
 .logs [data-tone='ok'] {
-  --tone: var(--green);
-  --tone-bg: var(--green-bg);
+  --tone: var(--ok);
+  --tone-bg: color-mix(in srgb, var(--ok) 13%, transparent);
 }
 .logs [data-tone='warn'] {
-  --tone: var(--amber);
-  --tone-bg: var(--amber-bg);
+  --tone: var(--warn);
+  --tone-bg: color-mix(in srgb, var(--warn) 13%, transparent);
 }
 .logs [data-tone='fail'] {
-  --tone: var(--red);
-  --tone-bg: var(--red-bg);
+  --tone: var(--bad);
+  --tone-bg: var(--badbg);
 }
 .logs-pill {
   background: var(--tone-bg);
@@ -65,7 +65,7 @@
   gap: 8px;
   padding: 7px 13px;
   border-radius: 999px;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--border2);
   background: var(--tone-bg);
   color: var(--tone);
   font-size: 12.5px;
@@ -90,7 +90,7 @@
   gap: 4px;
   font-size: 11.5px;
   font-weight: 600;
-  color: var(--muted-2);
+  color: var(--muted);
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -101,9 +101,9 @@
   font-weight: 500;
   text-transform: none;
   letter-spacing: normal;
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--line-2);
+  color: var(--fg);
+  background: var(--card);
+  border: 1px solid var(--border2);
   border-radius: var(--radius-sm);
   box-sizing: border-box;
   height: var(--control-h);
@@ -113,7 +113,7 @@
 }
 .logs-field select:hover,
 .logs-field input:hover {
-  border-color: var(--muted-2);
+  border-color: var(--muted);
 }
 .logs-clear {
   margin-left: auto;
@@ -147,8 +147,8 @@
 /* ---------- the table ---------- */
 .logs-table-wrap {
   overflow-x: auto;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
 }
 .logs-table {
@@ -160,19 +160,19 @@
 .logs-table th {
   text-align: left;
   font-weight: 600;
-  color: var(--muted-2);
+  color: var(--muted);
   font-size: 11.5px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   padding: 10px 12px;
-  border-bottom: 1px solid var(--line-2);
-  background: var(--surface-2);
+  border-bottom: 1px solid var(--border2);
+  background: var(--sel);
   white-space: nowrap;
 }
 .logs-table td {
   padding: 9px 12px;
-  border-bottom: 1px solid var(--line);
-  color: var(--ink-soft);
+  border-bottom: 1px solid var(--border);
+  color: var(--fg2);
   vertical-align: middle;
 }
 /* a row cell is one token (time, state, node id, check, attempt, model): it never wraps, the table scrolls sideways
@@ -191,10 +191,10 @@
   cursor: pointer;
 }
 .logs-row:hover td {
-  background: var(--hover);
+  background: var(--faint);
 }
 .logs-row.open td {
-  background: var(--surface-2);
+  background: var(--sel);
   border-bottom-color: transparent;
 }
 .logs-c-seq {
@@ -217,7 +217,7 @@
   border-radius: 6px;
 }
 .logs-expand:hover {
-  color: var(--ink);
+  color: var(--fg);
 }
 .logs-expand .icon {
   transform: rotate(-90deg);
@@ -236,7 +236,7 @@
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-  color: var(--ink);
+  color: var(--fg);
   line-height: 1.4;
 }
 .logs-mono {
@@ -244,10 +244,10 @@
   font-size: 12px;
 }
 .logs-dim {
-  color: var(--muted-2);
+  color: var(--muted);
 }
 .logs-bad {
-  color: var(--red);
+  color: var(--bad);
 }
 .logs-checkcell {
   display: inline-flex;
@@ -263,7 +263,7 @@
 
 /* an open row */
 .logs-detail-row td {
-  background: var(--surface-2);
+  background: var(--sel);
   padding: 4px 16px 16px 44px;
 }
 .logs-detail {
@@ -279,7 +279,7 @@
   border-radius: var(--radius);
   border-left: 3px solid var(--tone);
   background: var(--tone-bg);
-  color: var(--ink);
+  color: var(--fg);
   line-height: 1.45;
 }
 .logs-reason b {
@@ -298,7 +298,7 @@
   grid-template-columns: 92px 1fr;
   gap: 10px;
   padding: 6px 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
   min-width: 0;
 }
 .logs-kv dt {
@@ -306,7 +306,7 @@
 }
 .logs-kv dd {
   margin: 0;
-  color: var(--ink);
+  color: var(--fg);
   overflow-wrap: anywhere;
 }
 .logs-touches {
@@ -338,7 +338,7 @@
 .logs-state h2 {
   font-size: 19px;
   font-weight: 800;
-  color: var(--ink);
+  color: var(--fg);
 }
 .logs-alert {
   display: flex;
@@ -347,8 +347,8 @@
   gap: 8px 14px;
   padding: 10px 14px;
   border-radius: var(--radius);
-  background: var(--red-bg);
-  color: var(--red);
+  background: var(--badbg);
+  color: var(--bad);
   font-size: 13px;
   font-weight: 600;
 }
@@ -360,8 +360,8 @@
 .logs-skel {
   height: 38px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--line);
-  background: linear-gradient(100deg, var(--surface) 30%, var(--hover) 50%, var(--surface) 70%);
+  border: 1px solid var(--border);
+  background: linear-gradient(100deg, var(--card) 30%, var(--faint) 50%, var(--card) 70%);
   background-size: 200% 100%;
   animation: logs-shimmer 1.3s ease-in-out infinite;
 }
@@ -396,12 +396,12 @@
   font-family: var(--font-display);
   font-weight: 800;
   font-size: 16px;
-  color: var(--ink);
+  color: var(--fg);
 }
 .logs-h3 {
   font-size: 13px;
   font-weight: 700;
-  color: var(--ink);
+  color: var(--fg);
   margin-top: 4px;
 }
 .logs-desc {
@@ -413,8 +413,8 @@
   align-items: center;
   gap: 12px;
   padding: 14px 16px;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-left: 3px solid var(--tone);
   border-radius: var(--radius-lg);
 }
@@ -431,7 +431,7 @@
 }
 .logs-summary-text b {
   font-size: 15px;
-  color: var(--ink);
+  color: var(--fg);
 }
 .logs-summary-text span {
   font-size: 12.5px;
@@ -448,8 +448,8 @@
   align-items: flex-start;
   gap: 14px;
   padding: 12px 16px;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
 }
 .logs-check[data-tone='fail'],
@@ -471,7 +471,7 @@
 }
 .logs-check-title {
   font-weight: 700;
-  color: var(--ink);
+  color: var(--fg);
 }
 .logs-check-about {
   font-size: 12.5px;
@@ -479,7 +479,7 @@
 }
 .logs-check-detail {
   font-size: 13px;
-  color: var(--ink-soft);
+  color: var(--fg2);
   overflow-wrap: anywhere;
 }
 .logs-fix {
@@ -491,7 +491,7 @@
   padding: 8px 10px;
   border-radius: var(--radius-sm);
   background: var(--tone-bg);
-  color: var(--ink);
+  color: var(--fg);
   font-size: 13px;
 }
 .logs-fix b {
@@ -506,8 +506,8 @@
 .logs-kv code,
 .logs-state code {
   font-size: 12px;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
+  background: var(--sel);
+  border: 1px solid var(--border);
   border-radius: 5px;
   padding: 0 5px;
   overflow-wrap: anywhere;
@@ -524,7 +524,7 @@
   grid-template-columns: 150px 1fr;
   gap: 12px;
   padding: 9px 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
   font-size: 13px;
   min-width: 0;
 }
@@ -533,7 +533,7 @@
 }
 .logs-facts dd {
   margin: 0;
-  color: var(--ink);
+  color: var(--fg);
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -549,15 +549,15 @@
 }
 .logs-lead {
   font-size: 14px;
-  color: var(--ink-soft);
+  color: var(--fg2);
   line-height: 1.55;
 }
 .logs-files {
   list-style: none;
   display: flex;
   flex-direction: column;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   overflow: hidden;
 }
@@ -567,9 +567,9 @@
   gap: 12px;
   align-items: baseline;
   padding: 9px 14px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
   font-size: 13px;
-  color: var(--ink-soft);
+  color: var(--fg2);
 }
 .logs-files li:last-child {
   border-bottom: 0;

@@ -66,7 +66,7 @@ export function GlobalGraphOverlay({
           </button>
         )}
         <button type="button" className="gbtn" onClick={onClose}>
-          <Icon name="close" size={15} />
+          <Icon name="x" size={15} />
           Close
         </button>
       </div>

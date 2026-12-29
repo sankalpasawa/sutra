@@ -25,10 +25,10 @@
   align-items: center;
   gap: 2px;
   font: inherit;
-  color: var(--accent);
+  color: var(--primary);
   background: none;
   border: none;
-  border-bottom: 2px solid var(--accent);
+  border-bottom: 2px solid var(--primary);
   padding: 0 2px;
   cursor: pointer;
 }
@@ -56,8 +56,8 @@
   min-width: 220px;
   max-height: 320px;
   overflow: auto;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-lg);
   padding: 5px;
@@ -76,15 +76,15 @@
   border: none;
   border-radius: var(--radius-sm);
   background: none;
-  color: var(--ink);
+  color: var(--fg);
   cursor: pointer;
   font: inherit;
 }
 .pp-item:hover {
-  background: var(--hover);
+  background: var(--faint);
 }
 .pp-item.on {
-  color: var(--accent);
+  color: var(--primary);
   font-weight: 600;
 }
 .pp-item.pp-new,
@@ -95,12 +95,12 @@
 }
 .pp-item.pp-all {
   text-decoration: none;
-  color: var(--accent);
+  color: var(--primary);
 }
 .pp-item.pp-new,
 .pp-item.pp-files,
 .pp-item.pp-all {
-  border-top: 1px solid var(--line-2);
+  border-top: 1px solid var(--border2);
   margin-top: 4px;
 }
 /* the row's dot: a flex box of its own, so the sidebar's .dot (an empty inline span) gets its 10px */
@@ -124,10 +124,10 @@
   height: 34px;
   margin: 0 0 4px;
   padding: 0 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  color: var(--ink);
+  background: var(--sel);
+  color: var(--fg);
   font: inherit;
   font-size: 14px;
 }
@@ -137,7 +137,7 @@
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--muted-2);
+  color: var(--muted);
 }
 .pp-none {
   margin: 0;
@@ -150,9 +150,9 @@
 /* The pick is ONE `.ctl` (36px, layout.css): label + select in a single bordered control. The hint under it is a
    `.tb-note` line of the composer toolbar, not part of the control. */
 .outpick {
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: var(--surface);
+  background: var(--card);
 }
 .outpick-label {
   font-size: 13px;
@@ -166,7 +166,7 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--ink);
+  color: var(--fg);
   text-overflow: ellipsis;
   cursor: pointer;
 }
@@ -177,7 +177,7 @@
 /* A refusal is amber; the plain hint that follows it in this sheet is muted, so the later rule must stay after. */
 .outpick-note {
   font-size: 12px;
-  color: var(--amber);
+  color: var(--warn);
 }
 .outpick-note-info {
   color: var(--muted);
@@ -188,30 +188,30 @@
   opacity: 0.75;
 }
 .file-chip-error {
-  border-color: var(--red);
+  border-color: var(--bad);
 }
 .fc-state {
   font-size: 11px;
   color: var(--muted);
 }
 .fc-state-bad {
-  color: var(--red);
+  color: var(--bad);
 }
 .fc-state-ok {
-  color: var(--green);
+  color: var(--ok);
 }
 .fc-promote {
   font: inherit;
   font-size: 11px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: var(--surface-2);
+  background: var(--sel);
   color: var(--link);
   padding: 1px 6px;
   cursor: pointer;
 }
 .fc-promote:hover {
-  background: var(--hover);
+  background: var(--faint);
 }
 .composer-note {
   margin: 2px 2px 0;
@@ -219,7 +219,7 @@
   color: var(--muted);
 }
 .composer-note-bad {
-  color: var(--red);
+  color: var(--bad);
 }
 
 /* ---- first-run welcome card ---- */
@@ -230,15 +230,15 @@
   display: grid;
   place-items: center;
   padding: 24px 16px;
-  background: color-mix(in srgb, var(--ink) 45%, transparent);
+  background: color-mix(in srgb, var(--fg) 45%, transparent);
   overflow: auto;
 }
 .sw-box {
   width: min(640px, 100%);
   max-height: 88vh;
   overflow: auto;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
   padding: 28px;
@@ -251,7 +251,7 @@
   margin: 0 0 20px;
 }
 .sw-fact {
-  border-top: 1px solid var(--line-2);
+  border-top: 1px solid var(--border2);
   padding: 16px 0;
 }
 .sw-fact h3 {
@@ -267,18 +267,18 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: var(--accent);
-  color: var(--accent-fg);
+  background: var(--primary);
+  color: var(--primary-fg);
   font-size: 13px;
 }
 .sw-fact p {
   margin: 0 0 8px;
-  color: var(--ink-soft);
+  color: var(--fg2);
 }
 .sw-fact code {
   font-family: var(--font-mono);
   font-size: 0.9em;
-  background: var(--surface-2);
+  background: var(--sel);
   padding: 1px 5px;
   border-radius: var(--radius-sm);
 }
@@ -301,12 +301,12 @@
   border-radius: 999px;
 }
 .sw-ok {
-  background: var(--green-bg);
-  color: var(--green);
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
+  color: var(--ok);
 }
 .sw-bad {
-  background: var(--red-bg);
-  color: var(--red);
+  background: var(--badbg);
+  color: var(--bad);
 }
 .sw-why {
   color: var(--muted);
@@ -338,9 +338,9 @@
   gap: 10px;
   margin: 0 0 12px;
   padding: 10px 14px;
-  background: var(--blue-bg);
-  color: var(--blue-ink);
-  border: 1px solid var(--line);
+  background: var(--sel);
+  color: var(--link);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
 }
 .att-notify-acts {
@@ -373,8 +373,8 @@
   padding: 8px 10px;
   border: 1px solid var(--field-edge);
   border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--card);
+  color: var(--fg);
 }
 .atc-startfrom-acts {
   display: inline-flex;

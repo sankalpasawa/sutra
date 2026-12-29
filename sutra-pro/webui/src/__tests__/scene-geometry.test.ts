@@ -145,7 +145,7 @@ describe('what a scene paints for a node (the same words and looks as the 2D fal
     const added = specOf(node({}), { ...o, mark: { mark: 'add', tag: 'added by task' } })
     expect(added.tag).toBe('added')
     expect(added.dash).toBe('5 3')
-    expect(added.stroke).toBe('var(--accent)')
+    expect(added.stroke).toBe('var(--primary)')
     expect(specOf(node({}), { ...o, mark: { mark: 'move', tag: 'moved' } }).tag).toBe('moved')
     expect(specOf(node({}), o).tag).toBe('')
   })

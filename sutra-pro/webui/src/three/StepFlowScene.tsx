@@ -32,17 +32,17 @@ const token = (style: CSSStyleDeclaration, name: string): string => style.getPro
 export function readPalette(): StepPalette {
   const s = getComputedStyle(document.documentElement)
   return {
-    surface: token(s, '--surface-2'),
-    line: token(s, '--line-2'),
-    conflict: token(s, '--amber'),
-    ink: token(s, '--ink'),
+    surface: token(s, '--sel'),
+    line: token(s, '--border2'),
+    conflict: token(s, '--warn'),
+    ink: token(s, '--fg'),
     muted: token(s, '--muted'),
-    blue: token(s, '--blue'),
-    blueBg: token(s, '--blue-bg'),
-    green: token(s, '--green'),
-    greenBg: token(s, '--green-bg'),
-    red: token(s, '--red'),
-    redBg: token(s, '--red-bg'),
+    blue: token(s, '--link'),
+    blueBg: token(s, '--sel'),
+    green: token(s, '--ok'),
+    greenBg: token(s, '--sel'),
+    red: token(s, '--bad'),
+    redBg: token(s, '--badbg'),
   }
 }
 

@@ -13,10 +13,10 @@
 .att-count {
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--muted-2);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
   padding: 7px 12px;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--border2);
   border-radius: 999px;
   white-space: nowrap;
 }
@@ -43,8 +43,8 @@
   font-weight: 700;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: var(--green);
-  background: var(--green-bg);
+  color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
   padding: 3px 10px;
   border-radius: 999px;
 }
@@ -52,7 +52,7 @@
   font-family: var(--font-display);
   font-weight: 800;
   font-size: 22px;
-  color: var(--ink);
+  color: var(--fg);
 }
 .att-empty p {
   font-size: 14px;
@@ -67,8 +67,8 @@
 .att-skel {
   height: 74px;
   border-radius: var(--radius);
-  border: 1px solid var(--line);
-  background: linear-gradient(100deg, var(--surface) 30%, var(--hover) 50%, var(--surface) 70%);
+  border: 1px solid var(--border);
+  background: linear-gradient(100deg, var(--card) 30%, var(--faint) 50%, var(--card) 70%);
   background-size: 200% 100%;
   animation: att-shimmer 1.3s ease-in-out infinite;
 }

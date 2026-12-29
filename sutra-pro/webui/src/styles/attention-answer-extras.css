@@ -13,15 +13,15 @@
 .atc-raise .bchipraisein {
   width: 7em;
   padding: 5px 8px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--surface-2);
+  background: var(--sel);
   color: inherit;
   font: inherit;
   font-size: 13px;
 }
 .atc-raise .bchipraisein[aria-invalid='true'] {
-  border-color: var(--red);
+  border-color: var(--bad);
 }
 .atc-raise .bchipapi {
   color: var(--muted);
@@ -37,9 +37,9 @@
   gap: 6px;
   margin: 8px 0 0;
   padding: 10px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 10px;
-  background: var(--surface-2);
+  background: var(--sel);
 }
 .atc-name label {
   font-size: 12px;
@@ -48,9 +48,9 @@
 }
 .atc-namebox {
   padding: 6px 9px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--surface);
+  background: var(--card);
   color: inherit;
   font: inherit;
   font-size: 14px;

@@ -1,214 +1,41 @@
-/* App shell: the 264px full sidebar (deck screen 10), which is also the 68px icon rail the Vault opens
-   (D534). It drives off tokens and fills the viewport height. */
+/* The frame of the app: the sidebar (styles/sidebar.css) and the page beside it. */
 
 .app {
   display: flex;
   height: 100%;
   min-height: 0;
   background: var(--bg);
-  color: var(--ink);
+  color: var(--fg);
 }
 
-/* ---------------- full sidebar ---------------- */
-.sidebar {
-  width: var(--sidebar-w);
-  flex: 0 0 var(--sidebar-w);
-  height: 100%;
-  padding: 18px 14px 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  border-right: 1px solid var(--line);
-  background: var(--bg);
-  min-height: 0;
-  transition: width 0.16s ease, flex-basis 0.16s ease;
-}
-.sidebar.collapsed {
-  width: 68px;
-  flex-basis: 68px;
-  align-items: stretch;
-}
-.sidebar.collapsed .label,
-.sidebar.collapsed .sechead,
-.sidebar.collapsed .sidebar-projects,
-.sidebar.collapsed .newbtn span,
-.sidebar.collapsed .sidebar-foot .label {
-  display: none;
-}
-.sidebar.collapsed .navrow,
-.sidebar.collapsed .newbtn {
-  justify-content: center;
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 8px 12px;
-}
-.brand .logo {
-  font-weight: 800;
-  font-size: 21px;
-  letter-spacing: -0.01em;
-  color: var(--ink);
-}
-.iconbtn {
-  width: 34px;
-  height: 34px;
-  border: 0;
-  border-radius: 9px;
-  background: transparent;
-  color: var(--muted);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: none;
-}
-.iconbtn:hover {
-  background: var(--hover);
-}
-
-.newbtn {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 11px 14px;
-  margin-bottom: 10px;
-  border: 1px solid var(--line-2);
-  border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--ink);
-  font-size: 15px;
-  font-weight: 600;
-  text-align: left;
-}
-.newbtn:hover {
-  background: var(--surface-2);
-}
-
-.nav-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.navrow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
-  border-radius: var(--radius-sm);
-  color: var(--ink);
-  font-size: 15px;
-  font-weight: 600;
-  border: 0;
-  background: transparent;
-  width: 100%;
-  text-align: left;
-}
-.navrow:hover {
-  background: var(--hover);
-}
-.navrow.active {
-  background: var(--blue-bg);
-  color: var(--blue-ink);
-}
-.navrow .label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.navrow .icon {
-  flex: none;
-  color: var(--muted);
-}
-.navrow.active .icon {
-  color: var(--blue-ink);
-}
-
-.sechead {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 14px 8px 4px 12px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  color: var(--muted);
-}
-.sechead .label {
-  flex: 1;
-}
-
-.sidebar-projects {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.projrow {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 7px 10px 7px 26px;
-  font-size: 14px;
-  border-radius: var(--radius-sm);
-  color: var(--ink);
-  border: 0;
-  background: transparent;
-  width: 100%;
-  text-align: left;
-}
-.projrow:hover {
-  background: var(--hover);
-}
-.projrow.sel {
-  background: var(--blue-bg);
-  font-weight: 600;
-}
-.projrow .label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* the status dot (components/shell/StatusDot.tsx), the deck's meaning: amber asks, green is done, a spinning ring is being made,
-   a hollow ring has not started. One look everywhere a team's state is drawn. */
 .dot {
   flex: none;
   box-sizing: border-box;
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--dot-idle);
+  background: var(--idle);
 }
 .dot.small {
   width: 6px;
   height: 6px;
 }
 .dot.needs {
-  background: var(--dot-warn);
+  background: var(--warn);
 }
 .dot.done {
-  background: var(--dot-ok);
+  background: var(--ok);
 }
 .dot.problem {
-  background: var(--red);
+  background: var(--bad);
 }
 .dot.idle {
   background: transparent;
-  border: 1.5px solid var(--dot-idle);
+  border: 1.5px solid var(--idle);
 }
 .dot.making {
   background: transparent;
-  border: 2px solid var(--blue);
+  border: 2px solid var(--link);
   border-right-color: transparent;
 }
 .dot.small.making,
@@ -222,70 +49,16 @@
 }
 /* a still, whole ring: blue and thick, where idle is grey and thin. Also the dot of a team being made that has nothing active (D621, "Waiting"): it must not spin. */
 .dot.making.still {
-  border-right-color: var(--blue);
+  border-right-color: var(--link);
 }
 @media (prefers-reduced-motion: reduce) {
   .dot.making {
-    border-right-color: var(--blue);
+    border-right-color: var(--link);
   }
 }
 @keyframes dot-spin {
   to {
     transform: rotate(360deg);
-  }
-}
-
-.sidebar-foot {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 12px 6px 0;
-  margin-top: 6px;
-  border-top: 1px solid var(--line);
-}
-.sidebar-foot .footlink {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex: 1;
-  padding: 7px 8px;
-  border-radius: var(--radius-sm);
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 600;
-}
-.sidebar-foot .footlink:hover {
-  background: var(--hover);
-  color: var(--ink);
-}
-
-/* ---------------- the rail's peek (deck 02) ----------------
-   The collapsed rail keeps its own place in the row; the pointer resting on the strip along its left edge, or focus
-   entering it, floats the full sidebar over the page. "Keep sidebar open" makes it the sidebar again. */
-.sidebar-peek {
-  position: fixed;
-  z-index: 40;
-  top: 8px;
-  bottom: 8px;
-  left: 8px;
-  height: auto;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  box-shadow: var(--shadow-lg);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .sidebar-peek {
-    animation: sb-peek-in 0.16s ease-out 1;
-  }
-}
-@keyframes sb-peek-in {
-  from {
-    opacity: 0;
-    transform: translateX(-12px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
   }
 }
 
@@ -300,23 +73,5 @@
   background: var(--bg);
 }
 
-/* ---------------- responsive ---------------- */
-/* Below this width the full sidebar auto-collapses to the icon rail (the deck's
-   own index used 760px). The collapse button overrides it at any width. */
-@media (max-width: 760px) {
-  .sidebar:not(.sidebar-peek) {
-    width: 68px;
-    flex-basis: 68px;
-  }
-  .sidebar:not(.sidebar-peek) .label,
-  .sidebar:not(.sidebar-peek) .sechead,
-  .sidebar:not(.sidebar-peek) .sidebar-projects,
-  .sidebar:not(.sidebar-peek) .newbtn span,
-  .sidebar:not(.sidebar-peek) .sidebar-foot .label {
-    display: none;
-  }
-  .sidebar:not(.sidebar-peek) .navrow,
-  .sidebar:not(.sidebar-peek) .newbtn {
-    justify-content: center;
-  }
-}
+/* the deleted / merged-away banner (ArchivedBanner) */
+.archived-banner { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--warn); background: color-mix(in srgb, var(--warn) 13%, transparent); border-radius: var(--radius); color: var(--fg); font-size: 13px; }

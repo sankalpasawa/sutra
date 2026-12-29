@@ -98,12 +98,12 @@ export function AgentPanel({
         <div className="team-ap-tools">
           {target.person === 'asha' && (
             <button type="button" className="btn ctl ctl-sm" onClick={onMessage}>
-              <Icon name="send" size={14} />
+              <Icon name="up" size={14} />
               <span className="lbl">Message Asha</span>
             </button>
           )}
           <button type="button" className="iconbtn" aria-label="Close this panel" onClick={onClose}>
-            <Icon name="close" size={16} />
+            <Icon name="x" size={16} />
           </button>
         </div>
         {target.refs.length > 1 && (

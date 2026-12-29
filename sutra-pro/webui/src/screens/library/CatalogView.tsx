@@ -147,7 +147,7 @@ function ArtifactDetail({ dept, artifact, onClose }: { dept: string; artifact: A
             </button>
           )}
           <button type="button" className="btn ghost" onClick={onClose} aria-label="Close">
-            <Icon name="close" size={15} />
+            <Icon name="x" size={15} />
           </button>
         </div>
       </div>

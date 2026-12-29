@@ -187,7 +187,7 @@ export function TeamHeader({
           <span className="lbl">Chat with Asha</span>
         </button>
         <button type="button" className={`btn ctl${agentsOpen ? ' on' : ''}`} aria-pressed={agentsOpen} onClick={onAgents}>
-          <Icon name="org" size={15} />
+          <Icon name="users" size={15} />
           <span className="lbl">Agent view</span>
         </button>
         {out && (

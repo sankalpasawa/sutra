@@ -3,7 +3,7 @@
  *  AGENTS.md: "Take colours, sizes and type from webui/src/styles/tokens.css, in both themes". A hex or rgb()/hsl() literal in a screen
  *  sheet is one colour that does not follow the theme. Most of the old sheets still hold some, so this is a RATCHET, not a ban:
  *  `css-token-baseline.json` (beside this test) records, per stylesheet, how many literals it holds today.
- *    - a sheet with MORE literals than recorded fails (use a token: var(--blue), var(--accent-fg), color-mix(in srgb, var(--x) 50%, transparent));
+ *    - a sheet with MORE literals than recorded fails (use a token: var(--link), var(--primary-fg), color-mix(in srgb, var(--x) 50%, transparent));
  *    - a sheet with FEWER fails too: lower its number (delete its line at 0), so the baseline can only shrink;
  *    - a sheet with literals and no line fails (a new sheet starts at 0).
  *  A literal inside a comment, a selector (`#root`) or tokens.css itself does not count. The scanner tests below seed offenders, so a
@@ -114,7 +114,7 @@ describe('the literals that are left are data, by decision (D577)', () => {
     expect(sheets['styles/project-context.css']).toContain('background: var(--knob);')
     expect(sheets['styles/settings-groups.css']).toContain('background: var(--knob);')
     expect(sheets['styles/settings-groups.css']).toContain('box-shadow: var(--knob-shadow);')
-    expect(sheets['styles/components.css']).toContain('color: var(--on-color);')
+    expect(sheets['styles/components.css']).toContain('color: var(--primary-fg);')
   })
 })
 
@@ -127,8 +127,8 @@ describe('the scanner itself (so the gate cannot go quietly blind)', () => {
   })
 
   it('leaves tokens, comments, id selectors and non-colour values alone', () => {
-    expect(colourLiterals('.a { color: var(--accent-fg); background: color-mix(in srgb, var(--blue) 50%, transparent) }')).toEqual([])
-    expect(colourLiterals('/* was #fff and rgba(0,0,0,.5) */ .a { color: var(--ink) }')).toEqual([])
+    expect(colourLiterals('.a { color: var(--primary-fg); background: color-mix(in srgb, var(--link) 50%, transparent) }')).toEqual([])
+    expect(colourLiterals('/* was #fff and rgba(0,0,0,.5) */ .a { color: var(--fg) }')).toEqual([])
     expect(colourLiterals('#root { height: 100% } #abc123 .x { top: 0 }')).toEqual([])
     expect(colourLiterals('.a { grid-template-columns: repeat(2, 1fr); transform: translate(1px) }')).toEqual([])
   })
@@ -143,7 +143,7 @@ describe('the scanner itself (so the gate cannot go quietly blind)', () => {
     expect(DATA_DRIVEN['styles/team.css'].properties.test('--s-asha')).toBe(true)
     expect(DATA_DRIVEN['styles/team.css'].properties.test('--av-line')).toBe(true)
     expect(DATA_DRIVEN['styles/team.css'].properties.test('color')).toBe(false)
-    expect(DATA_DRIVEN['styles/team.css'].properties.test('--accent')).toBe(false)
+    expect(DATA_DRIVEN['styles/team.css'].properties.test('--primary')).toBe(false)
   })
 
   it('counts per sheet and skips tokens.css', () => {

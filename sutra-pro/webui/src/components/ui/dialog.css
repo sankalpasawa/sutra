@@ -1,50 +1,14 @@
 /* dialog.css — the one modal dialog (components/ui/Dialog.tsx). Tokens only; the box never overflows a phone (16px gutter), long words wrap. */
-.dlg-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 300;
-  display: grid;
-  place-items: center;
-  padding: 24px 16px;
-  background: color-mix(in srgb, var(--ink) 45%, transparent);
-  overflow: auto;
-}
-.dlg-box {
-  width: min(520px, 100%);
-  max-height: 88vh;
-  overflow: auto;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-lg);
-  padding: 22px 24px 24px;
-  color: var(--ink);
-}
-.dlg-box:focus {
-  outline: none;
-}
-.dlg-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 10px;
-}
-.dlg-title {
-  margin: 0;
-  font-size: 18px;
-  line-height: 1.3;
-  overflow-wrap: anywhere;
-}
-.dlg-body p {
-  margin: 0 0 10px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-.dlg-acts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-  margin-top: 16px;
-}
+.dlg-overlay { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; padding: 24px 16px; background: var(--scrim); overflow: auto; }
+.dlg-box { width: min(var(--dlg-w, 480px), 100%); max-height: 88vh; overflow: auto; display: flex; flex-direction: column; gap: 14px; padding: 22px 24px 20px; border: 1px solid var(--border2); border-radius: 16px; background: var(--pop); box-shadow: var(--shadow-lg); color: var(--fg); font-size: 14px; line-height: 20px; }
+.dlg-box > * { flex: none; }
+.dlg-box:focus { outline: none; }
+.dlg-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.dlg-title { font-size: 18px; line-height: 24px; font-weight: 600; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.dlg-head .iconbtn { margin: -4px -8px 0 0; }
+.dlg-body { color: var(--fg2); }
+.dlg-body p { overflow-wrap: anywhere; }
+.dlg-body p + p { margin-top: 10px; }
+.dlg-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 4px; }
+.dlg-overlay.bare { place-items: start center; padding-top: 12vh; }
+.dlg-overlay.bare .dlg-box { gap: 0; padding: 0; max-height: 76vh; overflow: hidden; }

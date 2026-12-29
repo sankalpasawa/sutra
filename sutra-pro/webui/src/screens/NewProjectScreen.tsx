@@ -456,7 +456,7 @@ export function NewProjectScreen(): ReactElement {
                   key={`${f.name}-${i}`}
                   title={problems[i] || undefined}
                 >
-                  <Icon name="attach" size={13} />
+                  <Icon name="clip" size={13} />
                   <span className="fc-name">{f.name}</span>
                   {/* the old chip's own two marks (attach_bar.js:59-61), the same component Start's chips use */}
                   <FileChipMarks name={f.name} size={f.size} />
@@ -466,7 +466,7 @@ export function NewProjectScreen(): ReactElement {
                     disabled={busy}
                     onClick={() => setFiles((prev) => prev.filter((_, j) => j !== i))}
                   >
-                    <Icon name="close" size={12} />
+                    <Icon name="x" size={12} />
                   </button>
                 </span>
               ))}
@@ -484,13 +484,13 @@ export function NewProjectScreen(): ReactElement {
             <input ref={fileInput} type="file" multiple hidden onChange={onFiles} tabIndex={-1} />
             <button
               type="button"
-              className="btn ghost icon-only"
+              className="iconbtn"
               title="Add files, or drop them on this box"
               aria-label="Add files"
               disabled={busy}
               onClick={() => fileInput.current?.click()}
             >
-              <Icon name="attach" size={16} />
+              <Icon name="clip" size={16} />
             </button>
             {/* D423, D516: what the first request may spend, in dollars (API price). The default is every
                 team's effective budget; an amount the owner picks rides with this one request as

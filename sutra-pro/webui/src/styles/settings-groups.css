@@ -16,7 +16,7 @@
   flex-direction: column;
   gap: 2px;
   overflow-y: auto;
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--border);
 }
 .sg-index button {
   text-align: left;
@@ -32,13 +32,13 @@
   transition: background 0.14s ease, color 0.14s ease;
 }
 .sg-index button:hover {
-  background: var(--hover);
-  color: var(--ink);
+  background: var(--faint);
+  color: var(--fg);
 }
 .sg-index button[aria-current='true'] {
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: inset 2px 0 0 var(--accent);
+  background: var(--card);
+  color: var(--fg);
+  box-shadow: inset 2px 0 0 var(--primary);
 }
 .set-scroll.sg-scroll {
   max-width: none;
@@ -61,14 +61,14 @@
 }
 .sg-hint {
   font-size: 12px;
-  color: var(--muted-2);
+  color: var(--muted);
   line-height: 1.45;
 }
 .sg-sub {
   font-family: var(--font-display);
   font-weight: 800;
   font-size: 13.5px;
-  color: var(--ink);
+  color: var(--fg);
   margin: 20px 0 8px;
 }
 .sg-sub.sg-sub-first {
@@ -78,23 +78,23 @@
   font-family: var(--font-body);
   font-weight: 600;
   font-size: 11.5px;
-  color: var(--muted-2);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 .sg-gap {
   margin-top: 12px;
 }
 .sg-warn-text {
-  color: var(--amber);
+  color: var(--warn);
 }
 .sg-err-text {
-  color: var(--red);
+  color: var(--bad);
 }
 .set-empty.sg-tight {
   padding: 4px 2px 8px;
 }
 .set-empty.sg-failed {
-  color: var(--red);
+  color: var(--bad);
 }
 
 /* ---------------- rows, labels, controls ---------------- */
@@ -124,10 +124,10 @@
 .sg-input,
 .sg-select,
 .sg-textarea {
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--border2);
   border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--card);
+  color: var(--fg);
   font-family: var(--font-body);
   font-size: 13.5px;
   padding: 7px 10px;
@@ -136,11 +136,11 @@
 .sg-input:focus,
 .sg-select:focus,
 .sg-textarea:focus {
-  border-color: var(--accent);
+  border-color: var(--primary);
 }
 .sg-input::placeholder,
 .sg-textarea::placeholder {
-  color: var(--muted-2);
+  color: var(--muted);
 }
 .sg-input:disabled,
 .sg-select:disabled {
@@ -182,7 +182,7 @@
 }
 .btn.sg-btn.sg-danger,
 .sg-link.sg-danger {
-  color: var(--red);
+  color: var(--bad);
 }
 .sg-link {
   border: 0;
@@ -212,10 +212,10 @@
   display: none;
 }
 .sg-status.ok {
-  color: var(--green);
+  color: var(--ok);
 }
 .sg-status.error {
-  color: var(--red);
+  color: var(--bad);
 }
 /* a switch: a real checkbox drawn as a toggle */
 .sg-switch {
@@ -223,7 +223,7 @@
   align-items: center;
   gap: 9px;
   font-size: 13.5px;
-  color: var(--ink-soft);
+  color: var(--fg2);
   cursor: pointer;
 }
 .sg-switch input {
@@ -234,7 +234,7 @@
   height: 20px;
   margin: 0;
   border-radius: 999px;
-  background: var(--line-2);
+  background: var(--border2);
   position: relative;
   cursor: pointer;
   transition: background 0.15s ease;
@@ -248,11 +248,11 @@
   height: 14px;
   border-radius: 50%;
   background: var(--knob);
-  box-shadow: var(--knob-shadow);
+  box-shadow: 0 0 0 1px var(--border);
   transition: transform 0.15s ease;
 }
 .sg-switch input:checked {
-  background: var(--accent);
+  background: var(--primary);
 }
 .sg-switch input:checked::after {
   transform: translateX(14px);
@@ -264,8 +264,8 @@
 
 /* a card that is not a provider card */
 .sg-card {
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   padding: 14px 16px;
   display: flex;
@@ -278,7 +278,7 @@
   gap: 10px;
 }
 .set-prov-state.sg-first {
-  color: var(--accent);
+  color: var(--primary);
   font-weight: 700;
 }
 .sg-model-acts {
@@ -291,7 +291,7 @@
 /* ---------------- Working folder ---------------- */
 .sg-wd-status {
   font-size: 13.5px;
-  color: var(--ink-soft);
+  color: var(--fg2);
   margin: 12px 0 10px;
   overflow-wrap: anywhere;
 }
@@ -299,7 +299,7 @@
   color: var(--muted);
 }
 .sg-wd-status.broken {
-  color: var(--amber);
+  color: var(--warn);
 }
 .sg-tree {
   list-style: none;
@@ -314,13 +314,13 @@
   font-size: 12px;
   padding: 3px 8px;
   border-radius: 6px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  color: var(--ink-soft);
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--fg2);
 }
 .sg-tree li.dir {
-  color: var(--blue-ink);
-  background: var(--blue-bg);
+  color: var(--link);
+  background: var(--sel);
   border-color: transparent;
 }
 
@@ -333,14 +333,14 @@
 }
 .sg-level {
   font-size: 13.5px;
-  color: var(--ink-soft);
+  color: var(--fg2);
   margin-top: 8px;
 }
 .sg-level.warn {
-  color: var(--amber);
+  color: var(--warn);
 }
 .sg-level.over {
-  color: var(--red);
+  color: var(--bad);
 }
 .sg-meter .progress {
   flex-wrap: wrap;
@@ -353,10 +353,10 @@
   white-space: normal;
 }
 .sg-meter.warn .progress-fill {
-  background: var(--amber);
+  background: var(--warn);
 }
 .sg-meter.over .progress-fill {
-  background: var(--red);
+  background: var(--bad);
 }
 
 /* ---------------- Recurring work ---------------- */
@@ -377,7 +377,7 @@
 .sg-rec-team {
   font-weight: 700;
   font-size: 14.5px;
-  color: var(--ink);
+  color: var(--fg);
 }
 .sg-rec-when {
   font-size: 12.5px;
@@ -386,12 +386,12 @@
 .sg-rec-next {
   margin-left: auto;
   font-size: 12px;
-  color: var(--muted-2);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 .sg-rec-text {
   font-size: 13.5px;
-  color: var(--ink-soft);
+  color: var(--fg2);
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
@@ -405,7 +405,7 @@
 .sg-runs {
   margin: 2px 0 0;
   padding: 8px 0 0 18px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border);
   font-size: 12.5px;
   color: var(--muted);
   display: flex;
@@ -413,7 +413,7 @@
   gap: 3px;
 }
 .sg-runs li[data-result='crashed'] {
-  color: var(--red);
+  color: var(--bad);
 }
 .sg-recform {
   gap: 4px;
@@ -437,27 +437,27 @@
   flex-wrap: wrap;
   gap: 6px 10px;
   padding: 9px 12px;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
   font-size: 13.5px;
 }
 .sg-note-text {
   flex: 1 1 240px;
   min-width: 0;
-  color: var(--ink);
+  color: var(--fg);
   overflow-wrap: anywhere;
 }
 .sg-note.expired .sg-note-text {
-  color: var(--muted-2);
+  color: var(--muted);
 }
 .sg-note-when {
   font-size: 12px;
-  color: var(--muted-2);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 .sg-note.expired .sg-note-when {
-  color: var(--amber);
+  color: var(--warn);
 }
 .sg-note-acts {
   display: inline-flex;
@@ -471,8 +471,8 @@
   display: flex;
   flex-direction: column;
   margin-top: 12px;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
 }
 .sg-field {
@@ -481,7 +481,7 @@
   align-items: center;
   gap: 6px 18px;
   padding: 11px 14px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border);
 }
 .sg-field:first-child {
   border-top: 0;
@@ -495,7 +495,7 @@
 .sg-field-name {
   font-size: 13.5px;
   font-weight: 600;
-  color: var(--ink);
+  color: var(--fg);
 }
 .sg-field-ctl {
   justify-self: end;
@@ -510,14 +510,14 @@
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.02em;
-  color: var(--blue-ink);
-  background: var(--blue-bg);
+  color: var(--link);
+  background: var(--sel);
   padding: 1px 7px;
   border-radius: 6px;
 }
 .sg-tag.amber {
-  color: var(--amber);
-  background: var(--amber-bg);
+  color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
 }
 .sg-row.sg-sticky-acts {
   position: sticky;
@@ -525,7 +525,7 @@
   z-index: 1;
   padding: 10px 0;
   background: var(--bg);
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border);
 }
 .set-kv.sg-locked dd {
   color: var(--muted);
@@ -545,7 +545,7 @@
     overflow-y: hidden;
     padding: 8px 16px;
     border-right: 0;
-    border-bottom: 1px solid var(--line);
+    border-bottom: 1px solid var(--border);
     gap: 4px;
   }
   .sg-index button {
@@ -553,7 +553,7 @@
     white-space: nowrap;
   }
   .sg-index button[aria-current='true'] {
-    box-shadow: inset 0 -2px 0 var(--accent);
+    box-shadow: inset 0 -2px 0 var(--primary);
   }
 }
 @media (max-width: 620px) {

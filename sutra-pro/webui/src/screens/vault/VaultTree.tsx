@@ -78,7 +78,7 @@ function GroupRow({ node, level, ctx }: { node: VaultNode; level: number; ctx: C
         onClick={() => ctx.set.toggle(node.key)}
       >
         <span className="vchev" data-open={open ? 'true' : 'false'} aria-hidden="true">
-          <Icon name="chevron" size={14} />
+          <Icon name="down" size={14} />
         </span>
         {node.kind === 'agent' ? (
           <span className="vwho" style={{ background: node.color }} data-agent-badge aria-hidden="true">

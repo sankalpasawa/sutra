@@ -1,0 +1,93 @@
+/* The sidebar (components/shell): names when there is room, a strip of icons while work is watched, and the Find window. */
+.sidebar { width: var(--sidebar-w); flex: none; height: 100%; min-height: 0; display: flex; flex-direction: column; padding: 8px; border-right: 1px solid var(--border); background: var(--bg); }
+.sidebar hr { flex: none; border: 0; border-top: 1px solid var(--border); margin: 8px 2px; }
+.brand { flex: none; display: flex; align-items: center; justify-content: space-between; height: 36px; margin-bottom: 4px; padding-left: 10px; }
+.brand .logo { font-size: 14px; font-weight: 600; letter-spacing: -0.01em; }
+
+.navrow,
+.projrow { flex: none; width: 100%; height: 32px; display: flex; align-items: center; gap: 10px; padding: 0 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--fg2); font: inherit; font-size: 14px; text-align: left; }
+.navrow .label,
+.projrow .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.navrow > .icon { color: var(--muted); }
+.navrow:hover,
+.projrow:hover { background: var(--faint); color: var(--fg2); }
+.navrow.active,
+.projrow.active { background: var(--sel); color: var(--fg); font-weight: 500; }
+.navrow.active > .icon { color: var(--fg); }
+.navrow.newbtn { height: 34px; margin-bottom: 4px; border: 1px solid var(--border2); }
+.navrow.quiet { height: 28px; font-size: 12px; color: var(--muted); }
+.navrow .n { font-size: 12px; color: var(--muted); }
+
+.sb-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; margin: 0 -8px; padding: 0 8px; }
+.sidebar-foot > .navrow { flex: 1; width: auto; min-width: 0; }
+.sidebar-foot { flex: none; display: flex; align-items: center; gap: 2px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+
+/* the owner's projects, by section */
+.sb-sec { margin-top: 10px; border-radius: var(--radius-sm); }
+.sb-sec.over,
+.sb-tail .over { background: var(--faint); outline: 1px dashed var(--idle); }
+.sb-head { display: flex; align-items: center; height: 24px; padding: 0 10px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.sb-head > button:first-child { flex: 1; min-width: 0; height: 24px; display: flex; align-items: center; gap: 4px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; }
+.sb-head > button:first-child:hover { color: var(--fg); }
+.sb-head > button > .icon { opacity: 0; transition: transform 0.15s; }
+.sb-head > button:hover > .icon,
+.sb-head > button:focus-visible > .icon { opacity: 1; }
+.sb-head > button[aria-expanded='false'] > .icon { opacity: 1; transform: rotate(-90deg); }
+.sb-head .n { font-weight: 400; }
+.sb-head .iconbtn { width: 24px; height: 24px; margin-right: -6px; }
+.sb-line { position: relative; }
+.sb-line .projrow { height: 30px; }
+.sb-line .iconbtn { position: absolute; right: 2px; top: 1px; }
+.sb-line:hover .projrow,
+.sb-line:has(.iconbtn[aria-expanded='true']) .projrow { padding-right: 34px; }
+/* "..." shows at the pointer, at the keyboard, and while its menu is open; the count of a section makes room for it */
+.sb-head .iconbtn:not([aria-expanded='true']),
+.sb-line .iconbtn:not([aria-expanded='true']) { opacity: 0; }
+.sb-head .iconbtn:not([aria-expanded='true']) { position: absolute; right: 18px; }
+.sb-sec { position: relative; }
+.sb-head:hover .iconbtn,
+.sb-line:hover .iconbtn,
+.sb-head .iconbtn:focus-visible,
+.sb-line .iconbtn:focus-visible { opacity: 1; }
+.sb-head:hover .n:has(+ .iconbtn),
+.sb-head:has(.iconbtn:focus-visible) .n:has(+ .iconbtn),
+.sb-head:has(.iconbtn[aria-expanded='true']) .n { opacity: 0; }
+.sb-note { padding: 6px 10px; font-size: 12px; line-height: 18px; color: var(--muted); }
+.sb-tail { margin-top: 6px; }
+.sb-err { display: flex; align-items: flex-start; gap: 4px; margin-top: 10px; padding: 6px 4px 6px 10px; border-radius: var(--radius-sm); background: var(--badbg); color: var(--bad); font-size: 12px; line-height: 18px; }
+.sb-name { padding: 2px 0; }
+.sb-name .k-in { min-height: 32px; padding: 5px 10px; }
+.sb-name p { padding: 6px 10px 2px; font-size: 12px; line-height: 18px; color: var(--muted); }
+
+/* the strip of icons */
+.sidebar.collapsed { width: var(--sidebar-w-collapsed); align-items: center; gap: 4px; padding: 8px 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+.sidebar.collapsed hr { width: 24px; margin: 6px 0; }
+.sidebar.collapsed .iconbtn { width: 36px; height: 36px; }
+.sidebar.collapsed .iconbtn.active { background: var(--sel); color: var(--fg); }
+.sidebar.collapsed .iconbtn:has(.k-mark) { height: 32px; }
+.sidebar.collapsed .k-ct { position: absolute; top: 0; right: 0; }
+
+/* the strip peeks: the whole sidebar over the page */
+.sidebar-peek { position: fixed; z-index: 40; left: 0; top: 0; box-shadow: var(--shadow-lg); }
+@media (prefers-reduced-motion: no-preference) {
+  .sidebar-peek { animation: sb-peek-in 0.16s ease-out; }
+}
+@keyframes sb-peek-in {
+  from { opacity: 0; transform: translateX(-12px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* the Find window */
+.fd-box { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 20px; border-bottom: 1px solid var(--border); color: var(--muted); }
+.fd-box input { flex: 1; min-width: 0; height: 40px; border: 0; outline: 0; background: transparent; color: var(--fg); font: inherit; font-size: 16px; }
+.fd-box input:focus-visible { outline: 0; }
+.fd-box input::placeholder { color: var(--muted); opacity: 1; }
+.dlg-box > .fd-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 8px 8px 10px; }
+.fd-list .k-grp { height: 28px; padding: 0 10px; }
+.fd-row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 4px 10px; border-radius: var(--radius-sm); cursor: pointer; color: var(--fg); }
+.fd-row > .icon { color: var(--muted); }
+.fd-row > .k-gr > * { display: block; }
+.fd-row small { font-size: 12px; line-height: 16px; color: var(--muted); }
+.fd-row[aria-selected='true'] { background: var(--sel); }
+.fd-row mark { border-radius: 3px; background: color-mix(in srgb, var(--warn) 30%, transparent); color: inherit; }
+.fd-foot { display: flex; align-items: center; gap: 5px; height: 36px; padding: 0 20px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }

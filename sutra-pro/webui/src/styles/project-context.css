@@ -8,8 +8,8 @@
   align-items: center;
   gap: 12px;
   padding: 10px 20px;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  background: var(--sel);
 }
 .pcx-summary {
   font-size: 12.5px;
@@ -21,7 +21,7 @@
   white-space: nowrap;
 }
 .pcx-summary.muted {
-  color: var(--muted-2);
+  color: var(--muted);
 }
 
 /* ---------- the modal ---------- */
@@ -39,8 +39,8 @@
 .pcx-card {
   width: 100%;
   max-width: 720px;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-lg);
   padding: 20px 22px 26px;
@@ -59,7 +59,7 @@
 }
 .pcx-sub {
   font-size: 13px;
-  color: var(--muted-2);
+  color: var(--muted);
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -73,14 +73,14 @@
   justify-content: center;
   width: 30px;
   height: 30px;
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 8px;
-  background: var(--surface);
+  background: var(--card);
   color: var(--muted);
 }
 .pcx-close:hover {
-  background: var(--hover);
-  color: var(--ink);
+  background: var(--faint);
+  color: var(--fg);
 }
 .pcx-intro {
   font-size: 12.5px;
@@ -98,7 +98,7 @@
 
 /* ---------- a section ---------- */
 .pcx-sec {
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border);
   padding: 16px 0 6px;
 }
 .pcx-sec h3 {
@@ -114,13 +114,13 @@
 }
 .pcx-count {
   font-size: 12px;
-  color: var(--muted-2);
+  color: var(--muted);
   margin: 2px 0 10px;
 }
 .pcx-mode {
   font-size: 12px;
-  color: var(--blue-ink);
-  background: var(--blue-bg);
+  color: var(--link);
+  background: var(--sel);
   border-radius: var(--radius-sm);
   padding: 6px 10px;
   margin: 8px 0;
@@ -128,12 +128,12 @@
 }
 .pcx-empty {
   font-size: 13px;
-  color: var(--muted-2);
+  color: var(--muted);
   padding: 8px 0;
 }
 .pcx-err {
   font-size: 12.5px;
-  color: var(--red);
+  color: var(--bad);
   margin: 8px 0 2px;
 }
 
@@ -146,17 +146,17 @@
   margin: 4px 0 10px;
 }
 .pcx-item {
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 10px 12px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 10px;
-  background: var(--surface);
+  background: var(--card);
 }
 .pcx-item.off {
-  background: var(--surface-2);
+  background: var(--sel);
   opacity: 0.78;
 }
 .pcx-fname {
@@ -172,11 +172,11 @@
   font-size: 13px;
   line-height: 1.45;
   flex: 1 1 100%;
-  color: var(--ink-soft);
+  color: var(--fg2);
 }
 .pcx-small {
   font-size: 11.5px;
-  color: var(--muted-2);
+  color: var(--muted);
   flex: 1 1 100%;
 }
 .pcx-rowacts {
@@ -202,7 +202,7 @@
   width: 32px;
   height: 18px;
   border-radius: 999px;
-  background: var(--line-2);
+  background: var(--border2);
   position: relative;
   flex: none;
   transition: background 0.15s ease;
@@ -219,7 +219,7 @@
   transition: transform 0.15s ease;
 }
 .pcx-switch input:checked {
-  background: var(--green);
+  background: var(--ok);
 }
 .pcx-switch input:checked::after {
   transform: translateX(14px);
@@ -236,10 +236,10 @@
   border-radius: 6px;
 }
 .pcx-link:hover {
-  background: var(--hover);
+  background: var(--faint);
 }
 .pcx-link.danger {
-  color: var(--red);
+  color: var(--bad);
 }
 .pcx-acts {
   display: flex;
@@ -254,10 +254,10 @@
   width: 100%;
   min-height: 96px;
   resize: vertical;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--border2);
   border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--card);
+  color: var(--fg);
   font-family: var(--font-body);
   font-size: 13.5px;
   line-height: 1.5;
@@ -266,10 +266,10 @@
 .pcx-inline {
   flex: 1;
   min-width: 140px;
-  border: 1px solid var(--line-2);
+  border: 1px solid var(--border2);
   border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--card);
+  color: var(--fg);
   font-family: var(--font-body);
   font-size: 13px;
   padding: 7px 10px;
@@ -277,12 +277,12 @@
 .pcx-text:focus,
 .pcx-inline:focus {
   outline: none;
-  border-color: var(--accent);
+  border-color: var(--primary);
 }
 
 /* ---------- what will be sent ---------- */
 .pcx-sent details {
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
   margin-top: 8px;
   overflow: hidden;
@@ -292,7 +292,7 @@
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  background: var(--surface-2);
+  background: var(--sel);
 }
 .pcx-pre {
   margin: 0;
@@ -300,12 +300,12 @@
   font-family: var(--font-mono);
   font-size: 11.5px;
   line-height: 1.55;
-  color: var(--ink-soft);
+  color: var(--fg2);
   white-space: pre-wrap;
   word-break: break-word;
   max-height: 240px;
   overflow: auto;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border);
 }
 
 @media (max-width: 640px) {

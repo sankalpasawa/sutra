@@ -94,7 +94,7 @@ export function ToolCard({ tool }: { tool: ToolBlock }): ReactElement {
           <Status status={tool.status} />
           <span className="as-dur as-num">{fmtDuration(tool.durationMs)}</span>
           <span className="as-chev" aria-hidden="true">
-            <Icon name="chevron" size={14} />
+            <Icon name="down" size={14} />
           </span>
         </span>
       </button>
@@ -140,7 +140,7 @@ export function OrphanCard({ toolUseId, output, cut }: { toolUseId: string; outp
         </span>
         <span className="as-end">
           <span className="as-chev" aria-hidden="true">
-            <Icon name="chevron" size={14} />
+            <Icon name="down" size={14} />
           </span>
         </span>
       </button>

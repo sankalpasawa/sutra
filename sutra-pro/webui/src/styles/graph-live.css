@@ -24,7 +24,7 @@
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: var(--amber);
+  color: var(--warn);
 }
 .org-drift .icon {
   flex: none;

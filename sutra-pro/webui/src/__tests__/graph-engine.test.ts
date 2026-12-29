@@ -90,7 +90,7 @@ describe('diff', () => {
 describe('statusLook / statusWord', () => {
   it('gives fault a red stroke and a "!" badge, waiting an amber "?"', () => {
     expect(statusLook('fault').badge).toBe('!')
-    expect(statusLook('fault').stroke).toBe('var(--red)')
+    expect(statusLook('fault').stroke).toBe('var(--bad)')
     expect(statusLook('waiting').badge).toBe('?')
     expect(statusLook('running').ring).toBe(true)
   })

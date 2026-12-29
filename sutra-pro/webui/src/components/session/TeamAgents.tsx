@@ -101,7 +101,7 @@ export function TeamAgents({ deptId, runId, onClose }: { deptId: string; runId?:
         </div>
         {onClose && (
           <button type="button" className="iconbtn" aria-label="Close the agent view" onClick={onClose}>
-            <Icon name="close" size={16} />
+            <Icon name="x" size={16} />
           </button>
         )}
       </div>

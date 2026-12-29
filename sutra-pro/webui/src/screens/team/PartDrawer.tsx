@@ -276,7 +276,7 @@ export function PartDrawer({
   return (
     <aside ref={ref} className="team-drawer" role="dialog" aria-label={title} tabIndex={-1}>
       <button type="button" className="team-drawer-x iconbtn" aria-label="Close" onClick={onClose}>
-        <Icon name="close" />
+        <Icon name="x" />
       </button>
       <div className="team-drawer-head">
         {found && <TeamAvatar who={found.person} size={52} />}

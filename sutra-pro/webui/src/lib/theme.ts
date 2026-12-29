@@ -1,6 +1,6 @@
 /** Light/dark theme: the ONE store. The tokens support an explicit data-theme override of the
- *  prefers-color-scheme default; the user's pick lives in localStorage (`sutra:theme`, default
- *  `system`) and every access is wrapped in try/catch (private windows / blocked storage).
+ *  prefers-color-scheme default; the user's pick lives in localStorage (`sutra:theme`; without
+ *  a pick the app is dark, D896) and every access is wrapped in try/catch (private windows / blocked storage).
  *
  *  Everything that shows or follows the theme (the toggle, Settings > Appearance, the document
  *  frames) reads it through `useTheme()` / `subscribeTheme()`, so they cannot disagree: a change made
@@ -13,7 +13,7 @@ export const THEME_KEY = 'sutra:theme'
 export type Theme = 'light' | 'dark' | 'system'
 const DARK_QUERY = '(prefers-color-scheme: dark)'
 
-const parse = (v: string | null): Theme => (v === 'light' || v === 'dark' ? v : 'system')
+const parse = (v: string | null): Theme => (v === 'light' || v === 'system' ? v : 'dark')
 
 /** The pick when storage could not keep it (a private window, blocked site data): held for this page so the toggle still switches both
  *  ways, and `getTheme()`, `effectiveTheme()` and `useTheme()` say what `data-theme` shows. `null` while storage works. */
@@ -24,14 +24,13 @@ export function getTheme(): Theme {
   try {
     return parse(localStorage.getItem(THEME_KEY))
   } catch {
-    return 'system' // storage unavailable and nothing picked yet
+    return 'dark' // storage unavailable and nothing picked yet
   }
 }
 
 export function setTheme(theme: Theme): void {
   try {
-    if (theme === 'system') localStorage.removeItem(THEME_KEY)
-    else localStorage.setItem(THEME_KEY, theme)
+    localStorage.setItem(THEME_KEY, theme)
     held = null
   } catch {
     held = theme // storage unavailable: keep the pick in memory for this page
@@ -121,7 +120,7 @@ export function subscribeTheme(fn: () => void): () => void {
 
 /** The theme as a React value: `theme` is the pick (light/dark/system), `effective` what is drawn. */
 export function useTheme(): { theme: Theme; effective: 'light' | 'dark' } {
-  const theme = useSyncExternalStore(subscribeTheme, getTheme, (): Theme => 'system')
-  const effective = useSyncExternalStore(subscribeTheme, effectiveTheme, (): 'light' | 'dark' => 'light')
+  const theme = useSyncExternalStore(subscribeTheme, getTheme, (): Theme => 'dark')
+  const effective = useSyncExternalStore(subscribeTheme, effectiveTheme, (): 'light' | 'dark' => 'dark')
   return { theme, effective }
 }

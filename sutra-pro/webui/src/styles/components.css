@@ -4,7 +4,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  color: var(--on-color);
+  color: var(--primary-fg);
   font-weight: 800;
   flex: none;
   line-height: 1;
@@ -28,28 +28,28 @@
   background: currentColor;
 }
 .pill-neutral {
-  background: var(--surface-2);
+  background: var(--sel);
   color: var(--muted);
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
 }
 .pill-blue {
-  background: var(--blue-bg);
-  color: var(--blue-ink);
+  background: var(--sel);
+  color: var(--link);
 }
 .pill-done,
 .pill-passed {
-  background: var(--green-bg);
-  color: var(--green);
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
+  color: var(--ok);
 }
 .pill-working,
 .pill-building {
-  background: var(--blue-bg);
-  color: var(--blue-ink);
+  background: var(--sel);
+  color: var(--link);
 }
 .pill-waiting,
 .pill-amber {
-  background: var(--amber-bg);
-  color: var(--amber);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
+  color: var(--warn);
 }
 
 .progress {
@@ -61,13 +61,13 @@
   width: 96px;
   height: 6px;
   border-radius: 999px;
-  background: var(--line);
+  background: var(--border);
   overflow: hidden;
 }
 .progress-fill {
   height: 100%;
   border-radius: 999px;
-  background: var(--accent);
+  background: var(--primary);
   transition: width 0.3s ease;
 }
 .progress-label {

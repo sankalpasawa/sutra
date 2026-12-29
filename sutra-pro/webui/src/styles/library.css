@@ -16,25 +16,25 @@
   padding: 9px 14px;
   width: 260px;
   max-width: 40vw;
-  background: var(--surface);
-  border: 1px solid var(--line-2);
+  background: var(--card);
+  border: 1px solid var(--border2);
   border-radius: var(--radius);
-  color: var(--muted-2);
+  color: var(--muted);
   font-size: 14px;
 }
 .lib-search:focus-within {
-  border-color: var(--accent);
+  border-color: var(--primary);
 }
 .lib-search input {
   border: 0;
   background: transparent;
-  color: var(--ink);
+  color: var(--fg);
   font: inherit;
   width: 100%;
   outline: none;
 }
 .lib-search input::placeholder {
-  color: var(--muted-2);
+  color: var(--muted);
 }
 .lib-scroll {
   flex: 1;
@@ -79,19 +79,19 @@
 .grid > .card {
   gap: 10px;
   padding: 16px 17px;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
   transition: box-shadow 0.15s ease, border-color 0.15s ease;
 }
 .grid > .card:hover {
   box-shadow: var(--shadow);
-  border-color: var(--line-2);
+  border-color: var(--border2);
 }
 /* the entry a link opened the Library on (`?entry=`): the one card the address names */
 .grid > .card[aria-current='true'] {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
 }
 .crow {
   display: flex;
@@ -111,7 +111,7 @@
   margin-left: auto;
   font-size: 12px;
   font-weight: 600;
-  color: var(--muted-2);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 .cname {
@@ -129,13 +129,13 @@
   justify-items: start;
   margin: 0 0 10px;
   padding: 10px 12px;
-  background: var(--blue-bg);
+  background: var(--sel);
   border-radius: var(--radius-sm);
 }
 .skill-used p {
   margin: 0;
   font-size: 12.5px;
-  color: var(--ink);
+  color: var(--fg);
 }
 .skill-used-head {
   font-weight: 600;
@@ -148,7 +148,7 @@
 }
 .skill-arrived a,
 .skill-arrived .linkbtn {
-  color: var(--blue-ink);
+  color: var(--link);
   text-decoration: underline;
   text-underline-offset: 3px;
   background: none;
@@ -173,7 +173,7 @@
 }
 /* the link that opens a skill's text: it looks like a link at rest */
 .rule-more .skill-read {
-  color: var(--blue-ink);
+  color: var(--link);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -215,10 +215,10 @@
   justify-self: stretch;
   margin-top: 0;
   padding: 8px 10px;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
+  background: var(--sel);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  color: var(--ink);
+  color: var(--fg);
   user-select: all;
 }
 .cmeta {
@@ -232,7 +232,7 @@
   font-family: var(--font-mono);
   font-size: 11.5px;
   color: var(--muted);
-  background: var(--surface-2);
+  background: var(--sel);
   padding: 1px 5px;
   border-radius: 5px;
 }
@@ -271,16 +271,16 @@
   white-space: nowrap;
 }
 .rule-tag.always {
-  background: var(--green-bg);
-  color: var(--green);
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
+  color: var(--ok);
 }
 .rule-tag.ask {
-  background: var(--amber-bg);
-  color: var(--amber);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
+  color: var(--warn);
 }
 .rule-tag.never {
-  background: var(--red-bg);
-  color: var(--red);
+  background: var(--badbg);
+  color: var(--bad);
 }
 
 .foot-row {
@@ -289,7 +289,7 @@
   gap: 8px;
   min-width: 0;
   padding-top: 11px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border);
 }
 .foot-row .by {
   min-width: 0;
@@ -297,14 +297,14 @@
 }
 .by {
   font-size: 12px;
-  color: var(--muted-2);
+  color: var(--muted);
 }
 /* how often the item was reused and how new it is: one line that never wraps; it takes the free space itself when no maker is shown */
 .foot-row .reuse {
   flex: none;
   margin-left: auto;
   font-size: 12px;
-  color: var(--muted-2);
+  color: var(--muted);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -321,12 +321,12 @@
 }
 .origin-base,
 .origin-starter {
-  background: var(--blue-bg);
-  color: var(--blue-ink);
+  background: var(--sel);
+  color: var(--link);
 }
 .origin-agent {
-  background: var(--green-bg);
-  color: var(--green);
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
+  color: var(--ok);
 }
 
 /* ---------- Library: live loading / error / empty states + capped skill rules ---------- */
@@ -366,8 +366,8 @@
   align-items: center;
   gap: 2px;
   padding: 3px;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
+  background: var(--sel);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
 }
 .lib-seg button {
@@ -385,18 +385,18 @@
   white-space: nowrap;
 }
 .lib-seg button.on {
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--card);
+  color: var(--fg);
   box-shadow: var(--shadow);
 }
 .lib-pager {
   flex: none;
   padding: 0 32px;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--border);
 }
 .lib-note {
   font-size: 12.5px;
-  color: var(--muted-2);
+  color: var(--muted);
   margin: 14px 2px 0;
 }
 .lib-how {
@@ -422,7 +422,7 @@
   overflow-wrap: break-word;
 }
 .lib-how-text b {
-  color: var(--ink);
+  color: var(--fg);
 }
 /* the three steps of how the library fills, numbered and coloured as the deck: 1 Reuse green, 2 Extend blue, 3 Create amber */
 .lib-step {
@@ -439,16 +439,16 @@
   line-height: 1;
 }
 .lib-step.reuse {
-  background: var(--green-bg);
-  color: var(--green);
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
+  color: var(--ok);
 }
 .lib-step.extend {
-  background: var(--blue-bg);
-  color: var(--blue-ink);
+  background: var(--sel);
+  color: var(--link);
 }
 .lib-step.create {
-  background: var(--amber-bg);
-  color: var(--amber);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
+  color: var(--warn);
 }
 .lib-how-tag {
   margin: 10px 0 0;
@@ -461,7 +461,7 @@
   margin: 0 0 8px;
 }
 .lib-state .lib-empty-head {
-  color: var(--ink);
+  color: var(--fg);
   font-weight: 600;
 }
 
@@ -499,9 +499,9 @@
 }
 .tpl-ver select {
   font: inherit;
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--line-2);
+  color: var(--fg);
+  background: var(--card);
+  border: 1px solid var(--border2);
   border-radius: var(--radius-sm);
   padding: 4px 8px;
 }
@@ -509,13 +509,13 @@
   margin: 0;
   font-size: 14px;
   font-weight: 600;
-  color: var(--ink-soft);
+  color: var(--fg2);
   font-variant-numeric: tabular-nums;
 }
 .tpl-desc {
   margin: 0;
   font-size: 14px;
-  color: var(--ink-soft);
+  color: var(--fg2);
   max-width: 72ch;
 }
 .tpl-sub {
@@ -531,7 +531,7 @@ p.tpl-sub {
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--muted-2);
+  color: var(--muted);
 }
 .tpl-link {
   padding: 0;
@@ -549,8 +549,8 @@ p.tpl-sub {
 }
 .tpl-table-wrap {
   overflow-x: auto;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
 }
 .tpl-table {
@@ -561,19 +561,19 @@ p.tpl-sub {
 .tpl-table th {
   text-align: left;
   font-weight: 600;
-  color: var(--muted-2);
+  color: var(--muted);
   font-size: 11.5px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
   padding: 10px 12px;
-  border-bottom: 1px solid var(--line-2);
-  background: var(--surface-2);
+  border-bottom: 1px solid var(--border2);
+  background: var(--sel);
   white-space: nowrap;
 }
 .tpl-table td {
   padding: 9px 12px;
-  border-bottom: 1px solid var(--line);
-  color: var(--ink-soft);
+  border-bottom: 1px solid var(--border);
+  color: var(--fg2);
   vertical-align: top;
 }
 .tpl-table tbody tr:last-child td {
@@ -609,20 +609,20 @@ p.tpl-sub {
   text-align: left;
   font: inherit;
   font-size: 13px;
-  color: var(--ink-soft);
-  background: var(--surface);
-  border: 1px solid var(--line);
+  color: var(--fg2);
+  background: var(--card);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 9px 12px;
   cursor: pointer;
 }
 .tpl-vrow:hover {
-  border-color: var(--line-2);
+  border-color: var(--border2);
   box-shadow: var(--shadow);
 }
 .tpl-vrow[aria-current='true'] {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
 }
 .tpl-skel-list {
   display: flex;
@@ -632,8 +632,8 @@ p.tpl-sub {
 .tpl-skel {
   height: 38px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--line);
-  background: linear-gradient(100deg, var(--surface) 30%, var(--hover) 50%, var(--surface) 70%);
+  border: 1px solid var(--border);
+  background: linear-gradient(100deg, var(--card) 30%, var(--faint) 50%, var(--card) 70%);
   background-size: 200% 100%;
   animation: tpl-shimmer 1.3s ease-in-out infinite;
 }
@@ -661,8 +661,8 @@ a.card {
   cursor: pointer;
 }
 .grid > a.card:focus-visible {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent), var(--shadow);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary), var(--shadow);
 }
 /* D805: a template card's footer says more ("not used yet · new today", "used 4× · last 2026-12-01"): it is two lines in every card (the badge and maker,
    then the use), so it neither runs past the card's edge nor starts higher in one card than in the next (audit rule card-rows) */

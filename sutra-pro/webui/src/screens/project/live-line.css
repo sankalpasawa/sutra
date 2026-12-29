@@ -12,16 +12,16 @@
   min-width: 0;
   min-height: var(--control-h-sm);
   padding: var(--space-1) var(--space-3); /* the line may take two rows (clamp-2): on a phone "Waiting. No agent has been active for 2 h 3 min" shows its time */
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: 18px;
-  background: var(--surface);
-  color: var(--ink-soft);
+  background: var(--card);
+  color: var(--fg2);
   font: inherit;
   font-size: 13px;
   cursor: pointer;
 }
 .ll-btn:hover {
-  background: var(--hover);
+  background: var(--faint);
 }
 .ll-btn:focus-visible {
   outline: var(--ring);
@@ -35,19 +35,19 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--dot-idle);
+  background: var(--idle);
 }
 .ll-working .ll-dot,
 .ll-planning .ll-dot {
-  background: var(--dot-ok);
+  background: var(--ok);
 }
 .ll-asking .ll-dot,
 .ll-paused .ll-dot {
-  background: var(--dot-warn);
+  background: var(--warn);
 }
 .ll-failed .ll-dot,
 .ll-stopped .ll-dot {
-  background: var(--red);
+  background: var(--bad);
 }
 .ll-pop {
   position: absolute;
@@ -59,9 +59,9 @@
   display: flex;
   flex-direction: column;
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--card);
   box-shadow: var(--shadow-lg);
 }
 .ll-title {
@@ -75,7 +75,7 @@
   color: var(--muted);
 }
 .ll-note.bad {
-  color: var(--red);
+  color: var(--bad);
 }
 .ll-list {
   list-style: none;
@@ -95,7 +95,7 @@
 .ll-time {
   flex: none;
   width: 40px;
-  color: var(--muted-2);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 .ll-text {

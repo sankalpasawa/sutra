@@ -23,7 +23,7 @@ describe('the output pick hint cascade', () => {
     expect(amber).toBeGreaterThanOrEqual(0)
     expect(info).toBeGreaterThan(amber)
     expect(squash(home)).toMatch(/\.outpick-note-info \{ color: var\(--muted\); \}/)
-    expect(squash(home)).toMatch(/\.outpick-note \{[^}]*color: var\(--amber\)/)
+    expect(squash(home)).toMatch(/\.outpick-note \{[^}]*color: var\(--warn\)/)
     expect(squash(live)).not.toContain('outpick-note')
   })
 })

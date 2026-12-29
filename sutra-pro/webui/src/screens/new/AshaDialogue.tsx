@@ -322,11 +322,11 @@ export function AshaDialogue({
                   <div className="composer-files">
                     {files.map((f, i) => (
                       <span className={`file-chip${problems[i] ? ' npf-chip-bad' : ''}`} key={`${f.name}-${i}`} title={problems[i] || undefined}>
-                        <Icon name="attach" size={13} />
+                        <Icon name="clip" size={13} />
                         <span className="fc-name">{f.name}</span>
                         <FileChipMarks name={f.name} size={f.size} />
                         <button type="button" aria-label={`Remove ${f.name}`} onClick={() => setFiles((prev) => prev.filter((_, j) => j !== i))}>
-                          <Icon name="close" size={12} />
+                          <Icon name="x" size={12} />
                         </button>
                       </span>
                     ))}
@@ -339,8 +339,8 @@ export function AshaDialogue({
                 )}
                 <div className="npd-tools">
                   <input ref={fileInput} type="file" multiple hidden onChange={onFiles} tabIndex={-1} />
-                  <button type="button" className="btn ghost icon-only" aria-label="Add files" title="Add files" onClick={() => fileInput.current?.click()}>
-                    <Icon name="attach" size={16} />
+                  <button type="button" className="iconbtn" aria-label="Add files" title="Add files" onClick={() => fileInput.current?.click()}>
+                    <Icon name="clip" size={16} />
                   </button>
                   {hasBrief && <BudgetChip onChange={setUsd} />}
                   <span className="spacer" />

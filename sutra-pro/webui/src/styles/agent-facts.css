@@ -24,7 +24,7 @@
 .agf-row dd {
   flex: 0 0 auto;
   margin: 0;
-  color: var(--ink);
+  color: var(--fg);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }

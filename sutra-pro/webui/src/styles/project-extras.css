@@ -3,6 +3,6 @@
 
 /* the header "Chat with …" button doubles as the chat toggle */
 .ph-chat.active {
-  background: var(--surface-2);
-  color: var(--accent);
+  background: var(--sel);
+  color: var(--primary);
 }

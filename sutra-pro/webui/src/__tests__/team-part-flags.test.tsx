@@ -78,7 +78,7 @@ describe('its style', () => {
     expect(done).toBeGreaterThan(-1)
     expect(flag).toBeGreaterThan(done)
     expect(failed).toBeGreaterThan(done)
-    expect(teamCss.slice(failed, teamCss.indexOf('}', failed))).toContain('var(--amber)')      // amber, never the green of Done
+    expect(teamCss.slice(failed, teamCss.indexOf('}', failed))).toContain('var(--warn)')      // amber, never the green of Done
   })
 })
 

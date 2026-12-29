@@ -128,12 +128,12 @@
   margin: 0;
   min-width: 0;
   font-size: 14px;
-  color: var(--ink-soft);
+  color: var(--fg2);
 }
 .team-crumb {
   min-width: 0;
   font-size: 12px;
-  color: var(--muted-2);
+  color: var(--muted);
 }
 .team-progress {
   flex: none;
@@ -186,13 +186,13 @@
   gap: var(--space-3);
   min-width: 0;
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--surface);
+  background: var(--card);
 }
 .team-mate.ask {
-  border-color: var(--dot-warn);
-  background: var(--amber-bg);
+  border-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
 }
 .team-mate.busy {
   border-color: var(--c);
@@ -211,8 +211,8 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--dot-warn);
-  box-shadow: 0 0 0 2px var(--surface);
+  background: var(--warn);
+  box-shadow: 0 0 0 2px var(--card);
 }
 .team-mate-text {
   flex: 1 1 auto;
@@ -255,7 +255,7 @@
   height: 7px;
   margin-inline-start: var(--space-2);
   border-radius: 50%;
-  background: var(--dot-ok);
+  background: var(--ok);
 }
 
 /* avatars */
@@ -296,7 +296,7 @@
   font-weight: 700;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  color: var(--muted-2);
+  color: var(--muted);
 }
 .team-group {
   margin: var(--space-3) 0 var(--space-1);
@@ -312,27 +312,27 @@
   width: 100%;
   min-width: 0;
   padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--card);
+  color: var(--fg);
   font: inherit;
   text-align: left;
   cursor: pointer;
 }
 .team-step:hover {
-  background: var(--hover);
+  background: var(--faint);
 }
 .team-step.doing,
 .team-step.fix {
   border-color: var(--c);
 }
 .team-step.ask {
-  border-color: var(--dot-warn);
-  background: var(--amber-bg);
+  border-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
 }
 .team-step.bad {
-  border-color: var(--red);
+  border-color: var(--bad);
 }
 .team-step-ic {
   flex: none;
@@ -342,33 +342,33 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  border: 1.5px solid var(--line-2);
+  border: 1.5px solid var(--border2);
   font-size: 11px;
   font-weight: 700;
   line-height: 1;
 }
 .team-step.done .team-step-ic {
-  border-color: var(--green);
-  background: var(--green-bg);
-  color: var(--green);
+  border-color: var(--ok);
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
+  color: var(--ok);
 }
 .team-step.done[data-flag] .team-step-ic {
-  border-color: var(--line-2);
-  background: var(--surface-2);
+  border-color: var(--border2);
+  background: var(--sel);
   color: var(--muted);
 }
 .team-step.done[data-flag='checks_failed'] .team-step-ic {
-  border-color: var(--dot-warn);
-  background: var(--amber-bg);
-  color: var(--amber);
+  border-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
+  color: var(--warn);
 }
 .team-step.ask .team-step-ic {
-  border-color: var(--dot-warn);
-  color: var(--amber);
+  border-color: var(--warn);
+  color: var(--warn);
 }
 .team-step.bad .team-step-ic {
-  border-color: var(--red);
-  color: var(--red);
+  border-color: var(--bad);
+  color: var(--bad);
 }
 .team-step-name {
   flex: 1 1 auto;
@@ -391,7 +391,7 @@
   flex-wrap: wrap;
   gap: var(--space-1);
   margin-bottom: var(--space-4);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
   min-width: 0;
 }
 .team-tab {
@@ -410,8 +410,8 @@
   cursor: pointer;
 }
 .team-tab.on {
-  color: var(--ink);
-  border-bottom-color: var(--accent);
+  color: var(--fg);
+  border-bottom-color: var(--primary);
 }
 .team-panel {
   min-width: 0;
@@ -452,10 +452,10 @@
   min-width: 0;
   min-height: 112px;
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--card);
+  color: var(--fg);
   font: inherit;
   text-align: left;
 }
@@ -463,26 +463,26 @@ button.team-part {
   cursor: pointer;
 }
 button.team-part:hover {
-  background: var(--hover);
+  background: var(--faint);
 }
 .team-part.doing,
 .team-part.fix {
   border-color: var(--c);
 }
 .team-part.ask {
-  border-color: var(--dot-warn);
-  background: var(--amber-bg);
+  border-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
 }
 .team-part.next {
   border-style: dashed;
 }
 .team-part.bad {
-  border-color: var(--red);
+  border-color: var(--bad);
 }
 .team-part-n {
   font-size: 11px;
   font-weight: 700;
-  color: var(--muted-2);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 .team-part-name {
@@ -502,8 +502,8 @@ button.team-part:hover {
   min-width: 0;
   padding: 2px var(--space-2) 2px 2px;
   border-radius: 999px;
-  background: var(--surface-2);
-  border: 1px solid var(--c, var(--line));
+  background: var(--sel);
+  border: 1px solid var(--c, var(--border));
   font-size: 12px;
 }
 .team-part-head {
@@ -519,7 +519,7 @@ button.team-part:hover {
   min-width: 0;
   padding: 1px var(--space-2);
   border-radius: 999px;
-  background: var(--surface-2);
+  background: var(--sel);
   color: var(--muted);
   font-size: 11px;
   font-weight: 700;
@@ -527,33 +527,33 @@ button.team-part:hover {
   white-space: nowrap;
 }
 .team-state[data-st='done'] {
-  background: var(--green-bg);
-  color: var(--green);
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
+  color: var(--ok);
 }
 .team-state[data-flag='awaiting_real_run'] {
-  background: var(--surface-2);
+  background: var(--sel);
   color: var(--muted);
 }
 .team-state[data-flag='unsettled'] {
-  background: var(--surface-2);
+  background: var(--sel);
   color: var(--muted);
 }
 .team-state[data-flag='checks_failed'] {
-  background: var(--amber-bg);
-  color: var(--amber);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
+  color: var(--warn);
 }
 .team-state[data-st='doing'],
 .team-state[data-st='fix'] {
-  background: var(--blue-bg);
-  color: var(--blue-ink);
+  background: var(--sel);
+  color: var(--link);
 }
 .team-state[data-st='ask'] {
-  background: var(--amber-bg);
-  color: var(--amber);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
+  color: var(--warn);
 }
 .team-state[data-st='bad'] {
-  background: var(--red-bg);
-  color: var(--red);
+  background: var(--badbg);
+  color: var(--bad);
 }
 .team-lines {
   display: flex;
@@ -565,7 +565,7 @@ button.team-part:hover {
   display: block;
   height: 6px;
   border-radius: 3px;
-  background: var(--line);
+  background: var(--border);
 }
 .team-lines i:nth-child(2) { width: 88%; }
 .team-lines i:nth-child(3) { width: 58%; }
@@ -593,10 +593,10 @@ button.team-part:hover {
   width: 100%;
   min-width: 0;
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--card);
+  color: var(--fg);
   font: inherit;
   text-align: left;
 }
@@ -604,7 +604,7 @@ button.team-art {
   cursor: pointer;
 }
 button.team-art:hover {
-  background: var(--hover);
+  background: var(--faint);
 }
 .team-form {
   flex: none;
@@ -614,7 +614,7 @@ button.team-art:hover {
   width: 32px;
   height: 32px;
   border-radius: var(--radius-sm);
-  background: var(--surface-2);
+  background: var(--sel);
   color: var(--muted);
 }
 .team-art-text {
@@ -643,7 +643,7 @@ button.team-art:hover {
   min-height: 1.4em;
   margin: 0 0 var(--space-2);
   font-size: 13px;
-  color: var(--green);
+  color: var(--ok);
 }
 .team-log-head {
   display: flex;
@@ -660,19 +660,19 @@ button.team-art:hover {
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: var(--green-bg);
-  color: var(--green);
+  background: color-mix(in srgb, var(--ok) 13%, transparent);
+  color: var(--ok);
   font-size: 10px;
   font-weight: 700;
   line-height: 1;
 }
 .team-log-ic[data-settled='no'] {
-  background: var(--amber-bg);
-  color: var(--amber);
+  background: color-mix(in srgb, var(--warn) 13%, transparent);
+  color: var(--warn);
 }
 .team-log-ic.on,
 .team-talk li.now .team-log-ic {
-  background: var(--accent);
+  background: var(--primary);
 }
 .team-talk li {
   display: flex;
@@ -691,7 +691,7 @@ button.team-art:hover {
 }
 .team-time {
   flex: none;
-  color: var(--muted-2);
+  color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -719,13 +719,13 @@ button.team-art:hover {
   padding: var(--space-3);
   border: 1px solid var(--field-edge);
   border-radius: var(--radius);
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--card);
+  color: var(--fg);
   font: inherit;
   resize: vertical;
 }
 .team-error {
-  color: var(--red);
+  color: var(--bad);
   font-size: 13px;
 }
 
@@ -733,10 +733,10 @@ button.team-art:hover {
 .team-how {
   max-width: min(420px, calc(100vw - 2 * var(--space-4)));
   padding: var(--space-5);
-  border: 1px solid var(--line);
+  border: 1px solid var(--border);
   border-radius: var(--radius-lg);
-  background: var(--surface);
-  color: var(--ink);
+  background: var(--card);
+  color: var(--fg);
   box-shadow: var(--shadow-lg);
 }
 .team-how h2 {
@@ -757,8 +757,8 @@ button.team-art:hover {
   width: min(420px, 100vw);
   overflow: auto;
   padding: var(--space-5);
-  border-left: 1px solid var(--line);
-  background: var(--surface);
+  border-left: 1px solid var(--border);
+  background: var(--card);
   box-shadow: var(--shadow-lg);
 }
 .team-drawer-x {
@@ -801,7 +801,7 @@ button.team-art:hover {
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: var(--surface-2);
+  background: var(--sel);
   font-size: 11px;
   font-weight: 700;
   color: var(--muted);
@@ -847,9 +847,9 @@ button.team-art:hover {
   font-weight: 700;
   text-align: center;
 }
-.team-mark.y { color: var(--green); }
-.team-mark.n { color: var(--red); }
-.team-mark.w { color: var(--muted-2); }
+.team-mark.y { color: var(--ok); }
+.team-mark.n { color: var(--bad); }
+.team-mark.w { color: var(--muted); }
 
 /* ---------------- motion (only when the owner has not asked for less) ---------------- */
 @media (prefers-reduced-motion: no-preference) {
@@ -878,7 +878,7 @@ button.team-art:hover {
   padding: var(--space-2) 0 0;
   min-width: 0;
   font-size: 12.5px;
-  color: var(--muted-2);
+  color: var(--muted);
 }
 
 /* the dock's Plan and Chat buttons exist for the phone only */
@@ -890,7 +890,7 @@ button.team-art:hover {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--dot-warn);
+  background: var(--warn);
 }
 
 /* ---------------- below 820px: the crew is a dock of faces ---------------- */

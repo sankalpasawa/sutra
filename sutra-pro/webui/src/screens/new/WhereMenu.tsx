@@ -119,7 +119,7 @@ export function WhereMenu({
           ) : (
             <span className="npf-saved">{savedIn(name, win)}</span>
           )}
-          <Icon name="chevron" size={14} />
+          <Icon name="down" size={14} />
         </button>
         {open && (
           <div id={menuId} className="npf-menu-pop" role="menu" aria-label="Where the work is saved">
