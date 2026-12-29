@@ -177,6 +177,17 @@ describe('what lies in what', () => {
     expect([g.name, g.tag, g.state, names(g.kids)]).toEqual(['Message', 'W3', 'bad', ['versions:W-5', 'W-2', 'W-3']])
   })
 
+  it('a workflow that was cut twice is one circle, and a piece that was cut again is a circle in it', () => {
+    const cut = (workflow: string, ...holds: string[]): MapGroup => ({ id: `in:${workflow}`, name: `Cut ${workflow}`, workflow, holds })
+    const flows = [1, 2, 3, 4, 5, 6, 7].map((n) => flow(`W-${n}`))
+    const nest = nestOf(flows, [cut('W-5', 'W-4', 'W-5'), cut('W-3', 'W-1', 'W-3'), cut('W-3', 'W-2', 'W-5', 'W-3')])
+    expect(names(nest.root.kids)).toEqual(['in:W-3', 'W-6', 'W-7'])
+    expect(names((nest.byId.get('in:W-3') as NestNode).kids)).toEqual(['W-1', 'W-2', 'W-3', 'in:W-5'])
+    expect(names((nest.byId.get('in:W-5') as NestNode).kids)).toEqual(['W-4', 'W-5'])
+    // two cuts that name each other: a broken record, and still every workflow is there once
+    expect(names(flowsIn(nestOf(flows, [cut('W-1', 'W-1', 'W-2', 'W-3'), cut('W-2', 'W-2', 'W-1', 'W-4')]).root)).sort()).toEqual(flows.map((w) => w.id))
+  })
+
   it('a level that is too full is put together by kind of work, and one that is not stays as it is', () => {
     const many = (n: number): MapWorkflow[] => Array.from({ length: n }, (_, i) => flow(`W-${i + 1}`, { stage: i < 3 ? 'technical_research' : i === 3 ? 'design' : 'build' }))
     expect(nestOf(many(CROWD)).root.kids).toHaveLength(CROWD)

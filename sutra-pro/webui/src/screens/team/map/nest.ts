@@ -5,7 +5,7 @@ import type { State } from '../../../components/ui/Mark'
  *
  *    run       everything
  *    kind      the workflows of one kind of work (the plan's word for it); only when a level would hold more than CROWD circles
- *    split     what the planner cut one workflow into; the piece that kept the name joins the others
+ *    split     what the planner cut one workflow into; the piece that kept the name joins the others. A piece that was cut again is a circle in it
  *    versions  a workflow with the ones that later took its place or fixed its work; the newest one speaks for it
  *    flow      one workflow
  *
@@ -87,13 +87,24 @@ function chainsOf(flows: ReadonlyMap<string, MapWorkflow>): MapWorkflow[][] {
 /** The one that speaks for a chain: the newest that still counts. */
 const newestOf = (chain: readonly MapWorkflow[]): MapWorkflow => chain.filter((w) => !replaced(w)).pop() ?? (chain[chain.length - 1] as MapWorkflow)
 
+type Made = Omit<NestNode, 'parent' | 'total' | 'done' | 'tag'> & { tag?: string }
+/** One workflow and all that was cut from it, in one cut or in several. */
+interface Cut {
+  id: string
+  name: string
+  workflow: string
+  holds: string[]
+  kids: Array<NestNode | Cut>
+  up: Cut | null
+}
+
 export function buildNest(map: Pick<RunMap, 'workflows' | 'groups'>, title: string, now: Now): Nest {
   const byId = new Map<string, NestNode>()
-  const make = (n: Omit<NestNode, 'parent' | 'total' | 'done' | 'tag'>): NestNode => {
+  const make = (n: Made): NestNode => {
     const flow = n.kind === 'flow'
     const node: NestNode = {
       ...n,
-      tag: n.flow ? tagOf(n.flow.id) : '',
+      tag: n.tag ?? (n.flow ? tagOf(n.flow.id) : ''),
       parent: null,
       total: flow ? (n.state === 'off' ? 0 : 1) : n.kids.reduce((a, k) => a + k.total, 0),
       done: flow ? (n.state === 'done' ? 1 : 0) : n.kids.reduce((a, k) => a + k.done, 0),
@@ -118,15 +129,35 @@ export function buildNest(map: Pick<RunMap, 'workflows' | 'groups'>, title: stri
     return node
   })
 
-  // 2. What was cut from one workflow lies in one circle. A piece lies in one circle only: the first cut that names it.
-  const inside = new Set<NestNode>()
-  const level: NestNode[] = []
+  // 2. What was cut from one workflow lies in one circle, and what was cut from a piece of it in a circle in there. A piece lies in one circle only:
+  //    the first cut that names it.
+  const key = (id: string): NestNode | string => pieceOf.get(id) ?? id
+  const cuts = new Map<NestNode | string, Cut>()
   for (const g of map.groups) {
-    const kids = [...new Set(g.holds.map((id) => pieceOf.get(id)))].filter((k): k is NestNode => k !== undefined && !inside.has(k))
-    if (kids.length < 2) continue
-    for (const k of kids) inside.add(k)
-    level.push(make({ id: g.id, kind: 'split', flow: flows.get(g.workflow) ?? null, name: g.name, state: stateOfKids(kids), kids: inOrder(kids) }))
+    const had = cuts.get(key(g.workflow))
+    if (had) had.holds.push(...g.holds)
+    else cuts.set(key(g.workflow), { id: g.id, name: g.name, workflow: g.workflow, holds: [...g.holds], kids: [], up: null })
   }
+  const holds = (outer: Cut, c: Cut | null): boolean => c !== null && (c === outer || holds(outer, c.up))
+  const inside = new Set<NestNode>()
+  for (const c of cuts.values())
+    for (const piece of c.holds.map(key)) {
+      const again = cuts.get(piece)
+      if (again && again !== c) {
+        if (again.up || holds(again, c)) continue
+        again.up = c
+        c.kids.push(again)
+      } else if (typeof piece !== 'string' && !inside.has(piece)) {
+        inside.add(piece)
+        c.kids.push(piece)
+      }
+    }
+  const circle = (c: Cut): NestNode[] => {
+    const kids = c.kids.flatMap((k) => ('up' in k ? circle(k) : [k]))
+    if (kids.length < 2) return kids
+    return [make({ id: c.id, kind: 'split', flow: flows.get(c.workflow) ?? null, tag: tagOf(c.workflow), name: c.name, state: stateOfKids(kids), kids: inOrder(kids) })]
+  }
+  const level = [...cuts.values()].filter((c) => !c.up).flatMap(circle)
   level.push(...pieces.filter((p) => !inside.has(p)))
 
   const root = make({ id: 'run', kind: 'run', flow: null, name: title, state: stateOfKids(level), kids: byKind(inOrder(level), make) })
@@ -140,7 +171,7 @@ function inOrder(nodes: NestNode[]): NestNode[] {
 }
 
 /** A crowded level, put together by the kind of work the plan gave each workflow. One kind only, or a plan that gave none, stays as it is. */
-function byKind(nodes: NestNode[], make: (n: Omit<NestNode, 'parent' | 'total' | 'done' | 'tag'>) => NestNode): NestNode[] {
+function byKind(nodes: NestNode[], make: (n: Made) => NestNode): NestNode[] {
   if (nodes.length <= CROWD) return nodes
   const kinds = new Map<string, NestNode[]>()
   for (const n of nodes) kinds.set(n.flow?.stage ?? '', [...(kinds.get(n.flow?.stage ?? '') ?? []), n])
