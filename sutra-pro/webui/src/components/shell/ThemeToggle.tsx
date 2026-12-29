@@ -9,7 +9,7 @@ export function ThemeToggle(): ReactElement {
   const label = effective === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'
   return (
     <button type="button" className="iconbtn" aria-label={label} title={label} onClick={() => toggleTheme()}>
-      <Icon name={effective === 'dark' ? 'sun' : 'moon'} />
+      <Icon name={effective === 'dark' ? 'moon' : 'sun'} />
     </button>
   )
 }

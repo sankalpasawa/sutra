@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fetchFind, findErrorWords, isFindable } from '../api/find'
 import type { FindResult } from '../api/find'
+import { fetchVaultSearch } from '../api/live'
+import type { VaultHit } from '../api/types'
 
 /** The find box debounces by this before it asks the server (team_find.js:22 DEBOUNCE_MS). */
 export const FIND_DEBOUNCE_MS = 220
+
+/** How many notes and files of the Vault one search shows. */
+export const FIND_NOTES = 6
 
 export type FindStatus = 'idle' | 'searching' | 'ready' | 'error'
 
@@ -13,11 +18,14 @@ export interface FindView {
   clear: () => void
   status: FindStatus
   result: FindResult | null
+  /** What the Vault has for the same words; [] when it could not be read, so the rest is still shown. */
+  notes: VaultHit[]
   error: string
   /** The query has a word worth searching (so results are expected). */
   active: boolean
 }
 
+const NONE: VaultHit[] = []
 const EMPTY: FindResult = { teams: [], chats: [], truncated: false, empty: true }
 
 /** Find a project or its work across the whole org (GET /api/find). Debounced reads, 'searching' then
@@ -26,6 +34,7 @@ export function useFind(): FindView {
   const [query, setQueryText] = useState('')
   const [status, setStatus] = useState<FindStatus>('idle')
   const [result, setResult] = useState<FindResult | null>(null)
+  const [notes, setNotes] = useState<VaultHit[]>([])
   const [error, setError] = useState('')
   const pause = useRef<ReturnType<typeof setTimeout> | null>(null)
   const sequence = useRef(0)
@@ -50,6 +59,10 @@ export function useFind(): FindView {
       return
     }
     setStatus('searching')
+    fetchVaultSearch(text.trim(), 0, FIND_NOTES).then(
+      (page) => alive.current && mine === sequence.current && setNotes(page.hits),
+      () => alive.current && mine === sequence.current && setNotes([]),
+    )
     fetchFind(text).then(
       (res) => {
         if (!alive.current || mine !== sequence.current) return
@@ -96,5 +109,5 @@ export function useFind(): FindView {
     setError('')
   }, [])
 
-  return { query, setQuery, clear, status, result: result ?? (active ? null : EMPTY), error, active }
+  return { query, setQuery, clear, status, result: result ?? (active ? null : EMPTY), notes: active ? notes : NONE, error, active }
 }

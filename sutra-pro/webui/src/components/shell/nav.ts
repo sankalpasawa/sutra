@@ -41,7 +41,7 @@ export const settingsNav: ReadonlyArray<{ group: string; pages: ReadonlyArray<Se
     group: 'Logs',
     pages: [
       { to: '/logs?tab=health', label: 'Health', icon: 'pulse', words: 'doctor checks diagnostics' },
-      { to: '/logs', label: 'Work log', icon: 'check', words: 'atoms steps history' },
+      { to: '/logs', label: 'Work log', icon: 'list', words: 'atoms steps history' },
       { to: '/settings/diagnostics', label: 'Run reports', icon: 'chart', words: 'diagnostics time tokens compare' },
     ],
   },

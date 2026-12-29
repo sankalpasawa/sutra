@@ -46,6 +46,7 @@ export function CompanyChat({ onClose }: { onClose: () => void }): ReactElement 
       variant="org"
       sid={ORG_SESSION_ID}
       status="For all your projects"
+      placeholder="Ask anything, or tell the team a change…"
       side={decide === null ? undefined : <Switch small label="Decide for me" checked={decide} title="Every team takes its own suggestion and goes on. Money and approvals still come to you." onChange={flip} />}
       menu={menu}
       fold={{ folded: false, onFold: onClose }}

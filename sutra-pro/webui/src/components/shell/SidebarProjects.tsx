@@ -1,21 +1,22 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { DragEvent, KeyboardEvent, ReactElement, ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { Button, IconButton } from '../ui/Button'
 import { Confirm } from '../ui/Dialog'
 import { Fold } from '../ui/Fold'
 import { Icon } from '../ui/Icon'
-import { ListRow } from '../ui/lists'
 import { Mark } from '../ui/Mark'
 import { Menu } from '../ui/Menu'
 import type { MenuEntry } from '../ui/Menu'
 import { Popover } from '../ui/Popover'
 import { Kbd } from '../ui/controls'
 import { Toast } from '../ui/Toast'
+import type { ProjectRow } from './projectRows'
 import { teamState } from './teamState'
 import { MAX_SECTIONS, SECTION_NAME_CHARS, TOO_MANY_SECTIONS, cleanSectionName, groupProjects, isArchivedOnItsOwn, sectionOfTeam } from '../../api/sections'
 import type { SectionEntry } from '../../api/sections'
-import { sectionsStore, useSectionsStore } from '../../hooks/useSections'
+import { UNDO_MS, sectionsStore, useSectionsStore } from '../../hooks/useSections'
 import type { TeamRow } from '../../api/orgTeams'
 import type { TeamListStatus } from '../../hooks/useTeamList'
 import { TEAM_NAME_CHARS, cleanTeamName, deleteErrorWords, hideTeam, renameErrorWords, renameTeam, teamNameProblem } from '../../api/teams'
@@ -26,6 +27,7 @@ const LOOSE = 'loose'
 const ARCHIVED = 'archived'
 /** What a dragged project row carries: its team id. */
 const DRAG_TYPE = 'application/x-sutra-project'
+const COUNT = ['None', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine']
 const projects = (n: number): string => `${n} ${n === 1 ? 'project' : 'projects'}`
 
 /** The owner's projects. A "project" is a TEAM (a department, page `/team/<id>`): the rows come from the one shared team list, so rename,
@@ -33,12 +35,13 @@ const projects = (n: number): string => `${n} ${n === 1 ? 'project' : 'projects'
  *
  *    Studio            3    a section: press its name to fold it, "..." to rename, archive or delete it
  *      a project      ...   Open, Rename, Move to a section, Archive, Delete
- *    No section        4    every project in no section, newest first, every row (D724)
+ *    No section        4    the projects of several teams (`plans`, page `/project/<id>`: the server has no way to file, rename or archive one), then every
+ *                           project in no section, newest first, every row (D724)
  *    + New section
  *    Archived          2    opens a list with the way back
  *
  *  A section is open or folded as the owner left it. A page that is open is always shown: its section opens for this visit, with nothing saved. */
-export function SidebarProjects({ teams, teamsStatus, reload }: { teams: TeamRow[]; teamsStatus: TeamListStatus; reload?: () => void }): ReactElement {
+export function SidebarProjects({ teams, plans = [], teamsStatus, reload }: { teams: TeamRow[]; plans?: ReadonlyArray<ProjectRow>; teamsStatus: TeamListStatus; reload?: () => void }): ReactElement {
   const snap = useSectionsStore()
   const navigate = useNavigate()
   const { pathname } = useLocation()
@@ -179,12 +182,21 @@ export function SidebarProjects({ teams, teamsStatus, reload }: { teams: TeamRow
           <Mark state={teamState(t)} size={14} label={t.word} />
           <span className="label">{t.name}</span>
         </NavLink>
-        <Menu label={`${t.name} options`} width={210} items={items} trigger={(p) => <IconButton small icon="more" label={`More for ${t.name}`} {...p} />} />
+        <Menu label={`${t.name} options`} width={236} side items={items} trigger={(p) => <IconButton small icon="more" label={`More for ${t.name}`} {...p} />} />
       </div>
     )
   }
 
-  function group(key: string, name: string, rows: TeamRow[], open: boolean, onFold: () => void, onProject: (t: TeamRow) => void, more?: ReactNode, onRename?: () => void): ReactElement {
+  const plan = (p: ProjectRow): ReactElement => (
+    <div key={p.id} className="sb-line">
+      <NavLink to={p.to} title={`${p.name}: ${p.word}`} className={({ isActive }) => `projrow${isActive ? ' active' : ''}`}>
+        <Mark state={p.state} size={14} label={p.word} />
+        <span className="label">{p.name}</span>
+      </NavLink>
+    </div>
+  )
+
+  function group(key: string, name: string, rows: ReadonlyArray<ReactElement>, open: boolean, onFold: () => void, onProject: (t: TeamRow) => void, more?: ReactNode, onRename?: () => void): ReactElement {
     return (
       <div key={key} className={`sb-sec${dragOver === key ? ' over' : ''}`} {...drop(key, onProject)}>
         <div className="sb-head">
@@ -197,7 +209,7 @@ export function SidebarProjects({ teams, teamsStatus, reload }: { teams: TeamRow
           </span>
           {more}
         </div>
-        <Fold open={open}>{rows.length > 0 ? rows.map(row) : <p className="sb-note">Drag projects here</p>}</Fold>
+        <Fold open={open}>{rows.length > 0 ? rows : <p className="sb-note">Drag projects here</p>}</Fold>
       </div>
     )
   }
@@ -223,7 +235,7 @@ export function SidebarProjects({ teams, teamsStatus, reload }: { teams: TeamRow
       {
         label: rows.length ? `Archive its ${projects(rows.length)}` : 'Archive',
         icon: 'archive',
-        off: busy ? `${busy} of them ${busy === 1 ? 'is' : 'are'} at work or ${busy === 1 ? 'needs' : 'need'} you` : undefined,
+        off: busy ? `${COUNT[busy] ?? busy} of them ${busy === 1 ? 'is' : 'are'} at work or ${busy === 1 ? 'needs' : 'need'} you` : undefined,
         onPick: () => sectionsStore.archiveSection(s.id, `${s.name} is in the archive.`),
       },
       { label: 'Delete the section', sub: 'Its projects go to “No section”', icon: 'trash', bad: true, onPick: () => sectionsStore.remove(s.id) },
@@ -231,14 +243,25 @@ export function SidebarProjects({ teams, teamsStatus, reload }: { teams: TeamRow
     return group(
       s.id,
       s.name,
-      rows,
+      rows.map(row),
       !s.collapsed || shown.has(s.id),
       () => fold(s),
       (t) => move(t, s.id),
-      <Menu label={`${s.name} options`} width={260} items={items} trigger={(p) => <IconButton small icon="more" label={`More for section ${s.name}`} {...p} />} />,
+      <Menu label={`${s.name} options`} width={260} side items={items} trigger={(p) => <IconButton small icon="more" label={`More for section ${s.name}`} {...p} />} />,
       () => setNaming(s.id),
     )
   }
+
+  /** One line of the archive: a project or a whole section, and the way back. */
+  const kept = (id: string, name: string, sub: string, end: ReactNode): ReactElement => (
+    <div key={id} className="sb-arch">
+      <div className="k-gr">
+        <div className="k-ell">{name}</div>
+        <div className="k-t12 k-m k-ell">{sub}</div>
+      </div>
+      {end}
+    </div>
+  )
 
   const wrong = problem || snap.error
   return (
@@ -259,13 +282,13 @@ export function SidebarProjects({ teams, teamsStatus, reload }: { teams: TeamRow
       )}
 
       {grouped.sections.map(section)}
-      {teamsStatus === 'ready' && teams.length === 0 && <p className="sb-note">Your projects come here.</p>}
-      {(grouped.rest.length > 0 || dragId !== '') &&
-        group(LOOSE, grouped.sections.length ? 'No section' : 'Projects', grouped.rest, !looseFolded, () => setLooseFolded((on) => !on), (t) => move(t, null))}
+      {teamsStatus === 'ready' && teams.length + plans.length === 0 && <p className="sb-note">Your projects come here.</p>}
+      {(grouped.rest.length + plans.length > 0 || dragId !== '') &&
+        group(LOOSE, grouped.sections.length ? 'No section' : 'Projects', [...plans.map(plan), ...grouped.rest.map(row)], !looseFolded, () => setLooseFolded((on) => !on), (t) => move(t, null))}
 
       <div className="sb-tail">
         {naming === 'new' ? (
-          <NameBox initial="" label="Name of the new section" onDone={finishNew} />
+          <NameBox initial="" label="Name of the new section" then="Then drag projects into it." onDone={finishNew} />
         ) : (
           <button type="button" className="navrow quiet" onClick={() => startNew()}>
             <Icon name="plus" size={14} />
@@ -288,30 +311,29 @@ export function SidebarProjects({ teams, teamsStatus, reload }: { teams: TeamRow
             >
               {() => (
                 <>
-                  <div className="k-grp">Archived</div>
-                  {grouped.archivedSections.map(({ section: s, projects: rows }) => (
-                    <ListRow
-                      key={s.id}
-                      sign={<Icon name="folder" size={16} />}
-                      head={s.name}
-                      sub={rows.length ? rows.map((t) => t.name).join(', ') : 'An empty section'}
-                      end={<Button onClick={() => sectionsStore.unarchiveSection(s.id, `${s.name} is back.`)}>Bring back</Button>}
-                    />
-                  ))}
-                  {grouped.archivedProjects.map((t) => (
-                    <ListRow
-                      key={t.id}
-                      sign={<Mark state={teamState(t)} />}
-                      head={t.name}
-                      sub={t.purpose || t.word}
-                      end={
-                        <span className="k-row" style={{ gap: 4 }}>
-                          <Button onClick={() => bringBack(t)}>Bring back</Button>
-                          <IconButton icon="trash" label={`Delete ${t.name}`} onClick={() => setDeleting(t)} />
-                        </span>
-                      }
-                    />
-                  ))}
+                  <div className="k-grp">
+                    <span className="k-gr">Archived projects</span>
+                    <span className="n k-num">{archivedCount}</span>
+                  </div>
+                  {grouped.archivedSections.map(({ section: s, projects: rows }) =>
+                    kept(
+                      s.id,
+                      s.name,
+                      rows.length ? rows.map((t) => t.name).join(', ') : 'An empty section',
+                      <Button onClick={() => sectionsStore.unarchiveSection(s.id, `${s.name} is back.`)}>Bring back</Button>,
+                    ),
+                  )}
+                  {grouped.archivedProjects.map((t) =>
+                    kept(
+                      t.id,
+                      t.name,
+                      t.purpose || t.word,
+                      <>
+                        <Button onClick={() => bringBack(t)}>Bring back</Button>
+                        <IconButton icon="trash" size={14} label={`Delete ${t.name}`} onClick={() => setDeleting(t)} />
+                      </>,
+                    ),
+                  )}
                 </>
               )}
             </Popover>
@@ -335,9 +357,25 @@ export function SidebarProjects({ teams, teamsStatus, reload }: { teams: TeamRow
       {snap.undo && (
         <Toast text={snap.undo.label}>
           <Button onClick={() => sectionsStore.undo()}>Undo</Button>
+          <Left key={snap.undo.label} ms={UNDO_MS} />
         </Toast>
       )}
     </div>
+  )
+}
+
+/** The seconds that are left to take something back. */
+function Left({ ms }: { ms: number }): ReactElement {
+  const [end] = useState(() => Date.now() + ms)
+  const [left, setLeft] = useState(Math.ceil(ms / 1000))
+  useEffect(() => {
+    const tick = setInterval(() => setLeft(Math.max(0, Math.ceil((end - Date.now()) / 1000))), 250)
+    return () => clearInterval(tick)
+  }, [end])
+  return (
+    <span className="sb-left" aria-hidden="true">
+      {left} s
+    </span>
   )
 }
 
@@ -368,10 +406,16 @@ export function DeleteProject({ team, onClose, onGone }: { team: { id: string; n
 }
 
 /** The box a section or a project is named in. Enter keeps the name, Escape drops it, and leaving the box keeps what was typed. */
-function NameBox({ initial, label, maxLength = SECTION_NAME_CHARS, onDone }: { initial: string; label: string; maxLength?: number; onDone: (name: string | null) => void }): ReactElement {
+function NameBox({ initial, label, then, maxLength = SECTION_NAME_CHARS, onDone }: { initial: string; label: string; then?: string; maxLength?: number; onDone: (name: string | null) => void }): ReactElement {
   const [value, setValue] = useState(initial)
   const input = useRef<HTMLInputElement>(null)
   const done = useRef(false)
+  const [at, setAt] = useState({ left: 0, top: 0 })
+  // what the keys do stands beside the box, over the page: the list of projects does not move
+  useLayoutEffect(() => {
+    const r = input.current?.getBoundingClientRect()
+    if (r) setAt({ left: r.right + 8, top: r.top - 6 })
+  }, [])
   useEffect(() => {
     input.current?.focus()
     input.current?.select()
@@ -401,9 +445,13 @@ function NameBox({ initial, label, maxLength = SECTION_NAME_CHARS, onDone }: { i
         }}
         onBlur={() => finish(value)}
       />
-      <p>
-        <Kbd>Enter</Kbd> keeps it, <Kbd>Esc</Kbd> does not
-      </p>
+      {createPortal(
+        <div className="k-mn sb-hint" style={at}>
+          <Kbd>Enter</Kbd> keeps it, <Kbd>Esc</Kbd> does not.
+          {then && <p className="k-t13 k-m">{then}</p>}
+        </div>,
+        document.body,
+      )}
     </div>
   )
 }

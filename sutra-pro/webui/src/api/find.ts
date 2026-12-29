@@ -38,6 +38,10 @@ export interface FindTeam {
 
 export interface FindChat {
   sessionId: string
+  /** The message that matched, null when the server names none. */
+  messageId: number | null
+  /** When it was written ('' when unknown). */
+  at: string
   title: string
   snippet: string
   /** An older, archived chat (team_find.js:54). */
@@ -110,6 +114,8 @@ export function mapFindResult(raw: unknown): FindResult {
     const sessionId = line(row.session_id)
     return {
       sessionId,
+      messageId: typeof row.message_id === 'number' && Number.isInteger(row.message_id) && row.message_id > 0 ? row.message_id : null,
+      at: line(row.at),
       title: line(row.title) || sessionId,
       snippet: line(row.snippet),
       older: row.archived === true,

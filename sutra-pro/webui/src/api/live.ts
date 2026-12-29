@@ -72,6 +72,7 @@ export async function fetchProjects(): Promise<Project[]> {
     id: r.id,
     name: r.title?.trim() || 'Untitled project',
     status: mapStatus(r.status, Boolean(r.paused)),
+    state: r.status,
   }))
 }
 
@@ -416,7 +417,7 @@ export async function fetchVaultResolve(ref: string, source: string): Promise<st
 
 interface LiveSearch {
   query?: string
-  documents?: Array<{ path?: string; title?: string; label?: string; filing?: { department?: string | null; run?: string | null }; snippet?: string }>
+  documents?: Array<{ path?: string; title?: string; label?: string; kind?: string; filing?: { department?: string | null; run?: string | null }; snippet?: string }>
   counts?: { documents?: number }
 }
 
@@ -430,6 +431,7 @@ export async function fetchVaultSearch(q: string, offset: number, limit: number)
       title: String(d.label ?? d.title ?? d.path),
       where: [d.filing?.department, d.filing?.run].filter((s): s is string => typeof s === 'string' && s !== '').join(' / '),
       snippet: String(d.snippet ?? ''),
+      kind: String(d.kind ?? ''),
     }))
   return { query: q, total: typeof r.counts?.documents === 'number' ? r.counts.documents : offset + hits.length, hits }
 }

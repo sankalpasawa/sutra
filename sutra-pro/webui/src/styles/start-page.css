@@ -7,6 +7,8 @@
 .st-in { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 26px; padding: 16px 24px 88px; }
 .st-in > * { flex: none; max-width: 100%; }
 .st-h1 { font-size: 26px; line-height: 32px; font-weight: 600; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.st-folder { gap: 8px; margin: 0; }
+.st-in > .st-h1 + p { margin: -18px 0 0; }
 .st-drop { position: absolute; inset: 12px; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 2px dashed var(--primary); border-radius: 16px; background: var(--bg); font-size: 16px; line-height: 24px; pointer-events: none; }
 .st-drop > .k-m { font-size: 14px; }
 
@@ -38,10 +40,10 @@ form .rq-send.btn { width: 36px; height: 36px; margin-left: auto; padding: 0; bo
 .nw.held { width: 560px; gap: 18px; padding-top: 96px; }
 .nw .rq { width: 100%; }
 .nw-light { font-weight: 400; }
-.nw-own { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: -12px; padding: 14px 18px; }
+.nw-own.k-cd { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: -12px; padding: 14px 18px; }
 .nw-path { flex: 1; gap: 8px; }
 .nw-path .k-in { flex: 1; min-width: 160px; }
-.nw-list { padding: 6px 0; }
+ul.nw-list.k-cd { margin: 0; padding: 6px 0; }
 .nw-list li { display: flex; align-items: center; gap: 12px; padding: 9px 16px; font-size: 14px; line-height: 20px; }
 .nw-foot { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 
@@ -53,7 +55,7 @@ form .rq-send.btn { width: 36px; height: 36px; margin-left: auto; padding: 0; bo
 .gt-fold { gap: 6px; }
 .gt-fold > .icon { transition: rotate 0.15s; }
 .gt-fold[aria-expanded='false'] > .icon { rotate: -90deg; }
-.gt-risk { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 10px; padding: 14px 16px; border-color: var(--bad); }
+.gt-risk.k-cd { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; margin-top: 10px; padding: 14px 16px; border-color: var(--bad); }
 
 @media (max-width: 640px) {
   .st-in { padding-inline: 16px; }

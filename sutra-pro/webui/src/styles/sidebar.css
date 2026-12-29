@@ -38,7 +38,7 @@
 .sb-line { position: relative; }
 .sb-line .projrow { height: 30px; }
 .sb-line .iconbtn { position: absolute; right: 2px; top: 1px; }
-.sb-line:hover .projrow,
+.sb-line:hover .projrow:has(+ .iconbtn),
 .sb-line:has(.iconbtn[aria-expanded='true']) .projrow { padding-right: 34px; }
 /* "..." shows at the pointer, at the keyboard, and while its menu is open; the count of a section makes room for it */
 .sb-head .iconbtn:not([aria-expanded='true']),
@@ -57,7 +57,15 @@
 .sb-err { display: flex; align-items: flex-start; gap: 4px; margin-top: 10px; padding: 6px 4px 6px 10px; border-radius: var(--radius-sm); background: var(--badbg); color: var(--bad); font-size: 12px; line-height: 18px; }
 .sb-name { padding: 2px 0; }
 .sb-name .k-in { min-height: 32px; padding: 5px 10px; }
-.sb-name p { padding: 6px 10px 2px; font-size: 12px; line-height: 18px; color: var(--muted); }
+.k-mn.sb-hint { width: 256px; padding: 10px 14px; pointer-events: none; }
+.sb-hint p { margin-top: 4px; }
+.sb-left { padding-right: 8px; font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
+/* a message at the foot stands in the middle of the page, not of the window */
+body:has(.sidebar.collapsed) > .k-toast { left: calc(50% + var(--sidebar-w-collapsed) / 2); }
+body:has(.sidebar:not(.collapsed, .sidebar-peek)) > .k-toast { left: calc(50% + var(--sidebar-w) / 2); }
+
+/* the archive, beside its line */
+.sb-arch { display: flex; align-items: center; gap: 8px; padding: 6px 4px 6px 10px; }
 
 /* the strip of icons */
 .sidebar.collapsed { width: var(--sidebar-w-collapsed); align-items: center; gap: 4px; padding: 8px 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
@@ -78,16 +86,17 @@
 }
 
 /* the Find window */
-.fd-box { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 20px; border-bottom: 1px solid var(--border); color: var(--muted); }
-.fd-box input { flex: 1; min-width: 0; height: 40px; border: 0; outline: 0; background: transparent; color: var(--fg); font: inherit; font-size: 16px; }
+.fd-box { display: flex; align-items: center; gap: 12px; padding: 16px 18px; border-bottom: 1px solid var(--border); color: var(--muted); }
+.fd-box input { flex: 1; min-width: 0; height: 24px; border: 0; outline: 0; background: transparent; color: var(--fg); font: inherit; font-size: 16px; }
 .fd-box input:focus-visible { outline: 0; }
 .fd-box input::placeholder { color: var(--muted); opacity: 1; }
-.dlg-box > .fd-list { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 8px 8px 10px; }
-.fd-list .k-grp { height: 28px; padding: 0 10px; }
+.dlg-box > .fd-list { flex: 0 1 auto; min-height: 0; max-height: 520px; overflow-y: auto; padding: 4px 8px 8px; }
+.fd-list .k-grp { height: 32px; padding: 0 10px; }
 .fd-row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 4px 10px; border-radius: var(--radius-sm); cursor: pointer; color: var(--fg); }
 .fd-row > .icon { color: var(--muted); }
 .fd-row > .k-gr > * { display: block; }
 .fd-row small { font-size: 12px; line-height: 16px; color: var(--muted); }
 .fd-row[aria-selected='true'] { background: var(--sel); }
 .fd-row mark { border-radius: 3px; background: color-mix(in srgb, var(--warn) 30%, transparent); color: inherit; }
-.fd-foot { display: flex; align-items: center; gap: 5px; height: 36px; padding: 0 20px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+.fd-foot { display: flex; align-items: center; gap: 5px; padding: 9px 18px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+.fd-any { margin-left: 12px; }

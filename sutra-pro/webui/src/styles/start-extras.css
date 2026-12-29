@@ -1,11 +1,4 @@
-/* Start composer — attachment chips + scope menu (added on top of screens.css). */
-
-.composer-files {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-  padding: 0 2px 4px;
-}
+/* The chip of a chosen file, in the window that gives a project its folder and files (ProjectSourcePick). */
 .file-chip {
   display: inline-flex;
   align-items: center;
@@ -37,11 +30,6 @@
   background: var(--border);
 }
 
-/* Start's chips carry the size and the kind tile beside the name, as New project's do, so they need the room those two marks take. */
-.start .file-chip {
-  max-width: 320px;
-}
-
 /* what the file weighs, in the chip's own quiet voice */
 .file-chip .fc-size {
   color: var(--muted);
@@ -66,56 +54,4 @@
   font-weight: 700;
   letter-spacing: 0.06em;
   line-height: 1.5;
-}
-
-/* The sidebar's New project button while the New project page is open: the same tint as the selected row of the primary nav
-   (.navrow.active, shell.css). NavLink puts `active` on it, and aria-current="page" for assistive technology. */
-.newbtn.active {
-  background: var(--sel);
-  border-color: transparent;
-  color: var(--link);
-}
-.newbtn.active:hover {
-  background: var(--sel);
-}
-
-.scope-wrap {
-  position: relative;
-  display: inline-flex;
-}
-.scope-wrap .ctx-chip {
-  max-width: 100%;
-}
-.scope-menu {
-  position: absolute;
-  bottom: calc(100% + 6px);
-  left: 0;
-  z-index: 20;
-  min-width: 180px;
-  background: var(--card);
-  border: 1px solid var(--border2);
-  border-radius: 10px;
-  box-shadow: var(--shadow-lg);
-  padding: 5px;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-.scope-menu button {
-  text-align: left;
-  border: 0;
-  background: transparent;
-  color: var(--fg);
-  font: inherit;
-  font-size: 13px;
-  padding: 8px 10px;
-  border-radius: 7px;
-  cursor: pointer;
-}
-.scope-menu button:hover {
-  background: var(--faint);
-}
-.scope-menu button.on {
-  color: var(--primary);
-  font-weight: 600;
 }

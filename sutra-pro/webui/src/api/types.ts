@@ -10,6 +10,8 @@ export interface Project {
   id: string
   name: string
   status: ProjectStatus
+  /** The state as the server says it (`done`, `failed`, …). */
+  state?: string
   /** Optional user section this project is filed under. */
   sectionId?: string
 }
@@ -174,6 +176,8 @@ export interface VaultHit {
   /** "Department / Run" of the note, '' when it is filed nowhere. */
   where: string
   snippet: string
+  /** What it is: artifact, file, template, skill or note ('' when the server does not say). */
+  kind?: string
 }
 export interface VaultSearchPage {
   query: string

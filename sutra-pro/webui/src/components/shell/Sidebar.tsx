@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { IconButton } from '../ui/Button'
@@ -9,13 +9,15 @@ import { Mark } from '../ui/Mark'
 import { FindDialog } from './FindDialog'
 import { primaryNav } from './nav'
 import { SidebarProjects } from './SidebarProjects'
-import { teamState } from './teamState'
+import { rowOfTeam, shownPlans } from './projectRows'
+import type { ProjectRow } from './projectRows'
 import { ThemeToggle } from './ThemeToggle'
+import { useProjects } from '../../hooks/useProjects'
 import { useTeamList } from '../../hooks/useTeamList'
 import { useNeedsYouCount } from '../../hooks/useNeedsYouCount'
 import { useSectionsStore } from '../../hooks/useSections'
 import { isArchivedTeam } from '../../api/sections'
-import { teamRoute } from '../../lib/routes'
+import { keepFolded, readFolded } from '../../lib/folded'
 import { RECENT_KEY, pushRecent, readIds, writeIds } from '../../lib/recent'
 import { useMedia } from '../../lib/useMedia'
 import '../../styles/sidebar.css'
@@ -33,17 +35,24 @@ const cls = (base: string) => ({ isActive }: { isActive: boolean }): string => `
 /** The sidebar: New, Find, Attention, the pages of the company, then the owner's projects by section, and at the foot the settings.
  *
  *  `compact` is a strip of icons, for the pages where work is watched and the width belongs to the page (a project, the Vault). The owner's
- *  own click on the panel button wins over it.
+ *  own click on the panel button wins over it, and is kept for that kind of page (lib/folded).
  *
  *  The strip PEEKS (deck 02): the pointer resting on its left edge, or focus entering it, floats the full sidebar over the page. "Keep
  *  sidebar open" in that panel opens it for good; Escape, leaving it, or opening a page closes the peek. */
 export function Sidebar({ compact = false }: { compact?: boolean }): ReactElement {
-  const [picked, setPicked] = useState<boolean | null>(null)
+  const where = compact ? 'run' : 'page'
+  const [picked, setPicked] = useState(() => ({ page: readFolded('page'), run: readFolded('run') }))
   const small = useMedia('(max-width: 900px)')
-  const collapsed = picked ?? (compact || small)
+  const collapsed = picked[where] ?? (compact || small)
+  const fold = (folded: boolean): void => {
+    keepFolded(where, folded)
+    setPicked((now) => ({ ...now, [where]: folded }))
+  }
   const [peeking, setPeeking] = useState(false)
   const [finding, setFinding] = useState(false)
   const teams = useTeamList()
+  const { projects } = useProjects()
+  const plans = useMemo(() => shownPlans(projects), [projects])
   const { doc } = useSectionsStore()
   const waiting = useNeedsYouCount()
   const location = useLocation()
@@ -77,7 +86,7 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
   }, [location.pathname, collapsed, cancel])
 
   // the projects opened lately, for the Find window and the Start page
-  const opened = /^\/team\/([^/]+)/.exec(location.pathname)?.[1]
+  const opened = /^\/(?:team|project)\/([^/]+)/.exec(location.pathname)?.[1]
   useEffect(() => {
     if (opened) writeIds(RECENT_KEY, pushRecent(readIds(RECENT_KEY), decodeURIComponent(opened)))
   }, [opened])
@@ -119,7 +128,7 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
         <span className="logo">Sutra Pro</span>
         {brandButton}
       </div>
-      <NavLink to="/" end className={cls('navrow newbtn')}>
+      <NavLink to="/" end className={({ isActive }) => `navrow newbtn${isActive || location.pathname === '/new' ? ' active' : ''}`}>
         <Icon name="plus" size={16} />
         <span className="label">New</span>
       </NavLink>
@@ -141,7 +150,7 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
             <span className="label">{item.label}</span>
           </NavLink>
         ))}
-        <SidebarProjects teams={teams.teams} teamsStatus={teams.status} reload={teams.reload} />
+        <SidebarProjects teams={teams.teams} plans={plans} teamsStatus={teams.status} reload={teams.reload} />
       </div>
       <div className="sidebar-foot">
         <NavLink to="/settings" className={cls('navrow')}>
@@ -161,23 +170,22 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
   )
   const strip = (): ReactElement => {
     // the project that is open, those that need you or are at work, then the newest
-    const rank = (t: (typeof teams.teams)[number]): number => (location.pathname === teamRoute(t.id) ? 0 : t.tone === 'needs' ? 1 : t.tone === 'making' ? 2 : 3)
-    const shown = teams.teams
-      .filter((t) => !isArchivedTeam(doc, t.id))
+    const rank = (r: ProjectRow): number => (location.pathname === r.to ? 0 : r.state === 'ask' ? 1 : r.state === 'live' ? 2 : 3)
+    const shown = [...teams.teams.filter((t) => !isArchivedTeam(doc, t.id)).map(rowOfTeam), ...plans]
       .map((t, i) => ({ t, i }))
       .sort((a, b) => rank(a.t) - rank(b.t) || a.i - b.i)
       .slice(0, RAIL_PROJECTS)
       .sort((a, b) => a.i - b.i)
     return (
       <>
-        <IconButton ref={expandButton} icon="panel" label="Expand sidebar" aria-pressed onClick={() => setPicked(false)} />
+        <IconButton ref={expandButton} icon="panel" label="Expand sidebar" aria-pressed onClick={() => fold(false)} />
         {iconLink('/', 'New', 'plus')}
         <IconButton icon="search" label="Find" onClick={find} />
         {iconLink('/attention', 'Attention', 'bell', count)}
         <hr />
         {shown.map(({ t }) => (
-          <NavLink key={t.id} to={teamRoute(t.id)} className={cls('iconbtn')} aria-label={`${t.name}: ${t.word}`} title={`${t.name}: ${t.word}`}>
-            <Mark state={teamState(t)} size={14} />
+          <NavLink key={t.id} to={t.to} className={cls('iconbtn')} aria-label={`${t.name}: ${t.word}`} title={`${t.name}: ${t.word}`}>
+            <Mark state={t.state} size={14} />
           </NavLink>
         ))}
         <span className="k-gr" />
@@ -224,7 +232,7 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
         }}
         onKeyDown={closeOnEscape}
       >
-        {collapsed ? strip() : full(<IconButton icon="panel" label="Collapse sidebar" aria-pressed={false} onClick={() => setPicked(true)} />)}
+        {collapsed ? strip() : full(<IconButton icon="panel" label="Collapse sidebar" aria-pressed={false} onClick={() => fold(true)} />)}
       </nav>
       {collapsed && peeking && (
         <nav
@@ -246,13 +254,13 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
               onClick={() => {
                 cancel()
                 setPeeking(false)
-                setPicked(false)
+                fold(false)
               }}
             />,
           )}
         </nav>
       )}
-      {finding && <FindDialog teams={teams.teams} waiting={waiting} onClose={() => setFinding(false)} />}
+      {finding && <FindDialog teams={teams.teams} plans={plans} waiting={waiting} onClose={() => setFinding(false)} />}
     </>
   )
 }

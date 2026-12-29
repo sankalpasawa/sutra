@@ -2,7 +2,10 @@
  *  a file cannot travel in an address. */
 export interface KeptRequest {
   text: string
+  /** The files that did not arrive. */
   files: File[]
+  /** The folder of the project and what the team may do there, in one line. */
+  folder: string
 }
 
 const kept = new Map<string, KeptRequest>()
