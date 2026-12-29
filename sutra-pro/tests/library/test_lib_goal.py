@@ -329,3 +329,14 @@ def test_every_class_is_bounded_and_aliases_nothing():
 
 def test_the_module_lists_what_it_exports():
     assert all(hasattr(goal_module, name) for name in goal_module.__all__)
+
+
+def test_a_charter_with_the_business_it_is_for_is_a_valid_goal_record_and_keeps_it():
+    """D871 has Identity write `business`; until the record had the field, every run logged "doc.business: Extra inputs are not permitted"."""
+    from sutra_app.library.records import RecordRejected, check_record
+    charter = {"statement": "Deliver a one-page website.", "title": "Marlow Spoke Works one-page website", "done_when": ["The page shows the shop name."]}
+    for name in ("goal.json", "goal.v2.json"):
+        assert check_record(name, {**charter, "business": "Marlow Spoke Works"})[0].model.business == "Marlow Spoke Works"
+    assert check_record("goal.json", charter)[0].model.business == "", "an older charter has none"
+    with pytest.raises(RecordRejected):
+        check_record("goal.json", {**charter, "busines": "x"})      # still closed to a field nobody declared
