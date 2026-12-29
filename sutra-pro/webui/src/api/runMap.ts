@@ -54,6 +54,34 @@ export interface MapWorkflow {
   checks: { passed: number; run: number }
   reads: string[]
   out: string[]
+  /** What it is for, in the plan's words. */
+  purpose: string
+  /** The kind of work the plan gave it ("design", "build"), '' when it gave none. */
+  stage: string
+  /** The round of the run that planned it; 1 is the first plan. */
+  cycle: number | null
+  /** The workflow that took its place, '' when it still counts. */
+  later: string
+  /** The workflow whose work it fixes, '' for a workflow of the plan. */
+  revises: string
+  /** The files it wrote, each as last written. */
+  files: MapFile[]
+  /** Files of this run that it was handed by name. Most reads name only the workflow and stand in `reads` alone. */
+  given: string[]
+}
+
+export interface MapFile {
+  path: string
+  size: number | null
+  t: string
+}
+
+/** One workflow that the planner cut into several: `workflow` is the piece that kept the name and joins the others, and is one of `holds`. */
+export interface MapGroup {
+  id: string
+  name: string
+  workflow: string
+  holds: string[]
 }
 
 export interface RunMap {
@@ -65,6 +93,7 @@ export interface RunMap {
   nodes: MapNode[]
   edges: MapEdge[]
   workflows: MapWorkflow[]
+  groups: MapGroup[]
   notRecorded: string[]
 }
 
@@ -125,7 +154,19 @@ export function parseRunMap(raw: unknown): RunMap | null {
       checks: checks(w.checks),
       reads: strs(w.reads),
       out: strs(w.out),
+      purpose: str(w.purpose),
+      stage: str(w.stage),
+      cycle: numOr(w.cycle, null),
+      later: str(w.later),
+      revises: str(w.revises),
+      files: list(w.files)
+        .filter((f) => str(f.path))
+        .map((f) => ({ path: str(f.path), size: numOr(f.size, null), t: str(f.t) })),
+      given: strs(w.given),
     }))
+  const groups: MapGroup[] = list(d.groups)
+    .filter((g) => str(g.id) && str(g.workflow))
+    .map((g) => ({ id: str(g.id), name: str(g.name) || str(g.workflow), workflow: str(g.workflow), holds: strs(g.holds) }))
   const st = obj(d.status)
   return {
     run: str(d.run),
@@ -136,6 +177,7 @@ export function parseRunMap(raw: unknown): RunMap | null {
     nodes,
     edges,
     workflows,
+    groups,
     notRecorded: strs(d.not_recorded),
   }
 }

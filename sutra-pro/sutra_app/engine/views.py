@@ -38,7 +38,7 @@ from typing import Any, Callable, Dict, List, Optional, Protocol, Tuple, Union
 
 from sutra_app.config import silent_after_s
 from . import j2, j2_agent, j2_artifacts, j2_map, j2_story, j2_studio, j2_template_lib, llm
-from . import capabilities, doc_reader, forms, rawchat
+from . import capabilities, doc_reader, forms, map_links, rawchat
 from .paths import pid_alive
 from .spec import EngineSettings
 
@@ -460,8 +460,8 @@ def _live_timing(ctx: RunCtx) -> Optional[dict]:
 
 
 def map(ctx: RunCtx, q: dict) -> Reply:       # noqa: A001 - the row's name
-    """The Map tab: the run's work in order (map/1); a running run is drawn from its live state."""
-    return _json(j2_map.build(_dir(ctx), _live_map_input(ctx)))
+    """The Map tab: the run's work in order (map/1) with the links its records hold (`map_links`, D896); a running run is drawn from its live state."""
+    return _json(map_links.links(_dir(ctx), j2_map.build(_dir(ctx), _live_map_input(ctx))))
 
 
 def plan(ctx: RunCtx, q: dict) -> Reply:

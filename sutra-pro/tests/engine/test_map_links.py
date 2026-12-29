@@ -1,0 +1,86 @@
+"""The links that the Map's circles are drawn from (D896): each one stands in a record of the run, and what no record says is left out."""
+import json
+
+import pytest
+
+from sutra_app.engine.map_links import links
+
+
+def wf(wid, name, **o):
+    return {"id": wid, "name": name, "status": "done", "purpose": f"{name}.", "stage": "build", "cycle": 1, "outputs": [], "atoms": [], **o}
+
+
+def flow(wid, reads=()):
+    return {"id": wid, "name": wid, "status": "done", "checks": {"passed": 1, "run": 1}, "reads": list(reads), "out": []}
+
+
+@pytest.fixture
+def run(tmp_path):
+    def write(rows, made=(), plan=None, reads=None):
+        (tmp_path / "workflows.json").write_text(json.dumps(rows), encoding="utf-8")
+        (tmp_path / "workflow_artifacts.jsonl").write_text(
+            "".join(json.dumps({"workflow": w, "file": f, "size": n, "time": "2026-05-12T14:00:00"}) + "\n" for w, f, n in made), encoding="utf-8")
+        if plan is not None:
+            (tmp_path / "realization.json").write_text(json.dumps(plan), encoding="utf-8")
+        m = links(str(tmp_path), {"schema": "map/1", "workflows": [flow(r["id"], (reads or {}).get(r["id"], ())) for r in rows]})
+        return m, {w["id"]: w for w in m["workflows"]}
+    return write
+
+
+def test_a_workflow_has_the_files_it_wrote_each_once_as_last_written(run):
+    _, by = run([wf("W-1", "judge"), wf("W-2", "sender")], [("W-1", "app/judge.py", 10), ("W-1", "app/judge.py", 25), ("W-2", "app\\send.py", 7)])
+    assert by["W-1"]["files"] == [{"path": "app/judge.py", "size": 25, "t": "2026-05-12T14:00:00"}]
+    assert [f["path"] for f in by["W-2"]["files"]] == ["app/send.py"]
+
+
+def test_a_file_was_given_only_when_the_record_names_it(run):
+    rows = [wf("W-1", "rules", outputs=["app/rules.md"]), wf("W-2", "judge", atoms=[{"context": ["charter item 3", "rules.md"]}]), wf("W-3", "sender", atoms=[{"context": ["charter item 4"]}])]
+    _, by = run(rows, [("W-1", "app/rules.md", 5)], reads={"W-2": ["W-1"], "W-3": ["W-1"]})
+    assert by["W-2"]["given"] == ["app/rules.md"]
+    assert by["W-3"]["given"] == [] and by["W-3"]["reads"] == ["W-1"]      # it read W-1, and which file nobody wrote down
+
+
+def test_a_name_that_fits_several_files_is_the_one_of_a_workflow_it_reads_else_none(run):
+    rows = [wf("W-1", "a"), wf("W-2", "b"), wf("W-3", "reads b", atoms=[{"context": ["notes.md"]}]), wf("W-4", "reads both", atoms=[{"context": ["notes.md"]}])]
+    _, by = run(rows, [("W-1", "a/notes.md", 1), ("W-2", "b/notes.md", 1)], reads={"W-3": ["W-2"], "W-4": ["W-1", "W-2"]})
+    assert by["W-3"]["given"] == ["b/notes.md"]
+    assert by["W-4"]["given"] == []
+
+
+def test_a_workflow_is_not_given_its_own_file(run):
+    _, by = run([wf("W-1", "a", atoms=[{"context": ["a.py"]}])], [("W-1", "a.py", 1)])
+    assert by["W-1"]["given"] == []
+
+
+def test_versions_and_fixes_name_a_workflow_of_the_run_or_nothing(run):
+    _, by = run([wf("W-1", "judge", status="superseded", superseded_by="W-3"), wf("W-2", "guard"), wf("W-3", "judge", cycle=2), wf("W-4", "guard", revises="W-2", cycle=2), wf("W-5", "x", revises="W-99")])
+    assert (by["W-1"]["later"], by["W-3"]["later"], by["W-4"]["revises"], by["W-5"]["revises"]) == ("W-3", None, "W-2", None)
+    assert by["W-3"]["cycle"] == 2
+
+
+def test_the_pieces_of_a_cut_are_a_group_and_a_workflow_kept_whole_is_none(run):
+    rows = [wf("W-1", "wording"), wf("W-2", "email"), wf("W-3", "message"), wf("W-4", "send"), wf("W-5", "wording", revises="W-1", cycle=2)]
+    plan = {"rounds": [{"round": 0, "changes": [{"workflow": "message", "remedy": "opened, 5 checkable parts: cut (R8)", "pieces": ["wording", "email", "message"]},
+                                                {"workflow": "send", "remedy": "opened, 4 checkable parts: kept whole: one result"}]}, {"round": 1, "changes": None}]}
+    m, _ = run(rows, plan=plan)
+    assert m["groups"] == [{"id": "in:W-3", "name": "message", "workflow": "W-3", "holds": ["W-1", "W-2", "W-3"]}]
+
+
+def test_an_old_run_shows_the_planned_files_that_exist_and_nothing_outside_its_folder(run, tmp_path):
+    (tmp_path / "site").mkdir()
+    (tmp_path / "site" / "index.html").write_text("page", encoding="utf-8")
+    (tmp_path.parent / "secret.txt").write_text("no", encoding="utf-8")
+    _, by = run([wf("W-1", "page", outputs=["site/index.html", "site/missing.css", "../secret.txt"])])
+    assert by["W-1"]["files"] == [{"path": "site/index.html", "size": 4, "t": None}]
+
+
+def test_a_line_that_is_still_being_written_hides_no_other_file(run, tmp_path):
+    run([wf("W-1", "a")], [("W-1", "a.py", 3)])
+    with open(tmp_path / "workflow_artifacts.jsonl", "a", encoding="utf-8") as f:
+        f.write('{"workflow": "W-1", "file": "b')
+    m = links(str(tmp_path), {"workflows": [flow("W-1")]})
+    assert [f["path"] for f in m["workflows"][0]["files"]] == ["a.py"]
+
+
+def test_a_team_without_a_run_has_no_groups():
+    assert links(None, {"schema": "map/1", "workflows": []}) == {"schema": "map/1", "workflows": [], "groups": []}

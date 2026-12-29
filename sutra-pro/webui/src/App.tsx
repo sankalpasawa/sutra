@@ -1,26 +1,32 @@
-import type { ReactElement } from 'react'
+import { lazy, Suspense, type ReactElement } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { StandardLayout } from './components/shell/StandardLayout'
 import { RouteErrorBoundary } from './components/RouteErrorBoundary'
 import { StartScreen } from './screens/StartScreen'
-import { ProjectScreen } from './screens/ProjectScreen'
-import { TeamScreen } from './screens/TeamScreen'
-import { VaultScreen } from './screens/VaultScreen'
-import { LibraryScreen } from './screens/LibraryScreen'
-import { NewProjectScreen } from './screens/NewProjectScreen'
-import { AgentOrgScreen } from './screens/AgentOrgScreen'
-import { AttentionScreen } from './screens/AttentionScreen'
-import { SettingsScreen } from './screens/SettingsScreen'
-import { DiagnosticsScreen } from './screens/settings/diagnostics/DiagnosticsScreen'
-import { LogsScreen } from './screens/LogsScreen'
-import { WorkScreen } from './screens/WorkScreen'
-import { RecipesScreen } from './screens/RecipesScreen'
-import { RawChatScreen } from './screens/RawChatScreen'
-import { ChatPage } from './components/chat/ChatPage'
+
+// Start opens with the app; every other page is fetched when it is first opened (D896).
+const ProjectScreen = lazy(() => import('./screens/ProjectScreen').then((m) => ({ default: m.ProjectScreen })))
+const TeamScreen = lazy(() => import('./screens/TeamScreen').then((m) => ({ default: m.TeamScreen })))
+const VaultScreen = lazy(() => import('./screens/VaultScreen').then((m) => ({ default: m.VaultScreen })))
+const LibraryScreen = lazy(() => import('./screens/LibraryScreen').then((m) => ({ default: m.LibraryScreen })))
+const NewProjectScreen = lazy(() => import('./screens/NewProjectScreen').then((m) => ({ default: m.NewProjectScreen })))
+const AgentOrgScreen = lazy(() => import('./screens/AgentOrgScreen').then((m) => ({ default: m.AgentOrgScreen })))
+const AttentionScreen = lazy(() => import('./screens/AttentionScreen').then((m) => ({ default: m.AttentionScreen })))
+const SettingsScreen = lazy(() => import('./screens/SettingsScreen').then((m) => ({ default: m.SettingsScreen })))
+const DiagnosticsScreen = lazy(() => import('./screens/settings/diagnostics/DiagnosticsScreen').then((m) => ({ default: m.DiagnosticsScreen })))
+const LogsScreen = lazy(() => import('./screens/LogsScreen').then((m) => ({ default: m.LogsScreen })))
+const WorkScreen = lazy(() => import('./screens/WorkScreen').then((m) => ({ default: m.WorkScreen })))
+const RecipesScreen = lazy(() => import('./screens/RecipesScreen').then((m) => ({ default: m.RecipesScreen })))
+const RawChatScreen = lazy(() => import('./screens/RawChatScreen').then((m) => ({ default: m.RawChatScreen })))
+const ChatPage = lazy(() => import('./components/chat/ChatPage').then((m) => ({ default: m.ChatPage })))
 
 /** Each screen is wrapped so one render error shows a recoverable message instead
  *  of black-screening the whole app — the shell (the sidebar) stays usable. */
-const guard = (el: ReactElement): ReactElement => <RouteErrorBoundary>{el}</RouteErrorBoundary>
+const guard = (el: ReactElement): ReactElement => (
+  <RouteErrorBoundary>
+    <Suspense fallback={null}>{el}</Suspense>
+  </RouteErrorBoundary>
+)
 
 export default function App(): ReactElement {
   return (

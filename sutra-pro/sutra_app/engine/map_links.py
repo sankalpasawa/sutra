@@ -1,0 +1,94 @@
+"""What a run's records say about its workflows beyond map/1, for the circles of the Map tab (D896).
+
+    links(run folder, map/1) -> the same map, with `groups`, and on each workflow:
+        purpose, stage, cycle   from workflows.json, as the plan and the engine wrote them
+        later                   the workflow that took its place (`superseded_by`)
+        revises                 the workflow whose work it fixes
+        files                   the files it wrote: [{path, size, t}], from workflow_artifacts.jsonl; for a run from before that file, the
+                                outputs of its plan that stand in the run folder
+        given                   the files of this run that it was handed by name (`context` of its atoms). Most reads name only the
+                                workflow, and stay in `reads`: a file nobody wrote down is never guessed
+    groups: [{id, name, workflow, holds}], one for each workflow that was cut into several (`pieces` of its row in realization.json, P325). `workflow` is the
+        piece that kept the name and joins the others; it is one of `holds`.
+
+Read only. A record that is missing or broken leaves its fields empty.
+"""
+import json
+import os
+
+from .j2_map import _num, _read
+
+
+def _lines(path):
+    """The rows of a file that a running workflow may be writing: a line that is not whole yet is left out, the others stay."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    yield json.loads(line)
+                except ValueError:
+                    pass
+    except OSError:
+        return
+
+
+def _files(d, rows):
+    """workflow id -> {path: {path, size, t}}, each file as its workflow last wrote it."""
+    made = {}
+    for x in _lines(os.path.join(d, "workflow_artifacts.jsonl")):
+        if isinstance(x, dict) and x.get("workflow") in rows and isinstance(x.get("file"), str):
+            path = x["file"].replace("\\", "/")
+            made.setdefault(x["workflow"], {})[path] = {"path": path, "size": x.get("size"), "t": x.get("time")}
+    root = os.path.realpath(d)
+    for wid, w in rows.items():
+        for out in (w.get("outputs") or []) if wid not in made else []:
+            path = str(out).replace("\\", "/")
+            full = os.path.realpath(os.path.join(root, path))
+            if full.startswith(root + os.sep) and os.path.isfile(full):
+                made.setdefault(wid, {})[path] = {"path": path, "size": os.path.getsize(full), "t": None}
+    return made
+
+
+def _given(w, made, reads):
+    """The files of the run that a workflow's atoms name in their context. A name that fits several files is the one of a workflow it reads, else none."""
+    mine = {path: wid for wid, files in made.items() if wid != w["id"] for path in files}
+    out = []
+    for atom in w.get("atoms") or []:
+        for named in (atom.get("context") or []) if isinstance(atom, dict) else []:
+            name = str(named).strip().replace("\\", "/")
+            hits = [p for p in mine if p == name or p.endswith("/" + name)] if name else []
+            if len(hits) > 1:
+                hits = [p for p in hits if p == name] or [p for p in hits if mine[p] in reads]
+            if len(hits) == 1 and hits[0] not in out:
+                out.append(hits[0])
+    return out
+
+
+def _groups(d, rows):
+    first = {}      # a name -> the first workflow that had it: a cut is made before anything is built
+    for wid in sorted(rows, key=_num):
+        first.setdefault(rows[wid].get("name"), wid)
+    plan = _read(d, "realization.json", {}) or {}
+    out = []
+    for rnd in plan.get("rounds") or []:
+        for c in (rnd.get("changes") or []) if isinstance(rnd, dict) else []:
+            pieces = [first[n] for n in (c.get("pieces") or []) if n in first] if isinstance(c, dict) else []
+            if len(pieces) > 1 and first.get(c.get("workflow")) in pieces:
+                wid = first[c["workflow"]]
+                out.append({"id": f"in:{wid}", "name": c["workflow"], "workflow": wid, "holds": pieces})
+    return out
+
+
+def links(d, m):
+    if not d or not m.get("workflows"):
+        return {**m, "groups": []}
+    rows = {w["id"]: w for w in _read(d, "workflows.json", []) or [] if isinstance(w, dict) and w.get("id")}
+    made = _files(d, rows)
+    flows = []
+    for f in m["workflows"]:
+        w = rows.get(f["id"], {"id": f["id"]})
+        flows.append({**f, "purpose": w.get("purpose") or "", "stage": w.get("stage") or "", "cycle": w.get("cycle"),
+                      "later": w.get("superseded_by") if w.get("superseded_by") in rows else None,
+                      "revises": w.get("revises") if w.get("revises") in rows else None,
+                      "files": list(made.get(f["id"], {}).values()), "given": _given(w, made, f.get("reads") or [])})
+    return {**m, "workflows": flows, "groups": _groups(d, rows)}
