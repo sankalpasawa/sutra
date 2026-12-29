@@ -1,0 +1,122 @@
+/* The Map tab of a run (screens/team/map): what stands around the circles. The circles and the words in them are three/nest/nest.css. */
+.rm { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+.rm-none { padding: 24px 32px; }
+.rm-scene { position: absolute; left: 0; right: 0; bottom: 0; }
+
+/* ---- you and the five functions ---- */
+.rm-band { position: absolute; left: 0; right: 0; top: 4px; height: 40px; }
+.rm-band > * { position: absolute; }
+.rm-bar { top: 0; bottom: 0; border-radius: var(--radius-lg); background: var(--faint); }
+.rm-wire { top: 20px; height: 1px; background: var(--border); }
+.rm-flow { top: 19px; height: 2px; background: radial-gradient(circle, var(--fg) 1px, transparent 1.3px) 0 0 / 10px 2px repeat-x; animation: rm-flow 0.8s linear infinite; }
+@keyframes rm-flow { to { background-position: 10px 0; } }
+.rm-you,
+.rm-job { border: 0; background: transparent; color: var(--fg); }
+.rm-you { top: 7px; width: 26px; height: 26px; margin-left: -13px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--bg); box-shadow: inset 0 0 0 1.5px var(--border2); }
+.rm-you.ask { box-shadow: inset 0 0 0 2px var(--warn); }
+.rm-you:hover { background: var(--sel); }
+.rm-job { top: 0; height: 40px; margin-left: -20px; padding: 0 7px; border-radius: var(--radius); display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; white-space: nowrap; }
+.rm-job > .face { opacity: 0.72; }
+.rm-job > .n { padding: 0 6px; margin: 0 -6px; border-radius: 6px; opacity: 0; pointer-events: none; }
+.rm-job:is(.work, .ask, :hover, :focus-visible) > .face { opacity: 1; }
+.rm-job:is(.work, .ask, :hover, :focus-visible) > .n { opacity: 1; }
+.rm-job.ask > .n { color: var(--warn); }
+.rm-job.ask > .face { border-radius: 50%; box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--warn); }
+
+/* ---- the Charter, at the left of the whole ---- */
+.rm-charter { transition: opacity 0.25s; }
+.rm-charter[data-off] { opacity: 0; pointer-events: none; }
+.rm-charter > svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.rm-charter > svg path { fill: none; stroke: var(--border); stroke-width: 1; }
+.rm-charter > button { position: absolute; z-index: 1; width: 48px; height: 52px; margin: -26px 0 0 -24px; padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--fg2); display: flex; align-items: center; justify-content: center; }
+.rm-charter > button:hover { background: var(--faint); }
+.rm-charter > button path { fill: var(--card); stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.rm-charter i { position: absolute; left: 31px; top: 37px; width: 9px; height: 9px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 2px var(--bg); }
+
+/* ---- the key to the marks ---- */
+.rm-key { position: absolute; left: 24px; bottom: 51px; height: 24px; padding: 0 8px; border: 0; border-radius: 12px; background: var(--bg); color: var(--muted); font-size: 12px; display: inline-flex; align-items: center; gap: 6px; }
+.rm-key:hover { color: var(--fg); }
+.rm-key > i { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1.2px currentColor; font-size: 10px; line-height: 14px; font-weight: 600; font-style: normal; text-align: center; }
+.rm-marks ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.rm-marks li { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.rm-marks .rm-dia { margin: 0 2px; }
+.rm-dia { flex: none; }
+.rm-dia path { fill: var(--fg2); stroke: var(--fg2); stroke-width: 1.5; stroke-linejoin: round; }
+.rm-dia[data-made='false'] path { fill: none; }
+
+/* ---- the card at the right ---- */
+.rm-card { position: absolute; top: 14px; right: 32px; width: 300px; max-height: calc(100% - 74px); padding: 14px 16px 10px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card); display: flex; flex-direction: column; gap: 10px; }
+.rm-head { flex: none; display: flex; align-items: flex-start; gap: 10px; text-align: left; }
+.rm-head b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 16px; line-height: 22px; font-weight: 600; overflow-wrap: anywhere; }
+.rm-head .s { display: block; margin-top: 2px; font-size: 14px; line-height: 20px; color: var(--fg2); }
+.rm-head > .face { margin: -4px -4px 0 -6px; }
+.rm-rows { list-style: none; margin: 0 -8px; padding: 6px 0 0; min-height: 0; overflow-y: auto; position: relative; }
+.rm-rows::before { content: ''; position: absolute; left: 8px; right: 8px; top: 0; border-top: 1px solid var(--border); }
+.rm-row,
+.rm-foot { width: 100%; padding: 0 8px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--fg); display: flex; align-items: center; gap: 8px; text-align: left; }
+.rm-row { height: 32px; font-size: 14px; transition: opacity 0.15s; }
+.rm-row:hover,
+.rm-row.on,
+.rm-foot:hover { background: var(--faint); }
+.rm-row.off { opacity: 0.34; }
+.rm-row .e { flex: none; font-size: 12px; color: var(--muted); }
+.rm-row .e.ask { color: var(--warn); }
+.rm-row .e.bad { color: var(--bad); }
+.rm-row.more { padding-left: 32px; color: var(--muted); font-size: 13px; }
+.rm-for { font-size: 14px; line-height: 20px; color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
+.rm-now { padding: 8px 10px; border-radius: var(--radius-sm); background: var(--faint); font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+.rm-card > .btn { align-self: flex-start; }
+.rm-feet { flex: none; margin: 0 -8px -4px; padding-top: 4px; position: relative; }
+.rm-feet::before { content: ''; position: absolute; left: 8px; right: 8px; top: 0; border-top: 1px solid var(--border); }
+.rm-foot { height: 34px; font-size: 13px; color: var(--fg2); gap: 9px; }
+.rm-foot > .icon { flex: none; color: var(--muted); }
+.rm-card.folded { top: auto; bottom: 10px; left: 32px; width: auto; max-height: 70%; padding: 0; gap: 0; z-index: 2; }
+.rm-card.folded > .rm-head { width: 100%; padding: 6px 14px; border: 0; border-radius: var(--radius-lg); background: transparent; color: var(--fg); align-items: center; min-height: 44px; }
+.rm-card.folded > .rm-head .k-gr { display: flex; align-items: baseline; gap: 10px; }
+.rm-card.folded > .rm-head b { font-size: 14px; line-height: 20px; -webkit-line-clamp: 1; }
+.rm-card.folded > .rm-head .s { margin: 0; font-size: 13px; white-space: nowrap; }
+.rm-card.folded > :not(.rm-head) { margin: 0 8px; }
+.rm-card.folded > :last-child:not(.rm-head) { margin-bottom: 8px; }
+.rm-card.far { z-index: 1; }
+.rm-card .h { display: block; padding: 8px 8px 2px; font-size: 12px; line-height: 18px; color: var(--muted); }
+.rm-card .o { padding: 0 8px 8px; font-size: 14px; line-height: 20px; color: var(--fg2); }
+
+/* ---- the files of a circle, laid open ---- */
+.rm-near { position: absolute; inset: 0; pointer-events: none; animation: rm-in 0.24s ease-out both; }
+@keyframes rm-in { from { opacity: 0; } }
+.rm-near > * { position: absolute; }
+.rm-near button { pointer-events: auto; }
+.rm-near .h { font-size: 12px; line-height: 18px; color: var(--muted); }
+.rm-near .o { max-width: 240px; font-size: 14px; line-height: 20px; color: var(--fg2); }
+.rm-end,
+.rm-own { border: 0; background: transparent; color: var(--fg); display: flex; flex-direction: column; justify-content: center; white-space: nowrap; font-size: 14px; line-height: 19px; transition: opacity 0.15s; }
+.rm-end { height: 42px; border-radius: var(--radius); }
+.rm-end.left { align-items: flex-end; padding: 0 28px 0 10px; text-align: right; }
+.rm-end.right { align-items: flex-start; padding: 0 10px 0 32px; text-align: left; }
+.rm-end > .m { position: absolute; top: 13px; display: inline-flex; }
+.rm-end.left > .m { right: 6px; }
+.rm-end.right > .m { left: 6px; }
+.rm-end > .a,
+.rm-end > .b,
+.rm-own > .a { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.rm-end > .b { font-size: 12px; line-height: 17px; font-weight: 400; color: var(--fg2); }
+.rm-own { height: 28px; padding: 0 20px 0 10px; border-radius: var(--radius-sm); align-items: flex-end; }
+:is(.rm-end, .rm-own):is(:hover, .on) { background: var(--faint); }
+:is(.rm-end, .rm-own).off { opacity: 0.34; }
+.rm-mid { display: flex; flex-direction: column; align-items: center; text-align: center; font-size: 12px; line-height: 16px; }
+.rm-mid b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 16px; line-height: 22px; font-weight: 600; }
+.rm-open { width: 400px; display: flex; justify-content: center; }
+.rm-open .btn { max-width: 100%; background: var(--bg); }
+.rm-acts { position: absolute; right: 32px; bottom: 16px; display: flex; gap: 8px; }
+.rm-acts .btn { background: var(--bg); }
+.rm-back { position: absolute; left: 24px; top: 12px; max-width: 280px; }
+
+@media (max-width: 1180px) {
+  .rm-job > .n { background: var(--bg); }
+}
+@media (max-width: 696px) {
+  .rm-card,
+  .rm-acts { right: 12px; }
+  .rm-card.folded { left: 12px; }
+  .rm-key { left: 8px; }
+}

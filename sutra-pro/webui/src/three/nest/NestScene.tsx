@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import type { KeyboardEvent, PointerEvent, ReactElement, ReactNode, Ref } from 'react'
+import type { KeyboardEvent, PointerEvent, ReactElement, Ref } from 'react'
 import { Button, IconButton } from '../../components/ui/Button'
 import { Icon } from '../../components/ui/Icon'
-import { useMedia } from '../../lib/useMedia'
+import { useMotion } from '../../lib/theme'
 import { WebGLBoundary } from '../WebGLBoundary'
 import type { Cam } from './camera'
 import { clamp } from './camera'
@@ -43,9 +43,9 @@ export interface NestSceneProps {
   onThere?: Host['onThere']
   /** The camera left its place, or came back to it. */
   onAway?: (away: boolean) => void
+  /** The circles cannot be drawn here: a list stands in their place. */
+  onList?: () => void
   controls?: Ref<NestControls>
-  /** What lies over the picture. */
-  children?: ReactNode
 }
 
 const nothing = (): void => undefined
@@ -73,7 +73,7 @@ export function NestScene(p: NestSceneProps): ReactElement {
         onThere: (there) => (now.current.onThere ?? nothing)(there),
       }),
   )
-  const still = useMedia('(prefers-reduced-motion: reduce)')
+  const still = useMotion() !== 'all'
   const [held, setHeld] = useState('')
   const way = useMemo(() => wayTo(p.tree, p.at), [p.tree, p.at])
 
@@ -200,7 +200,7 @@ export function NestScene(p: NestSceneProps): ReactElement {
     e.stopPropagation()
   }
 
-  const list = <NestList tree={p.tree} at={p.at} onStep={(id) => p.onStep(id, false)} onFiles={p.onFiles} />
+  const list = <NestList tree={p.tree} at={p.at} onStep={(id) => p.onStep(id, false)} onFiles={p.onFiles} onShown={p.onList} />
   return (
     <WebGLBoundary fallback={list}>
       <div
@@ -243,7 +243,6 @@ export function NestScene(p: NestSceneProps): ReactElement {
           </Button>
         </div>
       )}
-      {p.children}
     </WebGLBoundary>
   )
 }

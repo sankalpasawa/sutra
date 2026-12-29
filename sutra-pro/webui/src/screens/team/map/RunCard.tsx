@@ -1,0 +1,149 @@
+import { useEffect, useState } from 'react'
+import type { ReactElement, ReactNode, Ref } from 'react'
+import { Button } from '../../../components/ui/Button'
+import { Icon } from '../../../components/ui/Icon'
+import { Mark } from '../../../components/ui/Mark'
+import type { Hand } from '../run/hands'
+import { several, standsNow } from '../side/words'
+import { Diamond } from './MarksKey'
+import type { NestNode, Through } from './nest'
+import { filesLine, fullName, noteOf } from './words'
+
+/** Rows that stand open; the others come with "and 14 more". */
+const ROWS = 8
+
+/** The frame of a card at the right of the circles. In a narrow window it is one line at the foot of them, and unfolds. */
+export function Card({ label, sign, title, sub, folded, children }: { label: string; sign: ReactNode; title: ReactNode; sub: string; folded: boolean; children?: ReactNode }): ReactElement {
+  const [open, setOpen] = useState(false)
+  useEffect(() => setOpen(false), [label, folded])
+  const head = (
+    <>
+      {sign}
+      <span className="k-gr">
+        <b>{title}</b>
+        {sub && <span className="s">{sub}</span>}
+      </span>
+    </>
+  )
+  return (
+    <section className={`rm-card${folded ? ' folded' : ''}`} aria-label={label}>
+      {folded ? (
+        <button type="button" className="rm-head" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+          {head}
+          <Icon name={open ? 'down' : 'up'} size={14} />
+        </button>
+      ) : (
+        <div className="rm-head">{head}</div>
+      )}
+      {(!folded || open) && children}
+    </section>
+  )
+}
+
+/** A line at the foot of a card that leads on. */
+export const Foot = ({ icon, children, onClick, at }: { icon: ReactNode; children: ReactNode; onClick: (byKey: boolean) => void; at?: Ref<HTMLButtonElement> }): ReactElement => (
+  <button ref={at} type="button" className="rm-foot" onClick={(e) => onClick(e.detail === 0)}>
+    {icon}
+    <span className="k-gr k-ell">{children}</span>
+    <Icon name="right" size={14} />
+  </button>
+)
+
+export interface RunCardProps {
+  node: NestNode
+  through: Through
+  hands: ReadonlyMap<string, Hand>
+  live: boolean
+  folded: boolean
+  now: number
+  /** The button that opens the files, so that the focus can come back to it. */
+  filesAt: Ref<HTMLButtonElement>
+  onStep: (id: string) => void
+  onLight: (id: string) => void
+  onFiles: (byKey: boolean) => void
+  onAll: (flow: string) => void
+  onAnswer: () => void
+}
+
+/** What is in the circle you stand in, one row for each; or, in a single workflow, how it stands and where to read all about it. */
+export function RunCard({ node, through, hands, live, folded, now, filesAt, onStep, onLight, onFiles, onAll, onAnswer }: RunCardProps): ReactElement {
+  const [all, setAll] = useState(false)
+  useEffect(() => setAll(false), [node.id])
+  const whole = node.kind === 'run', line = filesLine(node, through, live), flow = node.flow
+  const files = line && (
+    <Foot at={filesAt} icon={<Diamond />} onClick={onFiles}>
+      {line}
+    </Foot>
+  )
+  const title = (
+    <>
+      {node.tag && <span className="t">{node.tag} </span>}
+      {node.name}
+    </>
+  )
+  if (node.kids.length === 0) {
+    if (whole) return <Card label={node.name} folded={folded} sign={<Sign icon="box" />} title={title} sub={live ? 'No workflow yet' : 'It ended before a workflow was planned'} />
+    const waits = (flow?.reads ?? []).map((id) => through.from.find((f) => f.by.id === id)?.by).filter((n): n is NestNode => n !== undefined && n.state !== 'done' && n.state !== 'off')
+    return (
+      <Card label={fullName(node)} folded={folded} title={title} sub={standsNow(node, flow ? hands.get(flow.id) : undefined, waits, now)} sign={<span className="k-avx"><Mark state={node.state} /></span>}>
+        {flow?.purpose && <p className="rm-for">{flow.purpose}</p>}
+        {node.state === 'ask' && (
+          <Button small onClick={onAnswer}>
+            Answer
+          </Button>
+        )}
+        <div className="rm-feet">
+          {files}
+          {flow && (
+            <Foot icon={<Icon name="list" size={12} />} onClick={() => onAll(flow.id)}>
+              Everything about it
+            </Foot>
+          )}
+        </div>
+      </Card>
+    )
+  }
+  const versions = node.kind === 'versions', rows = all ? node.kids : node.kids.slice(0, node.kids.length <= ROWS + 1 ? ROWS + 1 : ROWS), left = node.kids.length - rows.length
+  const sub = whole ? several(node.kids.length, 'part') : versions ? several(node.kids.length, 'version') : `${node.done} of ${node.total} built`
+  return (
+    <Card label={`${fullName(node)}, part by part`} folded={folded} sign={<Sign icon={whole ? 'box' : 'nest'} />} title={title} sub={sub}>
+      <ul className="rm-rows" onPointerLeave={() => onLight('')}>
+        {rows.map((k) => (
+          <li key={k.id}>
+            <button type="button" className="rm-row" onClick={() => onStep(k.id)} onPointerEnter={() => onLight(k.id)} onFocus={() => onLight(k.id)} onBlur={() => onLight('')}>
+              <Mark state={k.state} />
+              <span className="k-gr k-ell" title={fullName(k)}>
+                {k.tag && <span className="k-wt">{k.tag} </span>}
+                {k.name}
+              </span>
+              <span className={`e ${k.kids.length === 0 && (k.state === 'ask' || k.state === 'bad') ? k.state : ''}`}>{noteOf(k, hands)}</span>
+            </button>
+          </li>
+        ))}
+        {left > 0 && (
+          <li>
+            <button type="button" className="rm-row more" onClick={() => setAll(true)}>
+              and {left} more
+            </button>
+          </li>
+        )}
+      </ul>
+      {(files || (versions && flow)) && (
+        <div className="rm-feet">
+          {files}
+          {versions && flow && (
+            <Foot icon={<Icon name="list" size={12} />} onClick={() => onAll(flow.id)}>
+              Everything about {node.tag}
+            </Foot>
+          )}
+        </div>
+      )}
+    </Card>
+  )
+}
+
+const Sign = ({ icon }: { icon: 'box' | 'nest' }): ReactElement => (
+  <span className="k-avx" aria-hidden="true">
+    <Icon name={icon} size={14} />
+  </span>
+)

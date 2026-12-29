@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import type { ReactElement } from 'react'
 import { Mark, SAYS } from '../../components/ui/Mark'
 import type { NestCircle } from './circle'
@@ -5,8 +6,17 @@ import './nest.css'
 
 const holds = (c: NestCircle, id: string): boolean => c.id === id || c.kids.some((k) => holds(k, id))
 
+export interface NestListProps {
+  tree: NestCircle
+  at: string
+  onStep: (id: string) => void
+  onFiles?: (id: string) => void
+  /** Told once, when the list takes the place of the picture. */
+  onShown?: () => void
+}
 /** The same circles as a list in lists, for a computer that cannot draw them: it says and opens the same. */
-export function NestList({ tree, at, onStep, onFiles }: { tree: NestCircle; at: string; onStep: (id: string) => void; onFiles?: (id: string) => void }): ReactElement {
+export function NestList({ tree, at, onStep, onFiles, onShown }: NestListProps): ReactElement {
+  useEffect(() => onShown?.(), [onShown])
   const row = (c: NestCircle): ReactElement => {
     const open = c.kids.length > 0 && (c === tree || holds(c, at))
     return (

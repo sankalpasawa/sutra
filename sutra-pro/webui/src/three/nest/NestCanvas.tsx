@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
-import { BufferAttribute, Color, DynamicDrawUsage, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, LinearSRGBColorSpace, Mesh, ShaderMaterial, Vector2, Vector4 } from 'three'
+import { BufferAttribute, Color, DoubleSide, DynamicDrawUsage, InstancedBufferGeometry, InstancedInterleavedBuffer, InterleavedBufferAttribute, LinearSRGBColorSpace, Mesh, ShaderMaterial, Vector2, Vector4 } from 'three'
 import { useTheme } from '../../lib/theme'
 import { colourResolver } from '../scenePaint'
 import { INKS, SIZE } from './shapes'
@@ -80,6 +80,7 @@ function meshOf(): { mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>; grow: 
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
     transparent: true,
+    side: DoubleSide, // screen pixels count downwards, which turns every square over
     depthTest: false,
     depthWrite: false,
     uniforms: { size: { value: new Vector2(1, 1) }, dot_: { value: 1 }, colour: { value: INKS.map(() => new Vector4(0, 0, 0, 1)) } },

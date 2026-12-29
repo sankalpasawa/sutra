@@ -1,8 +1,218 @@
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
+import { Button } from '../../../components/ui/Button'
+import { Face } from '../../../components/ui/Face'
+import { Icon } from '../../../components/ui/Icon'
+import { Failed, Waiting } from '../../../components/ui/States'
+import { NestScene } from '../../../three/nest/NestScene'
+import type { NestControls } from '../../../three/nest/NestScene'
 import { useRun } from '../RunContext'
+import { several } from '../side/words'
+import { Band } from './Band'
+import { FilesFar, FilesNear } from './FilesView'
+import { TOP, frameOf } from './frame'
+import type { Frame } from './frame'
+import { MarksKey } from './MarksKey'
+import { through } from './nest'
+import type { Nest } from './nest'
+import { Card, Foot, RunCard } from './RunCard'
+import { useFiles } from './useFiles'
+import { circlesOf, fullName, sentenceOf } from './words'
+import '../../../styles/run-map.css'
 
-/** The Map tab: the run as circles in circles (nest.ts), with its files as diamonds. */
+/** The Map tab: the run as circles in circles, with its files as diamonds, under the row of the functions that look after it. */
 export function MapView(): ReactElement {
-  const { nest } = useRun()
-  return <p className="k-empty">{nest?.root.total ?? 0}</p>
+  const { nest, mapError, reload } = useRun()
+  const box = useRef<HTMLDivElement>(null)
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    const measure = (): void => setSize((s) => (s && s.w === el.clientWidth && s.h === el.clientHeight ? s : { w: el.clientWidth, h: el.clientHeight }))
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(measure)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [])
+  const frame = useMemo(() => size && frameOf(size.w, size.h), [size])
+  return (
+    <div className="rm" ref={box}>
+      {nest ? (
+        frame && <Picture nest={nest} frame={frame} />
+      ) : (
+        <div className="rm-none">{mapError ? <Failed title="The map of this run could not be read" text={mapError} onRetry={reload} /> : <Waiting label="Loading the map…" />}</div>
+      )}
+    </div>
+  )
 }
+
+function Picture({ nest, frame }: { nest: Nest; frame: Frame }): ReactElement {
+  const { state, hands, view, go, setHeadline, standing, map, chat, name } = useRun()
+  const live = state.status === 'running'
+  const busy = useMemo(() => new Set(state.live.map((l) => l.key)), [state.live])
+  const plan = live && state.step <= 5 && nest.root.done === 0 && ![...busy].some((k) => nest.byId.has(k))
+  const tree = useMemo(() => circlesOf(nest.root, hands), [nest, hands])
+  const node = nest.byId.get(view.at) ?? nest.root, whole = node === nest.root
+  const links = useMemo(() => through(nest, node), [nest, node])
+  const [listed, setListed] = useState(false)
+  const [there, setThere] = useState(false)
+  const [away, setAway] = useState(false)
+  const controls = useRef<NestControls>(null)
+
+  /* ---- the files of the circle ---- */
+  const charter = map?.nodes.find((n) => n.id === 'work:charter')?.file ?? ''
+  const open = view.through && !whole && !plan
+  const files = useFiles(open, node, links, tree, frame, charter, listed || !frame.near, go)
+  const { laid, picked, far } = files
+  const words = useMemo(() => (open ? sentenceOf(node, links, picked) : null), [open, node, links, picked])
+  const h1 = words?.h1, sub = words?.sub
+  useEffect(() => {
+    if (h1 === undefined || sub === undefined) return
+    setHeadline({ h1, sub })
+    return () => setHeadline(null)
+  }, [h1, sub, setHeadline])
+
+  // opened or closed with the keys, the focus goes along
+  const closer = useRef<HTMLButtonElement>(null), line = useRef<HTMLButtonElement>(null), byKey = useRef(false)
+  useEffect(() => {
+    if (byKey.current) (open ? closer : line).current?.focus({ preventScroll: true })
+    byKey.current = false
+  }, [open])
+  const shut = useCallback(() => go({ through: false }), [go])
+  const onStep = useCallback((id: string) => go({ at: id === nest.root.id ? '' : id, through: false }), [go, nest.root.id])
+  const onFiles = useCallback((id: string) => (id === nest.root.id ? go({ tab: 'files', file: '' }) : go({ at: id, through: true })), [go, nest.root.id])
+
+  // Escape works from anywhere on the page that has no use of its own for it
+  const out = node.parent
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent): void => {
+      const from = e.target as HTMLElement
+      if (e.key !== 'Escape' || e.defaultPrevented || from.closest?.('input, textarea, select, [contenteditable], [role="dialog"], [role="menu"]') || document.querySelector('[role="dialog"], [role="menu"]')) return
+      if (open) {
+        byKey.current = true
+        shut()
+      } else if (out) onStep(out.id)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, out, shut, onStep])
+
+  const asks = standing.kind === 'asks'
+  const rest = !open && whole && !away && !listed
+  const say = words ? `${words.h1} ${words.sub}` : ''
+  const parts = laid && { node, laid, frame, picked, say, onHot: files.setHot, onPick: files.pick, onOpen: (file: string) => go({ tab: 'files', file }), onWalk: files.walk, onFar: () => files.setFar(true) }
+  const before = files.before && nest.byId.get(files.before.id)
+  const planner = plan && whole, doing = state.live.find((l) => l.key === 'adaptation')?.tool
+
+  return (
+    <>
+      <Band
+        frame={frame}
+        nodes={map?.nodes ?? []}
+        busy={busy}
+        asks={asks}
+        plan={plan && busy.has('adaptation')}
+        onYou={() => go({ side: 'chat', of: '' })}
+        onJob={(of) => go({ side: 'agent', of })}
+      />
+      {frame.charter && charter && (
+        <div className="rm-charter" data-off={!rest || undefined}>
+          <svg aria-hidden="true">
+            <path d={`M${frame.faces[0]} ${TOP - 4}C${frame.faces[0]! - 14} ${TOP + 86} ${frame.charter.x} ${frame.charter.y - 144} ${frame.charter.x} ${frame.charter.y - 24}`} />
+            <path d={`M${frame.charter.x + 18} ${frame.charter.y}H${frame.inset.left + (frame.W - frame.inset.left - frame.inset.right) / 2 - fitOf(frame)}`} />
+          </svg>
+          <button type="button" tabIndex={rest ? 0 : -1} aria-hidden={!rest || undefined} style={{ left: frame.charter.x, top: frame.charter.y }} title="The Charter: the plan every workflow reads" aria-label="The Charter: the plan every workflow reads" onClick={() => go({ tab: 'files', file: charter })}>
+            <svg width={26} height={34} viewBox="-1 -1 26 34" aria-hidden="true">
+              <path d="M0 0h15l9 9v23h-24zM15 0v9h9" />
+            </svg>
+            <i />
+          </button>
+        </div>
+      )}
+      <div className={`rm-scene${listed ? ' listed' : ''}`} style={{ top: TOP, ...(listed ? { paddingRight: frame.folded ? 0 : frame.inset.right } : {}) }}>
+        <NestScene
+          tree={tree}
+          at={node.id}
+          label={plan ? `The plan as circles: ${several(nest.root.total, 'workflow')} so far` : `The run as circles. You are in ${fullName(node)}: ${node.done} of ${several(node.total, 'workflow')} built`}
+          width={frame.W}
+          height={frame.scene}
+          inset={frame.inset}
+          count={several(nest.root.total, 'workflow')}
+          about={chat.find((m) => m.who === 'user')?.text}
+          plan={plan}
+          open={laid?.open}
+          onStep={onStep}
+          onFiles={(id) => (open ? files.walk(nest.byId.get(id) ?? node, '') : onFiles(id))}
+          onShut={shut}
+          onThere={setThere}
+          onAway={setAway}
+          onList={() => setListed(true)}
+          controls={controls}
+        />
+        <MarksKey words={frame.W >= 960} />
+        {parts && (there || listed) && (far ? <FilesFar {...parts} /> : <FilesNear {...parts} />)}
+        {open && (
+          <>
+            {before && (
+              <Button look="ghost" icon="back" className="rm-back" onClick={files.back}>
+                Back to {before.name}
+              </Button>
+            )}
+            <div className="rm-acts">
+              {frame.near && !listed && (
+                <Button icon={far ? 'nest' : 'map'} onClick={() => files.setFar(!far)}>
+                  {far ? 'Up close' : 'On the whole map'}
+                </Button>
+              )}
+              <Button
+                ref={closer}
+                icon="x"
+                title="Close (Escape)"
+                onClick={(e) => {
+                  byKey.current = e.detail === 0
+                  shut()
+                }}
+              >
+                Close
+              </Button>
+            </div>
+          </>
+        )}
+        {!open &&
+          (planner ? (
+            <Card label="The Planner" folded={frame.folded} title="Planner" sub="Plans the work: splits your request into workflows" sign={<Face kind="adaptation" size={40} state={busy.has('adaptation') ? 'work' : 'idle'} move="thread" />}>
+              {doing && <p className="rm-now">Now: {doing}</p>}
+              <div className="rm-feet">
+                <Foot icon={<Icon name="list" size={12} />} onClick={() => go({ side: 'agent', of: 'adaptation' })}>
+                  What it did so far
+                </Foot>
+              </div>
+            </Card>
+          ) : (
+            <RunCard
+              node={node}
+              through={links}
+              hands={hands}
+              live={live}
+              folded={frame.folded}
+              now={Date.now() / 1000}
+              filesAt={line}
+              onStep={onStep}
+              onLight={(id) => controls.current?.light(id)}
+              onFiles={(key) => {
+                byKey.current = key
+                onFiles(node.id)
+              }}
+              onAll={(of) => go({ side: 'workflow', of })}
+              onAnswer={() => go({ side: 'chat', of: '' })}
+            />
+          ))}
+      </div>
+      <span className="sr-only" aria-live="polite">{`${name}: ${fullName(node)}`}</span>
+    </>
+  )
+}
+
+/** The radius of the circle you stand in. */
+const fitOf = ({ W, scene, inset }: Frame): number => Math.min(W - inset.left - inset.right, scene - inset.top - inset.bottom) / 2
