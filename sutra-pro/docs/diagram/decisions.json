@@ -4070,5 +4070,10 @@
   "id": "D893",
   "label": "Identity decides on a shorter prompt (D893)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D894",
+  "label": "Adaptation fixes on a shorter prompt (D894)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

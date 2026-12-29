@@ -3192,6 +3192,33 @@ def identity_state(state, chat, task, whole_chat):
     return out
 
 
+# P323 (D894): how the task of a call starts whose prompt is short once the run has an audit: planning a fix, and the side jobs (choosing,
+# writing and correcting a skill, a lesson, the playbook). A retry adds to the end of its task, so it starts the same.
+FIX_TASK = "WHY YOU ARE UP:"
+SIDE_TASKS = ("SKILLS: decide ", "WRITE A SKILL. ", "CORRECT A SKILL. ", "AUDIT CONFIRMED THESE FIXES WORKED ", "THE RUN ENDED DONE. ")
+
+
+def adaptation_state(state, chat, task, whole_chat, fix):
+    """P323 (D894): the state Adaptation reads after an audit, by field name only: `identity_state`'s charter, brief and latest audit, there
+    also without a criterion or a note the task has under the same finding id. To plan a fix (`fix`), or once the chat is summarised, every
+    workflow and older audit is whole, with an item's number where a workflow repeated its text. A side job with the whole chat gets a row
+    for each done workflow, with its dependencies. A new dict: the run keeps everything."""
+    out = identity_state(state, chat, task, whole_chat and not fix)
+    number = {d["criterion"]: d["item"] for d in (state["charter"] or {}).get("done_when") or []}
+    if fix or not whole_chat:
+        out["workflows"] = [{**w, **({"covers_text": [number.get(t, t) for t in w["covers_text"]]} if w.get("covers_text") else {}),
+                             **({"item_status": {str(number.get(t, t)): s for t, s in w["item_status"].items()}} if w.get("item_status") else {})}
+                            for w in state["workflows"]]
+    else:
+        out["workflows"] = [{**r, "dependencies": w["dependencies"]} if w.get("status") == "done" and w.get("dependencies") else r
+                            for w, r in zip(state["workflows"], out["workflows"])]
+    if out["audits"]:
+        told, last = {x.get("id"): x for x in listed_in(task) if x.get("note")}, out["audits"][-1]
+        out["audits"] = out["audits"][:-1] + [{**last, "results": [
+            {k: v for k, v in r.items() if k not in ("criterion", "note") or told.get(r["id"], {}).get(k) != v} for r in last["results"]]}]
+    return out
+
+
 def clean_questions(raw):
     """[{question, options, budget?}] from whatever shape the model returned. An option may be a string or
     {"text", "budget_increase"}; "budget" (one int per option) is kept only when some option adds budget."""
@@ -5016,25 +5043,33 @@ class J2Run:
         with open(os.path.join(self.dir, "summary.txt"), "w", encoding="utf-8") as f:
             f.write(f"Messages 1-{self.summary_upto}\n{self.summary}\n")
 
-    def _short_turn(self, fn, step=None):
+    def _short_turn(self, fn, step=None, task=""):
         """P322 (D893): whether this call of `fn` gets the shorter prompt; the only place that decides. Only in a real run with J2_SLIM on, while
-        every conflict is settled: Identity at step 8 (is the work done, the Requester's answer, a limit), but not on the stage question."""
-        asks = fn == "identity" and (self.step if step is None else step) == 8 and self.handoff.get("kind") != "stage_decision"
+        every conflict is settled: Identity at step 8 (is the work done, the Requester's answer, a limit), but not on the stage question, and
+        P323 (D894) Adaptation once the run has an audit, on a `task` it knows by its start (FIX_TASK, SIDE_TASKS): any other task, and none,
+        is a whole prompt."""
+        if fn == "adaptation":      # not by step: its side jobs run inside other functions' turns
+            asks = bool(self.audits) and task.startswith((FIX_TASK, *SIDE_TASKS))
+        else:
+            asks = fn == "identity" and (self.step if step is None else step) == 8 and self.handoff.get("kind") != "stage_decision"
         return asks and slim() and not llm.MOCK and all(c["status"] == "settled" for c in self.conflicts)
 
     def _whole_chat(self):
         """P322 (D893): whether `chat_view` sends every message, by its own rule, and not a summary of the older ones."""
         return len("\n".join(line(m) for m in self.chat if for_agents(m))) <= CHAT_FULL_CHARS or len(self.chat) <= CHAT_TAIL
 
-    def _cut(self):
-        """P322 (D893): what a short prompt shortens now, for the record of what was read (`_inputs`). rows: how many done workflows are a row."""
-        return {"rows": sum(w.get("status") == "done" for w in self.workflows) if self._whole_chat() else 0}
+    def _cut(self, fix=False):
+        """P322 (D893): what a short prompt shortens now, for the record of what was read (`_inputs`). rows: how many done workflows are a row.
+        P323 (D894): none when Adaptation plans a `fix`, on every workflow whole."""
+        return {} if fix else {"rows": sum(w.get("status") == "done" for w in self.workflows) if self._whole_chat() else 0}
 
     def context(self, fn=None, short=False, task=""):
         if is_wf_agent(fn) and slim() and not llm.MOCK:
             return f"STATE:\n{self.builder_state(fn)}"
         state, chat = self.state(fn), self.chat_view()
-        if short:      # P322 (D893): the chat is never cut
+        if short and fn == "adaptation":      # P323 (D894): its chat is never cut
+            state = json.dumps(adaptation_state(json.loads(state), chat, task, self._whole_chat(), task.startswith(FIX_TASK)), ensure_ascii=False)
+        elif short:      # P322 (D893): the chat is never cut
             state = json.dumps(identity_state(json.loads(state), chat, task, self._whole_chat()), ensure_ascii=False)
         return f"STATE:\n{state}\n\nCHAT:\n{chat}" + (
             product_files_text(self._out_dir()) if fn in ("adaptation", "coordination") and self.out else "")      # P93 (D562); P148 (D625): no output yet, no folder
@@ -5125,19 +5160,21 @@ class J2Run:
             reply_format = reply_format.rstrip()[:-1] + ", " + self.EFFORT_FMT + "}"
         if json_reply and reply_format.rstrip().endswith("}") and '"reason"' not in reply_format:
             reply_format = reply_format.rstrip()[:-1] + ", " + self.REASON + "}"
-        short = not answer_only and self._short_turn(fn)      # P322 (D893): a question from a builder is answered from the whole prompt
+        short = not answer_only and self._short_turn(fn, task=task)      # P322 (D893): a question from a builder is answered from the whole prompt
         user = f"{self.context(fn, short, task)}\n\nYOUR TURN:\n{task}" + (self.PLAIN_TO_REQUESTER if fn == "identity" else "") \
             + (self._also_inbox(fn) if also else "") \
             + (DOC_NOTE.format(label=self.out["label"], about=self._form_about()) if self.doc else "")      # P230 (D733)
         # P322 (D893): Audit's first call sizes its text by the last measure, and its own prompt is never short, so a short call leaves none.
-        cut = self._cut() if short else {}
+        # P323 (D894): one of Adaptation's is measured as its whole prompt: after a restart it can be the only measure Audit has.
+        cut = self._cut(fn == "adaptation" and task.startswith(FIX_TASK)) if short else {}
+        more = 0 if not short else len(self.context(fn)) - len(self.context(fn, short, task)) if fn == "adaptation" else None
         system = system_prompt(fn, reply_format, self._builder_for(fn))
         if self._observed():      # P9: empty unless a node-context file names text for this function
             addendum = self._hook("system_addendum", fn)
             system += addendum if isinstance(addendum, str) else ""
         if not is_wf_agent(fn):      # P125 (D602): what a call sends besides its task, per function (_note_rest)
-            if not short:
-                self._note_rest(fn, len(system) + len(user) - len(task))
+            if more is not None:
+                self._note_rest(fn, len(system) + len(user) - len(task) + more)
         else:
             system = WORK_AS.get((self._wf(fn) or {}).get("stage"), "") + system      # P315 (D876)
         if self.calls and call_delay():
