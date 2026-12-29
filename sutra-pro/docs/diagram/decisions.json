@@ -4065,5 +4065,20 @@
   "id": "D892",
   "label": "The Terminal tab says who gave an agent each input and who its reply went to (D892)",
   "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D893",
+  "label": "Identity decides on a shorter prompt (D893)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D894",
+  "label": "Adaptation fixes on a shorter prompt (D894)",
+  "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D895",
+  "label": "Go on without running is asked once (D895)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]

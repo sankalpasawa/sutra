@@ -3139,6 +3139,86 @@ def line(m):
     return f"[{m['id']}] {NAMES.get(m['who'], m['who'])}: {m['text']}"
 
 
+# P322 (D893): what Identity reads at step 8 of a workflow that is done. Any other status is sent whole: why a work failed decides what goes back.
+DONE_ROW = ("id", "proposal_id", "name", "status", "purpose", "covers", "fixes", "fix_of", "revises", "outputs", "version", "cycle",
+            "completion_check", "failure", "known_gaps", "checks_failed", "last_check", "superseded_by")
+
+
+def done_row(w, items):
+    """P322 (D893): a done workflow as one row, with each item its builder did not set built, and the texts of what it covers when one of
+    them is not in `items`, the charter's."""
+    row = {k: v for k, v in w.items() if k in DONE_ROW}
+    if left := {t: s for t, s in (w.get("item_status") or {}).items() if s.get("status") != "built"}:
+        row["item_status"] = left
+    if any(t not in items for t in w.get("covers_text") or []):
+        row["covers_text"] = w["covers_text"]
+    return row
+
+
+def listed_in(task):
+    """P322 (D893): every object of a JSON list written in a task."""
+    out, at, read = [], 0, json.JSONDecoder()
+    while (at := task.find("[{", at)) >= 0:
+        try:
+            got, at = read.raw_decode(task, at)
+        except ValueError:
+            at += 1
+        else:
+            out += [x for x in got if isinstance(x, dict)]
+    return out
+
+
+def identity_state(state, chat, task, whole_chat):
+    """P322 (D893): the state Identity reads when it decides at step 8, by field name only. Always: the latest audit without a result the task
+    repeats in full (one finding there has its every value), the charter with an item's number where its text was repeated, and no brief when
+    `chat` holds the same text. Only with the whole chat (`whole_chat`): a row for each done workflow, and of the older audits what did not
+    pass and how many did. Never both the work and the chat in short. A new dict: the run keeps everything."""
+    out, audits, charter = {**state}, state["audits"], state["charter"]
+    number = {d["criterion"]: d["item"] for d in (charter or {}).get("done_when") or []}
+    if audits:
+        told = listed_in(task)
+        out["audits"] = audits[:-1] + [{**audits[-1], "results": [
+            r for r in audits[-1]["results"] if not any(all(x.get(k) == v for k, v in r.items() if v is not None) for x in told)]}]
+    if charter:
+        out["charter"] = {**charter, **{k: {str(number.get(t, t)): v for t, v in charter[k].items()}
+                                        for k in ("item_checks", "item_kinds") if charter.get(k)},
+                          **({"core_items": [number.get(t, t) for t in charter["core_items"]]} if charter.get("core_items") else {})}
+    if out["requester_brief"] and out["requester_brief"] in chat:
+        del out["requester_brief"]
+    if whole_chat:
+        out["workflows"] = [done_row(w, number) if w.get("status") == "done" else w for w in state["workflows"]]
+        out["audits"] = [{**a, "passed": sum(r.get("verdict") == "PASS" for r in a["results"]),
+                          "results": [r for r in a["results"] if r.get("verdict") != "PASS"]} for a in audits[:-1]] + out["audits"][-1:]
+    return out
+
+
+# P323 (D894): how the task of a call starts whose prompt is short once the run has an audit: planning a fix, and the side jobs (choosing,
+# writing and correcting a skill, a lesson, the playbook). A retry adds to the end of its task, so it starts the same.
+FIX_TASK = "WHY YOU ARE UP:"
+SIDE_TASKS = ("SKILLS: decide ", "WRITE A SKILL. ", "CORRECT A SKILL. ", "AUDIT CONFIRMED THESE FIXES WORKED ", "THE RUN ENDED DONE. ")
+
+
+def adaptation_state(state, chat, task, whole_chat, fix):
+    """P323 (D894): the state Adaptation reads after an audit, by field name only: `identity_state`'s charter, brief and latest audit, there
+    also without a criterion or a note the task has under the same finding id. To plan a fix (`fix`), or once the chat is summarised, every
+    workflow and older audit is whole, with an item's number where a workflow repeated its text. A side job with the whole chat gets a row
+    for each done workflow, with its dependencies. A new dict: the run keeps everything."""
+    out = identity_state(state, chat, task, whole_chat and not fix)
+    number = {d["criterion"]: d["item"] for d in (state["charter"] or {}).get("done_when") or []}
+    if fix or not whole_chat:
+        out["workflows"] = [{**w, **({"covers_text": [number.get(t, t) for t in w["covers_text"]]} if w.get("covers_text") else {}),
+                             **({"item_status": {str(number.get(t, t)): s for t, s in w["item_status"].items()}} if w.get("item_status") else {})}
+                            for w in state["workflows"]]
+    else:
+        out["workflows"] = [{**r, "dependencies": w["dependencies"]} if w.get("status") == "done" and w.get("dependencies") else r
+                            for w, r in zip(state["workflows"], out["workflows"])]
+    if out["audits"]:
+        told, last = {x.get("id"): x for x in listed_in(task) if x.get("note")}, out["audits"][-1]
+        out["audits"] = out["audits"][:-1] + [{**last, "results": [
+            {k: v for k, v in r.items() if k not in ("criterion", "note") or told.get(r["id"], {}).get(k) != v} for r in last["results"]]}]
+    return out
+
+
 def clean_questions(raw):
     """[{question, options, budget?}] from whatever shape the model returned. An option may be a string or
     {"text", "budget_increase"}; "budget" (one int per option) is kept only when some option adds budget."""
@@ -3194,6 +3274,15 @@ REMIND_MINUTES = float(os.getenv("J2_REMIND_MINUTES") or (0 if llm.MOCK else 60)
 WAIT_FMT = ('"wait": bool (true only when the Requester says something they are doing themselves is still going, such as a run '
             'still running, and there is nothing new to check until they report: code then waits for their next message and '
             'nobody checks meanwhile; false otherwise), ')      # P83 (D507)
+# P324 (D895): the Requester's answer to "it can't be run here", kept in WITHOUT_RUNNING of the run folder, and what Identity is told once it settles the case
+WITHOUT_RUNNING = "without_running.json"
+GO_ON_FMT = ('"go_on_without_running": bool|null (true when they say to go on or finish although programs or tests can\'t be run here; false when '
+             'they say it works now or they want it run; null when they don\'t say), ')
+FINISH_FMT = ('"finish_without_running": bool (true when all that is left is that things were not run: code then ends the run and says what was '
+              'never run; false otherwise), ')
+GO_ON_NOTE = ("\nALREADY ANSWERED BY THE REQUESTER: programs and tests can't be run on this computer, and they said to go on without running them. "
+              "Do not ask them about that again. If a quality check names a real mistake that can be fixed by reading, send it back to Adaptation as "
+              "usual. If all that is left is that things were not run, set finish_without_running=true.")
 PICK_MARK = " (recommended)"      # P314 (D875): what the page reads as the suggested option (P52)
 
 
@@ -4018,6 +4107,13 @@ def unchecked(audit, x):
     return (not_run(audit, x) or {}).get("class") == "machine"
 
 
+def stopped(audit, x):
+    """P324 (D895): not_run() for a row or condition of audit, also when Audit itself was blocked and the item's own check, which code then ran,
+    could not start: that cause is in mechanical["own_check_not_run"], which nothing else reads and no prompt shows."""
+    own = ((audit or {}).get("mechanical") or {}).get("own_check_not_run")
+    return not_run(audit, x) or not_run({"mechanical": {"not_run": own}}, x)
+
+
 def workable(audit, machine=True):      # P59 (D477): machine=False leaves out what only the machine stopped (unchecked, and no render check)
     """Code's verdict on the latest audit, no model: what stops the deliverable being workable ([] = workable).
     Every done-when item and rubric item passes Audit (a "to be confirmed" item never does) and every necessary condition is met
@@ -4703,7 +4799,7 @@ class J2Run:
             run_id=tag.run_id or self.run_id, dept_id=tag.dept_id, task_id=tag.task_id, turn_no=self.turn_no, function=fn,
             kind=kind, step=step, step_label=STEPS.get(step, ""), cycle=self.cycle, stage=self.stage_kind or self.output,
             task=str(self.handoff.get("why") or kind or ""),
-            context=[tuple(p) for p in self._inputs(fn, "") if p[0] != "task"])
+            context=[tuple(p) for p in self._inputs(fn, "", **(self._cut() if self._short_turn(fn, step) else {})) if p[0] != "task"])      # P322 (D893)
 
     def _turn_ended(self, info, mark, exc):
         if info is None:
@@ -4963,10 +5059,35 @@ class J2Run:
         with open(os.path.join(self.dir, "summary.txt"), "w", encoding="utf-8") as f:
             f.write(f"Messages 1-{self.summary_upto}\n{self.summary}\n")
 
-    def context(self, fn=None):
+    def _short_turn(self, fn, step=None, task=""):
+        """P322 (D893): whether this call of `fn` gets the shorter prompt; the only place that decides. Only in a real run with J2_SLIM on, while
+        every conflict is settled: Identity at step 8 (is the work done, the Requester's answer, a limit), but not on the stage question, and
+        P323 (D894) Adaptation once the run has an audit, on a `task` it knows by its start (FIX_TASK, SIDE_TASKS): any other task, and none,
+        is a whole prompt."""
+        if fn == "adaptation":      # not by step: its side jobs run inside other functions' turns
+            asks = bool(self.audits) and task.startswith((FIX_TASK, *SIDE_TASKS))
+        else:
+            asks = fn == "identity" and (self.step if step is None else step) == 8 and self.handoff.get("kind") != "stage_decision"
+        return asks and slim() and not llm.MOCK and all(c["status"] == "settled" for c in self.conflicts)
+
+    def _whole_chat(self):
+        """P322 (D893): whether `chat_view` sends every message, by its own rule, and not a summary of the older ones."""
+        return len("\n".join(line(m) for m in self.chat if for_agents(m))) <= CHAT_FULL_CHARS or len(self.chat) <= CHAT_TAIL
+
+    def _cut(self, fix=False):
+        """P322 (D893): what a short prompt shortens now, for the record of what was read (`_inputs`). rows: how many done workflows are a row.
+        P323 (D894): none when Adaptation plans a `fix`, on every workflow whole."""
+        return {} if fix else {"rows": sum(w.get("status") == "done" for w in self.workflows) if self._whole_chat() else 0}
+
+    def context(self, fn=None, short=False, task=""):
         if is_wf_agent(fn) and slim() and not llm.MOCK:
             return f"STATE:\n{self.builder_state(fn)}"
-        return f"STATE:\n{self.state(fn)}\n\nCHAT:\n{self.chat_view()}" + (
+        state, chat = self.state(fn), self.chat_view()
+        if short and fn == "adaptation":      # P323 (D894): its chat is never cut
+            state = json.dumps(adaptation_state(json.loads(state), chat, task, self._whole_chat(), task.startswith(FIX_TASK)), ensure_ascii=False)
+        elif short:      # P322 (D893): the chat is never cut
+            state = json.dumps(identity_state(json.loads(state), chat, task, self._whole_chat()), ensure_ascii=False)
+        return f"STATE:\n{state}\n\nCHAT:\n{chat}" + (
             product_files_text(self._out_dir()) if fn in ("adaptation", "coordination") and self.out else "")      # P93 (D562); P148 (D625): no output yet, no folder
 
     def builder_state(self, fn):
@@ -5055,15 +5176,21 @@ class J2Run:
             reply_format = reply_format.rstrip()[:-1] + ", " + self.EFFORT_FMT + "}"
         if json_reply and reply_format.rstrip().endswith("}") and '"reason"' not in reply_format:
             reply_format = reply_format.rstrip()[:-1] + ", " + self.REASON + "}"
-        user = f"{self.context(fn)}\n\nYOUR TURN:\n{task}" + (self.PLAIN_TO_REQUESTER if fn == "identity" else "") \
+        short = not answer_only and self._short_turn(fn, task=task)      # P322 (D893): a question from a builder is answered from the whole prompt
+        user = f"{self.context(fn, short, task)}\n\nYOUR TURN:\n{task}" + (self.PLAIN_TO_REQUESTER if fn == "identity" else "") \
             + (self._also_inbox(fn) if also else "") \
             + (DOC_NOTE.format(label=self.out["label"], about=self._form_about()) if self.doc else "")      # P230 (D733)
+        # P322 (D893): Audit's first call sizes its text by the last measure, and its own prompt is never short, so a short call leaves none.
+        # P323 (D894): one of Adaptation's is measured as its whole prompt: after a restart it can be the only measure Audit has.
+        cut = self._cut(fn == "adaptation" and task.startswith(FIX_TASK)) if short else {}
+        more = 0 if not short else len(self.context(fn)) - len(self.context(fn, short, task)) if fn == "adaptation" else None
         system = system_prompt(fn, reply_format, self._builder_for(fn))
         if self._observed():      # P9: empty unless a node-context file names text for this function
             addendum = self._hook("system_addendum", fn)
             system += addendum if isinstance(addendum, str) else ""
         if not is_wf_agent(fn):      # P125 (D602): what a call sends besides its task, per function (_note_rest)
-            self._note_rest(fn, len(system) + len(user) - len(task))
+            if more is not None:
+                self._note_rest(fn, len(system) + len(user) - len(task) + more)
         else:
             system = WORK_AS.get((self._wf(fn) or {}).get("stage"), "") + system      # P315 (D876)
         if self.calls and call_delay():
@@ -5116,7 +5243,7 @@ class J2Run:
                 reply["reason"] = self.MOCK_REASON
         secs = (getattr(self, "wave_view", None) or {}).get("secs")      # P150 (D626): in a wave, its own call's time, not the round's
         self._log_call(fn, task, system, user, raw, reply if json_reply else None, time.time() - t0 if secs is None else secs, tool_rec,
-                       call_no=no)
+                       call_no=no, cut=cut)
         if tool_rec:
             self._tool_fault(fn, tool_rec)
         if images:
@@ -5212,8 +5339,9 @@ class J2Run:
         self._event("identity", "audience_template", "; ".join(bad))
         return r
 
-    def _inputs(self, fn, task):
-        """What the agent read, summarised by code: [label, text] pairs. The full prompt is in calls.jsonl."""
+    def _inputs(self, fn, task, rows=0):
+        """What the agent read, summarised by code: [label, text] pairs. The full prompt is in calls.jsonl. rows: how many done workflows it
+        read as one row each (P322, D893)."""
         g, out = self.goal or {}, []
         if g:
             out.append(["charter", f"{j2_types.title_of(g, 'the deliverable')}: {len(g.get('done_when') or [])} done-when items"
@@ -5222,7 +5350,8 @@ class J2Run:
             out.append(["ledger", f"budget {self.spent}/{self.budget} used, {self.budget - self.spent} left"])
         if self.workflows:
             out.append(["workflows", f"{len(self.workflows)} registered: "
-                        + ", ".join(f"{w['id']} {w['status']}" for w in self.workflows)])
+                        + ", ".join(f"{w['id']} {w['status']}" for w in self.workflows)
+                        + (f" ({rows} done, shortened to one row each)" if rows else "")])      # P322 (D893)
         if self.audits:
             a = self.audits[-1]
             out.append(["findings", f"audit of v{a['version']}: {sum(r['pass'] for r in a['results'])}/{len(a['results'])} "
@@ -5454,7 +5583,7 @@ class J2Run:
         return {"decision": decision, "add": add or None, "drop_items": [], "to_requester": said, "say": said,
                 "to_agents": f"The Requester decided: {decision}.", "instruction_to_adaptation": None, "next": "Adaptation"}
 
-    def _log_call(self, fn, task, system, user, raw, reply, secs, tools=None, call_no=None):
+    def _log_call(self, fn, task, system, user, raw, reply, secs, tools=None, call_no=None, cut=None):
         meta = dict(llm.LAST_META)
         rec = {"id": call_no or self.calls, "fn": fn, "step": self.step, "cycle": self.cycle, "t": time.strftime("%H:%M:%S"),      # P150 (D626)
                "seconds": round(secs, 2), "model": None if llm.MOCK else meta.get("model") or llm.MODEL,
@@ -5462,7 +5591,7 @@ class J2Run:
                "tokens": ({"input": meta.get("input_tokens"), "output": meta.get("output_tokens")}
                           if meta.get("input_tokens") or meta.get("output_tokens") else None),
                "chars": {"prompt": len(system) + len(user), "reply": len(raw)},
-               "inputs": self._inputs(fn, task),
+               "inputs": self._inputs(fn, task, **(cut or {})),
                "reply": {k: v for k, v in reply.items() if k != "reason"} if isinstance(reply, dict) else None,
                "reason": reply.get("reason") if isinstance(reply, dict) else None,
                **({"atom": self.atom} if self.atom else {}),
@@ -8404,7 +8533,7 @@ class J2Run:
                       '[{"item": int, "fact": str}] (facts the Requester supplied, by done-when item), '
                       '"still_to_be_confirmed": [{"item": int, "fact": str}] (facts they said they can\'t supply yet), '
                       '"instruction_to_adaptation": str|null, '
-                      + WAIT_FMT + next_field(("audit", "adaptation"), "Audit to re-check the current build when the deliverable needs no "
+                      + GO_ON_FMT + WAIT_FMT + next_field(("audit", "adaptation"), "Audit to re-check the current build when the deliverable needs no "
                                    "change; Adaptation when it must change (e.g. real details to put in)") + "}",
                       f"YOU ASKED THE REQUESTER: {json.dumps(h.get('asked'), ensure_ascii=False)}\nTHE REQUESTER "
                       f"ANSWERED: {answer}\nDONE-WHEN (by item number; numbers never change, F-n is item n): "
@@ -8419,6 +8548,8 @@ class J2Run:
                          "leaving out can come together. Code applies it. The Requester's decision is final: you may "
                          "say what won't fit in the budget, never refuse it." if limit else "") + drop_task, mock)
         heard = not coded and self._hear_stages(r, h)      # P54 (D470): before the decision is acted on
+        if isinstance(r.get("go_on_without_running"), bool):      # P324 (D895): null changes nothing; the file outlives a restart and a resume
+            self.save(WITHOUT_RUNNING, {"go_on_without_running": r["go_on_without_running"]})
         rr, said = self._real_run_nums(), set()
         for k in ("confirmed", "still_to_be_confirmed"):    # a real run's items: only its receipt decides them, never an answer
             said |= {as_int(x.get("item")) for x in r.get(k) or [] if isinstance(x, dict) and as_int(x.get("item")) in rr}
@@ -9036,6 +9167,30 @@ class J2Run:
                         out[("item", i)] = f"{text} (not checked yet)"
         return list(out.values()) or ([] if last else ["nothing has been checked yet"])
 
+    def _settled_without_running(self, last, fails, facts):
+        """P324 (D895): the Requester said to go on without running, and all that keeps the done-when items open is that this computer could not run
+        their checks: every item that is not passed is blocked by a cause of class "machine" (stopped), every condition is met or unchecked, no
+        extra issue needs a revision, Audit needs no fact, no real run is still required and no later stage is left. Fields only."""
+        if not fails or not last or not last.get("version") or (_read(self.dir, WITHOUT_RUNNING) or {}).get("go_on_without_running") is not True:
+            return False
+        rows = [r for r in last["results"] if not r["pass"]]
+        return bool(rows) and all(r["verdict"] == "BLOCKED_BY_EVIDENCE" and (stopped(last, r) or {}).get("class") == "machine" for r in rows) \
+            and all(c["met"] or unchecked(last, c) for c in last.get("conditions") or []) \
+            and not any(x.get("verdict") == "NEEDS_REVISION" for x in last.get("extra_issues") or []) \
+            and not facts and not self._real_run_pending() and not self._real_run_open() and not self.stages[self.stage_i + 1:]
+
+    def _finish_without_running(self, last):
+        """P324 (D895): the end of a settled case, as the Requester's own "finish as it is" (_ship_outcome, _accept_open). Code writes the message:
+        what was never run, and each quality check still open."""
+        never = "; ".join([f"item {self._no(r['criterion'])}: {r['criterion'].rstrip('.')} ({stopped(last, r)['status']})" for r in last["results"] if not r["pass"]]
+                          + [f"{c['text'].rstrip('.')} ({stopped(last, c)['status']})" for c in last.get("conditions") or [] if not c["met"]])
+        still = "; ".join(r["criterion"].rstrip(".") for r in last.get("rubric") or [] if not r["pass"] and not self._is_accepted(r))
+        self.post("identity", f"We'll finish the {self._noun()} as it is now, without running it, as you said. Never run on this computer, so not tested: "
+                              f"{never}." + (f" Also still open: {still}." if still else ""), to_user=True, next="user", done=True)
+        self.outcome = self._ship_outcome("without running it, on the Requester's decision") + f" Never run on this computer: {never}."
+        self._accept_open()
+        self.turn = None
+
     def _only_tbc(self, fails, last):
         """Only the Requester can close what is left: every open done-when and rubric item of the last audit is to be confirmed, and no
         problem the machine found is open. D841: on every output; the render check it also asked for ran only on a page, so on a folder
@@ -9119,6 +9274,7 @@ class J2Run:
             return self._identity_limit({"reason": f"Out of budget: {self.budget - self.spent} of {self.budget} work credits "
                                                    f"left, so nothing more can be funded, and the {self._noun()} isn't "      # P166 (D645)
                                                    "workable yet.", "out_of_budget": True})
+        settled = self._settled_without_running(last, fails, facts)      # P324 (D895): after every ending above
 
         def mock():
             if not fails and self.doc:
@@ -9136,7 +9292,7 @@ class J2Run:
         r = self.call("identity", '{' + REPLY_FMT + ', "clause": str, "done": bool, "needs_requester": bool, '
                       '"requester_questions": [{"question": str, "kind": "decision"|"fact", "item": int|null'
                       + (", " + ABOUT_FMT if self.auto else "") + '}], '
-                      '"instruction_to_adaptation": str|null, ' + DECIDE_FMT + ', '
+                      '"instruction_to_adaptation": str|null, ' + DECIDE_FMT + ', ' + (FINISH_FMT if settled else "")
                       + next_field(("user", "adaptation"), "Requester when done=true or needs_requester=true; "
                                    "Adaptation for rework") + "}",
                       f"AUDIT'S FINDINGS (all, in full): {json.dumps(findings, ensure_ascii=False)}\n"
@@ -9151,9 +9307,11 @@ class J2Run:
                       "decision when it asks them to choose between ways to go on (Decide for me may pick a typical "
                       "choice), fact when it asks for something only they know or that happened (only they, or code "
                       "from its records, can answer it); and item: the done-when item number it is about, or null. "
-                      + DECIDE_RULE, mock,
+                      + DECIDE_RULE + (GO_ON_NOTE if settled else ""), mock,
                       defaults=(self._ready_line(), "") if not fails else
                       (f"We're still working on the {self._noun()}.", "Not workable yet: rework the failing findings."))
+        if settled and r.get("finish_without_running") is True:      # P324 (D895)
+            return self._finish_without_running(last)
         if not fails and r.get("done"):
             return self._goal_done(r)
         if not fails and self.accepted:
@@ -14237,6 +14395,8 @@ class J2Run:
                                   "note": f"Audit could not check this itself; code ran its check ({chk.get('type')}): {res['evidence']}. "
                                           f"(Audit's own note: {row.get('note') or 'none'})"}
                     self._event("validator", "item_check", f"{row['id']} item {row['item']}: passed by code's own check after Audit was blocked")
+                elif res.get("pass") is None and res.get("not_run"):      # P324 (D895): the cause is kept, apart from P59's: its endings read as before
+                    mech.setdefault("own_check_not_run", {})[row["id"]] = res["not_run"]
                 continue
             if not row["pass"]:
                 continue

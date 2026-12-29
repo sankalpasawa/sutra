@@ -443,6 +443,7 @@ ROUTES: Final[tuple[Route, ...]] = (
     _r("deliverables.json", r"deliverables\.json", "run_file.object", _p_run_object),   # the planner's choice of types
     _r("workflow_artifacts.jsonl", r"workflow_artifacts\.jsonl", "run_file.object", _p_run_object),   # P56 (D472): one line per passed output
     _r("input_cuts.json", r"input_cuts\.json", "run_file.list", _p_run_list),      # a builder input cut at the limit
+    _r("without_running.json", r"without_running\.json", "run_file.object", _p_run_object),      # P324 (D895): {"go_on_without_running": bool}, the Requester's answer
     _r("graph.json", r"graph\.json", "run_file.object", _p_run_object),           # P149 (D626): the workflow graph and its waves
     _r("workflow_templates/<wid>.json", r"workflow_templates/[A-Za-z0-9_-]+\.json", "run_file.object", _p_run_object),   # P152 (D628): a workflow's template
     _r("workflow_skills/<wid>.json", r"workflow_skills/[A-Za-z0-9_-]+\.json", "run_file.object", _p_run_object),   # P195 (D679): the skills a workflow's builder was given
