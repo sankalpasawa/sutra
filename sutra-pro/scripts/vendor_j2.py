@@ -21298,8 +21298,134 @@ P320_EDITS = (      # D890: a board question is answered from a plan, routed to 
 EDITS = EDITS + P320_EDITS      # D890: over every patch above
 # END P320_EDITS
 
+# BEGIN P322_EDITS
+P322_EDITS = (      # D893: Identity decides at step 8 on a shorter prompt
+    Over('P322', 'j2.py', """def line(m):
+    return f"[{m['id']}] {NAMES.get(m['who'], m['who'])}: {m['text']}"
+""", """def line(m):
+    return f"[{m['id']}] {NAMES.get(m['who'], m['who'])}: {m['text']}"
+
+
+# P322 (D893): what Identity reads at step 8 of a workflow that is done. Any other status is sent whole: why a work failed decides what goes back.
+DONE_ROW = ("id", "proposal_id", "name", "status", "purpose", "covers", "fixes", "fix_of", "revises", "outputs", "version", "cycle",
+            "completion_check", "failure", "known_gaps", "checks_failed", "last_check", "superseded_by")
+
+
+def done_row(w, items):
+    \"\"\"P322 (D893): a done workflow as one row, with each item its builder did not set built, and the texts of what it covers when one of
+    them is not in `items`, the charter's.\"\"\"
+    row = {k: v for k, v in w.items() if k in DONE_ROW}
+    if left := {t: s for t, s in (w.get("item_status") or {}).items() if s.get("status") != "built"}:
+        row["item_status"] = left
+    if any(t not in items for t in w.get("covers_text") or []):
+        row["covers_text"] = w["covers_text"]
+    return row
+
+
+def listed_in(task):
+    \"\"\"P322 (D893): every object of a JSON list written in a task.\"\"\"
+    out, at, read = [], 0, json.JSONDecoder()
+    while (at := task.find("[{", at)) >= 0:
+        try:
+            got, at = read.raw_decode(task, at)
+        except ValueError:
+            at += 1
+        else:
+            out += [x for x in got if isinstance(x, dict)]
+    return out
+
+
+def identity_state(state, chat, task, whole_chat):
+    \"\"\"P322 (D893): the state Identity reads when it decides at step 8, by field name only. Always: the latest audit without a result the task
+    repeats in full (one finding there has its every value), the charter with an item's number where its text was repeated, and no brief when
+    `chat` holds the same text. Only with the whole chat (`whole_chat`): a row for each done workflow, and of the older audits what did not
+    pass and how many did. Never both the work and the chat in short. A new dict: the run keeps everything.\"\"\"
+    out, audits, charter = {**state}, state["audits"], state["charter"]
+    number = {d["criterion"]: d["item"] for d in (charter or {}).get("done_when") or []}
+    if audits:
+        told = listed_in(task)
+        out["audits"] = audits[:-1] + [{**audits[-1], "results": [
+            r for r in audits[-1]["results"] if not any(all(x.get(k) == v for k, v in r.items() if v is not None) for x in told)]}]
+    if charter:
+        out["charter"] = {**charter, **{k: {str(number.get(t, t)): v for t, v in charter[k].items()}
+                                        for k in ("item_checks", "item_kinds") if charter.get(k)},
+                          **({"core_items": [number.get(t, t) for t in charter["core_items"]]} if charter.get("core_items") else {})}
+    if out["requester_brief"] and out["requester_brief"] in chat:
+        del out["requester_brief"]
+    if whole_chat:
+        out["workflows"] = [done_row(w, number) if w.get("status") == "done" else w for w in state["workflows"]]
+        out["audits"] = [{**a, "passed": sum(r.get("verdict") == "PASS" for r in a["results"]),
+                          "results": [r for r in a["results"] if r.get("verdict") != "PASS"]} for a in audits[:-1]] + out["audits"][-1:]
+    return out
+"""),
+    Over('P322', 'j2.py', """    def context(self, fn=None):
+        if is_wf_agent(fn) and slim() and not llm.MOCK:
+            return f"STATE:\\n{self.builder_state(fn)}"
+        return f"STATE:\\n{self.state(fn)}\\n\\nCHAT:\\n{self.chat_view()}" + (
+""", """    def _short_turn(self, fn, step=None):
+        \"\"\"P322 (D893): whether this call of `fn` gets the shorter prompt; the only place that decides. Only in a real run with J2_SLIM on, while
+        every conflict is settled: Identity at step 8 (is the work done, the Requester's answer, a limit), but not on the stage question.\"\"\"
+        asks = fn == "identity" and (self.step if step is None else step) == 8 and self.handoff.get("kind") != "stage_decision"
+        return asks and slim() and not llm.MOCK and all(c["status"] == "settled" for c in self.conflicts)
+
+    def _whole_chat(self):
+        \"\"\"P322 (D893): whether `chat_view` sends every message, by its own rule, and not a summary of the older ones.\"\"\"
+        return len("\\n".join(line(m) for m in self.chat if for_agents(m))) <= CHAT_FULL_CHARS or len(self.chat) <= CHAT_TAIL
+
+    def _cut(self):
+        \"\"\"P322 (D893): what a short prompt shortens now, for the record of what was read (`_inputs`). rows: how many done workflows are a row.\"\"\"
+        return {"rows": sum(w.get("status") == "done" for w in self.workflows) if self._whole_chat() else 0}
+
+    def context(self, fn=None, short=False, task=""):
+        if is_wf_agent(fn) and slim() and not llm.MOCK:
+            return f"STATE:\\n{self.builder_state(fn)}"
+        state, chat = self.state(fn), self.chat_view()
+        if short:      # P322 (D893): the chat is never cut
+            state = json.dumps(identity_state(json.loads(state), chat, task, self._whole_chat()), ensure_ascii=False)
+        return f"STATE:\\n{state}\\n\\nCHAT:\\n{chat}" + (
+""", supersedes=('P148',)),
+    Over('P322', 'j2.py', """        user = f"{self.context(fn)}\\n\\nYOUR TURN:\\n{task}" + (self.PLAIN_TO_REQUESTER if fn == "identity" else "") \\
+""", """        short = not answer_only and self._short_turn(fn)      # P322 (D893): a question from a builder is answered from the whole prompt
+        user = f"{self.context(fn, short, task)}\\n\\nYOUR TURN:\\n{task}" + (self.PLAIN_TO_REQUESTER if fn == "identity" else "") \\
+""", supersedes=('P311',)),
+    Over('P322', 'j2.py', """        system = system_prompt(fn, reply_format, self._builder_for(fn))
+        if self._observed():      # P9""", """        # P322 (D893): Audit's first call sizes its text by the last measure, and its own prompt is never short, so a short call leaves none.
+        cut = self._cut() if short else {}
+        system = system_prompt(fn, reply_format, self._builder_for(fn))
+        if self._observed():      # P9"""),
+    Over('P322', 'j2.py', """            self._note_rest(fn, len(system) + len(user) - len(task))
+""", """            if not short:
+                self._note_rest(fn, len(system) + len(user) - len(task))
+"""),
+    Over('P322', 'j2.py', """                       call_no=no)
+""", """                       call_no=no, cut=cut)
+""", supersedes=('P150', 'P311')),
+    Over('P322', 'j2.py', """tools=None, call_no=None):
+""", """tools=None, call_no=None, cut=None):
+""", supersedes=('P150', 'P311')),
+    Over('P322', 'j2.py', """               "inputs": self._inputs(fn, task),
+""", """               "inputs": self._inputs(fn, task, **(cut or {})),
+"""),
+    Over('P322', 'j2.py', """for p in self._inputs(fn, "") if p[0] != "task"])
+""", """for p in self._inputs(fn, "", **(self._cut() if self._short_turn(fn, step) else {})) if p[0] != "task"])      # P322 (D893)
+"""),
+    Over('P322', 'j2.py', """    def _inputs(self, fn, task):
+        \"\"\"What the agent read, summarised by code: [label, text] pairs. The full prompt is in calls.jsonl.\"\"\"
+""", """    def _inputs(self, fn, task, rows=0):
+        \"\"\"What the agent read, summarised by code: [label, text] pairs. The full prompt is in calls.jsonl. rows: how many done workflows it
+        read as one row each (P322, D893).\"\"\"
+"""),
+    Over('P322', 'j2.py', """                        + ", ".join(f"{w['id']} {w['status']}" for w in self.workflows)])
+""", """                        + ", ".join(f"{w['id']} {w['status']}" for w in self.workflows)
+                        + (f" ({rows} done, shortened to one row each)" if rows else "")])      # P322 (D893)
+"""),
+)
+EDITS = EDITS + P322_EDITS      # D893: over every patch above
+# END P322_EDITS
+
 PATCH_NOTES = {
     "P320": "(D890; prompt-changing per D249 in two places: BOARD_FMT's `to` names a workflow or atom id, one of the five functions, or the requester, and a finished workflow's answer prompt shows its own output files, `_board_files`) a builder's board question to a workflow not built yet is answered from its recorded plan (`plan`: purpose, completion_check, covers_text), never refused for that; an answer that is \"not mine\" or \"not recorded\" (or none) takes Identity's path (status routed to Identity, `board_asks`), and Identity's answer, or the Requester's when Identity asks them (`board_waiting`, by the pause's message id), is stored on the Q-n entry (`_board_settle`, `_board_requester_answered`); the same question to the same target, answered before (`j2_board.same_answered`, lower case and punctuation ignored), gets that answer with no call, the earlier entry naming the atom in `used_by`, and one question per atom still holds; a builder that answers blocked on its last attempt while its question was answered gets one more attempt, once (`board_extra_attempt`), before `_park`; a builder that answers blocked while every check of its work passes, and whose question was answered on that attempt, gets one turn to use the answer before it counts as built (`board_answer_turn`; once), and the blocked item notes it wrote while it waited do not stand; a finished workflow answers a question with the text of its own output files before it (`_board_files`: smallest first, J2_BOARD_FILES_BYTES in all, 16384 by default and 0 for none, secrets hidden as in what Audit reads and before the cut); board.json is written on every change of the board (`_save_board`; D841 kept it in memory only). The question's post and the answer's are marked (`board`: ask or answer), and `j2_studio.stream` reads the mark: the team's log says one sent a question and the other answered it (never the words themselves), where it called a builder's post a finished part and counted Audit's answer as an audit. Deferred to a later patch (the owner, 23 Dec 2026): the functions asking, a BOARD block in prompts, a function resume line and a question per attempt",
+    "P322": "(D893; prompt-changing per D249: the user text of three kinds of call) Identity decides at step 8 on a shorter prompt: whether the work is done (`_identity_audit`), after the Requester's answer (`_identity_hears_requester`) and at a limit (`_identity_limit`), with the audience retry of each. The chat is never cut. While the whole chat is sent, a done workflow is one row (`DONE_ROW`, `done_row`: with each item not built, and `covers_text` when the charter does not hold a text of it) and an older audit is its results that are not PASS and a count of those that passed (`passed`); once the engine has summarised the chat both are whole, so the work and the chat are never both in short. Always: the latest audit without a result the task repeats in full (`listed_in`), `item_checks`, `item_kinds` and `core_items` by the item's number, and no brief in STATE when the chat sent holds the same text (`identity_state`). A workflow that is not done is whole. `_short_turn` alone decides: never the stage question, a mock run, J2_SLIM=0 or while a conflict is not settled; every other Identity call and every other function's prompt is as before; a builder's question (`answer_only`) keeps the whole prompt. A short call is not measured for Audit's size limit (`_note_rest`). The record of what Identity read says how many done workflows were shortened (`_cut`, `_inputs`). Nothing is deleted from the run",
     "P319": "(D889; prompt-changing per D249) team.md: the Requester's own folder gets the run's output only when the run ends; judge the work in the run's output folder",
     "P318": "(D882; amends P298 and P312; no prompt changes) a template's `context` holds `business`, the need's `site` (the charter's business), outside the sha; `_own_business` puts it on the version's meta.json and index row when it is stored, so a version from another computer has it, and `_fill_business` gives it to a stored version of the same sha that had none. `shape_fit`: a required field that names a file (its name ends in `file` or `files`) also fits when the workflow declares a file whose own name holds the field's other words (`declared_output`, recorded as `by: declared output`); `_template_need` passes the declared files as `_outputs`, a key no prompt shows",
     "P316": "(D877; amends D674; prompt-changing per D249: the planner's rules, the judge's size question, and one new planning call when a workflow is opened) rule R8, one result per workflow: after the first plan `Session.split` opens each workflow that delivers more than `PARTS_MAX` of the judge's item questions (`parts_over`) and Adaptation cuts it or keeps it whole with a reason; `apply_splits` takes a cut only when the pieces deliver the same items once each, share no file and keep the plan sound, sends the others back once and then keeps those workflows whole. The judge's S2 asks for one result and weighs 0.15; a workflow whose only fault is its size gets one round and is never refused for it (`only_size`)",

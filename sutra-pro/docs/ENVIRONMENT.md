@@ -74,7 +74,7 @@ two `engine.json` files. `J2_PUSH_RUNS` (always `0`: Sutra never pushes a run fo
 | `J2_CHAT_FULL_CHARS` | `chat_full_chars` | `60000` | no | no | above this many characters a chat is given to the model as a summary plus the recent messages |
 | `J2_DELAY` | `delay` | `0` | no | no | seconds between model calls (J2 used 2 for free API tiers) |
 | `J2_RATES` | `rates` | `1` | no | yes | `0` makes send deeds free (rates.json `rates_deed`); a workflow costs Adaptation's own estimate either way (D841: no rate card) |
-| `J2_SLIM` | `slim` | `1` | no | yes | builders get their own section plus a short list of the others, not the whole page; `0` turns it off |
+| `J2_SLIM` | `slim` | `1` | no | yes | builders get their own section plus a short list of the others, not the whole page, and Identity decides at step 8 on a shorter prompt (D893); `0` turns both off |
 | `J2_MEMORY` | `memory` | `1` | no | yes | `0`: lessons and playbooks are neither read nor written |
 | `J2_DECIDE_FOR_ME` | `decide_for_me` | `0` | no | yes | the team answers its own questions with the suggested option and keeps going (the Simple view's Decide for me); `1` turns it on |
 | `J2_BUILDER_TIMEOUT` | `builder_timeout` | `0` | no | no | seconds a builder's AI call may run before it is stopped and tried once more; `0` means no limit, the default (J2 sync 5, D169; D818) |

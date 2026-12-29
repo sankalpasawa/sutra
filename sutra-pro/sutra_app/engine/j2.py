@@ -3139,6 +3139,59 @@ def line(m):
     return f"[{m['id']}] {NAMES.get(m['who'], m['who'])}: {m['text']}"
 
 
+# P322 (D893): what Identity reads at step 8 of a workflow that is done. Any other status is sent whole: why a work failed decides what goes back.
+DONE_ROW = ("id", "proposal_id", "name", "status", "purpose", "covers", "fixes", "fix_of", "revises", "outputs", "version", "cycle",
+            "completion_check", "failure", "known_gaps", "checks_failed", "last_check", "superseded_by")
+
+
+def done_row(w, items):
+    """P322 (D893): a done workflow as one row, with each item its builder did not set built, and the texts of what it covers when one of
+    them is not in `items`, the charter's."""
+    row = {k: v for k, v in w.items() if k in DONE_ROW}
+    if left := {t: s for t, s in (w.get("item_status") or {}).items() if s.get("status") != "built"}:
+        row["item_status"] = left
+    if any(t not in items for t in w.get("covers_text") or []):
+        row["covers_text"] = w["covers_text"]
+    return row
+
+
+def listed_in(task):
+    """P322 (D893): every object of a JSON list written in a task."""
+    out, at, read = [], 0, json.JSONDecoder()
+    while (at := task.find("[{", at)) >= 0:
+        try:
+            got, at = read.raw_decode(task, at)
+        except ValueError:
+            at += 1
+        else:
+            out += [x for x in got if isinstance(x, dict)]
+    return out
+
+
+def identity_state(state, chat, task, whole_chat):
+    """P322 (D893): the state Identity reads when it decides at step 8, by field name only. Always: the latest audit without a result the task
+    repeats in full (one finding there has its every value), the charter with an item's number where its text was repeated, and no brief when
+    `chat` holds the same text. Only with the whole chat (`whole_chat`): a row for each done workflow, and of the older audits what did not
+    pass and how many did. Never both the work and the chat in short. A new dict: the run keeps everything."""
+    out, audits, charter = {**state}, state["audits"], state["charter"]
+    number = {d["criterion"]: d["item"] for d in (charter or {}).get("done_when") or []}
+    if audits:
+        told = listed_in(task)
+        out["audits"] = audits[:-1] + [{**audits[-1], "results": [
+            r for r in audits[-1]["results"] if not any(all(x.get(k) == v for k, v in r.items() if v is not None) for x in told)]}]
+    if charter:
+        out["charter"] = {**charter, **{k: {str(number.get(t, t)): v for t, v in charter[k].items()}
+                                        for k in ("item_checks", "item_kinds") if charter.get(k)},
+                          **({"core_items": [number.get(t, t) for t in charter["core_items"]]} if charter.get("core_items") else {})}
+    if out["requester_brief"] and out["requester_brief"] in chat:
+        del out["requester_brief"]
+    if whole_chat:
+        out["workflows"] = [done_row(w, number) if w.get("status") == "done" else w for w in state["workflows"]]
+        out["audits"] = [{**a, "passed": sum(r.get("verdict") == "PASS" for r in a["results"]),
+                          "results": [r for r in a["results"] if r.get("verdict") != "PASS"]} for a in audits[:-1]] + out["audits"][-1:]
+    return out
+
+
 def clean_questions(raw):
     """[{question, options, budget?}] from whatever shape the model returned. An option may be a string or
     {"text", "budget_increase"}; "budget" (one int per option) is kept only when some option adds budget."""
@@ -4703,7 +4756,7 @@ class J2Run:
             run_id=tag.run_id or self.run_id, dept_id=tag.dept_id, task_id=tag.task_id, turn_no=self.turn_no, function=fn,
             kind=kind, step=step, step_label=STEPS.get(step, ""), cycle=self.cycle, stage=self.stage_kind or self.output,
             task=str(self.handoff.get("why") or kind or ""),
-            context=[tuple(p) for p in self._inputs(fn, "") if p[0] != "task"])
+            context=[tuple(p) for p in self._inputs(fn, "", **(self._cut() if self._short_turn(fn, step) else {})) if p[0] != "task"])      # P322 (D893)
 
     def _turn_ended(self, info, mark, exc):
         if info is None:
@@ -4963,10 +5016,27 @@ class J2Run:
         with open(os.path.join(self.dir, "summary.txt"), "w", encoding="utf-8") as f:
             f.write(f"Messages 1-{self.summary_upto}\n{self.summary}\n")
 
-    def context(self, fn=None):
+    def _short_turn(self, fn, step=None):
+        """P322 (D893): whether this call of `fn` gets the shorter prompt; the only place that decides. Only in a real run with J2_SLIM on, while
+        every conflict is settled: Identity at step 8 (is the work done, the Requester's answer, a limit), but not on the stage question."""
+        asks = fn == "identity" and (self.step if step is None else step) == 8 and self.handoff.get("kind") != "stage_decision"
+        return asks and slim() and not llm.MOCK and all(c["status"] == "settled" for c in self.conflicts)
+
+    def _whole_chat(self):
+        """P322 (D893): whether `chat_view` sends every message, by its own rule, and not a summary of the older ones."""
+        return len("\n".join(line(m) for m in self.chat if for_agents(m))) <= CHAT_FULL_CHARS or len(self.chat) <= CHAT_TAIL
+
+    def _cut(self):
+        """P322 (D893): what a short prompt shortens now, for the record of what was read (`_inputs`). rows: how many done workflows are a row."""
+        return {"rows": sum(w.get("status") == "done" for w in self.workflows) if self._whole_chat() else 0}
+
+    def context(self, fn=None, short=False, task=""):
         if is_wf_agent(fn) and slim() and not llm.MOCK:
             return f"STATE:\n{self.builder_state(fn)}"
-        return f"STATE:\n{self.state(fn)}\n\nCHAT:\n{self.chat_view()}" + (
+        state, chat = self.state(fn), self.chat_view()
+        if short:      # P322 (D893): the chat is never cut
+            state = json.dumps(identity_state(json.loads(state), chat, task, self._whole_chat()), ensure_ascii=False)
+        return f"STATE:\n{state}\n\nCHAT:\n{chat}" + (
             product_files_text(self._out_dir()) if fn in ("adaptation", "coordination") and self.out else "")      # P93 (D562); P148 (D625): no output yet, no folder
 
     def builder_state(self, fn):
@@ -5055,15 +5125,19 @@ class J2Run:
             reply_format = reply_format.rstrip()[:-1] + ", " + self.EFFORT_FMT + "}"
         if json_reply and reply_format.rstrip().endswith("}") and '"reason"' not in reply_format:
             reply_format = reply_format.rstrip()[:-1] + ", " + self.REASON + "}"
-        user = f"{self.context(fn)}\n\nYOUR TURN:\n{task}" + (self.PLAIN_TO_REQUESTER if fn == "identity" else "") \
+        short = not answer_only and self._short_turn(fn)      # P322 (D893): a question from a builder is answered from the whole prompt
+        user = f"{self.context(fn, short, task)}\n\nYOUR TURN:\n{task}" + (self.PLAIN_TO_REQUESTER if fn == "identity" else "") \
             + (self._also_inbox(fn) if also else "") \
             + (DOC_NOTE.format(label=self.out["label"], about=self._form_about()) if self.doc else "")      # P230 (D733)
+        # P322 (D893): Audit's first call sizes its text by the last measure, and its own prompt is never short, so a short call leaves none.
+        cut = self._cut() if short else {}
         system = system_prompt(fn, reply_format, self._builder_for(fn))
         if self._observed():      # P9: empty unless a node-context file names text for this function
             addendum = self._hook("system_addendum", fn)
             system += addendum if isinstance(addendum, str) else ""
         if not is_wf_agent(fn):      # P125 (D602): what a call sends besides its task, per function (_note_rest)
-            self._note_rest(fn, len(system) + len(user) - len(task))
+            if not short:
+                self._note_rest(fn, len(system) + len(user) - len(task))
         else:
             system = WORK_AS.get((self._wf(fn) or {}).get("stage"), "") + system      # P315 (D876)
         if self.calls and call_delay():
@@ -5116,7 +5190,7 @@ class J2Run:
                 reply["reason"] = self.MOCK_REASON
         secs = (getattr(self, "wave_view", None) or {}).get("secs")      # P150 (D626): in a wave, its own call's time, not the round's
         self._log_call(fn, task, system, user, raw, reply if json_reply else None, time.time() - t0 if secs is None else secs, tool_rec,
-                       call_no=no)
+                       call_no=no, cut=cut)
         if tool_rec:
             self._tool_fault(fn, tool_rec)
         if images:
@@ -5212,8 +5286,9 @@ class J2Run:
         self._event("identity", "audience_template", "; ".join(bad))
         return r
 
-    def _inputs(self, fn, task):
-        """What the agent read, summarised by code: [label, text] pairs. The full prompt is in calls.jsonl."""
+    def _inputs(self, fn, task, rows=0):
+        """What the agent read, summarised by code: [label, text] pairs. The full prompt is in calls.jsonl. rows: how many done workflows it
+        read as one row each (P322, D893)."""
         g, out = self.goal or {}, []
         if g:
             out.append(["charter", f"{j2_types.title_of(g, 'the deliverable')}: {len(g.get('done_when') or [])} done-when items"
@@ -5222,7 +5297,8 @@ class J2Run:
             out.append(["ledger", f"budget {self.spent}/{self.budget} used, {self.budget - self.spent} left"])
         if self.workflows:
             out.append(["workflows", f"{len(self.workflows)} registered: "
-                        + ", ".join(f"{w['id']} {w['status']}" for w in self.workflows)])
+                        + ", ".join(f"{w['id']} {w['status']}" for w in self.workflows)
+                        + (f" ({rows} done, shortened to one row each)" if rows else "")])      # P322 (D893)
         if self.audits:
             a = self.audits[-1]
             out.append(["findings", f"audit of v{a['version']}: {sum(r['pass'] for r in a['results'])}/{len(a['results'])} "
@@ -5454,7 +5530,7 @@ class J2Run:
         return {"decision": decision, "add": add or None, "drop_items": [], "to_requester": said, "say": said,
                 "to_agents": f"The Requester decided: {decision}.", "instruction_to_adaptation": None, "next": "Adaptation"}
 
-    def _log_call(self, fn, task, system, user, raw, reply, secs, tools=None, call_no=None):
+    def _log_call(self, fn, task, system, user, raw, reply, secs, tools=None, call_no=None, cut=None):
         meta = dict(llm.LAST_META)
         rec = {"id": call_no or self.calls, "fn": fn, "step": self.step, "cycle": self.cycle, "t": time.strftime("%H:%M:%S"),      # P150 (D626)
                "seconds": round(secs, 2), "model": None if llm.MOCK else meta.get("model") or llm.MODEL,
@@ -5462,7 +5538,7 @@ class J2Run:
                "tokens": ({"input": meta.get("input_tokens"), "output": meta.get("output_tokens")}
                           if meta.get("input_tokens") or meta.get("output_tokens") else None),
                "chars": {"prompt": len(system) + len(user), "reply": len(raw)},
-               "inputs": self._inputs(fn, task),
+               "inputs": self._inputs(fn, task, **(cut or {})),
                "reply": {k: v for k, v in reply.items() if k != "reason"} if isinstance(reply, dict) else None,
                "reason": reply.get("reason") if isinstance(reply, dict) else None,
                **({"atom": self.atom} if self.atom else {}),

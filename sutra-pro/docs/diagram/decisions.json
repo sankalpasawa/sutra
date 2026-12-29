@@ -4065,5 +4065,10 @@
   "id": "D892",
   "label": "The Terminal tab says who gave an agent each input and who its reply went to (D892)",
   "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D893",
+  "label": "Identity decides on a shorter prompt (D893)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
