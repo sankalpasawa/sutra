@@ -6808,3 +6808,17 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Prompt change (D249): the user text of these calls. No system prompt changed.
 - Tests: tests/engine/test_adaptation_short_prompt_d894.py. Each rule was broken on purpose, one at a time, and a test failed each time.
 - Diagram: band DEPARTMENT RUNTIME; label "Adaptation fixes on a shorter prompt (D894)".
+
+## D895 — Identity does not ask again how to finish when the Requester said to go on without running (P324)
+- Date: 2026-12-29
+- Sources: the owner's order: tests could not start on the computer, Identity asked, the Requester said to go on without running, the team fixed what it could, Audit ran again, and Identity asked how to finish a second time, although nothing new could be done.
+- Found: when Audit says BLOCKED_BY_EVIDENCE code runs the item's own check (D808), but when that check could not start its cause was dropped, so code never learned that the computer, not the work, stopped it. And nothing remembered the answer.
+- Decided: (1) that cause is kept in a new field of the audit, `mechanical["own_check_not_run"]`, never in `not_run`: D477's endings, options and repeat rule read that one and are unchanged. Only a cause the check itself names is kept. (2) Identity's reply after the Requester's answer has one more field, `go_on_without_running` (true, false, null; null changes nothing), kept in `without_running.json` of the run folder, so a restart and a continued run have it. (3) After every ending code already has, and right before Identity decides on an audit, the case is settled when the answer is true; at least one done-when item is not passed, and each such item is blocked by a cause of class "machine"; every condition is met or unchecked; no extra issue is NEEDS_REVISION; Audit needs no fact; no real run is still required; no later stage is left. Only then Identity's task says not to ask again, and it may set `finish_without_running`. (4) That ends the run as the Requester's own "finish as it is" does. Code, not the model, writes the message; it and the outcome name what was never run, and the outcome starts "Done with open items".
+- A quality check that names a real mistake still goes back to Adaptation, as before.
+- In every other case nothing changes. A warning condition that is not met also keeps a case from being settled.
+- Works with the full and the short prompt: it does not depend on `J2_SLIM`.
+- Not proven: that the real model fills the two fields as asked. That needs paid calls, which were not made.
+- Rejected: the cause in `not_run` (it would end runs D477 does not end today); the answer in the charter or the decisions (every prompt shows those).
+- Prompt change (D249): one reply field for every answer of the Requester that a model reads; the note and `finish_without_running` only in a settled case.
+- Tests: tests/engine/test_go_on_without_running_d895.py. Each rule was broken on purpose, one at a time, and a test failed each time.
+- Diagram: band DEPARTMENT RUNTIME; label "Go on without running is asked once (D895)".

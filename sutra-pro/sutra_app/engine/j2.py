@@ -3274,6 +3274,15 @@ REMIND_MINUTES = float(os.getenv("J2_REMIND_MINUTES") or (0 if llm.MOCK else 60)
 WAIT_FMT = ('"wait": bool (true only when the Requester says something they are doing themselves is still going, such as a run '
             'still running, and there is nothing new to check until they report: code then waits for their next message and '
             'nobody checks meanwhile; false otherwise), ')      # P83 (D507)
+# P324 (D895): the Requester's answer to "it can't be run here", kept in WITHOUT_RUNNING of the run folder, and what Identity is told once it settles the case
+WITHOUT_RUNNING = "without_running.json"
+GO_ON_FMT = ('"go_on_without_running": bool|null (true when they say to go on or finish although programs or tests can\'t be run here; false when '
+             'they say it works now or they want it run; null when they don\'t say), ')
+FINISH_FMT = ('"finish_without_running": bool (true when all that is left is that things were not run: code then ends the run and says what was '
+              'never run; false otherwise), ')
+GO_ON_NOTE = ("\nALREADY ANSWERED BY THE REQUESTER: programs and tests can't be run on this computer, and they said to go on without running them. "
+              "Do not ask them about that again. If a quality check names a real mistake that can be fixed by reading, send it back to Adaptation as "
+              "usual. If all that is left is that things were not run, set finish_without_running=true.")
 PICK_MARK = " (recommended)"      # P314 (D875): what the page reads as the suggested option (P52)
 
 
@@ -4096,6 +4105,13 @@ def not_run(audit, x):
 def unchecked(audit, x):
     """P59 (D477): the machine, not the build, stopped the check of this row or condition."""
     return (not_run(audit, x) or {}).get("class") == "machine"
+
+
+def stopped(audit, x):
+    """P324 (D895): not_run() for a row or condition of audit, also when Audit itself was blocked and the item's own check, which code then ran,
+    could not start: that cause is in mechanical["own_check_not_run"], which nothing else reads and no prompt shows."""
+    own = ((audit or {}).get("mechanical") or {}).get("own_check_not_run")
+    return not_run(audit, x) or not_run({"mechanical": {"not_run": own}}, x)
 
 
 def workable(audit, machine=True):      # P59 (D477): machine=False leaves out what only the machine stopped (unchecked, and no render check)
@@ -8517,7 +8533,7 @@ class J2Run:
                       '[{"item": int, "fact": str}] (facts the Requester supplied, by done-when item), '
                       '"still_to_be_confirmed": [{"item": int, "fact": str}] (facts they said they can\'t supply yet), '
                       '"instruction_to_adaptation": str|null, '
-                      + WAIT_FMT + next_field(("audit", "adaptation"), "Audit to re-check the current build when the deliverable needs no "
+                      + GO_ON_FMT + WAIT_FMT + next_field(("audit", "adaptation"), "Audit to re-check the current build when the deliverable needs no "
                                    "change; Adaptation when it must change (e.g. real details to put in)") + "}",
                       f"YOU ASKED THE REQUESTER: {json.dumps(h.get('asked'), ensure_ascii=False)}\nTHE REQUESTER "
                       f"ANSWERED: {answer}\nDONE-WHEN (by item number; numbers never change, F-n is item n): "
@@ -8532,6 +8548,8 @@ class J2Run:
                          "leaving out can come together. Code applies it. The Requester's decision is final: you may "
                          "say what won't fit in the budget, never refuse it." if limit else "") + drop_task, mock)
         heard = not coded and self._hear_stages(r, h)      # P54 (D470): before the decision is acted on
+        if isinstance(r.get("go_on_without_running"), bool):      # P324 (D895): null changes nothing; the file outlives a restart and a resume
+            self.save(WITHOUT_RUNNING, {"go_on_without_running": r["go_on_without_running"]})
         rr, said = self._real_run_nums(), set()
         for k in ("confirmed", "still_to_be_confirmed"):    # a real run's items: only its receipt decides them, never an answer
             said |= {as_int(x.get("item")) for x in r.get(k) or [] if isinstance(x, dict) and as_int(x.get("item")) in rr}
@@ -9149,6 +9167,30 @@ class J2Run:
                         out[("item", i)] = f"{text} (not checked yet)"
         return list(out.values()) or ([] if last else ["nothing has been checked yet"])
 
+    def _settled_without_running(self, last, fails, facts):
+        """P324 (D895): the Requester said to go on without running, and all that keeps the done-when items open is that this computer could not run
+        their checks: every item that is not passed is blocked by a cause of class "machine" (stopped), every condition is met or unchecked, no
+        extra issue needs a revision, Audit needs no fact, no real run is still required and no later stage is left. Fields only."""
+        if not fails or not last or not last.get("version") or (_read(self.dir, WITHOUT_RUNNING) or {}).get("go_on_without_running") is not True:
+            return False
+        rows = [r for r in last["results"] if not r["pass"]]
+        return bool(rows) and all(r["verdict"] == "BLOCKED_BY_EVIDENCE" and (stopped(last, r) or {}).get("class") == "machine" for r in rows) \
+            and all(c["met"] or unchecked(last, c) for c in last.get("conditions") or []) \
+            and not any(x.get("verdict") == "NEEDS_REVISION" for x in last.get("extra_issues") or []) \
+            and not facts and not self._real_run_pending() and not self._real_run_open() and not self.stages[self.stage_i + 1:]
+
+    def _finish_without_running(self, last):
+        """P324 (D895): the end of a settled case, as the Requester's own "finish as it is" (_ship_outcome, _accept_open). Code writes the message:
+        what was never run, and each quality check still open."""
+        never = "; ".join([f"item {self._no(r['criterion'])}: {r['criterion'].rstrip('.')} ({stopped(last, r)['status']})" for r in last["results"] if not r["pass"]]
+                          + [f"{c['text'].rstrip('.')} ({stopped(last, c)['status']})" for c in last.get("conditions") or [] if not c["met"]])
+        still = "; ".join(r["criterion"].rstrip(".") for r in last.get("rubric") or [] if not r["pass"] and not self._is_accepted(r))
+        self.post("identity", f"We'll finish the {self._noun()} as it is now, without running it, as you said. Never run on this computer, so not tested: "
+                              f"{never}." + (f" Also still open: {still}." if still else ""), to_user=True, next="user", done=True)
+        self.outcome = self._ship_outcome("without running it, on the Requester's decision") + f" Never run on this computer: {never}."
+        self._accept_open()
+        self.turn = None
+
     def _only_tbc(self, fails, last):
         """Only the Requester can close what is left: every open done-when and rubric item of the last audit is to be confirmed, and no
         problem the machine found is open. D841: on every output; the render check it also asked for ran only on a page, so on a folder
@@ -9232,6 +9274,7 @@ class J2Run:
             return self._identity_limit({"reason": f"Out of budget: {self.budget - self.spent} of {self.budget} work credits "
                                                    f"left, so nothing more can be funded, and the {self._noun()} isn't "      # P166 (D645)
                                                    "workable yet.", "out_of_budget": True})
+        settled = self._settled_without_running(last, fails, facts)      # P324 (D895): after every ending above
 
         def mock():
             if not fails and self.doc:
@@ -9249,7 +9292,7 @@ class J2Run:
         r = self.call("identity", '{' + REPLY_FMT + ', "clause": str, "done": bool, "needs_requester": bool, '
                       '"requester_questions": [{"question": str, "kind": "decision"|"fact", "item": int|null'
                       + (", " + ABOUT_FMT if self.auto else "") + '}], '
-                      '"instruction_to_adaptation": str|null, ' + DECIDE_FMT + ', '
+                      '"instruction_to_adaptation": str|null, ' + DECIDE_FMT + ', ' + (FINISH_FMT if settled else "")
                       + next_field(("user", "adaptation"), "Requester when done=true or needs_requester=true; "
                                    "Adaptation for rework") + "}",
                       f"AUDIT'S FINDINGS (all, in full): {json.dumps(findings, ensure_ascii=False)}\n"
@@ -9264,9 +9307,11 @@ class J2Run:
                       "decision when it asks them to choose between ways to go on (Decide for me may pick a typical "
                       "choice), fact when it asks for something only they know or that happened (only they, or code "
                       "from its records, can answer it); and item: the done-when item number it is about, or null. "
-                      + DECIDE_RULE, mock,
+                      + DECIDE_RULE + (GO_ON_NOTE if settled else ""), mock,
                       defaults=(self._ready_line(), "") if not fails else
                       (f"We're still working on the {self._noun()}.", "Not workable yet: rework the failing findings."))
+        if settled and r.get("finish_without_running") is True:      # P324 (D895)
+            return self._finish_without_running(last)
         if not fails and r.get("done"):
             return self._goal_done(r)
         if not fails and self.accepted:
@@ -14350,6 +14395,8 @@ class J2Run:
                                   "note": f"Audit could not check this itself; code ran its check ({chk.get('type')}): {res['evidence']}. "
                                           f"(Audit's own note: {row.get('note') or 'none'})"}
                     self._event("validator", "item_check", f"{row['id']} item {row['item']}: passed by code's own check after Audit was blocked")
+                elif res.get("pass") is None and res.get("not_run"):      # P324 (D895): the cause is kept, apart from P59's: its endings read as before
+                    mech.setdefault("own_check_not_run", {})[row["id"]] = res["not_run"]
                 continue
             if not row["pass"]:
                 continue
