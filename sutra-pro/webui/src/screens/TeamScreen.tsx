@@ -1,299 +1,156 @@
-import { useCallback, useMemo, useState } from 'react'
-import type { ReactElement } from 'react'
-import { continuableTask } from '../api/teamActions'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import type { DepartmentWire } from '../api/orgTeams'
-import { isPersonKey } from '../api/teamRun'
-import type { ChatRow, TeamState } from '../api/teamRun'
+import { mapTeamState } from '../api/teamRun'
 import { ArchivedBanner } from '../components/ArchivedBanner'
-import { TeamAgents } from '../components/session/TeamAgents'
 import { LinkButton } from '../components/ui/Button'
 import { Failed, Nothing, Waiting } from '../components/ui/States'
 import { useArchivedBanner } from '../hooks/useArchivedBanner'
-import { useTeamList } from '../hooks/useTeamList'
-import { useArtifacts, useTeamDept, useTeamRun } from '../hooks/useTeamRun'
+import { useArtifacts, useRunMap, useTeamDept, useTeamRun } from '../hooks/useTeamRun'
 import { agentOrgRoute, teamRoute } from '../lib/routes'
-import type { TeamTab } from '../lib/routes'
-import { AgentPanel } from './team/AgentPanel'
-import type { DraftSeed } from '../components/chat/Composer'
-import { TeamChat } from './team/TeamChat'
-import { CenterTabs, resolveTab } from './team/CenterTabs'
-import { CrewRail } from './team/CrewRail'
-import { MadeTab } from './team/MadeTab'
-import { WorkGraph } from './team/WorkGraph'
-import { PagePreview, pageOf } from './team/PagePreview'
-import { PartDrawer } from './team/PartDrawer'
-import type { DrawerSubject } from './team/PartDrawer'
-import { PlanRail } from './team/PlanRail'
-import { TeamBanner } from './team/TeamBanner'
-import { TeamEmpty } from './team/TeamEmpty'
-import { TeamHeader } from './team/TeamHeader'
-import { crew } from './team/crew'
-import { progressOf } from './team/journey'
-import { addressText, isAsking, isRunning, settledCount, titleOf } from './team/phase'
-import { useCrumb } from './team/crumb'
+import { RunContext } from './team/RunContext'
+import type { Run, RunTab, RunView } from './team/RunContext'
+import { buildNest } from './team/map/nest'
+import { MapView } from './team/map/MapView'
+import { FilesView } from './team/files/FilesView'
+import { PageView } from './team/page/PageView'
+import { PlanView } from './team/plan/PlanView'
+import { ResultView } from './team/result/ResultView'
+import { Headline } from './team/run/Headline'
+import { Idle } from './team/run/Idle'
+import { RunBar } from './team/run/RunBar'
+import { StopNote } from './team/run/StopNote'
+import { Strip, useMinute } from './team/run/Strip'
+import { readView, writeView } from './team/run/address'
+import { handsOf } from './team/run/hands'
+import { isReady, isSend, standingOf } from './team/run/standing'
+import { useWide } from './team/run/useWide'
+import { RunSide } from './team/side/RunSide'
 import { useTeamAsks } from './team/useTeamAsks'
-import '../styles/team.css'
-import '../styles/team-chat.css'
+import '../styles/run.css'
 
-/** The native team page, `/team/:deptId`: where a project's team is in its run, who is doing what, the plan, and how the output was
- *  made. It reads the engine's own routes (see api/teamRun.ts) and lives in the app's shell and theme; it never opens the old page.
- *  `?run=<j2-...>` shows a saved run, `?tab=` the centre tab, `?chat=1` opens Asha's chat in the right-hand panel and `?agent=<who>` an agent's Claude
- *  session there. `?agent=all` is the Agent view: a page of cards, the width of the team page, in place of the rail, the centre and the panel (D579). */
+/** The page of a project, `/team/:deptId`: one run, how it stands, and everything in it. It reads the engine's own routes (api/teamRun.ts) once and gives
+ *  them to its views (team/RunContext). `?run=<j2-...>` shows a saved run; the rest of the address is team/run/address.ts. */
 export function TeamScreen(): ReactElement {
   const { deptId } = useParams()
   const { read, reload } = useTeamDept(deptId)
 
-  if (read.status === 'loading') return <Waiting rows={6} label="Loading the team…" />
+  if (read.status === 'loading') return <Whole><Waiting rows={6} label="Loading the project…" /></Whole>
   if (read.status === 'missing')
     return (
-      <Nothing title={`No team called ${deptId ?? ''}`.trim()} text="It may have been deleted, or the link is out of date.">
-        <LinkButton to={agentOrgRoute()}>See all teams</LinkButton>
-      </Nothing>
+      <Whole>
+        <Nothing title={`There is no project called ${deptId ?? ''}`.trim()} text="It may have been deleted, or the link is out of date.">
+          <LinkButton to={agentOrgRoute()}>See all teams</LinkButton>
+        </Nothing>
+      </Whole>
     )
-  if (read.status === 'error') return <Failed title="This team could not be read" text={read.message} onRetry={reload} />
-  return <TeamPage key={deptId} deptId={deptId as string} dept={read.dept} />
+  if (read.status === 'error')
+    return (
+      <Whole>
+        <Failed title="This project could not be read" text={read.message} onRetry={reload} />
+      </Whole>
+    )
+  return <TeamPage key={deptId} deptId={deptId as string} dept={read.dept} onDept={reload} />
 }
 
-function TeamPage({ deptId, dept }: { deptId: string; dept: DepartmentWire }): ReactElement {
+/** A page that holds only one thing: what is awaited, missing or broken. */
+const Whole = ({ children }: { children: ReactNode }): ReactElement => <div className="run-whole">{children}</div>
+
+const NOTHING = mapTeamState({})
+
+function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWire; onDept: () => void }): ReactElement {
   const [params, setParams] = useSearchParams()
   const run = params.get('run') || undefined
-  const tabParam = params.get('tab')
   const archived = useArchivedBanner()
-  const { read, reload } = useTeamRun(deptId, run)
-  const name = dept.name || deptId
-  const side = sideOf(params)
-  const setQuery = (changes: Record<string, string | null>): void =>
-    setParams(
-      (prev) => {
-        const next = new URLSearchParams(prev)
-        for (const [k, v] of Object.entries(changes)) {
-          if (v === null) next.delete(k)
-          else next.set(k, v)
-        }
-        return next
-      },
-      { replace: true },
-    )
-
-  if (read.status === 'loading') return <Waiting rows={6} label="Loading the team…" />
-  if (read.status === 'error') return <Failed title="This team could not be read" text={read.message} onRetry={reload} />
-  if (read.status === 'empty') {
-    return run ? (
-      <Nothing title="That saved run could not be found" text="It may have been removed.">
-        <LinkButton to={teamRoute(deptId)}>Back to {name}</LinkButton>
-      </Nothing>
-    ) : (
-      <div className="team">
-        <ArchivedBanner archived={archived.archived} note={archived.note} />
-        <TeamEmpty dept={deptId} name={name} archived={archived.archived} onSent={reload} />
-      </div>
-    )
-  }
-  const started = read.chat.length > 0 || !!read.state.saved
-  if (!started) {
-    return (
-      <div className="team">
-        <ArchivedBanner archived={archived.archived} note={archived.note} />
-        <TeamEmpty dept={deptId} name={name} archived={archived.archived} onSent={reload} />
-      </div>
-    )
-  }
-  return (
-    <TeamRunView
-      deptId={deptId}
-      run={run}
-      state={read.state}
-      chat={read.chat}
-      archived={archived}
-      tabParam={tabParam}
-      dept={dept}
-      side={side}
-      onTab={(t) => setQuery({ tab: t })}
-      onSide={(next) => setQuery({ chat: next.chat ? '1' : null, agent: next.agent ?? null })}
-      onReload={reload}
-    />
-  )
-}
-
-/** What the page opens, as the URL holds it: Asha's chat (`?chat=1`) or one agent's session (`?agent=<person | function | step>`) in the right-hand panel,
- *  or the Agent view (`?agent=all`) as a page of its own. The chat wins when both are present. */
-export type Side = { chat: boolean; agent: string | null }
-export const AGENT_ALL = 'all'
-function sideOf(params: URLSearchParams): Side {
-  const agent = params.get('agent')
-  return { chat: params.get('chat') === '1', agent: agent && /^[A-Za-z0-9_.-]{1,40}$/.test(agent) ? agent : null }
-}
-
-function TeamRunView({
-  deptId,
-  run,
-  state,
-  chat,
-  archived,
-  tabParam,
-  dept,
-  side,
-  onTab,
-  onSide,
-  onReload,
-}: {
-  deptId: string
-  run: string | undefined
-  state: TeamState
-  chat: ChatRow[]
-  archived: { archived: boolean; note: string }
-  /** The `?tab=` value as the address holds it; the tab it names depends on whether the team builds a page. */
-  tabParam: string | null
-  dept: DepartmentWire
-  side: Side
-  onTab: (t: TeamTab) => void
-  onSide: (next: Side) => void
-  onReload: () => void
-}): ReactElement {
-  const [drawer, setDrawer] = useState<DrawerSubject | null>(null)
-  const artifacts = useArtifacts(deptId, run, `${state.total}|${state.status}|${state.versions}`)
+  const { read, reload, expect, coming } = useTeamRun(deptId, run)
   const asks = useTeamAsks(deptId)
-  const { teams } = useTeamList()
-  const row = teams.find((t) => t.id === deptId) ?? null
-  const title = titleOf(state, chat)
-  const crumb = useCrumb(deptId, title)
-  const [planOpen, setPlanOpen] = useState(false)
-  const lines = useMemo(() => crew(state, chat, asks.items), [state, chat, asks.items])
-  // a team that builds a page has a Page tab: the run says it (`page`), or the run's own list holds a page
-  const hasPage = state.page !== '' || pageOf(artifacts.list) !== null
-  const tab = resolveTab(tabParam, hasPage)
-  // "Ask for a change" on the Page tab opens Asha's chat with the sentence started (a new object each time: one ask, one fill)
-  const [seed, setSeed] = useState<DraftSeed | null>(null)
-  const askChange = useCallback(
-    (text: string) => {
-      setSeed({ text })
-      onSide({ chat: true, agent: null })
+  const wide = useWide()
+  const [words, setHeadline] = useState<{ h1: string; sub: string } | null>(null)
+
+  const ready = read.status === 'ready'
+  const state = ready ? read.state : NOTHING
+  const chat = useMemo(() => (ready ? read.chat : []), [ready, read])
+  const stamp = ready ? `${state.runId}|${state.total}|${state.status}|${state.versions}|${state.calls.length}|${state.live.map((l) => l.key).join()}` : ''
+  const { map, error } = useRunMap(deptId, run, stamp)
+  const { list: made } = useArtifacts(deptId, run, stamp)
+  // the project's own row says which task can go on: it changes with the run
+  useEffect(() => {
+    if (state.status) onDept()
+  }, [state.status, onDept])
+
+  const name = dept.name || deptId
+  const nest = useMemo(() => {
+    if (!map) return null
+    const waits = new Set(state.paused?.workflow ? [state.paused.workflow] : [])
+    return buildNest(map, name, { busy: new Set(state.live.map((l) => l.key)), asks: waits, live: state.status === 'running' })
+  }, [map, name, state])
+  const hands = useMemo(() => handsOf(state), [state])
+  const standing = useMemo(() => {
+    const s = standingOf({ state, chat, asks: asks.items, dept, name, nest, hands })
+    return coming && s.kind !== 'working' ? { ...s, kind: 'working' as const, badge: 'wait' as const, word: 'Starting', h1: 'It goes on from where it stopped.', sub: 'The first builder is on its way.' } : s
+  }, [state, chat, asks.items, dept, name, nest, hands, coming])
+
+  const hasResult = isReady(state) || isSend(state)
+  const tabs = useMemo((): RunTab[] => [...(hasResult ? (['result'] as const) : []), 'map', ...(state.page && !hasResult ? (['page'] as const) : []), 'plan', 'files'], [hasResult, state.page])
+  const view = useMemo(() => readView(params, { tabs, docs: state.docsetFiles, wide }), [params, tabs, state.docsetFiles, wide])
+  const go = useCallback(
+    (to: Partial<RunView>) => {
+      const next = { ...view, ...to }
+      if (to.tab !== undefined && to.tab !== 'map' && to.at === undefined) Object.assign(next, { at: '', through: false })
+      setParams((prev) => writeView(prev, next, wide), { replace: next.at === view.at })
     },
-    [onSide],
+    [view, wide, setParams],
   )
-  const closeDrawer = useCallback(() => setDrawer(null), [])
-  const openPart = useCallback((sec: string) => setDrawer({ kind: 'part', sec }), [])
-  const openArt = useCallback(
-    (name: string) => {
-      const d = artifacts.list?.deliverables.find((x) => x.name === name)
-      if (d) setDrawer({ kind: 'art', name: d.name, label: d.label, file: d.file })
-    },
-    [artifacts.list],
+  const again = useCallback(() => {
+    reload()
+    onDept()
+  }, [reload, onDept])
+
+  const now = useMinute(standing.kind === 'working')
+  const value = useMemo(
+    (): Run => ({ deptId, name, dept, run, state, chat, asks, archived: archived.archived, map, mapError: error, nest, hands, standing, made, view, go, setHeadline, reload: again, expect }),
+    [deptId, name, dept, run, state, chat, asks, archived.archived, map, error, nest, hands, standing, made, view, go, again, expect],
   )
 
-  const openChat = side.chat
-  const openAgents = !openChat && side.agent === AGENT_ALL
-  const openAgent = !openChat && side.agent !== null && side.agent !== AGENT_ALL ? side.agent : null
-  const hasSide = openChat || openAgent !== null
-  const closeSide = useCallback(() => onSide({ chat: false, agent: null }), [onSide])
-  const openedPerson = openAgent && isPersonKey(openAgent) ? openAgent : null
-
+  if (read.status === 'loading') return <Whole><Waiting rows={6} label="Loading the project…" /></Whole>
+  if (read.status === 'error')
+    return (
+      <Whole>
+        <Failed title="This project could not be read" text={read.message} onRetry={reload} />
+      </Whole>
+    )
+  if (read.status === 'empty' && run)
+    return (
+      <Whole>
+        <Nothing title="That saved run could not be found" text="It may have been removed.">
+          <LinkButton to={teamRoute(deptId)}>Back to {name}</LinkButton>
+        </Nothing>
+      </Whole>
+    )
+  const begun = ready && (chat.length > 0 || state.saved !== '')
+  const strip = view.tab !== 'result' && begun
   return (
-    <div className="team">
-      <ArchivedBanner archived={archived.archived} note={archived.note} />
-      <TeamHeader
-        deptId={deptId}
-        run={run}
-        title={title}
-        row={row}
-        crumb={crumb}
-        progress={progressOf(state)}
-        state={state}
-        chat={chat}
-        asks={asks.items}
-        fileCount={(artifacts.list?.deliverables.length ?? 0) + (artifacts.list?.records ?? 0)}
-        archived={archived.archived}
-        liveTaskId={typeof dept.live_task_id === 'string' ? dept.live_task_id : null}
-        continueTaskId={continuableTask(dept)}
-        chatOpen={openChat}
-        agentsOpen={openAgents}
-        onChat={() => (openChat ? closeSide() : onSide({ chat: true, agent: null }))}
-        onAgents={() => (openAgents ? closeSide() : onSide({ chat: false, agent: AGENT_ALL }))}
-        onReset={onReload}
-      />
-      {openAgents ? (
-        <div className="team-body is-page">
-          <TeamAgents deptId={deptId} runId={run} onClose={closeSide} />
-        </div>
-      ) : (
-        <div className={`team-body${hasSide ? ' has-side' : ''}`}>
-          <aside className="team-rail" aria-label="Your team and the plan">
-            <CrewRail
-              lines={lines}
-              open={openedPerson}
-              onOpen={(who) => onSide({ chat: false, agent: openedPerson === who ? null : who })}
-              plan={{ done: settledCount(state), total: state.partsTotal, open: planOpen, onToggle: () => setPlanOpen((o) => !o) }}
-              chat={{ open: openChat, ask: lines.asha.ask, onToggle: () => (openChat ? closeSide() : onSide({ chat: true, agent: null })) }}
-            />
-            <PlanRail state={state} phoneOpen={planOpen} onOpenPart={openPart} />
-          </aside>
-          <section className="team-main" aria-label="The work">
-            <TeamBanner state={state} chat={chat} asks={asks.items} onAnswer={() => onSide({ chat: true, agent: null })} />
-            <CenterTabs
-              tab={tab}
-              onTab={onTab}
-              live={isRunning(state)}
-              address={addressText(state)}
-              page={
-                hasPage ? (
-                  <PagePreview
-                    dept={deptId}
-                    run={run}
-                    parts={state.parts}
-                    list={artifacts.list}
-                    live={isRunning(state)}
-                    waiting={isRunning(state) || isAsking(state, chat, asks.items)}
-                    onAsk={askChange}
-                    onOpenPart={openPart}
-                  />
-                ) : null
-              }
-            >
-              <MadeTab dept={deptId} run={run} state={state} chat={chat} asks={asks.items} artifacts={artifacts} onOpenPart={openPart} onOpenArt={openArt} />
-              <WorkGraph dept={deptId} run={run} live={isRunning(state)} />
-            </CenterTabs>
-          </section>
-          {hasSide && (
-            <aside
-              className="team-side"
-              aria-label={openChat ? 'Chat with Asha' : 'An agent’s session'}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') closeSide()
-              }}
-            >
-              {openChat ? (
-                <TeamChat
-                  deptId={deptId}
-                  sessionId={typeof dept.session_id === 'string' && dept.session_id ? dept.session_id : null}
-                  state={state}
-                  chat={chat}
-                  asks={asks}
-                  archived={archived.archived}
-                  seed={seed}
-                  numbers={{}}
-                  folded={false}
-                  onFold={closeSide}
-                />
-              ) : (
-                openAgent && (
-                  <AgentPanel
-                    key={openAgent}
-                    deptId={deptId}
-                    runId={run}
-                    param={openAgent}
-                    state={state}
-                    line={openedPerson ? lines[openedPerson] : null}
-                    onMessage={() => onSide({ chat: true, agent: null })}
-                    onClose={closeSide}
-                  />
-                )
-              )}
-            </aside>
+    <RunContext.Provider value={value}>
+      <div className="k-screen">
+        <section className="k-pg" aria-label={name}>
+          <RunBar tabs={tabs} off={!begun} />
+          <ArchivedBanner archived={archived.archived} note={archived.note} />
+          {begun ? (
+            <>
+              <Headline standing={standing} words={view.tab === 'map' ? words : null} state={state} chat={chat} now={now} />
+              <StopNote />
+              <div className="run-body" data-tab={view.tab}>
+                {view.tab === 'result' ? <ResultView /> : view.tab === 'page' ? <PageView /> : view.tab === 'plan' ? <PlanView /> : view.tab === 'files' ? <FilesView /> : <MapView />}
+              </div>
+              {strip && <Strip live={standing.kind === 'working'} />}
+            </>
+          ) : (
+            <Idle />
           )}
-        </div>
-      )}
-      {drawer && <PartDrawer dept={deptId} run={run} subject={drawer} state={state} onClose={closeDrawer} onOpenPart={openPart} />}
-    </div>
+        </section>
+        {(begun || params.has('side')) && <RunSide />}
+      </div>
+    </RunContext.Provider>
   )
 }

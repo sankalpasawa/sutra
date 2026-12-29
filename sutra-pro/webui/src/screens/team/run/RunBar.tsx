@@ -1,0 +1,81 @@
+import type { ReactElement } from 'react'
+import { siteHref } from '../../../api/teamResult'
+import { Button, LinkButton } from '../../../components/ui/Button'
+import { Icon } from '../../../components/ui/Icon'
+import type { IconName } from '../../../components/ui/Icon'
+import { StateBadge } from '../../../components/ui/Mark'
+import { TopBar } from '../../../components/ui/Page'
+import { Tabs } from '../../../components/ui/controls'
+import { teamRoute } from '../../../lib/routes'
+import { useRun } from '../RunContext'
+import type { RunTab } from '../RunContext'
+import { RunMenu } from '../side/RunMenu'
+import { StopRun } from '../side/StopRun'
+import { useGoOn } from './useGoOn'
+
+const TABS: Record<RunTab, { label: string; icon: IconName }> = {
+  result: { label: 'Result', icon: 'box' },
+  map: { label: 'Map', icon: 'tree' },
+  page: { label: 'Page', icon: 'globe' },
+  plan: { label: 'Plan', icon: 'list' },
+  files: { label: 'Files', icon: 'folder' },
+}
+
+/** The one thing to do with the run as it stands: stop it, let it go on, open what it made, or leave an earlier run. */
+function MainAction(): ReactElement | null {
+  const { deptId, run, state, standing, view, archived, go } = useRun()
+  const on = useGoOn()
+  if (run)
+    return (
+      <LinkButton to={teamRoute(deptId)} icon="back">
+        Back to now
+      </LinkButton>
+    )
+  if (standing.kind === 'working') return archived ? null : <StopRun />
+  if (standing.kind === 'ready') {
+    if (view.tab === 'result') return null // the buttons stand beside the result
+    return state.page ? (
+      <a className="btn" href={siteHref(deptId)} target="_blank" rel="noopener noreferrer">
+        <Icon name="open" size={14} />
+        Open it
+      </a>
+    ) : (
+      <Button icon="open" onClick={() => go({ tab: 'result' })}>
+        Open it
+      </Button>
+    )
+  }
+  if (!on.can || standing.kind === 'asks' || standing.kind === 'signed-out') return null // a sign-out has its own two steps (StopNote)
+  return (
+    <>
+      {on.refused && (
+        <span role="alert" className="k-t13 k-bad k-ell">
+          {on.refused}
+        </span>
+      )}
+      <Button look="primary" icon="play" disabled={on.busy} onClick={on.start} title="From where it stopped. What is built stays.">
+        Go on
+      </Button>
+      {on.gate}
+    </>
+  )
+}
+
+/** The bar over a run: where you are, how it stands, its views, and the one thing to do. `off`: nothing has run, so there is nothing to look at yet. */
+export function RunBar({ tabs, off }: { tabs: readonly RunTab[]; off?: boolean }): ReactElement {
+  const { name, standing, view, go } = useRun()
+  return (
+    <TopBar
+      crumbs={[{ label: 'All projects', to: '/work' }]}
+      title={name}
+      badge={<StateBadge state={standing.badge}>{standing.word}</StateBadge>}
+      tabs={<Tabs label="What the middle shows" items={tabs.map((key) => ({ key, ...TABS[key], off }))} on={view.tab} onPick={(tab) => go({ tab })} />}
+      actions={
+        <>
+          <MainAction />
+          <RunMenu />
+        </>
+      }
+    />
+  )
+}

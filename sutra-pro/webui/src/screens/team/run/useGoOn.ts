@@ -1,0 +1,39 @@
+import { useState } from 'react'
+import type { ReactElement } from 'react'
+import { actionRefusal, continuableTask, continueTask } from '../../../api/teamActions'
+import { useGate } from '../../start/useGate'
+import { useRun } from '../RunContext'
+
+export interface GoOn {
+  /** The run can go on from where it stopped, and you may say so. */
+  can: boolean
+  busy: boolean
+  /** Why it did not, in plain words. */
+  refused: string
+  start: () => void
+  /** What stands in the way, when something does: a sign-in, or the room that programs run in. */
+  gate: ReactElement | null
+}
+
+/** "Go on": the run's newest task goes on from where it stopped, with everything that is built. */
+export function useGoOn(): GoOn {
+  const { run, dept, archived, expect } = useRun()
+  const [busy, setBusy] = useState(false)
+  const [refused, setRefused] = useState('')
+  const { pass, gate } = useGate()
+  const task = run || archived ? null : continuableTask(dept)
+  const go = async (id: string): Promise<void> => {
+    setBusy(true)
+    setRefused('')
+    try {
+      if (!(await pass())) return
+      await continueTask(id)
+      expect()
+    } catch (err) {
+      setRefused(actionRefusal('continue', err))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return { can: task !== null, busy, refused, start: () => void (task && !busy && go(task)), gate }
+}

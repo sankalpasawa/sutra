@@ -1,0 +1,85 @@
+import type { CallRow, LiveAgent, TeamState } from '../../../api/teamRun'
+
+/** One workflow as its builder's calls tell it: who had it, from when to when, and what it cost. */
+export interface Hand {
+  /** Builder 1, 2, 3 ... */
+  builder: number
+  /** Unix seconds. */
+  from: number
+  /** When its last call ended; null while it is at work. */
+  to: number | null
+  /** The time its builder really worked, without the pauses between two calls. */
+  seconds: number
+  usd: number
+  calls: number
+}
+
+const DAY = 86_400
+const secondsOf = (t: string): number | null => {
+  const m = /^(\d\d?):(\d\d)(?::(\d\d))?/.exec(t)
+  return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3] ?? 0) : null
+}
+
+/** When a run began (Unix seconds), from its id "j2-20260512-140200"; null for an id of another shape. */
+export function beganAt(runId: string): number | null {
+  const m = /^j2-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)/.exec(runId)
+  if (!m) return null
+  const [y, mo, d, h, mi, s] = m.slice(1).map(Number) as [number, number, number, number, number, number]
+  return new Date(y, mo - 1, d, h, mi, s).getTime() / 1000
+}
+
+/** Puts days to the clock times of a run's rows, which come in the order they were written: a clock that goes back by more than an hour is the next day. */
+export function dater(runId: string): (t: string) => number | null {
+  const start = beganAt(runId)
+  let last = start ?? 0
+  return (t) => {
+    const s = secondsOf(t)
+    if (start === null || s === null) return null
+    const midnight = new Date(last * 1000).setHours(0, 0, 0, 0) / 1000
+    let at = midnight + s
+    if (at < last - 3600) at += DAY
+    last = Math.max(last, at)
+    return at
+  }
+}
+
+const isFlow = (key: string): boolean => /^W-/.test(key)
+
+/** Two calls for one workflow with less than this between them are one go at it: its builder waited for a check, and did nothing else. */
+const PAUSE = 600
+
+/** The record names a builder by its workflow only. Builders are alike and each takes one workflow at a time, so they are numbered as they were needed: a
+ *  workflow goes to the lowest number that is free when it begins. The same record always gives the same numbers. */
+export function handsOf(state: Pick<TeamState, 'runId' | 'calls' | 'live'>): ReadonlyMap<string, Hand> {
+  const hands = new Map<string, Hand>()
+  const goes: Array<{ flow: string; from: number; to: number }> = []
+  const at = dater(state.runId)
+  const go = (flow: string, from: number, to: number): void => {
+    const last = goes.filter((g) => g.flow === flow).pop()
+    if (last && from - last.to < PAUSE) last.to = Math.max(last.to, to)
+    else goes.push({ flow, from, to })
+  }
+  const add = (c: CallRow): void => {
+    const end = at(c.t)
+    if (!isFlow(c.fn) || end === null) return
+    go(c.fn, end - c.seconds, end)
+    const had = hands.get(c.fn)
+    if (had) Object.assign(had, { to: end, seconds: had.seconds + c.seconds, usd: had.usd + c.usd, calls: had.calls + 1 })
+    else hands.set(c.fn, { builder: 0, from: end - c.seconds, to: end, seconds: c.seconds, usd: c.usd, calls: 1 })
+  }
+  state.calls.forEach(add)
+  for (const l of state.live.filter((x: LiveAgent) => isFlow(x.key))) {
+    go(l.key, l.since, Infinity)
+    const had = hands.get(l.key)
+    if (had) had.to = null
+    else hands.set(l.key, { builder: 0, from: l.since, to: null, seconds: 0, usd: 0, calls: 0 })
+  }
+  const free: number[] = [] // when each builder is free again
+  for (const g of goes.sort((a, b) => a.from - b.from)) {
+    let i = free.findIndex((t) => t <= g.from + 1) // a call's length is rounded: a second is no overlap
+    if (i < 0) i = free.length
+    free[i] = g.to
+    ;(hands.get(g.flow) as Hand).builder = i + 1
+  }
+  return hands
+}

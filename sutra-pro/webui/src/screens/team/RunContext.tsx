@@ -1,8 +1,10 @@
 import { createContext, useContext } from 'react'
 import type { DepartmentWire } from '../../api/orgTeams'
 import type { RunMap } from '../../api/runMap'
-import type { ChatRow, TeamState } from '../../api/teamRun'
+import type { ArtifactList, ChatRow, TeamState } from '../../api/teamRun'
 import type { Nest } from './map/nest'
+import type { Hand } from './run/hands'
+import type { Standing } from './run/standing'
 import type { TeamAskList } from './useTeamAsks'
 
 /** The views of a run, in the middle of the page. */
@@ -41,12 +43,20 @@ export interface Run {
   mapError: string
   /** The same map as circles. The map, the plan, the headline and the strip count with this one tree. */
   nest: Nest | null
+  /** What the record says about each workflow at work or finished: which builder, from when to when, and for how much (hands.ts). */
+  hands: ReadonlyMap<string, Hand>
+  /** How the run stands in one word and one sentence (standing.ts). */
+  standing: Standing
+  /** The results and papers of the run (`GET /api/artifacts`); null until they are read. */
+  made: ArtifactList | null
   view: RunView
   /** Changes the address: only the parts that are named. A step into a circle can be taken back with the Back button; the rest replaces the entry. */
   go: (to: Partial<RunView>) => void
   /** Puts words for the page's headline in place of its own while a circle is open (null: the page's own again). */
   setHeadline: (h: { h1: string; sub: string } | null) => void
   reload: () => void
+  /** Call it when the run was told to go on (after "Go on", or an answer): its last state stays on the page until it works again. */
+  expect: () => void
 }
 
 export const RunContext = createContext<Run | null>(null)

@@ -70,6 +70,8 @@ export interface ChatRow {
   toUser: boolean
   /** The message waits on the owner's answer. */
   pause: boolean
+  /** The clock time it was written ("14:02:40"), '' when the row has none. */
+  t: string
 }
 
 export interface PausedAsk {
@@ -77,6 +79,8 @@ export interface PausedAsk {
   msg: string
   label: string
   questions: string[]
+  /** The workflow that waits for the answer ("W-6"), '' when the question is about the whole run. */
+  workflow: string
 }
 
 /** One agent working now (state.live: {function-or-workflow-id: {call, since, step, tool, tools}}, no text). */
@@ -85,6 +89,25 @@ export interface LiveAgent {
   since: number
   step: number
   tool: string
+}
+
+/** One finished model call of the run (call_log). `fn` is a function ("audit") or the workflow that its builder worked on ("W-4"). */
+export interface CallRow {
+  id: number
+  fn: string
+  step: number
+  /** The clock time it ended. */
+  t: string
+  seconds: number
+  usd: number
+}
+
+/** What the last check of the run said about one thing that you asked for. */
+export interface Verdict {
+  text: string
+  met: boolean
+  /** How it was proved, or what is missing, in the Reviewer's words. */
+  note: string
 }
 
 export interface DocFile {
@@ -127,6 +150,15 @@ export interface TeamState {
   quietS: number | null
   /** D744 (R-95): files this run saved in the project folder that were changed there since (`folder_changed`), else null. */
   folderChanged: { folder: string; files: string[] } | null
+  /** The run's id; it says when the run began ("j2-20260512-140200"). */
+  runId: string
+  /** Dollars used and allowed; null for a run that does not count in dollars. */
+  usd: { used: number; limit: number | null } | null
+  calls: CallRow[]
+  /** What you asked for, as the Chief of Staff wrote it down. */
+  wanted: string[]
+  /** The newest check of the whole run against what you asked for; empty before the first one. */
+  verdicts: Verdict[]
 }
 
 export function mapPart(raw: unknown): StudioPart | null {
@@ -168,6 +200,7 @@ export function mapChatRow(raw: unknown): ChatRow | null {
     text: str(raw.text),
     toUser: raw.to_user === true,
     pause: !!raw.pause,
+    t: str(raw.t),
   }
 }
 
@@ -180,7 +213,17 @@ function mapPaused(raw: unknown): PausedAsk | null {
     questions: list(raw.questions)
       .map((q) => (isObj(q) ? str(q.question) : str(q)))
       .filter(Boolean),
+    workflow: str(raw.workflow),
   }
+}
+
+const mapCalls = (raw: unknown): CallRow[] =>
+  list(raw).flatMap((c) => (isObj(c) && str(c.fn) ? [{ id: num(c.id), fn: str(c.fn), step: num(c.step), t: str(c.t), seconds: num(c.seconds), usd: num(c.usd) }] : []))
+
+/** The rows of the newest audit, one for each thing that was asked for. */
+const mapVerdicts = (raw: unknown): Verdict[] => {
+  const last = list(raw).filter(isObj).pop()
+  return list(last?.results).flatMap((r) => (isObj(r) && str(r.criterion) ? [{ text: str(r.criterion), met: r.pass === true, note: str(r.note) }] : []))
 }
 
 function mapDocFile(raw: unknown): DocFile | null {
@@ -223,6 +266,11 @@ export function mapTeamState(raw: unknown): TeamState {
       ? { folder: str(r.folder_changed.folder), files: list(r.folder_changed.files).map(str).filter(Boolean) }
       : null,
     quietS: isObj(r.quiet) && typeof r.quiet.seconds === 'number' && r.quiet.seconds >= 0 ? r.quiet.seconds : null, // the server sends `quiet` only while nothing is active: a number is the fact, and 0 is one (a sub-second silent time)
+    runId: str(r.run_id) || str(r.saved),
+    usd: isObj(r.usd) && typeof r.usd.used === 'number' ? { used: r.usd.used, limit: typeof r.usd.limit === 'number' && r.usd.limit > 0 ? r.usd.limit : null } : null,
+    calls: mapCalls(r.call_log),
+    wanted: list(goal.done_when).map(str).filter(Boolean),
+    verdicts: mapVerdicts(r.audits),
   }
 }
 

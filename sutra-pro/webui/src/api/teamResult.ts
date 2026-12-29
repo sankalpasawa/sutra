@@ -361,6 +361,9 @@ export const fileSrc = (dept: string, name: string, run?: string): string => `/a
 /** The same file as a page, for a frame that is sandboxed (`sandbox=""`). */
 export const fileFrameSrc = (dept: string, name: string, run?: string): string => `/view?${fileQuery(dept, name, run)}`
 
+/** The page that a run builds, as the browser opens it (`/site/latest`): the newest version. */
+export const siteHref = (dept: string, run?: string): string => `/site/latest?dept=${enc(dept)}${withRun(run)}`
+
 /** GET /api/artifact?name=&dept=[&run=]: one file's text, served only from the run's own list (at most 2 MB). The route answers text/plain,
  *  not JSON, so it goes through fetch and carries the token as client.ts does. A refusal throws. */
 export async function fetchFileText(dept: string, name: string, run?: string): Promise<string> {

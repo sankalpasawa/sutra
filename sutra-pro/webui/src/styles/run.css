@@ -1,0 +1,54 @@
+/* The page of a run: what the kit has no shape for. The bar, the column at the right and every control are the kit's (kit.css). */
+.run-whole { flex: 1; min-width: 0; padding: 32px; }
+
+/* ---- the one sentence, and the five steps ---- */
+.run-hl { flex: none; height: 128px; padding: 22px 32px 0; display: flex; flex-direction: column; gap: 14px; }
+.run-hl-top { display: flex; align-items: flex-start; gap: 24px; min-width: 0; }
+.run-hl h1 { font-size: 26px; line-height: 32px; font-weight: 600; letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-hl h1:focus { outline: 0; }
+.run-hl p { margin-top: 5px; font-size: 14px; line-height: 20px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-steps { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; gap: 10px; font-size: 12px; line-height: 16px; }
+.run-steps li { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; color: var(--muted); }
+.run-steps li + li::before { content: ''; width: 72px; height: 1px; margin-right: 3px; background: var(--border2); }
+.run-steps li[data-at='done'] { color: var(--fg2); }
+.run-steps li[data-at='now'] { color: var(--fg); font-weight: 600; }
+.run-steps li[data-at='done'] + li::before { background: var(--fg2); }
+.run-steps .icon { color: var(--ok); }
+.run-dot { width: 8px; height: 8px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--idle); }
+[data-at='now'] > .run-dot { background: var(--fg); box-shadow: none; }
+
+/* ---- the two steps after a sign-out ---- */
+.run-note { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin: 12px 32px 0; padding: 10px 14px 10px 18px; border: 1px solid var(--border2); border-radius: var(--radius-lg); background: var(--card); font-size: 14px; line-height: 20px; }
+
+/* ---- the middle ---- */
+.run-body { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+
+/* ---- the foot: who is at work, what just happened ---- */
+.run-strip { flex: none; height: 127px; padding: 10px 32px 14px; border-top: 1px solid var(--border); display: flex; flex-direction: column; }
+.run-strip > header { flex: none; display: flex; align-items: center; gap: 12px; height: 24px; font-size: 12px; color: var(--muted); }
+.run-strip > header .btn { height: 24px; padding: 0 6px; font-size: 12px; font-weight: 400; color: var(--muted); }
+.run-next { text-align: right; }
+.run-line { display: flex; align-items: center; gap: 10px; height: 26px; min-width: 0; font-size: 14px; }
+.run-line > .icon { color: var(--muted); }
+.run-who { width: 216px; flex: none; }
+.run-when { width: 40px; flex: none; font-size: 12px; }
+.run-you { width: 18px; flex: none; display: inline-flex; justify-content: center; }
+
+/* ---- nothing runs yet ---- */
+.run-idle { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 24px; padding: 24px 24px 72px; }
+.run-folder { gap: 8px; max-width: 100%; }
+
+@media (max-width: 900px) {
+  .run-steps li + li::before { width: 20px; }
+}
+@media (max-width: 640px) {
+  .run-hl { height: auto; padding: 16px 16px 0; }
+  .run-hl-top { flex-direction: column; gap: 6px; }
+  .run-hl h1, .run-hl p { white-space: normal; }
+  .run-hl .k-meta { flex-direction: row; gap: 14px; padding-top: 0; }
+  .run-steps { flex-wrap: wrap; }
+  .run-steps li + li::before { display: none; }
+  .run-note { margin: 12px 16px 0; }
+  .run-strip { padding: 10px 16px 14px; }
+  .run-who { width: 130px; }
+}

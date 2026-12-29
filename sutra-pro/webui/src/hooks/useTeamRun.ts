@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError } from '../api/client'
 import { subscribeEvents } from '../api/events'
 import { fetchArtifacts, fetchDepartment, fetchTeamState } from '../api/teamRun'
 import type { ArtifactList, ChatRow, TeamState } from '../api/teamRun'
+import { fetchRunMap } from '../api/runMap'
+import type { RunMap } from '../api/runMap'
 import type { DepartmentWire } from '../api/orgTeams'
 import { DEPT_ID_RE } from '../api/teams'
 
@@ -21,6 +23,8 @@ export const COALESCE_MS = 400
 /** The safety poll: quick while the run is running, slow otherwise, none for a saved run. */
 export const HEARTBEAT_RUNNING_MS = 2000
 export const HEARTBEAT_IDLE_MS = 15000
+/** How long a run that was told to go on may take to say that it does. */
+export const COMING_MS = 45_000
 
 export type TeamRunRead =
   | { status: 'loading' }
@@ -31,7 +35,11 @@ export type TeamRunRead =
 
 export interface UseTeamRun {
   read: TeamRunRead
+  /** Read again now. What is shown stays until the answer is there. */
   reload: () => void
+  /** The run was told to go on: until it works again its last state stays on the page (the engine has no run to show in between), and `coming` is true. */
+  expect: () => void
+  coming: boolean
 }
 
 /** The run of one team, read from `GET /api/state?dept=<d>&since=<n>[&run=<r>]`. `since` is the number of chat rows already held:
@@ -41,10 +49,25 @@ export interface UseTeamRun {
 export function useTeamRun(deptId: string, runId?: string): UseTeamRun {
   const [read, setRead] = useState<TeamRunRead>({ status: 'loading' })
   const [tick, setTick] = useState(0)
+  const [coming, setComing] = useState(false)
+  const until = useRef(0)
+  const shown = useRef('')
   const reload = useCallback(() => setTick((t) => t + 1), [])
+  const expect = useCallback(() => {
+    until.current = Date.now() + COMING_MS
+    setComing(true)
+    setTick((t) => t + 1)
+  }, [])
 
   useEffect(() => {
-    setRead({ status: 'loading' })
+    const key = `${deptId} ${runId ?? ''}`
+    if (shown.current !== key) {
+      shown.current = key
+      until.current = 0
+      setComing(false)
+      setRead({ status: 'loading' })
+    }
+    const waits = (): boolean => Date.now() < until.current
     let alive = true
     let held: ChatRow[] = []
     let inflight = false
@@ -57,7 +80,7 @@ export function useTeamRun(deptId: string, runId?: string): UseTeamRun {
       if (beat !== null) clearTimeout(beat)
       beat = null
       if (!alive || runId) return
-      beat = setTimeout(load, status === 'running' ? HEARTBEAT_RUNNING_MS : HEARTBEAT_IDLE_MS)
+      beat = setTimeout(load, status === 'running' || waits() ? HEARTBEAT_RUNNING_MS : HEARTBEAT_IDLE_MS)
     }
 
     async function load(): Promise<void> {
@@ -76,6 +99,8 @@ export function useTeamRun(deptId: string, runId?: string): UseTeamRun {
           held = [] // not the run we held: read it whole
           again = true
         } else {
+          if (status === 'running' || got.state.paused) until.current = 0
+          if (!waits()) setComing(false)
           setRead({ status: 'ready', state: got.state, chat: held })
         }
       } catch (err) {
@@ -83,7 +108,10 @@ export function useTeamRun(deptId: string, runId?: string): UseTeamRun {
         if (err instanceof ApiError && err.status === 404) {
           held = []
           status = ''
-          setRead({ status: 'empty' })
+          if (!waits()) {
+            setComing(false)
+            setRead({ status: 'empty' })
+          }
         } else {
           // a failed refresh keeps what is shown; only a first read turns into an error
           setRead((prev) => (prev.status === 'ready' ? prev : { status: 'error', message: err instanceof Error ? err.message : 'This team could not be read.' }))
@@ -121,7 +149,7 @@ export function useTeamRun(deptId: string, runId?: string): UseTeamRun {
     }
   }, [deptId, runId, tick])
 
-  return { read, reload }
+  return { read, reload, expect, coming }
 }
 
 export type TeamDeptRead =
@@ -144,14 +172,15 @@ export function useTeamDept(deptId: string | undefined): { read: TeamDeptRead; r
       setRead({ status: 'missing' })
       return
     }
-    setRead({ status: 'loading' })
+    setRead((prev) => (prev.status === 'ready' && prev.dept.id === deptId ? prev : { status: 'loading' }))
     let alive = true
     fetchDepartment(deptId)
       .then((dept) => alive && setRead({ status: 'ready', dept }))
       .catch((err: unknown) => {
         if (!alive) return
         if (err instanceof ApiError && err.status === 404) setRead({ status: 'missing' })
-        else setRead({ status: 'error', message: err instanceof Error ? err.message : 'This team could not be read.' })
+        // a failed second read keeps the team that is shown
+        else setRead((prev) => (prev.status === 'ready' ? prev : { status: 'error', message: err instanceof Error ? err.message : 'This team could not be read.' }))
       })
     return () => {
       alive = false
@@ -180,5 +209,33 @@ export function useArtifacts(deptId: string, runId: string | undefined, key: str
       alive = false
     }
   }, [deptId, runId, key])
+  return read
+}
+
+export interface RunMapRead {
+  map: RunMap | null
+  /** Why there is no map, in plain words; '' while it is read or when there is one. */
+  error: string
+}
+
+/** The recorded map of the run (`GET /api/map`), read again whenever `key` changes. A failed read keeps the last good map. */
+export function useRunMap(deptId: string, runId: string | undefined, key: string): RunMapRead {
+  const [read, setRead] = useState<RunMapRead>({ map: null, error: '' })
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    let alive = true
+    let again: ReturnType<typeof setTimeout> | null = null
+    fetchRunMap(deptId, runId)
+      .then((map) => alive && setRead({ map, error: '' }))
+      .catch((err: unknown) => {
+        if (!alive) return
+        setRead((prev) => (prev.map ? prev : { map: null, error: err instanceof Error ? err.message : 'The map of this run could not be read.' }))
+        again = setTimeout(() => setTick((t) => t + 1), HEARTBEAT_IDLE_MS)
+      })
+    return () => {
+      alive = false
+      if (again) clearTimeout(again)
+    }
+  }, [deptId, runId, key, tick])
   return read
 }
