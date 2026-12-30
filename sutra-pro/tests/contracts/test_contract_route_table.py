@@ -102,7 +102,7 @@ def test_the_engine_serves_exactly_the_j2_routes_the_page_lists_plus_the_two_set
     gets -= set(audit_scores_routes.PATHS)
     assert set(agent_counters_routes.PATHS) <= gets and len(agent_counters_routes.PATHS) == 1          # Sutra's own (D578): what the function agents did, counted from the run's files; not J2's
     gets -= set(agent_counters_routes.PATHS)
-    assert set(run_panels_routes.PATHS) <= gets and len(run_panels_routes.PATHS) == 2          # Sutra's own (D896): one workflow of a run, and what the team decided without asking; not J2's
+    assert set(run_panels_routes.PATHS) <= gets and len(run_panels_routes.PATHS) == 3          # Sutra's own (D896): one workflow of a run, what the team decided without asking, and a file as you changed it; not J2's
     gets -= set(run_panels_routes.PATHS)
     assert SANDBOX_GET in gets and SANDBOX_SETUP in posts          # Sutra's own (D571): the sandbox's state and its setup click; the prompt answer and the owner's switch are its two PUTs
     gets -= {SANDBOX_GET}
@@ -121,7 +121,7 @@ def test_the_engine_serves_exactly_the_j2_routes_the_page_lists_plus_the_two_set
     assert len(table) == (32 + 7 + 2 + 1 + len(RAWCHAT_PATHS) + 3 + 2 + len(artifact_files.PATHS) + len(artifact_files.POSTS)      # D500: an artifact's own routes;
                           + len(audit_scores_routes.PATHS)      # D569: the audit scores route;
                           + len(agent_counters_routes.PATHS)      # D578: the agent counters route;
-                          + len(run_panels_routes.PATHS)      # D896: the two routes of the run page's right column;
+                          + len(run_panels_routes.PATHS)      # D896: what the run page asks of its own;
                           + len(SANDBOX_PATHS)      # D571, D574: the sandbox's four routes;
                           + 4)      # D501: the central library's four routes; the settings GET and PUT, the capabilities GET, the Raw AI chat routes and the five real-run result routes
     assert len(templated) == 4 and all(any(path.startswith(prefix) for prefix in prefixes) for path in templated)

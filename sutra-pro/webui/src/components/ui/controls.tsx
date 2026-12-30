@@ -14,7 +14,7 @@ export interface TabItem<K extends string> {
 }
 
 /** The views of one page. Arrow keys move between them, as the browser's own radio group does. */
-export function Tabs<K extends string>({ label, items, on, onPick }: { label: string; items: ReadonlyArray<TabItem<K>>; on: K; onPick: (key: K) => void }): ReactElement {
+export function Tabs<K extends string>({ label, items, on, onPick }: { label: string; items: ReadonlyArray<TabItem<K>>; on: K | null; onPick: (key: K) => void }): ReactElement {
   const move = (e: KeyboardEvent<HTMLDivElement>): void => {
     const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
     if (!step) return

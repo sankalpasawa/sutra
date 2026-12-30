@@ -3,11 +3,13 @@
     workflow(ctx, "W-3")   what it is for, the method, each check with its last result, what it runs on, what it asked and was asked, and how long
                            each file it wrote is; None for a workflow that the run does not have
     decisions(ctx)         the questions that Decide for me answered, with the answer it took, and what the plan assumed for a fact that nobody gave
+    yours(ctx, "price.ts") the text of a file of the run as it is in the project folder now, when it was changed there after the team saved it
 
-Sutra's own module. It reads the run's records and nothing else. What no record says is empty, never a guess.
+Sutra's own module. It reads the run's records, and of the project folder only a file that the run saved there. What no record says is empty, never a guess.
 """
 import os
 import re
+from pathlib import Path
 
 from . import j2, map_links, views
 
@@ -91,3 +93,20 @@ def decisions(ctx):
         if isinstance(o, dict) and str(o.get("fact") or "").strip() and str(o.get("handling") or "").strip():
             out.append({"id": f"fact-{n}", "kind": "fact", "t": "", "text": _clip(o["handling"]), "about": _clip(o["fact"]), "workflow": names.get(o.get("workflow"), "")})
     return {"decisions": out}
+
+
+def yours(ctx, name):
+    """None for a file that was not changed, is no text or is over MAX_BYTES: only what `folder_changed` names is read, so no other path of the folder is."""
+    from .host.export import folder_changed
+    d = views._dir(ctx)
+    changed = folder_changed(Path(d), ctx.run_id) if d and ctx.run_id else None
+    if not changed or name not in changed["files"]:
+        return None
+    root = os.path.realpath(changed["folder"])
+    full = os.path.realpath(os.path.join(root, name))
+    if not full.startswith(root + os.sep) or not os.path.isfile(full) or os.path.getsize(full) > MAX_BYTES:
+        return None
+    try:
+        return {"name": name, "text": Path(full).read_bytes().decode("utf-8")}
+    except (OSError, UnicodeDecodeError):
+        return None

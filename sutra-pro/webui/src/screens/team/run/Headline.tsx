@@ -2,8 +2,7 @@ import type { ReactElement } from 'react'
 import { Icon } from '../../../components/ui/Icon'
 import { howLong } from '../../../lib/when'
 import type { ChatRow, TeamState } from '../../../api/teamRun'
-import { lastMoment } from './events'
-import { beganAt } from './hands'
+import { workedSeconds } from './events'
 import type { Standing } from './standing'
 
 const STEPS = ['Your idea', 'Plan', 'Build', 'Check', 'Ready']
@@ -11,8 +10,7 @@ const STEPS = ['Your idea', 'Plan', 'Build', 'Check', 'Ready']
 /** The one sentence of the page, what backs it, how long and how much so far, and the five steps of a run. Its height never changes, so nothing under it jumps. */
 export function Headline({ standing, words, state, chat, now }: { standing: Standing; words: { h1: string; sub: string } | null; state: TeamState; chat: readonly ChatRow[]; now: number }): ReactElement {
   const { h1, sub } = words ?? standing
-  const began = beganAt(state.runId)
-  const end = standing.kind === 'working' ? now : lastMoment(state, chat)
+  const worked = workedSeconds(state, chat, standing.kind === 'working', now)
   const usd = state.usd
   return (
     <div className="run-hl">
@@ -24,10 +22,10 @@ export function Headline({ standing, words, state, chat, now }: { standing: Stan
           <p>{sub || ' '}</p>
         </div>
         <div className="k-meta">
-          {began !== null && end !== null && (
-            <span title="From your request until now, or until it ended">
+          {worked !== null && (
+            <span title="How long the team worked, without its pauses">
               <Icon name="clock" size={14} />
-              <span className="k-num">{howLong(Math.max(0, end - began))}</span>
+              <span className="k-num">{howLong(worked)}</span>
             </span>
           )}
           {usd && (

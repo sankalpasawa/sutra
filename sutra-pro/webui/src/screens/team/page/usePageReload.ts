@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { subscribeEvents } from '../../api/events'
+import { subscribeEvents } from '../../../api/events'
 
 /** The fewest milliseconds between two reloads of the page frame, however many frames the stream sends. */
 export const PAGE_RELOAD_MS = 2000

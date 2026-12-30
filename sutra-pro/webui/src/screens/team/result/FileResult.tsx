@@ -1,0 +1,123 @@
+import type { ReactElement, ReactNode } from 'react'
+import { showArtifactInFolder } from '../../../api/catalog'
+import { fetchFileText, fileFrameSrc, fileSrc, siteHref } from '../../../api/teamResult'
+import type { FileList, RunFile } from '../../../api/teamResult'
+import { fileHref } from '../../../api/teamRun'
+import { Button } from '../../../components/ui/Button'
+import { FileImage, TextBody } from '../../../components/ui/FileBody'
+import { Icon } from '../../../components/ui/Icon'
+import { PageFrame } from '../../../components/ui/PageFrame'
+import { PrintOnly } from '../../../components/ui/PrintOnly'
+import { Failed, Nothing, Waiting } from '../../../components/ui/States'
+import { useSaid } from '../../../components/ui/useSaid'
+import { baseName, extOf, fileKind } from '../../../lib/files'
+import { useRun } from '../RunContext'
+import { useRead } from '../side/useRead'
+import { Beside } from './Asked'
+
+/** The result is one file: a page in its frame, a paper to read, a table, a picture. What can be done with it stands beside it. */
+export function FileResult({ file, files, onChecked }: { file: RunFile; files: FileList; onChecked: () => void }): ReactElement {
+  const { deptId, run, state, go } = useRun()
+  const { said, say } = useSaid()
+  const kind = fileKind(file.file), isText = kind !== 'frame' && kind !== 'image' && kind !== 'download'
+  const { read, again } = useRead(() => (isText ? fetchFileText(deptId, file.file, run) : Promise.resolve('')), file.file)
+  const stem = file.file.replace(/\.[^.]+$/, '')
+  const table = kind === 'table' ? undefined : [...files.deliverables, ...files.records].find((f) => fileKind(f.file) === 'table' && f.file.replace(/\.[^.]+$/, '') === stem)
+  const word = state.files.find((f) => extOf(f) === 'docx' && f.replace(/\.docx$/i, '') === stem)
+  const openFolder = async (): Promise<void> => {
+    const answer = await showArtifactInFolder(deptId, file.file, run ?? state.runId).catch(() => ({ ok: false, error: '' }))
+    if (!answer.ok) say(answer.error || 'The computer could not open the folder.')
+  }
+  const folder = (
+    <Button icon="folder" onClick={() => void openFolder()}>
+      Open the folder
+    </Button>
+  )
+
+  if (kind === 'frame') {
+    // the page of a site opens with its other pages and its scripts; any other page opens as the file that it is
+    const href = state.page ? siteHref(deptId, run) : fileFrameSrc(deptId, file.file, run)
+    return (
+      <div className="rr rr-page">
+        {said}
+        <PageFrame
+          title={file.name}
+          src={fileFrameSrc(deptId, file.file, run)}
+          bar="on this computer only"
+          tools={
+            <a className="iconbtn" href={href} target="_blank" rel="noopener noreferrer" aria-label="Open it in the browser" title="Open it in the browser">
+              <Icon name="expand" size={16} />
+            </a>
+          }
+        />
+        <Beside
+          onChecked={onChecked}
+          acts={
+            <>
+              <a className="btn primary" href={href} target="_blank" rel="noopener noreferrer">
+                <Icon name="open" size={14} />
+                Open the page
+              </a>
+              {folder}
+            </>
+          }
+        />
+      </div>
+    )
+  }
+  const text = read.status === 'ready' ? read.data : ''
+  return (
+    <div className="rr rr-paper">
+      {said}
+      <article aria-label={baseName(file.file)}>
+        {kind === 'image' ? (
+          <FileImage src={fileSrc(deptId, file.file, run)} file={file.file} alt={file.name} />
+        ) : !isText ? (
+          <Nothing left title={baseName(file.file)} text="This kind of file does not open here. Download it, or open its folder." />
+        ) : read.status === 'loading' ? (
+          <Waiting rows={8} label="Opening the result" />
+        ) : read.status === 'failed' ? (
+          <Failed left title="The result could not be read" text="It may be larger than 2 MB. You find it in the folder." onRetry={again} />
+        ) : (
+          <TextBody kind={kind as 'text'} text={text} file={file.file} />
+        )}
+      </article>
+      <Beside
+        onChecked={onChecked}
+        acts={
+          <>
+            {kind === 'markdown' ? (
+              <Button look="primary" icon="file" disabled={!text} onClick={() => window.print()}>
+                Print
+              </Button>
+            ) : (
+              <Save href={fileSrc(deptId, file.file, run)} name={baseName(file.file)} primary>
+                Download
+              </Save>
+            )}
+            {table && (
+              <Button icon="table" onClick={() => go({ tab: 'files', file: table.file })}>
+                Open as a table
+              </Button>
+            )}
+            {word && <Save href={fileHref(deptId, word, run)}>Save as a Word file</Save>}
+            {kind === 'markdown' && (
+              <Save href={fileSrc(deptId, file.file, run)} name={baseName(file.file)}>
+                Save the text
+              </Save>
+            )}
+            {folder}
+          </>
+        }
+      />
+      {kind === 'markdown' && <PrintOnly text={text} />}
+    </div>
+  )
+}
+
+const Save = ({ href, name, primary, children }: { href: string; name?: string; primary?: boolean; children: ReactNode }): ReactElement => (
+  <a className={`btn${primary ? ' primary' : ''}`} href={href} download={name ?? ''}>
+    <Icon name="download" size={14} />
+    {children}
+  </a>
+)

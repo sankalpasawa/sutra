@@ -216,20 +216,25 @@ export interface RunMapRead {
   map: RunMap | null
   /** Why there is no map, in plain words; '' while it is read or when there is one. */
   error: string
+  reload: () => void
 }
+const NO_MAP = 'What it recorded about its workflows did not arrive. Sutra tries again by itself.'
 
 /** The recorded map of the run (`GET /api/map`), read again whenever `key` changes. A failed read keeps the last good map. */
 export function useRunMap(deptId: string, runId: string | undefined, key: string): RunMapRead {
-  const [read, setRead] = useState<RunMapRead>({ map: null, error: '' })
+  const [read, setRead] = useState<Omit<RunMapRead, 'reload'>>({ map: null, error: '' })
   const [tick, setTick] = useState(0)
   useEffect(() => {
     let alive = true
     let again: ReturnType<typeof setTimeout> | null = null
     fetchRunMap(deptId, runId)
-      .then((map) => alive && setRead({ map, error: '' }))
-      .catch((err: unknown) => {
+      .then((map) => {
+        if (!map) throw new Error('the answer is no map')
+        if (alive) setRead({ map, error: '' })
+      })
+      .catch(() => {
         if (!alive) return
-        setRead((prev) => (prev.map ? prev : { map: null, error: err instanceof Error ? err.message : 'The map of this run could not be read.' }))
+        setRead((prev) => (prev.map ? prev : { map: null, error: NO_MAP }))
         again = setTimeout(() => setTick((t) => t + 1), HEARTBEAT_IDLE_MS)
       })
     return () => {
@@ -237,5 +242,6 @@ export function useRunMap(deptId: string, runId: string | undefined, key: string
       if (again) clearTimeout(again)
     }
   }, [deptId, runId, key, tick])
-  return read
+  const reload = useCallback(() => setTick((t) => t + 1), [])
+  return { ...read, reload }
 }

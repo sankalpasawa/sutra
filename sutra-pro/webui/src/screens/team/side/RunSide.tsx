@@ -1,6 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import type { KeyboardEvent, ReactElement } from 'react'
-import type { DraftSeed } from '../../../components/chat/Composer'
 import { useRun } from '../RunContext'
 import { useWide } from '../run/useWide'
 import { ActivityPanel } from './ActivityPanel'
@@ -13,9 +12,8 @@ import '../../../styles/run-side.css'
 /** The right column of a run: the chat, or one thing in detail in its place. Its cross and Escape bring back what stood there before, the open chat or
  *  its folded strip, and the focus goes back to what opened it. */
 export function RunSide(): ReactElement {
-  const { view, go } = useRun()
+  const { view, go, ask: say, asked } = useRun()
   const wide = useWide()
-  const [seed, setSeed] = useState<DraftSeed | null>(null)
   const detail = view.side !== '' && view.side !== 'chat'
 
   // what a detail stands in for: the chat as it was before it opened
@@ -41,11 +39,10 @@ export function RunSide(): ReactElement {
   const close = useCallback(() => go({ side: home.current, of: '' }), [go])
   const ask = useCallback(
     (text: string) => {
-      setSeed({ text }) // a new object each time: one ask, one fill
       opener.current = null
-      go({ side: 'chat', of: '' })
+      say(text)
     },
-    [go],
+    [say],
   )
   const onKeyDown = (e: KeyboardEvent): void => {
     if (e.key !== 'Escape' || !detail || e.defaultPrevented) return
@@ -64,7 +61,7 @@ export function RunSide(): ReactElement {
       ) : view.side === 'agent' ? (
         <AgentPanel onClose={close} />
       ) : (
-        <ChatSide seed={seed} folded={view.side === ''} onFold={(folded) => go({ side: folded ? '' : 'chat', of: '' })} />
+        <ChatSide seed={asked} folded={view.side === ''} onFold={(folded) => go({ side: folded ? '' : 'chat', of: '' })} />
       )}
     </div>
   )

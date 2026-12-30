@@ -1,0 +1,159 @@
+import { useState } from 'react'
+import type { ReactElement, ReactNode } from 'react'
+import { showArtifactInFolder } from '../../../api/catalog'
+import { fetchFileText, fileFrameSrc, fileSrc } from '../../../api/teamResult'
+import type { DocRow } from '../../../api/teamResult'
+import { fetchYourFile } from '../../../api/runPanels'
+import { fileHref } from '../../../api/teamRun'
+import { Button, IconButton } from '../../../components/ui/Button'
+import { Icon } from '../../../components/ui/Icon'
+import { FileImage, TextBody } from '../../../components/ui/FileBody'
+import { OpenInApp } from '../../../components/ui/OpenInApp'
+import { PageFrame } from '../../../components/ui/PageFrame'
+import { Failed, Nothing, Waiting } from '../../../components/ui/States'
+import { Seg, Select } from '../../../components/ui/controls'
+import { Wf } from '../../../components/ui/lists'
+import { useSaid } from '../../../components/ui/useSaid'
+import { baseName, extOf, fileKind } from '../../../lib/files'
+import { useRun } from '../RunContext'
+import { through } from '../map/nest'
+import { useRead } from '../side/useRead'
+import { several } from '../side/words'
+import { Changes } from './Changes'
+import { charterText } from './charter'
+import { copiesOf } from './copies'
+import { CHARTER } from './fileTree'
+import type { TreeFile } from './fileTree'
+
+/** One file of the run: its name, who made it, who reads it, what can be done with it, and what is in it. */
+export function FileOpen({ file, doc, roomy }: { file: TreeFile; doc: DocRow | undefined; roomy: boolean }): ReactElement {
+  const { deptId, run, state, go } = useRun()
+  const copies = copiesOf(doc)
+  const [picked, setPicked] = useState(file.path)
+  const [mode, setMode] = useState<'read' | 'changes'>('read')
+  const { said, say } = useSaid()
+
+  const at = copies.findIndex((c) => c.file === picked)
+  const older = copies[at + 1]
+  const kind = fileKind(picked)
+  const isText = kind !== 'frame' && kind !== 'image' && kind !== 'download'
+  const yours = file.yours && picked === file.path && isText
+  const changes = yours || (isText && at >= 0 && older !== undefined)
+  const read = useRead(() => (!isText ? Promise.resolve('') : yours ? fetchYourFile(deptId, file.path, run) : fetchFileText(deptId, picked, run)), `${picked}|${yours}`)
+  const word = state.files.find((f) => extOf(f) === 'docx' && f.replace(/\.docx$/i, '') === file.path.replace(/\.[^.]+$/, ''))
+
+  const openFolder = async (): Promise<void> => {
+    const answer = await showArtifactInFolder(deptId, picked, run ?? state.runId).catch(() => ({ ok: false, error: '' }))
+    if (!answer.ok) say(answer.error || 'The computer could not open it.')
+  }
+  const copy = async (): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(read.read.status === 'ready' ? read.read.data : '')
+      say('Copied.')
+    } catch {
+      say('It could not be copied.')
+    }
+  }
+
+  return (
+    <Viewer
+      name={file.path === CHARTER ? file.name : baseName(picked)}
+      title={picked}
+      by={<By file={file} />}
+      tools={
+        <>
+          {copies.length > 0 && <Select small label="Version" value={picked} onChange={setPicked} options={copies.map((c) => ({ value: c.file, label: c.label }))} />}
+          {changes && <Seg small label="What to show" value={mode} onChange={setMode} options={[{ value: 'read', label: 'Read' }, { value: 'changes', label: 'Changes' }]} />}
+          <IconButton icon="history" label="Earlier versions" onClick={() => go({ side: 'earlier', of: '' })} />
+          {isText && <IconButton icon="copy" label="Copy what is in it" onClick={() => void copy()} disabled={read.read.status !== 'ready'} />}
+          <OpenInApp dept={deptId} file={picked} run={run} />
+          <a className="iconbtn" href={fileSrc(deptId, picked, run)} download={baseName(picked)} aria-label="Download" title="Download">
+            <Icon name="download" size={16} />
+          </a>
+          {word && (
+            <a className="btn sm" href={fileHref(deptId, word, run)} download>
+              Word file
+            </a>
+          )}
+          {roomy ? (
+            <Button icon="folder" onClick={() => void openFolder()}>
+              Open the folder
+            </Button>
+          ) : (
+            <IconButton icon="folder" label="Open the folder" onClick={() => void openFolder()} />
+          )}
+        </>
+      }
+    >
+      {said}
+      {changes && mode === 'changes' ? (
+        <Compared key={picked} before={yours ? file.path : older!.file} after={yours ? null : picked} name={file.path} against={yours ? 'what the team saved' : older!.label} />
+      ) : kind === 'frame' ? (
+        <PageFrame title={baseName(picked)} src={fileFrameSrc(deptId, picked, run)} />
+      ) : kind === 'image' ? (
+        <FileImage src={fileSrc(deptId, picked, run)} file={picked} alt={baseName(picked)} />
+      ) : kind === 'download' ? (
+        <Nothing title="This kind of file does not open here" text="Download it, or open its folder." />
+      ) : read.read.status === 'loading' ? (
+        <Waiting rows={8} label="Opening" />
+      ) : read.read.status === 'failed' ? (
+        <Failed title="This file could not be read" text="It may be larger than 2 MB, or gone from the run." onRetry={read.again} />
+      ) : (
+        <>
+          {yours && <p className="k-t13 k-m rf-said">This is the file as you changed it. The team does not write over it.</p>}
+          <TextBody kind={kindOf(picked, read.read.data)} text={bodyOf(picked, read.read.data)} file={picked} />
+        </>
+      )}
+    </Viewer>
+  )
+}
+
+const bodyOf = (path: string, text: string): string => (path === CHARTER ? charterText(text) || text : text)
+const kindOf = (path: string, text: string): 'markdown' | 'text' | 'code' | 'table' | 'json' => (path === CHARTER && charterText(text) ? 'markdown' : (fileKind(path) as 'text'))
+
+/** The head of an open file and what is under it. */
+export const Viewer = ({ name, title, by, tools, children }: { name: string; title?: string; by?: ReactNode; tools?: ReactNode; children: ReactNode }): ReactElement => (
+  <section className="rf-view" aria-label={name}>
+    <header>
+      <h2 className="k-ell" title={title}>
+        {name}
+      </h2>
+      <span className="k-gr k-ell k-t13 k-m">{by}</span>
+      {tools}
+    </header>
+    <div className="rf-body">{children}</div>
+  </section>
+)
+
+/** "made by W3.2 Refund rules, read by 6 workflows": the one leads to the workflow, the others to its circle with the files open. */
+function By({ file: { by, path } }: { file: TreeFile }): ReactElement | null {
+  const { nest, go } = useRun()
+  if (!by || !nest) return null
+  const readers = new Set(through(nest, by).readers.filter((r) => r.files.length === 0 || r.files.includes(path)).map((r) => r.node.id)).size
+  return (
+    <>
+      made by{' '}
+      <button type="button" className="k-lk" onClick={() => go({ side: 'workflow', of: by.id })}>
+        <Wf tag={by.tag} name={by.name} />
+      </button>
+      {readers > 0 && (
+        <>
+          , read by{' '}
+          <button type="button" className="k-lk" onClick={() => go({ tab: 'map', at: by.id, through: true })}>
+            {several(readers, 'workflow')}
+          </button>
+        </>
+      )}
+    </>
+  )
+}
+
+/** Two states of one file beside each other in the reading: with no `after`, the one that you changed in the project folder. */
+function Compared({ before, after, name, against }: { before: string; after: string | null; name: string; against: string }): ReactElement {
+  const { deptId, run } = useRun()
+  const { read, again } = useRead(async () => {
+    const [was, is] = await Promise.all([fetchFileText(deptId, before, run), after === null ? fetchYourFile(deptId, name, run) : fetchFileText(deptId, after, run)])
+    return { before: was, after: is }
+  }, `${before}|${after ?? ''}`)
+  return <Changes read={read} again={again} against={against} />
+}

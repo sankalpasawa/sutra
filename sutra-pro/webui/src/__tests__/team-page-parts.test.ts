@@ -1,7 +1,7 @@
 /** Wave 11 FEAT-WEB: the parts of a page, read from its source (pure), and the width a page is drawn at (pure). */
 import { describe, expect, it } from 'vitest'
 import { DEVICE_WIDTH, deviceScale } from '../components/ui/PageFrame'
-import { changeDraft, MAX_PARTS, pageSections, parsePageParts, WHOLE_PAGE_DRAFT } from '../screens/team/pageParts'
+import { changeDraft, MAX_PARTS, pageSections, parsePageParts, WHOLE_PAGE_DRAFT } from '../screens/team/page/pageParts'
 import type { StudioPart } from '../api/teamRun'
 
 const titles = (html: string): string[] => parsePageParts(html).map((p) => `${p.kind}:${p.title}`)

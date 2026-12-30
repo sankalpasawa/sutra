@@ -5,7 +5,6 @@ import type { DocRow } from '../../api/teamResult'
 import { DigestTab } from './DigestTab'
 import { DocTab } from './DocTab'
 import { FilesTab } from './FilesTab'
-import { MapTab } from './MapTab'
 import { ResultTab } from './ResultTab'
 import { docTabKey, documentRows, useRunDocs } from './useRunDocs'
 
@@ -97,8 +96,6 @@ export function CenterTabs({
           page
         ) : shown === 'result' && deptId ? (
           <ResultTab dept={deptId} run={run} live={live} docs={docs} />
-        ) : shown === 'map' && deptId ? (
-          <MapTab dept={deptId} run={run} live={live} />
         ) : shown === 'files' && deptId ? (
           <FilesTab dept={deptId} run={run} live={live} docs={rows} />
         ) : doc && deptId ? (

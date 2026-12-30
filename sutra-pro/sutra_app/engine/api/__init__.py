@@ -58,7 +58,7 @@ def build_router(services) -> APIRouter:
     shared_library.add_routes(router, services, dept_dep) # Sutra's own: the central library's Shared layer (D501: /api/shared-library, /sync)
     audit_scores.add_routes(router, services, dept_dep)   # Sutra's own: what the judge and Audit scored, read from the run's files (D569: /api/audit-scores)
     agent_counters.add_routes(router, services, dept_dep) # Sutra's own: what the function agents did, counted from the run's files (D578: /api/agent-counters)
-    run_panels.add_routes(router, services, dept_dep)     # Sutra's own: one workflow in detail, and what the team decided without asking (D896: /api/workflow, /api/decisions)
+    run_panels.add_routes(router, services, dept_dep)     # Sutra's own: one workflow in detail, and what the team decided without asking (D896: /api/workflow, /api/decisions, /api/your-file)
     settings.add_routes(router, services)
     sandbox.add_routes(router, services)                  # Sutra's own: the sandbox's live state, its one-time setup on a click (D571: /api/engine/sandbox)
     return router

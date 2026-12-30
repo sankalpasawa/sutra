@@ -72,7 +72,7 @@ export function RunBar({ tabs, off }: { tabs: readonly RunTab[]; off?: boolean }
       crumbs={[{ label: 'All projects', to: '/work' }]}
       title={naming ? <RenameProject onDone={() => setNaming(false)} /> : name}
       badge={<StateBadge state={standing.badge}>{standing.word}</StateBadge>}
-      tabs={<Tabs label="What the middle shows" items={tabs.map((key) => ({ key, ...TABS[key], off: off === true }))} on={view.tab} onPick={(tab) => go({ tab })} />}
+      tabs={<Tabs label="What the middle shows" items={tabs.map((key) => ({ key, ...TABS[key], ...(off ? { off: 'Nothing has run here yet' } : {}) }))} on={off ? null : view.tab} onPick={(tab) => go({ tab })} />}
       actions={
         <>
           <MainAction />

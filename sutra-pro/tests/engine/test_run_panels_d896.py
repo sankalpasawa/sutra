@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from sutra_app.engine.api import mount
+from sutra_app.engine.host import export
 
 FLOW = {"id": "W-2", "name": "refund rules", "purpose": "Says what goes back.", "status": "running", "cycle": 1, "outputs": ["rules.py"], "dependencies": ["W-1"],
         "how": {"model": "opus", "effort": "high", "template": "none", "skills": [], "reason": "It needs care."},
@@ -79,3 +80,22 @@ def test_a_team_without_a_run_decided_nothing(fake_services):
     client = TestClient(app, raise_server_exceptions=False)
     assert client.get("/api/decisions?dept=web").json() == {"decisions": []}
     assert client.get("/api/workflow?dept=web&id=W-1").status_code == 404
+
+
+def test_a_file_that_was_changed_in_the_project_folder_is_read_as_it_is_there_and_nothing_else_of_the_folder_is(fake_services, tmp_path):
+    fake_services.add_department("web")
+    app = FastAPI()
+    mount(app, fake_services)
+    ref = fake_services.add_run("web", files={"price.py": "one\n", "rules.py": "same\n"})
+    run_dir, folder = fake_services.data_dir / ref.dir, tmp_path / "project"
+    folder.mkdir()
+    export.export_run(run_dir, folder, ref.run_id, [{"file": "price.py", "deliverable": True}, {"file": "rules.py", "deliverable": True}])
+    (run_dir / export.RECORD).write_text(json.dumps({"folder": str(folder)}), encoding="utf-8")
+    (folder / "price.py").write_bytes(b"two\n")
+    (folder / "secret.txt").write_text("no", encoding="utf-8")
+    client = TestClient(app, raise_server_exceptions=False)
+
+    def get(name):
+        return client.get("/api/your-file", params={"dept": "web", "run": ref.run_id, "name": name})
+    assert get("price.py").json() == {"name": "price.py", "text": "two\n"}
+    assert [get(name).status_code for name in ("rules.py", "secret.txt", "../project/secret.txt", "")] == [404] * 4

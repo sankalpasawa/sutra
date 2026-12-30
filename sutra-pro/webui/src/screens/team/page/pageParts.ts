@@ -2,7 +2,7 @@
  *  the parts the owner can ask a change to come from the page's SOURCE, read as text and parsed here with `DOMParser`: a detached, inert
  *  document (no script runs, no image loads, no frame opens). Nothing of it is ever inserted into the app's DOM: a part is a title string and
  *  a kind, drawn by React as text. */
-import type { StudioPart } from '../../api/teamRun'
+import type { StudioPart } from '../../../api/teamRun'
 
 export type LandmarkKind = 'header' | 'nav' | 'main' | 'section' | 'footer' | 'h1' | 'h2'
 

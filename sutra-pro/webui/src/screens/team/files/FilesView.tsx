@@ -1,3 +1,45 @@
 import type { ReactElement } from 'react'
+import { Failed, Nothing, Waiting } from '../../../components/ui/States'
+import { baseName } from '../../../lib/files'
+import { useRun } from '../RunContext'
+import { FileList, QUESTIONS, TESTS, YOURS } from './FileList'
+import { FileOpen } from './FileOpen'
+import { QuestionsOpen } from './QuestionsOpen'
+import { TestsOpen } from './TestsOpen'
+import { YoursOpen } from './YoursOpen'
+import { filesOf, firstFile, isFolder } from './fileTree'
+import { useRunFiles } from './useRunFiles'
+import type { RunFiles } from './useRunFiles'
+import '../../../styles/run-files.css'
 
-export const FilesView = (): ReactElement => <p className="k-empty">Files</p>
+/** The files of a run: the list at the left, and at the right the one that is open, which stands in the address. */
+export function FilesView(): ReactElement {
+  const { view, go, hands, mapError, map } = useRun()
+  const { files, failed, again } = useRunFiles()
+  if (failed) return <div className="rf-one"><Failed title="The files could not be read" text="The app did not answer." onRetry={again} /></div>
+  if (!files || (!map && !mapError)) return <div className="rf-one"><Waiting rows={8} label="Loading the files" /></div>
+  const open = view.file || firstFile(files.tree, hands, files.list.deliverables)
+  return (
+    <div className="rf">
+      <FileList files={files} open={open} onOpen={(file) => go({ file })} />
+      <Open key={open} files={files} open={open} />
+    </div>
+  )
+}
+
+function Open({ files, open }: { files: RunFiles; open: string }): ReactElement {
+  const { tree, tests, questions, yours, docs } = files
+  if (open === TESTS && tests) return <TestsOpen tests={tests} />
+  if (open === QUESTIONS && questions.length > 0) return <QuestionsOpen questions={questions} />
+  const own = yours.find((f) => YOURS + f.id === open)
+  if (own) return <YoursOpen file={own} />
+  // an older link names a file by its last part only
+  const all = [...filesOf(tree.made), ...tree.papers, ...tree.records]
+  const file = all.find((f) => f.path === open) ?? all.find((f) => baseName(f.path) === open)
+  if (file) return <FileOpen file={file} doc={docs.find((d) => d.docFile === file.path)} roomy={!tree.made.some(isFolder)} />
+  return (
+    <div className="rf-one">
+      {open === '' ? <Nothing title="No files yet" text="Each file stands here as soon as a builder saves it." /> : <Nothing title="This file is not in the run" text="It may have been renamed or left out since." />}
+    </div>
+  )
+}

@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import type { DraftSeed } from '../../components/chat/Composer'
 import type { DepartmentWire } from '../../api/orgTeams'
 import type { RunMap } from '../../api/runMap'
 import type { ArtifactList, ChatRow, TeamState } from '../../api/teamRun'
@@ -52,8 +53,11 @@ export interface Run {
   view: RunView
   /** Changes the address: only the parts that are named. A step into a circle can be taken back with the Back button; the rest replaces the entry. */
   go: (to: Partial<RunView>) => void
-  /** Puts words for the page's headline in place of its own while a circle is open (null: the page's own again). */
+  /** Puts words for the page's headline in place of its own while a circle is open, or while messages wait to go out (null: the page's own again). */
   setHeadline: (h: { h1: string; sub: string } | null) => void
+  /** Opens the chat with these words in its box. Nothing is sent: you read them, change them, and send them yourself. */
+  ask: (text: string) => void
+  asked: DraftSeed | null
   reload: () => void
   /** Call it when the run was told to go on (after "Go on", or an answer): its last state stays on the page until it works again. */
   expect: () => void

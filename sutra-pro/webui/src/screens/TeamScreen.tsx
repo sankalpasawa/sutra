@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import type { DepartmentWire } from '../api/orgTeams'
+import type { DraftSeed } from '../components/chat/Composer'
 import { mapTeamState } from '../api/teamRun'
 import { ArchivedBanner } from '../components/ArchivedBanner'
 import { LinkButton } from '../components/ui/Button'
@@ -72,7 +73,7 @@ function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWi
   const state = ready ? read.state : NOTHING
   const chat = useMemo(() => (ready ? read.chat : []), [ready, read])
   const stamp = ready ? `${state.runId}|${state.total}|${state.status}|${state.versions}|${state.calls.length}|${state.live.map((l) => l.key).join()}` : ''
-  const { map, error } = useRunMap(deptId, run, stamp)
+  const { map, error, reload: readMap } = useRunMap(deptId, run, stamp)
   const { list: made } = useArtifacts(deptId, run, stamp)
   // the project's own row says which task can go on: it changes with the run
   useEffect(() => {
@@ -102,15 +103,24 @@ function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWi
     },
     [view, wide, setParams],
   )
+  const [asked, setAsked] = useState<DraftSeed | null>(null)
+  const ask = useCallback(
+    (text: string) => {
+      setAsked({ text }) // a new object each time: one ask, one fill
+      go({ side: 'chat', of: '' })
+    },
+    [go],
+  )
   const again = useCallback(() => {
     reload()
+    readMap()
     onDept()
-  }, [reload, onDept])
+  }, [reload, readMap, onDept])
 
   const now = useMinute(standing.kind === 'working')
   const value = useMemo(
-    (): Run => ({ deptId, name, dept, run, state, chat, asks, archived: archived.archived, map, mapError: error, nest, hands, standing, made, view, go, setHeadline, reload: again, expect }),
-    [deptId, name, dept, run, state, chat, asks, archived.archived, map, error, nest, hands, standing, made, view, go, again, expect],
+    (): Run => ({ deptId, name, dept, run, state, chat, asks, archived: archived.archived, map, mapError: error, nest, hands, standing, made, view, go, setHeadline, ask, asked, reload: again, expect }),
+    [deptId, name, dept, run, state, chat, asks, archived.archived, map, error, nest, hands, standing, made, view, go, ask, asked, again, expect],
   )
 
   if (read.status === 'loading') return <Whole><Waiting rows={6} label="Loading the project…" /></Whole>
@@ -138,7 +148,7 @@ function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWi
           <ArchivedBanner archived={archived.archived} note={archived.note} />
           {begun ? (
             <>
-              <Headline standing={standing} words={view.tab === 'map' ? words : null} state={state} chat={chat} now={now} />
+              <Headline standing={standing} words={view.tab === 'map' || view.tab === 'result' ? words : null} state={state} chat={chat} now={now} />
               <StopNote />
               <div className="run-body" data-tab={view.tab}>
                 {view.tab === 'result' ? <ResultView /> : view.tab === 'page' ? <PageView /> : view.tab === 'plan' ? <PlanView /> : view.tab === 'files' ? <FilesView /> : <MapView />}

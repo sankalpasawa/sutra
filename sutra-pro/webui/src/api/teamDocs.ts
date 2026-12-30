@@ -228,6 +228,54 @@ export function fixesOf(receipts: readonly Receipt[], workflows?: readonly strin
   return out
 }
 
+/* ---------------- what goes out, or went ---------------- */
+
+/** What a run sends to people outside: what its practice run said, and, once you agreed, when it ran for real. The words of the messages are not recorded. */
+export interface Outbox {
+  /** The workflow that sends. */
+  workflow: string
+  /** The record of the practice run (`rr-...`); '' when it kept none. */
+  practice: string
+  /** How many messages go where, and by what. */
+  lines: Array<{ via: string; to: string; count: number }>
+  total: number
+  /** Your answer; '' while there is none. */
+  answer: 'yes' | 'no' | ''
+  /** The run for real after your yes: when, its record, and whether it ended without an error. */
+  real: { at: string; id: string; ok: boolean } | null
+}
+
+/** The last practice run in `receipts.jsonl` that says what it would send, and what came after it; null when the run sends nothing. Pure. */
+export function mapOutbox(text: string): Outbox | null {
+  let out: Outbox | null = null
+  for (const line of text.split('\n')) {
+    let x: unknown
+    try {
+      x = JSON.parse(line)
+    } catch {
+      continue
+    }
+    if (!isObj(x)) continue
+    if (x.type === 'real_data_dry_run' && Array.isArray(x.preview)) {
+      const lines = x.preview.flatMap((p) => (isObj(p) && num(p.count) > 0 ? [{ via: str(p.via), to: str(p.to), count: num(p.count) }] : []))
+      out = lines.length ? { workflow: str(x.workflow), practice: str(x.id), lines, total: lines.reduce((n, l) => n + l.count, 0), answer: '', real: null } : null
+    } else if (out && x.workflow === out.workflow) {
+      if (x.type === 'send_approval') out.answer = x.answer === 'yes' ? 'yes' : 'no'
+      if (x.type === 'real_run' && x.ran !== false && out.answer === 'yes') out.real = { at: str(x.t), id: str(x.id), ok: x.exit === 0 }
+    }
+  }
+  return out
+}
+
+/** GET /api/artifact?name=receipts.jsonl&dept=[&run=]: what the run sends; null when it sends nothing or keeps no such record. */
+export async function fetchOutbox(dept: string, run?: string): Promise<Outbox | null> {
+  try {
+    return mapOutbox(await fetchFileText(dept, 'receipts.jsonl', run))
+  } catch {
+    return null
+  }
+}
+
 /* ---------------- how the run ended: the Digest ---------------- */
 
 export interface RunDigest {

@@ -1,0 +1,8 @@
+/* Printing a paper (components/ui/PrintOnly): its words alone, black on white. */
+.print-only { display: none; }
+@media print {
+  body:has(> .print-only) { height: auto; overflow: visible; background: white; }
+  body:has(> .print-only) > :not(.print-only) { display: none; }
+  .print-only { display: block; }
+  .print-only, .print-only * { color: black; background: none; border-color: gray; }
+}

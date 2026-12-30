@@ -46,7 +46,7 @@ export function dater(runId: string): (t: string) => number | null {
 const isFlow = (key: string): boolean => /^W-/.test(key)
 
 /** Two calls for one workflow with less than this between them are one go at it: its builder waited for a check, and did nothing else. */
-const PAUSE = 600
+export const PAUSE = 600
 
 /** The record names a builder by its workflow only. Builders are alike and each takes one workflow at a time, so they are numbered as they were needed: a
  *  workflow goes to the lowest number that is free when it begins. The same record always gives the same numbers. */

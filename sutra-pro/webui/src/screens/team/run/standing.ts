@@ -95,7 +95,7 @@ export function standingOf(f: Facts): Standing {
   const question = questionOf(f)
   if (question) {
     if (state.paused && MONEY.includes(state.paused.kind) && state.usd?.limit) return at('asks', 'ask', 'Needs you', budgetLine(state), `${built} Nothing goes on until you answer.`.trim())
-    return at('asks', 'ask', 'Needs you', question.length <= 90 && !question.includes('\n') ? question : 'The team has a question for you.', isSend(state) ? 'The practice run sent nothing. This is what goes out.' : `${built} It goes on when you have answered.`.trim())
+    return at('asks', 'ask', 'Needs you', question.length <= 90 && !question.includes('\n') ? question : 'The team has a question for you.', isSend(state) ? 'The practice run sent nothing. This is what goes out.' : `${built} It goes on when you have answered.`.trim(), isSend(state) ? 3 : step)
   }
   // the program of the run is gone: the task knows whether you stopped it
   if (f.dept.last_status === 'stopped' && !state.saved) return at('stopped', 'stop', 'Stopped', 'You stopped it.', total ? `${safe} ${total > done ? `The other ${total - done} wait until you go on.` : ''}`.trim() : 'It waits until you go on.')

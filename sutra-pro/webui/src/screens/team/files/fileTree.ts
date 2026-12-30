@@ -1,0 +1,72 @@
+import type { FileList, RunFile } from '../../../api/teamResult'
+import type { TeamState } from '../../../api/teamRun'
+import { baseName } from '../../../lib/files'
+import { flowsIn } from '../map/nest'
+import type { Nest, NestNode } from '../map/nest'
+import type { Hand } from '../run/hands'
+
+export interface TreeFile {
+  path: string
+  name: string
+  /** The workflow that wrote it last; null for a file that no workflow of the record names. */
+  by: NestNode | null
+  /** You changed it in the project folder after the team saved it. */
+  yours: boolean
+}
+export interface Folder {
+  id: string
+  name: string
+  files: TreeFile[]
+}
+export interface FileTree {
+  /** The workflows' files: one folder for each circle that holds others, and the files of the single ones after each other. */
+  made: Array<Folder | TreeFile>
+  /** The plan on paper: the charter and the design documents. */
+  papers: TreeFile[]
+  /** What the run wrote down about itself. */
+  records: TreeFile[]
+}
+
+export const isFolder = (x: Folder | TreeFile): x is Folder => 'files' in x
+export const filesOf = (made: ReadonlyArray<Folder | TreeFile>): TreeFile[] => made.flatMap((x) => (isFolder(x) ? x.files : [x]))
+
+/** The charter as the engine keeps it. */
+export const CHARTER = 'goal.json'
+const isPaper = (f: RunFile, docs: ReadonlySet<string>): boolean => f.file === CHARTER || docs.has(f.file)
+
+/** Every file of a run once, under the workflow that wrote it last. The record of the workflows says who wrote what; the list of artifacts adds what no
+ *  workflow names, the papers and the records. */
+export function fileTree(nest: Nest | null, list: FileList | null, state: Pick<TeamState, 'docsetFiles' | 'folderChanged'>): FileTree {
+  const changed = new Set(state.folderChanged?.files ?? [])
+  const docs = new Map(state.docsetFiles.map((d) => [d.md, d.label]))
+  const named = new Set(docs.keys())
+  const listed = [...(list?.deliverables ?? []), ...(list?.records ?? [])]
+  const papers = listed.filter((f) => isPaper(f, named))
+  const row = (path: string, by: NestNode | null, name = baseName(path)): TreeFile => ({ path, name, by, yours: changed.has(path) })
+
+  const flows = nest ? flowsIn(nest.root) : []
+  const last = new Map(flows.flatMap((n) => (n.flow?.files ?? []).map((f) => [f.path, n] as const)))
+  for (const p of papers) last.delete(p.file)
+  const under = (node: NestNode): TreeFile[] => flowsIn(node).flatMap((n) => (n.flow?.files ?? []).filter((f) => last.get(f.path) === n).map((f) => row(f.path, n)))
+  const made = (nest?.root.kids ?? []).flatMap((n): Array<Folder | TreeFile> => {
+    const files = under(n)
+    return n.kids.length > 0 && n.kind !== 'versions' ? (files.length ? [{ id: n.id, name: n.name, files }] : []) : files
+  })
+  const rest = (list?.deliverables ?? []).filter((f) => !last.has(f.file) && !isPaper(f, named))
+  made.push(...rest.map((f) => row(f.file, nest?.byId.get(f.workflows?.at(-1) ?? '') ?? null)))
+  return {
+    made,
+    papers: papers.map((f) => row(f.file, null, docs.get(f.file) || (f.file === CHARTER ? 'Charter' : f.name))).filter((f, i, all) => all.findIndex((x) => x.path === f.path) === i),
+    records: (list?.records ?? []).filter((f) => !last.has(f.file) && !isPaper(f, named)).map((f) => row(f.file, null, f.name)),
+  }
+}
+
+/** The file that is open before one was picked: of the workflow that a builder has been at for the longest time, else the first result, else the first
+ *  that the run made. */
+export function firstFile(tree: FileTree, hands: ReadonlyMap<string, Hand>, results: readonly RunFile[]): string {
+  const files = filesOf(tree.made)
+  const began = (f: TreeFile): number => hands.get(f.by?.id ?? '')?.from ?? Infinity
+  const live = files.filter((f) => f.by?.state === 'live').sort((a, b) => began(a) - began(b))[0]
+  const result = files.find((f) => results.some((r) => r.file === f.path))
+  return (live ?? result ?? files[0] ?? tree.papers[0])?.path ?? ''
+}

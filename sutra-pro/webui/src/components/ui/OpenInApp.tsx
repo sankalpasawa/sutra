@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
+import { IconButton } from './Button'
 import { OPEN_FAILED, OPEN_LABEL, desktopOpener, fetchFilePath } from '../../api/openInApp'
 
 type Said = { status: 'idle' } | { status: 'busy' } | { status: 'opened' } | { status: 'failed'; message: string }
@@ -8,7 +9,7 @@ type Said = { status: 'idle' } | { status: 'busy' } | { status: 'opened' } | { s
  *  ONLY in the desktop app (window.sutraDesktop.openPath, desktop/src/preload.js); in a plain browser nothing is drawn, not even a disabled button.
  *  A click asks the server where the file is (`GET /api/teams/<dept>/file-path`), hands that full path to the app, which checks it once more and opens
  *  it, and says in a sentence why when it does not (a program is never opened from here). The label names no program: no system API says which program
- *  would open a file of a given type before it is opened. Renders as direct children of the bar (a button, and the sentence on a line of its own). */
+ *  would open a file of a given type before it is opened. Renders as direct children of the bar (a button, and the sentence). */
 export function OpenInApp({ dept, file, run }: { dept: string; file: string; run?: string }): ReactElement | null {
   const open = desktopOpener()
   const [said, setSaid] = useState<Said>({ status: 'idle' })
@@ -36,11 +37,9 @@ export function OpenInApp({ dept, file, run }: { dept: string; file: string; run
   }
   return (
     <>
-      <button type="button" className="btn ghost" disabled={said.status === 'busy'} onClick={() => void click()}>
-        {said.status === 'busy' ? 'Opening…' : OPEN_LABEL}
-      </button>
+      <IconButton icon="open" label={said.status === 'busy' ? 'Opening…' : OPEN_LABEL} disabled={said.status === 'busy'} onClick={() => void click()} />
       {said.status === 'failed' && (
-        <p className="doc-open-err" role="alert">
+        <p className="k-t13" role="alert">
           {said.message}
         </p>
       )}

@@ -9,7 +9,7 @@ import { TEAM_NEIGHBOURS, docReads } from '../test/fixtures/teamNeighbours'
 import { errorEnvelope, routeFetch, type Harness, type RouteTable } from '../test/liveHarness'
 import { sessionWire } from '../test/fixtures/chatWire'
 import { TeamScreen } from '../screens/TeamScreen'
-import { PAGE_RELOAD_MS } from '../screens/team/usePageReload'
+import { PAGE_RELOAD_MS } from '../screens/team/page/usePageReload'
 
 const SID = 'cs_27a6fc733411'
 const DEPT = { id: 'web-design', name: 'sutra-pulse', purpose: '', node_status: 'running', session_id: SID }

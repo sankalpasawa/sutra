@@ -3,7 +3,7 @@ import { JOB, isJob } from '../../../lib/faces'
 import type { FaceKind } from '../../../lib/faces'
 import type { Nest, NestNode } from '../map/nest'
 import { flowsIn } from '../map/nest'
-import { beganAt, dater } from './hands'
+import { PAUSE, beganAt, dater } from './hands'
 import type { Hand } from './hands'
 
 /** One thing that happened in a run, as a sentence. A workflow in it stands apart (`flow`), so that it can be drawn with its tag and opened. */
@@ -72,4 +72,34 @@ export function lastMoment(state: TeamState, chat: readonly ChatRow[]): number |
   const said = chat.map((m) => at(m.t)).filter((t): t is number => t !== null)
   const all = [...dated(state).map((c) => c.at), ...said]
   return all.length ? Math.max(...all) : beganAt(state.runId)
+}
+
+/** How long the run was at work (seconds), without the times it stood still: nothing in its record for longer than a pause, and no call open. Null when the record has no times. */
+export function workedSeconds(state: TeamState, chat: readonly ChatRow[], working: boolean, now: number): number | null {
+  const start = beganAt(state.runId)
+  if (start === null) return null
+  const at = dater(state.runId)
+  const spans: Array<[number, number]> = [[start, start]]
+  for (const c of state.calls) {
+    const end = at(c.t)
+    if (end !== null) spans.push([end - c.seconds, end])
+  }
+  const said = dater(state.runId)
+  for (const m of chat) {
+    const t = said(m.t)
+    if (t !== null) spans.push([t, t])
+  }
+  if (working) {
+    for (const l of state.live) spans.push([l.since, now])
+    spans.push([now, now])
+  }
+  spans.sort((a, b) => a[0] - b[0])
+  let seconds = 0
+  let end = start
+  for (const [from, to] of spans) {
+    if (from > end && from - end < PAUSE) seconds += from - end
+    if (to > end) seconds += to - Math.max(from, end)
+    end = Math.max(end, to)
+  }
+  return seconds
 }
