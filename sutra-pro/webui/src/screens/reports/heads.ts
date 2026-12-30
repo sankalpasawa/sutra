@@ -69,7 +69,10 @@ export function timeHead(run: Run): Head {
   const idle = idleBuilders(run)
   const most = idle.length > 1 ? idle.reduce((a, b) => (b.seconds > a.seconds ? b : a)) : undefined
   const large = (s: number): boolean => s >= 60 && s >= wall * 0.1
-  if (t.you !== null && large(t.you) && t.you >= (most?.seconds ?? 0)) return { h1: `It waited ${longTime(t.you)} for you.`, sub: `The other ${minutes(wall - t.you)} went into the work itself.` }
+  const alone = t.by.practice + t.by.real
+  const runs = t.by.real === 0 ? 'The practice run with your real data' : t.by.practice === 0 ? 'The run with your real data' : 'The program’s own runs'
+  if (t.you !== null && large(t.you) && t.you >= (most?.seconds ?? 0)) return { h1: `It waited ${longTime(t.you)} for you.`, sub: `The other ${minutes(wall - t.you)} went into the work itself${alone >= 60 ? `, ${minutes(alone)} of them into the program’s own run` : ''}.` }
+  if (large(alone) && alone >= (most?.seconds ?? 0)) return { h1: `${runs} took ${longTime(alone)}.`, sub: `The other ${minutes(wall - alone)} went into the work itself.` }
   if (most && large(most.seconds)) {
     const late = run.flows.filter((w) => w.dependencies.length > 0 && run.builders.get(w.id) === most.no).map((w) => tag(w.id))
     return { h1: `Builder ${most.no} had nothing to do for ${longTime(most.seconds)}.`, sub: late.length && late.length < 5 ? `${listed(late)} could only begin when another workflow was done.` : 'There was no workflow that it could begin.' }

@@ -9,18 +9,20 @@ engine left the calls of its planner out of that count; then the calls that gave
 from __future__ import annotations
 
 import json
+import re
 from collections import OrderedDict
 from collections.abc import Iterable, Iterator
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-__all__ = ["RunFiles", "clock_of", "engine_usd", "seconds_between", "spent"]
+__all__ = ["RunFiles", "clock_of", "engine_usd", "program_runs", "seconds_between", "spent"]
 
 TAIL_BYTES = 256 * 1024                    # the end of a run stands in its last lines
 CENT = 0.005
 ENDS_WITH_S = 15                         # a run that is stopped while it waits writes its end a few seconds after the wait
 CACHE_SIZE = 2000
+RUN_OUTPUT = re.compile(r"run_output/[\w-]+\.json")
 
 
 def _moment(iso: Any) -> datetime | None:
@@ -81,6 +83,23 @@ def clock_of(events: list[dict[str, Any]], over: bool) -> dict[str, Any]:
     left = seconds_between(waits[-1]["to"], end) if waits else None
     return {"started": started, "ended": end if over else ended, "seconds": seconds_between(started, end), "waits": waits, "asks": left is not None and left <= ENDS_WITH_S,
             "waited": None if waits is None else sum(seconds_between(w["from"], w["to"]) or 0.0 for w in waits)}
+
+
+def program_runs(receipts: Any, folder: Path | None) -> list[dict[str, Any]]:
+    """[{workflow, from, to, practice}]: when the program that the team built ran by itself, as practice (on a copy of the real data, where it sends nothing) or for
+    real. No agent makes a call in these minutes, so without them a report takes the time for a pause. The clock is the one of this computer, without a zone."""
+    out = []
+    for r in receipts if isinstance(receipts, list) and folder is not None else ():
+        link = r.get("run_output") if isinstance(r, dict) else None
+        if not isinstance(link, str) or not RUN_OUTPUT.fullmatch(link):
+            continue
+        try:
+            rec = json.loads((folder / link).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(rec, dict) and seconds_between(rec.get("started_at"), rec.get("ended_at")) is not None:
+            out.append({"workflow": rec.get("workflow"), "from": rec["started_at"], "to": rec["ended_at"], "practice": rec.get("dry_run") is True})
+    return out
 
 
 def engine_usd(summary: Any, run_id: str | None) -> float | None:

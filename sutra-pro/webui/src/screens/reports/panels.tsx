@@ -10,6 +10,7 @@ import { SidePanel } from '../../components/ui/Page'
 import { rawRoute, teamRoute } from '../../lib/routes'
 import { Face } from '../../components/ui/Face'
 import { modelName } from '../settings/usage/usageWords'
+import { toldOf } from './found'
 import { agentsOf } from './agents'
 import type { AgentRow } from './agents'
 import { waitedFor } from './lanes'
@@ -50,7 +51,7 @@ function FindingPanel({ f, run, onClose, onCall }: { f: Finding; run: Run; onClo
     <SidePanel label="What was found" title="What was found" sign={<Mark state={found.mark} size={18} label={found.word} />} onClose={onClose}>
       <div>
         <h2 className="k-t16 k-wrap">{findingTitle(f)}</h2>
-        <p className="k-t13 k-m">{f.impact}</p>
+        <p className="k-t13 k-m">{toldOf(f, run).map((t) => t.text)[0] || f.impact}</p>
       </div>
       <PanelPart title="What was expected">
         <p className="k-t14 k-f2 k-wrap">{f.expected}</p>

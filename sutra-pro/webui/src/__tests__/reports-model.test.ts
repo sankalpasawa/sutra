@@ -1,8 +1,10 @@
 /** The sums behind a run report: no minute counts twice, no number is made up, and long silences do not hide the work. */
-import type { Overview, RunDiagnostic, StoppedBy } from '../api/diagnostics'
+import type { Finding, Overview, RunDiagnostic, StoppedBy } from '../api/diagnostics'
 import { adviceOf } from '../screens/reports/advice'
 import { againOf } from '../screens/reports/again'
 import { compareWords, linesOf, middleOf, pairsOf, sideOf } from '../screens/reports/compareRuns'
+import { noteOf, toldOf } from '../screens/reports/found'
+import { timeHead } from '../screens/reports/heads'
 import { axisOf, idleBuilders, lanesOf, together, waitedFor } from '../screens/reports/lanes'
 import { holesOf, missingWords, recordOf } from '../screens/reports/recordRows'
 import { at, firstTry, partsOf, readRun, stepTimes, testsOf, timeOf } from '../screens/reports/runModel'
@@ -30,7 +32,7 @@ describe('time', () => {
   it('adds up to the length of the run, though two builders work at once', () => {
     const run = readRun(NOW)
     const t = timeOf(run)
-    expect(t.by).toEqual({ build: 600, repair: 120, check: 180, plan: 258, talk: 120, app: 0 })
+    expect(t.by).toEqual({ build: 600, repair: 120, check: 180, plan: 258, talk: 120, app: 0, practice: 0, real: 0 })
     expect(Object.values(t.by).reduce((a, b) => a + b, 0) + (t.you ?? 0) + t.pause).toBe(1300)
     expect(Object.values(stepTimes(run)).reduce<number>((a, b) => a + (b ?? 0), 0)).toBe(1300)
   })
@@ -63,6 +65,23 @@ describe('time', () => {
     expect(axisOf(run).cuts.map((c) => c.label)).toEqual(['2 h in which it waited for you'])
     expect(Object.values(stepTimes(run)).reduce<number>((a, b) => a + (b ?? 0), 0)).toBe(1300)
     expect(idleBuilders(run)).toEqual(idleBuilders(readRun(NOW)))
+  })
+
+  it('tells the run of the program itself from a pause, from the last check and from a builder without work', () => {
+    const check = Math.min(...readRun(NOW).spans.filter((s) => s.kind === 'check').map((s) => s.from))
+    const own = { workflow: 'W-3', from: new Date(check * 1000).toISOString(), to: new Date((check + 2400) * 1000).toISOString() }
+    const given = (practice: boolean): ReturnType<typeof readRun> => readRun(paused(2400, (d) => {
+      d.totals.wall_seconds = 3700
+      d.program_runs = [{ ...own, practice }]
+    }))
+    const run = given(true)
+    expect(timeOf(run)).toMatchObject({ by: { practice: 2400, real: 0 }, pause: timeOf(readRun(NOW)).pause })
+    expect(stepTimes(run)).toEqual(stepTimes(readRun(NOW)))
+    expect(axisOf(run).cuts).toEqual([])
+    expect(lanesOf(run).lanes.find((l) => l.key === 'program')).toMatchObject({ who: { name: 'The program' }, bars: [{ label: 'Practice run', to: run.programs[0]!.to }] })
+    expect(idleBuilders(run)).toEqual(idleBuilders(readRun(NOW)))
+    expect(timeHead(run)).toEqual({ h1: 'The practice run with your real data took 40 minutes.', sub: 'The other 22 min went into the work itself.' })
+    expect(timeOf(given(false)).by).toMatchObject({ practice: 0, real: 2400 })
   })
 
   it('gives each builder a lane, with what it waited for', () => {
@@ -126,6 +145,48 @@ describe('work and money', () => {
 
 /** What is different between the two, in the order of the page. */
 const LINES = ['Cost', 'Workflows', 'Passed at the first try', 'Calls', 'Tokens read and written', 'Tried again', 'Points still open']
+describe('what was found, told about this run', () => {
+  const found = (rule: string, more: Partial<Finding> = {}): Finding => ({ ...NOW.findings[0]!, rule, impact: 'words of the engine', actual: '', workflow: 'Not identified', ...more })
+  const told = (f: Finding, change: (d: RunDiagnostic) => void = () => undefined): string[] => toldOf(f, readRun(copy(change))).map((t) => `${t.mark}: ${t.title}. ${t.text}`)
+
+  it('names a limit by what it was, and is red for none: the result may lack nothing', () => {
+    const lines = ['The same failure came back twice in a row, so another cycle would likely repeat it.', 'The department used its 12 cycles (J2_MAX_CYCLES) and the site is not ready.', 'Dollar limit: this run has used $19.80 of $20 (API price).', 'Identity: the page can’t be finished as asked without your decision.']
+    const f = found('limit_reached', { actual: lines.join('\n') })
+    expect(told(f, (d) => (d.run.questions = 1))).toEqual(['The same fault came back twice', 'It had used all the rounds that it may make', 'The budget was used up', 'It could not go on without your decision'].map((t) => `ask: ${t}. It stopped there and asked you.`))
+    expect(told({ ...f, actual: lines[0]! }, (d) => (d.run.questions = 0))).toEqual(['stop: The same fault came back twice. It did not go on from there.'])
+  })
+
+  it('names the workflow, the file and the model', () => {
+    expect(told(found('workflow_failed', { workflow: 'W-2' }), (d) => Object.assign(d.workflows.find((w) => w.id === 'W-2')!, { status: 'failed' }))).toEqual([expect.stringMatching(/^bad: A part of the work did not pass its tests\. W2 .+\.$/)])
+    expect(told(found('expected_output_missing'))).toEqual(['bad: A file that was planned was not made. thanks.html (W4).'])
+    expect(told(found('model_off_plan'), (d) => Object.assign(d.workflows.find((w) => w.id === 'W-3')!, { off_plan_models: ['claude-sonnet-5-5'], planned_model: 'opus' }))).toEqual(['off: Another model did the work than was planned. W2 and W3 ran with Sonnet and Sonnet 5.5, planned was Opus.'])
+    expect(told(found('plan_autofixed', { status: 'Resolved', actual: 'W-1 · human_output: it is longer\nW-1 · guess: a\nShop page · guess: b' }))).toEqual(['off: The app put a small fault in the plan right by itself. In W1 and “Shop page”.'])
+  })
+
+  it('says whose calls did not finish', () => {
+    const calls = NOW.model_calls.filter((c) => c.fn === 'audit' || c.fn === 'W-1').slice(0, 2).map((c) => c.n)
+    expect(told(found('model_call_incomplete', { status: 'Not verified', calls }))).toEqual([expect.stringMatching(/^off: Some calls did not finish\. Two calls of .*Builder \d.*\. No later one finished\.$/)])
+    expect(told(found('model_call_incomplete', { status: 'Resolved', calls: [calls[0]!] }))).toEqual([expect.stringMatching(/\. One call of .+\. A later one finished\.$/)])
+  })
+
+  it('says once what the last check said, and keeps the words of the server for what it does not know', () => {
+    const f = found('checks_could_not_run', { status: 'Not verified', actual: 'done-when item 2' })
+    expect(told(f, (d) => (d.audit!.all_pass = false))).toEqual([])
+    expect(told(f, (d) => (d.audit!.all_pass = true))).toHaveLength(1)
+    expect(told(found('new_rule', { title: 'Something new' }))).toEqual(['bad: Something new. words of the engine'])
+  })
+
+  it('gives the Reviewer’s note without its address and its count, and with the names of the points', () => {
+    const note = (review_note: string | null): string => noteOf(copy((d) => {
+      d.review_note = review_note
+      d.checks = [{ ...d.checks[0]!, id: 'F-2', item: 2 }, { ...d.checks[0]!, id: 'D-1', group: 'Rubric', item: null, check: 'Every number has its source' }]
+    }))
+    expect(note('@Identity A-7: Done-when item 1 passes, items 3 to 4 too. F-2 fails, and so does D-1 (see W-3). I read the files (A-9).\nFindings (code tally): 2 PASS; 1 FAIL (F-2). Workable (code): no, 1 problem(s).'))
+      .toBe('Point 1 passes, points 3 to 4 too. Point 2 fails, and so does “Every number has its source” (see W3). I read the files.')
+    expect(note(null)).toBe('')
+  })
+})
+
 describe('two runs', () => {
   it('puts what is different first, and leaves out a line that one of them has no number for', () => {
     const [a, b] = [sideOf(readRun(NOW)), sideOf(readRun(BEFORE))]

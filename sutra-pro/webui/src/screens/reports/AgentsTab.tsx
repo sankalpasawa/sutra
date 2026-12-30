@@ -6,6 +6,7 @@ import { agentsOf } from './agents'
 import type { Open } from './panels'
 import { Person } from './pieces'
 
+import { total } from './runModel'
 import type { Run } from './runModel'
 import { count, isFlow, minutes, short, stepOf, tag, took, usd, whose, whoIs } from './words'
 
@@ -32,6 +33,7 @@ export function AgentsTab({ run, on, onOpen }: { run: Run; on?: string; onOpen: 
   const links = Object.entries(d.links).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1])
   const largest = [...d.model_calls].filter((c) => c.tokens_in !== null).sort((a, b) => b.tokens_in! - a.tokens_in!).slice(0, 10)
   const m = (s: string | null | false): ReactElement | false => s !== null && s !== false && <span className="k-m">{s}</span>
+  const atWork = total(rows.map((a) => a.seconds))
   return (
     <>
       <div className="st-table rr-agents">
@@ -58,7 +60,7 @@ export function AgentsTab({ run, on, onOpen }: { run: Run; on?: string; onOpen: 
             />
           ))}
           <div className="rr-sum" role="rowgroup">
-            <Row cells={['Together', '', d.model_calls.length, d.totals.tokens_in !== null && short(d.totals.tokens_in), d.totals.tokens_out !== null && short(d.totals.tokens_out), d.totals.usd !== null && usd(d.totals.usd), run.wall !== null && minutes(run.wall), '']} />
+            <Row cells={['Together', '', d.model_calls.length, d.totals.tokens_in !== null && short(d.totals.tokens_in), d.totals.tokens_out !== null && short(d.totals.tokens_out), d.totals.usd !== null && usd(d.totals.usd), atWork !== null && minutes(atWork), '']} />
           </div>
         </Table>
         <p className="k-t13 k-m rr-below">Read and wrote are counted in tokens. Press a row to read what the agent and the app said to each other.{d.totals.set_aside_usd ? ` ${usd(d.totals.set_aside_usd)} of the cost was set aside for calls that were cut off, so it stands in no row.` : ''}</p>

@@ -35,9 +35,9 @@ export interface Axis {
 const CUT = 3.5
 const TICKS = [15, 30, 60, 120, 300, 600, 900, 1200, 1800, 3600, 7200, 14_400, 28_800, 86_400]
 
-/** The times without a call that are too long to draw: longer than ten minutes and than a fifth of the work. */
+/** The times in which nothing went on and that are too long to draw: longer than ten minutes and than a fifth of the work. */
 function gapsOf(run: Run): Array<{ from: number; to: number }> {
-  const sorted = [...run.spans].sort((a, b) => a.from - b.from)
+  const sorted = [...run.spans, ...run.programs].sort((a, b) => a.from - b.from)
   const gaps: Array<{ from: number; to: number }> = []
   let end = run.from
   for (const s of sorted) {
@@ -81,6 +81,7 @@ export function axisOf(run: Run): Axis {
 }
 
 const SHORT = 0.02
+export const PROGRAM = { practice: 'Practice run', real: 'Run with your real data' } as const
 /** One lane for everyone who worked long enough to be seen; the names of the others come in `brief`. */
 export function lanesOf(run: Run): { lanes: Lane[]; brief: string[] } {
   const names = new Map(run.d.workflows.map((w) => [w.id, w.name]))
@@ -114,6 +115,7 @@ export function lanesOf(run: Run): { lanes: Lane[]; brief: string[] } {
     const drawn = bars(mine, PAUSE, label)
     lanes.push({ key: `builder-${no}`, who: { name: no ? `Builder ${no}` : 'Builder', face: 'builder', no: no || undefined }, bars: drawn, idle: idleOf(run, mine, drawn) })
   }
+  if (run.programs.some((p) => p.to - p.from >= wall * SHORT)) lanes.push({ key: 'program', who: { name: 'The program' }, idle: [], bars: run.programs.map((p) => ({ from: p.from, to: p.to, label: PROGRAM[p.kind], kind: 'work' as const, calls: 0 })) })
   job('audit')
   return { lanes, brief }
 }
@@ -164,10 +166,8 @@ export function idleBuilders(run: Run): Array<{ no: number; seconds: number }> {
   if (built.length === 0) return []
   const from = Math.min(...built.map((s) => s.from))
   const to = Math.max(...built.map((s) => s.to))
-  // while the run waited for you, or stood still for long, nobody had anything to do
-  const gaps = gapsOf(run)
-  const all = { from, to }
-  const off = within(gaps, all) + within(run.waits, all) - gaps.reduce((n, g) => n + within(run.waits, { from: Math.max(g.from, from), to: Math.min(g.to, to) }), 0)
+  // while the run waited for you, stood still for long, or its program ran by itself, nobody had anything to do
+  const off = within([...gapsOf(run), ...run.waits, ...run.programs], { from, to })
   const by = new Map<number, Span[]>()
   for (const s of built) {
     const no = run.builders.get(s.who)

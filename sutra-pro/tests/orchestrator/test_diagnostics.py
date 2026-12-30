@@ -355,6 +355,20 @@ def test_the_wait_that_is_open_when_the_run_ends_counts_until_the_end(tmp_path, 
     assert d["run"]["questions"] == 2                                                             # the one that nobody answered is a question too
 
 
+def test_the_programs_own_run_is_told_from_its_record_and_a_link_out_of_the_folder_is_not_read(tmp_path):
+    folder = _write_run(tmp_path / "run")
+    (folder / "run_output").mkdir()
+    times = {"started_at": "2026-12-01T10:04:00", "ended_at": "2026-12-01T10:09:00"}
+    for name, rec in (("rr-W-1-1", {"workflow": "W-1", **times, "dry_run": True}), ("rr-W-1-2", {"workflow": "W-1", **times}), ("rr-W-1-3", {"workflow": "W-1", "started_at": None})):
+        (folder / "run_output" / f"{name}.json").write_text(json.dumps(rec), encoding="utf-8")
+    (tmp_path / "out.json").write_text(json.dumps({"workflow": "W-9", **times}), encoding="utf-8")
+    links = ("run_output/rr-W-1-1.json", "run_output/rr-W-1-2.json", "run_output/rr-W-1-3.json", "run_output/gone.json", "run_output/../../out.json", "../out.json", None)
+    (folder / "receipts.jsonl").write_text("\n".join(json.dumps({"type": "real_run", "t": "2026-12-01T10:09:01", "run_output": x}) for x in links), encoding="utf-8")
+    own = {"workflow": "W-1", "from": times["started_at"], "to": times["ended_at"]}
+    assert diagnose_run(_task(), "Web", folder)["program_runs"] == [{**own, "practice": True}, {**own, "practice": False}]
+    assert diagnose_run(_task(), "Web", None)["program_runs"] == []
+
+
 def test_a_run_that_broke_off_ends_at_its_last_sign_of_life_and_one_that_goes_on_has_no_end(tmp_path):
     folder = _write_run(tmp_path / "run")
     _events(folder, STARTED, {"t": "heartbeat", "at": "2026-12-01T10:30:00Z"})

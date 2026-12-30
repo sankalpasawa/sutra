@@ -3,7 +3,7 @@ import type { ReactElement } from 'react'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { Row, Table, Wf } from '../../components/ui/lists'
 import { Part } from '../settings/pieces'
-import { axisOf, lanesOf, waitedFor } from './lanes'
+import { axisOf, lanesOf, PROGRAM, waitedFor } from './lanes'
 import type { Bar } from './lanes'
 import { Bars, Person } from './pieces'
 import { at, clockS, partsOf, timeOf, total } from './runModel'
@@ -101,7 +101,7 @@ function Money({ run }: { run: Run }): ReactElement | null {
 
 function Hours({ run }: { run: Run }): ReactElement {
   const t = timeOf(run)
-  const rows: Array<[string, number]> = [['Building', t.by.build], ['Checking', t.by.check], ['Putting right', t.by.repair], ['Planning', t.by.plan], ['Writing to you', t.by.talk], ['Short summaries', t.by.app], ['Tests and pauses', t.pause]]
+  const rows: Array<[string, number]> = [['Building', t.by.build], ['Checking', t.by.check], ['Putting right', t.by.repair], ['Planning', t.by.plan], ['Writing to you', t.by.talk], ['Short summaries', t.by.app], [PROGRAM.practice, t.by.practice], [PROGRAM.real, t.by.real], ['Tests and pauses', t.pause]]
   const shown = rows.filter(([, s]) => s >= 1).sort((a, b) => b[1] - a[1])
   if (t.you !== null) {
     shown.push(['Waiting for you', t.you])

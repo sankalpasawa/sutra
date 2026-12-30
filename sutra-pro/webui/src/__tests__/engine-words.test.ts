@@ -38,6 +38,7 @@ const WORDS: ReadonlyArray<readonly [app: string, from: string, words: ReadonlyA
   ['screens/logs/healthWords.ts', 'ops/doctor.py', [' signed in', ' GB free', 'schema version ', 'writable', 'mode 600', ["'none'", '"none yet'], ["'valid'", '"valid '], ["'not installed'", '"not installed ']]],
   ['screens/logs/healthWords.ts', 'ops/app_checks.py', [' on, next at ']],
   ['screens/org/recordWords.ts', 'engine/j2_map.py', ['last seen:', 'no message recorded']],
+  ['screens/reports/found.ts', 'engine/j2.py', ['Dollar limit', 'Out of budget', "can't be funded", 'The same failure came back twice', ['used (?:its )?d+ (?:cycles|turns)', ' cycles (J2_MAX_CYCLES)'], ['used (?:its )?d+ (?:cycles|turns)', ' turns (the '], 'Findings (code tally):']],
   ['api/attention.ts', 'engine/j2.py', ['Raise budget by ', '[adds ']],
   ['api/teamDocs.ts', 'engine/j2.py', ['in the sandbox', 'on a copy']],
   ['api/atomLog.ts', 'engine/fnodes/checks.py', ['deferred:']],

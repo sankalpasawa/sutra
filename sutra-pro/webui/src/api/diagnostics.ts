@@ -176,6 +176,8 @@ export interface StageRow {
 export interface CheckRow {
   id: string | null
   group: string
+  /** The number of the point in what you asked for. */
+  item?: unknown
   check: string
   verdict: string | null
   state?: PointState | null
@@ -267,6 +269,8 @@ export interface RunDiagnostic {
   }
   /** From when to when it waited for you. */
   waits?: { from: string; to: string }[]
+  /** When the program that it built ran by itself: as practice, where it sends nothing, or for real. */
+  program_runs?: { workflow: string | null; from: string; to: string; practice: boolean }[]
   path: { id: string; label: string; tone: Tone; state: string; note: string }[]
   stages: StageRow[]
   model_calls: ModelCall[]

@@ -136,7 +136,8 @@ describe('the report of one run', () => {
     const well = screen.getByRole('region', { name: 'What went well, and what did not' })
     expect(within(well).getByRole('button', { name: /W3.*Order form was sent back/ })).toBeInTheDocument()
     expect(well).toHaveTextContent('The test “an empty order is refused” did not pass. Builder 1 put it right in 2 min, for $0.35.')
-    expect(screen.getByText('To the Chief of Staff: The page is right. The form needs a line that says what happens next.')).toBeInTheDocument()
+    expect(screen.getByText('The page is right. The form needs a line that says what happens next.')).toBeInTheDocument()
+    expect(steps[3]).toMatch(/Checked.*, 1 point is not right$/)
     expect(screen.getByRole('link', { name: 'Open the run' }).getAttribute('href')).toMatch(/^\/team\/web-design\?run=j2-20261204-100000/)
     expect(calls().every((c) => c.method === 'GET')).toBe(true)
   })
@@ -144,12 +145,13 @@ describe('the report of one run', () => {
   it('says of a fault that it was put right, once: the row of its workflow says it already', async () => {
     const d = structuredClone(live[`/api/diagnostics/runs/${NOW}`]) as unknown as RunDiagnostic
     const right = d.findings.find((f) => f.status === 'Resolved')!
-    d.findings.push({ ...right, fingerprint: 'a1', rule: 'other', title: 'A builder tried again', workflow: 'W-3' }, { ...right, fingerprint: 'a2', rule: 'more', title: 'Two builders tried again', workflow: 'W-2, W-3' })
+    right.actual = 'W-2 · guess_warning: a name'
+    d.findings.push({ ...right, fingerprint: 'a1', rule: 'build_retries', workflow: 'W-3' }, { ...right, fingerprint: 'a2', rule: 'build_retries', workflow: 'W-2, W-3' })
     report('', { [ONE]: d as never })
     await says(/^It took/)
     const rows = within(screen.getByRole('region', { name: 'What went well, and what did not' })).getAllByRole('listitem').map((x) => x.textContent!)
-    expect(rows.filter((t) => t.includes('Put right.'))).toEqual([expect.stringMatching(/fault in the plan right by itself.*Put right\. No work was lost\./), expect.stringContaining('Two builders tried again')])
-    expect(rows.join()).not.toContain('A builder tried again')
+    expect(rows.slice(-2)).toEqual([expect.stringMatching(/fault in the plan right by itself.*In W2\./), expect.stringMatching(/needed more than one try.*W2 and W3\. All of it passed in the end\./)])
+    expect(rows.filter((t) => t.includes('more than one try'))).toHaveLength(1)
   })
 
   it('leads nowhere into a project that is gone', async () => {

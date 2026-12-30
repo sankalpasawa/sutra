@@ -104,7 +104,7 @@ function LastCheck({ d }: { d: RunDiagnostic }): ReactElement | null {
     <Disclosure title="The last check, point by point" meta={counted.join('; ')} className="rr-fold">
       <ul className="rr-items">
         {rows.map((c, i) => (
-          <Item key={i} mark={POINT[stateOf(c)].mark} title={c.check}>
+          <Item key={i} mark={POINT[stateOf(c)].mark} title={typeof c.item === 'number' ? `${c.item}. ${c.check}` : c.check}>
             {[capital(POINT[stateOf(c)].word), c.note].filter(Boolean).join('. ')}
           </Item>
         ))}

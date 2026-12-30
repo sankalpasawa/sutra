@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from sutra_app.orchestrator.run_before import goes_on_from, made_before, own_record, taken_over
-from sutra_app.orchestrator.run_figures import clock_of, engine_usd, seconds_between, spent
+from sutra_app.orchestrator.run_figures import clock_of, engine_usd, program_runs, seconds_between, spent
 from sutra_app.orchestrator.run_tries import check_rows, first_try, point_state, questions_asked, review_note, stopped_by, tries_of
 
 __all__ = ["SCHEMA", "fingerprint", "read_folder", "diagnose_run", "overview", "DiagnosticsReader"]
@@ -728,6 +728,7 @@ def diagnose_run(task: dict[str, Any], team: str, folder: Path | None, rec: dict
         "workflow_times": _workflow_times(events, calls),
         "totals": totals,
         "waits": clock["waits"] or [],
+        "program_runs": program_runs(rec.get("receipts.jsonl"), folder),
         "path": _stage_path(task, calls, own, summary, audit),
         "stages": _stages(calls, timing, events),
         "model_calls": calls,

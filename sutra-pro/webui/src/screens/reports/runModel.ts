@@ -19,7 +19,7 @@ export const total = (values: ReadonlyArray<number | null | undefined>): number 
   return had.length ? had.reduce((a, b) => a + b, 0) : null
 }
 
-export type Kind = 'build' | 'repair' | 'check' | 'plan' | 'talk' | 'app'
+export type Kind = 'build' | 'repair' | 'check' | 'plan' | 'talk' | 'app' | 'practice' | 'real'
 /** A call with the time it lay in and what it was for. */
 export interface Span {
   call: ModelCall
@@ -42,12 +42,21 @@ export interface Run {
   repairs: ReadonlyMap<string, { seconds: number; usd: number | null }>
   /** When it waited for you. */
   waits: Array<{ from: number; to: number }>
+  /** When the program that it built ran by itself. No agent makes a call then, and it is no pause. */
+  programs: Array<{ from: number; to: number; id: string; kind: 'practice' | 'real' }>
 }
 
 const callsOf = (d: RunDiagnostic, id: string): ModelCall[] => d.model_calls.filter((c) => c.fn === id)
 
-/** How much of a stretch lies in one of `parts`, which do not overlap each other. */
-export const within = (parts: ReadonlyArray<{ from: number; to: number }>, s: { from: number; to: number }): number => parts.reduce((n, p) => n + Math.max(0, Math.min(p.to, s.to) - Math.max(p.from, s.from)), 0)
+/** How much of a stretch lies in one of `parts`; a moment that lies in two of them counts once. */
+export function within(parts: ReadonlyArray<{ from: number; to: number }>, s: { from: number; to: number }): number {
+  let [n, end] = [0, s.from]
+  for (const p of [...parts].sort((a, b) => a.from - b.from)) {
+    n += Math.max(0, Math.min(p.to, s.to) - Math.max(p.from, end))
+    end = Math.max(end, p.to)
+  }
+  return n
+}
 
 /** Everything the pages of a report work with, read once from the record. */
 export function readRun(d: RunDiagnostic): Run {
@@ -73,12 +82,14 @@ export function readRun(d: RunDiagnostic): Run {
   const from = at(d.run.started) ?? (spans.length ? Math.min(...spans.map((s) => s.from)) : (d.run.started_at ?? 0))
   const last = Math.max(from, ...spans.map((s) => s.to))
   const to = Math.max(last, at(d.run.ended) ?? from + (d.totals.wall_seconds ?? 0))
-  const waits = (d.waits ?? []).flatMap((w) => {
+  const stretch = <T extends object>(w: { from: string; to: string }, more: T): Array<T & { from: number; to: number }> => {
     const [a, b] = [at(w.from), at(w.to)]
-    return a === null || b === null ? [] : [{ from: a, to: b }]
-  })
+    return a === null || b === null ? [] : [{ from: a, to: b, ...more }]
+  }
+  const waits = (d.waits ?? []).flatMap((w) => stretch(w, {}))
+  const programs = (d.program_runs ?? []).flatMap((p) => stretch(p, { id: p.workflow ?? '', kind: p.practice ? ('practice' as const) : ('real' as const) }))
   const hands = handsOf({ runId: d.run.run_id ?? '', live: [], calls: spans.map((s) => ({ id: s.call.n, fn: s.call.fn ?? '', step: 0, t: '', at: Math.floor(s.to), seconds: s.call.seconds ?? 0, usd: s.call.usd ?? 0 })) })
-  return { d, from, to, wall: d.totals.wall_seconds ?? (spans.length ? to - from : null), spans, flows, repairs, builders: new Map([...hands].map(([id, h]) => [id, h.builder])), waits }
+  return { d, from, to, wall: d.totals.wall_seconds ?? (spans.length ? to - from : null), spans, flows, repairs, builders: new Map([...hands].map(([id, h]) => [id, h.builder])), waits, programs }
 }
 
 /** A stretch of the run in which one kind of work went on; null is a time without any call. */
@@ -87,14 +98,15 @@ interface Stretch {
   to: number
   kind: Kind | null
 }
-const FIRST: readonly Kind[] = ['build', 'repair', 'check', 'plan', 'talk', 'app']
+const FIRST: readonly Kind[] = ['build', 'repair', 'check', 'plan', 'talk', 'app', 'real', 'practice']
 /** The run cut into stretches, so that no minute counts twice when several people work at once. */
-export function stretches({ spans, from, to }: Run): Stretch[] {
-  const edges = [...new Set([from, to, ...spans.flatMap((s) => [s.from, s.to])])].filter((t) => t >= from && t <= to).sort((a, b) => a - b)
+export function stretches({ spans, programs, from, to }: Run): Stretch[] {
+  const all = [...spans, ...programs]
+  const edges = [...new Set([from, to, ...all.flatMap((s) => [s.from, s.to])])].filter((t) => t >= from && t <= to).sort((a, b) => a - b)
   const out: Stretch[] = []
   for (let i = 0; i + 1 < edges.length; i++) {
     const [a, b] = [edges[i]!, edges[i + 1]!]
-    const now = new Set(spans.filter((s) => s.from <= a && s.to >= b).map((s) => s.kind))
+    const now = new Set(all.filter((s) => s.from <= a && s.to >= b).map((s) => s.kind))
     const kind = FIRST.find((k) => now.has(k)) ?? null
     const had = out[out.length - 1]
     if (had && had.kind === kind) had.to = b
@@ -105,7 +117,7 @@ export function stretches({ spans, from, to }: Run): Stretch[] {
 
 /** Where the time went: seconds by kind, and what is left of the run without a call. The parts add up to `wall`. */
 export function timeOf(run: Run): { by: Record<Kind, number>; you: number | null; pause: number } {
-  const by: Record<Kind, number> = { build: 0, repair: 0, check: 0, plan: 0, talk: 0, app: 0 }
+  const by: Record<Kind, number> = { build: 0, repair: 0, check: 0, plan: 0, talk: 0, app: 0, practice: 0, real: 0 }
   for (const s of stretches(run)) if (s.kind) by[s.kind] += s.to - s.from
   const worked = Object.values(by).reduce((a, b) => a + b, 0)
   const rest = Math.max(0, (run.wall ?? run.to - run.from) - worked)
@@ -114,7 +126,7 @@ export function timeOf(run: Run): { by: Record<Kind, number>; you: number | null
   return { by, you, pause: rest - (you ?? 0) }
 }
 
-/** The five steps of the run page and how long each took. A pause belongs to the step before it, the wait for you to none. */
+/** The five steps of the run page and how long each took. A pause belongs to the step before it, the wait for you and the program's own run to none. */
 export type StepKey = 'understood' | 'planned' | 'built' | 'checked' | 'handed'
 export function stepTimes(run: Run): Record<StepKey, number | null> {
   const out: Record<StepKey, number | null> = { understood: null, planned: null, built: null, checked: null, handed: null }
@@ -122,6 +134,7 @@ export function stepTimes(run: Run): Record<StepKey, number | null> {
   const built = all.find((s) => s.kind === 'build' || s.kind === 'repair')?.from ?? Infinity
   let step: StepKey = 'understood'
   for (const s of all) {
+    if (s.kind === 'practice' || s.kind === 'real') continue
     const length = s.to - s.from - (s.kind === null ? within(run.waits, s) : 0)
     if (s.kind === 'build' || s.kind === 'repair') step = 'built'
     else if (s.kind === 'check') step = 'checked'
