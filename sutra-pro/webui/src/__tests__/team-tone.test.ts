@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mapTeamRows, teamTone, TEAM_WORDS } from '../api/orgTeams'
 import type { DepartmentWire, TeamTone } from '../api/orgTeams'
+import { teamState } from '../components/shell/teamState'
 
 /** teamTone ports the old rail's stateOf (sutra_app/ui/static/js/project_rail.js, cases of tests/ui/js/project_rail.test.js).
  *  Fixtures have the shape GET /api/departments returns (sutra_app/orchestrator/models.py DepartmentOut). */
@@ -43,6 +44,13 @@ describe('teamTone', () => {
     for (const over of [{ last_status: 'done_with_open_items' }, { node_status: 'left_open' }] as DepartmentWire[]) expect(mapTeamRows([dept(over)], [])[0]).toMatchObject({ tone: 'done', word: 'Done, with something left open', open: true })
     // a new run of it is what counts now
     expect(mapTeamRows([dept({ node_status: 'running', last_status: 'done_with_open_items' })], [])[0]).toMatchObject({ tone: 'making', word: 'Being made' })
+  })
+
+  it('a run that ended because the app was closed is stopped, not broken, whatever the server calls it', () => {
+    for (const over of [{ last_status: 'crashed' }, { last_status: 'crashed', node_status: 'fault' }, { last_status: 'stopped' }] as DepartmentWire[]) {
+      const [row] = mapTeamRows([dept({ node_status: 'idle', app_closed: true, ...over })], [])
+      expect([row!.word, teamState(row!)]).toEqual(['Stopped', 'stop'])
+    }
   })
 
   it('a malformed live_task_id is not a live task', () => {

@@ -71,15 +71,15 @@ const STOPPED = ['stopped', 'cancelled']
 const QUEUED = ['blocked', 'queued']
 
 /** Pure: a department + whether it has an open question → its tone. Order: needs, then fault, then making
- *  (running, waiting or a live task), then done, then a crashed last run, then idle. A team running again after a crash
+ *  (running, waiting or a live task), then done, then a crashed last run, then idle. That the app was closed is no fault. A team running again after a crash
  *  is being made, not broken. */
 export function teamTone(d: DepartmentWire, asked: boolean): TeamTone {
   const status = clean(d.node_status)
   if (asked || status === 'waiting_on_you') return 'needs'
-  if (status === 'fault') return 'problem'
+  if (status === 'fault' && !d.app_closed) return 'problem'
   if (MAKING.includes(status) || ID.test(clean(d.live_task_id))) return 'making'
   if (DONE.includes(status) || FINISHED.includes(clean(d.last_status))) return 'done'
-  if (clean(d.last_status) === 'crashed') return 'problem'
+  if (clean(d.last_status) === 'crashed' && !d.app_closed) return 'problem'
   return 'idle'
 }
 
@@ -115,7 +115,7 @@ export function mapTeamRows(departments: readonly DepartmentWire[], needs: Reado
   return departments.filter((d) => ID.test(clean(d?.id))).map((d) => {
     const id = clean(d.id)
     const tone = teamTone(d, asked.has(id)), last = clean(d.last_status)
-    const stopped = tone === 'idle' && STOPPED.includes(last)
+    const stopped = tone === 'idle' && (STOPPED.includes(last) || d.app_closed === true)
     const queued = tone !== 'needs' && clean(d.node_status) !== 'running' && QUEUED.includes(last)
     const open = tone === 'done' && !queued && (last === 'done_with_open_items' || clean(d.node_status) === 'left_open')
     return {
