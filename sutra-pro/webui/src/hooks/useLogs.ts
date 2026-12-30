@@ -1,19 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { subscribeEvents } from '../api/events'
-import {
-  DEFAULT_PERIOD,
-  errorText,
-  fetchDiagnostics,
-  fetchDoctor,
-  fetchOpsInfo,
-  fetchUsage,
-  loadAtomLog,
-  loadNewerAtomLog,
-  loadOlderAtomLog,
-  mergeRows,
-  saveBlob,
-} from '../api/logs'
-import type { AtomLogEntry, DoctorReport, OpsInfo, UsagePeriod, UsageReport } from '../api/logs'
+import { loadAtomLog, loadNewerAtomLog, loadOlderAtomLog, mergeRows } from '../api/atomLog'
+import type { AtomLogEntry } from '../api/atomLog'
+import { fetchDiagnostics, saveBlob } from '../api/download'
+import { DEFAULT_PERIOD, errorText, fetchDoctor, fetchOpsInfo, fetchUsage } from '../api/logs'
+import type { DoctorReport, OpsInfo, UsagePeriod, UsageReport } from '../api/logs'
 
 // ---------------------------------------------------------------- the Atom log
 

@@ -1,36 +1,49 @@
 import '../../styles/logs.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import { saveBlob } from '../../api/logs'
-import type { AtomLogEntry } from '../../api/logs'
+import { readWholeLog } from '../../api/atomLog'
+import type { AtomLogEntry } from '../../api/atomLog'
+import { saveBlob } from '../../api/download'
 import { Button } from '../../components/ui/Button'
 import { FindBox, Select } from '../../components/ui/controls'
 import { Row, Table, Wf } from '../../components/ui/lists'
 import type { Col } from '../../components/ui/lists'
 import { Mark } from '../../components/ui/Mark'
-import { Pagination } from '../../components/ui/Pagination'
+import { Pager } from '../../components/ui/Pager'
 import { Failed, Nothing, Waiting } from '../../components/ui/States'
 import { useAtomLog } from '../../hooks/useLogs'
 import { useTeamList } from '../../hooks/useTeamList'
 import { SettingsFrame } from '../settings/SettingsFrame'
 import { StepPanel } from './StepPanel'
 import { useLogPages } from './useLogPages'
-import { byOf, checkWords, csvOf, EVERYTHING, isPicked, logWords, pickRows, placeOf, RESULT, resultOf, RESULTS, timeOf } from './workLog'
+import { byOf, checksOf, csvOf, EVERYTHING, forOf, isPicked, logWords, pickRows, RESULT, resultOf, RESULTS, timeOf } from './workLog'
 import type { LogPick, When } from './workLog'
 
-type Name = 'no' | 'when' | 'result' | 'what' | 'for' | 'by' | 'check' | 'try'
+/** One slow thing at a time, with what became of it. */
+function useSaving(work: () => Promise<void>): { state: 'idle' | 'busy' | 'failed'; start: () => void } {
+  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const start = (): void => {
+    setState('busy')
+    work().then(
+      () => setState('idle'),
+      () => setState('failed'),
+    )
+  }
+  return { state, start }
+}
+
+type Name = 'no' | 'when' | 'result' | 'what' | 'for' | 'by' | 'checks' | 'try'
+/** Which of them a narrower table leaves out is in logs.css; the widths of the rest are there too. */
 const COLS: ReadonlyArray<Col & { key: Name }> = [
-  { key: 'no', name: 'No.', width: '56px' },
-  { key: 'when', name: 'When', width: '92px' },
-  { key: 'result', name: 'Result', width: '116px' },
+  { key: 'no', name: 'No.', width: '48px' },
+  { key: 'when', name: 'When', width: '88px' },
+  { key: 'result', name: 'Result', width: '104px' },
   { key: 'what', name: 'What was to be done', width: 'minmax(0,1.6fr)' },
   { key: 'for', name: 'For', width: 'minmax(0,1fr)' },
-  { key: 'by', name: 'By', width: '112px' },
-  { key: 'check', name: 'Check', width: '92px' },
-  { key: 'try', name: 'Try', width: '32px', right: true },
+  { key: 'by', name: 'By', width: '104px' },
+  { key: 'checks', name: 'Checks', width: '60px', right: true },
+  { key: 'try', name: 'Try', width: '24px', right: true },
 ]
-/** What is left of the table while a step stands open beside it. */
-const FEW = new Set<Name>(['no', 'result', 'what', 'check'])
 const WHEN: ReadonlyArray<{ value: When; label: string }> = [
   { value: 'all', label: 'Every day' },
   { value: 'today', label: 'Today' },
@@ -52,6 +65,14 @@ export function WorkLogPage(): ReactElement {
   const { list, offset, busy } = useLogPages(log, rows.length, picked, [pick])
   const names = useMemo(() => new Map(teams.map((t) => [t.id, t.name])), [teams])
   const nameOf = (id: string | null): string => (id === null ? '' : (names.get(id) ?? id))
+  // what is picked may be older than everything that is read
+  useEffect(() => {
+    if (log.status === 'ready' && rows.length === 0 && log.canLoadOlder && !log.loadingOlder && !log.error) log.loadOlder()
+  }, [log, rows.length])
+  const saving = useSaving(async () => {
+    const all = log.canLoadOlder ? pickRows(await readWholeLog(), pick) : rows
+    saveBlob(new Blob(['\ufeff', csvOf(all, nameOf)], { type: 'text/csv' }), 'work-log.csv')
+  })
   const step = open === null ? undefined : log.rows.find((r) => r.seq === open)
   const change = (part: Partial<LogPick>): void => {
     setPick((p) => ({ ...p, ...part }))
@@ -75,11 +96,12 @@ export function WorkLogPage(): ReactElement {
     window.addEventListener('keydown', keys)
     return () => window.removeEventListener('keydown', keys)
   }, [open])
-  // a project whose team is gone keeps its steps, so it stays in the list
-  const projects = [...new Set([...teams.map((t) => t.id), ...log.rows.flatMap((r) => r.departmentId ?? [])])].filter((id) => log.rows.some((r) => r.departmentId === id)).sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
+  // every project, also one whose steps are all older than what is read; one whose team is gone keeps its steps, so it stays too
+  const projects = [...new Set([...teams.map((t) => t.id), ...log.rows.flatMap((r) => r.departmentId ?? [])])].sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
 
   const cells = (r: AtomLogEntry): Record<Name, ReactElement | string | number> => {
-    const { workflow } = placeOf(r.atomId)
+    const place = forOf(r, nameOf(r.departmentId))
+    const checks = checksOf(r.checks)
     const result = resultOf(r.status)
     return {
       no: <span className="k-num k-m">{r.seq}</span>,
@@ -96,28 +118,27 @@ export function WorkLogPage(): ReactElement {
         </span>
       ),
       for: (
-        <span className="k-ell wl-cell">
-          <Wf tag={workflow ?? undefined} name={nameOf(r.departmentId)} />
+        <span className="k-ell wl-cell" title={place.whole}>
+          <Wf tag={place.tag} name={place.name} />
         </span>
       ),
-      by: <span className="k-t13">{byOf(r.nodeId, workflow)}</span>,
-      check: <span className="k-t13 k-m k-ell wl-cell">{checkWords(r.check) || 'none ran'}</span>,
-      try: <span className={(r.attempt ?? 0) > 1 ? undefined : 'k-m'}>{r.attempt || ''}</span>,
+      by: <span className="k-t13">{byOf(r.nodeId, place.tag ?? null)}</span>,
+      checks: (
+        <span className={`k-t13 ${checks?.bad ? 'k-bad' : 'k-m'}`} title={checks?.hint}>
+          {checks?.text ?? (r.check ? '' : 'none ran')}
+        </span>
+      ),
+      try: (r.attempt ?? 0) > 1 ? String(r.attempt) : '',
     }
   }
-  const cols = step ? COLS.filter((c) => FEW.has(c.key)) : COLS
   const body = (): ReactElement => {
     if (log.status === 'loading') return <Waiting rows={8} label="Reading the work log" />
     if (log.status === 'error') return <Failed left title="The work log could not be read." text="Check that Sutra Pro is still running, then try again." onRetry={log.reload} />
     if (log.rows.length === 0) return <Nothing left title="No step has ended yet" text="Start a run. Each small piece of its work gets a line here, with the result of its check." />
+    if (rows.length === 0 && log.canLoadOlder && !log.error) return <Waiting rows={8} label="Looking further back" />
     if (rows.length === 0)
       return (
         <Nothing left title="No step fits" text={log.canLoadOlder ? `Only the newest ${log.rows.length.toLocaleString('en-US')} steps were looked at.` : 'Try other words, or take a filter away.'}>
-          {log.canLoadOlder && (
-            <Button disabled={log.loadingOlder} onClick={log.loadOlder}>
-              {log.loadingOlder ? 'Looking' : 'Look further back'}
-            </Button>
-          )}
           <Button look="ghost" onClick={() => change(EVERYTHING)}>
             Show every step
           </Button>
@@ -126,14 +147,14 @@ export function WorkLogPage(): ReactElement {
     return (
       <>
         <div className="st-table wl-table" ref={top} tabIndex={-1}>
-          <Table label="Steps, the newest first" cols={cols}>
+          <Table label="Steps, the newest first" cols={COLS}>
             {rows.slice(offset, offset + list.size).map((r) => {
               const c = cells(r)
-              return <Row key={r.seq} on={r.seq === open} onOpen={() => setOpen(r.seq === open ? null : r.seq)} cells={cols.map((x) => c[x.key])} />
+              return <Row key={r.seq} on={r.seq === open} onOpen={() => setOpen(r.seq === open ? null : r.seq)} cells={COLS.map((x) => c[x.key])} />
             })}
           </Table>
         </div>
-        <Pagination list={list} label="Steps" busy={busy} headingRef={top} />
+        <Pager list={list} label="Steps" busy={busy} headingRef={top} />
         {picked && log.canLoadOlder && <p className="k-t13 k-m">The newest {log.rows.length.toLocaleString('en-US')} steps were looked at. Next looks further back.</p>}
       </>
     )
@@ -147,8 +168,8 @@ export function WorkLogPage(): ReactElement {
       actions={
         !step &&
         rows.length > 0 && (
-          <Button look="ghost" icon="download" title={log.canLoadOlder ? 'The steps that are read and fit' : undefined} onClick={() => saveBlob(new Blob(['﻿', csvOf(rows, nameOf)], { type: 'text/csv' }), 'work-log.csv')}>
-            Save as a file
+          <Button look="ghost" icon="download" title="Every step that fits" disabled={saving.state === 'busy'} onClick={saving.start}>
+            {saving.state === 'busy' ? 'Saving' : 'Save as a file'}
           </Button>
         )
       }
@@ -164,7 +185,7 @@ export function WorkLogPage(): ReactElement {
             </>
           )}
           <span className="k-gr" />
-          <FindBox label="Find a step" width={step ? 160 : 200} value={pick.find} onChange={(find) => change({ find })} />
+          <FindBox label="Find a step" width={step ? 150 : 200} value={pick.find} onChange={(find) => change({ find })} />
         </>
       }
       right={step && <StepPanel key={step.seq} row={step} project={nameOf(step.departmentId)} onClose={close} />}
@@ -175,6 +196,11 @@ export function WorkLogPage(): ReactElement {
           <button type="button" className="k-lk blue" onClick={log.reload}>
             Try again
           </button>
+        </p>
+      )}
+      {saving.state === 'failed' && (
+        <p className="k-t14 k-bad" role="alert">
+          The file was not made, because older steps could not be read. Try again.
         </p>
       )}
       {body()}

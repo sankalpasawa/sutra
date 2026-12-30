@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react'
-import { fetchStep, MAX_TRIES, money } from '../../api/logs'
-import type { AtomLogEntry, Step } from '../../api/logs'
+import { fetchStep, fetchTries } from '../../api/atomLog'
+import type { AtomLogEntry, Step, Try } from '../../api/atomLog'
+import { money } from '../../api/logs'
 import { LinkButton } from '../../components/ui/Button'
 import { KeyValue } from '../../components/ui/lists'
 import { Mark } from '../../components/ui/Mark'
@@ -8,9 +9,9 @@ import { SidePanel } from '../../components/ui/Page'
 import { useLiveData } from '../../hooks/useSettings'
 import { faceOf, isJob, JOB } from '../../lib/faces'
 import { isTeamId, rawRoute, teamRoute } from '../../lib/routes'
-import { howLong } from '../../lib/when'
+import { howLong, when } from '../../lib/when'
 import { modelName } from '../settings/usage/usageWords'
-import { byOf, checkSays, checkWords, placeOf, resultOf, timeOf } from './workLog'
+import { byOf, checkSays, checksOf, checkWords, placeOf, resultOf, timeOf } from './workLog'
 
 const ORDER = ['', 'the first try', 'the second try', 'the third try']
 
@@ -38,15 +39,38 @@ function Checks({ step }: { step: Step }): ReactElement | null {
   )
 }
 
+/** Every try of the step, the first one first: what the check found, and when. */
+function Tries({ tries }: { tries: readonly Try[] }): ReactElement {
+  return (
+    <section className="wl-part" aria-label="The tries">
+      <h3 className="k-t13">The tries</h3>
+      <ol className="wl-checks">
+        {tries.map((t) => (
+          <li key={t.no}>
+            <Mark state={t.passed === null ? 'off' : t.passed ? 'done' : 'bad'} size={15} label={t.passed === null ? 'not known' : t.passed ? 'passed' : 'did not pass'} />
+            <span className="k-num k-m">{t.no}</span>
+            <span className={`k-gr k-wrap${t.passed === null ? ' k-m' : ''}`} title={t.check || undefined}>
+              {t.reason || (t.checks && checksOf(t.checks)?.text.concat(' passed')) || 'What it found was not kept.'}
+            </span>
+            {t.at && <span className="k-t12 k-m k-num wl-at">{when(t.at)}</span>}
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
 /** One step of the work log in the right column: what was to be done, what the check found, and who did it with what. */
 export function StepPanel({ row, project, onClose }: { row: AtomLogEntry; project: string; onClose: () => void }): ReactElement {
   const { state } = useLiveData(() => fetchStep(row.atomId), row.atomId)
   const step = state.status === 'ready' ? state.data : null
+  const { state: tried } = useLiveData(() => fetchTries(row.atomId), row.atomId)
   const { run, workflow } = placeOf(row.atomId)
+  const id = workflow && workflow.replace('W', 'W-')
   const result = resultOf(row.status)
   const team = isTeamId(row.departmentId) ? row.departmentId : null
   const owner = step?.owner && isJob(step.owner) ? JOB[step.owner] : step?.owner && faceOf(step.owner) === undefined ? step.owner : byOf(row.nodeId, workflow)
-  const place = [workflow ?? '', timeOf(row), ORDER[row.attempt ?? 0] ?? ''].filter(Boolean).join(', ')
+  const place = [workflow ? `For ${`${workflow} ${row.workflow}`.trim()}` : '', timeOf(row), ORDER[row.attempt ?? 0] ?? ''].filter(Boolean).join(', ')
   return (
     <SidePanel label={`Step ${row.seq}`} title={`Step ${row.seq}`} sign={<Mark state={result.mark} size={18} label={result.word} />} onClose={onClose}>
       <div>
@@ -59,6 +83,7 @@ export function StepPanel({ row, project, onClose }: { row: AtomLogEntry; projec
           <p className="k-t14 k-wrap">{row.reason || `No reason was kept. It means: ${result.means}.`}</p>
         </section>
       )}
+      {tried.status === 'ready' && tried.data.length > 0 && <Tries tries={tried.data} />}
       {step && <Checks step={step} />}
       <section className="wl-part" aria-label="Facts">
         <h3 className="k-t13">Facts</h3>
@@ -68,7 +93,6 @@ export function StepPanel({ row, project, onClose }: { row: AtomLogEntry; projec
             ['By', `${owner}${row.model ? `, with ${modelName(row.model)}${row.effort ? `, ${row.effort} effort` : ''}` : ''}`],
             row.departmentId !== null && ['Project', project],
             row.check !== null && ['Check', checkWords(row.check)],
-            row.attempt !== null && row.attempt > 0 && ['Try', `${row.attempt} of at most ${MAX_TRIES}`],
             step !== null && step.tookS !== null && ['Took', [howLong(step.tookS), step.calls > 0 ? `${step.calls} ${step.calls === 1 ? 'call' : 'calls'}` : '', step.usd !== null ? money(step.usd) : ''].filter(Boolean).join(', ')],
             row.touches.length > 0 && ['Files', row.touches.join(', ')],
             row.relevance !== null && ['Why it counts', row.relevance],
@@ -78,8 +102,8 @@ export function StepPanel({ row, project, onClose }: { row: AtomLogEntry; projec
       </section>
       {team && (
         <div className="k-row wl-go">
-          <LinkButton to={teamRoute(team, { run: run ?? undefined })}>{run ? 'Open the run' : 'Open the project'}</LinkButton>
-          <LinkButton look="ghost" icon="code" to={rawRoute({ team, run: run ?? undefined })}>
+          <LinkButton to={teamRoute(team, { run: run ?? undefined, ...(run && id ? { side: 'workflow', of: id } : {}) })}>{!run ? 'Open the project' : id ? 'Open the workflow' : 'Open the run'}</LinkButton>
+          <LinkButton look="ghost" icon="code" to={rawRoute({ team, run, fn: id })}>
             What was said
           </LinkButton>
         </div>

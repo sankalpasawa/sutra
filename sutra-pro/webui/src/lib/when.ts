@@ -13,7 +13,13 @@ export function clock(at: string | number | null | undefined): string {
   return d ? `${two(d.getHours())}:${two(d.getMinutes())}` : ''
 }
 
-/** The day of a moment: "today", "yesterday", "12 Dec", and with its year when that is another one ("12 Dec 2025"). */
+/** The date of a moment: "12 Dec", and with its year when that is another one ("12 Dec 2025"). */
+export function date(at: string | number | null | undefined, now: Date = new Date()): string {
+  const d = moment(at)
+  return d ? `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() === now.getFullYear() ? '' : ` ${d.getFullYear()}`}` : ''
+}
+
+/** The day of a moment: "today", "yesterday", or its date. */
 export function day(at: string | number | null | undefined, now: Date = new Date()): string {
   const d = moment(at)
   if (!d) return ''
@@ -21,7 +27,7 @@ export function day(at: string | number | null | undefined, now: Date = new Date
   const back = Math.round((midnight(now) - midnight(d)) / 86_400_000)
   if (back === 0) return 'today'
   if (back === 1) return 'yesterday'
-  return `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() === now.getFullYear() ? '' : ` ${d.getFullYear()}`}`
+  return date(at, now)
 }
 
 /** A moment in a few words: "15:34" today, "yesterday, 15:34", "12 Dec, 15:34". */

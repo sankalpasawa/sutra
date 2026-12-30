@@ -9,6 +9,7 @@ import { closeLogs, openLogs } from '../test/openLogs'
 
 afterEach(() => {
   vi.useRealTimers()
+  vi.restoreAllMocks()
   closeLogs()
 })
 const TEAMS = [{ id: 'shop', name: 'Shop' }, { id: 'web', name: 'Web' }]
@@ -21,15 +22,42 @@ const pager = (): HTMLElement => screen.getByRole('navigation', { name: 'Steps p
 const next = (): void => void fireEvent.click(within(pager()).getByRole('button', { name: /next/i }))
 const reads = (h: Harness): string[] => h.calls().map((c) => c.url).filter((u) => u.startsWith('/api/atoms/log'))
 
-const FEW = [atomRow(1, { goal: 'Prices are named' }), atomRow(2, { status: 'verify_failed', check: 'charter-stamp', goal: 'Days are open', attempt: 3, reason: 'Sunday is missing', node: 'web.adaptation' }), atomRow(3, { goal: 'The page opens' })]
+const RUN = 'j2-20261104-100001-aaaa'
+/** The text of the file that is saved, '' while there is none. */
+function saved(): () => Promise<string> {
+  let blob: Blob | null = null
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
+  URL.createObjectURL = (b) => {
+    blob = b as Blob
+    return 'blob:x'
+  }
+  URL.revokeObjectURL = () => undefined
+  return () => new Promise((resolve) => {
+    if (!blob) return resolve('')
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.readAsText(blob)
+  })
+}
+
+const FEW = [atomRow(1, { goal: 'Prices are named' }), atomRow(2, { status: 'verify_failed', check: 'charter-stamp', goal: 'Days are open', attempt: 3, reason: 'Sunday is missing', node: 'web.adaptation', checks: { passed: 7, run: 8, all: 8 } }), atomRow(3, { goal: 'The page opens' })]
 
 describe('the list', () => {
   it('has the newest first, with how each one ended and who did it', async () => {
     const h = await open(FEW)
     expect(await seqs()).toEqual([3, 2, 1])
     const second = within(await table()).getAllByRole('row')[2]
-    expect(['did not pass', 'Days are open', 'Web', 'Planner', 'charter stamp', '3'].filter((x) => !second.textContent?.includes(x))).toEqual([])
+    expect(['did not pass', 'Days are open', 'Web', 'Planner', '7 of 8', '3'].filter((x) => !second.textContent?.includes(x))).toEqual([])
+    expect(within(second).getByText('7 of 8').className).toContain('k-bad')
+    expect(within(await table()).getAllByText('4 of 4')[0]!.className).not.toContain('k-bad')
     expect(h.unmatched()).toEqual([])
+  })
+
+  it('says the number of a try only when it was not the first, and that no check ran when none did', async () => {
+    await open([atomRow(1, { id: `${RUN}:W-3.3.a1`, workflow: 'Passes' }), atomRow(2, { status: 'abandoned' })])
+    const [, left, first] = within(await table()).getAllByRole('row')
+    expect(within(first!).getAllByRole('cell').map((c) => c.textContent).slice(4)).toEqual(['W3.3 Passes', 'a builder', '4 of 4', ''])
+    expect(left!.textContent).toContain('none ran')
   })
 
   it('is picked by project, result and words, and an empty pick can be taken back', async () => {
@@ -73,6 +101,7 @@ describe('older steps', () => {
   const HELD = many(1030)
   // the newest 1,000 are read first, the 30 below only when a page needs them
   const FIRST = [30, 530, 1030]
+  const WHOLE = [0, 500, 1000]
   const last = async (): Promise<void> => {
     fireEvent.change(screen.getByRole('combobox', { name: 'Steps per page' }), { target: { value: '100' } })
     for (let i = 0; i < 9; i += 1) next()
@@ -86,6 +115,31 @@ describe('older steps', () => {
     next()
     await waitFor(async () => expect((await seqs())[0]).toBe(30))
     expect(reads(h).filter((u) => u.includes('after=0&'))).toHaveLength(1)
+  })
+  it('are looked at by themselves when what is picked is older than what is read, and every project can be picked', async () => {
+    const held = [atomRow(1, { node: 'web.audit' }), ...HELD.slice(1)]
+    await open(held, [...FIRST, 0])
+    await table()
+    fireEvent.change(screen.getByRole('combobox', { name: 'Project' }), { target: { value: 'web' } })
+    expect(await seqs()).toEqual([1])
+  })
+  it('are in the saved file too, also when they are not on the page', async () => {
+    const text = saved()
+    await open(HELD, [...FIRST, ...WHOLE])
+    await table()
+    fireEvent.change(screen.getByRole('combobox', { name: 'Project' }), { target: { value: 'shop' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save as a file' }))
+    expect(screen.getByRole('button', { name: 'Saving' })).toBeDisabled()
+    await screen.findByRole('button', { name: 'Save as a file' })
+    expect((await text()).split('\r\n')).toHaveLength(1031)
+  })
+  it('that cannot be read for the file leave no short file behind', async () => {
+    const text = saved()
+    await open(HELD, FIRST, { 'GET /api/atoms/log?after=0&limit=500': () => errorEnvelope(500, 'internal', 'boom') })
+    await table()
+    fireEvent.click(screen.getByRole('button', { name: 'Save as a file' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('The file was not made')
+    expect(await text()).toBe('')
   })
   it('that cannot be read leave the page where it is, and the page says so', async () => {
     await open(HELD, FIRST, { 'GET /api/atoms/log?after=0&limit=500': () => errorEnvelope(500, 'internal', 'boom') })
@@ -113,7 +167,13 @@ it('a step that ends now comes in by itself, a moment after the server says so',
 
 describe('one step', () => {
   const ID = String(FEW[1].atom_id)
+  const TRIES = [
+    { no: 1, passed: null, checks: null, check: '', reason: '', at: null },
+    { no: 2, passed: false, checks: { passed: 6, run: 8, all: 8 }, check: 'days', reason: 'counted in hours', at: '2026-11-04T10:02:00Z' },
+    { no: 3, passed: true, checks: { passed: 8, run: 8, all: 8 }, check: '', reason: '', at: '2026-11-04T10:04:00Z' },
+  ]
   const STEP = {
+    [`GET /api/atoms/${ID}/tries`]: TRIES,
     [`GET /api/atoms/${ID}`]: { atom_id: ID, ts_open: '2026-11-04T10:00:00Z', ts_closed: '2026-11-04T10:04:00Z', usage: { calls: 2, usd: 0.31 }, body: { owner: 'adaptation', verification: [{ method: 'charter-stamp: every day is named', met: false, evidence: 'Sunday' }, { method: 'charter-stamp: hours are named', met: true }] } },
   }
   const show = async (): Promise<HTMLElement> => {
@@ -131,6 +191,22 @@ describe('one step', () => {
     expect(within(panel).getByRole('link', { name: 'Open the project' }).getAttribute('href')).toBe('/team/web')
     expect(h.unmatched()).toEqual([])
   })
+  it('lists every try with what was found and when', async () => {
+    await open(FEW, [0], STEP)
+    const tries = await within(await show()).findByRole('region', { name: 'The tries' })
+    const [one, two, three] = within(tries).getAllByRole('listitem')
+    expect(one!.textContent).toContain('What it found was not kept.')
+    expect(two!.textContent).toMatch(/2counted in hours.*4 Nov, \d\d:\d\d/)
+    expect(three!.textContent).toContain('8 of 8 passed')
+  })
+  it('of a workflow has its name and leads to it, and to what was said there', async () => {
+    const id = `${RUN}:W-3.3.a1`
+    await open([FEW[0]!, atomRow(2, { id, workflow: 'Passes', node: 'web' })], [0], { [`GET /api/atoms/${encodeURIComponent(id)}`]: {}, [`GET /api/atoms/${encodeURIComponent(id)}/tries`]: [] })
+    const panel = await show()
+    expect(panel.textContent).toContain('For W3.3 Passes')
+    expect(within(panel).getByRole('link', { name: 'Open the workflow' }).getAttribute('href')).toBe(`/team/web?of=W-3.3&run=${RUN}&side=workflow`)
+    expect(within(panel).getByRole('link', { name: 'What was said' }).getAttribute('href')).toBe(`/raw?fn=W-3.3&run=${RUN}&team=web`)
+  })
   it('closes with Escape or its cross, and the focus goes back to its line', async () => {
     await open(FEW, [0], STEP)
     await show()
@@ -141,7 +217,7 @@ describe('one step', () => {
     expect(document.activeElement).toBe(within(await table()).getByRole('button', { name: '2' }))
   })
   it('still says what the log holds when the rest cannot be read', async () => {
-    await open(FEW, [0], { [`GET /api/atoms/${ID}`]: () => errorEnvelope(404, 'not_found', 'no atom') })
+    await open(FEW, [0], { [`GET /api/atoms/${ID}`]: () => errorEnvelope(404, 'not_found', 'no atom'), [`GET /api/atoms/${ID}/tries`]: () => errorEnvelope(404, 'not_found', 'no atom') })
     const panel = await show()
     expect(panel.textContent).toContain('Sunday is missing')
     expect(within(panel).queryByRole('region', { name: 'The checks' })).toBeNull()
@@ -149,15 +225,11 @@ describe('one step', () => {
 })
 
 it('saves the steps that fit as a table file', async () => {
-  const saved: string[] = []
-  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
-    saved.push(this.download)
-  })
-  URL.createObjectURL = () => 'blob:x'
-  URL.revokeObjectURL = () => undefined
+  const text = saved()
   await open(FEW, [0], { 'GET /api/ops/info': opsInfo(3, 3) })
   await table()
+  fireEvent.change(screen.getByRole('combobox', { name: 'Project' }), { target: { value: 'web' } })
   fireEvent.click(screen.getByRole('button', { name: 'Save as a file' }))
-  expect(saved).toEqual(['work-log.csv'])
-  vi.restoreAllMocks()
+  await waitFor(async () => expect((await text()).split('\r\n')).toHaveLength(2))
+  expect(await text()).toContain('Days are open')
 })

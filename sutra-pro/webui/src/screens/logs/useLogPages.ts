@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { LOG_PAGE_SIZES } from '../../api/logs'
+import { LOG_PAGE_SIZES } from '../../api/atomLog'
 import type { AtomLog } from '../../hooks/useLogs'
 import { usePagedList } from '../../hooks/usePagedList'
 import type { PagedList } from '../../hooks/usePagedList'

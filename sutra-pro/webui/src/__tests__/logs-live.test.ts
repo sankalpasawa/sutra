@@ -1,23 +1,8 @@
 import { api } from '../api/client'
-import {
-  LOG_FETCH,
-  bytesText,
-  diagnosticsFileName,
-  fetchDiagnostics,
-  fetchDoctor,
-  loadAtomLog,
-  loadNewerAtomLog,
-  loadOlderAtomLog,
-  mapAtomLogRow,
-  mapDoctor,
-  mapOpsInfo,
-  mergeRows,
-  readAtomLog,
-  saveBlob,
-  sortChecks,
-  splitTicks,
-} from '../api/logs'
-import type { AtomLogEntry } from '../api/logs'
+import { LOG_FETCH, loadAtomLog, loadNewerAtomLog, loadOlderAtomLog, mapAtomLogRow, mapStep, mergeRows, readAtomLog } from '../api/atomLog'
+import type { AtomLogEntry } from '../api/atomLog'
+import { diagnosticsFileName, fetchDiagnostics, saveBlob } from '../api/download'
+import { bytesText, fetchDoctor, mapDoctor, mapOpsInfo, sortChecks, splitTicks } from '../api/logs'
 
 /** The body of a log row: the library's LedgerRow (sutra_app/library/atom.py:748-768), with the
  *  Record's `kind` and `schema_version` (library/base.py:104-105). */
@@ -124,6 +109,8 @@ describe('mapAtomLogRow', () => {
       reason: "verify failed: charter-stamp: Charter rejected: fewer than 3 'done when' criteria.",
       departmentId: 'web',
       sessionId: 'a810960e61',
+      checks: null,
+      workflow: '',
     })
   })
 
@@ -426,4 +413,16 @@ describe('the diagnostics download', () => {
       URL.revokeObjectURL = saved.revoke
     }
   })
+})
+
+it("reads the checks of an agent's turn from its last try, and one that waits for the end of the turn as not run", () => {
+  const at = (attempt: number, exit_code: number, evidence: string) => ({ attempt, exit_code, evidence })
+  const checks = [
+    { text: 'The reply is valid', results: [at(1, 1, 'next: missing'), at(2, 0, 'ok')] },
+    { text: 'A message was posted', results: [at(1, 0, 'deferred: judged when the turn ends')] },
+  ]
+  expect(mapStep({ body: { verify: { checks } } }).checks).toEqual([
+    { method: 'The reply is valid', met: true, evidence: 'ok' },
+    { method: 'A message was posted', met: null, evidence: 'deferred: judged when the turn ends' },
+  ])
 })

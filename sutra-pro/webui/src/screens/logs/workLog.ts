@@ -1,8 +1,8 @@
-import type { AtomLogEntry, AtomLogStatus } from '../../api/logs'
-import { localDay } from '../../api/logs'
+import type { AtomLogEntry, AtomLogStatus, Counts } from '../../api/atomLog'
+import { localDay } from '../../api/atomLog'
 import type { State } from '../../components/ui/Mark'
 import { isJob, JOB } from '../../lib/faces'
-import { clock, day, when } from '../../lib/when'
+import { clock, date, day } from '../../lib/when'
 
 /** How a step ended: the mark, the word in the table, and what the word means. */
 export const RESULT: Record<AtomLogStatus, { mark: State; word: string; means: string }> = {
@@ -23,6 +23,18 @@ export function placeOf(atomId: string): { run: string | null; workflow: string 
 export function byOf(nodeId: string, workflow: string | null): string {
   const last = nodeId.split('.').pop() ?? ''
   return workflow ? 'a builder' : isJob(last) ? JOB[last] : 'the team'
+}
+/** What a step was for: its workflow, or the project when an agent did it. `whole` has both. */
+export function forOf(r: AtomLogEntry, project: string): { tag: string | undefined; name: string; whole: string } {
+  const { workflow } = placeOf(r.atomId)
+  const name = workflow ? r.workflow : project
+  return { tag: workflow ?? undefined, name, whole: [[workflow, r.workflow].filter(Boolean).join(' '), project].filter(Boolean).join(', ') }
+}
+/** "7 of 8": how many checks passed. One that did not run is not among the passed ones, and the hint says so. */
+export function checksOf(c: Counts | null): { text: string; bad: boolean; hint?: string } | null {
+  if (c === null) return null
+  const idle = c.all - c.run
+  return { text: `${c.passed} of ${c.all}`, bad: c.passed < c.run, hint: idle > 0 ? `${idle} did not run` : undefined }
 }
 /** "the last day counts" of "named-test: the last day counts"; a check without words of its own is its kind. */
 export const checkSays = (method: string): string => method.replace(/^[a-z][a-z_-]*:\s*(?=\S)/i, '')
@@ -64,7 +76,7 @@ export function pickRows(rows: ReadonlyArray<AtomLogEntry>, p: LogPick, now: Dat
       }
       if (!words) return true
       const { workflow } = placeOf(r.atomId)
-      return [String(r.seq), r.goal, workflow, r.atomId, r.nodeId, checkWords(r.check), r.reason].some((t) => t?.toLowerCase().includes(words))
+      return [String(r.seq), r.goal, workflow, r.workflow, r.atomId, r.nodeId, checkWords(r.check), r.reason].some((t) => t?.toLowerCase().includes(words))
     })
     .sort((a, b) => b.seq - a.seq)
 }
@@ -81,9 +93,12 @@ export function logWords(rows: ReadonlyArray<AtomLogEntry>, total: number | null
   return `${steps}${more ? '' : since}. ${more ? `Of the newest ${n(rows.length)}, ` : ''}${n(bad)} did not pass, and ${n(again)} passed only at a later try.`
 }
 
-/** The time of a step in the table: the clock for today, else the day with it. */
-export const timeOf = (r: AtomLogEntry): string => (r.at === null ? '' : when(r.at / 1000))
-export const clockOf = (at: number | null): string => (at === null ? '' : clock(at / 1000))
+/** The time of a step in one short line: "15:34" today, "28 Dec 15:34" before. */
+export function timeOf(r: AtomLogEntry, now: Date = new Date()): string {
+  if (r.at === null) return ''
+  const at = r.at / 1000
+  return localDay(r.at) === localDay(now.getTime()) ? clock(at) : `${date(at, now)} ${clock(at)}`
+}
 
 const cell = (v: string | number | null): string => {
   const text = v === null ? '' : String(v)
@@ -93,10 +108,10 @@ const cell = (v: string | number | null): string => {
 }
 /** Pure: the steps as a table file (CSV) with the words of the page. */
 export function csvOf(rows: ReadonlyArray<AtomLogEntry>, projectName: (id: string | null) => string): string {
-  const head = ['No.', 'When', 'Result', 'What was to be done', 'Project', 'Workflow', 'By', 'Check', 'Try', 'Reason']
+  const head = ['No.', 'When', 'Result', 'What was to be done', 'Project', 'Workflow', 'By', 'Check', 'Checks passed', 'Try', 'Reason']
   const lines = rows.map((r) => {
     const { workflow } = placeOf(r.atomId)
-    return [r.seq, r.ts, resultOf(r.status).word, r.goal, projectName(r.departmentId), workflow, byOf(r.nodeId, workflow), checkWords(r.check), r.attempt, r.reason].map(cell).join(',')
+    return [r.seq, r.ts, resultOf(r.status).word, r.goal, projectName(r.departmentId), [workflow, r.workflow].filter(Boolean).join(' '), byOf(r.nodeId, workflow), checkWords(r.check), checksOf(r.checks)?.text ?? '', r.attempt, r.reason].map(cell).join(',')
   })
   return [head.join(','), ...lines].join('\r\n')
 }

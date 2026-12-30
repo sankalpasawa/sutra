@@ -1,8 +1,10 @@
 /** The words of the work log and of Health: made from the rows the server sent. */
-import { mapAtomLogRow, mapDoctor } from '../api/logs'
-import type { AtomLogEntry, DoctorCheck } from '../api/logs'
+import { mapAtomLogRow } from '../api/atomLog'
+import type { AtomLogEntry } from '../api/atomLog'
+import { mapDoctor } from '../api/logs'
+import type { DoctorCheck } from '../api/logs'
 import { checkFound, checkLink, checkName, checkTodo, healthHead } from '../screens/logs/healthWords'
-import { byOf, checkSays, csvOf, daysOf, EVERYTHING, isPicked, logWords, pickRows, placeOf, resultOf } from '../screens/logs/workLog'
+import { byOf, checkSays, checksOf, csvOf, daysOf, EVERYTHING, forOf, isPicked, logWords, pickRows, placeOf, resultOf, timeOf } from '../screens/logs/workLog'
 import { atomRow } from '../test/fixtures/atomLog'
 import type { RowOpts } from '../test/fixtures/atomLog'
 
@@ -18,6 +20,20 @@ describe('the work log in words', () => {
     expect([byOf('shop.audit', null), byOf('shop.audit', 'W1'), byOf('shop', null)]).toEqual(['Reviewer', 'a builder', 'the team'])
     expect(['closed', 'verify_failed', 'abandoned', 'refused', 'half_done'].map((s) => resultOf(s).word)).toEqual(['passed', 'did not pass', 'left out', 'refused', 'half done'])
     expect([checkSays('named-test: the last day counts'), checkSays('command:')]).toEqual(['the last day counts', 'command:'])
+  })
+  it('counts the checks, and is red only when one of them failed', () => {
+    expect(checksOf({ passed: 8, run: 8, all: 8 })).toEqual({ text: '8 of 8', bad: false, hint: undefined })
+    expect(checksOf({ passed: 7, run: 8, all: 8 })).toEqual({ text: '7 of 8', bad: true, hint: undefined })
+    expect(checksOf({ passed: 7, run: 7, all: 8 })).toEqual({ text: '7 of 8', bad: false, hint: '1 did not run' })
+    expect(checksOf(null)).toBeNull()
+  })
+  it('names what a step was for: its workflow, or the project when an agent did it', () => {
+    expect(forOf(row(1, { id: 'j2-20261203-ab:W-3.3.a1', workflow: 'Passes' }), 'Shop')).toEqual({ tag: 'W3.3', name: 'Passes', whole: 'W3.3 Passes, Shop' })
+    expect(forOf(row(1), 'Shop')).toEqual({ tag: undefined, name: 'Shop', whole: 'Shop' })
+  })
+  it('says the time of a step in one short line', () => {
+    const at = (...d: [number, number, number, number, number]) => timeOf(row(1, {}, { at: new Date(...d).getTime() }), new Date(2026, 11, 9, 12))
+    expect([at(2026, 11, 9, 8, 5), at(2026, 11, 8, 22, 5), at(2025, 4, 1, 9, 30)]).toEqual(['08:05', '8 Dec 22:05', '1 May 2025 09:30'])
   })
 
   const rows = [row(1, { goal: 'Prices', node: 'shop.audit' }), row(2, { status: 'verify_failed', reason: 'a price is missing', node: 'web.audit' }), row(3, { attempt: 2 })]

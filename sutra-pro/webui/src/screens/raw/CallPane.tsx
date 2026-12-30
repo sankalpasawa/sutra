@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
-import { saveBlob } from '../../api/logs'
+import { saveBlob } from '../../api/download'
 import { countMatches } from '../../api/rawchat'
 import type { LiveAgent, RawCallFull } from '../../api/rawchat'
 import type { TranscriptResume } from '../../api/sessionFeed'

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ReactElement } from 'react'
 import type { Finding, ModelCall } from '../../api/diagnostics'
-import { saveBlob } from '../../api/logs'
+import { saveBlob } from '../../api/download'
 import { Button, LinkButton } from '../../components/ui/Button'
 import { CopyButton } from '../../components/ui/CopyButton'
 import { KeyValue, Wf } from '../../components/ui/lists'

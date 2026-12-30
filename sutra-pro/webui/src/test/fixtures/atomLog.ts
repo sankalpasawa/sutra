@@ -1,7 +1,7 @@
 /** Wire-shaped Atom log rows and the routes the Logs screen reads, for the live harness (`../liveHarness`). Test-only.
  *
- *  A row is an AtomLogRow (orchestrator/models.py:673-681) whose body is the library LedgerRow (library/atom.py:748-768).
- *  The log route sends rows with seq above `after`, at most `limit` of them, in seq order (orchestrator/api/atoms.py:44). */
+ *  A row is an AtomLogRow (orchestrator/models.py) whose body is the library LedgerRow (library/atom.py).
+ *  The log route sends rows with seq above `after`, at most `limit` of them, in seq order (orchestrator/api/atoms.py). */
 import type { RouteTable } from '../liveHarness'
 
 export interface WireRow {
@@ -11,6 +11,8 @@ export interface WireRow {
   status: string
   ts: string
   body: Record<string, unknown>
+  checks: { passed: number; run: number; all: number } | null
+  workflow: string
 }
 
 export interface RowOpts {
@@ -20,13 +22,17 @@ export interface RowOpts {
   check?: string | null
   attempt?: number
   reason?: string | null
+  /** its number, when it is a step of a workflow: `<run>:W-3.2.a1` */
+  id?: string
+  workflow?: string
+  checks?: WireRow['checks']
 }
 
 export function atomRow(seq: number, o: RowOpts = {}): WireRow {
   const status = o.status ?? 'closed'
   const node = o.node ?? 'shop.audit'
   const at = 1793786412 + seq * 60
-  const id = `a-5d0c2a9e11-${String(seq).padStart(2, '0')}`
+  const id = o.id ?? `a-5d0c2a9e11-${String(seq).padStart(2, '0')}`
   const check = o.check === undefined ? (status === 'closed' ? 'named-test' : null) : o.check
   return {
     seq,
@@ -53,6 +59,8 @@ export function atomRow(seq: number, o: RowOpts = {}): WireRow {
       reason: o.reason ?? null,
       ts: at,
     },
+    checks: o.checks === undefined ? (check ? { passed: status === 'closed' ? 4 : 3, run: 4, all: 4 } : null) : o.checks,
+    workflow: o.workflow ?? '',
   }
 }
 
