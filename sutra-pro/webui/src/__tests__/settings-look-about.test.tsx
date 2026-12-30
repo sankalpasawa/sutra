@@ -37,6 +37,18 @@ describe('Settings, Look', () => {
     expect(writes(h)).toEqual([])
   })
 
+  it('lets the movement follow the computer again after a pick', async () => {
+    await open()
+    const follow = (): HTMLInputElement => within(screen.getByRole('radiogroup', { name: 'Movement' })).getByRole('radio', { name: 'As the computer' })
+    expect(follow().checked).toBe(true)
+    pick('Movement', 'None')
+    expect(follow().checked).toBe(false)
+    pick('Movement', 'As the computer')
+    expect(follow().checked).toBe(true)
+    expect(html.getAttribute('data-motion')).toBeNull()
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Dark, and the faces move.')
+  })
+
   it('keeps whether the sidebar is narrow beside a run', async () => {
     await open()
     const narrow = screen.getByRole('switch', { name: 'Narrow the sidebar while I watch a run' })
@@ -61,6 +73,17 @@ describe('Settings, About', () => {
     await waitFor(() => expect(h1()).toBe('Sutra Pro 1.0.0 is out.'))
     expect(screen.getByRole('link', { name: 'Download it' }).getAttribute('href')).toBe('https://example.com/app')
     expect(screen.getByRole('link', { name: 'Read it' }).getAttribute('href')).toBe('https://example.com/new')
+  })
+
+  it('says that it fetches a new version too, or that this copy cannot, and always leads to what is new', async () => {
+    await open()
+    expect(await screen.findByText('It fetches a new version too, and asks before it restarts.')).toBeTruthy()
+    expect(screen.getByText('What is new in the version you have.')).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Read it' }).getAttribute('href')).toBe('https://example.com/this-version')
+    cleanup()
+    closeSettings()
+    await open({ 'GET /api/ops/update-setting': { ...wireUpdateSetting, install: { can: false, why: 'not signed' } } })
+    expect(await screen.findByText('It tells you when there is one. This copy of the app cannot fetch it by itself.')).toBeTruthy()
   })
 
   it('says why a look brought nothing, and never that it is up to date', async () => {
@@ -91,11 +114,20 @@ describe('Settings, About', () => {
   })
 
   it('makes a safe copy when you ask, and says when the last one was made', async () => {
-    let last: { at: string; bytes: number } | null = null
-    const h = await open({ 'GET /api/ops/backup': () => new Response(JSON.stringify({ last }), { headers: { 'Content-Type': 'application/json' } }), 'POST /api/ops/backup': () => new Response(JSON.stringify({ last: (last = { at: new Date().toISOString(), bytes: 3_250_000 }) }), { headers: { 'Content-Type': 'application/json' } }) })
+    let last: { at: string; bytes: number; restore: string } | null = null
+    const h = await open({ 'GET /api/ops/backup': () => new Response(JSON.stringify({ last }), { headers: { 'Content-Type': 'application/json' } }), 'POST /api/ops/backup': () => new Response(JSON.stringify({ last: (last = { at: new Date().toISOString(), bytes: 3_250_000, restore: 'sutra-pro restore "copy.tar.gz"' }) }), { headers: { 'Content-Type': 'application/json' } }) })
     expect(await screen.findByText(/There is none yet\./)).toBeTruthy()
+    expect(screen.getByText(/The folders of your projects are not in it: copy them yourself\./)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'See the folders' }).getAttribute('href')).toBe('/settings?group=workdir')
+    expect(screen.queryByText('Bring a copy back')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Make one' }))
-    expect(await screen.findByText(/The last one is from today at \d\d:\d\d \(3\.\d MB\)\. It is in the folder backups/)).toBeTruthy()
+    expect(await screen.findByText(/The last one is from today at \d\d:\d\d \(3\.\d MB\)\. The newest 7 are kept, in the folder backups/)).toBeTruthy()
+    const copied = vi.fn().mockResolvedValue(undefined)
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: copied } })
+    fireEvent.click(screen.getByRole('button', { name: 'Copy the command' }))
+    expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy()
+    expect(copied).toHaveBeenCalledWith('sutra-pro restore "copy.tar.gz"')
+    vi.unstubAllGlobals()
     expect(writes(h).map((c) => `${c.method} ${c.url}`)).toEqual(['POST /api/ops/backup'])
   })
 

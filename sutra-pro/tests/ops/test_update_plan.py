@@ -399,7 +399,8 @@ def test_update_setting_get_is_open_and_says_whether_the_desktop_started_this_se
     with TestClient(app, base_url=BASE) as client:
         monkeypatch.delenv("SUTRA_PRO_DESKTOP", raising=False)
         got = client.get("/api/ops/update-setting")
-        assert got.status_code == 200 and got.json() == {"auto": True, "chosen": False, "default": True, "desktop": False, "offline": False, "last": None, "install": None}
+        assert got.status_code == 200 and got.json() == {"auto": True, "chosen": False, "default": True, "desktop": False, "offline": False, "last": None, "install": None,
+                                                          "notes_url": update_check.notes_page(app.state.services.version)}
         monkeypatch.setenv("SUTRA_PRO_DESKTOP", "1")
         assert client.get("/api/ops/update-setting").json()["desktop"] is True
         monkeypatch.setenv("SUTRA_PRO_DESKTOP", "yes")

@@ -99,8 +99,9 @@ sutra-pro restore ~/Backups/sutra-pro-backup-20261104T180131Z.tar.gz
 - `backup` writes `sutra-pro-backup-<UTC>.tar.gz` (mode 600) into `<data>/backups/` (or `--to DIR`). It is safe while the server runs: the
   database is copied with SQLite's own backup call, so rows still in the write-ahead log are in it. `--no-runs` leaves every team's `runs/` out; the chart,
   chats, the Atom log and usage stay, because they are in the database.
-- In the app: Settings, About, **Keep a safe copy** makes the same backup in the default folder and says when the last one was made (`GET` and `POST /api/ops/backup`;
+- In the app: Settings, About, **Keep a safe copy** makes the same backup in the default folder and says when the last one was made, and **Copy the command** gives the `restore` line of this install for the newest copy (`GET` and `POST /api/ops/backup`;
   409 while one is being made).
+- A backup never holds the folders of the projects (each project works in a folder of its own, outside the data folder): copy them yourself.
 - A backup never holds `.env`, the lock files or `logs/`: it is meant to be copied around. `--include-env` is refused with that reason.
   Keep your `.env` somewhere safe yourself.
 - The default folder keeps the newest 7 backups. A backup written with `--to` is yours and is never rotated.

@@ -2,7 +2,7 @@
 
     POST /api/ops/update-check    -> {current, latest, newer, url, notes_url, how, kind, error, tag, assets, said}       needs the token (D81)
     POST /api/ops/update-plan     {auto?, platform?, arch?} -> the same + {channel, asset}                               needs the token
-    GET  /api/ops/update-setting  -> {auto, chosen, default, desktop, offline, last}                                     an open read on loopback
+    GET  /api/ops/update-setting  -> {auto, chosen, default, desktop, offline, last, install, notes_url}                                     an open read on loopback
     PUT  /api/ops/update-setting  {auto: bool} -> the same GET answer                                                    needs the token
     POST /api/ops/update-status   {state, version, message} -> the same GET answer                                       needs the token
     POST /api/ops/update-install  {can, why} -> the same GET answer                                                      needs the token
@@ -76,7 +76,8 @@ def _offline(services: Any) -> bool:
 def _setting_answer(services: Any) -> dict[str, Any]:
     on, chosen = update_state.get_auto(services)
     return {"auto": on, "chosen": chosen, "default": True, "desktop": os.environ.get("SUTRA_PRO_DESKTOP") == "1", "offline": _offline(services),
-            "last": update_state.get_last(services), "install": update_state.get_install(services)}
+            "last": update_state.get_last(services), "install": update_state.get_install(services),
+            "notes_url": update_check.notes_page(services.version)}
 
 
 def _scrubbed(request: Request, content: Any) -> RedactedJSONResponse:

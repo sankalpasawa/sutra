@@ -56,12 +56,17 @@ KILL_OUTCOME = "stopped by the kill switch"
 NO_GRANT_HELD = "Held: this step has no permissions set, so it cannot start"
 
 
+def own_program(executable: str | None = None) -> str:
+    """How the owner types the command line of THIS install: the app's own Python (an app has no `sutra-pro` on the path), else `sutra-pro`."""
+    exe = executable if executable is not None else sys.executable
+    flat = (exe or "").replace("\\", "/")
+    return f'"{exe}" -I -B -m sutra_app' if "/Contents/Resources/python/" in flat or "/resources/python/" in flat.lower() else "sutra-pro"
+
+
 def resume_words(executable: str | None = None) -> str:
     """The same hint with NO path in it, for the sentences Sutra stores (a held step's detail, the audit): a path holds the owner's home folder name, and a stored sentence is kept and read elsewhere (D408, m-12).
     The command line prints the whole command (`resume_command`) in the terminal, where it is typed."""
-    exe = executable if executable is not None else sys.executable
-    flat = (exe or "").replace("\\", "/")
-    if "/Contents/Resources/python/" in flat or "/resources/python/" in flat.lower():
+    if own_program(executable) != "sutra-pro":
         return "nodes resume --data-dir <this data folder>, run with the Python inside this app (-I -B -m sutra_app)"
     return "sutra-pro nodes resume"
 
@@ -70,10 +75,9 @@ def resume_command(data_dir: str | os.PathLike[str], executable: str | None = No
     """The command that resumes THIS install, as the owner can type it (D392). An app (the beta, the installed Mac app) has no `sutra-pro` on the path: its own Python runs the same command
     (`<app>/Contents/Resources/python/bin/python3 -I -B -m sutra_app nodes resume --data-dir <dir>`). Anything else (a command-line install) has `sutra-pro`. There is no Resume button on the page for
     the switch (the page's Pause and Continue are for one project), so this is the way."""
-    exe = executable if executable is not None else sys.executable
-    flat = (exe or "").replace("\\", "/")
-    if "/Contents/Resources/python/" in flat or "/resources/python/" in flat.lower():
-        return f'"{exe}" -I -B -m sutra_app nodes resume --data-dir "{data_dir}"'
+    program = own_program(executable)
+    if program != "sutra-pro":
+        return f'{program} nodes resume --data-dir "{data_dir}"'
     return "sutra-pro nodes resume"
 
 

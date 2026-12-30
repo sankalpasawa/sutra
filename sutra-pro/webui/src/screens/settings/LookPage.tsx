@@ -3,12 +3,13 @@ import { useId } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import { Seg, Switch } from '../../components/ui/controls'
 import { Face } from '../../components/ui/Face'
-import { setMotion, setNarrow, setTextSize, setTheme, useMotion, useNarrow, useTextSize, useTheme } from '../../lib/theme'
+import { setMotion, setNarrow, setTextSize, setTheme, useMotion, useMotionPick, useNarrow, useTextSize, useTheme } from '../../lib/theme'
 import type { Motion, TextSize, Theme } from '../../lib/theme'
 import { Setting } from './pieces'
 import { SettingsFrame } from './SettingsFrame'
 
-const MOTIONS: ReadonlyArray<{ value: Motion; label: string }> = [
+const MOTIONS: ReadonlyArray<{ value: Motion | 'system'; label: string }> = [
+  { value: 'system', label: 'As the computer' },
   { value: 'all', label: 'All' },
   { value: 'little', label: 'Little' },
   { value: 'none', label: 'None' },
@@ -53,12 +54,13 @@ function Look({ name, group, value, now, children }: { name: string; group: stri
 export function LookPage(): ReactElement {
   const { theme, effective } = useTheme()
   const motion = useMotion()
+  const pick = useMotionPick()
   const size = useTextSize()
   const narrow = useNarrow()
   const group = useId()
   const look = theme === 'system' ? `As the computer, now ${effective}` : effective === 'dark' ? 'Dark' : 'Light'
   return (
-    <SettingsFrame on="Look" h1={`${look}, ${MOVES[motion]}.`} sub={`You can also change light and dark with the ${effective === 'dark' ? 'moon' : 'sun'} at the foot of the sidebar.`}>
+    <SettingsFrame on="Look" h1={`${look}, ${MOVES[motion]}.`} sub={`You can also change light and dark with the ${effective === 'dark' ? 'moon' : 'sun'} at the foot of the sidebar, when it is wide.`}>
       <div className="lk-looks" role="radiogroup" aria-label="Light or dark">
         <Look name="Dark" group={group} value="dark" now={theme}>
           <Mini look="dark" />
@@ -75,13 +77,13 @@ export function LookPage(): ReactElement {
         <Setting label="Narrow the sidebar while I watch a run" hint="The map gets the room.">
           <Switch quiet label="Narrow the sidebar while I watch a run" checked={narrow} onChange={setNarrow} />
         </Setting>
-        <Setting label="Movement" hint="A face shows what its agent does: it reads, types or waits. Little keeps the faces still and lets nothing slide. Without a choice of yours the app follows your computer.">
+        <Setting label="Movement" hint="A face shows what its agent does: it reads, types or waits. Little keeps the faces still and lets nothing slide.">
           <span className="st-end lk-faces">
             <Face kind="audit" size={32} state="work" move="read" title="The Reviewer reads" />
             <Face kind="builder" size={32} state="work" move="type" title="A builder types" />
             <Face kind="identity" size={32} state="wait" move="read" title="The Chief of Staff waits for you" />
           </span>
-          <Seg small label="Movement" options={MOTIONS} value={motion} onChange={setMotion} />
+          <Seg small label="Movement" options={MOTIONS} value={pick} onChange={setMotion} />
         </Setting>
         <Setting label="Size of the text">
           <Seg small label="Size of the text" options={SIZES} value={size} onChange={setTextSize} />

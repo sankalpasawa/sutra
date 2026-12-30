@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { ReactElement } from 'react'
+import { Link } from 'react-router-dom'
 import { bytesText, fetchOpsInfo } from '../../api/logs'
 import type { OpsInfo } from '../../api/logs'
 import { fetchSafeCopy, makeSafeCopy } from '../../api/safeCopy'
@@ -24,8 +25,9 @@ const NEWER = ['available', 'downloading', 'ready', 'tell_only', 'installing']
 const loaded = <T,>(s: Loaded<T>): T | null => (s.status === 'ready' ? s.data : null)
 
 const onDay = (at: string | number, now: Date): string => (day(at, now) === 'today' ? `today at ${when(at, now)}` : when(at, now))
-/** Pure: what a safe copy holds, and when the last one was made. */
-export const copyWords = (c: SafeCopy | null, now: Date = new Date()): string => `Projects, chats and settings in one file, without your keys. ${c ? `The last one is from ${onDay(c.at, now)} (${bytesText(c.bytes)}). It is in the folder backups of the data folder.` : 'There is none yet.'}`
+/** Pure: when the last safe copy was made, and where the copies are. */
+const IN_IT = 'Chats, settings and the records of your runs in one file, without your keys.'
+export const copyWords = (c: SafeCopy | null, now: Date = new Date()): string => (c ? `The last one is from ${onDay(c.at, now)} (${bytesText(c.bytes)}). The newest 7 are kept, in the folder backups of the data folder.` : 'There is none yet.')
 /** Pure: when it last looked for a newer version, in words. */
 export function lookedWords(s: UpdateSetting | null, now: Date = new Date()): string {
   const at = s?.last?.at ?? null
@@ -103,13 +105,15 @@ export function AboutPage(): ReactElement {
   }
   const said = found ? found.error || [found.said, found.newer ? found.how : ''].filter(Boolean).join(' ') : s?.last?.message || 'It asks where the new versions are published, and downloads nothing.'
   const rows = i ? facts(i) : []
+  const last = loaded(copy.state)
+  const news = (found?.newer && found.notesUrl) || s?.notesUrl
   return (
     <SettingsFrame on="About" {...headline(i, s, found)} actions={i && <CopyIt text={rows.map(([k, v]) => `${k}: ${v}`).join('\n')}>Copy all of this</CopyIt>}>
       <Ready state={setting.state} what="the settings of the updates" rows={3}>
         {(d) => (
           <div className="st-rows">
             {d.desktop && !d.offline && (
-              <Setting label="Look for new versions by itself" hint="It tells you when there is one." error={problemOf(w.note, 'auto')}>
+              <Setting label="Look for new versions by itself" hint={d.tellsOnly ? 'It tells you when there is one. This copy of the app cannot fetch it by itself.' : 'It fetches a new version too, and asks before it restarts.'} error={problemOf(w.note, 'auto')}>
                 <Switch quiet label="Look for new versions by itself" checked={d.auto} disabled={w.busy} onChange={auto} />
               </Setting>
             )}
@@ -121,16 +125,36 @@ export function AboutPage(): ReactElement {
                 </Button>
               </Setting>
             )}
-            {found?.notesUrl && (
-              <Setting label="What is new" hint={`What ${found.latest || 'the newest version'} brings.`}>
-                <Out to={found.notesUrl}>Read it</Out>
+            {news && (
+              <Setting label="What is new" hint={found?.newer ? `What ${found.latest || 'the newest version'} brings.` : 'What is new in the version you have.'}>
+                <Out to={news}>Read it</Out>
               </Setting>
             )}
-            <Setting label="Keep a safe copy" hint={copy.state.status === 'ready' ? copyWords(copy.state.data) : 'Projects, chats and settings in one file, without your keys.'} error={problemOf(maker.note)}>
+            <Setting
+              label="Keep a safe copy"
+              hint={
+                <>
+                  {IN_IT} {copy.state.status === 'ready' && copyWords(copy.state.data)}
+                  <br />
+                  The folders of your projects are not in it: copy them yourself.{' '}
+                  <Link className="k-lk blue" to="/settings?group=workdir">
+                    See the folders
+                  </Link>
+                </>
+              }
+              error={problemOf(maker.note)}
+            >
               <Button icon="download" disabled={maker.busy} onClick={makeCopy}>
                 {maker.busy ? 'Making it…' : 'Make one'}
               </Button>
             </Setting>
+            {last && (
+              <Setting label="Bring a copy back" hint="Close the app, then run the command in a terminal. What is here now is moved aside, not deleted.">
+                <CopyIt text={last.restore} look="outline">
+                  Copy the command
+                </CopyIt>
+              </Setting>
+            )}
           </div>
         )}
       </Ready>

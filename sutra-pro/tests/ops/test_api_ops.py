@@ -606,10 +606,19 @@ def test_a_safe_copy_is_made_on_request_and_the_newest_one_is_told(done):
     answer = done.client.post("/api/ops/backup", headers=HEADERS)
     made = list((data / "backups").glob("sutra-pro-backup-*.tar.gz"))
     assert answer.status_code == 200 and len(made) == 1
-    assert answer.json() == done.client.get("/api/ops/backup").json() == {"last": {"at": iso_z(made[0].stat().st_mtime), "bytes": made[0].stat().st_size}}
+    assert answer.json() == done.client.get("/api/ops/backup").json() == {"last": {"at": iso_z(made[0].stat().st_mtime), "bytes": made[0].stat().st_size,
+                                                                                       "restore": f'sutra-pro restore "{made[0]}" --data-dir "{data}"'}}
     with tarfile.open(made[0]) as archive:
         names = archive.getnames()
     assert "db.sqlite3" in names and "MANIFEST.json" in names and not [n for n in names if n.endswith(".env")]
+
+
+def test_the_command_that_brings_a_copy_back_is_the_one_of_this_install(monkeypatch):
+    app = "C:\\Sutra Pro\\resources\\python\\python.exe"
+    monkeypatch.setattr(ops_api.oslayer, "IS_WINDOWS", True)
+    assert ops_api.restore_command("D:\\b.tar.gz", "D:\\data", app) == f'& "{app}" -I -B -m sutra_app restore "D:\\b.tar.gz" --data-dir "D:\\data"'
+    monkeypatch.setattr(ops_api.oslayer, "IS_WINDOWS", False)
+    assert ops_api.restore_command("/b.tar.gz", "/data", "/usr/bin/python3") == 'sutra-pro restore "/b.tar.gz" --data-dir "/data"'
 
 
 def test_one_safe_copy_at_a_time_and_a_failed_one_says_why(world, monkeypatch):

@@ -36,7 +36,7 @@ from pydantic import BaseModel, ConfigDict
 import sutra_app
 from sutra_app.ops import cli
 
-__all__ = ["check", "plan", "Answer", "Plan", "AssetFact", "ASSET_NAMES", "PLATFORM_ASSETS", "MAX_ASSET_BYTES", "install_kind", "how_to_update", "parse_tag", "default_fetch", "tls_context", "register", "REPO", "RELEASE_API", "RELEASES_PAGE",
+__all__ = ["check", "plan", "Answer", "Plan", "AssetFact", "ASSET_NAMES", "PLATFORM_ASSETS", "MAX_ASSET_BYTES", "install_kind", "how_to_update", "parse_tag", "default_fetch", "notes_page", "tls_context", "register", "REPO", "RELEASE_API", "RELEASES_PAGE",
            "TIMEOUT_S", "MAX_BODY", "PER_PAGE", "MAX_PAGES", "NET_ERRORS"]
 
 REPO = "sankalpasawa/sutra"
@@ -110,6 +110,15 @@ def _key(found: re.Match) -> tuple[int, int, int, int]:
     major, minor, patch = (int(x) for x in found.group("v").split("."))
     beta = found.group("beta")
     return major, minor, patch, (int(beta) if beta is not None else 10 ** 9)           # a beta is older than its stable release
+
+
+def notes_page(version: str) -> str:
+    """The page that says what `version` brought: its own release, or the list of releases for a version that never was one."""
+    found = VERSION_RE.fullmatch(version.strip())
+    if found is None:
+        return RELEASES_PAGE
+    beta = f"-beta.{found.group('beta')}" if found.group("beta") is not None else ""
+    return f"https://github.com/{REPO}/releases/tag/sutra-pro-v{found.group('v')}{beta}"
 
 
 def _running(current: str) -> tuple[tuple[int, int, int, int], bool] | None:

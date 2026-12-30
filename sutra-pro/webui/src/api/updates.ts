@@ -1,6 +1,6 @@
 /** Software updates (Settings → About): is a newer Sutra Pro out, and whether the app checks by itself.
  *
- *    GET  /api/ops/update-setting            -> {auto, chosen, default, desktop, offline, last, install}   sutra_app/ops/update_api.py:126 (open read)
+ *    GET  /api/ops/update-setting            -> {auto, chosen, default, desktop, offline, last, install, notes_url}   sutra_app/ops/update_api.py:126 (open read)
  *    PUT  /api/ops/update-setting {auto}     -> the same                                                    update_api.py:131 (needs the token)
  *    POST /api/ops/update-check              -> {current, latest, newer, url, notes_url, how, kind, error, tag, said}   update_api.py:104 (needs the token)
  *
@@ -34,6 +34,10 @@ export interface UpdateSetting {
   /** the app runs offline, so no check is possible. */
   offline: boolean
   last: LastCheck | null
+  /** this copy only says that there is a new version: it cannot tell who signed one, so it never fetches it. */
+  tellsOnly: boolean
+  /** the page that says what the version you have brought; '' when the server names none. */
+  notesUrl: string
 }
 
 /** GET /api/ops/update-setting answer. */
@@ -45,6 +49,7 @@ export interface LiveSetting {
   offline?: boolean
   last?: { at?: number | null; state?: string; version?: string | null; message?: string } | null
   install?: { can?: boolean; why?: string } | null
+  notes_url?: string
 }
 
 export function mapSetting(raw: LiveSetting): UpdateSetting {
@@ -55,6 +60,8 @@ export function mapSetting(raw: LiveSetting): UpdateSetting {
     desktop: raw.desktop === true,
     offline: raw.offline === true,
     last: l ? { at: num(l.at), state: clean(l.state), version: clean(l.version), message: clean(l.message) } : null,
+    tellsOnly: isObj(raw.install) && raw.install.can === false,
+    notesUrl: clean(raw.notes_url),
   }
 }
 

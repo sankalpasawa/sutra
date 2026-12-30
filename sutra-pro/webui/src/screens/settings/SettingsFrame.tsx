@@ -24,9 +24,15 @@ function EndOf({ page, counts }: { page: SettingsPage; counts: IndexCounts }): R
 function Index({ on }: { on: string }): ReactElement {
   const counts = useIndexCounts()
   const here = useRef<HTMLAnchorElement>(null)
-  // on a narrow window the index is one row that scrolls: the open page is brought into it
+  // on a narrow window the index is one row that scrolls: the open page stands in the middle of what is seen of it, also after a panel took some of the room
   useEffect(() => {
-    void here.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+    const show = (): void => void here.current?.scrollIntoView?.({ block: 'nearest', inline: 'center' })
+    show()
+    const row = here.current?.closest('nav')
+    if (!row || typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(show)
+    watch.observe(row)
+    return () => watch.disconnect()
   }, [on])
   return (
     <nav className="st-index" aria-label="Settings and logs">

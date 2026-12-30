@@ -118,13 +118,18 @@ function applyPicks(): void {
   else el.setAttribute('data-text', text)
 }
 
+/** Your pick of what moves; `system` follows the computer, and so does an app without a pick. */
+function getMotionPick(): Motion | 'system' {
+  const v = read(MOTION_KEY)
+  return v === 'all' || v === 'little' || v === 'none' ? v : 'system'
+}
 /** What moves: your pick, and without one what the computer asks for. */
 export function getMotion(): Motion {
-  const v = read(MOTION_KEY)
-  if (v === 'all' || v === 'little' || v === 'none') return v
+  const pick = getMotionPick()
+  if (pick !== 'system') return pick
   return window.matchMedia?.(STILL_QUERY).matches ? 'none' : 'all'
 }
-export const setMotion = (motion: Motion): void => keep(MOTION_KEY, motion)
+export const setMotion = (motion: Motion | 'system'): void => keep(MOTION_KEY, motion)
 
 export function getTextSize(): TextSize {
   const v = read(TEXT_KEY)
@@ -204,6 +209,7 @@ export function useTheme(): { theme: Theme; effective: 'light' | 'dark' } {
   return { theme, effective }
 }
 
+export const useMotionPick = (): Motion | 'system' => useSyncExternalStore(subscribeTheme, getMotionPick, (): 'system' => 'system')
 export const useMotion = (): Motion => useSyncExternalStore(subscribeTheme, getMotion, (): Motion => 'all')
 export const useTextSize = (): TextSize => useSyncExternalStore(subscribeTheme, getTextSize, (): TextSize => 'normal')
 export const useNarrow = (): boolean => useSyncExternalStore(subscribeTheme, getNarrow, () => true)

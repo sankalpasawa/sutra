@@ -4,7 +4,7 @@
     GET /api/ops/doctor[?refresh=1]                the doctor's checks (no model call), cached 30 s
     GET /api/ops/usage?period=today|7d|30d|all&include_stub=0|1     totals, providers, days, teams, functions, purposes, top ten atoms by cost
     GET /api/ops/diagnostics                       a zip for a bug report; needs the X-Sutra-Token header although it is a GET
-    GET /api/ops/backup                            the newest safe copy in <data>/backups: {last: {at, bytes} | null}
+    GET /api/ops/backup                            the newest safe copy in <data>/backups: {last: {at, bytes, restore} | null}; `restore` is the command that brings it back
     POST /api/ops/backup                           makes one, as `sutra-pro backup` does, and answers the same; 409 while one is being made
 
 All but the last are reads, and all answer in the usual error envelope. `router` is mounted by `create_app` when this module exists
@@ -35,6 +35,7 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request, Response
 
+from sutra_app import oslayer
 from sutra_app.library.registry import REGISTRY
 from sutra_app.ops import backup, doctor, lock
 from sutra_app.ops.app_checks import app_checks
@@ -42,6 +43,7 @@ from sutra_app.orchestrator.api.deps import TOKEN_HEADER, RedactedJSONResponse, 
 from sutra_app.orchestrator.db import run_blocking
 from sutra_app.orchestrator.errors import AppError
 from sutra_app.orchestrator.ids import iso_z
+from sutra_app.orchestrator.killswitch import own_program
 from sutra_app.orchestrator.limits import day_start, month_start
 from sutra_app.orchestrator.models import LIVE_STATUSES
 
@@ -387,10 +389,19 @@ _copying = threading.Lock()                        # one at a time: a second wou
 
 
 def last_backup(settings: Any) -> dict[str, Any]:
-    """`{last: {at, bytes}}` of the newest backup in the default folder, `{last: None}` when there is none."""
-    found = [path.stat() for path in backup.backups_dir(settings).glob(backup.BACKUP_GLOB)]
-    newest = max(found, key=lambda status: status.st_mtime, default=None)
-    return {"last": None if newest is None else {"at": iso_z(newest.st_mtime), "bytes": newest.st_size}}
+    """`{last: {at, bytes, restore}}` of the newest backup in the default folder, `{last: None}` when there is none."""
+    found = [(path.stat(), path) for path in backup.backups_dir(settings).glob(backup.BACKUP_GLOB)]
+    if not found:
+        return {"last": None}
+    status, path = max(found, key=lambda pair: pair[0].st_mtime)
+    return {"last": {"at": iso_z(status.st_mtime), "bytes": status.st_size, "restore": restore_command(path, settings.data_dir)}}
+
+
+def restore_command(copy: Path, data_dir: Path, executable: str | None = None) -> str:
+    """What the owner types to bring `copy` back, once the app is closed. A Windows terminal is PowerShell, which runs a quoted program only behind `&`."""
+    program = own_program(executable)
+    call = "& " if oslayer.IS_WINDOWS and program.startswith('"') else ""
+    return f'{call}{program} restore "{copy}" --data-dir "{data_dir}"'
 
 
 def make_backup(settings: Any) -> dict[str, Any]:

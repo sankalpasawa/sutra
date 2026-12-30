@@ -146,6 +146,7 @@ export const wireUpdateSetting: LiveSetting = {
   offline: false,
   last: { at: NOW_S - 7200, state: 'up_to_date', version: null, message: 'You are up to date.' },
   install: { can: true, why: '' },
+  notes_url: 'https://example.com/this-version',
 }
 
 export const wireRuns: LiveRun[] = [

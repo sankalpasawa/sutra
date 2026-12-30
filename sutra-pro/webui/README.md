@@ -111,7 +111,8 @@ The design shows a little more than the record and the routes of the server hold
 | Library | Copy a template to a team, take out a template or a result, pass on a skill, compare with and without a skill | No route |
 | Settings, Models | "Make first" for a model that is off, sign out | No route |
 | Settings, Recurring | A budget for one time | A recurring task keeps its words and its rhythm alone; a run of it takes the budget of its team |
-| Settings, About | Restart, reset | No route |
+| Settings, Working folder | How many files each folder holds and their size, "Open the folder" | Nothing counts them; the desktop app opens files only, so the path can be copied |
+| Settings, About | Restart, reset; the room the whole data folder takes; "Open the data folder"; that an update waits until no team is at work | No route, and nothing measures the folder (the size of the database stands in its line); the desktop app opens files only; an update asks before it restarts and waits for nobody |
 | Health | Rows for the connector, the engine, the network and the shared library; a look every hour by itself | No check asks for them; the page checks when it is opened and on "Check again" |
 | Work log | Which builder did a step ("Builder 2"); the steps at work | The log names the role alone, and holds a step once it has ended |
 

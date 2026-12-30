@@ -25,6 +25,34 @@ describe('the index', () => {
     expect(h.unmatched()).toEqual([])
   })
 
+  it('brings the open page into the middle of the row, and again when the row gets another width', async () => {
+    const seen: Array<[string | null, unknown]> = []
+    let resized = (): void => undefined
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(fn: () => void) {
+        resized = fn
+      }
+      observe(): void {}
+      disconnect(): void {}
+    })
+    const before = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (this: Element, how) {
+      if (this.closest('.st-index')) seen.push([this.getAttribute('href'), how])
+    }
+    try {
+      await openSettings(settingsRoutes(), '/settings?group=look')
+      await screen.findByRole('radiogroup', { name: 'Light or dark' })
+      const shown = ['/settings?group=look', { block: 'nearest', inline: 'center' }]
+      expect(seen.at(-1)).toEqual(shown)
+      seen.length = 0
+      resized()
+      expect(seen).toEqual([shown])
+    } finally {
+      Element.prototype.scrollIntoView = before
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('leaves a number out when it cannot be read, and the page stays', async () => {
     await openSettings(settingsRoutes({ 'GET /api/recurring': () => errorEnvelope(500, 'internal', 'boom') }), '/settings?group=look')
     expect(await screen.findByRole('radiogroup', { name: 'Light or dark' })).toBeTruthy()

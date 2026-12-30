@@ -414,3 +414,10 @@ def test_the_default_fetcher_hands_that_context_to_urlopen(monkeypatch):
     monkeypatch.setattr(update_check.urllib.request, "urlopen", urlopen)
     assert update_check.default_fetch("https://example.invalid/releases", 1.0) == b"[]"
     assert seen["context"] is not None and seen["context"].verify_flags & ssl.VERIFY_X509_PARTIAL_CHAIN
+
+
+def test_what_a_version_brought_stands_on_its_own_release_page():
+    page = f"https://github.com/{update_check.REPO}/releases/tag/sutra-pro-v"
+    assert update_check.notes_page("1.48.0") == page + "1.48.0"
+    assert update_check.notes_page("1.49.0b2") == page + "1.49.0-beta.2"
+    assert update_check.notes_page("test") == update_check.RELEASES_PAGE          # it never was a release
