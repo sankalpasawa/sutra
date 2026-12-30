@@ -23,7 +23,7 @@ from pydantic import Field, field_validator, model_serializer, model_validator
 
 from sutra_app.library.base import Value
 
-__all__ = ["Schedule", "EVERY", "WEEKDAY_NAMES", "HOURLY_FLOOR", "COUNT_CAP", "next_due", "latest_due", "owed", "human", "clock12"]
+__all__ = ["Schedule", "EVERY", "WEEKDAY_NAMES", "HOURLY_FLOOR", "COUNT_CAP", "next_due", "latest_due", "owed", "human", "often", "clock12"]
 
 EVERY = ("hour", "day", "weekdays", "week", "month")
 WEEKDAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
@@ -179,3 +179,14 @@ def human(s: Schedule) -> str:
     if s.every == "month":
         return f"Every month on day {s.day} at {at} (local)"
     return f"Every {WEEKDAY_NAMES[s.weekday]} at {at} (local)"
+
+
+def often(s: Schedule) -> str:
+    """The same inside a sentence of a chat, with the clock that every page shows: "every weekday at 09:00"."""
+    if s.every == "hour":
+        return f"every hour, {s.minute} minutes past" if s.minute else "every hour"
+    at = f"{s.hour:02d}:{s.minute:02d}"
+    if s.every == "month":
+        nth = "th" if s.day in (11, 12, 13) else {1: "st", 2: "nd", 3: "rd"}.get(s.day % 10, "th")
+        return f"every month on the {s.day}{nth} at {at}"
+    return f"every {({'day': 'day', 'weekdays': 'weekday'}).get(s.every) or WEEKDAY_NAMES[s.weekday]} at {at}"

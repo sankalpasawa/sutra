@@ -45,7 +45,7 @@ from sutra_app.orchestrator.db import Database, run_blocking
 from sutra_app.orchestrator.errors import AppError, Busy, NotFound, validation_error
 from sutra_app.orchestrator.ids import Clock, SystemClock, iso_z
 from sutra_app.orchestrator.models import Count, Iso, Name, TaskOut
-from sutra_app.orchestrator.schedule import COUNT_CAP, Schedule, human, next_due, owed
+from sutra_app.orchestrator.schedule import COUNT_CAP, Schedule, human, next_due, often, owed
 from sutra_app.orchestrator.textutil import one_line_title
 
 __all__ = ["Recurring", "RecurringOut", "RunOut", "TickReport", "TICK_S", "LATE_S", "MAX_RECURRING", "MAX_TEXT", "CRASH_LIMIT", "result_of"]
@@ -281,7 +281,7 @@ class Recurring:
 
     def _start(self, tx: object, rec: sqlite3.Row, schedule: Schedule, reason: str) -> str:
         """Make the task, in the transaction `tx`. The caller wrote the run row; this returns the new task's id."""
-        words = f"Scheduled ({human(schedule)}): {clip(' '.join(rec['text'].split()), 200)}"
+        words = f"Scheduled, {often(schedule)}: {clip(' '.join(rec['text'].split()), 200)}"
         if reason:
             words += f". {reason[:1].upper()}{reason[1:]}"
         title = clip(one_line_title(rec["text"], 60), 180) + " (scheduled)"
@@ -420,7 +420,7 @@ class Recurring:
     def _pause(self, tx: object, rec: sqlite3.Row, reason: str, now: int) -> None:
         tx.conn.execute("UPDATE recurring SET enabled = 0, paused_reason = ?, updated_at = ? WHERE id = ?", (reason, now, rec["id"]))
         schedule = self._read(rec["schedule_json"])
-        what = human(schedule) if schedule is not None else "A scheduled task"
+        what = f"Scheduled, {often(schedule)}" if schedule is not None else "A scheduled task"
         try:
             self.tasks.post_note(tx, rec["dept_id"], f"{what}: {reason}")
         except AppError:

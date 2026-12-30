@@ -112,7 +112,7 @@ def test_one_due_slot_makes_exactly_one_task_with_the_stored_words(tenv, rec):
     (row,) = rows_of(tenv, made.id)
     assert (row["trigger"], row["outcome"], row["folded"], row["task_id"]) == ("schedule", "started", 0, task["id"])
     note = tenv.one("SELECT text FROM chat_messages WHERE task_id = ? AND kind = 'note'", task["id"])
-    assert note.startswith("Scheduled (Every weekday at 9:00 AM (local)): Write the pipeline summary")
+    assert note.startswith("Scheduled, every weekday at 09:00: Write the pipeline summary")
     assert rec.tick(at(2026, 11, 4, 9, 0) + 40).started == []                               # the same slot is never made twice
     assert len(tasks_of(tenv)) == 1
 
@@ -314,7 +314,7 @@ def test_three_crashes_in_a_row_pause_the_schedule_and_say_so(tenv, rec):
     assert after.paused_reason.startswith("Paused after 3 runs in a row ended with a problem")
     assert len(tasks_of(tenv)) == CRASH_LIMIT
     note = tenv.one("SELECT text FROM chat_messages WHERE kind = 'note' AND text LIKE '%Paused after%'")
-    assert note and note.startswith("Every day at 9:00 AM (local): Paused after")
+    assert note and note.startswith("Scheduled, every day at 09:00: Paused after")
     assert rec.tick(at(2026, 11, 12, 9, 1)).started == []                                    # paused means paused
 
 

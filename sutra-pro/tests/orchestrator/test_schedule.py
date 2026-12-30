@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from pydantic import ValidationError
 
-from sutra_app.orchestrator.schedule import HOURLY_FLOOR, Schedule, human, latest_due, next_due, owed
+from sutra_app.orchestrator.schedule import HOURLY_FLOOR, Schedule, human, latest_due, next_due, often, owed
 
 UTC = timezone.utc
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -106,6 +106,14 @@ def test_the_latest_due_time_is_found_even_when_the_count_is_capped():
     assert latest == at(2026, 11, 4, 10)
     assert count == 2000                                                           # capped: "many"
     assert latest_due(Schedule(every="week", weekday=0, hour=9), at(2026, 11, 4, 10), UTC) == at(2026, 11, 2, 9)
+
+
+def test_a_chat_says_it_as_the_pages_do():
+    said = [often(Schedule(**s)) for s in (
+        {"every": "weekdays", "hour": 9}, {"every": "day", "hour": 21, "minute": 30}, {"every": "week", "hour": 8, "weekday": 4}, {"every": "hour"}, {"every": "hour", "minute": 15},
+        {"every": "month", "hour": 7, "day": 1}, {"every": "month", "hour": 7, "day": 12}, {"every": "month", "hour": 7, "day": 22})]
+    assert said == ["every weekday at 09:00", "every day at 21:30", "every Friday at 08:00", "every hour", "every hour, 15 minutes past",
+                    "every month on the 1st at 07:00", "every month on the 12th at 07:00", "every month on the 22nd at 07:00"]
 
 
 def test_the_words_always_say_local():
