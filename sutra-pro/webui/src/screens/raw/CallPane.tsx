@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
-import { saveBlob } from '../../api/download'
+import { saveFile } from '../../lib/saveFile'
 import { countMatches } from '../../api/rawchat'
 import type { LiveAgent, RawCall, RawCallFull } from '../../api/rawchat'
 import type { TranscriptResume } from '../../api/sessionFeed'
@@ -71,7 +71,7 @@ export function CallPane({ call, names, needle, resume, head }: { call: RawCallF
         <Tabs label="Parts of the call" on={on} onPick={setChosen} items={PARTS.map((p) => ({ key: p.key, label: p.label, count: found(p.key) || undefined }))} />
         <span className="k-gr" />
         <IconButton icon="copy" label="Copy" disabled={!text[on]} onClick={() => void copy(text[on], `${part.label}: copied.`)} />
-        <IconButton icon="download" label="Download" disabled={!text[on]} onClick={() => saveBlob(new Blob([text[on]], { type: 'text/plain' }), `call-${call.id}-${on}.txt`)} />
+        <IconButton icon="download" label="Download" disabled={!text[on]} onClick={() => saveFile(new Blob([text[on]], { type: 'text/plain' }), `call-${call.id}-${on}.txt`)} />
         {call.session && (
           <Button look="ghost" icon="term" title="Copies the command that opens this session of Claude in a terminal" onClick={() => void openInClaude(resume).then(say)}>
             Open in Claude Code

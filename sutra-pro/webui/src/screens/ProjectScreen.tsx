@@ -1,8 +1,8 @@
-import type { ReactElement, ReactNode } from 'react'
+import type { ReactElement } from 'react'
 import { useParams } from 'react-router-dom'
 import { ArchivedBanner } from '../components/ArchivedBanner'
-import { LinkButton } from '../components/ui/Button'
-import { Failed, Nothing, Waiting } from '../components/ui/States'
+import { NotThere, Whole } from '../components/NotThere'
+import { Waiting } from '../components/ui/States'
 import { useArchivedBanner } from '../hooks/useArchivedBanner'
 import { useProjectDetail } from '../hooks/useProjectDetail'
 import type { ProjectData } from '../hooks/useProjectDetail'
@@ -27,26 +27,9 @@ import '../styles/run.css'
 export function ProjectScreen(): ReactElement {
   const { id } = useParams()
   const { state, reload } = useProjectDetail(id)
-  if (state.status === 'loading') return <Whole><Waiting rows={6} label="Loading the project…" /></Whole>
-  if (state.status === 'missing')
-    return (
-      <Whole>
-        <Nothing title="There is no such project" text="It may have been deleted, or the link is out of date.">
-          <LinkButton to="/work">See all projects</LinkButton>
-        </Nothing>
-      </Whole>
-    )
-  if (state.status === 'error')
-    return (
-      <Whole>
-        <Failed title="This project could not be read" text={state.message} onRetry={reload} />
-      </Whole>
-    )
+  if (state.status !== 'ready') return <NotThere read={state} onRetry={reload} />
   return <OneProject key={state.data.snapshot.project.id} data={state.data} reload={reload} />
 }
-
-/** A page that holds only one thing: what is awaited, missing or broken. */
-const Whole = ({ children }: { children: ReactNode }): ReactElement => <div className="run-whole">{children}</div>
 
 function OneProject({ data, reload }: { data: ProjectData; reload: () => void }): ReactElement {
   const { project, hasPage, words } = useProjectPage(data, reload)

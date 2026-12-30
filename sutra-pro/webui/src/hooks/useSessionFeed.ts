@@ -70,25 +70,10 @@ export interface SessionFeed {
 }
 
 /** What one loaded session holds. Mutated by the loader that owns it, then copied to React state. */
-interface Feed {
+interface Feed extends Omit<SessionFeed, 'status' | 'resolved' | 'hasEarlier' | 'loadEarlier' | 'refresh' | 'jumpToLatest' | 'setQuery'> {
   sid: string
-  q: string
   loaded: boolean
-  error: string | null
-  events: TranscriptEvent[]
-  meta: TranscriptMeta | null
-  live: boolean
-  liveCall: TranscriptLiveCall | null
-  messages: TranscriptMessage[]
-  resume: TranscriptResume | null
-  source: 'claude' | 'engine' | 'none'
-  reason: string
-  agent: TranscriptAgent | null
-  skipped: Record<string, number>
   prevBefore: number | null
-  droppedOldest: number
-  windowed: boolean
-  loadingEarlier: boolean
   /** a call was seen in flight: when it ends its row is not written yet, and the agent has still made a call */
   sawCall: boolean
 }

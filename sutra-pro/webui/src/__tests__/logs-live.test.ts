@@ -1,7 +1,8 @@
 import { api } from '../api/client'
 import { LOG_FETCH, loadAtomLog, loadNewerAtomLog, loadOlderAtomLog, mapAtomLogRow, mapStep, mergeRows, readAtomLog } from '../api/atomLog'
 import type { AtomLogEntry } from '../api/atomLog'
-import { diagnosticsFileName, fetchDiagnostics, saveBlob } from '../api/download'
+import { diagnosticsFileName, fetchDiagnostics } from '../api/download'
+import { saveFile } from '../lib/saveFile'
 import { bytesText, fetchDoctor, mapDoctor, mapOpsInfo, sortChecks, splitTicks } from '../api/logs'
 
 /** The body of a log row: the library's LedgerRow (sutra_app/library/atom.py:748-768), with the
@@ -388,7 +389,8 @@ describe('the diagnostics download', () => {
     expect(diagnosticsFileName(null)).toBe('sutra-pro-diagnostics.zip')
   })
 
-  it('saves a blob through a download link that is removed again', () => {
+  it('saves a blob through a download link that never stands in the page, and lets go of it after a while', () => {
+    vi.useFakeTimers()
     const saved = { create: URL.createObjectURL, revoke: URL.revokeObjectURL }
     const made = vi.fn(() => 'blob:sutra/1')
     URL.createObjectURL = made
@@ -398,11 +400,15 @@ describe('the diagnostics download', () => {
       clicked.push({ href: this.getAttribute('href') ?? '', download: this.getAttribute('download'), attached: document.body.contains(this) })
     })
     try {
-      saveBlob(new Blob(['PK']), 'sutra-pro-diagnostics-20261204T101500Z.zip')
+      saveFile(new Blob(['PK']), 'sutra-pro-diagnostics-20261204T101500Z.zip')
       expect(made).toHaveBeenCalledTimes(1)
-      expect(clicked).toEqual([{ href: 'blob:sutra/1', download: 'sutra-pro-diagnostics-20261204T101500Z.zip', attached: true }])
+      expect(clicked).toEqual([{ href: 'blob:sutra/1', download: 'sutra-pro-diagnostics-20261204T101500Z.zip', attached: false }])
       expect(document.querySelector('a[download]')).toBeNull()
+      expect(URL.revokeObjectURL).not.toHaveBeenCalled()
+      vi.runAllTimers()
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:sutra/1')
     } finally {
+      vi.useRealTimers()
       URL.createObjectURL = saved.create
       URL.revokeObjectURL = saved.revoke
     }

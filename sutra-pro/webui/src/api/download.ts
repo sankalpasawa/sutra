@@ -1,4 +1,4 @@
-/** What the browser saves as a file: the zip for support, and any text a page makes. */
+/** The zip for support. */
 import { api } from './client'
 
 const FALLBACK_NAME = 'sutra-pro-diagnostics.zip'
@@ -14,24 +14,4 @@ export function diagnosticsFileName(header: string | null): string {
 export async function fetchDiagnostics(): Promise<{ blob: Blob; fileName: string }> {
   const res = await api.raw('/api/ops/diagnostics')
   return { blob: await res.blob(), fileName: diagnosticsFileName(res.headers.get('content-disposition')) }
-}
-
-/** Hand a blob to the browser as a download under `fileName`. */
-export function saveBlob(blob: Blob, fileName: string, doc: Document = document): void {
-  const url = URL.createObjectURL(blob)
-  const a = doc.createElement('a')
-  a.href = url
-  a.setAttribute('download', fileName)
-  a.rel = 'noopener'
-  a.style.display = 'none'
-  doc.body.appendChild(a)
-  a.click()
-  a.remove()
-  setTimeout(() => {
-    try {
-      URL.revokeObjectURL(url)
-    } catch {
-      // the page is gone
-    }
-  }, 10_000)
 }

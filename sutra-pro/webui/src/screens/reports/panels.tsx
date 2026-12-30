@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ReactElement } from 'react'
 import type { Finding, ModelCall } from '../../api/diagnostics'
-import { saveBlob } from '../../api/download'
+import { saveFile } from '../../lib/saveFile'
 import { Button, LinkButton } from '../../components/ui/Button'
 import { CopyButton } from '../../components/ui/CopyButton'
 import { KeyValue, Wf } from '../../components/ui/lists'
@@ -36,7 +36,7 @@ function Draft({ f, run }: { f: Finding; run: Run }): ReactElement {
       <pre className="k-cd rr-draft" tabIndex={0}>{text}</pre>
       <div className="k-row rr-acts">
         <CopyButton label="report" value={text} className="btn" />
-        <Button look="ghost" icon="download" onClick={() => saveBlob(new Blob([text], { type: 'text/markdown' }), `sutra-report-${f.fingerprint}.md`)}>
+        <Button look="ghost" icon="download" onClick={() => saveFile(new Blob([text], { type: 'text/markdown' }), `sutra-report-${f.fingerprint}.md`)}>
           Save as a file
         </Button>
       </div>

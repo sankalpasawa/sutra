@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { readWholeLog } from '../../api/atomLog'
 import type { AtomLogEntry } from '../../api/atomLog'
-import { saveBlob } from '../../api/download'
+import { saveFile } from '../../lib/saveFile'
 import { Button } from '../../components/ui/Button'
 import { FindBox, Select } from '../../components/ui/controls'
 import { Row, Table, Wf } from '../../components/ui/lists'
@@ -71,7 +71,7 @@ export function WorkLogPage(): ReactElement {
   }, [log, rows.length])
   const saving = useSaving(async () => {
     const all = log.canLoadOlder ? pickRows(await readWholeLog(), pick) : rows
-    saveBlob(new Blob(['\ufeff', csvOf(all, nameOf)], { type: 'text/csv' }), 'work-log.csv')
+    saveFile(new Blob(['\ufeff', csvOf(all, nameOf)], { type: 'text/csv' }), 'work-log.csv')
   })
   const step = open === null ? undefined : log.rows.find((r) => r.seq === open)
   const change = (part: Partial<LogPick>): void => {

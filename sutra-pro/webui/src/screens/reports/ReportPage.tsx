@@ -3,7 +3,7 @@ import type { ReactElement } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { fetchOverview, fetchRunDiagnostic } from '../../api/diagnostics'
 import type { RunDiagnostic } from '../../api/diagnostics'
-import { saveBlob } from '../../api/download'
+import { saveFile } from '../../lib/saveFile'
 import { saveAsRecipe } from '../../api/recipes'
 import { planOf } from '../../api/runPanels'
 import { Button, IconButton, LinkButton } from '../../components/ui/Button'
@@ -47,7 +47,7 @@ const TABS: ReadonlyArray<{ key: ReportTab; label: string }> = [
 const CRUMBS = [{ label: 'Logs', to: '/logs?tab=health' }, { label: 'Run reports', to: reportRoute() }]
 const OTHERS = 8
 
-const save = (d: RunDiagnostic): void => saveBlob(new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' }), `run-report-${d.run.run_id ?? d.run.task_id}.json`)
+const save = (d: RunDiagnostic): void => saveFile(new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' }), `run-report-${d.run.run_id ?? d.run.task_id}.json`)
 
 /** What stood there already when the run began: said once, and in no number of the page. */
 function WentOn({ from }: { from: RunDiagnostic['run']['goes_on_from'] }): ReactElement | null {

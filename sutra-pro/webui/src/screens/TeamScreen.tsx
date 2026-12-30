@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { ReactElement, ReactNode } from 'react'
+import type { ReactElement } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import type { DepartmentWire } from '../api/orgTeams'
 import type { DraftSeed } from '../components/chat/Composer'
@@ -7,8 +7,9 @@ import { useSilence } from '../api/reach'
 import type { RunMap } from '../api/runMap'
 import { mapTeamState } from '../api/teamRun'
 import { ArchivedBanner } from '../components/ArchivedBanner'
+import { NotThere, Whole } from '../components/NotThere'
 import { LinkButton } from '../components/ui/Button'
-import { Failed, Nothing, Waiting } from '../components/ui/States'
+import { Nothing } from '../components/ui/States'
 import { useArchivedBanner } from '../hooks/useArchivedBanner'
 import { HEARTBEAT_RUNNING_MS, useArtifacts, useRunMap, useTeamDept, useTeamRun, useWorked } from '../hooks/useTeamRun'
 import { teamRoute } from '../lib/routes'
@@ -41,26 +42,9 @@ export function TeamScreen(): ReactElement {
   const { deptId } = useParams()
   const { read, reload } = useTeamDept(deptId)
 
-  if (read.status === 'loading') return <Whole><Waiting rows={6} label="Loading the project…" /></Whole>
-  if (read.status === 'missing')
-    return (
-      <Whole>
-        <Nothing title={`There is no project called ${deptId ?? ''}`.trim()} text="It may have been deleted, or the link is out of date.">
-          <LinkButton to="/work">See all projects</LinkButton>
-        </Nothing>
-      </Whole>
-    )
-  if (read.status === 'error')
-    return (
-      <Whole>
-        <Failed title="This project could not be read" text={read.message} onRetry={reload} />
-      </Whole>
-    )
+  if (read.status !== 'ready') return <NotThere read={read} none={`There is no project called ${deptId ?? ''}`.trim()} onRetry={reload} />
   return <TeamPage key={deptId} deptId={deptId as string} dept={read.dept} onDept={reload} />
 }
-
-/** A page that holds only one thing: what is awaited, missing or broken. */
-const Whole = ({ children }: { children: ReactNode }): ReactElement => <div className="run-whole">{children}</div>
 
 const NOTHING = mapTeamState({})
 /** A request that was taken and has written nothing yet: a run in its first second, with nothing planned. */
@@ -156,13 +140,7 @@ function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWi
     [deptId, name, dept, run, state, chat, asks, archived.archived, map, error, nest, hands, standing, made, view, go, ask, asked, again, expect],
   )
 
-  if (read.status === 'loading') return <Whole><Waiting rows={6} label="Loading the project…" /></Whole>
-  if (read.status === 'error')
-    return (
-      <Whole>
-        <Failed title="This project could not be read" text={read.message} onRetry={reload} />
-      </Whole>
-    )
+  if (read.status === 'loading' || read.status === 'error') return <NotThere read={read} onRetry={reload} />
   if (read.status === 'empty' && run)
     return (
       <Whole>

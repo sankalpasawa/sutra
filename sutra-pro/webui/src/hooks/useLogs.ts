@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { subscribeEvents } from '../api/events'
 import { loadAtomLog, loadNewerAtomLog, loadOlderAtomLog, mergeRows } from '../api/atomLog'
 import type { AtomLogEntry } from '../api/atomLog'
-import { fetchDiagnostics, saveBlob } from '../api/download'
+import { fetchDiagnostics } from '../api/download'
 import { DEFAULT_PERIOD, errorText, fetchDoctor, fetchOpsInfo, fetchUsage } from '../api/logs'
 import type { DoctorReport, OpsInfo, UsagePeriod, UsageReport } from '../api/logs'
+import { saveFile } from '../lib/saveFile'
+import { useHere } from './useHere'
 
 // ---------------------------------------------------------------- the Atom log
 
@@ -41,18 +43,11 @@ export function useAtomLog(nodeId: string): AtomLog {
   const stateRef = useRef(state)
   const gen = useRef(0) // bumped by every full load: an answer for an older one is dropped
   const after = useRef(0) // the loaded rows are the ones above this seq
-  const mounted = useRef(true)
+  const mounted = useHere()
 
   useEffect(() => {
     stateRef.current = state
   }, [state])
-
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
 
   useEffect(() => {
     const my = ++gen.current
@@ -151,7 +146,7 @@ export interface Health extends HealthState {
  *  each with its own error (a failed read never shows sample checks). */
 export function useHealth(): Health {
   const [state, setState] = useState<HealthState>({ info: null, infoError: null, doctor: null, doctorError: null, checking: true })
-  const mounted = useRef(true)
+  const mounted = useHere()
   const asked = useRef(0) // the newest doctor read: an older answer that lands later is dropped
 
   const load = useCallback((refresh: boolean): void => {
@@ -174,13 +169,7 @@ export function useHealth(): Health {
       })
   }, [])
 
-  useEffect(() => {
-    mounted.current = true
-    load(false)
-    return () => {
-      mounted.current = false
-    }
-  }, [load])
+  useEffect(() => load(false), [load])
 
   const recheck = useCallback((): void => load(true), [load])
   return { ...state, recheck }
@@ -199,14 +188,7 @@ export type DiagnosticsState =
 export function useDiagnostics(): { state: DiagnosticsState; download: () => void } {
   const [state, setState] = useState<DiagnosticsState>({ status: 'idle' })
   const busy = useRef(false)
-  const mounted = useRef(true)
-
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
+  const mounted = useHere()
 
   const download = useCallback((): void => {
     if (busy.current) return
@@ -214,7 +196,7 @@ export function useDiagnostics(): { state: DiagnosticsState; download: () => voi
     setState({ status: 'preparing' })
     fetchDiagnostics()
       .then(({ blob, fileName }) => {
-        saveBlob(blob, fileName)
+        saveFile(blob, fileName)
         if (mounted.current) setState({ status: 'saved', fileName })
       })
       .catch(() => {
@@ -256,14 +238,7 @@ export function useUsage(initialPeriod: UsagePeriod = DEFAULT_PERIOD): Usage {
   const [reloads, setReloads] = useState(0)
   const [state, setState] = useState<UsageState>({ status: 'loading', report: null, error: null })
   const asked = useRef(0)
-  const mounted = useRef(true)
-
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
+  const mounted = useHere()
 
   useEffect(() => {
     const my = ++asked.current

@@ -27,6 +27,9 @@ afterEach(async () => {
 // (React calls it to clean up): so it does here.
 if (typeof Element !== 'undefined') Element.prototype.scrollIntoView ??= () => Promise.resolve() as never
 
+// jsdom has no object URLs. A test makes its own; one that was saved is let go of ten seconds later, when that test may be over.
+if (typeof URL !== 'undefined') URL.revokeObjectURL ??= () => undefined
+
 // What is written and not sent outlives its page (lib/keptRequest): the next test starts with empty boxes.
 afterEach(() => {
   if (typeof document === 'undefined') return
