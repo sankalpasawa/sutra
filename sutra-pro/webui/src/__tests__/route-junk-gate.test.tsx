@@ -120,7 +120,7 @@ const ROUTE_URLS: RouteCase[] = [
   { path: '/settings/diagnostics', heading: 'Your runs waited 66 min for you.', shows: 'Letters to suppliers', urls: [...INDEX, '/api/diagnostics/overview?limit=50'] },
   { path: '/settings/diagnostics?run=tsk_00000000b002', heading: 'It took 22 minutes and $5.00. One of your points is still open.', shows: 'The app put a small fault in the plan right by itself', urls: ['/api/diagnostics/overview?limit=50', '/api/diagnostics/runs/tsk_00000000b002'] },
   { path: '/settings/diagnostics?run=tsk_00000000b002&tab=work', heading: '4 workflows planned, 3 built.', shows: 'Thank-you page', urls: ['/api/diagnostics/overview?limit=50', '/api/diagnostics/runs/tsk_00000000b002'] },
-  { path: '/settings/diagnostics?run=tsk_00000000b002&tab=record', heading: '29 records. 1 thing is not in the record.', shows: 'The run began', urls: ['/api/diagnostics/overview?limit=50', '/api/diagnostics/runs/tsk_00000000b002'] },
+  { path: '/settings/diagnostics?run=tsk_00000000b002&tab=record', heading: '29 records. 1 thing is not in the record.', shows: 'The run ended: stopped', urls: ['/api/diagnostics/overview?limit=50', '/api/diagnostics/runs/tsk_00000000b002'] },
   { path: '/settings/diagnostics?run=tsk_00000000b002&tab=compare', heading: 'It cost $0.35 more and took as long.', shows: 'Passed at the first try', urls: ['/api/diagnostics/overview?limit=50', '/api/diagnostics/runs/tsk_00000000b002', '/api/diagnostics/runs/tsk_00000000b001'] },
   { path: '/logs', heading: 'Every step, and whether it passed.', shows: 'the refund email is drafted', urls: [...INDEX, '/api/ops/info', '/api/atoms/log?after=0&limit=500'] },
   {
