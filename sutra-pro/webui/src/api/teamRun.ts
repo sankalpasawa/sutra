@@ -103,10 +103,20 @@ export interface CallRow {
   usd: number
 }
 
+/** How one thing came out: `remark` is met with something said about it, `unchecked` could not be checked, which is no fault that was found. */
+export type Judged = 'passed' | 'remark' | 'unchecked' | 'wrong'
+/** The Reviewer's own word and flag as one of the four, the way the server reads them (`point_state`, sutra_app/orchestrator/run_tries.py). */
+export function judgedAs(verdict: string, pass: unknown): Judged {
+  if (verdict === 'PASS_WITH_WARNING') return 'remark'
+  if (verdict === 'BLOCKED_BY_EVIDENCE' || verdict === 'TO_BE_CONFIRMED') return 'unchecked'
+  return verdict === 'PASS' || pass === true ? 'passed' : 'wrong'
+}
+
 /** What the last check of the run said about one thing that you asked for. */
 export interface Verdict {
   text: string
   met: boolean
+  how: Judged
   /** How it was proved, or what is missing, in the Reviewer's words. */
   note: string
 }
@@ -160,6 +170,10 @@ export interface TeamState {
   wanted: string[]
   /** The newest check of the whole run against what you asked for; empty before the first one. */
   verdicts: Verdict[]
+  /** What came out of every check of the whole, the oldest first: how many things it looked at, and how many of them were not met. */
+  audits: Array<{ open: number; of: number }>
+  /** How many of them each review did not let pass, by the round of the plan that it looked at. */
+  sentBack: ReadonlyMap<number, number>
 }
 
 export function mapPart(raw: unknown): StudioPart | null {
@@ -227,8 +241,16 @@ const mapCalls = (raw: unknown): CallRow[] =>
 /** The rows of the newest audit, one for each thing that was asked for. */
 const mapVerdicts = (raw: unknown): Verdict[] => {
   const last = list(raw).filter(isObj).pop()
-  return list(last?.results).flatMap((r) => (isObj(r) && str(r.criterion) ? [{ text: str(r.criterion), met: r.pass === true, note: str(r.note) }] : []))
+  return list(last?.results).flatMap((r) => {
+    if (!isObj(r) || !str(r.criterion)) return []
+    const how = judgedAs(str(r.verdict), r.pass)
+    return [{ text: str(r.criterion), met: how === 'passed' || how === 'remark', how, note: str(r.note) }]
+  })
 }
+
+const came = (all: readonly Verdict[]): { open: number; of: number } => ({ open: all.filter((v) => !v.met).length, of: all.length })
+
+const mapSentBack = (raw: unknown): ReadonlyMap<number, number> => new Map(list(raw).flatMap((a) => (isObj(a) && typeof a.cycle === 'number' ? [[a.cycle, list(a.results).filter((r) => isObj(r) && r.pass === false).length] as const] : [])))
 
 function mapDocFile(raw: unknown): DocFile | null {
   if (!isObj(raw) || !str(raw.md)) return null
@@ -276,6 +298,8 @@ export function mapTeamState(raw: unknown): TeamState {
     calls: mapCalls(r.call_log),
     wanted: list(goal.done_when).map(str).filter(Boolean),
     verdicts: mapVerdicts(r.audits),
+    audits: list(r.audits).flatMap((a) => (isObj(a) ? [came(mapVerdicts([a]))] : [])),
+    sentBack: mapSentBack(r.audits),
   }
 }
 

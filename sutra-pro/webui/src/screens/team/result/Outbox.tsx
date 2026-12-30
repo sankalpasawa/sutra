@@ -72,7 +72,7 @@ export function Outbox({ box }: { box: Box }): ReactElement {
         />
         {(files.length > 1 || (file && id)) && (
           <div className="k-row">
-            {file && id && <Seg small label="What to show" value={shown} onChange={setPart} options={[{ value: 'words', label: 'The message' }, { value: 'said', label: box.real ? 'What it printed' : 'What the practice run printed' }]} />}
+            {file && id && <Seg small label="What to show" value={shown} onChange={setPart} options={[{ value: 'words', label: 'The message' }, { value: 'said', label: box.real ? 'What it printed' : 'The practice run' }]} />}
             <span className="k-gr" />
             {shown === 'words' && files.length > 1 && <Select small label="Which text" value={file} onChange={setPicked} options={files.map((f) => ({ value: f, label: baseName(f) }))} />}
           </div>

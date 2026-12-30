@@ -135,7 +135,7 @@ ADDITIVE = {"state": _CALL_LOG | _LIVE_STATE | _DONE_BUILT | _HOW | _CODE_FLAGS 
             "state_since": _CALL_LOG | _LIVE_STATE | _DONE_BUILT | _HOW | _CODE_FLAGS | _SETTLED | _REQUESTER_LINE | _RENDER_COUNTS,
             "call": {"provider", "usd"},
             "artifacts": _WORKFLOW_ROW, "catalog": _LIBRARY_ARTIFACTS | _ARTIFACT_EXTRA, "library_item": _SHELF_VIEW,
-            "record_art": {"method[].settled"},
+            "record_art": {"method[].settled"}, "map": {"groups"},      # D896: engine/map_links.py
             "run_templates": _TOO_FEW_FACTS | _D805_RUN,
             "record_part": {"how", "history[].settled"} | {f"how[].{k}" for k in ("workflow", "model", "effort", "template", "skills", "reason")} | _D805_HOW
             | {"questions"} | {f"questions[].{k}" for k in ("id", "asked_by", "to", "question", "answer", "answered_by", "status")}}      # D890

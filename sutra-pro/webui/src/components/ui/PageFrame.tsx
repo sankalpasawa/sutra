@@ -42,8 +42,9 @@ const words = (icon: 'laptop' | 'phone', text: string): ReactNode => (
 )
 
 /** A built page in the one sandboxed frame, as a laptop or a phone shows it. The frame is `sandbox=""` exactly: no script, no form, no access to the app. It is
- *  loaded by its address only. `reload` draws it again when the page changed while it was open; `bar` says something about it; `tools` stand at the right. */
-export function PageFrame({ src, title, reload = 0, bar, tools }: { src: string; title: string; reload?: number; bar?: ReactNode; tools?: ReactNode }): ReactElement {
+ *  loaded by its address only. `reload` draws it again when the page changed while it was open; `bar` says something about it; `tools` stand at the right; `scripted`: the page
+ *  has scripts, so what it draws with them is missing here. */
+export function PageFrame({ src, title, reload = 0, bar, tools, scripted }: { src: string; title: string; reload?: number | string; bar?: ReactNode; tools?: ReactNode; scripted?: boolean }): ReactElement {
   const [device, setDevice] = useState<Device>('laptop')
   const [stage, size] = useSize()
   const { width, scale } = deviceFit(device, size.w)
@@ -56,6 +57,7 @@ export function PageFrame({ src, title, reload = 0, bar, tools }: { src: string;
         <Seg small label="Page width" value={device} onChange={setDevice} options={[{ value: 'laptop', label: words('laptop', 'Laptop') }, { value: 'phone', label: words('phone', 'Phone') }]} />
         {tools}
       </div>
+      {scripted && <p className="pf-note">Shown without its scripts. Open it to see it work.</p>}
       <div className="pf-stage" ref={stage} data-device={device}>
         <div className="pf-device" style={{ '--w': `${width}px`, '--h': `${height}px`, '--s': scale } as CSSProperties} data-scale={scale.toFixed(3)}>
           <iframe key={reload} sandbox="" title={title} src={src} />

@@ -3,6 +3,7 @@ import type { ReactElement } from 'react'
 import { Failed, Nothing, Waiting } from '../../components/ui/States'
 import { FileList } from '../team/files/FileList'
 import { Open } from '../team/files/FilesView'
+import { isReady } from '../team/phase'
 import { fileTree, firstFile } from '../team/files/fileTree'
 import { readRunFiles } from '../team/files/useRunFiles'
 import { NotRead } from '../team/side/parts'
@@ -44,7 +45,7 @@ export function ProjectFiles(): ReactElement {
   if (read.status === 'loading') return <div className="rf-one"><Waiting rows={8} label="Loading the files" /></div>
 
   const at = split(view.at).key
-  const first = (of: readonly TeamFiles[]): string => of.map((t) => under(t.step, firstFile(t.files.tree, runOf(t.step)!.hands, t.files.list.deliverables))).find(Boolean) ?? ''
+  const first = (of: readonly TeamFiles[]): string => of.map((t) => under(t.step, firstFile(t.files.tree, runOf(t.step)!.hands, t.files.list.deliverables, isReady(runOf(t.step)!.state)))).find(Boolean) ?? ''
   // the team that was asked for, else one that is at work, else the first that made something
   const open = view.file || first(all.filter((t) => t.step === at)) || first(all.filter((t) => steps.some((n) => n.id === t.step && isActive(n)))) || first(all)
   const lost = runs.filter(({ step }) => !all.some((t) => t.step === step)).map(({ run }) => run.name)

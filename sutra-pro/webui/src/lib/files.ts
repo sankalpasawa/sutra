@@ -17,6 +17,9 @@ const KINDS: ReadonlyArray<readonly [FileKind, readonly string[]]> = [
 ]
 export const fileKind = (path: string): FileKind => KINDS.find(([, ext]) => ext.includes(extOf(path)))?.[0] ?? 'download'
 
+/** Whether a page has a script that does something: one that only holds data draws nothing. */
+export const hasScripts = (html: string): boolean => /<script\b(?![^>]*\btype\s*=\s*["']?[\w/+.-]*json)/i.test(html)
+
 /** CSV / TSV: quoted fields may hold the separator, new lines and doubled quotes. null when it does not parse (a quote that never ends). */
 export function parseTable(text: string, sep: string): { head: string[]; rows: string[][] } | null {
   const out: string[][] = []

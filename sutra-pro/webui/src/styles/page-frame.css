@@ -1,10 +1,13 @@
 /* A built page in its sandboxed frame, as a laptop or a phone shows it (components/ui/PageFrame). It is only moved and scaled, never laid out again. */
 .pf { flex: 1; min-width: 0; min-height: 420px; display: flex; flex-direction: column; border: 1px solid var(--border2); border-radius: var(--radius-lg); overflow: hidden; background: var(--card); }
 .pf-bar { flex: none; height: 45px; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--border); font-size: 13px; line-height: 18px; color: var(--muted); }
+.pf-note { flex: none; padding: 5px 14px; border-bottom: 1px solid var(--border); font-size: 13px; line-height: 18px; color: var(--muted); }
 .pf-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--bg); }
 .pf-device { position: absolute; left: 50%; top: 0; width: var(--w); height: var(--h); transform: translateX(-50%) scale(var(--s)); transform-origin: top center; }
 .pf-device iframe { display: block; width: 100%; height: 100%; border: 0; background: white; }
 .pf-stage[data-device='phone'] .pf-device { top: 16px; box-sizing: content-box; border: 6px solid var(--border2); border-bottom: 0; border-radius: 26px 26px 0 0; overflow: hidden; }
 @media (max-width: 640px) {
+  .pf-bar { height: auto; flex-wrap: wrap; row-gap: 0; padding-block: 6px; }
+  .pf-bar > .k-ell { flex: 1 0 100%; }
   .pf-bar > .icon:first-child { display: none; }
 }

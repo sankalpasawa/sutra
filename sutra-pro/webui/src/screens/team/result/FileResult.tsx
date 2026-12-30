@@ -10,7 +10,7 @@ import { PageFrame } from '../../../components/ui/PageFrame'
 import { PrintOnly } from '../../../components/ui/PrintOnly'
 import { Failed, Nothing, Waiting } from '../../../components/ui/States'
 import { useSaid } from '../../../components/ui/useSaid'
-import { baseName, extOf, fileKind } from '../../../lib/files'
+import { baseName, extOf, fileKind, hasScripts } from '../../../lib/files'
 import { useRun } from '../RunContext'
 import { useRead } from '../side/useRead'
 import { Beside } from './Asked'
@@ -21,7 +21,7 @@ export function FileResult({ file, files, others, onChecked }: { file: RunFile; 
   const { deptId, run, state, go } = useRun()
   const { said, say } = useSaid()
   const kind = fileKind(file.file), isText = kind !== 'frame' && kind !== 'image' && kind !== 'download'
-  const { read, again } = useRead(() => (isText ? fetchFileText(deptId, file.file, run) : Promise.resolve('')), file.file)
+  const { read, again } = useRead(() => (isText || kind === 'frame' ? fetchFileText(deptId, file.file, run) : Promise.resolve('')), file.file)
   const stem = file.file.replace(/\.[^.]+$/, '')
   const table = kind === 'table' ? undefined : [...files.deliverables, ...files.records].find((f) => fileKind(f.file) === 'table' && f.file.replace(/\.[^.]+$/, '') === stem)
   const word = state.files.find((f) => extOf(f) === 'docx' && f.replace(/\.docx$/i, '') === stem)
@@ -45,6 +45,7 @@ export function FileResult({ file, files, others, onChecked }: { file: RunFile; 
           <PageFrame
             title={file.name}
             src={href}
+            scripted={read.status === 'ready' && hasScripts(read.data)}
             bar="on this computer only"
             tools={
               <a className="iconbtn" href={href} target="_blank" rel="noopener noreferrer" aria-label="Open it in the browser" title="Open it in the browser">

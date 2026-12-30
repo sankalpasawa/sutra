@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import { fetchAuditScores, resultOf } from '../../../api/auditScores'
+import type { AuditScores } from '../../../api/auditScores'
 import { showArtifactInFolder } from '../../../api/catalog'
 import { fixesOf, testsOf } from '../../../api/teamDocs'
 import type { Receipt } from '../../../api/teamDocs'
 import { fetchFileText, fileFrameSrc, fileSrc } from '../../../api/teamResult'
 import type { DocRow } from '../../../api/teamResult'
 import { fetchYourFile } from '../../../api/runPanels'
-import { fileHref } from '../../../api/teamRun'
+import { fileHref, judgedAs } from '../../../api/teamRun'
 import { Button, IconButton } from '../../../components/ui/Button'
 import { Icon } from '../../../components/ui/Icon'
 import { FileImage, TextBody } from '../../../components/ui/FileBody'
@@ -18,7 +19,7 @@ import { Failed, Nothing, Waiting } from '../../../components/ui/States'
 import { Seg, Select } from '../../../components/ui/controls'
 import { Wf } from '../../../components/ui/lists'
 import { useSaid } from '../../../components/ui/useSaid'
-import { baseName, extOf, fileKind } from '../../../lib/files'
+import { baseName, extOf, fileKind, hasScripts } from '../../../lib/files'
 import { useRun } from '../RunContext'
 import { through } from '../map/nest'
 import { useRead } from '../side/useRead'
@@ -36,18 +37,21 @@ export function FileOpen({ file, doc, receipts, roomy }: { file: TreeFile; doc: 
   const { deptId, run, state, nest, go } = useRun()
   const copies = copiesOf(doc)
   const [picked, setPicked] = useState(file.path)
-  const [mode, setMode] = useState<'read' | 'changes' | 'proof'>('read')
+  const [mode, setMode] = useState<'read' | 'code' | 'changes' | 'proof'>('read')
   const { said, say } = useSaid()
 
   const at = copies.findIndex((c) => c.file === picked)
   const older = copies[at + 1]
   const kind = fileKind(picked)
   const isText = kind !== 'frame' && kind !== 'image' && kind !== 'download'
+  const page = kind === 'frame', source = isText || page
   const yours = file.yours && picked === file.path && isText
-  const changes = yours || (isText && at >= 0 && older !== undefined)
-  const read = useRead(() => (!isText ? Promise.resolve('') : yours ? fetchYourFile(deptId, file.path, run) : fetchFileText(deptId, picked, run)), String(yours), picked)
+  const changes = yours || (source && at >= 0 && older !== undefined)
+  // written again while it is open: its own time in the map, and each time that its builder stops for a moment
+  const wrote = `${file.by?.flow?.files.find((f) => f.path === file.path)?.t ?? ''}|${state.calls.filter((c) => c.fn === file.by?.id).length}`
+  const read = useRead(() => (!source ? Promise.resolve('') : yours ? fetchYourFile(deptId, file.path, run) : fetchFileText(deptId, picked, run)), `${yours}|${wrote}`, picked)
   // a sign that did not come is no reason to keep the file from you
-  const judged = useRead(() => (file.by ? fetchAuditScores(deptId, run).then((s) => resultOf(s, file.path), () => null) : Promise.resolve(null)), `${file.path}|${stampOf(state)}`).read
+  const judged = useRead(() => (file.by ? fetchAuditScores(deptId, run).then((s) => notMet(s, file.path), () => null) : Promise.resolve(null)), `${file.path}|${stampOf(state)}`).read
   const makers = makersOf(nest, file.path), proof = proofOf(makers)
   const ids = makers.map((n) => n.id), tests = proof && testsOf(receipts, ids), fixes = proof ? fixesOf(receipts, ids) : []
   const word = state.files.find((f) => extOf(f) === 'docx' && f.replace(/\.docx$/i, '') === file.path.replace(/\.[^.]+$/, ''))
@@ -79,10 +83,11 @@ export function FileOpen({ file, doc, receipts, roomy }: { file: TreeFile; doc: 
               {proof.words}
             </button>
           )}
+          <span className="rf-tools">
           {copies.length > 0 && <Select small label="Version" value={picked} onChange={setPicked} options={copies.map((c) => ({ value: c.file, label: c.label }))} />}
-          {changes && <Seg small label="What to show" value={mode} onChange={setMode} options={[{ value: 'read', label: 'Read' }, { value: 'changes', label: 'Changes' }]} />}
+          {(changes || page) && <Seg small label="What to show" value={mode} onChange={setMode} options={[{ value: 'read', label: page ? 'Page' : 'Read' }, ...(page ? [{ value: 'code' as const, label: 'Code' }] : []), ...(changes ? [{ value: 'changes' as const, label: 'Changes' }] : [])]} />}
           <IconButton icon="history" label="Earlier versions" onClick={() => go({ side: 'earlier', of: '' })} />
-          {isText && <IconButton icon="copy" label="Copy what is in it" onClick={() => void copy()} disabled={read.read.status !== 'ready'} />}
+          {source && <IconButton icon="copy" label="Copy what is in it" onClick={() => void copy()} disabled={read.read.status !== 'ready'} />}
           <OpenInApp dept={deptId} file={picked} run={run} />
           <a className="iconbtn" href={fileSrc(deptId, picked, run)} download={baseName(picked)} aria-label="Download" title="Download">
             <Icon name="download" size={16} />
@@ -99,12 +104,20 @@ export function FileOpen({ file, doc, receipts, roomy }: { file: TreeFile; doc: 
           ) : (
             <IconButton icon="folder" label="Open the folder" onClick={() => void openFolder()} />
           )}
+          </span>
         </>
       }
     >
       {said}
-      {judged.status === 'ready' && judged.data?.passed === false && (
-        <p className="k-t13 k-ask rf-said">{`The Reviewer did not pass all of the work that this file belongs to: ${judged.data.items.length === 1 ? 'point' : 'points'} ${judged.data.items.join(', ')} of what you asked for.`}</p>
+      {judged.status === 'ready' && judged.data && judged.data.not.length > 0 && (
+        <p className="k-t13 k-ask rf-said" title={judged.data.not.map((i) => state.wanted[i - 1] ?? '').join('\n').trim() || undefined}>
+          {judged.data.all === 1 ? 'The thing that this file is for is not met.' : `${judged.data.not.length} of the ${judged.data.all} things that this file is for ${judged.data.not.length === 1 ? 'is' : 'are'} not met.`}{' '}
+          {state.status !== 'running' && (
+            <button type="button" className="k-lk" onClick={() => go({ tab: 'result' })}>
+              See what is met
+            </button>
+          )}
+        </p>
       )}
       {mode === 'proof' ? (
         <div className="rf-proofs">
@@ -123,8 +136,8 @@ export function FileOpen({ file, doc, receipts, roomy }: { file: TreeFile; doc: 
         </div>
       ) : changes && mode === 'changes' ? (
         <Compared key={picked} before={yours ? file.path : older!.file} after={yours ? null : picked} name={file.path} against={yours ? 'what the team saved' : older!.label} />
-      ) : kind === 'frame' ? (
-        <PageFrame title={baseName(picked)} src={fileFrameSrc(deptId, picked, run)} />
+      ) : page && mode !== 'code' ? (
+        <PageFrame title={baseName(picked)} src={fileFrameSrc(deptId, picked, run)} reload={wrote} scripted={read.read.status === 'ready' && hasScripts(read.read.data)} />
       ) : kind === 'image' ? (
         <FileImage src={fileSrc(deptId, picked, run)} file={picked} alt={baseName(picked)} />
       ) : kind === 'download' ? (
@@ -136,11 +149,19 @@ export function FileOpen({ file, doc, receipts, roomy }: { file: TreeFile; doc: 
       ) : (
         <>
           {yours && <p className="k-t13 k-m rf-said">This is the file as you changed it. The team does not write over it.</p>}
-          <TextBody kind={kindOf(picked, read.read.data)} text={bodyOf(picked, read.read.data)} file={picked} />
+          <TextBody kind={page ? 'code' : kindOf(picked, read.read.data)} text={bodyOf(picked, read.read.data)} file={picked} />
         </>
       )}
     </Viewer>
   )
+}
+
+/** Of the things you asked for that a file is there for, how many there are and which the Reviewer found not met, by their numbers; null when he judged none. */
+function notMet(scores: AuditScores, path: string): { all: number; not: number[] } | null {
+  const row = resultOf(scores, path)
+  if (!row) return null
+  const wrong = new Set(scores.steps.flatMap((s) => s.items.filter((i) => judgedAs(i.verdict, i.passed) === 'wrong').map((i) => i.item)))
+  return { all: row.items.length, not: row.items.filter((i) => wrong.has(i)) }
 }
 
 const bodyOf = (path: string, text: string): string => (path === CHARTER ? charterText(text) || text : text)
@@ -153,7 +174,7 @@ export const Viewer = ({ name, title, by, tools, children }: { name: string; tit
       <h2 className="k-ell" title={title}>
         {name}
       </h2>
-      <span className="k-gr k-ell k-t13 k-m">{by}</span>
+      <span className="k-t13 k-m rf-by">{by}</span>
       {tools}
     </header>
     <div className="rf-body">{children}</div>

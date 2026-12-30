@@ -10,7 +10,7 @@ import { useRun } from '../RunContext'
 import { promisesOf } from '../run/promises'
 import { checksIn } from '../run/standing'
 import { useRead } from '../side/useRead'
-import { sentence, several, stampOf } from '../side/words'
+import { capital, sentence, several, stampOf } from '../side/words'
 
 const COLS = [
   { name: 'What you asked for', width: 'minmax(0, 1.05fr)' },
@@ -25,7 +25,7 @@ export function Checked({ back, onBack }: { back: string; onBack: () => void }):
     const [receipts, decided, summary] = await Promise.all([fetchReceipts(deptId, run), fetchDecisions(deptId, run).catch(() => []), fetchRunSummary(deptId, run)])
     return { fixes: receipts ? fixesOf(receipts) : [], decided, summary }
   }, `${deptId}|${run ?? ''}|${stampOf(state)}`)
-  const promises = promisesOf(state), judged = promises.filter((p) => p.state !== 'off'), not = promises.filter((p) => p.state === 'off')
+  const promises = promisesOf(state), judged = promises.filter((p) => p.word !== ''), not = promises.filter((p) => p.word === '')
   const checks = nest ? checksIn(nest) : { passed: 0, run: 0 }
   const more = read.status === 'ready' ? read.data : null
   const end = more?.summary
@@ -44,11 +44,11 @@ export function Checked({ back, onBack }: { back: string; onBack: () => void }):
             key={i}
             cells={[
               <span className="rr-what">
-                <Mark state={p.state} size={16} />
+                <Mark state={p.state} size={16} label={p.word || 'not judged'} />
                 <span>{p.text}</span>
               </span>,
-              <span className="rr-how-text">{p.note ? sentence(p.note) : p.state === 'off' ? 'Nobody has judged it.' : 'The Reviewer wrote nothing down.'}</span>,
-              p.state !== 'off' && (
+              <span className="rr-how-text">{[/^(met,|could)/.test(p.word) && sentence(capital(p.word)), p.note ? sentence(p.note) : p.word ? 'The Reviewer wrote nothing down.' : 'Nobody has judged it.'].filter(Boolean).join(' ')}</span>,
+              p.word !== '' && (
                 <span className="k-row k-t13 k-m rr-by">
                   <Face kind="audit" size={18} />
                   {JOB.audit}

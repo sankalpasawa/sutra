@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FilesView } from '../screens/team/files/FilesView'
 import { errorEnvelope, routeFetch } from '../test/liveHarness'
 import type { Harness, RouteTable } from '../test/liveHarness'
-import { file, flow, mountRun } from '../test/runKit'
+import { T0, call, file, flow, mountRun } from '../test/runKit'
 import type { Given, Mounted } from '../test/runKit'
 import { NOTHING_SCORED } from '../test/fixtures/teamNeighbours'
 
@@ -44,6 +44,7 @@ function boot(routes: RouteTable = {}, given: Given = {}): Mounted {
     [`GET /api/board?${D}`]: { entries: [] },
     'GET /api/teams/web-design/files': yours(),
     [`GET /api/audit-scores?${D}`]: NOTHING_SCORED,
+    [read('app/page.html')]: plain('<h1>Hi</h1>'),
     [read('app/read.py')]: plain('import csv\n\nprint(1)\n'),
     ...routes,
   })
@@ -105,12 +106,16 @@ describe('an open file', () => {
   })
 
   it('says over what is in it when the Reviewer did not pass the work it belongs to, and nothing when it did', async () => {
-    const judged = (path: string, passed: boolean): object => ({ path, result: passed ? 'PASS' : 'NEEDS_REVISION', passed, items: [1, 4, 7] })
-    boot({ [`GET /api/audit-scores?${D}`]: { ...NOTHING_SCORED, files: [judged('app/read.py', false), judged('app/rows.csv', true)] }, [read('app/rows.csv')]: plain('a,b\n1,2\n') }, { view: { file: 'app/read.py' } })
-    expect(await screen.findByText('The Reviewer did not pass all of the work that this file belongs to: points 1, 4, 7 of what you asked for.')).toBeInTheDocument()
+    const judged = (path: string, items: number[]): object => ({ path, result: 'NEEDS_REVISION', passed: false, items })
+    const point = (item: number, verdict: string): object => ({ item, verdict, passed: verdict === 'PASS' })
+    const steps = [{ ref: 'W-1', name: 'Read', items: [point(1, 'PASS'), point(4, 'NEEDS_REVISION'), point(7, 'BLOCKED_BY_EVIDENCE')] }]
+    const page = boot({ [`GET /api/audit-scores?${D}`]: { ...NOTHING_SCORED, steps, files: [judged('app/read.py', [1, 4, 7]), judged('app/rows.csv', [1, 7])] }, [read('app/rows.csv')]: plain('a,b\n1,2\n') }, { view: { file: 'app/read.py' } })
+    expect(await screen.findByText(/^1 of the 3 things that this file is for is not met\./)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'See what is met' }))
+    expect(page.went).toEqual([{ tab: 'result' }])
     await open(/rows\.csv/)
     await screen.findByRole('table')
-    expect(screen.queryByText(/The Reviewer did not pass/)).toBeNull()
+    expect(screen.queryByText(/not met/)).toBeNull()
   })
 
   it('says whether the checks of the workflow that made it passed; a press shows its own tests and what was fixed', async () => {
@@ -142,12 +147,34 @@ describe('an open file', () => {
     expect(document.querySelector('.rf-proof')).toBeNull()
   })
 
-  it('a page is a sandboxed frame loaded by its address, and nothing of it is read as text', async () => {
-    boot({}, { view: { file: 'app/page.html' } })
+  it('a page is a sandboxed frame loaded by its address; its code stands beside it, and the frame says when scripts are missing in it', async () => {
+    let code = '<h1>Hi</h1><script type="application/ld+json">{}</script>'
+    boot({ [read('app/page.html')]: () => plain(code)() }, { view: { file: 'app/page.html' } })
     const frame = (await screen.findByTitle('page.html')) as HTMLIFrameElement
     expect(frame.getAttribute('src')).toBe(`/view?name=app%2Fpage.html&${D}`)
     expect(frame.getAttribute('sandbox')).toBe('')
-    expect(reads()).toEqual([])
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Copy what is in it' })).toBeEnabled())
+    expect(screen.queryByText(/without its scripts/)).toBeNull()
+    fireEvent.click(screen.getByRole('radio', { name: 'Code' }))
+    expect(screen.getByLabelText('Code', { selector: 'pre' })).toHaveTextContent('<h1>Hi</h1>')
+    expect(document.querySelector('iframe')).toBeNull()
+    cleanup()
+    h!.restore()
+    code = '<script src="app.js"></script>'
+    boot({ [read('app/page.html')]: () => plain(code)() }, { view: { file: 'app/page.html' } })
+    expect(await screen.findByText('Shown without its scripts. Open it to see it work.')).toBeInTheDocument()
+  })
+
+  it('a file that is written again while it is open is read again, and the one before stays until then; the file that opened by itself stays open', async () => {
+    let text = 'one = 1'
+    const at = (id: string, t: string): Given['flows'] => [flow('W-1', { name: 'Read the file', status: 'running', files: [{ path: 'app/read.py', size: 1, t }] }), flow('W-2', { status: 'running', files: [file('app/two.py')] })].filter((f) => f.id <= id)
+    const page = boot({ [read('app/read.py')]: () => plain(text)() }, { flows: at('W-1', 't1'), state: { status: 'running', outcome: '', live: { 'W-1': { since: T0 } } } })
+    expect(await screen.findByLabelText('Code')).toHaveTextContent('one = 1')
+    text = 'two = 2'
+    page.now({ flows: at('W-2', 't2'), state: { status: 'running', outcome: '', live: { 'W-2': { since: T0 } }, call_log: [call(1, 'W-1', '09:20:00', 60)] } })
+    expect(screen.getByLabelText('Code')).toHaveTextContent('one = 1')
+    await waitFor(() => expect(screen.getByLabelText('Code')).toHaveTextContent('two = 2'))
+    expect(screen.getByRole('region', { name: 'read.py' })).toBeInTheDocument()
   })
 
   it('a picture is an <img> of its own bytes, typed by its name and let go of when it closes', async () => {

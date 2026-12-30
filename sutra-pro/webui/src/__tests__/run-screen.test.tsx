@@ -70,6 +70,21 @@ describe('the views of a run', () => {
     expect(await screen.findByText('This run made no files')).toBeInTheDocument()
   })
 
+  it('one that stopped after its work was judged has a Result to read, and still opens on the Map', async () => {
+    const audits = [{ cycle: 1, results: [{ criterion: 'It opens', verdict: 'PASS', pass: true, note: '' }, { criterion: 'It sends', verdict: 'NEEDS_REVISION', pass: false, note: 'No mail came' }] }]
+    mount('/team/web-design', served({ ...fixture, status: 'waiting', outcome: 'Stopped: budget reached', page: 'website', audits }))
+    expect((await tabs()).map((t) => t.textContent)).toEqual(['Map', 'Result', 'Plan', 'Files'])
+    expect(screen.getByRole('tab', { name: 'Map' })).toHaveAttribute('aria-selected', 'true')
+    fireEvent.click(screen.getByRole('tab', { name: 'Result' }))
+    expect(await screen.findByText('No mail came.')).toBeInTheDocument()
+  })
+
+  it('a page in a folder has its tab as soon as it is written', async () => {
+    const page = { name: 'shop/index.html', label: 'shop/index.html', form: 'folder', file: 'shop/index.html' }
+    mount('/team/web-design', { ...served({ ...fixture, status: 'running', page: '' }), 'GET /api/artifacts?dept=web-design': { deliverables: [page], records: [] } })
+    expect(await screen.findByRole('tab', { name: 'Page' })).toBeInTheDocument()
+  })
+
   it('addresses of the page as it was before still lead to the same thing', async () => {
     mount('/team/web-design?tab=how', served({ ...fixture, status: 'running' }))
     await tabs()

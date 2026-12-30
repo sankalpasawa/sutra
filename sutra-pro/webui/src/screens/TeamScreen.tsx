@@ -15,7 +15,7 @@ import type { Run, RunTab, RunView } from './team/RunContext'
 import { around, buildNest, enter } from './team/map/nest'
 import { MapView } from './team/map/MapView'
 import { FilesView } from './team/files/FilesView'
-import { PageView } from './team/page/PageView'
+import { PageView, pageOf } from './team/page/PageView'
 import { PlanView } from './team/plan/PlanView'
 import { ResultView } from './team/result/ResultView'
 import { Headline } from './team/run/Headline'
@@ -94,7 +94,10 @@ function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWi
   }, [state, chat, asks.items, dept, name, nest, hands, coming])
 
   const hasResult = isReady(state) || isSend(state)
-  const tabs = useMemo((): RunTab[] => [...(hasResult ? (['result'] as const) : []), 'map', ...(state.page && !hasResult ? (['page'] as const) : []), 'plan', 'files'], [hasResult, state.page])
+  // a run that stopped after its work was judged: what it came to can be read, though it is not what the run opens on
+  const judged = !hasResult && state.status !== 'running' && state.verdicts.length > 0
+  const page = state.page !== '' || pageOf(made) !== null
+  const tabs = useMemo((): RunTab[] => [...(hasResult ? (['result'] as const) : []), 'map', ...(judged ? (['result'] as const) : page && !hasResult ? (['page'] as const) : []), 'plan', 'files'], [hasResult, judged, page])
   const view = useMemo(() => readView(params, { tabs, docs: state.docsetFiles, wide }), [params, tabs, state.docsetFiles, wide])
   const tree = useRef(nest)
   tree.current = nest

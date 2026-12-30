@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
-import { fetchFileText, fileFrameSrc, siteHref } from '../../../api/teamResult'
+import { fetchFileText, fileFrameSrc } from '../../../api/teamResult'
 import type { ArtifactList, Deliverable } from '../../../api/teamRun'
 import { Button, IconButton } from '../../../components/ui/Button'
 import { Icon } from '../../../components/ui/Icon'
@@ -8,8 +8,10 @@ import { Menu } from '../../../components/ui/Menu'
 import { PageFrame } from '../../../components/ui/PageFrame'
 import { Nothing, Waiting } from '../../../components/ui/States'
 import { Wf } from '../../../components/ui/lists'
+import { hasScripts } from '../../../lib/files'
 import { day, clock } from '../../../lib/when'
 import { useRun } from '../RunContext'
+import { isKept, pageAmong } from '../files/fileTree'
 import { flowsIn } from '../map/nest'
 import type { Nest, NestNode } from '../map/nest'
 import { fullName, wordOf } from '../map/words'
@@ -18,8 +20,8 @@ import { useRead } from '../side/useRead'
 import { WHOLE_PAGE_DRAFT, changeDraft, parsePageParts } from './pageParts'
 import { usePageReload } from './usePageReload'
 
-/** The page among what the run made: the run's own list names it, never a guess from a file's name. */
-export const pageOf = (list: ArtifactList | null): Deliverable | null => list?.deliverables.find((d) => d.form === 'page') ?? null
+/** The page among what the run made: the one that its list calls a page, else the first page of the folder that it made. */
+export const pageOf = (list: ArtifactList | null): Deliverable | null => list?.deliverables.find((d) => d.form === 'page') ?? pageAmong(list?.deliverables.filter((d) => !isKept(d.file)) ?? [])
 
 /** The page that the team builds, as far as it is. It is drawn again while the work goes on. */
 export function PageView(): ReactElement {
@@ -34,21 +36,24 @@ function Live({ page }: { page: Deliverable }): ReactElement {
   const { deptId, run, state, chooser } = useRun()
   const drawn = usePageReload(state.status === 'running' && !run)
   const [again, setAgain] = useState(0)
+  const { read } = useRead(() => fetchFileText(deptId, page.file, run), `${page.file}|${drawn}`)
+  const source = read.status === 'ready' ? read.data : '', src = fileFrameSrc(deptId, page.file, run)
   return (
     <div className="run-one">
       <PageFrame
         title={page.label}
-        src={fileFrameSrc(deptId, page.file, run)}
+        src={src}
         reload={drawn + again}
+        scripted={hasScripts(source)}
         bar={<Newest />}
         tools={
           <>
             {chooser}
-            <a className="iconbtn" href={siteHref(deptId, run)} target="_blank" rel="noopener noreferrer" aria-label="Open it in the browser" title="Open it in the browser">
+            <a className="iconbtn" href={src} target="_blank" rel="noopener noreferrer" aria-label="Open it in the browser" title="Open it in the browser">
               <Icon name="expand" size={16} />
             </a>
             <IconButton icon="refresh" label="Draw it again" onClick={() => setAgain((n) => n + 1)} />
-            {!run && <AskForChange file={page.file} drawn={drawn} />}
+            {!run && <AskForChange source={source} />}
           </>
         }
       />
@@ -95,10 +100,9 @@ function Newest(): ReactElement {
 }
 
 /** Starts a sentence about one part of the page, or about all of it, in the chat. The parts are read from the page itself. */
-function AskForChange({ file, drawn }: { file: string; drawn: number }): ReactElement {
-  const { deptId, run, ask, archived } = useRun()
-  const { read } = useRead(async () => parsePageParts(await fetchFileText(deptId, file, run)), `${file}|${drawn}`)
-  const parts = read.status === 'ready' ? read.data : []
+function AskForChange({ source }: { source: string }): ReactElement {
+  const { ask, archived } = useRun()
+  const parts = useMemo(() => parsePageParts(source), [source])
   return (
     <Menu
       label="What should change?"

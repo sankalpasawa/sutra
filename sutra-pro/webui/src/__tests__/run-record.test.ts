@@ -224,16 +224,28 @@ describe('how a run stands', () => {
     const outcome = 'Done with open items: not every done-when item is built. Still not workable: done-when item 2: It sends (once); never twice. (not built: the check points at a file (run.py) that is not there.); done-when item 3: It reads the token blocked: needs the token. Send it as a follow-up to finish.; the_rate table is not built: it needs a file; W-4\'s real run did not pass: no receipt.'
     const state = st({ status: 'waiting', outcome, goal, audits })
     expect(promisesOf(state)).toEqual([
-      { text: 'It opens.', state: 'done', note: 'Seen.' },
-      { text: 'It sends (once); never twice.', state: 'ask', note: 'The check points at a file (run.py) that is not there.' },
-      { text: 'It reads the token.', state: 'ask', note: 'Needs the token. Send it as a follow-up to finish' },
+      { text: 'It opens.', state: 'done', word: 'met', note: 'Seen.' },
+      { text: 'It sends (once); never twice.', state: 'ask', word: 'not met', note: 'The check points at a file (run.py) that is not there.' },
+      { text: 'It reads the token.', state: 'ask', word: 'not met', note: 'Needs the token. Send it as a follow-up to finish' },
     ])
     expect(openOf(state).slice(2)).toEqual([
-      { text: 'The_rate table is not built.', state: 'ask', note: 'It needs a file' },
-      { text: 'The run of W4 with real data did not pass.', state: 'ask', note: 'No receipt' },
+      { text: 'The_rate table is not built.', state: 'ask', word: '', note: 'It needs a file' },
+      { text: 'The run of W4 with real data did not pass.', state: 'ask', word: '', note: 'No receipt' },
     ])
     expect(standingOf(facts({ state, nest: four(4) }))).toMatchObject({ h1: 'Studio is done, with 4 open points.', sub: '1 of 3 things you asked for are met. 4 of 4 checks passed.' })
     expect(openOf(st({ status: 'waiting', outcome: 'Done: all of it. x is not built: no', goal, audits }))).toEqual([])
+  })
+
+  it('met with a remark is met; what could not be checked is no fault, and still open', () => {
+    const goal = { done_when: ['It opens.', 'It is quick.', 'It sends.', 'It looks good.'] }
+    const row = (i: number, verdict: string): object => ({ criterion: goal.done_when[i], verdict, pass: verdict.startsWith('PASS'), note: verdict.toLowerCase() })
+    const audits = [{ results: [row(0, 'PASS'), row(1, 'PASS_WITH_WARNING'), row(2, 'BLOCKED_BY_EVIDENCE'), row(3, 'NEEDS_REVISION')] }]
+    const state = st({ status: 'waiting', outcome: 'Done with open items: shipped. Still not workable: done-when item 3: It sends (blocked: no key)', goal, audits })
+    expect(promisesOf(state).map((p) => [p.state, p.word, p.note])).toEqual([
+      ['done', 'met', 'pass'], ['done', 'met, with a remark', 'pass_with_warning'], ['off', 'could not be checked', 'blocked_by_evidence'], ['ask', 'not met', 'needs_revision'],
+    ])
+    expect(openOf(state).map((p) => p.text)).toEqual(['It sends.', 'It looks good.'])
+    expect(standingOf(facts({ state, nest: four(4) }))).toMatchObject({ h1: 'Studio is done, with 2 open points.', sub: '2 of 4 things you asked for are met. 4 of 4 checks passed.' })
   })
 
   it('nobody is at work in a run that does not run, whatever its record says', () => {
@@ -301,13 +313,16 @@ describe('the files of a run', () => {
   })
   it('opens on what is being written, also when it is written again because a check failed, else on the result', () => {
     const atWork = handsOf(st({ status: 'running', live: live({ 'W-2': at('09:20:00') }) })), notes = [list.deliverables[1]!]
-    expect(firstFile(fileTree(nest, list, state), atWork, notes)).toBe('site/index.html')
+    expect(firstFile(fileTree(nest, list, state), atWork, notes, true)).toBe('site/index.html')
     const again = nestOf([flow('W-1', { files: [file('notes.md')] }), flow('W-2', { files: [file('site/index.html')], checks: { passed: 1, run: 2 } })], ['W-2'])
-    expect(firstFile(fileTree(again, list, state), atWork, notes)).toBe('site/index.html')
-    expect(firstFile(fileTree(nest, list, state), new Map(), notes)).toBe('notes.md')
+    expect(firstFile(fileTree(again, list, state), atWork, notes, true)).toBe('site/index.html')
+    expect(firstFile(fileTree(nest, list, state), new Map(), notes, true)).toBe('notes.md')
     const done = nestOf([flow('W-1', { files: [file('a.py'), file('notes.md')] })], [], false)
-    expect(firstFile(fileTree(done, list, state), new Map(), [list.deliverables[1]!])).toBe('notes.md')
-    expect(firstFile(fileTree(null, null, state), new Map(), [])).toBe('')
+    expect(firstFile(fileTree(done, list, state), new Map(), [list.deliverables[1]!], true)).toBe('notes.md')
+    expect(firstFile(fileTree(null, null, state), new Map(), [], false)).toBe('')
+    // a run that stopped opens on what was written last
+    const wrote = nestOf([flow('W-1', { files: [{ path: 'a.py', size: 1, t: '2026-12-01T10:00:00Z' }, { path: 'b.py', size: 1, t: '2026-12-01T11:00:00Z' }, file('notes.md')] })], [], false)
+    expect(firstFile(fileTree(wrote, list, state), new Map(), notes, false)).toBe('b.py')
   })
   it('copies of a document: the newest first, by number, and one copy alone is no history', () => {
     const doc = (over: object): never => ({ id: 'prd', tag: 'PRD', docFile: 'site/prd.md', latestIsCurrent: true, copies: [{ label: 'v9', file: 'v9.md' }, { label: 'v10', file: 'v10.md' }], ...over }) as never

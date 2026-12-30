@@ -70,6 +70,14 @@ describe('the frame', () => {
     await waitFor(() => expect(reads()).toEqual([SOURCE]))
   })
 
+  it('today’s engine calls it a folder: the page that lies highest in it is the page, and it opens by the same address', async () => {
+    const shop = (path: string): object => ({ name: path, label: path, form: 'folder', file: path, version: null })
+    boot({ made: made(shop('shop/data.js'), shop('shop/help/index.html'), shop('shop/index.html')) }, () => text('<script src="data.js"></script>'), SOURCE.replace('site', 'shop'))
+    expect(screen.getByTitle('shop/index.html')).toHaveAttribute('src', FRAME.replace('site', 'shop'))
+    expect(screen.getByRole('link', { name: 'Open it in the browser' })).toHaveAttribute('href', FRAME.replace('site', 'shop'))
+    expect(await screen.findByText('Shown without its scripts. Open it to see it work.')).toBeInTheDocument()
+  })
+
   it('no page yet says so, for a run at work and for one that stopped', () => {
     boot({ made: made() })
     expect(screen.getByText('It shows here as soon as the first part of it is written.')).toBeInTheDocument()
@@ -80,7 +88,7 @@ describe('the frame', () => {
   })
 
   it('a saved run shows its own page, and nothing of it can be changed', () => {
-    boot({ run: 'j2-1' })
+    boot({ run: 'j2-1' }, undefined, `${SOURCE}&run=j2-1`)
     expect(frame().getAttribute('src')).toBe(`${FRAME}&run=j2-1`)
     expect(screen.queryByRole('button', { name: 'Ask for a change' })).toBeNull()
   })

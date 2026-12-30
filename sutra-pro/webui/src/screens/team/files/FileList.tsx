@@ -85,7 +85,7 @@ export function FileList({ files: { tree, yours, about, changed = [] }, open, on
       <FindBox label="Find a file" value={find} onChange={setFind} />
       <div className="rf-groups">
         <GroupHead n={made.length}>{by}</GroupHead>
-        {tree.made.map((x) => (isFolder(x) ? folder(x) : fits(x) && row(x, parts ? undefined : signOf(x.path))))}
+        {tree.made.map((x) => (isFolder(x) ? folder(x) : fits(x) && row(x, signOf(x.path))))}
         {made.length === 0 && <p className="rf-none">{word ? 'No file fits.' : 'Nothing yet.'}</p>}
         {parts && folder({ id: PAPERS, name: 'Plan papers', files: tree.papers })}
         {!parts && papers.length > 0 && (

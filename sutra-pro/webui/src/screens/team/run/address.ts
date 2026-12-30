@@ -7,7 +7,7 @@ const FOLDED = 'off'
 const NAME = /^[A-Za-z0-9_.:-]{1,80}$/
 
 export interface Facts {
-  /** The views this run has. */
+  /** The views this run has, the one that it opens on first. */
   tabs: readonly RunTab[]
   /** The design documents of the run by their kind ("prd" is "site/prd.md"). */
   docs: ReadonlyArray<{ kind: string; md: string }>
@@ -20,8 +20,7 @@ export interface Facts {
 export function readView(q: URLSearchParams, { tabs, docs, wide }: Facts): RunView {
   const asked = q.get('tab') ?? '', agent = q.get('agent') ?? '', doc = /^doc-(.+)$/.exec(asked)?.[1]
   const moved = { how: 'plan', digest: 'result' }[asked] ?? (doc ? 'files' : agent === 'all' && !asked ? 'plan' : asked)
-  const first = tabs.includes('result') ? 'result' : 'map'
-  const tab = (TABS.includes(moved) && tabs.includes(moved as RunTab) ? moved : first) as RunTab
+  const tab = (TABS.includes(moved) && tabs.includes(moved as RunTab) ? moved : tabs[0] ?? 'map') as RunTab
   const side = q.get('side') ?? ''
   const at = { tab, at: q.get('at') ?? '', through: q.get('through') === '1', file: q.get('file') ?? (doc ? (docs.find((d) => d.kind === doc)?.md ?? `site/${doc}.md`) : '') }
   if (side === FOLDED) return { ...at, side: '', of: '' }

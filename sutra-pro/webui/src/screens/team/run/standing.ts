@@ -66,7 +66,7 @@ export function standingOf(f: Facts): Standing {
   const at = (kind: Kind, badge: State, word: string, h1: string, sub: string, now = step): Standing => ({ kind, badge, word: state.saved ? 'Earlier run' : word, h1, sub, step: now })
 
   if (isReady(state)) {
-    const all = promisesOf(state).filter((p) => p.state !== 'off'), met = all.filter((p) => p.state === 'done').length, open = openOf(state).length, checks = nest ? checksIn(nest) : null
+    const all = promisesOf(state).filter((p) => p.word !== ''), met = all.filter((p) => p.state === 'done').length, open = openOf(state).length, checks = nest ? checksIn(nest) : null
     const asked = all.length ? (met < all.length ? `${met} of ${all.length} things you asked for are met.` : `All ${several(met, 'thing')} you asked for ${met === 1 ? 'is' : 'are'} checked.`) : ''
     const sure = [asked, checks?.run ? `${checks.passed} of ${checks.run} checks passed.` : ''].filter(Boolean).join(' ') || built
     const left = open ? `, with ${several(open, 'open point')}` : /^Done with open items/.test(state.outcome) ? ', with something left open' : ''

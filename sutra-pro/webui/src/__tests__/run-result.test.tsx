@@ -33,7 +33,7 @@ const about = (): Promise<HTMLElement> => screen.findByRole('complementary', { n
 
 describe('one file', () => {
   it('a page stands in its sandboxed frame and opens in the browser', async () => {
-    boot(list([item('site/index.html', { form: 'page', label: 'Website' })]), {}, { state: { status: 'waiting', outcome: 'Done', page: '' } })
+    boot(list([item('site/index.html', { form: 'page', label: 'Website' })]), { [read('site/index.html')]: plain('<h1>Hi</h1>') }, { state: { status: 'waiting', outcome: 'Done', page: '' } })
     const frame = await screen.findByTitle('site/index.html')
     expect(frame).toHaveAttribute('sandbox', '')
     expect(frame).toHaveAttribute('src', `/view?name=site%2Findex.html&${D}`)
@@ -41,8 +41,9 @@ describe('one file', () => {
   })
 
   it('a page in a folder is the result, the highest one, with its files under it; what the engine keeps is no result', async () => {
-    const page = boot(list([item('shop/help/index.html'), item('shop/index.html', { name: 'The shop' }), item('shop/data.js', { name: 'The prices' }), item('agent/receipts.json'), item('realization.md'), item('site/shots/a.png')]))
+    const page = boot(list([item('shop/help/index.html'), item('shop/index.html', { name: 'The shop' }), item('shop/data.js', { name: 'The prices' }), item('agent/receipts.json'), item('realization.md'), item('site/shots/a.png')]), { [read('shop/index.html')]: plain('<script src="data.js"></script>') })
     expect(await screen.findByTitle('The shop')).toHaveAttribute('src', `/view?name=shop%2Findex.html&${D}`)
+    expect(await screen.findByText('Shown without its scripts. Open it to see it work.')).toBeInTheDocument()
     const side = within(await about())
     expect(side.getByRole('link', { name: 'Open the page' })).toHaveAttribute('href', `/view?name=shop%2Findex.html&${D}`)
     expect(side.getByRole('link', { name: 'Download' })).toHaveAttribute('download', 'index.html')
@@ -107,6 +108,15 @@ describe('what you asked for', () => {
     fireEvent.click(side.getByRole('button', { name: 'Say what to do' }))
     expect(page.went).toEqual([{ side: 'chat', of: '' }])
     expect(h!.calls().filter((c) => c.method !== 'GET')).toEqual([])
+  })
+
+  it('a remark and what could not be checked stand in words beside their signs', async () => {
+    const UNSURE = { criterion: 'It sends', verdict: 'BLOCKED_BY_EVIDENCE', pass: false, note: 'No key was given' }, REMARK = { criterion: 'It is quick', verdict: 'PASS_WITH_WARNING', pass: true, note: 'Slow at first' }
+    boot(list([]), {}, { state: { status: 'waiting', outcome: 'Done', ...audit([MET, REMARK, UNSURE]) } })
+    const side = within(await about())
+    expect(side.getAllByRole('listitem').map((x) => x.textContent)).toEqual(['metThe page opens', 'It is quickMet, with a remark.', 'It sendsCould not be checked.'])
+    expect(side.getByText('It could not be checked. No key was given.')).toBeInTheDocument()
+    expect(side.queryByText(/nobody judged/i)).toBeNull()
   })
 
   it('a saved run is only looked at', async () => {
