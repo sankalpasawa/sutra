@@ -26,8 +26,8 @@
 .lb-uses li > .k-mark { margin-top: 0; }
 .lb-uses .iconbtn { width: 24px; height: 24px; }
 .lb-under { text-decoration: underline; text-decoration-color: var(--border2); text-underline-offset: 3px; }
-.lb-fields li { padding: 7px 0; }
-.lb-fields li + li { border-top: 1px solid var(--border); }
+.lb-fields > li { padding: 7px 0; }
+.lb-fields > li + li { border-top: 1px solid var(--border); }
 .lb-code { margin-right: 4px; font-family: var(--font-mono); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
 .lb-bars { display: grid; grid-template-columns: 96px 1fr auto; align-items: center; gap: 8px 10px; }
 .lb-lines { gap: 8px; }

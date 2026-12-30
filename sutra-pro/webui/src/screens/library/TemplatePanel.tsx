@@ -80,12 +80,13 @@ function Body({ d }: { d: TemplateDetail }): ReactElement {
   const team = d.maker?.team ?? dept
   const why = d.uses[picked]
   const ofFiles = d.kind === 'workflow'
-  const about = [...new Set([d.useWhen ?? '', ofFiles || !d.useWhen ? (d.description ?? '') : ''])].filter(Boolean).map((x) => x.replace(/([^.!?])$/, '$1.'))
+  const ended = (x: string): string => x.replace(/([^.!?])$/, '$1.')
+  const about = d.useWhen ?? d.description ?? (ofFiles ? `It gives ${d.files.length === 0 ? 'no file' : `the ${several(d.files.length, 'file')} below`}` : `It gives the shape of a ${d.typeLabel}`)
   return (
     <>
       <div className="k-col lb-lead">
         <p className="k-t14 k-f2 k-wrap">
-          {about.join(' ') || `It gives the shape of a ${d.typeLabel}.`} {usesWords(d)}
+          {ended(about)} {usesWords(d)}
           {d.builtOn && (
             <>
               {' '}
@@ -111,6 +112,7 @@ function Body({ d }: { d: TemplateDetail }): ReactElement {
             <Select small width={150} label="Version" value={String(d.version)} onChange={(v) => open({ entry: libraryEntry(d.name, v), family: d.family || undefined })} options={d.versions.map((v) => ({ value: String(v.version), label: `Version ${v.version}${v.version === latest ? ', now' : ''}` }))} />
           )}
         </div>
+        {d.missing && <p className="k-t13 k-m k-wrap">Made because this was missing: {ended(d.missing)}</p>}
         <p className="k-t13 k-m k-wrap">
           {d.maker ? (
             <>

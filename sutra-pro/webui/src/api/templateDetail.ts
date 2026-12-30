@@ -107,6 +107,8 @@ export interface TemplateDetail {
   description: string | null
   /** D819: when a workflow should use it (the generator's line), and the part of the goal it builds. */
   useWhen: string | null
+  /** What was missing when a run made it: why it was made, not what it gives. */
+  missing: string | null
   role: string | null
   builtOn: { id: string; name: string | null; entry: string | null } | null
   maker: { run: string; workflow: string | null; date: string | null; team: string | null } | null
@@ -154,6 +156,7 @@ export function mapTemplateDetail(raw: unknown): TemplateDetail {
     business: opt(r.business),
     description: opt(r.description),
     useWhen: opt(r.use_when),
+    missing: opt(r.missing),
     role: opt(r.role),
     builtOn: str(built.id) ? { id: str(built.id), name: opt(built.name), entry: opt(built.entry) } : null,
     // only an agent-made template names its maker: a built-in example's seed run never happened on this computer (as on the grid's card)

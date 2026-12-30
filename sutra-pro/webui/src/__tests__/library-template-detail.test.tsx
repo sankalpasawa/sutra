@@ -94,14 +94,14 @@ it('names the template that is passed on by the parts of its family, and only on
 
 describe('a template of a whole workflow', () => {
   const OF_FILES: Over = {
-    kind: 'workflow', family: 'library/workflow-templates/mail-reader.md', type_label: 'Workflow', built_on: null, use_when: 'When mail is read', description: 'Reads a mailbox', fields: [],
+    kind: 'workflow', family: 'library/workflow-templates/mail-reader.md', type_label: 'Workflow', built_on: null, use_when: 'When mail is read', description: null, missing: 'No reader of mail', fields: [],
     files: [{ path: 'mail/reader.py', format: 'python' }, { path: 'mail/README.md', format: 'markdown' }],
     rules: [{ text: 'it defines fetch', type: 'defines', fields: ['mail/reader.py'], from: 'this template' }],
     unchecked: ['Only a person can hear the tone'],
     uses: [use({ outputs: [{ name: 'reader.py', exists: true }], reason: null }), use({ run: 'j2-w', workflow_name: 'Read the bills', checks: 'failed', reason: null })], uses_total: 2, summary: { fields: 0, rules: 1, uses: 2, runs: 2, last_used: '2026-12-01' },
   }
-  const show = async (): Promise<HTMLElement> => {
-    await mountLibrary(at, { [READ]: wireTemplateDetail(OF_FILES) })
+  const show = async (over: Over = {}): Promise<HTMLElement> => {
+    await mountLibrary(at, { [READ]: wireTemplateDetail({ ...OF_FILES, ...over }) })
     const panel = await screen.findByRole('complementary', { name: 'Template' })
     await within(panel).findByText('mail/reader.py')
     return panel
@@ -109,12 +109,18 @@ describe('a template of a whole workflow', () => {
 
   it('says what it is for, how it went, the files it makes with what code checks in each, and what it does not check', async () => {
     const panel = await show()
-    expect(panel).toHaveTextContent('When mail is read. Reads a mailbox. Used by 2 workflows, and 1 of the 2 that ended passed.')
+    expect(panel).toHaveTextContent('When mail is read. Used by 2 workflows, and 1 of the 2 that ended passed.')
     const files = within(part(panel, 'The files it makes, and what code checks')).getAllByRole('listitem').map((x) => x.textContent)
     expect(files[0]).toBe('mail/reader.py pythonit defines fetch')
     expect(files.at(-1)).toBe('mail/README.md markdownOnly that it is there.')
     expect(part(panel, 'Code does not check')).toHaveTextContent('Only a person can hear the tone')
     for (const gone of ['It names no fields.', 'No reason was written down.', 'No workflow has used it yet.']) expect(panel).not.toHaveTextContent(gone)
+  })
+
+  it('says why it was made in words of its own, and which files it gives when nobody wrote when to take it', async () => {
+    const panel = await show({ use_when: null })
+    expect(panel).toHaveTextContent('It gives the 2 files below. Used by 2 workflows')
+    expect(within(panel).getByText('Made because this was missing: No reader of mail.')).toBeInTheDocument()
   })
 
   it('names who used it, and what one of them made with it', async () => {
