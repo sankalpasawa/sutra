@@ -92,7 +92,7 @@ async function answer(path: string, init: RequestInit = {}): Promise<Response> {
     // after a server restart the launch token dies (401 bad_token); re-read the boot block and retry once (tabHeal.ts)
     if (!isDeadToken(err)) throw err
     // another call may have fetched the new token while this one was on its way
-    const fresh = used !== currentToken ? currentToken : await healToken({ fetchFn: fetch, expect: { page: boot.page, dept: boot.dept }, current: used })
+    const fresh = used !== currentToken ? currentToken : await healToken({ fetchFn: (url, init) => fetch(url, init), expect: { page: boot.page, dept: boot.dept }, current: used })
     if (!fresh) throw err
     currentToken = fresh
     res = await attempt()

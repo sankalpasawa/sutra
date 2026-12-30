@@ -53,7 +53,9 @@ function restartedServer(opts: ServerOpts): { seen: Seen[]; dead: string } {
   const seen: Seen[] = []
   const dead = api.token // whatever this tab holds at this point in the run
   const refusal = opts.firstRefusal ?? { status: 401, json: BAD_TOKEN }
-  const f = vi.fn(async (url: string, init: RequestInit = {}) => {
+  const f = vi.fn(async function (this: unknown, url: string, init: RequestInit = {}) {
+    // as a browser does: `fetch` belongs to the window, and is refused as a function of anything else
+    if (this !== undefined && this !== globalThis) throw new TypeError("Failed to execute 'fetch' on 'Window': Illegal invocation")
     const headers = new Headers(init.headers)
     const method = (init.method ?? 'GET').toUpperCase()
     seen.push({
