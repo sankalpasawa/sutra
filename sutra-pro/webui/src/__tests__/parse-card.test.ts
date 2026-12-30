@@ -22,7 +22,8 @@ describe('parseCard', () => {
 
   it('reads the fields the view needs, from the wire keys', () => {
     expect(parseCard(cards.needs_you)).toEqual({ type: 'needs_you', deptName: 'Web Design', text: 'Which brand colour should the page use?', options: ['Rust', 'Slate', 'Moss'] })
-    expect(parseCard(cards.approval)).toMatchObject({ options: ['Yes, add it', 'Not now'], impact: ['One new team'], adds: ['Support site'] })
+    expect(parseCard(cards.approval)).toEqual({ type: 'approval', question: 'Add a Support team?', impact: ['One new team'], adds: ['Support site'] })
+    expect(parseCard(cards.choice)).toMatchObject({ options: ['Static site', 'Web app'] })
     expect(parseCard(cards.done)).toMatchObject({ deptId: 'web-design', status: 'done', outcome: 'The page is live.' })
     expect(parseCard(cards.chart_change)).toMatchObject({ added: 1, moved: 0, archived: 0, pending: true })
     expect(parseCard(cards.deliverable)).toMatchObject({ changes: { files: [{ path: 'index.html', status: 'new' }], more: 0 } })
@@ -48,7 +49,8 @@ describe('parseCard', () => {
       }, JSON.stringify(raw)).not.toThrow()
       for (const s of allStrings(card)) expect(s).not.toContain('[object Object]')
     }
-    expect(parseCard({ type: 'approval', question: {}, options: 'x' })).toMatchObject({ question: '', options: [] })
+    expect(parseCard({ type: 'approval', question: {}, impact: 'x' })).toMatchObject({ question: '', impact: [] })
+    expect(parseCard({ type: 'choice', question: {}, options: 'x' })).toMatchObject({ question: '', options: [] })
     expect(parseCard({ type: 'task', title: 5 })).toMatchObject({ title: '' })
   })
 

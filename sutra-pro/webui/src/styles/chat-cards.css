@@ -68,6 +68,7 @@
   font-size: 13px;
   line-height: 18px;
 }
+.cc-ask { padding: 14px; }
 .cc-step .k-mark { flex: none; margin-top: 2px; }
 .cc-link {
   align-self: flex-start;

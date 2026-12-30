@@ -33,3 +33,5 @@ export function focusMessageIdFrom(search: string | URLSearchParams | null | und
 export function messageKey(messageId: number): string {
   return `m-${messageId}`
 }
+/** The id behind such a key; 0 for a line that is not stored yet. */
+export const storedId = (key: string): number => Number(/^m-(\d+)$/.exec(key)?.[1] ?? 0)

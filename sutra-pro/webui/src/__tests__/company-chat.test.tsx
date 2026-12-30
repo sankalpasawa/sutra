@@ -89,3 +89,50 @@ it('Decide for me there is the usual choice for every team, and goes back when i
   await waitFor(() => expect(flip).toBeChecked())
 })
 
+describe('a question that waits for you is answered where it stands', () => {
+  const P = 'prj_aaaaaaaaaaaa'
+  const thread = (card: Json): Json => ({ messages: [{ id: 9, session_id: 'cs_org', role: 'agent', kind: 'card', state: 'ok', text: '', card, created_at: '2026-05-12T10:00:00Z' }], next_after: 9 }) as Json
+  const row = (over: Record<string, unknown>): Json => [{ message_id: 9, session_id: 'cs_org', waiting_s: 5, ...over }] as Json
+  const answer = async (chat: HTMLElement, option: string): Promise<void> => {
+    fireEvent.click(await within(chat).findByRole('radio', { name: new RegExp(option) }))
+    fireEvent.click(within(chat).getByRole('button', { name: 'Answer' }))
+  }
+
+  it('a permission, in plain words', async () => {
+    const options = ['allow_once', 'allow_project', 'deny'], to = `POST /api/projects/${P}/approvals/apr_1`
+    const chat = await open({
+      [MESSAGES]: thread({ type: 'node_approval', project_id: P, approval_id: 'apr_1', kind: 'tier', tier: 4, question: 'May Photos read GitHub with your login?', options, expires_at: '2026-12-06T00:00:00Z' }),
+      'GET /api/needs-you': row({ kind: 'node_approval', text: 'May Photos read GitHub with your login?', options, approval: { project_id: P, title: 'Price list', approval_id: 'apr_1', about: 'tier', step: 'Photos', until: '2026-12-06T00:00:00Z' } }),
+      [to]: { project: { id: P, status: 'running' } } as unknown as Json,
+    })
+    const card = await within(chat).findByRole('article', { name: 'May Photos read GitHub with your login?' })
+    expect(within(card).getAllByRole('radio').map((r) => r.closest('label')!.textContent)).toEqual(['Yes, this once', 'Yes, always in this project', 'No'])
+    expect(chat).not.toHaveTextContent(/allow_|deny/)
+    expect(p.writes()).toEqual([])
+    await answer(chat, 'Yes, this once')
+    await waitFor(() => expect(p.writes()).toEqual([[to, { decision: 'allow_once' }]]))
+    expect(await within(chat).findByText('Answered.')).toBeInTheDocument()
+  })
+
+  it('a project it would start, with what a yes does; a card that does not wait any more is only told', async () => {
+    const card = { type: 'approval', change_id: 'chg_1', question: 'I’d start a new project for this: Words. Create it?', options: [{ id: 'yes', label: 'Yes' }, { id: 'no', label: 'No' }], impact: [], adds: [{ ref: 'r1', name: 'Words' }] }
+    const wait = row({ kind: 'approval', text: card.question, options: ['Yes', 'No'], change_id: 'chg_1', adds: card.adds })
+    let chat = await open({ [MESSAGES]: thread(card), 'GET /api/needs-you': wait, 'GET /api/chart/changes/chg_1/impact': { lines: ['Adds the project Words.'], notes: [] }, [SEND]: { message_id: 10, turn: 'started' } })
+    expect(await within(chat).findByText('Adds the project Words.')).toBeInTheDocument()
+    await answer(chat, 'Yes')
+    await waitFor(() => expect(p.writes()).toEqual([[SEND, { text: 'Yes', choice: { message_id: 9, option: 'Yes' } }]]))
+    await act(async () => {})
+    cleanup()
+    p.close()
+
+    chat = await open({ [MESSAGES]: thread(card) })
+    expect(await within(chat).findByText(card.question)).toBeInTheDocument()
+    expect(within(chat).queryByRole('radio')).toBeNull()
+  })
+
+  it('which team fits best, which no other page asks', async () => {
+    const chat = await open({ [MESSAGES]: thread({ type: 'choice', question: 'Which team fits best?', options: [{ id: 'web', label: 'Web' }, { id: 'none', label: 'None of these' }] }), [SEND]: { message_id: 10, turn: 'started' } })
+    await answer(chat, 'None of these')
+    await waitFor(() => expect(p.writes()).toEqual([[SEND, { text: 'None of these', choice: { message_id: 9, option: 'None of these' } }]]))
+  })
+})

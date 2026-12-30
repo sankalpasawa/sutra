@@ -61,7 +61,6 @@ interface NeedsYouCardView {
 interface ApprovalCardView {
   type: 'approval'
   question: string
-  options: string[]
   impact: string[]
   adds: string[]
 }
@@ -73,7 +72,6 @@ interface ChoiceCardView {
 interface NodeApprovalCardView {
   type: 'node_approval'
   question: string
-  options: string[]
 }
 interface SystemPermissionCardView {
   type: 'system_permission'
@@ -163,7 +161,6 @@ export function parseCard(raw: unknown): ChatCard | null {
       return {
         type,
         question: plain(raw.question),
-        options: labels(raw.options),
         impact: strings(raw.impact),
         adds: list(raw.adds)
           .map((a) => plain(rec(a).name))
@@ -172,7 +169,7 @@ export function parseCard(raw: unknown): ChatCard | null {
     case 'choice': // ChoiceCard, models.py
       return { type, question: plain(raw.question), options: labels(raw.options) }
     case 'node_approval': // NodeApprovalCard, models.py
-      return { type, question: plain(raw.question), options: labels(raw.options) }
+      return { type, question: plain(raw.question) }
     case 'system_permission': // SystemPermissionCard, models.py
       return { type, label: plain(raw.label) || plain(raw.item), steps: strings(raw.steps) }
     case 'chart_change': // ChartChangeCard, models.py

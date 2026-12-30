@@ -1,5 +1,5 @@
-/** ChatCardView — a stored `card` message drawn as a read-only summary. Nothing here writes: answering stays on the Attention
- *  screen, so a card that asks something links there. Links are React Router `<Link to>` built from lib/routes.ts
+/** ChatCardView — a stored `card` message drawn as a read-only summary. Nothing here writes: a question of the company's chat that is
+ *  open is drawn by OpenAsk, with its answers; any other card that asks something links to Attention. Links are React Router `<Link to>` built from lib/routes.ts
  *  (and hitlink.ts for a chat); a card whose link has no target draws none. A card of an unknown type is a muted
  *  "Card (<type>)" line, never blank. The words come from api/chatCards.ts `parseCard`, which has already made every
  *  field a plain string. What the engine or a broken program wrote about itself is not among them: it is in the project's Raw chat. */
@@ -20,7 +20,7 @@ import '../../styles/chat-cards.css'
 const ATTENTION_ROUTE = '/attention'
 
 const STATUS_WORD: Record<string, string> = {
-  blocked: 'Blocked',
+  blocked: 'Waiting for another team',
   queued: 'Waiting to start',
   starting: 'Starting',
   running: 'Working on it',
@@ -50,6 +50,12 @@ function doneHeadline(name: string, status: string): string {
     default:
       return `${who} is done`
   }
+}
+
+/** "Your Web team is on it", only while it is. */
+function taskHeadline(name: string, status: string): string {
+  if (status === 'blocked' || status === 'queued') return `${team(name)} has this to do`
+  return ['starting', 'running', 'waiting_user', ''].includes(status) ? `${team(name)} is on it` : doneHeadline(name, status)
 }
 
 /** How it ended, in the words of the project's own page. */
@@ -97,7 +103,7 @@ function workLink(projectId: string, deptId: string): { to: string; label: strin
   return null
 }
 
-function List({ items, ordered = false, label }: { items: string[]; ordered?: boolean; label?: string }): ReactElement | null {
+export function List({ items, ordered = false, label }: { items: string[]; ordered?: boolean; label?: string }): ReactElement | null {
   if (items.length === 0) return null
   const Tag = ordered ? 'ol' : 'ul'
   return (
@@ -134,7 +140,7 @@ export function ChatCardView({ card, answered = false }: { card: ChatCard; answe
   switch (card.type) {
     case 'task':
       return (
-        <Card type="task" title={`${team(card.deptName)} is on it`} link={workLink(card.projectId, card.deptId)}>
+        <Card type="task" title={taskHeadline(card.deptName, card.status)} link={workLink(card.projectId, card.deptId)}>
           {card.title && <div className="cc-text">{titled(card.title)}</div>}
           {STATUS_WORD[card.status] && <div className="cc-meta">{STATUS_WORD[card.status]}</div>}
         </Card>
@@ -178,23 +184,18 @@ export function ChatCardView({ card, answered = false }: { card: ChatCard; answe
     case 'approval':
       return (
         <Card type="approval" title={card.question.trim() || 'A decision is waiting for you'} link={ANSWER} answered={answered}>
-          <List items={card.options} />
           <List items={card.impact} label="A yes would" />
           <List items={card.adds} label="It would start" />
         </Card>
       )
     case 'choice':
       return (
-        <Card type="choice" title={card.question.trim() || 'A choice is waiting for you'} link={ANSWER} answered={answered}>
+        <Card type="choice" title={card.question.trim() || 'A choice is waiting for you'} answered={answered}>
           <List items={card.options} />
         </Card>
       )
     case 'node_approval':
-      return (
-        <Card type="node_approval" title={card.question.trim() || 'A step is waiting for your yes or no'} link={ANSWER} answered={answered}>
-          <List items={card.options} />
-        </Card>
-      )
+      return <Card type="node_approval" title={card.question.trim() || 'A step is waiting for your yes or no'} link={ANSWER} answered={answered} />
     case 'system_permission':
       return (
         <Card type="system_permission" title={card.label.trim() || 'A step needs a permission of this computer'} link={ANSWER} answered={answered}>

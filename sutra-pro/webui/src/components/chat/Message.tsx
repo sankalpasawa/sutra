@@ -16,9 +16,11 @@ import { Mark } from '../ui/Mark'
 import { ThinkingRow } from '../session/ThinkingRow'
 import { ToolLine } from '../session/ToolLine'
 import { ChatCardView } from './ChatCardView'
+import { OpenAsk, isAsking } from './OpenAsk'
 import type { Asked } from './asked'
 import { toToolBlock } from './blocks'
 import { Markdown } from './markdown'
+import { storedId } from './hitlink'
 import { isBlank, isBrokeOff, liveParts, messageParts } from './messageModel'
 import type { Part } from './messageModel'
 
@@ -29,7 +31,7 @@ export interface Speaker {
 }
 
 /** One part of what was said: words, a thought, tool calls, a card. Files and notices stand under it (Tail). */
-function Body({ part, answered }: { part: Part; answered?: boolean }): ReactElement | null {
+function Body({ part, answered, id = 0 }: { part: Part; answered?: boolean; id?: number }): ReactElement | null {
   switch (part.t) {
     case 'text':
       return part.streaming ? (
@@ -50,7 +52,7 @@ function Body({ part, answered }: { part: Part; answered?: boolean }): ReactElem
         </div>
       )
     case 'card':
-      return <ChatCardView card={part.card} answered={answered} />
+      return isAsking(part.card) && !answered && id > 0 ? <OpenAsk card={part.card} messageId={id} /> : <ChatCardView card={part.card} answered={answered} />
     default:
       return null
   }
@@ -188,7 +190,7 @@ export function Message({ m, speaker, hit = false, asked, words, flows, onRetry,
     <div className={`ch-msg${m.kind === 'error' ? ' error' : ''}`} {...at}>
       <Face kind={kind} no={kind === speaker.kind ? speaker.no : undefined} size={24} />
       <div className="ch-said">
-        {asked ? <Question asked={asked} flows={flows} /> : body.map((p, i) => <Body key={i} part={p} answered={m.answered} />)}
+        {asked ? <Question asked={asked} flows={flows} /> : body.map((p, i) => <Body key={i} part={p} answered={m.answered} id={storedId(m.id)} />)}
         <Tail parts={parts} onRetry={() => onRetry(m.id)} />
         {said && (
           <time className="k-t12 k-m k-num" dateTime={m.at} title={m.via?.model || m.via?.provider || undefined}>

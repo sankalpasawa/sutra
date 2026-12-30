@@ -27,6 +27,16 @@ describe('ChatCardView: title and link of each card type', () => {
     expect(hrefs(c)).toEqual(['/team/web-design'])
   })
 
+  it.each([
+    ['queued', 'Your Web Design team has this to do', 'Waiting to start'],
+    ['blocked', 'Your Web Design team has this to do', 'Waiting for another team'],
+    ['cancelled', 'Your Web Design team was stopped', 'Cancelled'],
+  ])('a task that is %s is not said to be at work', (status, words, line) => {
+    draw({ ...cards.task, status })
+    expect(screen.getByText(words)).toBeInTheDocument()
+    expect(screen.getByText(line)).toBeInTheDocument()
+  })
+
   it('task and done with a project link to the project, else to the team (dept_id only)', () => {
     let c = draw({ ...cards.task, project_id: 'p_1' })
     expect(hrefs(c)).toEqual(['/project/p_1'])
@@ -81,23 +91,24 @@ describe('ChatCardView: title and link of each card type', () => {
     expect(within(c).queryAllByRole('button')).toHaveLength(0)
   })
 
-  it('approval: the question, options, impact and the projects it would start, link to Attention', () => {
+  it('approval: the question, impact and the projects it would start, link to Attention; its answers are no list that looks like buttons', () => {
     const c = draw(cards.approval)
     expect(screen.getByText('Add a Support team?')).toBeInTheDocument()
-    expect(within(c).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Yes, add it', 'Not now', 'One new team', 'Support site'])
+    expect(within(c).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['One new team', 'Support site'])
     expect(hrefs(c)).toEqual(['/attention'])
   })
 
-  it('choice: the question and its options, link to Attention', () => {
+  it('choice: the question and its options; Attention does not have it, so nothing links there', () => {
     const c = draw(cards.choice)
     expect(screen.getByText('Which stack?')).toBeInTheDocument()
     expect(within(c).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Static site', 'Web app'])
-    expect(hrefs(c)).toEqual(['/attention'])
+    expect(hrefs(c)).toEqual([])
   })
 
-  it('node_approval: the question, link to Attention', () => {
+  it('node_approval: the question, link to Attention, and no word of the program', () => {
     const c = draw(cards.node_approval)
     expect(screen.getByText('Allow the app tools for this step?')).toBeInTheDocument()
+    expect(c).not.toHaveTextContent('allow_once')
     expect(hrefs(c)).toEqual(['/attention'])
   })
 
