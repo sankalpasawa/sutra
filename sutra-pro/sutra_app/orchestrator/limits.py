@@ -36,7 +36,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import Field, ValidationError
+from pydantic import Field, ValidationError, model_serializer
 
 from sutra_app import oslayer
 from sutra_app.connectors.base import write_private_file
@@ -69,6 +69,14 @@ class GuardSetting(Value):
     enabled: bool = False
     hold: float = Field(GUARD_HOLD, ge=0.01, le=1)                      # the part of a window that may be used before new work waits
     continued: dict[str, int] = Field(default_factory=dict)             # "claude:seven_day" -> epoch seconds the Continue lasts until
+
+    @model_serializer(mode="wrap")
+    def _hold_only_when_it_was_changed(self, handler: Any) -> dict[str, Any]:
+        """The version before the mark refuses a file with a key it does not know, and would forget the monthly limit with it."""
+        data = handler(self)
+        if self.hold == GUARD_HOLD:
+            data.pop("hold", None)
+        return data
 
 
 class LimitsFile(Value):

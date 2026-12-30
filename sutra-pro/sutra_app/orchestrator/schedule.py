@@ -17,9 +17,9 @@ its first pass, so a slot fires exactly once per local day. The hourly preset ke
 """
 from calendar import monthrange
 from datetime import date, datetime, time as dtime, timedelta, tzinfo
-from typing import Literal
+from typing import Any, Literal
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, field_validator, model_serializer, model_validator
 
 from sutra_app.library.base import Value
 
@@ -35,7 +35,7 @@ COUNT_CAP = 2000                        # how many missed due times are counted 
 
 class Schedule(Value):
     """One cadence. `hour` is used by all but hour; `minute` by all (the minute past the hour for `hour`); `weekday` by week only
-    (Monday is 0); `day` by month only (1 to 31; a shorter month runs on its last day). A field a cadence does not use is stored as 0, so two schedules that mean the same thing are equal."""
+    (Monday is 0); `day` by month only (1 to 31; a shorter month runs on its last day). A field a cadence does not use is 0, so two schedules that mean the same thing are equal."""
 
     every: Literal["hour", "day", "weekdays", "week", "month"]
     hour: int = Field(0, ge=0, le=23)
@@ -69,6 +69,14 @@ class Schedule(Value):
         if self.every == "month" and self.day == 0:
             raise ValueError("choose the day of the month, 1 to 31")
         return self
+
+    @model_serializer(mode="wrap")
+    def _day_only_for_a_month(self, handler: Any) -> dict[str, Any]:
+        """The version before the monthly cadence cannot read a schedule with a key it does not know, and would pause it."""
+        data = handler(self)
+        if self.every != "month":
+            data.pop("day", None)
+        return data
 
 
 # ---- the clock ------------------------------------------------------------------------------------------------------------------

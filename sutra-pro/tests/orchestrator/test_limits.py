@@ -5,11 +5,14 @@ import stat
 import threading
 import time
 from datetime import datetime, timezone
+from typing import Literal
 
 import pytest
 from orchestrator.test_tasks import TEnv, tenv  # noqa: F401  (tenv is a fixture used by name)
+from pydantic import Field
 
 from sutra_app.connectors.models import Quota, QuotaWindow
+from sutra_app.library.base import Value
 from sutra_app.orchestrator.ids import iso_z
 from sutra_app.orchestrator.limits import (
     GUARD_HOLD, GUARD_WARN, WAIT_SPEND, Limits, LimitsFile, LimitsStore, guard_reading, money, month_end, month_start, reset_words,
@@ -323,6 +326,29 @@ def test_the_file_is_private_atomic_and_holds_only_the_owners_choices(tenv, limi
     body = path.read_text()
     assert '"monthly_usd": 12.5' in body and '"enabled": true' in body and not list(path.parent.glob(".limits.json.*"))
     assert LimitsStore(path).load() == LimitsFile(monthly_usd=12.5, guard={"enabled": True})
+
+
+class OlderGuard(Value):
+    """`GuardSetting` as it was before the owner could move the mark."""
+    enabled: bool = False
+    continued: dict[str, int] = Field(default_factory=dict)
+
+
+class OlderFile(Value):
+    version: Literal[1] = 1
+    monthly_usd: float | None = None
+    guard: OlderGuard = Field(default_factory=OlderGuard)
+
+
+def test_an_older_version_still_reads_the_limit_unless_the_mark_was_moved(tenv, limits):
+    """Its classes refuse a key they do not know, and the limit would be gone with the whole file."""
+    limits.update(monthly_usd=25.0, guard_enabled=True)
+    older = OlderFile.model_validate_json(limits.store.path.read_bytes())
+    assert older.monthly_usd == 25.0 and older.guard.enabled is True
+    limits.update(guard_hold=0.9)
+    assert LimitsStore(limits.store.path).load().guard.hold == 0.9
+    limits.update(guard_hold=GUARD_HOLD)
+    assert OlderFile.model_validate_json(limits.store.path.read_bytes()).monthly_usd == 25.0
 
 
 def test_a_file_that_does_not_read_is_ignored_and_the_next_save_replaces_it(tenv, limits):

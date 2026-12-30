@@ -67,7 +67,7 @@ def test_create_and_list_answer_in_the_owners_words(client, auth):
     assert (rec.dept_name, rec.human, rec.enabled, rec.paused_reason, rec.last_run) == ("Web", "Every weekday at 9:00 AM (local)", True, "", None)
     listed = client.get("/api/recurring").json()
     assert [RecurringOut.model_validate(x).id for x in listed] == [rec.id]
-    assert listed[0]["schedule"] == {"every": "weekdays", "hour": 9, "minute": 0, "weekday": 0, "day": 0} and listed[0]["next_due_at"].endswith("Z")
+    assert listed[0]["schedule"] == {"every": "weekdays", "hour": 9, "minute": 0, "weekday": 0} and listed[0]["next_due_at"].endswith("Z")
 
 
 def test_a_credential_in_the_words_is_stored_and_answered_replaced(client, auth, tenv):

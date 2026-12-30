@@ -3,12 +3,14 @@ row with its reason when the team is busy, no slot twice across restarts, three 
 launcher, fake clock); the schedule math has its own file (test_schedule.py)."""
 import asyncio
 from datetime import datetime, timedelta, timezone
+from typing import Literal
 
 import pytest
 from fastapi.testclient import TestClient
 from orchestrator.test_scripted_conversation import FixedClock, Scenario, answered, make_scenario
 from orchestrator.test_tasks import TEnv, tenv  # noqa: F401  (tenv is a fixture used by name)
 
+from sutra_app.library.base import Value
 from sutra_app.orchestrator.errors import AppError, Busy, NotFound
 from sutra_app.orchestrator.recurring import CRASH_LIMIT, MAX_RECURRING, Recurring
 from sutra_app.orchestrator.schedule import COUNT_CAP, Schedule
@@ -53,6 +55,28 @@ def end(tenv, task_id, status="crashed"):
     """Start the queued task and end it with `status` (the server's own terminal event)."""
     tenv.run(tenv.service.start_ready())
     assert tenv.projector.mark_ended(task_id, status, f"test: {status}")
+
+
+# ---- a step back to an older version ---------------------------------------------------------------------------------------------------------
+
+class OlderSchedule(Value):
+    """`Schedule` as it was before the monthly cadence."""
+    every: Literal["hour", "day", "weekdays", "week"]
+    hour: int = 0
+    minute: int = 0
+    weekday: int = 0
+
+
+def test_an_older_version_still_reads_every_schedule_that_it_knew(tenv, rec):
+    """Its class refuses a key it does not know, and the recurring work would be paused."""
+    made = rec.create("web", "tidy up", WEEKDAYS_9)
+    stored = lambda: tenv.sql("SELECT schedule_json FROM recurring WHERE id = ?", made.id).fetchone()["schedule_json"]      # noqa: E731
+    assert OlderSchedule.model_validate_json(stored()).every == "weekdays"
+    for schedule in (DAILY_9, Schedule(every="week", hour=9, weekday=2), Schedule(every="hour", minute=5)):
+        rec.update(made.id, schedule=schedule)
+        assert OlderSchedule.model_validate_json(stored()).every == schedule.every and rec.get(made.id).schedule == schedule
+    monthly = Schedule(every="month", hour=9, day=31)
+    assert rec.update(made.id, schedule=monthly).schedule == monthly and rec.get(made.id).schedule.day == 31
 
 
 # ---- a credential in the standing words is never stored (QA security-privacy) ----------------------------------------------------------------
