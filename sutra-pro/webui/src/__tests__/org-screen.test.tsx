@@ -255,16 +255,19 @@ describe('one team', () => {
   })
   it('the record of one of its five: what it is for and what it did; Back leads to the team', async () => {
     const node = {
-      node: { id: 'menu.audit', kind: 'function', label: 'Audit', status: 'idle', dept_id: 'menu', fn: 'audit', chat_session_id: null, meta: { goal: 'Finds what is wrong', constraints: ['Never fixes it'] } },
+      node: { id: 'menu.audit', kind: 'function', label: 'Audit', status: 'idle', dept_id: 'menu', fn: 'audit', chat_session_id: null, meta: { goal: 'Finds what is wrong', task: 'J2.g checks the site', constraints: ['invent evidence', 'repair the result'] } },
       session: null, usage_total: { calls: 4 }, task: null, archived_chats: [],
-      atoms: [{ id: 'r:A-1', schema: 'work-atom/0.3', node_id: 'menu.audit', state: 'closed', goal: 'Checked the card', attempt: 1, ts_open: '2026-05-10T09:00:00Z', body: { produced: [{ name: 'A verdict' }] } }],
+      atoms: [{ id: 'r:A-1', schema: 'work-atom/0.3', node_id: 'menu.audit', state: 'closed', goal: 'Checked the card', attempt: 1, ts_open: '2026-05-10T09:00:00Z', body: { produced: [{ name: 'A verdict' }], constraints: [{ text: 'invent evidence' }, { text: 'repair the result' }] } }],
     }
     await mount('/agent-org?node=menu', teamReads('menu', { 'GET /api/graph/nodes/menu.audit': node }))
     fireEvent.click(button(/Reviewer/, await panel('Menu')))
     const record = await panel('Reviewer of Menu')
     expect(where()).toBe('/agent-org?node=menu.audit')
     expect(await within(record).findByText('Finds what is wrong')).toBeInTheDocument()
-    for (const line of ['Never fixes it', 'Checked the card', 'A verdict', '4 calls']) expect(within(record).getByText(line)).toBeInTheDocument()
+    // what it must never do stands once, under words that say so, and no work is named that the team has not
+    expect(within(record).getByRole('heading', { name: 'What it must never do' })).toBeInTheDocument()
+    for (const gone of ['What it keeps to', 'Its work now', 'Kept to', 'Never', /J2/]) expect(within(record).queryByText(gone)).toBeNull()
+    for (const line of ['Make up evidence', 'Repair the result', 'Checked the card','A verdict', '4 calls']) expect(within(record).getByText(line)).toBeInTheDocument()
     expect(within(record).getByRole('link', { name: 'Every word of it' })).toHaveAttribute('href', '/raw?fn=audit&team=menu')
     fireEvent.click(button('Back to Menu', record))
     expect(await panel('Menu')).toBeInTheDocument()

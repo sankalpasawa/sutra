@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { fetchNode, mapAtom, mapNode, statsText, usageText } from '../api/node'
 import type { NodeDetailWire } from '../api/node'
+import { lastWords, plainLine, plainWords, readLine } from '../screens/org/recordWords'
 import { routeFetch } from '../test/liveHarness'
 import type { Harness } from '../test/liveHarness'
 
@@ -52,7 +53,6 @@ describe('mapNode', () => {
     expect(v.isFunction).toBe(true)
     expect(v.fn).toBe('identity')
     expect(v.goal).toBe('Keep every decision true to the client’s intent.')
-    expect(v.task).toBe('J2.a sets the charter')
     expect(v.context).toEqual(['charter', 'chat'])
     expect(v.constraints).toEqual(['Never widen the scope'])
     expect(v.handsTo).toEqual(['Planner', 'Reviewer'])
@@ -68,7 +68,7 @@ describe('mapNode', () => {
   it('orders atoms open-first then newest, and maps each one', () => {
     const v = mapNode(FN)
     expect(v.atoms.map((a) => a.state)).toEqual(['open', 'closed'])
-    expect(v.atoms[0]).toMatchObject({ shortId: 'W-1.a1', stateWord: 'at work on it', attempt: 2, constraints: ['Stay in the brief'], usage: '3 calls · $0.12' })
+    expect(v.atoms[0]).toMatchObject({ stateWord: 'at work on it', attempt: 2, constraints: ['Stay in the brief'], usage: '3 calls · $0.12' })
     expect(v.atomsTotal).toBe(7)
   })
 
@@ -118,6 +118,36 @@ describe('one piece of work', () => {
     const builder = mapAtom({ id: 'b', schema: 'atom/1', node_id: 'n', state: 'closed', goal: 'g', attempt: 1, ts_open: 't', body: { how: { kind: 'code' }, output: ['site/index.html'] } })
     expect(builder.module).toBe('code, no AI call')
     expect(builder.made).toEqual(['site/index.html'])
+  })
+})
+
+describe('the words of a record', () => {
+  it('every sentence that the engine writes for one of the five has words of the app', async () => {
+    const node = (name: string): string => name // the types of node are not part of the web app
+    const { readFileSync } = (await import(/* @vite-ignore */ node('node:fs'))) as { readFileSync: (path: string, as: string) => string }
+    const { specs } = JSON.parse(readFileSync('../sutra_app/library/specs/function_specs.json', 'utf8')) as { specs: Record<string, { goal: string; reads: string[]; may_not: string[]; atom_templates: Array<{ goal: string }> }> }
+    for (const [fn, spec] of Object.entries(specs)) {
+      const all = [spec.goal, ...spec.reads, ...spec.may_not, ...spec.atom_templates.map((t) => t.goal.replace('{function}', fn).replace('{kind}', 'x'))]
+      for (const line of all) {
+        expect(plainLine(line), line).toMatch(/^[A-Z]/)
+        expect(plainLine(line), line).not.toMatch(/J2|envelope|atom|Requester|owner|GRANT|Identity|Adaptation|hand-off/)
+      }
+    }
+  })
+  it('the last message has the names of the app, and shows where it was cut', () => {
+    expect(lastWords('last seen: @Identity W-24.1 is done, @Requester')).toBe('To the Chief of Staff: W24.1 is done, you')
+    const cut = lastWords(`last seen: ${'the files are at the folder root wi'.padStart(140, 'and so on ')}`)
+    expect(cut).toMatch(/at the folder root…$/)
+    expect(lastWords('last seen: All is well.')).toBe('All is well.')
+    expect(lastWords('no message recorded')).toBe('')
+  })
+  it('what was read: the share of the budget, numbers of points, and nothing of the instructions of the engine', () => {
+    const lines = ['charter: A shop: 12 done-when items, 1 to be confirmed', 'ledger: budget 8425/20338 used, 11913 left', 'workflows: 25 registered: W-24 failed, W-25 superseded', 'findings: audit of v2: 3/5 pass; D1 fails', 'chat: 1 messages', 'task: You are the priority function', 'proposal: ON THE TABLE: {"a": 1}']
+    expect(lines.map(readLine)).toEqual(['The Charter, 12 points', 'The budget, 41% used', '25 workflows', 'The last check: 3 of 5 points met', '1 message', '', ''])
+  })
+  it('a sentence that speaks of the parts of the engine is left out', () => {
+    expect(plainLine('J2.b: the atoms of W-3 follow the rules')).toBe('')
+    expect(plainWords('J2.b: W-3 is ready')).toBe('W3 is ready')
   })
 })
 

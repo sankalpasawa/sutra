@@ -13,8 +13,12 @@ import { useTeamQuiet } from '../../hooks/useTeamQuiet'
 import { JOB } from '../../lib/faces'
 import { rawRoute, teamRoute } from '../../lib/routes'
 import { Coming, Foot, Part } from '../team/side/parts'
+import { lastWords, plainLine, plainWords, readLine } from './recordWords'
 
 const DONE: Record<AtomView['state'], State> = { open: 'live', closed: 'done', verify_failed: 'bad', refused: 'off', abandoned: 'stop' }
+/** A team that stands in line has work, but nobody is at it yet. */
+const IN_LINE = ['blocked', 'queued']
+const said = (lines: readonly string[], words: (line: string) => string): string[] => [...new Set(lines.map(words))].filter(Boolean)
 const Lines = ({ of }: { of: readonly string[] }): ReactElement => (
   <ul className="org-lines">
     {of.map((x, i) => (
@@ -27,6 +31,7 @@ const Lines = ({ of }: { of: readonly string[] }): ReactElement => (
 export function AgentRecord({ team, name, job, onBack, onClose }: { team: string; name: string; job: AgentKey; onBack: () => void; onClose: () => void }): ReactElement {
   const state = useNode(`${team}.${job}`), read = state.status === 'ready' ? state.node : null
   const quiet = useTeamQuiet(read?.status === 'running' && read.deptId ? [read.deptId] : []), n = read && quietNodeView(read, quiet)
+  const last = n ? lastWords(n.detail) : '', goal = n ? plainLine(n.goal) : '', reads = n ? said(n.context, plainLine) : [], never = n ? said(n.constraints, plainLine) : []
   return (
     <aside className="k-side" aria-label={`${JOB[job]} of ${name}`}>
       <header>
@@ -47,16 +52,16 @@ export function AgentRecord({ team, name, job, onBack, onClose }: { team: string
         {state.status === 'error' && <Failed left title="The record could not be read" onRetry={state.reload} />}
         {n && (
           <>
-            {n.detail && <p className="k-t14 k-f2 k-wrap">{n.detail}</p>}
-            {n.goal && <Say title="What it is for">{n.goal}</Say>}
-            {(n.task || n.liveTask?.title) && <Say title="Its work now">{n.liveTask?.title || n.task}</Say>}
-            {n.context.length > 0 && <Part title="What it reads"><Lines of={n.context} /></Part>}
-            {n.constraints.length > 0 && <Part title="What it keeps to"><Lines of={n.constraints} /></Part>}
+            {last && <p className="k-t14 k-f2 k-wrap">{last}</p>}
+            {goal && <Say title="What it is for">{goal}</Say>}
+            {n.liveTask?.title && !IN_LINE.includes(n.liveTask.status) && <Say title="Its work now">{n.liveTask.title}</Say>}
+            {reads.length > 0 && <Part title="What it reads"><Lines of={reads} /></Part>}
+            {never.length > 0 && <Part title="What it must never do"><Lines of={never} /></Part>}
             <Part title="What it did" end={n.atomsTotal > 0 && <span className="k-num k-t12 k-m">{n.atomsTotal}</span>}>
               {n.atoms.length === 0 ? <p className="k-t13 k-m">Nothing yet.</p> : (
                 <ul className="org-did">
                   {n.atoms.map((a) => (
-                    <li key={a.id}><Did a={a} /></li>
+                    <li key={a.id}><Did a={a} always={n.constraints} /></li>
                   ))}
                 </ul>
               )}
@@ -80,23 +85,24 @@ const Say = ({ title, children }: { title: string; children: ReactNode }): React
   </Part>
 )
 
-/** One piece of work: how it ended and what it was for; its rules, what it read and what came out stand folded under it. */
-function Did({ a }: { a: AtomView }): ReactElement {
+/** One piece of work: how it ended and what it was for; what it read and what came out stand folded under it, and what it must not do beside what holds `always`. */
+function Did({ a, always }: { a: AtomView; always: readonly string[] }): ReactElement {
+  const never = said(a.constraints.filter((c) => !always.includes(c)), plainLine), read = said(a.context, readLine), made = said(a.made, plainWords)
   return (
     <details>
       <summary>
         <Mark state={DONE[a.state] ?? 'next'} size={14} label={a.stateWord} />
-        <span className="k-gr k-wrap">{a.goal || a.shortId}</span>
+        <span className="k-gr k-wrap">{plainLine(a.goal) || 'A piece of work'}</span>
       </summary>
       <KeyValue
         width={72}
         rows={[
           ['State', [a.stateWord, a.attempt > 1 && `attempt ${a.attempt}`].filter(Boolean).join(', ')],
-          a.constraints.length > 0 && ['Kept to', <Lines key="c" of={a.constraints} />],
-          a.context.length > 0 && ['Read', <Lines key="r" of={a.context} />],
-          a.made.length > 0 && ['Made', <Lines key="m" of={a.made} />],
+          never.length > 0 && ['Never', <Lines key="c" of={never} />],
+          read.length > 0 && ['Read', <Lines key="r" of={read} />],
+          made.length > 0 && ['Made', <Lines key="m" of={made} />],
           a.module !== '' && ['Done by', a.module],
-          a.reason !== '' && ['Because', a.reason],
+          a.reason !== '' && ['Because', plainWords(a.reason)],
           a.usage !== '' && ['Used', a.usage],
         ]}
       />

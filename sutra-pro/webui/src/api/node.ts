@@ -130,7 +130,6 @@ export type StatusTone = 'done' | 'working' | 'building' | 'waiting' | 'passed' 
 
 export interface AtomView {
   id: string
-  shortId: string
   state: AtomDisplay
   stateWord: string
   tone: StatusTone
@@ -164,7 +163,6 @@ export interface NodeView {
   writable: boolean
   chatTitle: string
   goal: string
-  task: string
   context: string[]
   constraints: string[]
   handsTo: string[]
@@ -363,7 +361,6 @@ export function mapAtom(raw: AtomWire): AtomView {
   const builder = schema === 'atom/1'
   return {
     id,
-    shortId: id.slice(id.lastIndexOf(':') + 1) || id,
     state,
     stateWord: known ? ATOM_STATE_WORDS[state] : (clean(state).replace(/_/g, ' ') || 'not known'),
     tone: known ? ATOM_TONE[state] : 'neutral',
@@ -425,7 +422,6 @@ export function mapNode(detail: NodeDetailWire): NodeView {
     writable: session ? session.writable === true : false,
     chatTitle: session ? clean(session.title) : '',
     goal: clean(meta.goal),
-    task: clean(meta.task),
     context: strings(meta.context),
     constraints: strings(meta.constraints),
     handsTo: (Array.isArray(meta.hands_to) ? meta.hands_to : [])
