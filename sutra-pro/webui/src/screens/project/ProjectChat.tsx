@@ -114,7 +114,7 @@ export function ProjectChat(): ReactElement {
       deptId={run?.deptId}
       who={JOB.identity}
       state={face}
-      status={chats.length > 1 ? <span className="pj-says"><span className="k-ell">{names.get(step)}</span><span>{`: ${words.charAt(0).toLowerCase()}${words.slice(1)}`}</span></span> : words}
+      status={chats.length > 1 ? <span className="pj-says" title={`${names.get(step)}: ${words}`}><span className="k-ell">{names.get(step)}</span><span className="k-ell">{`: ${words.charAt(0).toLowerCase()}${words.slice(1)}`}</span></span> : words}
       side={run && <DecideSwitch value={state.decideForMe} title={`${mixed}For the whole project: every team takes its own suggestion and goes on. ${DECIDE_GIVES}`} disabled={archived || FINAL.includes(snapshot.project.status)} save={(on) => decideForProject(id, on)} />}
       menu={chats.length > 1 ? [{ label: 'The chat of a team', sub: names.get(step), icon: 'users', itemsLabel: 'The chat of a team', items: chats.map((s) => ({ label: names.get(s) ?? s, on: s === step, onPick: () => setChat(s) })) }] : []}
       fold={{ folded: view.side === '', onFold: (folded) => go({ side: folded ? '' : 'chat', of: '' }) }}
