@@ -262,10 +262,9 @@ export interface RunDigest {
   status: string
   /** What the owner asked for. */
   brief: string
-  /** `passed`, `failed` and `couldNotRun` count the steps by how each ended. `run` counts something else: the rows of receipts.jsonl, which are every check of
-   *  every try, and also a practice run or your yes. So a run in which everything passed has 26 and 369: never say the one "of" the other. null when the
-   *  summary has no tally. */
-  checks: { run: number; passed: number; failed: number; couldNotRun: number } | null
+  /** How many steps had a check that could not run; null when the summary has no tally. Its other two numbers are not read, for they do not belong together:
+   *  `passed` counts steps, `checks_run` the rows of receipts.jsonl (each check of each try, a practice run, your yes), 26 and 369 in a run where all passed. */
+  checks: { couldNotRun: number } | null
   /** The necessary conditions; null when the run recorded none. */
   conditions: { met: number; total: number; warnings: number } | null
   /** Each audit round, also those of the run that this one goes on from: its cycle, the version it read and whether every item passed. */
@@ -285,7 +284,7 @@ export function mapSummary(raw: unknown): RunDigest | null {
     outcome: raw.outcome,
     status: str(raw.status),
     brief: str(raw.brief),
-    checks: v ? { run: num(v.checks_run), passed: num(v.passed), failed: num(v.failed), couldNotRun: num(v.could_not_run) } : null,
+    checks: v ? { couldNotRun: num(v.could_not_run) } : null,
     conditions: c ? { met: num(c.met), total: num(c.total), warnings: num(c.warnings) } : null,
     audits: (Array.isArray(raw.audits) ? raw.audits : []).flatMap((a) =>
       isObj(a) && typeof a.all_pass === 'boolean' ? [{ cycle: nul(a.cycle), version: nul(a.version), allPass: a.all_pass, items: Array.isArray(a.verdicts) ? a.verdicts.length : 0 }] : [],

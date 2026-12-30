@@ -180,7 +180,7 @@ describe('mapSummary', () => {
       outcome: 'Done: the PRD, HLD and LLD are written.',
       status: 'done',
       brief: 'Build an agent',
-      checks: { run: 12, passed: 9, failed: 1, couldNotRun: 2 },
+      checks: { couldNotRun: 2 },
       conditions: { met: 4, total: 5, warnings: 1 },
       audits: [
         { cycle: 1, version: 1, allPass: false, items: 2 },
@@ -189,9 +189,8 @@ describe('mapSummary', () => {
       versions: 3,
     })
   })
-  it('the steps and the rows of the receipts are two counts: a real run with 26 steps, all passed, has 369 rows', () => {
-    const real = mapSummary({ ...raw, verification: { passed: 26, failed: 0, escalated: 0, could_not_run: 0, checks_run: 369 } })!
-    expect(real.checks).toEqual({ run: 369, passed: 26, failed: 0, couldNotRun: 0 })
+  it('says nothing of 26 passed steps beside 369 rows of receipts, as a real run has them: they are not parts of one count', () => {
+    expect(mapSummary({ ...raw, verification: { passed: 26, failed: 0, escalated: 0, could_not_run: 0, checks_run: 369 } })!.checks).toEqual({ couldNotRun: 0 })
   })
   it('a file that is not a summary (no run, no outcome) is null; a summary with no tallies has none', () => {
     expect(mapSummary({ outcome: 'x' })).toBeNull()
