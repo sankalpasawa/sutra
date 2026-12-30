@@ -106,7 +106,7 @@ The design shows a little more than the record and the routes of the server hold
 | Attention, Work | Which builder waits, what an answer lets go on, how many points are open | The question names its team only |
 | Raw chat | The calls of the company's chat | They belong to no run |
 | Agent Org | Which team another one waits for; a move between sections or an archived team in "Changes" | The chart does not log them |
-| Run report | The time lost to a spent budget or a sign-out; why a workflow was given up | Not recorded |
+| Run report | The time lost to a spent budget or a sign-out; why a workflow was given up; why a call was cut off | Not recorded |
 | Find | A workflow of a run, "21 of 50 built" | The search answers with saved workflows and the state alone |
 | Library | Copy a template to a team, take out a template or a result, pass on a skill, compare with and without a skill | No route |
 | Settings, Models | "Make first" for a model that is off, sign out | No route |

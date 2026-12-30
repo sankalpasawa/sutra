@@ -144,7 +144,7 @@ describe('the report of one run', () => {
   it('opens what was found, with a text for the makers only where the fault may be theirs, and Escape gives the focus back', async () => {
     report()
     await says(/^It took/)
-    const fault = screen.getByRole('button', { name: 'The last check found something that is not right' })
+    const fault = screen.getByRole('button', { name: '1 point of what you asked for is not right' })
     fault.focus()
     fireEvent.click(fault)
     const panel = await screen.findByRole('complementary', { name: 'What was found' })
@@ -263,6 +263,19 @@ describe('the report of one run', () => {
     expect(within(screen.getByRole('list', { name: 'The steps of the run' })).getAllByRole('listitem')[3]).toHaveTextContent(/^not everything could be checked/)
   })
 
+  it('shows a run that found everything built as checked, not as stopped before the building', async () => {
+    report('', changed((d) => {
+      d.run.goes_on_from = { run_id: 'j2-20261201-090000', task_id: null, started_at: 1796115600, there: 4, built: 0 }
+      d.workflows.forEach((w) => Object.assign(w, { taken_over: true }))
+      d.model_calls = d.model_calls.filter((c) => !/^W-/.test(c.fn ?? ''))
+    }))
+    await says(/^It took/)
+    const steps = within(screen.getByRole('list', { name: 'The steps of the run' })).getAllByRole('listitem').map((x) => x.textContent)
+    expect(steps[1]).toMatch(/^donePlanned/)
+    expect(steps[2]).toBe('not neededBuiltnothing was built')
+    expect(screen.queryByRole('link', { name: 'The report of that run' })).toBeNull()
+  })
+
   it('gives one amount, and says which part of it is set aside', async () => {
     const over = changed((d) => Object.assign(d.totals, { usd: 19.13, set_aside_usd: 4 }))
     report('', over)
@@ -277,7 +290,7 @@ describe('the report of one run', () => {
   it('leads from a finding to the call it is about', async () => {
     report('', changed((d) => (d.findings[0]!.calls = [d.model_calls[0]!.n])))
     await says(/^It took/)
-    fireEvent.click(screen.getByRole('button', { name: 'The last check found something that is not right' }))
+    fireEvent.click(screen.getByRole('button', { name: '1 point of what you asked for is not right' }))
     fireEvent.click(await screen.findByRole('button', { name: 'no. 1' }))
     await waitFor(() => expect(path).toBe(`${PAGE}?run=${NOW}&tab=record`))
     const panel = await screen.findByRole('complementary')

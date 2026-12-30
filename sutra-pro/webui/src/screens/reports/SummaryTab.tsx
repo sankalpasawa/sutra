@@ -27,13 +27,15 @@ function Steps({ run }: { run: Run }): ReactElement {
   const tests = testsOf(run)
   const builders = new Set(run.builders.values()).size
   const later: State = live ? 'next' : 'stop'
-  const built = flows.some((w) => w.status === 'failed') ? 'bad' : flows.length > 0 && flows.every((w) => w.status === 'done') ? 'done' : time.built === null ? 'next' : later
+  // a run that went on from another one can have had nothing left to build
+  const nothing = flows.length === 0 && time.checked !== null
+  const built = nothing ? 'off' : flows.some((w) => w.status === 'failed') ? 'bad' : flows.length > 0 && flows.every((w) => w.status === 'done') ? 'done' : time.built === null ? 'next' : later
   const ready = flows.filter((w) => w.status === 'done').length
   const asked = d.run.questions ?? null
   const steps: Array<{ key: StepKey; name: string; mark: State; says: string }> = [
     { key: 'understood', name: 'Understood', mark: time.understood === null && !flows.length && time.planned === null ? 'next' : 'done', says: asked === null ? '' : asked ? count(asked, 'question') : 'no questions' },
-    { key: 'planned', name: 'Planned', mark: flows.length ? 'done' : time.planned === null ? 'next' : later, says: flows.length ? count(flows.length, 'workflow') : '' },
-    { key: 'built', name: 'Built', mark: built, says: done && ready < flows.length ? `${ready} of ${count(flows.length, 'workflow')}` : builders ? count(builders, 'builder') : '' },
+    { key: 'planned', name: 'Planned', mark: flows.length || nothing ? 'done' : time.planned === null ? 'next' : later, says: flows.length ? count(flows.length, 'workflow') : '' },
+    { key: 'built', name: 'Built', mark: built, says: nothing ? 'nothing was built' : done && ready < flows.length ? `${ready} of ${count(flows.length, 'workflow')}` : builders ? count(builders, 'builder') : '' },
     { key: 'checked', name: 'Checked', mark: d.audit?.all_pass === false ? (d.checks.some((c) => stateOf(c) === 'wrong') ? 'bad' : 'off') : d.audit?.all_pass || done ? 'done' : 'next', says: tests && time.checked !== null ? `${tests.passed} of ${count(tests.ran, 'test')}` : '' },
     { key: 'handed', name: 'Handed over', mark: done ? 'done' : 'next', says: done ? `at ${clock(run.to)}` : '' },
   ]
@@ -42,7 +44,7 @@ function Steps({ run }: { run: Run }): ReactElement {
       {steps.map((s) => (
         <li key={s.key}>
           <span className="rr-step-mark">
-            <Mark state={s.mark} size={18} label={s.mark === 'done' ? 'done' : s.mark === 'bad' ? 'something is not right' : s.mark === 'off' ? 'not everything could be checked' : s.mark === 'stop' ? (done ? 'not all of it' : 'stopped here') : 'not reached'} />
+            <Mark state={s.mark} size={18} label={s.mark === 'done' ? 'done' : s.mark === 'bad' ? 'something is not right' : s.mark === 'off' ? (s.key === 'built' ? 'not needed' : 'not everything could be checked') : s.mark === 'stop' ? (done ? 'not all of it' : 'stopped here') : 'not reached'} />
             <i />
           </span>
           <span className="k-t14 k-b6">{s.name}</span>
@@ -100,9 +102,14 @@ function saidOf(run: Run): Said[] {
   if (asked === 0) out.push({ key: 'asked', mark: 'done', title: 'It asked you nothing' })
   else if (asked) out.push({ key: 'asked', mark: 'ask', title: `It asked you ${count(asked, 'question')}`, text: waited >= 60 ? `It waited ${took(waited)} for your ${asked === 1 ? 'answer' : 'answers'}.` : undefined })
   const [wrong, unseen] = [pointsOf(d, 'wrong'), pointsOf(d, 'unchecked')]
-  const where = 'The last check, on the page Work, says which.'
-  if (wrong) out.push({ key: 'wrong', mark: 'bad', title: `${count(wrong, 'point')} of what you asked for ${wrong === 1 ? 'is' : 'are'} not right`, text: where })
-  if (unseen) out.push({ key: 'unseen', mark: 'off', title: `${count(unseen, 'point')} of what you asked for could not be checked`, text: wrong ? undefined : where })
+  const told = new Map<string, Finding>()
+  const point = (rule: string, mark: State, title: string): void => {
+    const f = d.findings.find((x) => x.rule === rule)
+    if (f) told.set(rule, f)
+    out.push({ key: rule, mark, title, text: 'The last check, on the page Work, says which.', open: f && { kind: 'finding', finding: f } })
+  }
+  if (wrong) point('review_failed_checks', 'bad', `${count(wrong, 'point')} of what you asked for ${wrong === 1 ? 'is' : 'are'} not right`)
+  if (unseen) point('review_could_not_check', 'off', `${count(unseen, 'point')} of what you asked for could not be checked`)
   for (const w of run.flows) {
     const back = w.sent_back?.[0]
     if (!back) continue
@@ -112,7 +119,7 @@ function saidOf(run: Run): Said[] {
     out.push({ key: w.id, mark: 'bad', title: <Wf tag={tag(w.id)} name={`${w.name} was sent back`} />, text: `${whySentBack({ ...back, evidence: null })} ${right}`, open: { kind: 'flow', id: w.id } })
   }
   const order: Record<Finding['status'], number> = { 'Needs attention': 0, 'Not verified': 1, Resolved: 2, 'Run stopped': 3 }
-  for (const f of [...d.findings].sort((a, b) => order[a.status] - order[b.status])) if (f.status !== 'Run stopped') out.push({ key: `${f.fingerprint}${f.kind}`, mark: FOUND[f.status].mark, title: findingTitle(f), text: f.impact, open: { kind: 'finding', finding: f } })
+  for (const f of [...d.findings].sort((a, b) => order[a.status] - order[b.status])) if (f.status !== 'Run stopped' && told.get(f.rule) !== f) out.push({ key: `${f.fingerprint}${f.kind}`, mark: FOUND[f.status].mark, title: findingTitle(f), text: f.impact, open: { kind: 'finding', finding: f } })
   return out
 }
 
