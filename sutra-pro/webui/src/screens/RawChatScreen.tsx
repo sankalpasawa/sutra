@@ -139,7 +139,7 @@ function Tools({ rc, names }: { rc: RawChat; names: Names }): ReactElement {
         </span>
       )}
       <span className="k-gr" />
-      {readable !== 0 && <Find label={readable ? `Find a word in all ${several(readable, 'call')}` : 'Find a word in all calls'} value={asked.q} width={280} onCommit={(q) => ask({ q }, true)} />}
+      {readable !== 0 && <Find label={readable === 1 ? 'Find a word in the one call' : readable ? `Find a word in all ${several(readable, 'call')}` : 'Find a word in all calls'} value={asked.q} width={280} onCommit={(q) => ask({ q }, true)} />}
     </>
   )
 }

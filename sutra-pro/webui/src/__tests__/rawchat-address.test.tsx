@@ -23,6 +23,7 @@ describe('the links of other pages', () => {
   it('without a run: the newest run of the team, and the menu says which that is', async () => {
     const h = await openRaw({ ...WEB, [callsUrl('', { run: '' })]: callsPage([callRow(1)]), 'GET /api/call?dept=web&id=1': fullCall(1) }, '/raw?team=web')
     await waitFor(() => expect(menu('Run')).toHaveValue('r1'))
+    expect(screen.getByRole('searchbox', { name: 'Find a word in the one call' })).toBeInTheDocument()
     expect(asked(h, '/api/calls')).toEqual([callsUrl('', { run: '' })])
     expect(h.unmatched()).toEqual([])
   })

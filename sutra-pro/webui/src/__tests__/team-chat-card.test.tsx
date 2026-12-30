@@ -193,14 +193,14 @@ describe('what the record of the run knows better than the chat', () => {
   it('a run that broke off says what stopped it, once, and offers no press that does nothing', async () => {
     const broke = (id: number, task: string) => wire({ id, session_id: SID, role: 'system', who: 'sutra', kind: 'error', text: 'Something went wrong. Try again.', task_id: task })
     open({}, { ...chatReads(SID, [broke(1, 'tsk_a'), broke(2, 'tsk_b')]), 'GET /api/tasks/tsk_b': { outcome: 'the app was closed while it ran' } })
-    expect(await screen.findByText('The run stopped: the app was closed while it ran. What was built is safe.')).toBeInTheDocument()
+    expect(await screen.findByText('The run stopped: the app was closed while it ran. Nothing that was built is lost.')).toBeInTheDocument()
     expect(document.querySelectorAll('[data-mid]')).toHaveLength(1)
     expect(document.body).not.toHaveTextContent('Try again')
   })
   it('a fault that only the program can read is said in plain words', async () => {
     open({}, { ...chatReads(SID, [wire({ id: 1, session_id: SID, role: 'system', who: 'sutra', kind: 'error', text: 'Something went wrong. Try again.', task_id: 'tsk_a' })]), 'GET /api/tasks/tsk_a': { outcome: "Crashed: KeyError: 'atom'" } })
     await waitFor(() => expect(h!.calls().some((c) => c.url === '/api/tasks/tsk_a')).toBe(true))
-    expect(screen.getByText('Something went wrong, and the run stopped. What was built is safe.')).toBeInTheDocument()
+    expect(screen.getByText('Something went wrong, and the run stopped. Nothing that was built is lost.')).toBeInTheDocument()
   })
 })
 

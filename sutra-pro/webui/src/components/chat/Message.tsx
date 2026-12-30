@@ -148,7 +148,7 @@ function BrokeOff({ task }: { task?: string }): ReactElement {
     }
   }, [task])
   const known = why !== '' && why !== 'Something went wrong'
-  return <p>{known ? `The run stopped: ${why.charAt(0).toLowerCase()}${why.slice(1)}.` : 'Something went wrong, and the run stopped.'} What was built is safe.</p>
+  return <p>{known ? `The run stopped: ${why.charAt(0).toLowerCase()}${why.slice(1)}.` : 'Something went wrong, and the run stopped.'} Nothing that was built is lost.</p>
 }
 
 /** One message of the chat: yours in a bubble at the right, an answer beside the face of whoever gave it, a note of the app itself as one quiet
