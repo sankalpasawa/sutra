@@ -20,37 +20,67 @@ contextBridge.exposeInMainWorld('sutraDesktop', {
   openPath: (path) => ipcRenderer.invoke('sutra:open-path', path),
 });
 
-/* What the pages keep in the browser's store goes along to another port (src/kept.js, D896). This runs before the page does, so it opens in its own look. */
-const MARK = 'sutra:kept';                              // this address has had the copy: from then on the copy is the newer one
-const ours = () => Object.keys(localStorage).filter((name) => /^sutra[:.]/.test(name) && name !== MARK);
-let handed = '';
+/* What the pages keep in the browser's store goes along to another port (src/kept.js, D896). This runs before the page does, so it opens in its own look.
+   Under MARK an address remembers, for each name, the time and a short sign of the text when it and the copy were last the same. So it knows what changed
+   here since then, and what is newer in the copy. */
+const MARK = 'sutra:kept';
+const sign = (text) => {                                // tells two texts apart without keeping them a second time
+  if (text === null) return '';
+  let sum = 0;
+  for (let i = 0; i < text.length; i += 1) sum = (Math.imul(sum, 31) + text.charCodeAt(i)) | 0;
+  return `${text.length}:${sum}`;
+};
 
-function handOver() {
+function marks() {
   try {
-    const keys = Object.fromEntries(ours().map((name) => [name, localStorage.getItem(name)]));
-    const now = JSON.stringify(keys);
-    if (now === handed) return;
-    ipcRenderer.sendSync('sutra:kept-write', keys);
-    handed = now;
+    const known = JSON.parse(localStorage.getItem(MARK));
+    return new Map(known !== null && typeof known === 'object' ? Object.entries(known) : []);
+  } catch (err) {
+    return new Map();
+  }
+}
+const mark = (known) => localStorage.setItem(MARK, JSON.stringify(Object.fromEntries(known)));
+
+/* Takes what is newer in the copy. A text that was written here and that the copy never had is not written over: it stays, and the copy keeps its own. */
+function bring(copy) {
+  const known = marks();
+  try {
+    for (const [name, { text, at }] of Object.entries(copy)) {
+      const had = known.get(name), own = localStorage.getItem(name);
+      if (had && at <= had.at) continue;
+      if (own === null || (had && sign(own) === had.sign)) {
+        if (text === null) localStorage.removeItem(name);
+        else localStorage.setItem(name, text);
+      }
+      known.set(name, { at, sign: sign(localStorage.getItem(name)) });
+    }
+  } finally {                                           // a store that is full stops at a name: those before it are done
+    mark(known);
+  }
+}
+
+/* Hands over what changed here since the last time and, given the `copy`, what it has lost or has older, with the time that it had. */
+function handOver(copy) {
+  try {
+    const known = marks(), changes = {};
+    const names = new Set([...Object.keys(localStorage).filter((name) => /^sutra[:.]/.test(name) && name !== MARK), ...known.keys()]);
+    for (const name of names) {
+      const text = localStorage.getItem(name), had = known.get(name), now = sign(text);
+      if (!had || had.sign !== now) changes[name] = { text, at: Math.max(Date.now(), had ? had.at + 1 : 0) };
+      else if (copy && !(Object.hasOwn(copy, name) && copy[name].at >= had.at)) changes[name] = { text, at: had.at };
+      else continue;
+      known.set(name, { at: changes[name].at, sign: now });
+    }
+    if (Object.keys(changes).length > 0 && ipcRenderer.sendSync('sutra:kept-write', changes)) mark(known);
   } catch (err) { /* the store of this address still has it */ }
 }
 
-function bring() {
-  const kept = ipcRenderer.sendSync('sutra:kept-read');
-  if (kept && kept.from !== location.origin) {
-    const seen = localStorage.getItem(MARK) !== null;   // an address from before there was a copy keeps what it has, and gets only what it lacks
-    if (seen) ours().filter((name) => !(name in kept.keys)).forEach((name) => localStorage.removeItem(name));
-    for (const [name, text] of Object.entries(kept.keys)) if (seen || localStorage.getItem(name) === null) localStorage.setItem(name, text);
-  }
-  localStorage.setItem(MARK, '1');
-}
-
 if (/^http:$/.test(location.protocol)) {                // the pages of the window itself (src/pages.js) have no store
+  let copy = null;
   try {
-    bring();
+    copy = ipcRenderer.sendSync('sutra:kept-read');
+    if (copy) bring(copy);
   } catch (err) { /* a store that is blocked or full: the page opens without it */ }
-  handOver();
-  window.addEventListener('pagehide', handOver);
-  window.addEventListener('blur', handOver);
-  document.addEventListener('visibilitychange', handOver);
+  handOver(copy);
+  for (const [target, name] of [[window, 'pagehide'], [window, 'blur'], [document, 'visibilitychange']]) target.addEventListener(name, () => handOver());
 }
