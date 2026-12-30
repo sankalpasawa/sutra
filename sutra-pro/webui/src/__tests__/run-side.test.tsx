@@ -115,6 +115,14 @@ describe('a workflow', () => {
     expect(page.went).toEqual([{ tab: 'files', file: 'app/read.py' }, { tab: 'map', at: 'W-3', through: true }, { side: 'agent', of: 'W-3' }])
   })
 
+  it('one that is being made again says how many faults are fixed now, and which', async () => {
+    open({ view: { side: 'workflow', of: 'W-3' } }, { [URL]: { ...FLOW, checks: [FLOW.checks[0], { text: 'It retries', met: false, note: 'It gave up' }] } })
+    const p = await panel('W3 Read the mail')
+    await within(p).findByText('It retries')
+    expect(p).toHaveTextContent('Builder 2 is fixing 1 fault now.')
+    expect(part(p, 'What went wrong')).toHaveTextContent('It gave up')
+  })
+
   it('a failed one says first what went wrong', async () => {
     const bad = flow('W-3', { name: 'Read the mail', status: 'failed', atoms: 'verify_failed', checks: { passed: 1, run: 2 } })
     open({ flows: [bad], state: { live: {} }, view: { side: 'workflow', of: 'W-3' } }, { [URL]: { ...FLOW, checks: [FLOW.checks[0], { text: 'It retries', met: false, note: 'It gave up' }] } })

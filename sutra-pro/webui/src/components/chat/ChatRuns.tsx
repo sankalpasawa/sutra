@@ -35,7 +35,7 @@ export function ChatRuns({ providers, load, onChoose }: { providers: ProvidersOu
           Model
           <Select
           small
-          width={186}
+          width={172}
           label="Model of this chat"
           value={own}
           options={[{ value: '', label: `${FROM[now.source ?? ''] ?? 'As in the settings'}${own || !now.provider ? '' : `: ${named(now.provider)}`}` }, ...rows]}
@@ -49,11 +49,11 @@ export function ChatRuns({ providers, load, onChoose }: { providers: ProvidersOu
           Effort
         <Select
           small
-          width={122}
+          width={112}
           label="Effort of this chat"
           value={effort}
           disabled={!pill || pill.can_pick === false}
-          options={[...(effort ? [] : [{ value: '', label: 'default' }]), ...efforts.map((e) => ({ value: e as string, label: e }))]}
+          options={[...(effort ? [] : [{ value: '', label: 'Default' }]), ...efforts.map((e) => ({ value: e as string, label: e.charAt(0).toUpperCase() + e.slice(1) }))]}
           onChange={(v) => {
             const body = pill ? choiceForSelect(providers.providers, 'effort', pill.name, v) : null
             if (body) onChoose(body)

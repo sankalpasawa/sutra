@@ -57,8 +57,8 @@ function Flow({ n, nest, onClose, onAsk }: { n: NestNode; nest: Nest; onClose: (
   const others = n.parent?.kind === 'versions' ? n.parent.kids.filter((k) => k !== n) : []
   const checks = detail?.checks ?? []
   const known = checks.length > 0 ? { passed: checks.filter((c) => c.met === true).length, all: checks.length } : { passed: n.flow?.checks.passed ?? 0, all: n.flow?.checks.run ?? 0 }
-  const now = standsNow(n, hand, waitsFor(n, nest), Date.now() / 1000, state.status === 'running' && state.live.some((l) => l.key === n.id))
-  const wrong = n.state === 'bad' ? checks.filter((c) => c.met === false) : []
+  const wrong = checks.filter((c) => c.met === false)
+  const now = standsNow(n, hand, waitsFor(n, nest), Date.now() / 1000, state.status === 'running' && state.live.some((l) => l.key === n.id), wrong.length)
   const rest = checks.filter((c) => !wrong.includes(c))
   const purpose = sentence(detail?.purpose || n.flow?.purpose || '')
 

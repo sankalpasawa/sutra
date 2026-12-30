@@ -66,8 +66,8 @@ p + .rs-cards { margin-top: 10px; }
 .rs .agent-session { flex: 1; min-height: 0; }
 
 /* the project's name as a box in the bar */
-.rs-rename { display: inline-flex; align-items: center; gap: 10px; min-width: 0; font-weight: 400; }
-.rs-rename .k-in { width: 190px; min-height: 32px; padding: 5px 10px; font-weight: 600; }
+.rs-rename { display: inline-flex; align-items: center; gap: 10px; min-width: 0; font-weight: 400; white-space: nowrap; }
+.rs-rename .k-in { flex: 0 1 176px; width: 176px; min-width: 90px; min-height: 32px; padding: 5px 10px; font-weight: 600; }
 
 /* ---- what the team knows ---- */
 .kn-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; align-items: start; }

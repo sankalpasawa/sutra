@@ -35,12 +35,14 @@ export function nameOf(key: string, hands: ReadonlyMap<string, Hand>): string {
   return no ? `Builder ${no}` : 'A builder'
 }
 
-/** How a workflow stands, in one sentence. `busy`: somebody works on it at this moment, which a failed one is not always. */
-export function standsNow(n: NestNode, hand: Hand | undefined, waitsFor: readonly NestNode[], now: number, busy = false): string {
+/** How a workflow stands, in one sentence. `busy`: somebody works on it at this moment, which a failed one
+ *  is not always. `faults`: how many of its checks found something, when the record names them. */
+export function standsNow(n: NestNode, hand: Hand | undefined, waitsFor: readonly NestNode[], now: number, busy = false, faults = 0): string {
   const who = hand ? `Builder ${hand.builder}` : 'A builder'
   const failed = (n.flow?.checks.run ?? 0) - (n.flow?.checks.passed ?? 0)
   switch (n.state) {
     case 'live':
+      if (faults > 0) return `${who} is fixing ${several(faults, 'fault')} now.`
       return hand ? `${who} has been at it for ${lasting(now - hand.from)}.` : 'A builder is at work on it.'
     case 'done':
       return hand?.to ? `${who} built it in ${lasting(hand.seconds)}.` : 'It is built.'
