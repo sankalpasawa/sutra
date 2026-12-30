@@ -3,6 +3,7 @@ import type { ReactElement, ReactNode } from 'react'
 import { fetchTeamAgents } from '../../api/chat'
 import type { ChatSessionOut, TeamAgent, ThreadMessage } from '../../api/chat'
 import { useLiveChat } from '../../hooks/useLiveChat'
+import { useReadTo } from '../../hooks/useUnseenMessages'
 import type { FlowNames } from '../../lib/addressed'
 import { JOB, chatName, faceOf, isJob } from '../../lib/faces'
 import type { AgentKey } from '../../api/types'
@@ -181,6 +182,7 @@ function Chat({
   const scroll = useRef<HTMLDivElement>(null)
   const [parked, setParked] = useState(hit !== '')
   const [seen, setSeen] = useState(0)
+  useReadTo(shown, seen)
   const before = useRef(chat.messages.length)
   const above = useRef(0)
   useLayoutEffect(() => {
