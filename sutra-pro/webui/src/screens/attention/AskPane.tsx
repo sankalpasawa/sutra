@@ -16,6 +16,7 @@ import { money } from '../../lib/money'
 import { useRead } from '../../hooks/useRead'
 import { askedAt, askedBy, asksMoney, receivers, sendsOut } from './entries'
 import { useRunFacts } from './useRunFacts'
+import { useWhose } from './useWhose'
 
 
 /** One open question with everything there is to decide it by, and under it what your answer sets going. Nothing is chosen for you before the run was read:
@@ -23,7 +24,8 @@ import { useRunFacts } from './useRunFacts'
 export function AskPane({ item, card, onLater }: { item: NeedsYouItem; card: CardHandlers; onLater?: () => void }): ReactElement {
   const { facts, failed, again } = useRunFacts(item.kind === 'question' ? item.deptId : null)
   const impact = useRead(async () => (item.changeId ? fetchImpact(item.changeId) : null), item.changeId ?? '')
-  const by = askedBy(item), permission = item.approval
+  const whose = useWhose(), permission = item.approval
+  const by = item.kind === 'question' ? whose(item, true) : permission?.step || askedBy(item)
   const box = facts?.outbox && facts.outbox !== 'unread' ? facts.outbox : null
   // the words of the question say it before the run is read, so the answers never move under the pointer
   const sends = facts ? facts.outbox !== null : sendsOut(item)
@@ -35,7 +37,6 @@ export function AskPane({ item, card, onLater }: { item: NeedsYouItem; card: Car
         big
         from={
           <>
-            {permission?.step && `${permission.step}, a step of `}
             {by}
             {facts?.waits && (
               <>
@@ -44,6 +45,7 @@ export function AskPane({ item, card, onLater }: { item: NeedsYouItem; card: Car
             )}
           </>
         }
+        of={permission?.step ? permission.title : undefined}
         show={{ to: askedAt(item) }}
         sending={card.answer}
         unsure={item.kind === 'question' && item.deptId !== null && (!facts || facts.outbox === 'unread')}

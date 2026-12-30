@@ -17,6 +17,7 @@ import { ProjectOver } from '../project/ProjectOver'
 import { useGate } from '../../hooks/useGate'
 import { knownStop, unanswered, whyStopped } from './entries'
 import { useRunFacts } from './useRunFacts'
+import { useWhose } from './useWhose'
 
 /** One press at a time, and the words when it was refused. */
 function usePress(): { busy: string; refused: string; press: (name: string, act: () => Promise<void>, words: (err: unknown) => string) => void } {
@@ -44,6 +45,7 @@ const Refused = ({ text }: { text: string }): ReactElement | null =>
 export function StoppedPane({ row, aside, onStarted, onLetBe }: { row: HeadsUpRow; aside: boolean; onStarted: (words: string) => void; onLetBe: (on: boolean) => void }): ReactElement {
   const { facts } = useRunFacts(row.deptId), planned = facts?.planned !== false
   const [over, setOver] = useState<ProjectSnapshot | null>(null)
+  const whose = useWhose()
   const { pass, gate } = useGate()
   const { busy, refused, press } = usePress()
   const name = row.deptName || 'The project', missed = unanswered(row) !== undefined, asked = askedBefore(row)
@@ -62,7 +64,7 @@ export function StoppedPane({ row, aside, onStarted, onLetBe }: { row: HeadsUpRo
     <>
       <p className="k-row k-t12 at-from">
         <Mark state="stop" size={14} />
-        {name}, {day(row.at)} {clock(row.at)}
+        {whose(row)}, {day(row.at)} {clock(row.at)}
       </p>
       <h2 className="at-h">{asked ? 'The app was closed before you answered' : whyStopped(row)}.</h2>
       <p className="k-t14 k-f2 k-wrap">
@@ -116,11 +118,12 @@ export function StoppedPane({ row, aside, onStarted, onLetBe }: { row: HeadsUpRo
 
 /** A run that has shown no sign of work for a while. */
 export function QuietPane({ row, elapsedMs }: { row: HeadsUpRow; elapsedMs: number }): ReactElement {
+  const whose = useWhose()
   return (
     <>
       <p className="k-row k-t12 at-from">
         <Mark state="wait" size={14} />
-        {row.deptName || 'A project'}
+        {whose(row, true)}
       </p>
       <h2 className="at-h">It has gone quiet.</h2>
       <p className="k-t14 k-f2 k-wrap">There was no sign of work for {howLong(row.sinceS + elapsedMs / 1000)}. A long step can look like this. Open it to see what it does, or to stop it.</p>

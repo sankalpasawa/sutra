@@ -37,6 +37,7 @@ export function Question({
   box,
   who,
   from,
+  of,
   show,
   q,
   why,
@@ -54,6 +55,8 @@ export function Question({
   box: string
   who?: { kind: FaceKind; no?: number; line: string }
   from?: ReactNode
+  /** The project that the team in `from` is a part of: one line, cut at its end. */
+  of?: string
   /** Where what the question is about can be seen. */
   show?: { to: string } | { onOpen: () => void }
   q: string
@@ -120,6 +123,11 @@ export function Question({
               <span className="k-row" style={{ gap: 8 }}>
                 <Mark state="ask" size={15} />
                 <span className="k-wrap k-b5">{from}</span>
+              </span>
+            )}
+            {of && (
+              <span className="k-m k-t13 k-ell" title={of}>
+                {of}
               </span>
             )}
             {who && <span className="k-m k-t13">{who.line}</span>}

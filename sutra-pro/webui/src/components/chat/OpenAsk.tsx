@@ -35,7 +35,7 @@ export function OpenAsk({ card, messageId }: { card: Asking; messageId: number }
   const { answer, ...on } = cardProps(item), asks = item.approval
   return (
     <div className="k-cd ask cc-ask">
-      <NeedsQuestion item={item} from={asks && [asks.step, asks.title].filter(Boolean).join(', a step of ')} show={asks && { to: projectRoute(asks.projectId) }} sending={answer} noYes={yes.status === 'ready' && yes.data.refused} {...on}>
+      <NeedsQuestion item={item} from={asks && (asks.step || asks.title)} of={asks?.step ? asks.title : undefined} show={asks && { to: projectRoute(asks.projectId) }} sending={answer} noYes={yes.status === 'ready' && yes.data.refused} {...on}>
         {yes.status === 'ready' ? <List items={yes.data.lines} /> : card.type === 'approval' && <List items={card.impact} label="A yes would" />}
         {asks && (
           <p className="k-t13 k-m">

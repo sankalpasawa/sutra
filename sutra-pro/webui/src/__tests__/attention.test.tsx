@@ -95,6 +95,20 @@ describe('the list', () => {
     expect(within(nav).getAllByText(/^Work \d+$/).map((e) => e.textContent)).toEqual(['Work 9', 'Work 10', 'Work 11'])
   })
 
+  it('a team that is a part of a project has that project in front of its name: a question the project of now, finished work the one that it was made for', async () => {
+    const [NOW, OLD] = ['prj_00000000000a', 'prj_00000000000b']
+    await openAttention([question({ dept_id: 'words', dept_name: 'Words' })], [finished(1, { dept_id: 'words', dept_name: 'Words', project_id: OLD }), finished(2)], {
+      'GET /api/projects': [{ id: NOW, title: 'Cafe site', status: 'running', teams: 3 }, { id: OLD, title: 'Old shop', status: 'done', teams: 3 }],
+      'GET /api/departments': [{ id: 'words', name: 'Words', node_status: 'waiting_on_you', project_id: NOW }],
+      'GET /api/state?dept=words&since=1000000000': () => errorEnvelope(404, 'not_found', 'no run'),
+    })
+    const nav = await list()
+    expect(await within(nav).findByText('Cafe site, Words')).toBeInTheDocument()
+    expect(within(nav).getByText('Old shop, Words')).toBeInTheDocument()
+    expect(within(nav).getByText('Team 2')).toBeInTheDocument()
+    expect(within(screen.getByRole('article')).getByText('Cafe site, Words')).toBeInTheDocument()
+  })
+
   it('adds the older results to the finished work of the last day, one line for one request', async () => {
     const result = (task: string, title: string) => ({ team: 'team-1', team_name: 'Team 1', task, run: 'r1', status: 'done', ended_at: '2026-11-20T08:00:00Z', title, file_count: 1, parts: [{ type: 'report', label: 'Report', is_program: false, file_count: 1, files: [] }], checks: { workflows: { passed: 1, of: 1 }, asked: null } })
     await openAttention([], [finished(1)], { 'GET /api/results': [result('tsk_000000000001', 'Work 1'), result('tsk_00000000000a', 'An older one')] })

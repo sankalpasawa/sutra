@@ -124,10 +124,13 @@ it('chooses nothing for you while the run behind the question cannot be read, an
 describe('a permission of a project', () => {
   const ANSWER = `POST /api/projects/${PROJECT}/approvals/apr_1`
 
-  it('names the step that asks, and what no answer comes to', async () => {
+  it('names the team that asks and its project under it, and what no answer comes to', async () => {
     await openAttention([permission()], [])
     const card = await screen.findByRole('article')
-    expect(card).toHaveTextContent('Banking, a step of Close the books')
+    const team = within(card).getByText('Banking'), project = within(card).getByText('Close the books')
+    expect(team.compareDocumentPosition(project) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(project).toHaveClass('k-ell') // one line, however long the request was that named it
+    expect(card).not.toHaveTextContent('a step of')
     expect(within(card).getAllByRole('radio').map((r) => r.closest('label')!.textContent)).toEqual(['Yes, this once1', 'Yes, always in this project2', 'No3'])
     expect(screen.getByText(/^No answer until/).parentElement).toHaveTextContent(/10:06 stops the whole project\. So does this computer when it sleeps/)
   })

@@ -14,6 +14,7 @@ import { clock, day, howLong } from '../../lib/when'
 import { draftOfRun } from '../recipes/fromRun'
 import { Again } from './Again'
 import type { Finished } from './entries'
+import { useWhose } from './useWhose'
 
 /** Decisions of the team that are named here; the run's own page has them all. */
 const FEW = 5
@@ -21,6 +22,7 @@ const FEW = 5
 /** Finished work: what came out, what the team settled without asking, and a box to start again from it. */
 export function DonePane({ done, onStarted }: { done: Finished; onStarted: (words: string) => void }): ReactElement {
   const { result: r } = done
+  const whose = useWhose()
   const { usd, seconds, recipe, decisions } = useMore(done)
   const passed = r?.asked ?? r?.workflows
   const facts = [
@@ -32,7 +34,7 @@ export function DonePane({ done, onStarted }: { done: Finished; onStarted: (word
     <>
       <p className="k-row k-t12 at-from">
         <Mark state="done" size={14} />
-        {done.deptName}, {day(done.at)} {clock(done.at)}
+        {whose(done)}, {day(done.at)} {clock(done.at)}
       </p>
       <h2 className="at-h k-wrap">{done.title}</h2>
       <p className="k-t14 k-f2">
