@@ -79,3 +79,36 @@ describe('Markdown render — formatted, never HTML', () => {
     expect(holdStreaming('done\n')).toBe('done\n')
   })
 })
+
+describe('a list inside a list', () => {
+  /** Every list of the page as "ol 1(…)" and "ul(…)", in the order of the page. */
+  const shape = (el: Element): string =>
+    [...el.children]
+      .filter((c) => /^(OL|UL)$/.test(c.tagName))
+      .map((l) => `${l.tagName === 'OL' ? `ol ${l.getAttribute('start') ?? 1}` : 'ul'}(${[...l.children].map((li) => `${li.childNodes[0].textContent}${shape(li)}`).join(' ')})`)
+      .join('')
+  const drawn = (text: string): string => {
+    const { container, unmount } = render(<Markdown text={text} />)
+    const out = shape(container.querySelector('.md')!)
+    unmount()
+    return out
+  }
+
+  it('stands lines of the same indent beside each other, at every level', () => {
+    expect(drawn('- a\n  - b\n  - c\n    - d\n    - e\n  - f\n- g')).toBe('ul(aul(b cul(d e) f) g)')
+    expect(drawn('  - a\n  - b\n- c')).toBe('ul(a b c)') // the first line may stand further in
+    expect(drawn('- a\n    - b\n  - c')).toBe('ul(aul(b c))')
+  })
+
+  it('gives an inner list its own kind, and a list of another kind its own numbers', () => {
+    expect(drawn('1. Read the prices\n   - from the page\n   - from the mail\n2. Put them in a table')).toBe('ol 1(Read the pricesul(from the page from the mail) Put them in a table)')
+    expect(drawn('- a\n  1. b\n  2. c')).toBe('ul(aol 1(b c))')
+    expect(drawn('1. a\n2. b\n- c\n- d\n3. e')).toBe('ol 1(a b)ul(c d)ol 3(e)')
+    expect(drawn('- a\n  4. b\n  5. c')).toBe('ul(aol 4(b c))')
+  })
+
+  it('keeps every line of a list that is deeper than it can nest', () => {
+    const deep = drawn(Array.from({ length: 12 }, (_, i) => `${'  '.repeat(i)}- p${i}`).join('\n'))
+    for (let i = 0; i < 12; i += 1) expect(deep).toContain(`p${i}`)
+  })
+})

@@ -145,32 +145,19 @@ const startsBlock = (lines: string[], i: number): boolean =>
 
 /* ---------------- block parse ---------------- */
 function listBlock(lines: string[], i: number): { item: MdListItem[]; next: number } {
-  // Parse one list run into a flat-by-indent tree. Kept simple: items nest when the indent grows.
+  // An item belongs to the last one above it that stands further left; one with the same indent stands beside it.
   const items: MdListItem[] = []
-  const stack: Array<{ indent: number; item: MdListItem }> = []
+  const stack: Array<{ indent: number; item: MdListItem }> = [] // the item read last, after the ones it stands in
   let j = i
   const goesOn = (line: string): boolean => !blank(line) && indentOf(line) > 0 && !fenceOpen(line)
   while (j < lines.length) {
     const it = listItem(lines[j])
     if (it) {
       const node: MdListItem = { ordered: it.ordered, start: it.start, lines: [it.words.trim()], children: [] }
-      while (stack.length > 0 && it.indent < stack[stack.length - 1].indent) stack.pop()
-      if (stack.length === 0 || it.indent <= stack[0].indent) {
-        if (stack.length === 0) {
-          items.push(node)
-          stack.length = 0
-          stack.push({ indent: it.indent, item: node })
-        } else {
-          items.push(node)
-          stack.length = 0
-          stack.push({ indent: it.indent, item: node })
-        }
-      } else if (stack.length < MAX_LIST_DEPTH) {
-        stack[stack.length - 1].item.children.push(node)
-        stack.push({ indent: it.indent, item: node })
-      } else {
-        stack[stack.length - 1].item.children.push(node)
-      }
+      while (stack.length > 0 && it.indent <= stack[stack.length - 1].indent) stack.pop()
+      const beside = stack.length > 0 ? stack[stack.length - 1].item.children : items
+      beside.push(node)
+      if (stack.length < MAX_LIST_DEPTH) stack.push({ indent: it.indent, item: node })
       j += 1
       continue
     }
@@ -396,21 +383,34 @@ function renderLines(lines: string[], keyer: () => number, rt?: RenderText): Rea
   return out
 }
 
-function renderListItems(items: MdListItem[], keyer: () => number, rt?: RenderText): ReactNode[] {
-  return items.map((it) => {
-    const key = keyer()
-    const kids = it.children.length
-      ? it.ordered
-        ? <ol className="md-l">{renderListItems(it.children, keyer, rt)}</ol>
-        : <ul className="md-l">{renderListItems(it.children, keyer, rt)}</ul>
-      : null
-    return (
-      <li key={key}>
+/** Items that stand beside each other: numbers and points are lists of their own, so where the kind changes a new list begins. */
+function renderList(items: MdListItem[], keyer: () => number, rt?: RenderText): ReactNode[] {
+  const out: ReactNode[] = []
+  let at = 0
+  while (at < items.length) {
+    const { ordered, start } = items[at]
+    const next = items.findIndex((it, i) => i > at && it.ordered !== ordered)
+    const end = next < 0 ? items.length : next
+    const rows = items.slice(at, end).map((it) => (
+      <li key={keyer()}>
         {renderLines(it.lines, keyer, rt)}
-        {kids}
+        {renderList(it.children, keyer, rt)}
       </li>
+    ))
+    out.push(
+      ordered ? (
+        <ol key={keyer()} className="md-l" start={start !== 1 ? start : undefined}>
+          {rows}
+        </ol>
+      ) : (
+        <ul key={keyer()} className="md-l">
+          {rows}
+        </ul>
+      ),
     )
-  })
+    at = end
+  }
+  return out
 }
 
 function renderBlocks(blocks: MdBlock[], keyer: () => number, rt?: RenderText): ReactNode[] {
@@ -447,20 +447,8 @@ function renderBlocks(blocks: MdBlock[], keyer: () => number, rt?: RenderText): 
             {renderBlocks(b.blocks, keyer, rt)}
           </blockquote>
         )
-      case 'list': {
-        const first = b.items[0]
-        if (first?.ordered)
-          return (
-            <ol key={key} className="md-l" start={first.start !== 1 ? first.start : undefined}>
-              {renderListItems(b.items, keyer, rt)}
-            </ol>
-          )
-        return (
-          <ul key={key} className="md-l">
-            {renderListItems(b.items, keyer, rt)}
-          </ul>
-        )
-      }
+      case 'list':
+        return <Fragment key={key}>{renderList(b.items, keyer, rt)}</Fragment>
       case 'table':
         return (
           <div key={key} className="md-tw">
