@@ -96,7 +96,7 @@ def synthetic(data, tmp_path, monkeypatch):
 def test_the_two_packaged_practice_packs_are_no_skills_but_stay_in_the_corpus(lib):
     client, _data, _ = lib
     answer = body(get(client, "/api/vault/library?kind=skill"))
-    assert answer == {"kind": "skill", "items": [], "total": 0, "offset": 0, "limit": 24, "counts": {"base": 0, "starter": 0, "agent": 0, "hidden_mock": 0, "unverified": 0},
+    assert answer == {"kind": "skill", "items": [], "total": 0, "offset": 0, "limit": 24, "counts": {"base": 0, "starter": 0, "agent": 0, "hidden_mock": 0, "unverified": 0, "proven": 0, "provisional": 0, "dropped": 0},
                       "truncated": False}
     packs = client.app.state.vault.corpus().skills
     assert sorted(n.id for n in packs) == ["library/skills/money-movement.md", "library/skills/product-build.md"] and {n.origin for n in packs} == {"pack"}, "not vacuous: they exist"
@@ -255,6 +255,7 @@ def test_a_template_item_says_what_it_is_who_made_it_and_for_whom(lib):
                     "made_by": {"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:11:11"}, "mtime": item["mtime"], "reused": 0, "artifact": "website", "type_label": None,
                     "section": "Pages", "version": 2, "template_kind": "specialised", "business": "Corner Shop", "fields": 1, "extends": None,
                     "family": "library/website/pages/checkout", "version_count": 1, "used_runs": 0, "last_used": None,
+                    "about": "Checkout pages for Pages.", "uses": 0, "checked": 0, "passed": 0,
                     "versions": [{"version": 2, "path": "library/website/pages/checkout/v2.md", "origin": "agent",
                                   "made_by": {"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:11:11"}, "mtime": item["mtime"], "reused": 0}]}
     assert isinstance(item["mtime"], int) and item["type_label"] is None, "D840: no list of types labels a template's artifact"

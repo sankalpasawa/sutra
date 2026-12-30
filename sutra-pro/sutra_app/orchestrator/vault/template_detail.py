@@ -13,7 +13,7 @@ from typing import Any
 from sutra_app.orchestrator.vault import library as LIB
 from sutra_app.orchestrator.vault.model import Corpus, Note
 
-__all__ = ["SCHEMA", "USES_MAX", "parse_entry", "template_detail"]
+__all__ = ["SCHEMA", "USES_MAX", "Runs", "card_facts", "parse_entry", "template_detail"]
 
 SCHEMA = "template-detail/1"
 USES_MAX = 300                       # the newest uses shown; `uses_total` says how many there are
@@ -145,7 +145,7 @@ def _changes(prev: dict | None, cur: dict) -> dict | None:
             "rules_removed": sorted(pr - cr), "values_changed": sorted(k for k in set(cf) & set(pf) if cf[k] != pf[k])}
 
 
-class _Runs:
+class Runs:
     """The runs the uses name, read once each per request: the run's team, and the two files a use row needs."""
 
     def __init__(self, corpus: Corpus) -> None:
@@ -199,7 +199,7 @@ def _choice(dec: dict | None) -> dict:
     return {"chosen_by": by, "pick_rejected": refused, "shape_fit": fits}
 
 
-def _use_rows(name: str, family: list[Note], runs: _Runs) -> list[dict]:
+def _use_rows(name: str, family: list[Note], runs: Runs) -> list[dict]:
     rows = []
     for note in family:
         _, meta = _spec_meta(note)
@@ -222,6 +222,22 @@ def _use_rows(name: str, family: list[Note], runs: _Runs) -> list[dict]:
                          "checks": _checks(w), **_choice(dec)})
     rows.sort(key=lambda r: (r["date"] or "", r["run"], r["workflow"] or ""), reverse=True)
     return rows
+
+
+def card_facts(group: list[Note], runs: Runs) -> dict:
+    """What a card says beyond its own record: what the template is for, and how the workflows that used it went (the runs that made it left out, as in
+    `summary.uses`). `checked` counts those that ended: one that was never finished says nothing about the template. `group` is newest first."""
+    spec, meta = _spec_meta(group[0])
+    ended = []
+    for note in group:
+        maker = str((note.made_by or {}).get("run") or "")
+        for use in (_spec_meta(note)[1] if note is not group[0] else meta).get("used_by") or []:
+            if not isinstance(use, dict) or not _clip(use.get("run"), 200) or str(use["run"]) == maker:
+                continue
+            _, workflows = runs.files(str(use["run"])[:200])
+            ended.append(_checks(next((w for w in workflows if w.get("id") == use.get("workflow")), None)))
+    passed = ended.count("passed")
+    return {"about": _clip(meta.get("use_when"), 300) or _clip(spec.get("description"), 300), "uses": len(ended), "passed": passed, "checked": passed + ended.count("failed")}
 
 
 def template_detail(corpus: Corpus, entry: str, family: str | None = None) -> dict | None:
@@ -257,7 +273,7 @@ def template_detail(corpus: Corpus, entry: str, family: str | None = None) -> di
         versions.append({"version": v.version, "path": v.id, "origin": v.origin, "created": _clip(vm.get("created"), 40) or (v.made_by or {}).get("date"),
                          "made_by": v.made_by, "changes": _changes(prev, vs)})
         prev = vs
-    runs = _Runs(corpus)
+    runs = Runs(corpus)
     uses = _use_rows(note.title, group, runs)
     # "used" means what the Library's card counts (reuse_runs): a run other than the one that made the version it used
     other = [u for u in uses if not u["made_here"]]

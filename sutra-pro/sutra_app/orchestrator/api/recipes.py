@@ -1,7 +1,7 @@
 """The Recipes routes (Devin parity DV-3; SUTRA_RECIPES_V1). Mounted by `create_app` only while the flag is on: with it off none of these paths exists (404 from the framework, before any token check).
 
-    GET  /api/recipes            ?archived=0|1                       -> [{id, title, kind: own|starter, status, version, overview, updated_at}]   (the owner's, then the four starters)
-    GET  /api/recipes/{id}       ?version=n                          -> the recipe with its body and its versions
+    GET  /api/recipes            ?archived=0|1                       -> [{id, title, kind: own|starter, status, version, overview, updated_at, used, last_used}]   (the owner's, then the four starters)
+    GET  /api/recipes/{id}       ?version=n                          -> the recipe with its body, its versions, how often it was started and what the last finished start cost (`last_time`: {at, usd, seconds} | null)
     POST /api/recipes            {title, body, note?}                -> 201 {id, version}                  (token)
     PUT  /api/recipes/{id}       {title?, body, note?}               -> {id, version}                      a new version (token)
     POST /api/recipes/{id}/revert    {version}                       -> {id, version}                      a new version with the words of an old one (token)
@@ -107,7 +107,7 @@ def build_router() -> APIRouter:
     @router.get("/api/recipes/{recipe_id}", summary="One recipe, with its words and its versions")
     async def one(request: Request, recipe_id: str, version: int | None = Query(None, ge=1)) -> RedactedJSONResponse:
         service = _service(request)
-        return _json(request, await run_blocking(lambda: service.get(recipe_id, version)))
+        return _json(request, await run_blocking(lambda: service.read(recipe_id, version)))
 
     @router.put("/api/recipes/{recipe_id}", summary="Change a recipe: a new version", dependencies=[Depends(require_token)])
     async def change(request: Request, recipe_id: str, body: RecipeIn) -> RedactedJSONResponse:

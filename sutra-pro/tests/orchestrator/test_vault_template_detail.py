@@ -149,3 +149,16 @@ def test_a_use_adaptation_chose_says_so_with_the_picks_code_refused_and_the_word
     assert use["shape_fit"] == [{"field": "rows", "by": "fact word", "words": ["rows"]},
                                 {"field": "lines", "by": "cited fact", "words": [], "fact": "Show one line per test mail"},
                                 {"field": "x", "by": "fact word", "words": []}], "a cited fact keeps its words; an unknown way is a fact word"
+
+
+def test_a_card_says_what_the_template_is_for_and_how_its_uses_went(lib):  # noqa: F811
+    client, data, _ = lib
+    _world(data)
+    use = {"workflow": "W-6", "atom": "W-6.a1", "action": "reused"}
+    vdir = _version(data, 4, used_by=[{**use, "run": RUN}, {**use, "run": RUN, "workflow": "W-7"}, {**use, "run": RUN, "workflow": "W-8"}, {**use, "run": "j2-20261214-090000-made"}])
+    meta = json.loads((vdir / "meta.json").read_text())
+    (vdir / "meta.json").write_text(json.dumps({**meta, "use_when": "a workflow reads mail"}))
+    make_run(data, "web", RUN, files={"workflows.json": json.dumps([{"id": "W-6", "status": "done"}, {"id": "W-7", "status": "failed"}, {"id": "W-8", "status": "running"}])})
+    card = body(client.get("/api/vault/library?kind=template&origin=agent"))["items"][0]
+    assert card["about"] == "a workflow reads mail"
+    assert (card["uses"], card["checked"], card["passed"]) == (4, 3, 2), "the one that made it is no use, and the one still going is not counted as checked"

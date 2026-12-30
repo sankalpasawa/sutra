@@ -14,7 +14,10 @@ token is needed or checked, as for every read of the app.
                                                     `reused` (how many runs, other than the one that made it, used the template: counted once per build from the runs'
                                                     `extends` relations and the version's own record, never per request; always 0 for a skill, as no run records which skill it
                                                     used); a template also has `fields` (how many its record lists, a generic across its
-                                                    sections) and `extends` (the id of the template it extends), each null when the record says none
+                                                    sections) and `extends` (the id of the template it extends), each null when the record says none; `about` (what it is for),
+                                                    and `uses`, `checked` and `passed` (the workflows that used it, those that ended, those that passed)
+                                                    A skill page takes `standing=proven|provisional|dropped` too, and `counts` says how many of each there are
+    GET /api/vault/skill?name=                   -> one workflow skill whole: its item, `versions`, `uses` (the newest 100, of `use_total`) and its last `test`
     GET /api/vault/resolve?ref=[&source=]        -> `{target: {type: doc|department|run|agent, ...}, also?}`: a path, a `[[name]]`, a department, a run id or a typed ref
     GET /api/vault/filing?path=                  -> where the note is filed: department, run, builder
     GET /api/vault/links?path=                   -> `outgoing` (wikilinks and typed relations), `backlinks` with a quote, the note's `run` with its transcripts
@@ -86,8 +89,13 @@ def build_router() -> APIRouter:
 
     @router.get("/library", summary="The templates or skills an agent made, or that are built in, one page at a time")
     async def library(request: Request, kind: Literal["template", "skill"] = Query("template"), origin: str = Query("", max_length=60), q: str = Query("", max_length=300),
-                      offset: int = Query(0, ge=0, le=100000), limit: int = Query(24, ge=1, le=100)) -> RedactedJSONResponse:
-        return _json(request, await run_blocking(lambda: _service(request).library(kind, origin, q, offset, limit)))
+                      offset: int = Query(0, ge=0, le=100000), limit: int = Query(24, ge=1, le=100),
+                      standing: Literal["", "proven", "provisional", "dropped"] = Query("")) -> RedactedJSONResponse:
+        return _json(request, await run_blocking(lambda: _service(request).library(kind, origin, q, offset, limit, standing or None)))
+
+    @router.get("/skill", summary="One workflow skill whole: its versions, its uses and its last test")
+    async def skill(request: Request, name: str = Query(..., min_length=1, max_length=200)) -> RedactedJSONResponse:
+        return _json(request, await run_blocking(lambda: _service(request).skill(name)))
 
     @router.get("/template", summary="One template whole: its fields, rules, versions and every run that used it (D805)")
     async def template(request: Request, entry: str = Query(..., min_length=1, max_length=300),

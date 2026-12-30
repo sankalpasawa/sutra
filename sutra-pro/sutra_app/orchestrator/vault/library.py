@@ -16,14 +16,14 @@ Only an `agent` item names its maker (`made_by`): a built-in example is made by 
 Hidden notes stay in the corpus: they are still readable by path and `[[name]]` still resolves to them (the over-filtering guard). The LISTS (the Vault tree, the Vault search, the
 Library page) and the Vault GRAPH (and the typed relations of `links`) leave them out, all through `in_vault`. Anything that cannot be proven is `unverified`, never guessed visible.
 """
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from sutra_app.orchestrator.errors import AppError
 from sutra_app.orchestrator.vault.model import Corpus, Note
 
 __all__ = ["BASE", "STARTER", "AGENT", "MOCK", "UNVERIFIED", "PACK", "VERSION", "LISTED", "RULES_SHOWN", "PAGE_DEFAULT", "PAGE_MAX", "SeedKey", "seed_rows", "classify_version", "in_vault",
-           "parse_origins", "library_page", "field_count", "extends_of", "recorded_runs", "reuse_counts", "reuse_runs", "family_of", "run_date"]
+           "STANDINGS", "standing_of", "parse_origins", "library_page", "skill_item", "field_count", "extends_of", "recorded_runs", "reuse_counts", "reuse_runs", "family_of", "run_date"]
 
 BASE, STARTER, AGENT = "base", "starter", "agent"
 MOCK, UNVERIFIED, PACK = "mock", "unverified", "pack"
@@ -31,6 +31,7 @@ VERSION = "version"                                              # D679: an earl
 LISTED = (BASE, STARTER, AGENT)                                  # what the Library may show; the others are counted, never listed
 _RANK = {BASE: 0, AGENT: 1, STARTER: 2}                          # built-ins first, then what an agent made here, then the shipped examples
 RULES_SHOWN = 12                                                 # the rules of a skill an item carries; `rule_count` is the whole number
+STANDINGS = ("proven", "provisional", "dropped")
 PAGE_DEFAULT = 24
 PAGE_MAX = 100
 _TEXT_MAX = 200
@@ -182,6 +183,11 @@ def _item(note: Note, kind: str) -> dict[str, Any]:
             "business": note.business, "fields": note.fields, "extends": note.extends}
 
 
+def skill_item(note: Note) -> dict[str, Any]:
+    """One skill as a list shows it."""
+    return _item(note, "skill")
+
+
 def _workflow_skill(note: Note) -> dict[str, Any]:
     """What a workflow skill (D679, `engine/wf_skills.py`) adds to its item: when to use it, whether it is on trial or proven, and its record. {} for any other skill."""
     view = note.handle[1] if note.source == "skill" and isinstance(note.handle, tuple) and len(note.handle) == 2 and isinstance(note.handle[1], dict) else None
@@ -194,11 +200,17 @@ def _workflow_skill(note: Note) -> dict[str, Any]:
             "need": _text(source.get("need")) if source.get("kind") == "written" else None,      # the need it was written for, in the planner's own words
             "test_command": str(view["test_command"])[:_SKILL_TEXT_MAX] if view.get("ready") is True and isinstance(view.get("test_command"), str) else None,
             "waiting": str(view["waiting"])[:_SKILL_TEXT_MAX] if view.get("status") == "provisional" and isinstance(view.get("waiting"), str) else None,
-            "version_used": int(view.get("version_used") or 0), "version_passed": int(view.get("version_passed") or 0),
+            "last_used": view.get("last_used"), "version_used": int(view.get("version_used") or 0), "version_passed": int(view.get("version_passed") or 0),
             "replay_version": view.get("replay_version") if view.get("ready") is True else None,
             "replay_workflow": view.get("replay_workflow") if view.get("ready") is True else None,
             "test_shell": _text(view.get("test_shell")) if view.get("ready") is True else None,
             "why": _text(view.get("why")) if view.get("status") == "dropped" else None}
+
+
+def standing_of(note: Note) -> str:
+    """Where a skill stands: `provisional`, `proven` or `dropped`; `rules` for the practice an agent wrote as rules, which has no trial."""
+    status = _workflow_skill(note).get("status")
+    return status if status in STANDINGS else "rules"
 
 
 def _sort_key(note: Note) -> tuple[int, str, str, str]:
@@ -244,8 +256,10 @@ def _card(group: list[Note]) -> dict[str, Any]:
             "versions": [{"version": n.version, "path": n.id, "origin": n.origin, "made_by": n.made_by, "mtime": n.mtime, "reused": n.reused} for n in group]}
 
 
-def library_page(corpus: Corpus, kind: str, origins: Iterable[str] = LISTED, q: str = "", offset: int = 0, limit: int = PAGE_DEFAULT) -> dict[str, Any]:
-    """One page of the Library. `kind` is `template` or `skill`; `origins` narrows templates (a skill is listed only when an agent made it, so it has no choice to make).
+def library_page(corpus: Corpus, kind: str, origins: Iterable[str] = LISTED, q: str = "", offset: int = 0, limit: int = PAGE_DEFAULT,
+                 card: Callable[[list[Note]], dict[str, Any]] | None = None, standing: str | None = None) -> dict[str, Any]:
+    """One page of the Library. `kind` is `template` or `skill`; `origins` narrows templates (a skill is listed only when an agent made it, so it has no choice to make),
+    `standing` narrows skills. `card` adds what has to be read from disk to the templates of the asked page, and to no other.
     `total` is after `origins` and `q`; `counts` ignore both and say what the whole library holds, hidden items included; `truncated` says template versions beyond the
     listing cap were left out (so `counts` and `total` are short of what is on disk). The order is total and stable: origin rank
     (`base`, `agent`, `starter`), artifact label, title, path, so pages never overlap or skip.
@@ -258,6 +272,7 @@ def library_page(corpus: Corpus, kind: str, origins: Iterable[str] = LISTED, q: 
         for n in pool:
             if slots.get(n.origin or ""):
                 counts[slots[n.origin or ""]] += 1
+        counts.update({s: sum(1 for n in pool if n.origin == AGENT and standing_of(n) == s) for s in STANDINGS})
     else:
         seen: dict[str, set[str]] = {s: set() for s in counts}
         for n in pool:
@@ -267,10 +282,10 @@ def library_page(corpus: Corpus, kind: str, origins: Iterable[str] = LISTED, q: 
         counts["all"] = len({family_of(n) for n in pool if n.origin in LISTED})
     wanted = {AGENT} if kind == "skill" else set(origins)
     needle = (q or "").strip().lower()
-    shown = sorted((n for n in pool if n.origin in wanted and (not needle or _matches(n, needle, kind))), key=_sort_key)
+    shown = sorted((n for n in pool if n.origin in wanted and (not needle or _matches(n, needle, kind)) and (kind != "skill" or not standing or standing_of(n) == standing)), key=_sort_key)
     if kind == "template":
         cards = _families(shown)
-        return {"kind": kind, "items": [_card(g) for g in cards[offset:offset + limit]], "total": len(cards), "offset": offset, "limit": limit, "counts": counts,
+        return {"kind": kind, "items": [{**_card(g), **(card(g) if card else {})} for g in cards[offset:offset + limit]], "total": len(cards), "offset": offset, "limit": limit, "counts": counts,
                 "truncated": corpus.library_truncated}
     return {"kind": kind, "items": [_item(n, kind) for n in shown[offset:offset + limit]], "total": len(shown), "offset": offset, "limit": limit, "counts": counts,
             "truncated": corpus.library_truncated}

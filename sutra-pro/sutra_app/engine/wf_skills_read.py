@@ -248,11 +248,12 @@ def view(name: object, lib: Optional[str] = None, cfg: Optional[dict] = None) ->
         return None
     e = _entry(rec, None) or {}
     c, cfg = counts(rec, lib), cfg or settings(lib)
-    mine = [u for u in uses(rec["name"], lib) if u.get("version") == rec["version"]]
+    rows = uses(rec["name"], lib)
+    mine = [u for u in rows if u.get("version") == rec["version"]]
     is_ready = ready(rec, lib, cfg)
     rp = find_replay(rec, lib) if is_ready else None
     return {"name": rec["name"], "description": rec.get("description", ""), "status": rec["status"], "version": rec["version"],
-            **c, "version_used": len(mine), "version_passed": sum(1 for u in mine if u.get("passed") is True),
+            **c, "last_used": max([u["at"] for u in rows if isinstance(u.get("at"), int)], default=None), "version_used": len(mine), "version_passed": sum(1 for u in mine if u.get("passed") is True),
             "ready": is_ready, "replay_version": rp.get("used_version") if rp else None,
             "replay_id": rp.get("id") if rp else None, "replay_workflow": _workflow_name(rp) if rp else None, "waiting": None if is_ready or rec["status"] != PROVISIONAL else waiting(rec, c, lib, cfg),
             "source": e.get("source"), "made_by": (rec["versions"][0] or {}).get("made_by"),

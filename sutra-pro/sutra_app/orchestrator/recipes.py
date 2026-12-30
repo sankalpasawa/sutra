@@ -88,11 +88,16 @@ def clean_body(raw: Any, redact: Callable[[str], str] | None = None) -> dict[str
     return body
 
 
+def _opening(title: str) -> str:
+    """How every request made from a recipe begins: it names the recipe, so a start can be found again."""
+    return f"Use my recipe “{title}”."
+
+
 def _compose(title: str, body: dict[str, Any], values: list[str]) -> str:
     """The request a recipe becomes, with `values` for the blanks (`$$` is one dollar sign)."""
     def fill(text: str) -> str:
         return _BLANK.sub(lambda m: "$" if m.group(1) == "$" else values[int(m.group(1)) - 1], text)
-    parts = [f"Use my recipe “{title}”. {fill(body['overview'])}".strip(), "Do these steps in order:"]
+    parts = [f"{_opening(title)} {fill(body['overview'])}".strip(), "Do these steps in order:"]
     parts += [f"{i}. {fill(line)}" for i, line in enumerate(body["procedure"], 1)]
     for part, head in (("specifications", "The result must be like this:"), ("advice", "Good to know:"), ("forbidden", "Never do these:")):
         if body[part]:
@@ -173,13 +178,38 @@ class RecipeService:
         own = [{"id": r["id"], "title": r["title"], "kind": "own", "status": r["status"], "version": r["current_version"], "overview": json.loads(r["body_json"]).get("overview", ""),
                 "updated_at": iso_z(r["updated_at"])} for r in rows]
         starters = [] if archived else [{"id": k, "title": v["title"], "kind": "starter", "status": "active", "version": 1, "overview": v["body"]["overview"], "updated_at": None} for k, v in STARTERS.items()]
-        return own + starters
+        starts = self._starts([row["title"] for row in own + starters])
+        return [{**row, "used": len(starts[row["title"]]), "last_used": iso_z(starts[row["title"]][0]["at"]) if starts[row["title"]] else None} for row in own + starters]
+
+    def _starts(self, titles: list[str]) -> dict[str, list[Any]]:
+        """`{title: its starts, the newest first}`: the owner's lines that begin as a request of that recipe does. A start in the company chat is copied to the team that does it, so the copy (its task
+        names the first line as its origin) is not counted again. A recipe that got a new name starts from none: its old requests carry the old name."""
+        rows = self.db.conn().execute("SELECT m.id, m.at, m.text, m.task_id FROM chat_messages m LEFT JOIN tasks t ON t.id = m.task_id WHERE m.role = 'user' AND m.text LIKE 'Use my recipe %' "
+                                      "AND t.origin_message_id IS NULL ORDER BY m.at DESC, m.id DESC").fetchall()
+        return {title: [r for r in rows if r["text"].startswith(_opening(title))] for title in titles}
+
+    def _last_time(self, starts: list[Any]) -> dict[str, Any] | None:
+        """What the newest start whose work is over cost: `{at, usd, seconds}`. `usd` is null when no call of it has a price, and there is no answer for a recipe that never finished anything."""
+        conn = self.db.conn()
+        for start in starts:
+            tasks = conn.execute("SELECT id, status, started_at, ended_at FROM tasks WHERE origin_message_id = ? OR id = ?", (start["id"], start["task_id"])).fetchall()
+            if not tasks or any(t["status"] not in ("done", "done_with_open_items") or t["started_at"] is None or t["ended_at"] is None for t in tasks):
+                continue
+            usd = conn.execute(f"SELECT sum(usd) FROM usage_ledger WHERE provider != 'stub' AND task_id IN ({','.join('?' * len(tasks))})", [t["id"] for t in tasks]).fetchone()[0]
+            return {"at": iso_z(start["at"]), "usd": None if usd is None else round(float(usd), 2), "seconds": max(t["ended_at"] for t in tasks) - min(t["started_at"] for t in tasks)}
+        return None
 
     def _body(self, recipe_id: str, version: int) -> dict[str, Any]:
         row = self.db.conn().execute("SELECT body_json FROM recipe_versions WHERE recipe_id = ? AND version = ?", (recipe_id, version)).fetchone()
         if row is None:
             raise NotFound("that version")
         return json.loads(row["body_json"])
+
+    def read(self, recipe_id: str, version: int | None = None) -> dict[str, Any]:
+        """A recipe with what is known of its starts: how many, the last one, and what the last finished one cost."""
+        found = self.get(recipe_id, version)
+        starts = self._starts([found["title"]])[found["title"]]
+        return {**found, "used": len(starts), "last_used": iso_z(starts[0]["at"]) if starts else None, "last_time": self._last_time(starts)}
 
     def get(self, recipe_id: str, version: int | None = None) -> dict[str, Any]:
         if _STARTER.match(recipe_id):

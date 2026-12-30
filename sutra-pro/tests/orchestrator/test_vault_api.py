@@ -83,7 +83,7 @@ def test_the_flag_is_read_from_the_settings_on_every_request_and_off_says_how_to
 def test_every_route_is_a_read_and_nothing_can_write_through_the_vault(vault):
     client, services, tmp = vault
     routes = routes_under(client.app, "/api/vault")
-    assert sorted(r.path for r in routes) == sorted(f"/api/vault/{x}" for x in ("tree", "doc", "search", "library", "template", "resolve", "filing", "links", "graph"))
+    assert sorted(r.path for r in routes) == sorted(f"/api/vault/{x}" for x in ("tree", "doc", "search", "library", "skill", "template", "resolve", "filing", "links", "graph"))
     assert all(r.methods <= {"GET", "HEAD"} for r in routes), "nine reads (D805 added template), and no other method"
     before = sorted(str(p) for p in tmp.rglob("*") if p.is_file() and "claude" not in p.parts)
     counts = {t: services.db.conn().execute(f"SELECT count(*) FROM {t}").fetchone()[0] for t in ("tasks", "meta", "chat_messages", "atoms")}

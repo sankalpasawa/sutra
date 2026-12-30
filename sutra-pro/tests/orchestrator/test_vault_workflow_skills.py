@@ -3,7 +3,8 @@ trial, proven or dropped (and then why), its version and its record. A skill no 
 import os
 from pathlib import Path
 
-from orchestrator.test_vault_library import body, get, lib  # noqa: F401
+from orchestrator.test_vault_library import RUN, body, get, lib  # noqa: F401
+from orchestrator.vault_rig import make_run
 
 from sutra_app.engine import wf_skills
 
@@ -135,3 +136,38 @@ def test_a_ready_skills_command_names_its_version_and_shell(lib):  # noqa: F811
     item = skills(client)["items"][0]
     assert "--version 1 " in item["test_command"] and item["replay_version"] == 1
     assert item["test_shell"] == ("PowerShell" if os.name == "nt" else "a terminal")
+
+
+def test_the_list_counts_and_narrows_skills_by_where_they_stand(lib):  # noqa: F811
+    client, data, _ = lib
+    store = str(Path(data) / "library")
+    wf_skills.save("paged-services", DESC, BODY, made_by=MADE, lib=store)
+    wf_skills.save("python-start-file", "How to write a start file for a Python package. Use when a scheduler starts it.", BODY, made_by=MADE, lib=store)
+    wf_skills.record_use("paged-services", 1, True, lib=store, now=1796119200)
+    wf_skills.drop("python-start-file", "it did no better than no skill", lib=store)
+    answer = skills(client)
+    assert {k: answer["counts"][k] for k in ("proven", "provisional", "dropped", "agent")} == {"proven": 0, "provisional": 1, "dropped": 1, "agent": 2}
+    dropped = body(get(client, "/api/vault/library?kind=skill&standing=dropped"))
+    assert [i["title"] for i in dropped["items"]] == ["python-start-file"] and dropped["total"] == 1
+    assert next(i for i in answer["items"] if i["title"] == "paged-services")["last_used"] == 1796119200
+    assert get(client, "/api/vault/library?kind=skill&standing=other").status_code == 422
+
+
+def test_one_skill_whole_has_its_versions_its_uses_and_its_test(lib):  # noqa: F811
+    client, data, _ = lib
+    store = str(Path(data) / "library")
+    make_run(data, "web", RUN, files={"workflows.json": '[{"id": "W-9", "name": "Read the pages", "status": "done"}]'})
+    wf_skills.save("paged-services", DESC, BODY, source={"kind": "written", "need": "paging"}, made_by=MADE, lib=store, now=1796119200)
+    wf_skills.record_use("paged-services", 1, False, run=RUN, workflow="W-9", attempts=2, notes=["say which page"], lib=store, now=1796119300)
+    wf_skills.save("paged-services", DESC, BODY + "- A newer trap.\n", into="paged-services", source={"kind": "rewrite"}, made_by={"run": RUN, "workflow": "W-9"}, lib=store, now=1796119400)
+    wf_skills.record_use("paged-services", 2, True, run="j2-20261202-100000-2", workflow="W-1", lib=store, now=1796119500)
+    wf_skills.promote("paged-services", {"winner": "skill", "version": 2, "at": 1796119600}, lib=store)
+    got = body(get(client, "/api/vault/skill?name=paged-services"))
+    assert got["schema"] == "skill-detail/1" and got["status"] == "proven" and got["description"] == DESC
+    assert [(v["version"], v["from"], v["at"], v["path"]) for v in got["versions"]] == [
+        (2, "rewrite", "2026-12-01T10:03:20Z", "library/workflow-skills/paged-services.md"), (1, "written", "2026-12-01T10:00:00Z", "library/workflow-skills/paged-services/v1.md")]
+    assert got["versions"][0]["made_by"] == {"run": RUN, "team": "web", "workflow": "W-9", "workflow_name": "Read the pages"}
+    assert [(u["workflow"], u["workflow_name"], u["team"], u["passed"], u["version"]) for u in got["uses"]] == [("W-1", None, None, True, 2), ("W-9", "Read the pages", "web", False, 1)]
+    assert got["uses"][1]["notes"] == ["say which page"] and got["use_total"] == 2
+    assert got["test"] == {"winner": "skill", "version": 2, "at": "2026-12-01T10:06:40Z"}
+    assert get(client, "/api/vault/skill?name=nothing-like-it").status_code == 404

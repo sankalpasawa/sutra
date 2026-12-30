@@ -1,9 +1,9 @@
-"""`VaultService`: the eight reads behind `/api/vault/*`, the facade the routes call (design section 5). Read-only: it reads SQLite and the folders and writes nothing.
+"""`VaultService`: the reads behind `/api/vault/*`, the facade the routes call (design section 5). Read-only: it reads SQLite and the folders and writes nothing.
 
     tree      the department > run > document tree, with `unfiled`, `library`, `notes` and `transcripts`            (the old `/tree`)
     doc       one note: its text, its filing, its frontmatter and the first of its backlinks                         (the old `/doc`, now with the content)
     search    notes by title, then by body, newest first, with server-built plain-text snippets, paged             (the old `/search`)
-    library   the templates or skills an agent made or that are built in, with their `origin`, paged                  (NEW)
+    library   the templates or skills an agent made or that are built in, with their `origin`, paged; `template` and `skill` are one of them, whole
     resolve   a path, a `[[name]]`, a department or a run id to a TYPED target, collisions listed                    (the old `/resolve`)
     filing    where a note is filed: department, run, builder                                                        (the old `/charter`, re-pointed, DV2)
     links     a note's outgoing links and its backlinks, with the typed relations                                    (NEW)
@@ -23,6 +23,7 @@ from sutra_app.orchestrator.errors import AppError
 from sutra_app.orchestrator.vault import graph as G
 from sutra_app.orchestrator.vault import library as LIB
 from sutra_app.orchestrator.vault import links as L
+from sutra_app.orchestrator.vault import skill_detail as SD
 from sutra_app.orchestrator.vault import sources
 from sutra_app.orchestrator.vault import template_detail as TD
 from sutra_app.orchestrator.vault.guards import valid_note_id
@@ -204,15 +205,26 @@ class VaultService:
                 "truncated": offset + len(documents) < len(ordered) or offset + len(page) < len(records)}
 
     # ---- library
-    def library(self, kind: str = "template", origin: str | None = None, q: str = "", offset: int = 0, limit: int = LIB.PAGE_DEFAULT) -> dict[str, Any]:
-        """One page of the Library: the templates or the skills the server can prove an agent made, or that are built in (`library.py`). `origin` is the raw comma list."""
-        return LIB.library_page(self.corpus(), kind, LIB.parse_origins(origin), q, offset, limit)
+    def library(self, kind: str = "template", origin: str | None = None, q: str = "", offset: int = 0, limit: int = LIB.PAGE_DEFAULT,
+                standing: str | None = None) -> dict[str, Any]:
+        """One page of the Library: the templates or the skills the server can prove an agent made, or that are built in (`library.py`). `origin` is the raw comma list, `standing` one of
+        `library.STANDINGS`. A template's item also says what it is for and how its uses went (`template_detail.card_facts`)."""
+        corpus = self.corpus()
+        runs = TD.Runs(corpus)
+        return LIB.library_page(corpus, kind, LIB.parse_origins(origin), q, offset, limit, lambda group: TD.card_facts(group, runs), standing)
 
     def template(self, entry: str, family: str | None = None) -> dict[str, Any]:
         """One template whole, for the Library's detail page (`template_detail.py`, D805). No listed template of that name and version: a 404."""
         got = TD.template_detail(self.corpus(), entry, family)
         if got is None:
             raise AppError("not_found", f"no template {(entry or '').strip()[:200]}")
+        return got
+
+    def skill(self, name: str) -> dict[str, Any]:
+        """One workflow skill whole (`skill_detail.py`): its versions, its uses and its last test. No listed skill of that name: a 404."""
+        got = SD.skill_detail(self.corpus(), (name or "").strip())
+        if got is None:
+            raise AppError("not_found", f"no skill {(name or '').strip()[:200]}")
         return got
 
     # ---- resolve

@@ -8,8 +8,10 @@ from fastapi.testclient import TestClient
 from orchestrator.projects_rig import PRig  # noqa: F401
 from orchestrator.test_projects_adopt import BASE, HEADERS, make_app, rows
 from orchestrator.test_scripted_conversation import ORG
+from orchestrator.vault_rig import seed_org
 
 from sutra_app.orchestrator.errors import AppError, NotFound
+from sutra_app.orchestrator.ids import iso_z
 from sutra_app.orchestrator.recipes import REQUEST_MAX, RecipeService, clean_body, parse_markdown, to_markdown
 from sutra_app.orchestrator.recipes_starter import STARTERS
 
@@ -332,3 +334,39 @@ def test_starting_a_recipe_makes_no_standing_rule_and_no_approval_it_is_only_wor
         assert rows(services, "SELECT count(*) AS n FROM approvals")[0]["n"] == before["approvals"]
         assert (client.get("/api/rules").json() if rules_before is not None else None) == rules_before                   # "Never do these" is a line in the request, not a standing rule
         assert "Never do these:" in rows(services, "SELECT text FROM chat_messages WHERE role = 'user' AND session_id = ?", ORG)[0]["text"]
+
+
+# ---- how often a recipe was started, and what it cost -----------------------------------------------------------------------------------------
+def _start(db, text, at, *, task=None, origin=None, status="done", usd=None, took=600):
+    """One line of the owner's, with the task it became: `task` is the team's own line about it, `origin` a task that a line of the company chat started."""
+    with db.tx() as tx:
+        c = tx.conn
+        line = c.execute("INSERT INTO chat_messages(session_id, role, who, text, task_id, at) VALUES (?, 'user', 'user', ?, ?, ?)", (ORG, text, None, at)).lastrowid
+        for name, origin_id in ((task, None), (origin, line)):
+            if name is None:
+                continue
+            c.execute("INSERT INTO tasks(id, dept_id, title, user_text, status, origin_message_id, created_at, started_at, ended_at) VALUES (?, 'web', 't', 'x', ?, ?, ?, ?, ?)",
+                      (name, status, origin_id, at, at, at + took if status == "done" else None))
+            if usd is not None:
+                c.execute("INSERT INTO usage_ledger(at, provider, purpose, task_id, usd) VALUES (?, 'claude', 'build', ?, ?)", (at, name, usd))
+            c.execute("INSERT INTO chat_messages(session_id, role, who, text, task_id, at) VALUES (?, 'user', 'user', ?, ?, ?)", (ORG, text, name, at)) if origin_id else \
+                c.execute("UPDATE chat_messages SET task_id = ? WHERE id = ?", (name, line))
+
+
+def test_a_recipe_says_how_often_it_was_started_and_what_the_last_finished_start_cost(tmp_path):
+    app, _c = make_app(tmp_path, recipes_v1=True)
+    with TestClient(app, base_url=BASE) as client:
+        db = app.state.services.db
+        seed_org(db, [("web", "Web")])
+        made = client.post("/api/recipes", json={"title": "Menu of the week", "body": BODY}, headers=HEADERS).json()["id"]
+        text = "Use my recipe “Menu of the week”. Write the menu.\nDo these steps in order:\n1. Ask"
+        assert client.get(f"/api/recipes/{made}").json()["last_time"] is None
+        _start(db, text, 1_793_000_000, origin="tsk_1", usd=6.125)                          # the company chat: its line, and the team's copy of it
+        _start(db, text, 1_793_100_000, task="tsk_2", status="stopped", usd=1.0)            # straight to a project, and stopped
+        _start(db, "Use my recipe “Menu”. Another one", 1_793_200_000)
+        row = next(r for r in client.get("/api/recipes").json() if r["id"] == made)
+        assert (row["used"], row["last_used"]) == (2, iso_z(1_793_100_000))
+        found = client.get(f"/api/recipes/{made}").json()
+        assert found["used"] == 2 and found["last_used"] == row["last_used"]
+        assert found["last_time"]["usd"] == 6.12 and found["last_time"]["seconds"] == 600, "the stopped one says nothing about the cost of the work"
+        assert next(r for r in client.get("/api/recipes").json() if r["kind"] == "starter")["used"] == 0
