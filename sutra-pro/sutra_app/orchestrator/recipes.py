@@ -14,6 +14,7 @@ caps what a step may touch). Nothing is frozen and nothing skips a question. Onl
 is only a draft), and an imported file comes back as a draft the owner reads before saving. Every line passes the note gate (`owner_words.refusal`): no key, token or password is ever kept.
 
 The words of a recipe only ever grow: each change is a new row of `recipe_versions` (the triggers forbid update and delete), a revert is a new version that copies an old one. One `db.tx()` per write.
+A version also keeps the name it had (`title`) and the name before it (`before`), so a start is counted for the recipe that had its name at that time.
 """
 from __future__ import annotations
 
@@ -43,6 +44,20 @@ SECTION_LIMITS = {"procedure": 30, "specifications": 20, "advice": 20, "forbidde
 _BLANK = re.compile(r"\$(\$|[1-9])")             # `$1` to `$9` are blanks; `$$` is one dollar sign (so "under $$5" can be written)
 _ID = re.compile(r"^rcp_[0-9a-f]{12}$")
 _STARTER = re.compile(r"^starter-[a-z0-9-]{1,60}$")
+_KEPT = ("title", "before")              # what a version keeps beside its body
+# every version of the recipe `r` as `[version, created_at, title, before]`
+_NAMES = ("(SELECT json_group_array(json_array(n.version, n.created_at, json_extract(n.body_json, '$.title'), json_extract(n.body_json, '$.before'))) "
+          "FROM recipe_versions n WHERE n.recipe_id = r.id) AS names")
+
+
+def _names(title: str, versions: str) -> list[tuple[str, int, int | None]]:
+    """`(name, from, until)` for every version, the newest first. A version from before names were kept has the name that the next one found (`before`), or the one of today."""
+    out: list[tuple[str, int, int | None]] = []
+    name, until = title, None
+    for _, since, own, before in sorted(json.loads(versions), reverse=True):
+        out.append((own or name, since, until))
+        name, until = before or own or name, since
+    return out
 
 
 def _line(text: Any, limit: int, redact: Callable[[str], str] | None, what: str) -> str:
@@ -173,20 +188,20 @@ class RecipeService:
 
     def list(self, *, archived: bool = False) -> list[dict[str, Any]]:
         """The owner's recipes (newest change first) then the starters. `archived` lists the archived ones instead of the active ones; starters are always active. One query, the current body joined in."""
-        rows = self.db.conn().execute("SELECT r.id, r.title, r.status, r.current_version, r.updated_at, v.body_json FROM recipes r JOIN recipe_versions v ON v.recipe_id = r.id AND v.version = r.current_version "
+        rows = self.db.conn().execute(f"SELECT r.id, r.title, r.status, r.current_version, r.updated_at, v.body_json, {_NAMES} FROM recipes r JOIN recipe_versions v ON v.recipe_id = r.id AND v.version = r.current_version "
                                       "WHERE r.status = ? ORDER BY r.updated_at DESC, r.id", ("archived" if archived else "active",)).fetchall()
         own = [{"id": r["id"], "title": r["title"], "kind": "own", "status": r["status"], "version": r["current_version"], "overview": json.loads(r["body_json"]).get("overview", ""),
                 "updated_at": iso_z(r["updated_at"])} for r in rows]
         starters = [] if archived else [{"id": k, "title": v["title"], "kind": "starter", "status": "active", "version": 1, "overview": v["body"]["overview"], "updated_at": None} for k, v in STARTERS.items()]
-        starts = self._starts([row["title"] for row in own + starters])
-        return [{**row, "used": len(starts[row["title"]]), "last_used": iso_z(starts[row["title"]][0]["at"]) if starts[row["title"]] else None} for row in own + starters]
+        names = [_names(r["title"], r["names"]) for r in rows] + [[(row["title"], 0, None)] for row in starters]
+        return [{**row, "used": len(starts), "last_used": iso_z(starts[0]["at"]) if starts else None} for row, starts in zip(own + starters, self._starts(names))]
 
-    def _starts(self, titles: list[str]) -> dict[str, list[Any]]:
-        """`{title: its starts, the newest first}`: the owner's lines that begin as a request of that recipe does. A start in the company chat is copied to the team that does it, so the copy (its task
-        names the first line as its origin) is not counted again. A recipe that got a new name starts from none: its old requests carry the old name."""
+    def _starts(self, recipes: list[list[tuple[str, int, int | None]]]) -> list[list[Any]]:
+        """The starts of each recipe, the newest first: the owner's lines that begin as a request of that recipe does, with the name it had at that time (`_names`). A start in the company chat is copied to the team that does it, so the copy (its task
+        names the first line as its origin) is not counted again."""
         rows = self.db.conn().execute("SELECT m.id, m.at, m.text, m.task_id FROM chat_messages m LEFT JOIN tasks t ON t.id = m.task_id WHERE m.role = 'user' AND m.text LIKE 'Use my recipe %' "
                                       "AND t.origin_message_id IS NULL ORDER BY m.at DESC, m.id DESC").fetchall()
-        return {title: [r for r in rows if r["text"].startswith(_opening(title))] for title in titles}
+        return [[r for r in rows if any(since <= r["at"] and (until is None or r["at"] < until) and r["text"].startswith(_opening(name)) for name, since, until in names)] for names in recipes]
 
     def _last_time(self, starts: list[Any]) -> dict[str, Any] | None:
         """What the newest start whose work is over cost: `{at, usd, seconds}`. `usd` is null when no call of it has a price, and there is no answer for a recipe that never finished anything."""
@@ -203,12 +218,13 @@ class RecipeService:
         row = self.db.conn().execute("SELECT body_json FROM recipe_versions WHERE recipe_id = ? AND version = ?", (recipe_id, version)).fetchone()
         if row is None:
             raise NotFound("that version")
-        return json.loads(row["body_json"])
+        return {k: v for k, v in json.loads(row["body_json"]).items() if k not in _KEPT}
 
     def read(self, recipe_id: str, version: int | None = None) -> dict[str, Any]:
         """A recipe with what is known of its starts: how many, the last one, and what the last finished one cost."""
         found = self.get(recipe_id, version)
-        starts = self._starts([found["title"]])[found["title"]]
+        row = self.db.conn().execute(f"SELECT {_NAMES} FROM recipes r WHERE r.id = ?", (recipe_id,)).fetchone()
+        starts, = self._starts([_names(found["title"], row["names"]) if row else [(found["title"], 0, None)]])
         return {**found, "used": len(starts), "last_used": iso_z(starts[0]["at"]) if starts else None, "last_time": self._last_time(starts)}
 
     def get(self, recipe_id: str, version: int | None = None) -> dict[str, Any]:
@@ -235,7 +251,7 @@ class RecipeService:
         with self.db.tx() as tx:
             now = tx.now()
             tx.conn.execute("INSERT INTO recipes(id, title, status, current_version, created_at, updated_at) VALUES (?,?,?,?,?,?)", (recipe_id, title, "active", 1, now, now))
-            self._version(tx, recipe_id, 1, body, clean_text(note)[:120] or "first version", now)
+            self._version(tx, recipe_id, 1, {**body, "title": title}, clean_text(note)[:120] or "first version", now)
         return {"id": recipe_id, "version": 1}
 
     @staticmethod
@@ -257,7 +273,7 @@ class RecipeService:
             check_startable(title if title is not None else row["title"], body)
             version = int(row["current_version"]) + 1
             now = tx.now()
-            self._version(tx, recipe_id, version, body, clean_text(note)[:120] or "changed", now)
+            self._version(tx, recipe_id, version, {**body, "title": title if title is not None else row["title"], "before": row["title"]}, clean_text(note)[:120] or "changed", now)
             tx.conn.execute("UPDATE recipes SET current_version = ?, updated_at = ?" + (", title = ?" if title is not None else "") + " WHERE id = ?",
                             (version, now, *( (title,) if title is not None else ()), recipe_id))
         return {"id": recipe_id, "version": version}
@@ -267,7 +283,7 @@ class RecipeService:
         if _STARTER.match(recipe_id):
             raise AppError("validation", "A starter recipe has only one version")
         with self.db.tx() as tx:
-            row = tx.conn.execute("SELECT current_version FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
+            row = tx.conn.execute("SELECT current_version, title FROM recipes WHERE id = ?", (recipe_id,)).fetchone()
             if row is None:
                 raise NotFound("that recipe")
             old = tx.conn.execute("SELECT body_json FROM recipe_versions WHERE recipe_id = ? AND version = ?", (recipe_id, int(version))).fetchone()
@@ -275,7 +291,7 @@ class RecipeService:
                 raise NotFound("that version")
             new = int(row["current_version"]) + 1
             now = tx.now()
-            self._version(tx, recipe_id, new, json.loads(old["body_json"]), f"back to version {int(version)}", now)
+            self._version(tx, recipe_id, new, {**json.loads(old["body_json"]), "title": row["title"], "before": row["title"]}, f"back to version {int(version)}", now)
             tx.conn.execute("UPDATE recipes SET current_version = ?, updated_at = ? WHERE id = ?", (new, now, recipe_id))
         return {"id": recipe_id, "version": new}
 

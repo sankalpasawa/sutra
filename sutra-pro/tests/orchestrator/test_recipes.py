@@ -2,6 +2,7 @@
 file is only a draft, starting one makes a plain request that goes the way any request goes, and a project can be turned into a draft by code."""
 import json
 import sqlite3
+import time
 
 import pytest
 from fastapi.testclient import TestClient
@@ -361,12 +362,49 @@ def test_a_recipe_says_how_often_it_was_started_and_what_the_last_finished_start
         made = client.post("/api/recipes", json={"title": "Menu of the week", "body": BODY}, headers=HEADERS).json()["id"]
         text = "Use my recipe “Menu of the week”. Write the menu.\nDo these steps in order:\n1. Ask"
         assert client.get(f"/api/recipes/{made}").json()["last_time"] is None
-        _start(db, text, 1_793_000_000, origin="tsk_1", usd=6.125)                          # the company chat: its line, and the team's copy of it
-        _start(db, text, 1_793_100_000, task="tsk_2", status="stopped", usd=1.0)            # straight to a project, and stopped
-        _start(db, "Use my recipe “Menu”. Another one", 1_793_200_000)
+        at = int(time.time()) + 60
+        _start(db, text, at, origin="tsk_1", usd=6.125)                          # the company chat: its line, and the team's copy of it
+        _start(db, text, at + 100, task="tsk_2", status="stopped", usd=1.0)            # straight to a project, and stopped
+        _start(db, "Use my recipe “Menu”. Another one", at + 200)
         row = next(r for r in client.get("/api/recipes").json() if r["id"] == made)
-        assert (row["used"], row["last_used"]) == (2, iso_z(1_793_100_000))
+        assert (row["used"], row["last_used"]) == (2, iso_z(at + 100))
         found = client.get(f"/api/recipes/{made}").json()
         assert found["used"] == 2 and found["last_used"] == row["last_used"]
         assert found["last_time"]["usd"] == 6.12 and found["last_time"]["seconds"] == 600, "the stopped one says nothing about the cost of the work"
         assert next(r for r in client.get("/api/recipes").json() if r["kind"] == "starter")["used"] == 0
+
+
+def _used(work, rid):
+    row, found = next(r for r in work.list() if r["id"] == rid), work.read(rid)
+    assert (row["used"], row["last_used"]) == (found["used"], found["last_used"]), "the list and the recipe say the same"
+    return found
+
+
+def test_a_recipe_with_another_name_keeps_its_starts_and_who_takes_the_old_name_gets_none_of_them(rig, clock):
+    work, db = svc(rig), rig.t.db
+    first = work.create("Menu", BODY)["id"]
+    _start(db, "Use my recipe “Menu”. Write it", clock.now() + 10, origin="tsk_1", usd=2.0)
+    clock.advance(1000)
+    work.update(first, "Menu of the week", BODY)
+    clock.advance(1000)
+    second = work.create("Menu", BODY)["id"]
+    assert (_used(work, first)["used"], _used(work, first)["last_time"]["usd"]) == (1, 2.0)
+    assert (_used(work, second)["used"], _used(work, second)["last_time"]) == (0, None)
+    _start(db, "Use my recipe “Menu”. Write it", clock.now() + 10, task="tsk_2")
+    _start(db, "Use my recipe “Menu of the week”. Write it", clock.now() + 20, task="tsk_3")
+    clock.advance(1000)
+    work.revert(first, 1)
+    assert (_used(work, first)["used"], _used(work, second)["used"]) == (2, 1)
+    assert "title" not in work.get(first)["body"] and "before" not in work.get(first, 2)["body"]
+
+
+def test_a_recipe_from_before_its_names_were_kept_finds_its_old_starts_after_a_new_name(rig, clock):
+    work, db = svc(rig), rig.t.db
+    with db.tx() as tx:
+        tx.conn.execute("INSERT INTO recipes(id, title, status, current_version, created_at, updated_at) VALUES ('rcp_00000000000a', 'Menu', 'active', 1, ?, ?)", (tx.now(), tx.now()))
+        tx.conn.execute("INSERT INTO recipe_versions(recipe_id, version, body_json, sha256, created_at) VALUES ('rcp_00000000000a', 1, ?, 'x', ?)", (json.dumps(clean_body(BODY)), tx.now()))
+    _start(db, "Use my recipe “Menu”. Write it", clock.now() + 10, task="tsk_1")
+    assert _used(work, "rcp_00000000000a")["used"] == 1
+    clock.advance(1000)
+    work.update("rcp_00000000000a", "Menu of the week", BODY)
+    assert _used(work, "rcp_00000000000a")["used"] == 1
