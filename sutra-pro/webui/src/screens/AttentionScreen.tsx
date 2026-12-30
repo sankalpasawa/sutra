@@ -68,6 +68,7 @@ export function AttentionScreen(): ReactElement {
   const openOther = (key: string): void => {
     setLast(null)
     show(key)
+    pane.current?.focus() // on the row that was pressed, Enter would open that row again and answer nothing
   }
 
   // the arrows walk through the list, unless they already mean something where the focus is

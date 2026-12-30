@@ -101,6 +101,20 @@ describe('a key that is held or pressed twice', () => {
     expect(posts(h).map((p) => p.body)).toEqual([{ text: 'Option 1', answers: 42 }])
   })
 
+  it.each([['the mouse', false], ['an arrow', true]])('a question that was opened with %s has the focus, so Enter answers what is marked', async (_with, arrow) => {
+    const h = await openAttention([question(), second()], [], { [ANSWER]: {} }, '/attention?open=q42')
+    await card(/Keep working/)
+    const row = screen.getByRole('button', { name: arrow ? /^needs you Keep working/ : /^needs you Delete the old pages/ })
+    row.focus()
+    fireEvent.click(row)
+    if (arrow) fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
+    await card(/Delete the old pages/)
+    expect(screen.getByRole('region', { name: 'The open one' })).toHaveFocus()
+    fireEvent.keyDown(document.activeElement!, { key: '2' })
+    fireEvent.keyDown(document.activeElement!, { key: 'Enter' })
+    await waitFor(() => expect(posts(h).map((p) => p.body)).toEqual([{ text: 'Option 2', answers: 43 }]))
+  })
+
   it('the second half of a double click does not answer the next question', async () => {
     const now = vi.spyOn(performance, 'now').mockReturnValue(10_000)
     let needs = [question({ waiting_s: 5 }), second({ waiting_s: 240 })]
