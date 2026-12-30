@@ -8,6 +8,10 @@ export interface Cam {
 }
 
 export const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v)
+/** The same view with `k` pixels for a unit: the point that lies (dx, dy) pixels beside its middle stays where it is. */
+export const scaled = (c: Cam, k: number, dx: number, dy: number): Cam => ({ k, x: c.x + dx * (1 / c.k - 1 / k), y: c.y + dy * (1 / c.k - 1 / k) })
+/** The view after the picture was pulled by (dx, dy) pixels; its middle stays within `R` of the world's. */
+export const pulled = (from: Cam, dx: number, dy: number, R: number): Cam => ({ k: from.k, x: clamp(from.x - dx / from.k, -R, R), y: clamp(from.y - dy / from.k, -R, R) })
 export const ease = (t: number): number => {
   const c = clamp(t, 0, 1)
   return c * c * (3 - 2 * c)

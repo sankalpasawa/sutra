@@ -1,4 +1,4 @@
-import { clamp, ease, flightMs, wayBetween } from '../nest/camera'
+import { clamp, ease, flightMs, pulled, scaled, wayBetween } from '../nest/camera'
 import type { Cam, Way } from '../nest/camera'
 import { Shapes } from '../nest/shapes'
 import type { Inset } from '../nest/stage'
@@ -129,8 +129,8 @@ export class NoteStage {
     if (o) this.glide({ x: o.x, y: o.y, k: (this.box.fit * 0.94) / o.r })
   }
   private nearer(f: number, px: number, py: number): Cam {
-    const { cx, cy } = this.box, c = this.cam, k = clamp(c.k * f, this.base * 0.9, this.base * 40)
-    return { k, x: c.x + (px - cx) * (1 / c.k - 1 / k), y: c.y + (py - cy) * (1 / c.k - 1 / k) }
+    const { cx, cy } = this.box
+    return scaled(this.cam, clamp(this.cam.k * f, this.base * 0.9, this.base * 40), px - cx, py - cy)
   }
   zoom = (f: number): void => this.glide(this.nearer(f, this.box.cx, this.box.cy), 240)
   wheel(f: number, px: number, py: number): void {
@@ -140,12 +140,11 @@ export class NoteStage {
   }
   camera = (): Cam => this.cam
   drag(from: Cam, dx: number, dy: number): void {
-    const R = this.map.R
     this.flight = null
-    this.cam = { k: from.k, x: clamp(from.x - dx / from.k, -R, R), y: clamp(from.y - dy / from.k, -R, R) }
+    this.cam = pulled(from, dx, dy, this.map.R)
     this.redraw()
   }
-  push = (dx: number, dy: number): void => this.glide({ ...this.cam, x: clamp(this.cam.x + dx / this.cam.k, -this.map.R, this.map.R), y: clamp(this.cam.y + dy / this.cam.k, -this.map.R, this.map.R) }, 160)
+  push = (dx: number, dy: number): void => this.glide(pulled(this.cam, -dx, -dy, this.map.R), 160)
 
   /* ---------- the pointer ---------- */
   private x = (x: number): number => (x - this.cam.x) * this.cam.k + this.box.cx

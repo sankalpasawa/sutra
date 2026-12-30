@@ -1,4 +1,4 @@
-import { clamp, ease, flightMs, smooth, wayBetween } from './camera'
+import { clamp, ease, flightMs, pulled, scaled, smooth, wayBetween } from './camera'
 import type { Cam, Way } from './camera'
 import type { NestCircle } from './circle'
 import { WORLD, place, within } from './pack'
@@ -320,7 +320,7 @@ export class Stage {
     let least = WORLD
     for (const n of this.at.byId.values()) least = Math.min(least, n.r)
     const k = clamp(c.k * f, base * 0.94, Math.max(base, fit / least))
-    const x = c.x + (px - cx) * (1 / c.k - 1 / k), y = c.y + (py - cy) * (1 / c.k - 1 / k)
+    const { x, y } = scaled(c, k, px - cx, py - cy)
     const back = f < 1 ? 1 - smooth(base * 1.02, base * 1.9, k) : 0
     return { k, x: x * (1 - back), y: y * (1 - back) }
   }
@@ -346,7 +346,7 @@ export class Stage {
   drag(from: Cam, dx: number, dy: number): void {
     this.flight = null
     this.turn = 1
-    this.cam = { k: from.k, x: clamp(from.x - dx / from.k, -WORLD, WORLD), y: clamp(from.y - dy / from.k, -WORLD, WORLD) }
+    this.cam = pulled(from, dx, dy, WORLD)
     this.redraw()
   }
   camera = (): Cam => this.cam
