@@ -131,7 +131,7 @@ export function buildNest(map: Pick<RunMap, 'workflows' | 'groups'> & Partial<Pi
     return node
   }
 
-  const flows = new Map(map.workflows.map((w) => [w.id, w])), finished = /^Done/.test(map.state ?? ''), nothingOpen = /^Done:/.test(map.state ?? '')
+  const flows = new Map(map.workflows.map((w) => [w.id, w])), finished = /^Done/.test(map.state ?? ''), nothingOpen = map.state === 'Done'
   const chains = chainsOf(flows), newest = new Map(chains.flatMap((c) => c.map((w) => [w.id, newestOf(c)])))
   // the workflow whose failure left `w` unbuilt: the way there goes through others that nobody could begin either
   const needs = (w: MapWorkflow, seen: Set<string>): MapWorkflow | undefined => {
