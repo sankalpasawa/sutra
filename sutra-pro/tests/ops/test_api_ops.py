@@ -24,9 +24,10 @@ from fastapi.testclient import TestClient
 from orchestrator.test_scripted_conversation import ATOM, TOKEN, Scenario, answered, first_script, later_script, new_team
 
 from sutra_app.config import Settings
+from sutra_app.connectors.workdir import WorkFolder
 from sutra_app.main import create_app
 from sutra_app.ops import api as ops_api
-from sutra_app.ops import doctor
+from sutra_app.ops import app_checks, doctor
 from sutra_app.orchestrator import schema
 from sutra_app.orchestrator.ids import iso_z
 from sutra_app.orchestrator.limits import month_start, spend_status
@@ -138,11 +139,12 @@ def fake_doctor(monkeypatch, calls):
     monkeypatch.setattr(ops_api.doctor, "run", run)
 
 
-def test_the_doctor_answers_all_fourteen_checks_without_a_model_call(world, monkeypatch):
+def test_the_doctor_answers_its_checks_and_those_of_the_running_app_without_a_model_call(world, monkeypatch):
     calls = []
     fake_doctor(monkeypatch, calls)
     body = world.client.get("/api/ops/doctor").json()
-    assert [c["id"] for c in body["checks"]] == list(doctor.CHECK_IDS)
+    assert [c["id"] for c in body["checks"]] == [*doctor.CHECK_IDS, "sandbox", "workdir", "recurring"]
+    assert sum(body["summary"].values()) == len(body["checks"])
     assert set(body) >= {"ok", "summary", "checks", "checked_at", "cached", "age_s", "ttl_s"}
     assert calls == [True]                                                   # follows the app's own mode: this app is offline
 
@@ -160,6 +162,64 @@ def test_the_port_check_describes_the_running_server(world, monkeypatch):
     fake_doctor(monkeypatch, [])
     port = next(c for c in world.client.get("/api/ops/doctor").json()["checks"] if c["id"] == "port")
     assert port["status"] == "ok" and "this server listens on 127.0.0.1:" in port["detail"]
+
+
+def app_check(world, check_id):
+    return next(c for c in app_checks.app_checks(world.client.app.state.services) if c.id == check_id)
+
+
+@pytest.mark.parametrize("state, bypass, status, says", [
+    ("ready", False, "ok", ""),
+    ("needs_setup", False, "fail", "No builder can run commands"),
+    ("broken", False, "fail", "No builder can run commands"),
+    ("needs_setup", True, "warn", "You chose to run without it"),
+    ("off", False, "warn", "without a fence")])
+def test_health_says_when_no_builder_can_run_commands(world, monkeypatch, state, bypass, status, says):
+    services = world.client.app.state.services
+    assert app_check(world, "sandbox").status == "skip"                      # an offline app has none
+    monkeypatch.setattr(services, "settings", services.settings.model_copy(update={"offline": False}))
+    monkeypatch.setattr("sutra_app.engine.api.sandbox.sandbox_view",
+                        lambda *_a, **_k: {"state": state, "reason": "The sandbox.", "hint": "Set it up.", "bypass": {"on": bypass}})
+    found = app_check(world, "sandbox")
+    assert found.status == status and says in found.detail
+
+
+def test_health_says_when_a_folder_the_teams_work_in_is_gone(done, tmp_path):
+    assert (app_check(done, "workdir").status, app_check(done, "workdir").detail) == ("ok", "none chosen")
+    store = WorkFolder(done.client.app.state.services.data_dir)
+    mine, theirs = tmp_path / "work", tmp_path / "web"
+    for folder in (mine, theirs):
+        folder.mkdir()
+    store.set(str(mine))
+    team = done.client.get("/api/departments").json()[0]
+    store.for_team(team["id"]).set(str(theirs))
+    assert app_check(done, "workdir").status == "ok"
+    theirs.rmdir()
+    found = app_check(done, "workdir")
+    assert found.status == "warn" and team["name"] in found.detail
+    mine.rmdir()
+    found = app_check(done, "workdir")
+    assert found.status == "fail" and str(mine) in found.detail
+
+
+def test_health_says_when_recurring_work_does_not_run(done, monkeypatch):
+    services = done.client.app.state.services
+    assert app_check(done, "recurring").detail == "none set up"
+    team = done.client.get("/api/departments").json()[0]
+    made = done.client.post("/api/recurring", json={"dept_id": team["id"], "text": "Tidy up", "schedule": {"every": "day", "hour": 7, "minute": 0}}, headers=HEADERS).json()
+    found = app_check(done, "recurring")
+    assert found.status == "ok" and found.detail == f"1 on, next at {made['next_due_at']}"
+    with services.db.tx() as tx:
+        tx.conn.execute("UPDATE recurring SET enabled = 0, paused_reason = 'Three runs in a row failed'")
+    found = app_check(done, "recurring")
+    assert found.status == "warn" and "Three runs in a row failed" in found.detail and team["name"] in found.detail
+    monkeypatch.setattr(services.recurring, "_loop_task", None)
+    assert app_check(done, "recurring").status == "fail"
+
+
+def test_a_check_of_the_app_that_breaks_leaves_the_others(world, monkeypatch):
+    monkeypatch.setattr(world.client.app.state.services, "recurring", None)
+    assert [c.status for c in app_checks.app_checks(world.client.app.state.services)] == ["skip", "ok", "fail"]
 
 
 def test_the_doctor_is_cached_for_thirty_seconds_and_refresh_skips_the_cache(world, monkeypatch):

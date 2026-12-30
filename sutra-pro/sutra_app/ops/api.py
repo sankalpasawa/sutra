@@ -37,6 +37,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response
 
 from sutra_app.library.registry import REGISTRY
 from sutra_app.ops import backup, doctor, lock
+from sutra_app.ops.app_checks import app_checks
 from sutra_app.orchestrator.api.deps import TOKEN_HEADER, RedactedJSONResponse, require_token, services_of
 from sutra_app.orchestrator.db import run_blocking
 from sutra_app.orchestrator.errors import AppError
@@ -172,7 +173,7 @@ def collect_info(services: Any) -> dict[str, Any]:
 
 # ---- doctor (cached) -----------------------------------------------------------------------------------------------------------
 
-def _doctor_dict(services: Any) -> dict[str, Any]:
+def _doctor_dict(services: Any, fresh: bool = False) -> dict[str, Any]:
     settings = services.settings
     report = doctor.run(settings, offline=settings.offline)
     checks = []
@@ -181,7 +182,7 @@ def _doctor_dict(services: Any) -> dict[str, Any]:
             # the doctor asks "is a port free for a new server"; this process is the server and is listening
             check = doctor.Check("port", "Port", "ok", f"this server listens on {settings.host}:{settings.port}")
         checks.append(check)
-    report.checks = checks
+    report.checks = [*checks, *app_checks(services, fresh)]
     return report.to_dict()
 
 
@@ -196,7 +197,7 @@ def doctor_answer(app: Any, services: Any, refresh: bool = False) -> dict[str, A
         age = None if held is None else _now() - held[0]
         if held is not None and not refresh and 0 <= age < DOCTOR_TTL_S:
             return {**held[1], "cached": True, "age_s": round(age, 1), "ttl_s": DOCTOR_TTL_S}
-        report = _doctor_dict(services)
+        report = _doctor_dict(services, refresh)
         report["checked_at"] = iso_z(time.time())
         state.ops_doctor = (_now(), report)
         return {**report, "cached": False, "age_s": 0.0, "ttl_s": DOCTOR_TTL_S}
