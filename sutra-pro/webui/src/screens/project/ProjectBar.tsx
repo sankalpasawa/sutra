@@ -1,19 +1,21 @@
 import { useState } from 'react'
 import type { ReactElement } from 'react'
 import { continueProject, pauseProject, stopProject } from '../../api/project'
-import { Button } from '../../components/ui/Button'
+import { Button, LinkButton } from '../../components/ui/Button'
 import { Confirm } from '../../components/ui/Dialog'
 import type { IconName } from '../../components/ui/Icon'
 import { StateBadge } from '../../components/ui/Mark'
 import { TopBar } from '../../components/ui/Page'
 import { Tabs } from '../../components/ui/controls'
 import { errorWords } from '../../hooks/useNeedsAnswers'
+import { teamRoute } from '../../lib/routes'
 import { useGate } from '../start/useGate'
 import type { RunTab } from '../team/RunContext'
 import { several } from '../team/side/words'
 import { useProject } from './ProjectContext'
 import { ProjectMenu } from './ProjectMenu'
 import { isHeld } from './projectAsks'
+import { leftOpen } from './projectStanding'
 import { FINAL } from './projectText'
 
 const TABS: ReadonlyArray<{ key: RunTab; label: string; icon: IconName }> = [
@@ -42,9 +44,10 @@ export function ProjectBar({ hasPage }: { hasPage: boolean }): ReactElement {
   )
 }
 
-/** Pause and Stop while it is not over, Go on when it is held by you or broke off. A project that is held by a question goes on with the answer. */
+/** Pause and Stop while it is not over, Go on when it is held by you or a team did not finish. A project that is held by a question goes on with the answer. What
+ *  a finished team left open is new work for that team: the way leads to it. */
 function Actions({ hasPage }: { hasPage: boolean }): ReactElement | null {
-  const { id, snapshot, whole: { archived, view, go }, reload } = useProject(), { status, paused } = snapshot.project
+  const { id, snapshot, steps, names, teams, whole: { archived, view, go }, reload } = useProject(), { status, paused } = snapshot.project
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState('')
   const [asking, setAsking] = useState(false)
@@ -76,6 +79,19 @@ function Actions({ hasPage }: { hasPage: boolean }): ReactElement | null {
         Open it
       </Button>
     ) : null
+  if (FINAL.includes(status) && !steps.some((n) => n.role === 'worker' && n.task_id && (n.state === 'failed' || n.state === 'cancelled'))) {
+    const [first, ...more] = leftOpen(steps, teams)
+    if (!first?.dept_id) return null
+    return more.length === 0 ? (
+      <LinkButton icon="open" to={teamRoute(first.dept_id)} title="Write there what is still to be done. Everything that is built stays.">
+        Open {names.get(first.id)}
+      </LinkButton>
+    ) : view.tab !== 'plan' ? (
+      <Button icon="list" onClick={() => go({ tab: 'plan' })} title="More than one team left something open. The plan leads to the page of each.">
+        See what is open
+      </Button>
+    ) : null
+  }
   if (FINAL.includes(status))
     return (
       <>

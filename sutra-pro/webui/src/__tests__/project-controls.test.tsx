@@ -2,7 +2,7 @@
  *  one write to the exact route; stopping and starting over ask first. */
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { PAGES, PID, projectSnapshot } from '../test/fixtures/project/wire'
+import { LAUNCH, PAGES, PID, TEAM, projectSnapshot, teamState, withNodes } from '../test/fixtures/project/wire'
 import { SANDBOX_MAC, asJson } from '../test/fixtures/sandbox'
 import { errorEnvelope } from '../test/liveHarness'
 import type { RouteTable } from '../test/liveHarness'
@@ -49,9 +49,24 @@ describe('hold and go on', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('It ended a moment ago.')
   })
   it.each(['stopped', 'failed', 'done_with_open_items'] as const)('%s: Go on lets the unfinished teams go on from where they stopped', async (status) => {
-    const h = await openProject('', { ...as({ status }), ...READY, [`POST ${P}/continue`]: projectSnapshot().project })
+    const h = await openProject('', { [`GET ${P}`]: withNodes(projectSnapshot({ status }), { [PAGES]: { state: 'failed' } }), ...READY, [`POST ${P}/continue`]: projectSnapshot().project })
     fireEvent.click(await button('Go on'))
     await waitFor(() => expect(writes(h)).toEqual([`POST ${P}/continue {}`]))
+  })
+  const allDone = (open: Array<keyof typeof TEAM>): RouteTable => ({
+    [`GET ${P}`]: withNodes(projectSnapshot({ status: 'done_with_open_items' }), { [PAGES]: { state: 'done' }, [LAUNCH]: { state: 'done' } }),
+    ...Object.fromEntries(open.map((id) => [`GET /api/state?dept=${id}&since=0`, teamState({ ...TEAM[id], state: { audits: [{ results: [{ criterion: 'It reads well on a phone', pass: false }] }] } })])),
+  })
+  it('every team finished and one left something open: no Go on that would be refused, but what is open and the way to that team', async () => {
+    await openProject('', allDone(['words']))
+    expect(await screen.findByRole('link', { name: 'Open Words' })).toHaveAttribute('href', expect.stringContaining('/team/words'))
+    expect(screen.getByText(/Words left one thing open: It reads well on a phone\./)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Go on' })).toBeNull()
+  })
+  it('two teams left something open: the way leads to the plan, which has both', async () => {
+    await openProject('', allDone(['words', 'pages']))
+    fireEvent.click(await button('See what is open'))
+    expect(where()).toContain('tab=plan')
   })
   it('a project that is done has nothing to hold and nothing to go on with', async () => {
     await openProject('', as({ status: 'done' }))
@@ -136,6 +151,14 @@ describe('the menu', () => {
 })
 
 describe('start over', () => {
+  it('what was left of an old month is no budget of yours: it is not sent, and the window says which budget goes along', async () => {
+    const h = await openProject('', { ...as({ status: 'stopped', budget_usd: 12, caps: { usd_from_month: true } }), ...READY, 'POST /api/projects': { ok: true } })
+    const ask = await open()
+    expect(ask).toHaveTextContent('It has no budget of its own, as before.')
+    fireEvent.click(within(ask).getByRole('button', { name: 'Start over' }))
+    await dialog('It is being planned')
+    expect(h.calls().find((c) => c.method === 'POST')?.body).not.toHaveProperty('usd_budget')
+  })
   const over = as({ status: 'stopped' })
   const open = async (): Promise<HTMLElement> => {
     fireEvent.click(within(await menu()).getByRole('menuitem', { name: /Start over/ }))
@@ -145,6 +168,7 @@ describe('start over', () => {
     const h = await openProject('', { ...over, ...READY, 'POST /api/projects': { ok: true } })
     const ask = await open(), field = within(ask).getByRole('textbox', { name: 'Your request' })
     expect(field).toHaveValue(projectSnapshot().request)
+    expect(ask).toHaveTextContent('Your budget of $20 goes with it.')
     fireEvent.change(field, { target: { value: 'Build it again, shorter.' } })
     fireEvent.click(within(ask).getByRole('button', { name: 'Start over' }))
     expect(await dialog('It is being planned')).toBeInTheDocument()

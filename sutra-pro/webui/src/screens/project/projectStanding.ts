@@ -1,6 +1,7 @@
 import type { ProjectNode, ProjectSnapshot } from '../../api/project'
 import type { State } from '../../components/ui/Mark'
 import { howLong } from '../../lib/when'
+import { clip } from '../reports/words'
 import { flowsIn } from '../team/map/nest'
 import type { Nest } from '../team/map/nest'
 import type { Kind, Standing } from '../team/run/standing'
@@ -40,8 +41,16 @@ function needs({ nest, names, asks }: Facts): string {
   return who.length === 1 ? `${who[0]} needs you.` : who.length === 2 ? `${who.join(' and ')} need you.` : `${who.length} teams need you.`
 }
 
-/** The team ended although not everything that was asked for is met. */
-const leftOpen = (t: TeamRead | undefined): boolean => t?.state?.verdicts.some((v) => !v.met) === true || /^Done with open items/.test(t?.state?.outcome ?? '')
+const unmet = (t: TeamRead | undefined): string[] => t?.state?.verdicts.filter((v) => !v.met).map((v) => v.text) ?? []
+/** The teams that ended although not everything that was asked for is met. */
+export const leftOpen = (steps: readonly ProjectNode[], teams: ReadonlyMap<string, TeamRead>): ProjectNode[] =>
+  steps.filter((n) => n.state === 'done' && (unmet(teams.get(n.id)).length > 0 || /^Done with open items/.test(teams.get(n.id)?.state?.outcome ?? '')))
+/** What they left open: the thing itself when it is one, else which teams. */
+function openWords(open: readonly ProjectNode[], { names, teams }: Facts): string {
+  const things = open.flatMap((n) => unmet(teams.get(n.id)))
+  if (open.length === 0) return ''
+  return `${listed(open.map((n) => names.get(n.id) as string))} left ${open.length === 1 && things.length === 1 ? `one thing open: ${sentence(clip(things[0] as string, 90))}` : open.length === 1 && things.length > 1 ? `${things.length} things open.` : 'something open.'} `
+}
 
 const isOut = (n: ProjectNode): boolean => n.state === 'failed' || n.state === 'expired' || (n.state === 'cancelled' && Boolean(n.run_id))
 /** The teams that come after one of these, straight or behind others, and that will not begin now. */
@@ -83,8 +92,7 @@ export function projectStanding(f: Facts): Standing {
   if (project.status === 'done') return say('ready', 'done', 'Ready', `${title} is ready.`, total ? `All ${several(done, 'workflow')} are built.` : '', 5)
   if (project.status === 'done_with_open_items') {
     const missing = steps.filter((n) => n.state !== 'done').map((n) => names.get(n.id) as string)
-    const open = steps.filter((n) => n.state === 'done' && leftOpen(teams.get(n.id))).map((n) => names.get(n.id) as string)
-    return say('ready', 'done', 'Something left open', `${title} is done, with something left open.`, `${missing.length ? `${listed(missing)} did not finish. ` : ''}${open.length ? `${listed(open)} left something open. ` : ''}${built}`, 4)
+    return say('ready', 'done', 'Something left open', `${title} is done, with something left open.`, `${missing.length ? `${listed(missing)} did not finish. ` : ''}${openWords(leftOpen(steps, teams), f)}${built}`, 4)
   }
   if (project.status === 'stopped') return say('stopped', 'stop', 'Stopped', sentence(stopWords(project.stop_reason, null) || 'It was stopped'), stay)
   if (project.status === 'failed') {
