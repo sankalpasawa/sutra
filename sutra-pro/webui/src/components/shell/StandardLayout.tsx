@@ -13,7 +13,7 @@ const whileComposing = (e: KeyboardEvent): void => {
   if (e.nativeEvent.isComposing || e.keyCode === 229) e.stopPropagation()
 }
 
-/** The default app frame: the sidebar + animated main pane (a request asks for what it needs when it is sent, screens/start/useGate). A project needs the width,
+/** The default app frame: the sidebar + animated main pane (a request asks for what it needs when it is sent, hooks/useGate). A project needs the width,
  *  so there the sidebar starts as a strip of icons (the owner can still open it, and can switch this off in Settings, Look). */
 export function StandardLayout(): ReactElement {
   const { pathname } = useLocation()

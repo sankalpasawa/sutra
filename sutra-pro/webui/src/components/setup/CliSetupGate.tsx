@@ -7,7 +7,7 @@ import { GateModel } from './GateModel'
 /** Asks for Claude where a chat is open and no model can answer (D685). "Not now" closes it: it asks again the next time such a page is opened, never
  *  twice for the same one. It asks the programs themselves, so one that was installed a minute ago counts. It says nothing while an install is already
  *  running, and nothing when the read fails: a broken read must never lock the owner out of a chat. Start and New project ask when a request is sent
- *  (screens/start/useGate). */
+ *  (hooks/useGate). */
 export function CliSetupGate(): ReactElement | null {
   const { pathname } = useLocation()
   const [missing, setMissing] = useState(false)

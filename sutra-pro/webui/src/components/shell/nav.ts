@@ -19,7 +19,7 @@ export const primaryNav: NavItem[] = [
 export interface SettingsPage extends NavItem {
   /** Other words a person may look for it by. */
   words: string
-  /** The lines of the page, as they stand there: each is found by its own words. (Those of Engine are in screens/settings/engine/engineGroups.) */
+  /** The lines of the page, as they stand there: each is found by its own words. (Those of Engine are in lib/engineGroups.) */
   lines?: ReadonlyArray<string>
 }
 
