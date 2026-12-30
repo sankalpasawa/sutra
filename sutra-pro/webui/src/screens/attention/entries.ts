@@ -36,6 +36,14 @@ export const askedBy = (i: NeedsYouItem): string => i.approval?.title || i.deptN
 
 /** It asks for money: the card then offers an amount of your own as well. */
 export const asksMoney = (i: NeedsYouItem): boolean => i.kind === 'question' && raiseFromText(i.text) !== null
+/** The question before a run sends for real, in the engine's words ("W-3's real run sends outside Sutra. ... it would send 14 messages: 14 to parents@... (email)."). */
+export const sendsOut = (i: NeedsYouItem): boolean => i.kind === 'question' && (/\bsends outside Sutra\b/.test(i.text) || /^\s*(?:May I s|S)end\b[^?\n]*\bnow\b[^?\n]*\?/m.test(i.text))
+/** How many lines its list of receivers will have, as far as the question says it; no more than fit without scrolling. */
+export function receivers(i: NeedsYouItem): number {
+  const list = /\bwould send \d+ messages?: (.*)/.exec(i.text)?.[1]
+  return Math.min(list ? list.split(/; (?=\d+ to )/).length : Number(/\b\d+\b/.exec(i.text)?.[0] ?? 1) || 1, 8)
+}
+
 /** How many answers its card has, each with a number. */
 export const choices = (i: NeedsYouItem): number => cardOptions(i).length + (asksMoney(i) ? 1 : 0)
 

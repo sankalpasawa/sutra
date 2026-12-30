@@ -70,6 +70,20 @@ describe('a question about sending', () => {
   })
 
   it.each([
+    ['in the words of the engine', "W-7's real run sends outside Sutra. Its dry run sent nothing and says it would send 14 messages: 13 to parents@school.example (Gmail); 1 to office@school.example (Gmail). It runs for real once, only after your yes.\nSend them for real now?", 2],
+    ['in other words', String(SEND.text), 8],
+  ])('keeps the place of the list and says that messages go out before anybody was read: %s', async (_, text, lines) => {
+    let answer = (): void => undefined
+    await openAttention([{ ...SEND, text }], [], { [STATE]: run, [RECORD]: () => new Promise<Response>((done) => (answer = () => done(PARENTS()))) })
+    const place = await screen.findByRole('status', { name: 'Reading who gets it' })
+    expect(place.querySelectorAll('li')).toHaveLength(lines)
+    expect(screen.getByText(/messages go out\. Until then nothing leaves this computer/)).toBeInTheDocument()
+    expect(screen.getAllByRole('radio').some((r) => (r as HTMLInputElement).checked)).toBe(false)
+    await waitFor(() => (answer(), expect(screen.getByText('parents@school.example')).toBeInTheDocument()))
+    expect(screen.queryByRole('status', { name: 'Reading who gets it' })).toBeNull()
+  })
+
+  it.each([
     ['the record cannot be read', () => errorEnvelope(500, 'internal', 'boom')],
     ['the record names nobody', practice([])],
   ])('chooses nothing for you while nobody can say who gets it: %s', async (_, broken) => {

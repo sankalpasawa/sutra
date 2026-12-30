@@ -28,6 +28,7 @@
 .at-out { max-height: 184px; padding: 6px 14px; border: 1px solid var(--border); border-radius: var(--radius); overflow-y: auto; scrollbar-width: thin; }
 .at-out ul, .at-decided ul, .at-steps ol { margin: 0; padding: 0; list-style: none; }
 .at-out li { display: flex; gap: 12px; padding: 3px 0; font-size: 13px; line-height: 18px; }
+.at-out .k-sk { margin: 5px 0; }
 .at-steps { display: flex; flex-direction: column; gap: 8px; }
 .at-steps ol { padding-left: 20px; list-style: decimal; }
 .at-decided { display: flex; flex-direction: column; gap: 6px; }

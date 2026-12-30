@@ -13,7 +13,7 @@ import { Wf } from '../../components/ui/lists'
 import { Mark } from '../../components/ui/Mark'
 import type { CardHandlers } from '../../hooks/useNeedsAnswers'
 import { useRead } from '../team/side/useRead'
-import { askedAt, askedBy, asksMoney } from './entries'
+import { askedAt, askedBy, asksMoney, receivers, sendsOut } from './entries'
 import { useRunFacts } from './useRunFacts'
 
 const usd = (n: number): string => `$${n.toFixed(2)}`
@@ -25,6 +25,8 @@ export function AskPane({ item, card, onLater }: { item: NeedsYouItem; card: Car
   const impact = useRead(async () => (item.changeId ? fetchImpact(item.changeId) : null), item.changeId ?? '')
   const by = askedBy(item), permission = item.approval
   const box = facts?.outbox && facts.outbox !== 'unread' ? facts.outbox : null
+  // the words of the question say it before the run is read, so the answers never move under the pointer
+  const sends = facts ? facts.outbox !== null : sendsOut(item)
   const yes = impact.read.status === 'ready' ? impact.read.data : null
   return (
     <>
@@ -52,7 +54,7 @@ export function AskPane({ item, card, onLater }: { item: NeedsYouItem; card: Car
         onLater={onLater}
       >
         {permission?.about === 'system' && <Steps projectId={permission.projectId} item={permission.item} />}
-        {box && <GoesOut box={box} />}
+        {(box ?? (sends && !facts && !failed)) && <GoesOut box={box} rows={receivers(item)} />}
         {failed && <Unread text="What the team is doing could not be read." onAgain={again} />}
         {facts?.outbox === 'unread' && <Unread text="Who gets it could not be read." onAgain={again} />}
         {impact.read.status === 'failed' && <Unread text="What a yes does could not be read." onAgain={impact.again} />}
@@ -78,9 +80,9 @@ export function AskPane({ item, card, onLater }: { item: NeedsYouItem; card: Car
           <>
             <b>When you say yes:</b> {box.total === 1 ? 'one message goes' : `${box.total} messages go`} out. Until then nothing leaves this computer.
           </>
-        ) : facts?.outbox === 'unread' ? (
+        ) : sends ? (
           <>
-            <b>When you say yes:</b> messages go out. Look at who gets them first. Until then nothing leaves this computer.
+            <b>When you say yes:</b> messages go out.{(facts || failed) && ' Look at who gets them first.'} Until then nothing leaves this computer.
           </>
         ) : asksMoney(item) && facts?.usd ? (
           <>
@@ -137,8 +139,20 @@ export const Keys = ({ options }: { options: number | null }): ReactElement => (
   </p>
 )
 
-/** Who gets a message if you say yes, by what, and how many. */
-function GoesOut({ box }: { box: Outbox }): ReactElement {
+/** Who gets a message if you say yes, by what, and how many. While it is read (`box` is null), grey lines keep its place. */
+function GoesOut({ box, rows }: { box: Outbox | null; rows: number }): ReactElement {
+  if (!box)
+    return (
+      <section className="at-out" role="status" aria-label="Reading who gets it">
+        <ul aria-hidden>
+          {Array.from({ length: rows }, (_, i) => (
+            <li key={i}>
+              <span className="k-sk k-gr" />
+            </li>
+          ))}
+        </ul>
+      </section>
+    )
   return (
     <section className="at-out" aria-label="What goes out">
       <ul>
