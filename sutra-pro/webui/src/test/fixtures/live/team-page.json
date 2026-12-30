@@ -221,5 +221,6 @@
     "groups": []
   },
   "/api/chats?node_id=bean-there&include=archived&own=true": [],
-  "/api/teams/bean-there/agents": []
+  "/api/teams/bean-there/agents": [],
+  "/api/departments/bean-there/runs": []
 }

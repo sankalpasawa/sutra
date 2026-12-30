@@ -287,5 +287,111 @@
    "chat_context": 0,
    "run_block": 58
   }
+ },
+ "/api/calls?dept=web-design&run=j2-20261201-090000-0001&fn=identity&limit=1&order=new": {
+  "total": 2,
+  "unkept": 0,
+  "matched": 2,
+  "offset": 0,
+  "limit": 1,
+  "q": "",
+  "usd": 0.04,
+  "fns": [
+   {
+    "fn": "identity",
+    "calls": 2,
+    "usd": 0.04,
+    "unkept": 0
+   }
+  ],
+  "calls": [
+   {
+    "id": 2,
+    "t": "10:14:02",
+    "seconds": 2,
+    "fn": "identity",
+    "step": 2,
+    "cycle": 0,
+    "atom": null,
+    "model": "claude-sonnet-5-6",
+    "provider": "claude",
+    "usd": 0.02,
+    "tokens": {
+     "input": 1200,
+     "output": 90
+    },
+    "chars": {
+     "system": 27,
+     "prompt": 21,
+     "reply": 60,
+     "total": 108
+    },
+    "reason": null,
+    "prompt_preview": "Say what comes next.",
+    "reply_preview": "{\"say\": \"The menu page comes first.\"}"
+   }
+  ],
+  "run": "j2-20261201-090000-0001",
+  "after": null,
+  "project": {
+   "name": "Web design",
+   "deleted": false
+  },
+  "mode": "saved",
+  "live": false
+ },
+ "/api/chats/cs_dept_web-design/providers": {
+  "providers": [
+   {
+    "name": "claude",
+    "ready": true,
+    "why_not": "",
+    "model": "opus",
+    "models": [
+     "opus",
+     "sonnet"
+    ],
+    "plan": null,
+    "billing": "",
+    "chosen": true,
+    "can_pick": true,
+    "model_options": [
+     {
+      "slug": "opus",
+      "label": "Opus",
+      "efforts": [
+       "low",
+       "medium",
+       "high"
+      ]
+     },
+     {
+      "slug": "sonnet",
+      "label": "Sonnet",
+      "efforts": [
+       "low",
+       "medium",
+       "high"
+      ]
+     }
+    ],
+    "chat_model": "opus",
+    "chat_effort": "high"
+   }
+  ],
+  "chosen": "claude",
+  "kind": "department",
+  "agent": null,
+  "own": {
+   "provider": "claude",
+   "model": "opus",
+   "effort": "high"
+  },
+  "effective": {
+   "provider": "claude",
+   "model": "opus",
+   "effort": "high",
+   "source": "own"
+  }
  }
 }

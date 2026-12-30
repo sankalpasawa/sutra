@@ -858,5 +858,138 @@
     "audit": {
       "sent_back": 1
     }
+  },
+  "/api/departments/studio-docs/runs": [
+    {
+      "run_id": "j2-20261202-090000-0002",
+      "task_id": "tsk_000000000002",
+      "dept_id": "studio-docs",
+      "dir": "j2-20261202-090000-0002",
+      "status": "done",
+      "pid": null,
+      "started_at": 1796202000,
+      "ended_at": 1796203080,
+      "worked_s": 900,
+      "usd": 1.2
+    }
+  ],
+  "/api/map?dept=studio-docs": {
+    "schema": "map/1",
+    "run": "j2-20261202-090000-0002",
+    "live": false,
+    "status": {
+      "state": "done",
+      "state_status": "",
+      "checks": {
+        "passed": 14,
+        "run": 14
+      }
+    },
+    "nodes": [],
+    "edges": [],
+    "workflows": [
+      {
+        "id": "W-1",
+        "name": "Product requirements",
+        "status": "done",
+        "box": "",
+        "atoms": "verified",
+        "checks": {
+          "passed": 4,
+          "run": 4
+        },
+        "reads": [],
+        "out": [],
+        "purpose": "",
+        "stage": "build",
+        "cycle": 1,
+        "later": "",
+        "revises": "",
+        "files": [
+          {
+            "path": "prd.md",
+            "size": 4100,
+            "t": "2026-12-02T09:12:00Z"
+          }
+        ],
+        "given": []
+      },
+      {
+        "id": "W-2",
+        "name": "High-level design",
+        "status": "done",
+        "box": "",
+        "atoms": "verified",
+        "checks": {
+          "passed": 4,
+          "run": 4
+        },
+        "reads": [],
+        "out": [],
+        "purpose": "",
+        "stage": "build",
+        "cycle": 1,
+        "later": "",
+        "revises": "",
+        "files": [
+          {
+            "path": "hld.md",
+            "size": 5200,
+            "t": "2026-12-02T09:12:00Z"
+          }
+        ],
+        "given": []
+      },
+      {
+        "id": "W-3",
+        "name": "The agent that sorts the inbox",
+        "status": "done",
+        "box": "",
+        "atoms": "verified",
+        "checks": {
+          "passed": 4,
+          "run": 4
+        },
+        "reads": [],
+        "out": [],
+        "purpose": "",
+        "stage": "build",
+        "cycle": 1,
+        "later": "",
+        "revises": "",
+        "files": [
+          {
+            "path": "out/agent.py",
+            "size": 2600,
+            "t": "2026-12-02T09:12:00Z"
+          }
+        ],
+        "given": []
+      }
+    ],
+    "groups": []
+  },
+  "/api/chats?node_id=studio-docs&include=archived&own=true": [],
+  "/api/board?dept=studio-docs": {
+    "schema": "board/1",
+    "entries": []
+  },
+  "/api/teams/studio-docs/files": {
+    "files": [],
+    "totals": {
+      "files": 0,
+      "bytes": 0,
+      "chars": 0
+    },
+    "mode": "inline",
+    "limits": {
+      "max_files": 20,
+      "max_bytes": 5000000,
+      "max_chars": 200000,
+      "instructions_chars": 4000,
+      "memory_entries": 50,
+      "entry_chars": 300,
+      "whole_chars": 300000
+    }
   }
 }

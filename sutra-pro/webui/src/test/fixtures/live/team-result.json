@@ -231,5 +231,19 @@
     "groups": []
   },
   "/api/chats?node_id=quarterly-report&include=archived&own=true": [],
-  "/api/teams/quarterly-report/agents": []
+  "/api/teams/quarterly-report/agents": [],
+  "/api/departments/quarterly-report/runs": [
+    {
+      "run_id": "j2-20261203-090000-0003",
+      "task_id": "tsk_000000000003",
+      "dept_id": "quarterly-report",
+      "dir": "j2-20261203-090000-0003",
+      "status": "done",
+      "pid": null,
+      "started_at": 1796288400,
+      "ended_at": 1796289480,
+      "worked_s": 900,
+      "usd": 1.2
+    }
+  ]
 }

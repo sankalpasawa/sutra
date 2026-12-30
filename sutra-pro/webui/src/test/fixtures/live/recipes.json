@@ -96,5 +96,43 @@
         }
       ]
     }
+  },
+  "/api/engine/settings?dept=web-design": {
+    "schema": "engine-settings/1",
+    "defaults": {
+      "output": "auto",
+      "usd_budget": 20
+    },
+    "global": {},
+    "department": {},
+    "effective": {
+      "output": "auto",
+      "usd_budget": 20
+    },
+    "editable": [
+      "output",
+      "usd_budget"
+    ],
+    "locked": [],
+    "output_types": [
+      {
+        "name": "website",
+        "label": "Website",
+        "form": "site",
+        "pin": true
+      },
+      {
+        "name": "report",
+        "label": "Report",
+        "form": "doc",
+        "pin": true
+      },
+      {
+        "name": "slides",
+        "label": "Slides",
+        "form": "deck",
+        "pin": true
+      }
+    ]
   }
 }

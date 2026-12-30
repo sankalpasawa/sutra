@@ -99,5 +99,664 @@
       "alive": true
     },
     "live": {}
+  },
+  "/api/decisions?dept=ops": {
+    "decisions": []
+  },
+  "/api/diagnostics/runs/tsk_3f9a1c2b7d10": {
+    "schema": "sutra.system-diagnostics/1",
+    "run": {
+      "task_id": "tsk_3f9a1c2b7d10",
+      "run_id": "j2-20261205-080000",
+      "team_id": "ops",
+      "team": "Operations",
+      "title": "Tidy the shared drive",
+      "status": "done",
+      "outcome": "",
+      "created_at": 1796115600,
+      "started_at": 1796115600,
+      "ended_at": 1796116900,
+      "started": "2026-12-01T09:00:00Z",
+      "ended": "2026-12-01T09:21:40Z",
+      "headline": "",
+      "lede": "",
+      "folder": true,
+      "stopped_by": null,
+      "questions": 1,
+      "model": "opus",
+      "provider": "claude",
+      "request": "Tidy the shared drive and file every scanned receipt.",
+      "settings": {
+        "template_library": true,
+        "memory": false
+      },
+      "goes_on_from": null
+    },
+    "budget": {
+      "credits_used": 120,
+      "credits_granted": 400,
+      "usd_used": 4.6499999999999995,
+      "usd_limit": 20,
+      "raises": 1
+    },
+    "links": {
+      "identity->adaptation": 1,
+      "priority->W": 3,
+      "audit->identity": 1
+    },
+    "plan": {
+      "suggested": [
+        {
+          "name": "Shop window",
+          "stage": "build",
+          "goal": null,
+          "outcome": "completed",
+          "workflow_id": "W-1",
+          "status": "done"
+        },
+        {
+          "name": "Opening hours",
+          "stage": "build",
+          "goal": null,
+          "outcome": "completed",
+          "workflow_id": "W-2",
+          "status": "done"
+        },
+        {
+          "name": "Order form",
+          "stage": "build",
+          "goal": null,
+          "outcome": "completed",
+          "workflow_id": "W-3",
+          "status": "done"
+        },
+        {
+          "name": "Price list",
+          "stage": "content",
+          "goal": "A list of every kind of bread.",
+          "outcome": "left_out",
+          "workflow_id": null,
+          "status": null
+        }
+      ],
+      "rejections": 1,
+      "rounds": 2,
+      "plan_confidence": 0.8,
+      "review_counts": {
+        "auto_fix": 1
+      },
+      "review_notes": [
+        {
+          "agent": "adaptation",
+          "type": "warning",
+          "detail": "The form needs the hours first.",
+          "cycle": 1
+        }
+      ]
+    },
+    "workflow_times": {
+      "W-1": {
+        "registered": "2026-12-01T09:05:10Z",
+        "start": "2026-12-01T09:05:20Z",
+        "end": "2026-12-01T09:10:20Z",
+        "last_status": "filed",
+        "waiting_events": 0,
+        "model_seconds": 300,
+        "duration_s": 300,
+        "wait_before_start_s": 10
+      },
+      "W-2": {
+        "registered": "2026-12-01T09:05:10Z",
+        "start": "2026-12-01T09:05:20Z",
+        "end": "2026-12-01T09:07:20Z",
+        "last_status": "filed",
+        "waiting_events": 0,
+        "model_seconds": 120,
+        "duration_s": 120,
+        "wait_before_start_s": 10
+      },
+      "W-3": {
+        "registered": "2026-12-01T09:05:10Z",
+        "start": "2026-12-01T09:10:20Z",
+        "end": "2026-12-01T09:17:32Z",
+        "last_status": "filed",
+        "waiting_events": 1,
+        "model_seconds": 420,
+        "duration_s": 432,
+        "wait_before_start_s": 310
+      }
+    },
+    "totals": {
+      "calls_ok": 8,
+      "calls_incomplete": 1,
+      "tokens_in": 627000,
+      "tokens_out": 20600,
+      "usd": 4.6499999999999995,
+      "inference_seconds": 1278,
+      "wall_seconds": 1300,
+      "checks_seconds": 12,
+      "requester_wait_seconds": 0,
+      "set_aside_usd": null
+    },
+    "path": [],
+    "stages": [],
+    "model_calls": [
+      {
+        "n": 1,
+        "at": "2026-12-01T09:01:00Z",
+        "fn": "identity",
+        "step": "J2.a",
+        "atom": null,
+        "provider": "claude",
+        "model": "claude-opus-5-5",
+        "purpose": "agent_turn",
+        "ok": true,
+        "tokens_in": 40000,
+        "tokens_out": 900,
+        "usd": 0.2,
+        "seconds": 60,
+        "detail": "text"
+      },
+      {
+        "n": 2,
+        "at": "2026-12-01T09:05:00Z",
+        "fn": "adaptation",
+        "step": "J2.b",
+        "atom": null,
+        "provider": "claude",
+        "model": "claude-opus-5-5",
+        "purpose": "agent_turn",
+        "ok": true,
+        "tokens_in": 90000,
+        "tokens_out": 5000,
+        "usd": 0.8,
+        "seconds": 240,
+        "detail": "text"
+      },
+      {
+        "n": 3,
+        "at": "2026-12-01T09:05:10Z",
+        "fn": "priority",
+        "step": "J2.c",
+        "atom": null,
+        "provider": "claude",
+        "model": "claude-haiku-5-5",
+        "purpose": "agent_turn",
+        "ok": false,
+        "tokens_in": 9000,
+        "tokens_out": 200,
+        "usd": 0.02,
+        "seconds": 10,
+        "detail": "text"
+      },
+      {
+        "n": 4,
+        "at": "2026-12-01T09:05:18Z",
+        "fn": "coordination",
+        "step": "J2.f",
+        "atom": null,
+        "provider": "claude",
+        "model": "claude-haiku-5-5",
+        "purpose": "agent_turn",
+        "ok": true,
+        "tokens_in": 8000,
+        "tokens_out": 300,
+        "usd": 0.02,
+        "seconds": 8,
+        "detail": "text"
+      },
+      {
+        "n": 5,
+        "at": "2026-12-01T09:10:20Z",
+        "fn": "W-1",
+        "step": "W-1",
+        "atom": null,
+        "provider": "claude",
+        "model": "claude-opus-5-5",
+        "purpose": "agent_turn",
+        "ok": true,
+        "tokens_in": 120000,
+        "tokens_out": 4000,
+        "usd": 1.1,
+        "seconds": 300,
+        "detail": "text"
+      },
+      {
+        "n": 6,
+        "at": "2026-12-01T09:07:20Z",
+        "fn": "W-2",
+        "step": "W-2",
+        "atom": null,
+        "provider": "claude",
+        "model": "claude-sonnet-5-6",
+        "purpose": "agent_turn",
+        "ok": true,
+        "tokens_in": 60000,
+        "tokens_out": 2000,
+        "usd": 0.4,
+        "seconds": 120,
+        "detail": "text"
+      },
+      {
+        "n": 7,
+        "at": "2026-12-01T09:15:20Z",
+        "fn": "W-3",
+        "step": "W-3",
+        "atom": null,
+        "provider": "claude",
+        "model": "claude-sonnet-5-6",
+        "purpose": "agent_turn",
+        "ok": true,
+        "tokens_in": 180000,
+        "tokens_out": 5000,
+        "usd": 1.3,
+        "seconds": 300,
+        "detail": "text"
+      },
+      {
+        "n": 8,
+        "at": "2026-12-01T09:20:40Z",
+        "fn": "audit",
+        "step": "J2.g",
+        "atom": null,
+        "provider": "claude",
+        "model": "claude-opus-5-5",
+        "purpose": "agent_turn",
+        "ok": true,
+        "tokens_in": 90000,
+        "tokens_out": 2500,
+        "usd": 0.6,
+        "seconds": 180,
+        "detail": "text"
+      },
+      {
+        "n": 9,
+        "at": "2026-12-01T09:21:40Z",
+        "fn": "identity",
+        "step": "J2.h",
+        "atom": null,
+        "provider": "claude",
+        "model": "claude-opus-5-5",
+        "purpose": "agent_turn",
+        "ok": true,
+        "tokens_in": 30000,
+        "tokens_out": 700,
+        "usd": 0.21,
+        "seconds": 60,
+        "detail": "text"
+      }
+    ],
+    "models": [
+      {
+        "model": "claude-opus-5-5",
+        "family": "opus",
+        "provider": "claude",
+        "calls": 5,
+        "incomplete": 0,
+        "tokens_in": 370000,
+        "tokens_out": 13100,
+        "usd": 2.91,
+        "share_of_cost_pct": 62.58064516129033
+      },
+      {
+        "model": "claude-sonnet-5-6",
+        "family": "sonnet",
+        "provider": "claude",
+        "calls": 2,
+        "incomplete": 0,
+        "tokens_in": 240000,
+        "tokens_out": 7000,
+        "usd": 1.7000000000000002,
+        "share_of_cost_pct": 36.55913978494625
+      },
+      {
+        "model": "claude-haiku-5-5",
+        "family": "haiku",
+        "provider": "claude",
+        "calls": 2,
+        "incomplete": 1,
+        "tokens_in": 17000,
+        "tokens_out": 500,
+        "usd": 0.04,
+        "share_of_cost_pct": 0.860215053763441
+      }
+    ],
+    "workflows": [
+      {
+        "id": "W-1",
+        "name": "Shop window",
+        "status": "done",
+        "stage": "build",
+        "agent": "W-1 Builder",
+        "purpose": "Shop window of the site.",
+        "cycle": 1,
+        "planned_model": "opus",
+        "models_used": [
+          "opus"
+        ],
+        "off_plan_models": [],
+        "calls": 1,
+        "incomplete": 0,
+        "tokens_in": 120000,
+        "tokens_out": 4000,
+        "usd": 1.1,
+        "calls_used": 1,
+        "retries": 0,
+        "outputs": [],
+        "dependencies": [],
+        "completion_check": null,
+        "tries": 1,
+        "tests": {
+          "passed": 3,
+          "failed": 0,
+          "not_run": 0
+        },
+        "sent_back": [],
+        "template": "Shop page 2@1",
+        "taken_over": false
+      },
+      {
+        "id": "W-2",
+        "name": "Opening hours",
+        "status": "done",
+        "stage": "build",
+        "agent": "W-2 Builder",
+        "purpose": "Opening hours of the site.",
+        "cycle": 1,
+        "planned_model": "opus",
+        "models_used": [
+          "sonnet"
+        ],
+        "off_plan_models": [
+          "sonnet"
+        ],
+        "calls": 1,
+        "incomplete": 0,
+        "tokens_in": 60000,
+        "tokens_out": 2000,
+        "usd": 0.4,
+        "calls_used": 1,
+        "retries": 0,
+        "outputs": [],
+        "dependencies": [],
+        "completion_check": null,
+        "tries": 1,
+        "tests": {
+          "passed": 3,
+          "failed": 0,
+          "not_run": 0
+        },
+        "sent_back": [],
+        "template": null,
+        "taken_over": false
+      },
+      {
+        "id": "W-3",
+        "name": "Order form",
+        "status": "done",
+        "stage": "build",
+        "agent": "W-3 Builder",
+        "purpose": "Order form of the site.",
+        "cycle": 1,
+        "planned_model": "sonnet",
+        "models_used": [
+          "sonnet"
+        ],
+        "off_plan_models": [],
+        "calls": 1,
+        "incomplete": 0,
+        "tokens_in": 180000,
+        "tokens_out": 5000,
+        "usd": 1.3,
+        "calls_used": 1,
+        "retries": 0,
+        "outputs": [],
+        "dependencies": [
+          "W-1",
+          "W-2"
+        ],
+        "completion_check": null,
+        "tries": 1,
+        "tests": {
+          "passed": 3,
+          "failed": 0,
+          "not_run": 0
+        },
+        "sent_back": [],
+        "template": null,
+        "taken_over": false
+      }
+    ],
+    "checks": [
+      {
+        "id": "F-1",
+        "group": "Done-when",
+        "check": "The page shows the opening hours",
+        "verdict": "PASS",
+        "pass": true,
+        "note": null,
+        "severity": null,
+        "confidence": null,
+        "state": "passed"
+      },
+      {
+        "id": "F-2",
+        "group": "Done-when",
+        "check": "The form sends",
+        "verdict": "PASS",
+        "pass": true,
+        "note": null,
+        "severity": null,
+        "confidence": null,
+        "state": "passed"
+      }
+    ],
+    "check_runs": [
+      {
+        "at": "2026-12-01T09:10:19",
+        "workflow": "W-1",
+        "check": "the window has six pictures",
+        "pass": true,
+        "evidence": null,
+        "attempt": 1,
+        "corrected": false
+      },
+      {
+        "at": "2026-12-01T09:07:19",
+        "workflow": "W-2",
+        "check": "every day has its hours",
+        "pass": true,
+        "evidence": null,
+        "attempt": 1,
+        "corrected": false
+      },
+      {
+        "at": "2026-12-01T09:17:31",
+        "workflow": "W-3",
+        "check": "an empty order is refused",
+        "pass": true,
+        "evidence": null,
+        "attempt": 1,
+        "corrected": false
+      },
+      {
+        "at": "2026-12-01T09:17:31",
+        "workflow": "W-3",
+        "check": "the page is small enough",
+        "pass": null,
+        "evidence": null,
+        "attempt": 1,
+        "corrected": false
+      }
+    ],
+    "review_note": "@Identity The page is right. The form needs a line that says what happens next.",
+    "audit": {
+      "cycle": 1,
+      "version": 1,
+      "all_pass": true
+    },
+    "done_when": [
+      {
+        "item": 1,
+        "criterion": "The page shows the opening hours",
+        "pass": true,
+        "state": "passed"
+      },
+      {
+        "item": 2,
+        "criterion": "The form sends",
+        "pass": true,
+        "state": "passed"
+      }
+    ],
+    "verification": null,
+    "artifacts": [
+      {
+        "name": "index.html",
+        "file": "index.html",
+        "kind": "type",
+        "deliverable": true,
+        "workflows": [
+          "W-1"
+        ],
+        "time": "2026-12-01T09:10:19",
+        "lifecycle": [
+          "Created"
+        ]
+      },
+      {
+        "name": "Work atoms",
+        "file": "atoms.json",
+        "kind": "record",
+        "deliverable": false,
+        "workflows": [],
+        "time": "2026-12-01T09:21:39",
+        "lifecycle": [
+          "Created"
+        ]
+      }
+    ],
+    "missing_artifacts": [],
+    "findings": [],
+    "finding_counts": {
+      "confirmed": 0,
+      "recovered": 0,
+      "unknown": 0,
+      "info": 0
+    },
+    "coverage": {
+      "dimensions": [
+        "Turn events",
+        "Usage"
+      ],
+      "rows": [
+        {
+          "comp": "Builders",
+          "cells": [
+            "ok",
+            "miss"
+          ],
+          "note": ""
+        }
+      ]
+    },
+    "gaps": [],
+    "timeline": [
+      {
+        "n": 1,
+        "at": "2026-12-01T09:00:00Z",
+        "kind": "run.started",
+        "who": "run",
+        "status": "run.started",
+        "detail": null
+      },
+      {
+        "n": 2,
+        "at": "2026-12-01T09:00:30Z",
+        "kind": "say",
+        "who": "identity",
+        "status": "said",
+        "detail": "@Adaptation the shop wants a page with a window, the opening hours and an order form."
+      },
+      {
+        "n": 3,
+        "at": "2026-12-01T09:05:20Z",
+        "kind": "step",
+        "who": "W-1",
+        "status": "running",
+        "detail": ""
+      },
+      {
+        "n": 4,
+        "at": "2026-12-01T09:05:20Z",
+        "kind": "step",
+        "who": "W-2",
+        "status": "running",
+        "detail": ""
+      },
+      {
+        "n": 5,
+        "at": "2026-12-01T09:07:20Z",
+        "kind": "step",
+        "who": "W-2",
+        "status": "filed",
+        "detail": ""
+      },
+      {
+        "n": 6,
+        "at": "2026-12-01T09:10:20Z",
+        "kind": "step",
+        "who": "W-1",
+        "status": "filed",
+        "detail": ""
+      },
+      {
+        "n": 7,
+        "at": "2026-12-01T09:10:20Z",
+        "kind": "step",
+        "who": "W-3",
+        "status": "running",
+        "detail": ""
+      },
+      {
+        "n": 8,
+        "at": "2026-12-01T09:17:32Z",
+        "kind": "step",
+        "who": "W-3",
+        "status": "filed",
+        "detail": ""
+      },
+      {
+        "n": 9,
+        "at": "2026-12-01T09:20:38Z",
+        "kind": "say",
+        "who": "audit",
+        "status": "said",
+        "detail": "@Identity the page is right. The form needs a line that says what happens next."
+      },
+      {
+        "n": 10,
+        "at": "2026-12-01T09:21:40Z",
+        "kind": "run.ended",
+        "who": "run",
+        "status": "run.ended",
+        "detail": "stopped"
+      }
+    ],
+    "timeline_total": 10,
+    "timing": {
+      "by_step": [],
+      "by_agent": []
+    },
+    "kpis": {
+      "wall_seconds": 1300,
+      "tokens_in": 627000,
+      "tokens_out": 20600,
+      "tokens_total": null,
+      "cost_usd": 4.6499999999999995,
+      "cost_cap_usd": 20,
+      "cost_pct_of_cap": 24
+    },
+    "waits": []
   }
 }

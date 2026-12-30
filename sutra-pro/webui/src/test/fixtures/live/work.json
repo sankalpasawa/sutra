@@ -100,5 +100,45 @@
       "tag": "weekly",
       "count": 1
     }
-  ]
+  ],
+  "/api/projects/prj_a1b2c3d4e5f6/summary": {
+    "project_id": "prj_a1b2c3d4e5f6",
+    "title": "Gmail to Slack digest agent",
+    "status": "running",
+    "status_word": "Working",
+    "calls": 7,
+    "usd": 1.25,
+    "minutes": 21,
+    "steps": [
+      {
+        "name": "What Gmail allows",
+        "role": "worker",
+        "state": "done",
+        "state_word": "Done",
+        "tries": 1,
+        "calls": 4,
+        "usd": 0.7,
+        "why": ""
+      },
+      {
+        "name": "Build the digest",
+        "role": "worker",
+        "state": "running",
+        "state_word": "Working",
+        "tries": 2,
+        "calls": 3,
+        "usd": 0.55,
+        "why": ""
+      }
+    ],
+    "questions": 0,
+    "answered_by_sutra": 0,
+    "scope_notices": 0,
+    "retries": 1,
+    "stop_reason": "",
+    "lines": [
+      "1 of 2 steps is done.",
+      "One step was tried a second time."
+    ]
+  }
 }

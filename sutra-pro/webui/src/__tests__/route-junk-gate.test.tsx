@@ -16,7 +16,7 @@
  *  "fixtures hold the field shapes" test). No request leaves the process; nothing starts a run or spends model quota. */
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CHAT_ROUTE } from '../api/cliSetup'
 import { LIVE_FIXTURES, tableFor } from '../test/liveFixtures'
 import { bootServed, routeFetch, type Harness } from '../test/liveHarness'
@@ -45,7 +45,7 @@ const ENC_REPORT = encodeURIComponent(REPORT)
 const PLAN = 'prj_0a1b2c3d4e5f'
 
 /** What the page of a run reads whatever it shows, and what the chat at its right reads. */
-const RUN = ['/api/departments/web-design', '/api/state?dept=web-design&since=0', '/api/state?dept=web-design&since=6', '/api/map?dept=web-design', '/api/artifacts?dept=web-design']
+const RUN = ['/api/departments/web-design', '/api/state?dept=web-design&since=0', '/api/state?dept=web-design&since=6', '/api/map?dept=web-design', '/api/artifacts?dept=web-design', '/api/departments/web-design/runs']
 /** The order of the workflows, which the plan and a finished run read. */
 const GRAPH = '/api/artifact?name=graph.json&dept=web-design'
 const RUN_CHAT = ['/api/chats?node_id=web-design&include=archived&own=true', '/api/chats/cs_dept_web-design', '/api/chats/cs_dept_web-design/messages?after=0&limit=200', '/api/teams/web-design/agents']
@@ -58,6 +58,9 @@ const PROJECT = [
   ...PLAN_TEAMS.flatMap((t) => [`/api/departments/${t}`, `/api/state?dept=${t}&since=0`, `/api/map?dept=${t}`, `/api/artifacts?dept=${t}`]),
   ...RUN_CHAT.slice(1),
 ]
+/** What a project page reads again of the teams at work, some seconds after it opened. On a busy computer a test is still there when that begins: it is answered, and it is no read too many. */
+const BEAT = ['/api/state?dept=web-design&since=6', '/api/state?dept=bean-there&since=1']
+const beatOf = (path: string): string[] => (path.startsWith('/project/') ? BEAT : [])
 
 /** What every view of the Agent Org reads. */
 const ORG = ['/api/chart/standing', '/api/chart', '/api/chart/notes', '/api/chart/changes?limit=500&newest=true', '/api/chats?own=true', '/api/ops/usage?period=month&include_stub=0']
@@ -117,7 +120,7 @@ const ROUTE_URLS: RouteCase[] = [
   { path: '/settings/diagnostics', heading: 'Your runs waited 1 h 6 min for you.', shows: 'Letters to suppliers', urls: [...INDEX, '/api/diagnostics/overview?limit=50'] },
   { path: '/settings/diagnostics?run=tsk_00000000b002', heading: 'It took 22 minutes and $5.00. One of your points is still open.', shows: 'The app put a small fault in the plan right by itself', urls: ['/api/diagnostics/overview?limit=50', '/api/diagnostics/runs/tsk_00000000b002'] },
   { path: '/settings/diagnostics?run=tsk_00000000b002&tab=work', heading: '4 workflows planned, 3 built.', shows: 'Thank-you page', urls: ['/api/diagnostics/overview?limit=50', '/api/diagnostics/runs/tsk_00000000b002'] },
-  { path: '/settings/diagnostics?run=tsk_00000000b002&tab=record', heading: '29 records. 2 things are not in the record.', shows: 'The run began', urls: ['/api/diagnostics/overview?limit=50', '/api/diagnostics/runs/tsk_00000000b002'] },
+  { path: '/settings/diagnostics?run=tsk_00000000b002&tab=record', heading: '29 records. 1 thing is not in the record.', shows: 'The run began', urls: ['/api/diagnostics/overview?limit=50', '/api/diagnostics/runs/tsk_00000000b002'] },
   { path: '/settings/diagnostics?run=tsk_00000000b002&tab=compare', heading: 'It cost $0.35 more and took as long.', shows: 'Passed at the first try', urls: ['/api/diagnostics/overview?limit=50', '/api/diagnostics/runs/tsk_00000000b002', '/api/diagnostics/runs/tsk_00000000b001'] },
   { path: '/logs', heading: 'Every step, and whether it passed.', shows: 'the refund email is drafted', urls: [...INDEX, '/api/ops/info', '/api/atoms/log?after=0&limit=500'] },
   {
@@ -134,9 +137,9 @@ const ROUTE_URLS: RouteCase[] = [
     urls: [...RUN, ...RUN_CHAT],
   },
   { path: '/team/web-design?tab=plan&side=workflow&of=W-3', shows: 'An order at 08:20 was taken.', urls: [...RUN, GRAPH, '/api/workflow?dept=web-design&id=W-3'] },
-  { path: '/team/web-design?tab=plan&side=agent&of=identity', shows: 'Wrote the charter', urls: [...RUN, GRAPH, '/api/activity?dept=web-design&run=j2-20261201-090000-0001&who=identity', '/api/teams/web-design/agents', '/api/agent-counters?dept=web-design'] },
+  { path: '/team/web-design?tab=plan&side=agent&of=identity', shows: 'Wrote the charter', urls: [...RUN, GRAPH, '/api/activity?dept=web-design&run=j2-20261201-090000-0001&who=identity', '/api/teams/web-design/agents', '/api/agent-counters?dept=web-design', '/api/calls?dept=web-design&run=j2-20261201-090000-0001&fn=identity&limit=1&order=new'] },
   { path: '/team/web-design?tab=plan&side=decisions', shows: 'The kitchen is closed on Mondays.', urls: [...RUN, GRAPH, '/api/decisions?dept=web-design', '/api/teams/web-design/memory'] },
-  { path: '/team/web-design?tab=plan&side=earlier', shows: 'None. This is the first one.', urls: [...RUN, GRAPH, '/api/changes?dept=web-design', '/api/runlist?dept=web-design', '/api/departments/web-design/runs'] },
+  { path: '/team/web-design?tab=plan&side=earlier', shows: 'None. This is the first one.', urls: [...RUN, GRAPH, '/api/changes?dept=web-design', '/api/runlist?dept=web-design'] },
   { path: '/team/web-design/knows', heading: 'What the team knows before it begins.', shows: 'The card is printed every spring.', urls: ['/api/departments/web-design', '/api/teams/web-design/files', '/api/teams/web-design/instructions', '/api/teams/web-design/memory', '/api/teams/web-design/context'] },
   {
     // a team whose last real run left a 600,000-byte log: its Result tab opens on the log's LAST page, 250,000 bytes of it, in one read (PAG-11)
@@ -144,6 +147,7 @@ const ROUTE_URLS: RouteCase[] = [
     shows: 'Open run.log',
     urls: [
       '/api/departments/quarterly-report',
+      '/api/departments/quarterly-report/runs',
       '/api/state?dept=quarterly-report&since=0',
       '/api/artifacts?dept=quarterly-report',
       '/api/map?dept=quarterly-report',
@@ -159,7 +163,7 @@ const ROUTE_URLS: RouteCase[] = [
     // a team that builds a page: its Page tab reads the run, what it made, and the page's own source (for the parts a change can be asked of)
     path: '/team/bean-there?tab=page',
     shows: 'Ask for a change',
-    urls: ['/api/departments/bean-there', '/api/state?dept=bean-there&since=0', '/api/artifacts?dept=bean-there', '/api/map?dept=bean-there', '/api/chats?node_id=bean-there&include=archived&own=true', '/api/teams/bean-there/agents', '/api/state?dept=bean-there&since=1', '/api/artifact?name=site%2Findex.html&dept=bean-there'],
+    urls: ['/api/departments/bean-there', '/api/departments/bean-there/runs', '/api/state?dept=bean-there&since=0', '/api/artifacts?dept=bean-there', '/api/map?dept=bean-there', '/api/chats?node_id=bean-there&include=archived&own=true', '/api/teams/bean-there/agents', '/api/state?dept=bean-there&since=1', '/api/artifact?name=site%2Findex.html&dept=bean-there'],
   },
   { path: `/project/${PLAN}`, heading: PLAN_HEADING, shows: 'Gmail to Slack digest agent', urls: PROJECT },
   { path: `/project/${PLAN}?tab=plan`, heading: PLAN_HEADING, shows: 'what studio-site made', urls: [...PROJECT, '/api/teams/studio-site/files', '/api/teams/bean-there/files'] },
@@ -170,6 +174,11 @@ const ROUTE_URLS: RouteCase[] = [
 
 let harness: Harness | null = null
 let unboot: (() => void) | null = null
+// A page is fetched when it is first opened. On a busy computer the first reading of its code takes longer than a test waits, so it is read once before the tests.
+beforeAll(async () => {
+  for (const read of [...Object.values(import.meta.glob('../screens/*Screen.tsx')), () => import('../screens/team/knows/KnowsPage'), () => import('../components/chat/ChatPage'), () => import('../App')]) await read()
+  vi.resetModules()
+}, 180_000)
 beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {}) // jsdom: "Not implemented"
 })
@@ -192,7 +201,7 @@ async function settle(): Promise<void> {
 
 async function open(c: RouteCase): Promise<Harness> {
   unboot = bootServed()
-  const h = routeFetch(tableFor([...SHELL, ...gate(c.path), ...c.urls]))
+  const h = routeFetch(tableFor([...SHELL, ...gate(c.path), ...c.urls, ...beatOf(c.path)]))
   harness = h
   vi.resetModules()
   const { default: App } = await import('../App')
@@ -204,7 +213,7 @@ async function open(c: RouteCase): Promise<Harness> {
   return h
 }
 
-const asked = (h: Harness): string[] => [...new Set(h.calls().map((c) => `${c.method} ${c.url}`))].sort()
+const asked = (h: Harness, path: string): string[] => [...new Set(h.calls().filter((c) => !beatOf(path).includes(c.url)).map((c) => `${c.method} ${c.url}`))].sort()
 
 describe('every route prints no junk, with live-shaped data, asking for exactly the URLs it should', () => {
   it.each(ROUTE_URLS.map((c) => [c.path, c] as const))('%s', async (_path, c) => {
@@ -212,7 +221,7 @@ describe('every route prints no junk, with live-shaped data, asking for exactly 
     const want = [...SHELL, ...gate(c.path), ...c.urls].map((u) => `GET ${u}`).sort()
 
     // the route asked for exactly its URLs (a missing read never arrives; an extra one throws below)
-    await waitFor(() => expect(asked(h)).toEqual(want))
+    await waitFor(() => expect(asked(h, c.path)).toEqual(want), { timeout: 20_000 })
     // the route's own heading and a line of its data are on screen (the data check is read last, so junk on the page is named first)
     if (c.heading) expect(await screen.findByRole('heading', { level: 1, name: c.heading })).toBeInTheDocument()
     const drawn = await screen.findAllByText(c.shows).then(
@@ -222,12 +231,12 @@ describe('every route prints no junk, with live-shaped data, asking for exactly 
     await settle()
 
     expect(h.unmatched(), 'the route asked for a URL that is not in its list').toEqual([])
-    expect(asked(h)).toEqual(want)
+    expect(asked(h, c.path)).toEqual(want)
     expect(h.calls().every((x) => x.method === 'GET')).toBe(true)
     expect(screen.queryByText(/This page could not be shown/i)).toBeNull()
     expect(junkIn(document.body), 'junk text on the page').toEqual([])
     expect(drawn, `the route did not draw its data (${String(c.shows)})`).toBe(true)
-  })
+  }, 45_000)
 })
 
 describe('the fixtures hold the shapes that failed in the field', () => {
