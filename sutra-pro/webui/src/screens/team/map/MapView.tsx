@@ -12,7 +12,7 @@ import { FilesFar, FilesNear } from './FilesView'
 import { TOP, frameOf } from './frame'
 import type { Frame } from './frame'
 import { MarksKey } from './MarksKey'
-import { teamOf, through } from './nest'
+import { enter, leave, teamOf, through } from './nest'
 import type { Nest } from './nest'
 import { Card, Foot, RunCard } from './RunCard'
 import { useFiles } from './useFiles'
@@ -52,7 +52,7 @@ function Picture({ nest, frame }: { nest: Nest; frame: Frame }): ReactElement {
   const busy = useMemo(() => new Set(state.live.map((l) => l.key)), [state.live])
   const plan = live && state.step <= 5 && nest.root.done === 0 && ![...busy].some((k) => nest.byId.has(k))
   const tree = useMemo(() => circlesOf(nest.root, hands, plan), [nest, hands, plan])
-  const node = nest.byId.get(view.at) ?? nest.root, whole = node === nest.root
+  const node = enter(nest, nest.root, view.at), whole = node === nest.root
   const links = useMemo(() => through(nest, node), [nest, node])
   const [listed, setListed] = useState(false)
   const [there, setThere] = useState(false)
@@ -90,7 +90,7 @@ function Picture({ nest, frame }: { nest: Nest; frame: Frame }): ReactElement {
   }, [go, nest])
 
   // Escape works from anywhere on the page that has no use of its own for it
-  const out = node.parent
+  const out = leave(node)
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const from = e.target as HTMLElement
@@ -98,11 +98,11 @@ function Picture({ nest, frame }: { nest: Nest; frame: Frame }): ReactElement {
       if (open) {
         byKey.current = true
         shut()
-      } else if (out) onStep(out.id)
+      } else if (out !== node) onStep(out.id)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [open, out, shut, onStep])
+  }, [open, out, node, shut, onStep])
 
   const asks = standing.kind === 'asks'
   const rest = !open && whole && !away && !listed
