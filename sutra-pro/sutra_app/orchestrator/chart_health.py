@@ -1,6 +1,6 @@
 """Chart notes: what has drifted in the org chart, said in names and never in codes (gap package chart-insight; docs/notes/GAP2-chart-insight.md).
 
-    ChartHealth(db).notes(now)      # ChartNotesOut: up to 20 ChartNote, worst first, and how many there were in all
+    ChartHealth(db).notes(now)      # ChartNotesOut: every ChartNote, those the owner can act on first
     overlap_pairs(items, parent)    # (a, b, score) for every live pair of one kind that shares at least OVERLAP_WARN of its words
 
 Three kinds of note, all read at request time from the live chart (`org_nodes`, `org_edges`) and the tasks and chats; nothing is stored, and
@@ -35,13 +35,12 @@ from sutra_app.orchestrator.textutil import jaccard, tokens
 from sutra_app.orchestrator.waiting import age_words
 
 __all__ = [
-    "ChartHealth", "ChartNote", "ChartNotesOut", "NoteNode", "Item", "OVERLAP_WARN", "QUIET_DAYS", "MAX_NOTES", "overlap_pairs",
+    "ChartHealth", "ChartNote", "ChartNotesOut", "NoteNode", "Item", "OVERLAP_WARN", "QUIET_DAYS", "overlap_pairs",
     "items_of", "related", "labels_of", "percent", "thin_purpose",
 ]
 
 OVERLAP_WARN = 0.40            # name+purpose overlap at which two live nodes of one kind "look alike" (the old tuned value)
 QUIET_DAYS = 60                # a team with nothing for this long is "quiet"
-MAX_NOTES = 20                 # notes sent at most (the pane shows them all; the rest is counted)
 _OPEN = ("blocked", "queued", "starting", "running", "waiting_user")
 _LABEL = 160
 
@@ -72,8 +71,8 @@ class ChartNote(Value):
 
 
 class ChartNotesOut(Value):
-    notes: Annotated[list[ChartNote], Field(max_length=MAX_NOTES)]
-    total: Annotated[int, Field(ge=0)]                                  # notes found; `notes` holds the first MAX_NOTES of them
+    notes: list[ChartNote]
+    total: Annotated[int, Field(ge=0)]                                  # how many there are
 
 
 # ---- the pure part ------------------------------------------------------------------------------------------------------------
@@ -160,15 +159,13 @@ class ChartHealth:
         conn = self.db.conn()
         items, parent = self._live(conn)
         labels = labels_of(items, parent)
-        out: list[ChartNote] = []
-        for a, b, score in overlap_pairs(items, parent):
-            out.append(self._overlap(a, b, score, labels))
-        for item in items:
-            why = thin_purpose(item)
-            if why:
-                out.append(self._no_purpose(item, why, labels))
+        teams = {i.id for i in items if i.kind == "department"}
+        out = [self._no_purpose(item, why, labels) for item in items if (why := thin_purpose(item))]
         out.extend(self._quiet(conn, items, now, labels))
-        return ChartNotesOut(notes=out[:MAX_NOTES], total=len(out))
+        out.extend(self._overlap(a, b, score, labels) for a, b, score in overlap_pairs(items, parent))
+        # the owner gives a team its purpose, archives a quiet one and asks for a merge of two divisions; the other notes only tell
+        out.sort(key=lambda n: not (n.say if n.kind == "overlap" else n.nodes[0].id in teams))
+        return ChartNotesOut(notes=out, total=len(out))
 
     # ---- one kind at a time ------------------------------------------------------------------------------------------------
 

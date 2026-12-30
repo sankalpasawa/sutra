@@ -2,7 +2,7 @@
 token, and none writes.
 
     GET /api/chart/changes/{change_id}/impact   -> ChangeImpactOut   what a yes would do to a change waiting for approval, in words (404 not_found)
-    GET /api/chart/notes                        -> ChartNotesOut     overlapping teams, teams with no purpose, teams nobody uses (up to 20, and the total)
+    GET /api/chart/notes                        -> ChartNotesOut     overlapping teams, teams with no purpose, teams nobody uses, those the owner can act on first
     GET /api/chart/standing                     -> StandingOut[]     per team, in chart order: how often it ran, when, how much of its newest run is built, its project
     GET /api/find?q=                            -> {teams, counts, truncated, messages}   teams and divisions that match, then the chat search's messages
 

@@ -8,7 +8,7 @@ from orchestrator.test_chart_store import Env
 
 from sutra_app.library.gate import GATE
 from sutra_app.orchestrator.chart_health import (
-    MAX_NOTES, OVERLAP_WARN, QUIET_DAYS, ChartHealth, Item, labels_of, overlap_pairs, related, thin_purpose,
+    OVERLAP_WARN, QUIET_DAYS, ChartHealth, Item, labels_of, overlap_pairs, related, thin_purpose,
 )
 from sutra_app.orchestrator.records import ChatMessage
 
@@ -164,11 +164,15 @@ def test_a_chart_with_nothing_flagged_has_no_notes(bare):
     assert (out.notes, out.total) == ([], 0)
 
 
-def test_the_notes_are_capped_and_the_total_is_counted(bare):
-    for i in range(MAX_NOTES + 5):
+def test_every_note_is_sent_and_those_the_owner_can_act_on_come_first(bare):
+    for i in range(25):
         bare.apply(div_op(f"$d{i}", f"Division number{i:02d}", "sales"))
-    out = notes(bare, now=born(bare, "sales"))
-    assert len(out.notes) == MAX_NOTES and out.total == MAX_NOTES + 6                      # 25 divisions and Sales, each with no purpose
+    out = notes(bare, now=born(bare, "sales") + 90 * DAY)
+    assert len(out.notes) == out.total == 27                          # Sales has no purpose and is quiet, and 25 divisions have no purpose
+    first = [(n.kind, n.nodes[0].id) for n in out.notes[:2]]
+    assert first == [("no_purpose", "sales"), ("quiet", "sales")]
+    can = [n.kind == "overlap" and bool(n.say) or n.nodes[0].id == "sales" for n in out.notes]
+    assert can == sorted(can, reverse=True) and not all(can)
 
 
 def test_the_read_writes_nothing_and_the_root_and_merged_away_nodes_are_never_named(bare):
