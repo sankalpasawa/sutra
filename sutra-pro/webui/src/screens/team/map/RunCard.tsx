@@ -52,6 +52,8 @@ export const Foot = ({ icon, children, onClick, at }: { icon: ReactNode; childre
 export interface RunCardProps {
   node: NestNode
   through: Through
+  /** How many files the whole run, or a team, made: the numbers of the Files tab. */
+  made: ReadonlyMap<string, number>
   hands: ReadonlyMap<string, Hand>
   live: boolean
   /** The run is over: its files are not "so far". */
@@ -68,10 +70,10 @@ export interface RunCardProps {
 }
 
 /** What is in the circle you stand in, one row for each; or, in a single workflow, how it stands and where to read all about it. */
-export function RunCard({ node, through, hands, live, ended, folded, now, filesAt, onStep, onLight, onFiles, onAll, onAnswer }: RunCardProps): ReactElement {
+export function RunCard({ node, through, made, hands, live, ended, folded, now, filesAt, onStep, onLight, onFiles, onAll, onAnswer }: RunCardProps): ReactElement {
   const [all, setAll] = useState(false)
   useEffect(() => setAll(false), [node.id])
-  const whole = node.kind === 'run', line = filesLine(node, through, ended), flow = node.flow
+  const whole = node.kind === 'run', line = filesLine(node, through, ended, made), flow = node.flow
   const files = line && (
     <Foot at={filesAt} icon={<Diamond />} onClick={onFiles}>
       {line}

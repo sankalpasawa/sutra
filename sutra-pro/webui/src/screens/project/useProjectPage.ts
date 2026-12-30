@@ -5,6 +5,7 @@ import { useArchivedBanner } from '../../hooks/useArchivedBanner'
 import type { ProjectData } from '../../hooks/useProjectDetail'
 import { useTeamList } from '../../hooks/useTeamList'
 import type { Run, RunView } from '../team/RunContext'
+import { madeCount } from '../team/files/fileTree'
 import { buildNest } from '../team/map/nest'
 import type { Nest } from '../team/map/nest'
 import { pageOf } from '../team/page/PageView'
@@ -77,6 +78,13 @@ export function useProjectPage(data: ProjectData, again: () => void): { project:
     [snapshot.project, audit, messages, names, teams, parts, hands, nest],
   )
 
+  const teamFiles = useMemo(
+    () => new Map(parts.flatMap(({ node, nest: own }) => {
+      const team = teams.get(node.id)
+      return own && team?.state ? [[node.id, madeCount(own, team.made, team.state)] as const] : []
+    })),
+    [parts, teams],
+  )
   const hasPage = [...teams.values()].some((t) => pageOf(t.made) !== null)
   const view = useMemo(() => readProjectView(params, { steps, hasPage, wide }), [params, steps, hasPage, wide])
   const go = useCallback(
@@ -105,7 +113,7 @@ export function useProjectPage(data: ProjectData, again: () => void): { project:
     const state = wholeState(snapshot, steps, teams)
     const whole: Run = {
       deptId: first?.dept_id ?? '', name, dept: teams.get(first?.id ?? '')?.dept ?? {}, run: undefined, state, chat: [], asks: NO_ASKS, archived, map: wholeMap(id, teams, names), mapError: '', nest, hands, standing, made: null,
-      view, go, setHeadline, ask, asked, reload, expect: reload, events, worked: snapshot.minutes ? snapshot.minutes * 60 : null,
+      view, go, setHeadline, ask, asked, reload, expect: reload, events, teamFiles, worked: snapshot.minutes ? snapshot.minutes * 60 : null,
     }
     const runOf = (step: string): Run | null => {
       const t = teams.get(step), called = names.get(step)
@@ -113,7 +121,7 @@ export function useProjectPage(data: ProjectData, again: () => void): { project:
       const own = parts.find((p) => p.node.id === step)?.nest ?? null, mine = handsIn(hands, step)
       const inside = (at: string): string => (split(at).key === step ? split(at).id : '')
       return {
-        ...whole, deptId: deptOf.get(step) ?? '', name: called, dept: t.dept, run: t.run, state: t.state, chat: t.chat, map: t.map, nest: own, hands: mine, made: t.made, team: called, events: undefined, worked: undefined,
+        ...whole, deptId: deptOf.get(step) ?? '', name: called, dept: t.dept, run: t.run, state: t.state, chat: t.chat, map: t.map, nest: own, hands: mine, made: t.made, team: called, events: undefined, teamFiles: undefined, worked: undefined,
         standing: standingOf({ state: t.state, chat: t.chat, asks: [], dept: t.dept, name: called, nest: own, hands: mine }),
         view: { ...view, at: inside(view.at), of: inside(view.of), file: inside(view.file) },
         go: (to) =>
@@ -128,6 +136,6 @@ export function useProjectPage(data: ProjectData, again: () => void): { project:
       }
     }
     return { id, name, snapshot, audit, messages, steps, names, parts, teams, ready, lost, asks, whole, runOf, chatOf, setChat, reload }
-  }, [snapshot, steps, teams, name, archived, id, names, nest, hands, standing, view, go, ask, asked, reload, events, parts, audit, messages, ready, lost, asks, chatOf])
+  }, [snapshot, steps, teams, name, archived, id, names, nest, hands, standing, view, go, ask, asked, reload, events, teamFiles, parts, audit, messages, ready, lost, asks, chatOf])
   return { project, hasPage, words }
 }

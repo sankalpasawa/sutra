@@ -7,10 +7,10 @@ import { Mark } from '../../../components/ui/Mark'
 import { KeyValue, Row, Table, Title } from '../../../components/ui/lists'
 import { JOB } from '../../../lib/faces'
 import { useRun } from '../RunContext'
+import { promisesOf } from '../run/promises'
 import { checksIn } from '../run/standing'
 import { useRead } from '../side/useRead'
 import { sentence, several, stampOf } from '../side/words'
-import { promisesOf } from './Asked'
 
 const COLS = [
   { name: 'What you asked for', width: 'minmax(0, 1.05fr)' },

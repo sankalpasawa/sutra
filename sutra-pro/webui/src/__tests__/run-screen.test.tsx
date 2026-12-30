@@ -131,6 +131,68 @@ describe('what opens at the right', () => {
   })
 })
 
+describe('a run that has ended', () => {
+  const TASK = 'tsk_0123456789ab', SETUP = { ready: false, providers: { claude: { label: 'Claude Code', installed: true, signed_in: false } } }
+  const ended = (state: object, last_status: string): RouteTable => ({ ...served({ ...fixture, status: 'waiting', ...state }), 'GET /api/departments/web-design': { ...DEPT, last_status, last_task_id: TASK, live_task_id: null }, 'GET /api/connectors/setup?refresh=true': SETUP })
+  const bar = async (): Promise<string[]> => {
+    await tabs()
+    return ['Go on', 'Open it', 'Continue'].flatMap((name) => screen.queryAllByRole('button', { name }).map((b) => `${name}${b.classList.contains('primary') ? ', blue' : ''}`))
+  }
+
+  it('one that you stopped while it asked something waits for nobody: it says that you stopped it, over the chat too, and can go on', async () => {
+    mount('/team/web-design', ended({ paused: { kind: 'fact', msg: '7', questions: [{ question: 'Which colours?', options: [] }] }, outcome: 'Paused: the Chief of Staff is waiting' }, 'stopped'))
+    expect(await screen.findByRole('heading', { level: 1, name: 'You stopped it.' })).toBeInTheDocument()
+    expect(await bar()).toEqual(['Go on, blue'])
+    expect(await screen.findByText('The work stopped')).toBeInTheDocument()
+    expect(screen.queryByText('Needs you')).toBeNull()
+  })
+
+  it.each([
+    ['done_with_open_items', '', ['Go on']],
+    ['done_with_open_items', '?tab=plan', ['Go on', 'Open it, blue']],
+    ['done', '?tab=plan', ['Open it, blue']],
+  ])('ended as %s, on "%s": what can be done with it', async (last, tab, buttons) => {
+    mount(`/team/web-design${tab}`, ended({ outcome: 'Done with open items: a page' }, last))
+    expect(await bar()).toEqual(buttons)
+  })
+
+  it('the two steps after a sign-out stand on the map of the whole as a card, and everywhere else as a bar', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1024)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(593)
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    const flows = ['W-1', 'W-2'].map((id) => ({ id, name: `Part ${id}`, status: 'done', atoms: 'closed', checks: { passed: 1, run: 1 }, reads: [], files: [], given: [] }))
+    const routes = { ...ended({ error: 'Claude is not signed in', outcome: 'Stopped: Claude is not signed in' }, 'stopped'), 'GET /api/map?dept=web-design': { schema: 'map/1', nodes: [], edges: [], groups: [], workflows: flows } }
+    mount('/team/web-design', routes)
+    expect(await screen.findByRole('region', { name: 'To go on' })).toBeInTheDocument()
+    expect(document.querySelectorAll('.run-note')).toHaveLength(0)
+    for (const at of ['?tab=map&at=W-1', '?tab=map&at=W-1&through=1', '?tab=files']) {
+      act(() => go(`/team/web-design${at}`))
+      expect(await screen.findByText('To go on')).toBeInTheDocument()
+      expect(document.querySelectorAll('.run-note'), at).toHaveLength(1)
+      expect(screen.getAllByRole('button', { name: 'Continue' })).toHaveLength(1)
+    }
+    vi.restoreAllMocks()
+  })
+
+  it('the foot of the Map says the same number of files as the Files tab', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1024)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(593)
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    const wrote = (...files: string[]): object[] => files.map((path) => ({ path, size: 1, t: '' })), row = (file: string): object => ({ name: file, file, form: 'doc' })
+    mount('/team/web-design', {
+      ...ended({ docset_files: [{ kind: 'prd', md: 'site/prd.md', label: 'Requirements' }] }, 'stopped'),
+      'GET /api/map?dept=web-design': { schema: 'map/1', nodes: [], edges: [], groups: [], workflows: [{ id: 'W-1', name: 'Part', status: 'done', checks: { passed: 1, run: 1 }, files: wrote('a.py', 'site/prd.md') }, { id: 'W-2', name: 'Other', status: 'done', checks: { passed: 1, run: 1 }, files: wrote('a.py', 'b.py') }] },
+      // the engine lists a file that no workflow names, a file twice on Windows, and a paper among its records
+      'GET /api/artifacts?dept=web-design': { deliverables: [row('a.py'), row('extra/c.md'), row('extra\\c.md'), row('site/v1.html')], records: [row('site/prd.md'), row('goal.json')] },
+    })
+    const foot = await screen.findByRole('button', { name: /3 files/ })
+    fireEvent.click(foot)
+    const head = await screen.findByText('Made by the team')
+    expect(head.parentElement).toHaveTextContent('Made by the team3')
+    vi.restoreAllMocks()
+  })
+})
+
 describe('from one run to another', () => {
   it('the page starts with nothing of the run before, and says so when the new one cannot be read', async () => {
     const map = (name: string): object => ({ schema: 'map/1', nodes: [], edges: [], groups: [], workflows: [{ id: 'W-1', name, status: 'done', atoms: 'closed', checks: { passed: 2, run: 2 }, reads: [], files: [], given: [] }] })

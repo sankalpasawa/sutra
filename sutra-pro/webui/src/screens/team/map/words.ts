@@ -44,10 +44,13 @@ export const noteOf = (n: NestNode, hands: ReadonlyMap<string, Hand>): string =>
 /** The files of a circle, each path once: a fix writes the same file again. */
 export const filesIn = (n: NestNode): string[] => [...new Set(flowsIn(n).flatMap((f) => (f.flow?.files ?? []).map((x) => x.path)))]
 
+/** How many files a circle has. The whole run and a team count as their Files tab does, which also has what no workflow names (`made`). */
+export const fileCount = (n: NestNode, made: ReadonlyMap<string, number>): number => made.get(n.id) ?? filesIn(n).length
+
 /** The tree of the run as plain circles for the scene. While the work is planned nothing has started, and no circle says so. */
-export function circlesOf(root: NestNode, hands: ReadonlyMap<string, Hand>, plan = false): NestCircle {
+export function circlesOf(root: NestNode, hands: ReadonlyMap<string, Hand>, plan = false, made: ReadonlyMap<string, number> = new Map()): NestCircle {
   const circle = (n: NestNode): NestCircle => {
-    const files = filesIn(n), no = (n.state === 'live' || n.state === 'ask') && n.flow ? hands.get(n.flow.id)?.builder : undefined
+    const files = fileCount(n, made), no = (n.state === 'live' || n.state === 'ask') && n.flow ? hands.get(n.flow.id)?.builder : undefined
     return {
       id: n.id,
       name: n.name,
@@ -57,8 +60,8 @@ export function circlesOf(root: NestNode, hands: ReadonlyMap<string, Hand>, plan
       word: n.kind === 'run' || plan ? '' : noteOf(n, hands),
       done: n.done,
       total: n.total,
-      files: files.length,
-      fileWord: files.length === 1 ? fileName(files[0] as string) : `${files.length} files`,
+      files,
+      fileWord: files === 1 ? fileName(filesIn(n)[0] ?? '1 file') : `${files} files`,
       kids: n.kids.map(circle),
     }
   }
@@ -66,8 +69,8 @@ export function circlesOf(root: NestNode, hands: ReadonlyMap<string, Hand>, plan
 }
 
 /** Its files in one line for the foot of a card, '' when the record has none of it. */
-export function filesLine(n: NestNode, t: Through, ended: boolean): string {
-  const files = filesIn(n).length
+export function filesLine(n: NestNode, t: Through, ended: boolean, made: ReadonlyMap<string, number> = new Map()): string {
+  const files = fileCount(n, made)
   if (n.kind === 'run' || n.kind === 'team') return files ? `${count(files)} ${files === 1 ? 'file' : 'files'}${ended ? '' : ' so far'}` : ''
   const from = t.from.length, by = readersOf(t).length
   return [files ? several(files, 'file') : '', from ? `made from ${count(from)}` : '', by ? `read by ${count(by)}` : ''].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase())

@@ -261,7 +261,8 @@ export function mapTeamState(raw: unknown): TeamState {
     stream: list(studio.stream).map(mapStream).filter((s): s is StreamLine => s !== null),
     partsDone: num(studio.done),
     partsTotal: num(studio.total),
-    live: Object.entries(live)
+    // nobody is at work in a run that does not run: what an agent was at when it stopped stays in the record
+    live: (r.status === 'running' ? Object.entries(live) : [])
       .map(([key, e]) => ({ key, since: isObj(e) ? num(e.since) : 0, step: isObj(e) ? num(e.step) : 0, tool: isObj(e) ? toolWords(str(e.tool)) : '' }))
       .sort((a, b) => a.since - b.since),
     total: num(r.total),
@@ -309,9 +310,13 @@ export interface ArtifactList {
 
 export function mapArtifacts(raw: unknown): ArtifactList {
   const r = isObj(raw) ? raw : {}
+  // each file once: a run on Windows names some of its files a second time, with that computer's own separators
+  const seen = new Set<string>()
   const deliverables = list(r.deliverables).flatMap((d): Deliverable[] => {
-    if (!isObj(d) || !str(d.name)) return []
-    return [{ name: str(d.name), label: str(d.label) || str(d.name), form: str(d.form), file: str(d.file), version: typeof d.version === 'number' ? d.version : null }]
+    const file = isObj(d) ? str(d.file).replaceAll('\\', '/') : ''
+    if (!isObj(d) || !str(d.name) || (file && seen.has(file))) return []
+    seen.add(file)
+    return [{ name: str(d.name), label: str(d.label) || str(d.name), form: str(d.form), file, version: typeof d.version === 'number' ? d.version : null }]
   })
   return { deliverables, records: list(r.records).length }
 }

@@ -1,6 +1,7 @@
 /** Where a team's run is, in plain words. Pure: the state and the chat rows in, words out. */
 import { questionBody } from '../../api/attention'
 import type { NeedsYouItem } from '../../api/attention'
+import type { DepartmentWire } from '../../api/orgTeams'
 import { WAITING_WORD } from '../../api/teamRun'
 import type { ChatRow, TeamState } from '../../api/teamRun'
 
@@ -10,25 +11,25 @@ export const isReady = (s: TeamState): boolean => /^Done/.test(s.outcome) && !s.
 export const isFailed = (s: TeamState): boolean => !!s.error || (!s.paused && /^(Crashed|Stopped)/.test(s.outcome))
 export const isRunning = (s: TeamState): boolean => s.status === 'running'
 
-interface OpenQuestion {
-  msg: string
-  line: string
+/** The open items of this team as `GET /api/needs-you` lists them (the rows whose `dept_id` is this team): what the server itself is waiting for. */
+export type TeamAsks = ReadonlyArray<Pick<NeedsYouItem, 'text'>>
+
+/** The state of a run whose task has ended. A program that was stopped or broke off while a question was open left the question in its record; the task knows
+ *  that it is over, and then nobody waits for the answer. */
+export function settled(s: TeamState, { last_status, live_task_id }: Pick<DepartmentWire, 'last_status' | 'live_task_id'>): TeamState {
+  if (s.saved || isRunning(s) || live_task_id || (last_status !== 'stopped' && last_status !== 'crashed')) return s
+  if (!s.paused && /^(Done|Stopped|Crashed)/.test(s.outcome)) return s
+  return { ...s, paused: null, outcome: /^(Stopped|Crashed)/.test(s.outcome) ? s.outcome : last_status === 'crashed' ? 'Crashed' : 'Stopped' }
 }
 
-/** The open items of this team as `GET /api/needs-you` lists them (the rows whose `dept_id` is this team): a question held only
- *  there is one the run's own state does not carry. */
-export type TeamAsks = ReadonlyArray<Pick<NeedsYouItem, 'messageId' | 'kind' | 'text'>>
-
-/** The questions waiting on the owner: the paused run's own, else the last message when it is a pause from Identity, else the team's
- *  open items from `GET /api/needs-you` (a saved run never waits, so it ignores those). */
-export function needsYou(s: TeamState, chat: ChatRow[], asks: TeamAsks = []): OpenQuestion[] {
-  const p = s.paused
-  if (p) return p.questions.length ? p.questions.map((line) => ({ msg: p.msg, line })) : [{ msg: p.msg, line: p.label || 'Identity is waiting on your answer.' }]
-  const last = [...chat].reverse().find((m) => m.who !== 'system')
-  if (last && last.pause && last.who === 'identity') return [{ msg: last.id, line: (last.text || 'Identity is waiting on your answer.').replace(/\s+/g, ' ').trim() }]
-  return s.saved ? [] : asks.map((a) => ({ msg: String(a.messageId), line: questionBody(a.text).replace(/\s+/g, ' ').trim() || 'Identity is waiting on your answer.' }))
+/** The question that waits for you, in its own words, '' when none does: the run's own, else the last thing the Chief of Staff said while the run is still
+ *  open, else what the server lists for this team. A saved run never waits. */
+export function questionOf(s: TeamState, chat: readonly ChatRow[], asks: TeamAsks): string {
+  if (s.saved || isRunning(s)) return ''
+  const p = s.paused, last = [...chat].reverse().find((m) => m.who !== 'system')
+  const own = p ? p.questions[0] || p.msg || p.label : last?.pause && last.who === 'identity' && !isReady(s) && !isFailed(s) ? last.text : asks[0]?.text
+  return own === undefined ? '' : questionBody(own) || 'The team waits for your answer.'
 }
 
-/** A question is open for the owner (a saved run never waits). */
-export const isAsking = (s: TeamState, chat: ChatRow[], asks: TeamAsks = []): boolean => needsYou(s, chat, asks).length > 0 && s.status !== 'running' && !s.saved
-
+/** A question is open for the owner. */
+export const isAsking = (s: TeamState, chat: readonly ChatRow[], asks: TeamAsks = []): boolean => questionOf(s, chat, asks) !== ''

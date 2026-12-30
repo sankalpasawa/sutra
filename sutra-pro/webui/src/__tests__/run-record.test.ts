@@ -23,6 +23,7 @@ import { readView, writeView } from '../screens/team/run/address'
 import { eventsOf, lastMoment } from '../screens/team/run/events'
 import { dater, goesOn, handsOf, momentsOf } from '../screens/team/run/hands'
 import { lately, upNext } from '../screens/team/run/Strip'
+import { openOf, promisesOf } from '../screens/team/run/promises'
 import { standingOf } from '../screens/team/run/standing'
 import type { Facts } from '../screens/team/run/standing'
 import { T0, call, file, flow, live, runAt, said } from '../test/runKit'
@@ -178,14 +179,17 @@ describe('how a run stands', () => {
     ['planning', { state: st({ status: 'running', step: 3 }), nest: four(0) }, 'working', 'Working', 'The plan has 4 workflows so far.'],
     ['building', { state: st({ status: 'running', step: 6 }), nest: four(2, ['W-3', 'W-4']) }, 'working', 'Working', '2 builders are at work.'],
     ['nobody at work for a while', { state: st({ status: 'running', step: 6, quiet: { seconds: 7440 } }), nest: four(2) }, 'working', 'Waiting', 'Nothing moves at the moment.'],
-    ['a question', { state: st({ status: 'waiting', step: 6 }), asks: [{ kind: 'question', text: 'Which colour?' }], nest: four(2) }, 'asks', 'Needs you', 'Which colour?'],
+    ['a question', { state: st({ status: 'waiting', step: 6 }), asks: [{ text: 'Which colour?' }], nest: four(2) }, 'asks', 'Needs you', 'Which colour?'],
     ['you stopped it', { state: st({ status: 'waiting', step: 6 }), dept: { last_status: 'stopped' } as Facts['dept'], nest: four(3) }, 'stopped', 'Stopped', 'You stopped it.'],
     ['the budget is used', { state: st({ status: 'waiting', outcome: 'Stopped: budget reached' }) }, 'budget', 'Stopped', 'The budget is used.'],
     ['it crashed', { state: st({ status: 'waiting', outcome: 'Crashed: boom' }) }, 'crashed', 'Stopped', 'Something went wrong, and it stopped.'],
     ['Claude was signed out', { state: st({ status: 'waiting', error: 'Claude is not signed in' }) }, 'signed-out', 'Stopped', 'Claude was signed out.'],
     ['ready', { state: st({ status: 'waiting', outcome: 'Done' }), nest: four(4) }, 'ready', 'Ready', 'Studio is ready.'],
-    ['ready with something open', { state: st({ status: 'waiting', outcome: 'Done with open items' }) }, 'ready', 'Ready', 'Studio is done, with something left open.'],
-    ['a saved run', { state: st({ status: 'saved', saved: 'j2-x', outcome: '' }), asks: [{ kind: 'question', text: 'Which colour?' }] }, 'idle', 'Earlier run', 'Studio ended here.'],
+    ['ready with something open that nobody named', { state: st({ status: 'waiting', outcome: 'Done with open items' }) }, 'ready', 'Ready', 'Studio is done, with something left open.'],
+    ['a saved run', { state: st({ status: 'saved', saved: 'j2-x', outcome: '' }), asks: [{ text: 'Which colour?' }] }, 'idle', 'Earlier run', 'Studio ended here.'],
+    ['a question of a run that you stopped', { state: st({ status: 'waiting', paused: { kind: 'fact', questions: ['Which colour?'] }, outcome: 'Paused: waiting' }), dept: { last_status: 'stopped' }, nest: four(2) }, 'stopped', 'Stopped', 'You stopped it.'],
+    ['a question of a run that broke off', { state: st({ status: 'waiting', paused: { kind: 'fact', questions: ['Which colour?'] }, outcome: 'Paused: waiting' }), dept: { last_status: 'crashed' }, nest: four(4) }, 'crashed', 'Stopped', 'Something went wrong, and it stopped.'],
+    ['the last word before a stop was a question', { state: st({ status: 'waiting', outcome: 'Stopped: stopped on request' }), chat: [said(1, 'identity', 'Which colour?'), said(2, 'system', 'Stopped')].map((m) => ({ ...m, pause: m.who === 'identity' })), dept: { last_status: 'stopped' } }, 'stopped', 'Stopped', 'You stopped it.'],
   ])('%s', (_name, over, kind, word, h1) => {
     expect(standingOf(facts(over as { state: TeamState }))).toMatchObject({ kind, word, h1 })
   })
@@ -202,6 +206,41 @@ describe('how a run stands', () => {
   ])('the step of a run that is %s', (_name, step, done, status, at) => {
     expect(standingOf(facts({ state: st({ status, step }), dept: { last_status: 'stopped' } as Facts['dept'], nest: four(done) })).step).toBe(at)
   })
+  describe('an earlier run', () => {
+    const LONG_AGO = T0 - 7 * 86_400
+    const saved = (over: Record<string, unknown>): object => ({ ...st({ status: 'saved', saved: runAt(LONG_AGO), run_id: runAt(LONG_AGO), wanted: [], ...over }) })
+    const of = (over: Record<string, unknown>, done = 4) => standingOf(facts({ state: saved(over) as TeamState, nest: four(done), chat: [said(1, 'system', 'The end', '09:30:00')] }))
+    it('says that it is one, how it ended, when, and what it left open; nothing of it goes on', () => {
+      expect(of({ outcome: 'Done' })).toMatchObject({ kind: 'ready', badge: 'done', word: 'Earlier run', h1: 'Studio is ready.', sub: '4 of 4 checks passed. Finished on 24 Nov.' })
+      expect(of({ outcome: 'Done with open items: shipped. rate_table is not built: it needs a file.' })).toMatchObject({ word: 'Earlier run, 1 open point', h1: 'Studio is done, with 1 open point.' })
+      expect(of({ outcome: 'Stopped: stopped on request' }, 2)).toMatchObject({ kind: 'stopped', badge: 'stop', word: 'Earlier run', h1: 'You stopped it.', sub: '2 of 4 workflows built. It ended on 24 Nov.' })
+      expect(of({ outcome: 'Crashed: boom' }, 2)).toMatchObject({ kind: 'crashed', badge: 'bad', word: 'Earlier run', h1: 'Something went wrong, and it stopped.', sub: '2 of 4 workflows built. It ended on 24 Nov.' })
+    })
+  })
+
+  it('the points that a finished run names as open are not met: the headline and the list say the same number', () => {
+    const goal = { done_when: ['It opens.', 'It sends (once); never twice.', 'It reads the token.'] }
+    const audits = [{ results: goal.done_when.map((criterion) => ({ criterion, pass: true, note: 'Seen.' })) }]
+    const outcome = 'Done with open items: not every done-when item is built. Still not workable: done-when item 2: It sends (once); never twice. (not built: the check points at a file (run.py) that is not there.); done-when item 3: It reads the token blocked: needs the token. Send it as a follow-up to finish.; the_rate table is not built: it needs a file; W-4\'s real run did not pass: no receipt.'
+    const state = st({ status: 'waiting', outcome, goal, audits })
+    expect(promisesOf(state)).toEqual([
+      { text: 'It opens.', state: 'done', note: 'Seen.' },
+      { text: 'It sends (once); never twice.', state: 'ask', note: 'The check points at a file (run.py) that is not there.' },
+      { text: 'It reads the token.', state: 'ask', note: 'Needs the token. Send it as a follow-up to finish' },
+    ])
+    expect(openOf(state).slice(2)).toEqual([
+      { text: 'The_rate table is not built.', state: 'ask', note: 'It needs a file' },
+      { text: 'The run of W4 with real data did not pass.', state: 'ask', note: 'No receipt' },
+    ])
+    expect(standingOf(facts({ state, nest: four(4) }))).toMatchObject({ h1: 'Studio is done, with 4 open points.', sub: '1 of 3 things you asked for are met. 4 of 4 checks passed.' })
+    expect(openOf(st({ status: 'waiting', outcome: 'Done: all of it. x is not built: no', goal, audits }))).toEqual([])
+  })
+
+  it('nobody is at work in a run that does not run, whatever its record says', () => {
+    const at_work = { live: live({ audit: T0 }) }
+    expect([st({ status: 'running', ...at_work }).live.length, st({ status: 'waiting', ...at_work }).live.length]).toEqual([1, 0])
+  })
+
   it('failed checks of a workflow that is being mended are the headline, and once it is mended they are not', () => {
     const flows = [flow('W-1'), flow('W-2', { name: 'Letter', status: 'running', checks: { passed: 5, run: 8 } })]
     const state = st({ status: 'running', step: 6, live: live({ 'W-2': at('09:20:00') }) })

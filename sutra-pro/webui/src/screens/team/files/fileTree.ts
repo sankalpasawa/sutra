@@ -35,20 +35,22 @@ export const filesOf = (made: ReadonlyArray<Folder | TreeFile>): TreeFile[] => m
 
 /** The charter as the engine keeps it. */
 export const CHARTER = 'goal.json'
-const isPaper = (f: RunFile, docs: ReadonlySet<string>): boolean => f.file === CHARTER || docs.has(f.file)
+/** A file as a list of the run names it. */
+type Named = Pick<RunFile, 'file' | 'name' | 'workflows'>
+const isPaper = (f: Named, docs: ReadonlySet<string>): boolean => f.file === CHARTER || docs.has(f.file)
 
 /** Every file of a run once, under the workflow that wrote it last. The record of the workflows says who wrote what; the list of artifacts adds what no
  *  workflow names, the papers and the records. */
-export function fileTree(nest: Nest | null, list: FileList | null, state: Pick<TeamState, 'docsetFiles' | 'folderChanged'>): FileTree {
+export function fileTree(nest: Nest | null, list: { [K in keyof FileList]: readonly Named[] } | null, state: Pick<TeamState, 'docsetFiles' | 'folderChanged'>): FileTree {
   const changed = new Set(state.folderChanged?.files ?? [])
   const docs = new Map(state.docsetFiles.map((d) => [d.md, d.label]))
   const named = new Set(docs.keys())
   const listed = [...(list?.deliverables ?? []), ...(list?.records ?? [])]
-  const papers = listed.filter((f) => isPaper(f, named))
   const row = (path: string, by: NestNode | null, name = baseName(path)): TreeFile => ({ path, name, by, yours: changed.has(path) })
 
   const flows = nest ? flowsIn(nest.root) : []
   const last = new Map(flows.flatMap((n) => (n.flow?.files ?? []).map((f) => [f.path, n] as const)))
+  const papers = [...listed, ...[...last.keys()].map((file): Named => ({ file, name: baseName(file) }))].filter((f) => isPaper(f, named))
   for (const p of papers) last.delete(p.file)
   const under = (node: NestNode): TreeFile[] => flowsIn(node).flatMap((n) => (n.flow?.files ?? []).filter((f) => last.get(f.path) === n).map((f) => row(f.path, n)))
   const made = (nest?.root.kids ?? []).flatMap((n): Array<Folder | TreeFile> => {
@@ -63,6 +65,10 @@ export function fileTree(nest: Nest | null, list: FileList | null, state: Pick<T
     records: (list?.records ?? []).filter((f) => !last.has(f.file) && !isPaper(f, named)).map((f) => row(f.file, null, f.name)),
   }
 }
+
+/** How many files the team made: the number over them on the Files tab, for every other place that says it. */
+export const madeCount = (nest: Nest | null, made: { deliverables: readonly Named[] } | null, state: Pick<TeamState, 'docsetFiles' | 'folderChanged'>): number =>
+  filesOf(fileTree(nest, made && { deliverables: made.deliverables, records: [] }, state).made).length
 
 /** The file that is open before one was picked: of the workflow that a builder has been at for the longest time, else the first result, else the first
  *  that the run made. */

@@ -34,33 +34,42 @@ function MainAction(): ReactElement | null {
       </LinkButton>
     )
   if (standing.kind === 'working') return archived ? null : <StopRun />
+  // a run that is done can have left something open, and goes on for that
+  const goOn = (look: 'primary' | 'outline'): ReactElement | false =>
+    on.can && (
+      <>
+        {on.refused && (
+          <span role="alert" className="k-t13 k-bad k-ell">
+            {on.refused}
+          </span>
+        )}
+        <Button look={look} icon="play" disabled={on.busy} onClick={on.start} title="From where it stopped. What is built stays.">
+          Go on
+        </Button>
+        {on.gate}
+      </>
+    )
   if (standing.kind === 'ready') {
-    if (view.tab === 'result') return null // the buttons stand beside the result
-    return state.page ? (
-      <a className="btn" href={siteHref(deptId)} target="_blank" rel="noopener noreferrer">
+    // on the result its own buttons stand beside it
+    const open = view.tab === 'result' ? null : state.page ? (
+      <a className="btn primary" href={siteHref(deptId)} target="_blank" rel="noopener noreferrer">
         <Icon name="open" size={14} />
         Open it
       </a>
     ) : (
-      <Button icon="open" onClick={() => go({ tab: 'result' })}>
+      <Button look="primary" icon="open" onClick={() => go({ tab: 'result' })}>
         Open it
       </Button>
     )
+    return (
+      <>
+        {goOn('outline')}
+        {open}
+      </>
+    )
   }
-  if (!on.can || standing.kind === 'asks' || standing.kind === 'signed-out') return null // a sign-out has its own two steps (StopNote)
-  return (
-    <>
-      {on.refused && (
-        <span role="alert" className="k-t13 k-bad k-ell">
-          {on.refused}
-        </span>
-      )}
-      <Button look="primary" icon="play" disabled={on.busy} onClick={on.start} title="From where it stopped. What is built stays.">
-        Go on
-      </Button>
-      {on.gate}
-    </>
-  )
+  if (standing.kind === 'asks' || standing.kind === 'signed-out') return null // a sign-out has its own two steps (StopNote)
+  return goOn('primary') || null
 }
 
 /** The bar over a run: where you are, how it stands, its views, and the one thing to do. `off`: nothing has run, so there is nothing to look at yet. */

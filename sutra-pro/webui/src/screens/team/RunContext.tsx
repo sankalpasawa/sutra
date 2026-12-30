@@ -69,6 +69,8 @@ export interface Run {
   chooser?: ReactNode
   /** Only for the project as a whole: what happened in all of its teams, the newest first. */
   events?: RunEvent[]
+  /** Only for the project as a whole: how many files each of its teams made, by the team's circle. */
+  teamFiles?: ReadonlyMap<string, number>
   /** Only for the project as a whole: how long its teams worked, in seconds. */
   worked?: number | null
 }

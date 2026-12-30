@@ -66,7 +66,7 @@ export function ProjectChat(): ReactElement {
     reload() // after a refused one too: it may be settled by now
   }
 
-  const told = run && run.run === undefined ? chatStatus(run.state, run.chat, waits ? [{ messageId: 0, kind: 'question', text: '' }] : []) : { words: 'Nothing is running', face: 'idle' as const }
+  const told = run && run.run === undefined ? chatStatus(run.state, run.chat, waits ? [{ text: '' }] : []) : { words: 'Nothing is running', face: 'idle' as const }
   // the last thing said before a stop can be a question: nobody waits for its answer any more
   const { words, face } = told.face === 'wait' && node && !isActive(node) ? { words: 'Stopped', face: 'idle' as const } : told
   const { alone, asks: ask } = whoDecides(snapshot, steps, teams), called = (ids: string[]): string => listed(ids.map((s) => names.get(s) ?? ''))

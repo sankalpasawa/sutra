@@ -25,7 +25,8 @@ import { StopNote } from './team/run/StopNote'
 import { Strip, useMinute } from './team/run/Strip'
 import { readView, writeView } from './team/run/address'
 import { goesOn, handsOf } from './team/run/hands'
-import { isReady, isSend, standingOf } from './team/run/standing'
+import { isReady, settled } from './team/phase'
+import { isSend, standingOf } from './team/run/standing'
 import { useWide } from './team/run/useWide'
 import { RunSide } from './team/side/RunSide'
 import { useTeamAsks } from './team/useTeamAsks'
@@ -70,15 +71,15 @@ function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWi
   const [words, setHeadline] = useState<{ h1: string; sub: string } | null>(null)
 
   const ready = read.status === 'ready'
-  const state = ready ? read.state : NOTHING
+  const state = useMemo(() => (ready ? settled(read.state, dept) : NOTHING), [ready, read, dept])
   const chat = useMemo(() => (ready ? read.chat : []), [ready, read])
   const stamp = ready ? `${state.runId}|${state.total}|${state.status}|${state.versions}|${state.calls.length}|${state.live.map((l) => l.key).join()}` : ''
   const { map, error, reload: readMap } = useRunMap(deptId, run, stamp)
   const { list: made } = useArtifacts(deptId, run, stamp)
-  // the project's own row says which task can go on: it changes with the run
+  // the project's own row says which task can go on, and how the last one ended: it changes with the run
   useEffect(() => {
     if (state.status) onDept()
-  }, [state.status, onDept])
+  }, [state.status, state.outcome, onDept])
 
   const name = dept.name || deptId
   const nest = useMemo(() => {
@@ -157,7 +158,7 @@ function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWi
           {begun ? (
             <>
               <Headline standing={standing} words={view.tab === 'map' || view.tab === 'result' ? words : null} usd={state.usd} worked={worked} since={goesOn(chat)} />
-              {(view.tab !== 'map' || !nest) && <StopNote />}
+              {(view.tab !== 'map' || !nest || enter(nest, nest.root, view.at) !== nest.root) && <StopNote />}
               <div className="run-body" data-tab={view.tab}>
                 {view.tab === 'result' ? <ResultView /> : view.tab === 'page' ? <PageView /> : view.tab === 'plan' ? <PlanView /> : view.tab === 'files' ? <FilesView /> : <MapView />}
               </div>

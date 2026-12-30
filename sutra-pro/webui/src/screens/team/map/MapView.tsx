@@ -7,6 +7,7 @@ import { Failed } from '../../../components/ui/States'
 import { NestScene } from '../../../three/nest/NestScene'
 import type { NestControls } from '../../../three/nest/NestScene'
 import { useRun } from '../RunContext'
+import { madeCount } from '../files/fileTree'
 import { mending } from '../run/standing'
 import { StopCard } from '../run/StopNote'
 import { Band } from './Band'
@@ -58,11 +59,13 @@ function Ring({ frame }: { frame: Frame }): ReactElement {
 }
 
 function Picture({ nest, frame }: { nest: Nest; frame: Frame }): ReactElement {
-  const { state, hands, view, go, setHeadline, standing, map, chat, name, run } = useRun()
+  const { state, hands, view, go, setHeadline, standing, map, chat, name, run, made: results, teamFiles } = useRun()
   const live = state.status === 'running'
   const busy = useMemo(() => new Set(state.live.map((l) => l.key)), [state.live])
   const plan = live && state.step <= 5 && nest.root.done === 0 && ![...busy].some((k) => nest.byId.has(k))
-  const tree = useMemo(() => circlesOf(nest.root, hands, plan), [nest, hands, plan])
+  // the numbers of the Files tab: it also has the files that no workflow of the record names
+  const made = useMemo(() => new Map([...(teamFiles ?? []), [nest.root.id, teamFiles ? [...teamFiles.values()].reduce((a, n) => a + n, 0) : madeCount(nest, results, state)]]), [teamFiles, nest, results, state])
+  const tree = useMemo(() => circlesOf(nest.root, hands, plan, made), [nest, hands, plan, made])
   const node = enter(nest, nest.root, view.at), whole = node === nest.root
   const links = useMemo(() => through(nest, node), [nest, node])
   const [listed, setListed] = useState(false)
@@ -223,6 +226,7 @@ function Picture({ nest, frame }: { nest: Nest; frame: Frame }): ReactElement {
             <RunCard
               node={node}
               through={links}
+              made={made}
               hands={hands}
               live={live}
               ended={state.saved !== '' || standing.kind === 'ready'}

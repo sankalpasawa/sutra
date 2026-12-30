@@ -2,32 +2,42 @@ import { describe, expect, it } from 'vitest'
 import fixture from '../test/fixtures/teamState.web-design.json'
 import { mapTeamState } from '../api/teamRun'
 import type { ChatRow } from '../api/teamRun'
-import { isAsking, needsYou } from '../screens/team/phase'
+import { isAsking, questionOf, settled } from '../screens/team/phase'
 
 const st = (over: Record<string, unknown> = {}) => mapTeamState({ ...fixture, ...over })
 const ASK = { kind: 'fact', msg: '7', questions: [{ question: 'Which colours?', options: [] }], label: 'a fact' }
 
-// a question that only GET /api/needs-you holds: the run's own state (paused, the chat rows) says nothing
-const HELD = { messageId: 41, kind: 'question' as const, text: 'Which colours?\nOption 1: Warm\nOption 2: Cool' }
+const said = (over: Partial<ChatRow> = {}): ChatRow => ({ id: '9', who: 'identity', text: 'Which colours?', toUser: true, pause: true, t: '', ...over })
+/** A question that only GET /api/needs-you holds: the run's own state (paused, the chat rows) says nothing. */
+const HELD = [{ text: 'Which shape?\nOption 1: Round\nOption 2: Square' }]
 
-describe('the open questions of a run', () => {
-  it('the last message asks: a pause of the Chief of Staff without a `paused` block is still a question', () => {
-    const rows: ChatRow[] = [{ id: '9', who: 'identity', text: ' Which   colours? ', toUser: true, pause: true, t: '' }]
-    expect(needsYou(st({ status: 'waiting' }), rows)).toEqual([{ msg: '9', line: 'Which colours?' }])
+describe('the question that waits for you', () => {
+  const ask = (state: Record<string, unknown>, rows: ChatRow[] = [], held: typeof HELD = []): string => questionOf(st({ status: 'waiting', ...state }), rows, held)
+  it("is the run's own, else what the Chief of Staff said last, else what the server lists for the team, without the lines of its options", () => {
+    expect(ask({ paused: ASK }, [said()], HELD)).toBe('Which colours?')
+    expect(ask({}, [said(), said({ id: '10', who: 'system', text: 'The run waits for your answer.' })], HELD)).toBe('Which colours?')
+    expect(ask({}, [said(), said({ id: '10', who: 'user', text: 'Blue' })], HELD)).toBe('Which shape?')
+    expect([ask({}), isAsking(st({ status: 'waiting' }), [])]).toEqual(['', false])
+  })
+  it('a run that has ended waits for nobody, whatever was said last; what the server still lists waits', () => {
+    for (const over of [{ outcome: 'Stopped: stopped on request' }, { outcome: 'Crashed: boom' }, { outcome: 'Done' }, { error: 'boom' }]) expect(ask(over, [said()])).toBe('')
+    expect(ask({ outcome: 'Stopped: stopped on request' }, [said()], HELD)).toBe('Which shape?')
+    expect(ask({ paused: ASK, saved: 'j2-1' }, [said()], HELD)).toBe('')
+    expect(ask({ paused: ASK, status: 'running' }, [said()], HELD)).toBe('')
   })
 })
 
-describe('a question only the team\'s open items hold (GET /api/needs-you)', () => {
-  it('is an open question: its words without the option lines', () => {
-    expect(needsYou(st({ status: 'waiting' }), [], [HELD])).toEqual([{ msg: '41', line: 'Which colours?' }])
-    expect(isAsking(st({ status: 'waiting' }), [], [HELD])).toBe(true)
+describe('a record that was written before its task ended', () => {
+  const asks = st({ status: 'waiting', paused: ASK, outcome: 'Paused: the Chief of Staff is waiting' })
+  it('has no open question any more when the task was stopped or broke off', () => {
+    expect(settled(asks, { last_status: 'stopped' })).toMatchObject({ paused: null, outcome: 'Stopped' })
+    expect(settled(asks, { last_status: 'crashed', live_task_id: null })).toMatchObject({ paused: null, outcome: 'Crashed' })
+    expect(settled(st({ ...fixture, status: 'waiting', paused: ASK, outcome: 'Stopped: budget reached' }), { last_status: 'stopped' }).outcome).toBe('Stopped: budget reached')
   })
-  it('without open items the same run asks nothing', () => {
-    expect(isAsking(st({ status: 'waiting' }), [], [])).toBe(false)
-  })
-  it('the run\'s own pause comes first, and a saved run never waits on the live team\'s items', () => {
-    expect(needsYou(st({ status: 'waiting', paused: ASK }), [], [HELD])).toEqual([{ msg: '7', line: 'Which colours?' }])
-    expect(needsYou(st({ status: 'saved', saved: 'j2-1' }), [], [HELD])).toEqual([])
+  it('is left as it is while a task is open, and when the last one ended well', () => {
+    for (const dept of [{ last_status: 'stopped', live_task_id: 'tsk_0123456789ab' }, { last_status: 'done' }, {}]) expect(settled(asks, dept)).toBe(asks)
+    const done = st({ status: 'waiting', outcome: 'Done' }), saved = st({ status: 'saved', saved: 'j2-1', paused: ASK })
+    expect([settled(done, { last_status: 'stopped' }) === done, settled(saved, { last_status: 'stopped' }) === saved]).toEqual([true, true])
   })
 })
 
