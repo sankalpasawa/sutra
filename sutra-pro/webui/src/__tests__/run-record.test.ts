@@ -201,6 +201,7 @@ describe('how a run stands', () => {
     ['you stopped it', { state: st({ status: 'waiting', step: 6 }), dept: { last_status: 'stopped' } as Facts['dept'], nest: four(3) }, 'stopped', 'Stopped', 'You stopped it.'],
     ['the budget is used', { state: st({ status: 'waiting', outcome: 'Stopped: budget reached' }) }, 'budget', 'Stopped', 'The budget is used.'],
     ['it crashed', { state: st({ status: 'waiting', outcome: 'Crashed: boom' }) }, 'crashed', 'Stopped', 'Something went wrong, and it stopped.'],
+    ['its record broke off and its team is not read again yet', { state: st({ status: 'waiting', outcome: 'Crashed: the program is gone' }), dept: { last_status: 'running' } as Facts['dept'] }, 'stopped', 'Stopped', 'The work has stopped.'],
     ['the app was closed over it', { state: st({ status: 'waiting', outcome: '' }), dept: { last_status: 'crashed', app_closed: true } as Facts['dept'], nest: four(3) }, 'stopped', 'Stopped', 'The app was closed while it ran.'],
     ['the app asked it to stop when it was closed', { state: st({ status: 'waiting', outcome: 'Stopped: stopped on request' }), dept: { last_status: 'stopped', app_closed: true } as Facts['dept'] }, 'stopped', 'Stopped', 'The app was closed while it ran.'],
     ['Claude was signed out', { state: st({ status: 'waiting', error: 'Claude is not signed in' }) }, 'signed-out', 'Stopped', 'Claude was signed out.'],
