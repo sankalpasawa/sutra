@@ -43,11 +43,14 @@ export interface TeamRouteOpts {
   chat?: boolean
   /** On the Files tab, the run file to open (`file=digest.py`: its path in the run or its bare name). */
   file?: string
+  /** What stands at the right of the run, and what it is about (`side=workflow&of=W-4`: that workflow). */
+  side?: string
+  of?: string
 }
 
 /** `/team/:deptId` — the native team page. */
 export function teamRoute(id: string, o: TeamRouteOpts = {}): string {
-  return `/team/${encodeURIComponent(id)}${query({ agent: o.agent, chat: o.chat ? '1' : undefined, file: o.file, run: o.run, tab: o.tab })}`
+  return `/team/${encodeURIComponent(id)}${query({ agent: o.agent, chat: o.chat ? '1' : undefined, file: o.file, of: o.of, run: o.run, side: o.side, tab: o.tab })}`
 }
 
 /** The tabs of a plan's page: the work, the Page tab (only when a team of the plan has made a page), the Result, the Files and how it was made. */
