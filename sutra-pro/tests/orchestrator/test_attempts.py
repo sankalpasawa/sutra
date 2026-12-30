@@ -162,19 +162,30 @@ def test_what_the_owner_answered_goes_along_once_and_an_answer_about_money_or_a_
     first = tenv.started()
     write(tenv, first, "summary.json", json.dumps({"questions_to_user": [
         asked("info", "Please send these:\n1. Who is it for?\n2. Any rules?", "Walk-in customers.\nPrices in rupees, password hunter22."), asked("limit", "Raise the budget?", "yes, 20 more"),
-        asked("send_approval", "Send it to 3 people?", "yes"), asked("charter_drop", "Leave out the map?", "2", picked="Keep the map"), asked("fact", "Which city?", "1"), "odd", {"kind": "info"}]}))
+        asked("send_approval", "Send it to 3 people?", "yes"), asked("charter_drop", "Leave out the map?", "2", picked="Keep the map"), asked("conflict", "How bold?", "Quiet"), asked("fact", "Which city?", "1"), "odd", {"kind": "info"}]}))
     tenv.service.redact = Redactor(None, environ={}, extra=["hunter22"])
     tenv.projector.mark_ended(first, "stopped", "Stopped: stopped on request")
     second = retry(tenv, first).id
     told = spec_of(tenv, second).framing.split("do not ask it again:\n")[1]
     assert told.startswith("  Asked: Please send these: 1. Who is it for? 2. Any rules?\n  The owner's answer: Walk-in customers. Prices in rupees, password ")
-    assert told.endswith("  Asked: Leave out the map?\n  The owner's answer: Keep the map") and "hunter22" not in told
-    assert not any(words in told for words in ("budget", "3 people", "city"))
+    assert "  Asked: Leave out the map?\n  The owner's answer: Keep the map\n" in told and "hunter22" not in told
+    assert told.endswith("  Asked: Which city?\n  The owner's answer: 1. It is only a number: if the question came with a list of choices, it names one of them, and the list is not known here, so ask that again")
+    assert "How bold?\n  The owner's answer: Quiet" in told and not any(words in told for words in ("budget", "3 people"))
     # stopped again before it asked anything: the first answers still go along, and a newer one to the same question takes the place of the old
     write(tenv, second, "summary.json", json.dumps({"questions_to_user": [asked("question", "Leave out the map?", "Leave it out after all")]}))
     tenv.projector.mark_ended(second, "stopped", "Stopped: stopped on request")
     told = spec_of(tenv, retry(tenv, second).id).framing.split("do not ask it again:\n")[1]
     assert "Walk-in customers." in told and told.endswith("The owner's answer: Leave it out after all") and "Keep the map" not in told
+
+
+def test_the_answers_of_a_run_whose_program_was_killed_are_read_from_its_chat(tenv):
+    first = tenv.started()
+    say = lambda who, text, **o: json.dumps({"who": who, "text": text, **o})
+    write(tenv, first, "chat.jsonl", "\n".join([say("user", "Make the site"), say("identity", "@Requester Who is it for?", pause="info"), say("system", "Noted."), say("user", "Walk-in customers."),
+                                                say("identity", "I think blue is best."), say("user", "And a map, please."), say("identity", "@Requester Raise the budget?", pause="limit"), say("user", "yes"), '{"who": "us']))
+    tenv.projector.mark_ended(first, "crashed", "process_gone")
+    told = spec_of(tenv, retry(tenv, first).id).framing.split("do not ask it again:\n")[1]
+    assert told == "  Asked: Who is it for?\n  The owner's answer: Walk-in customers."
 
 
 def test_attempt_of_reads_only_a_whole_number():

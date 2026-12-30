@@ -11,9 +11,10 @@ as "Context from the team lead: ..." before the owner's words (engine/host/loop.
 
 Facts only, each read from a record that code wrote: the task row (status and outcome), the run folder's `summary.json` (`done_when[].pass`,
 `limits_hit`, `to_be_confirmed`, `questions_to_user`; J2's `_write_summary`, code only), the task's atoms (closed or not) and, for a crash, the tail of
-`run.stderr.log`. No chat line is read and nothing is guessed. A retry starts fresh (no seed, no files of the old run), so the brief says what
+`run.stderr.log`. Nothing an agent says in the chat is taken for a fact, and nothing is guessed. A retry starts fresh (no seed, no files of the old run), so the brief says what
 the earlier attempts showed and that none of it counts as done in the new run; it never marks a check met. What the owner answered to a question
-about the work goes along word for word, so that nobody is asked twice; an answer about money, a limit or a send was for that run alone. A missing or unreadable file is
+about the work goes along word for word, so that nobody is asked twice; an answer about money, a limit or a send was for that run alone.
+A run whose program was killed has no summary: its questions and answers are then read from `chat.jsonl`. A missing or unreadable file is
 skipped; every text goes through `scrub` (the app's redactor and the egress credential shapes).
 """
 from __future__ import annotations
@@ -32,7 +33,8 @@ ATTEMPT_KEY = "_attempt"
 BRIEF_CHARS = 4000
 ANSWERS_CHARS = 6000                   # what the owner answered comes on top of BRIEF_CHARS: it is never what a long history pushes out
 ANSWER_CHARS = 1500
-ABOUT_WORK = ("info", "fact", "question", "charter_drop")      # the kinds of a pause whose answer says something about the work
+ABOUT_WORK = ("info", "fact", "question", "charter_drop", "conflict")      # the pauses whose answer is about the work; the page has the same list (screens/team/phase.ts)
+A_NUMBER = "{}. It is only a number: if the question came with a list of choices, it names one of them, and the list is not known here, so ask that again"
 MAX_CHAIN = 20
 ITEMS_SHOWN = 10
 ITEM_CHARS = 160
@@ -106,18 +108,44 @@ def _listed(label: str, items: Sequence[str], scrub: Callable[[str], str]) -> li
     return [f"  {label}: " + "; ".join(shown) + more + "."]
 
 
+def _asked(folder: Path | None) -> list[dict]:
+    """The questions of a run with their answers, as its summary keeps them; without one, as they stand in its chat: a pause of the engine and the owner's next line."""
+    summary = _summary(folder)
+    if summary or folder is None:
+        found = summary.get("questions_to_user")
+        return [d for d in found if isinstance(d, dict)] if isinstance(found, list) else []
+    out: list[dict] = []
+    waits: dict | None = None
+    try:
+        lines = (folder / "chat.jsonl").read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return []
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except ValueError:                 # a line that the kill cut off
+            continue
+        if not isinstance(row, dict):
+            continue
+        if row.get("pause"):
+            waits = row
+        elif waits is not None and row.get("who") == "user":
+            out.append({"kind": waits["pause"], "asked": [str(waits.get("text") or "").removeprefix("@Requester ")], "answer": row.get("text")})
+            waits = None
+    return out
+
+
 def _answers(folders: Sequence[Path | None], scrub: Callable[[str], str]) -> str:
     """What the owner answered in these runs, each question once with its newest answer; "" when nothing was asked. A run that went on from another
     holds the answers of that one too."""
     said: dict[str, str] = {}
     for folder in folders:
-        found = _summary(folder).get("questions_to_user")
-        for d in found if isinstance(found, list) else []:
-            answer = (d.get("picked") or d.get("answer")) if isinstance(d, dict) and d.get("kind") in ABOUT_WORK else None
+        for d in _asked(folder):
+            answer = (d.get("picked") or d.get("answer")) if d.get("kind") in ABOUT_WORK else None
             asked = " ".join(" ".join(_texts(d.get("asked"))).split()) if isinstance(answer, str) else ""
-            if asked and answer.strip() and not answer.strip().isdigit():      # the number of an option says nothing without its list
+            if asked and answer.strip():
                 said.pop(asked, None)
-                said[asked] = " ".join(answer.split())
+                said[asked] = A_NUMBER.format(answer.strip()) if answer.strip().isdigit() else " ".join(answer.split())
     lines: list[str] = []
     left = ANSWERS_CHARS
     for asked, answer in reversed(said.items()):

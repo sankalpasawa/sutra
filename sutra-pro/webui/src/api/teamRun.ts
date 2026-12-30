@@ -29,6 +29,8 @@ export interface ChatRow {
   toUser: boolean
   /** The message waits on the owner's answer. */
   pause: boolean
+  /** What it asks about, in the engine's word ("info", "limit"); not there when it asks nothing. */
+  asks?: string
   /** The clock time it was written ("14:02:40"), '' when the row has none. */
   t: string
 }
@@ -141,6 +143,7 @@ export function mapChatRow(raw: unknown): ChatRow | null {
     text: str(raw.text),
     toUser: raw.to_user === true,
     pause: !!raw.pause,
+    ...(str(raw.pause) && { asks: str(raw.pause) }),
     t: str(raw.t),
   }
 }

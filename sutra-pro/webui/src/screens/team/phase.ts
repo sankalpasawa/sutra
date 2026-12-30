@@ -21,9 +21,13 @@ export function comesOf(dept: Pick<DepartmentWire, 'last_status' | 'live_task_id
   return dept.last_status === 'starting' || (dept.last_status === 'running' && !recorded) ? 'start' : null
 }
 
+/** The questions whose answers go along when a run begins again (`ABOUT_WORK`, sutra_app/orchestrator/attempts.py). Money, a limit or a send was for that run alone. */
+const ABOUT_WORK: readonly string[] = ['info', 'fact', 'question', 'charter_drop', 'conflict']
 /** What a run that begins again takes along from the one before it. */
-export const takenAlong = (chat: readonly Pick<ChatRow, 'who' | 'pause'>[]): string =>
-  chat.slice(chat.findIndex((m) => m.pause) + 1 || chat.length).some((m) => m.who === 'user') ? 'your request and your answers' : 'your request'
+export function takenAlong(chat: readonly Pick<ChatRow, 'who' | 'asks'>[]): string {
+  const talk = chat.filter((m) => m.who === 'user' || m.asks)
+  return talk.some((m, i) => m.who === 'user' && ABOUT_WORK.includes(talk[i - 1]?.asks ?? '')) ? 'your request and your answers' : 'your request'
+}
 
 /** Its newest work was asked for and has not ended: its record can change at any moment. */
 export const isOpen = (dept: Pick<DepartmentWire, 'last_status' | 'live_task_id'>): boolean => inLine(dept) || dept.last_status === 'starting' || dept.last_status === 'running'

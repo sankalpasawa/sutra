@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import fixture from '../test/fixtures/teamState.web-design.json'
-import { mapTeamState } from '../api/teamRun'
+import { mapChatRow, mapTeamState } from '../api/teamRun'
 import type { ChatRow } from '../api/teamRun'
 import { isAsking, questionOf, settled } from '../screens/team/phase'
 
@@ -10,6 +10,10 @@ const ASK = { kind: 'fact', msg: '7', questions: [{ question: 'Which colours?', 
 const said = (over: Partial<ChatRow> = {}): ChatRow => ({ id: '9', who: 'identity', text: 'Which colours?', toUser: true, pause: true, t: '', ...over })
 /** A question that only GET /api/needs-you holds: the run's own state (paused, the chat rows) says nothing. */
 const HELD = [{ text: 'Which shape?\nOption 1: Round\nOption 2: Square' }]
+
+it('a row of the chat says what it asks about, and one that asks nothing does not', () => {
+  expect([mapChatRow({ who: 'identity', pause: 'info' })?.asks, mapChatRow({ who: 'identity', pause: null })?.asks]).toEqual(['info', undefined])
+})
 
 describe('the question that waits for you', () => {
   const ask = (state: Record<string, unknown>, rows: ChatRow[] = [], held: typeof HELD = []): string => questionOf(st({ status: 'waiting', ...state }), rows, held)
