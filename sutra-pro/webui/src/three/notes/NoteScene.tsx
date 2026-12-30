@@ -1,10 +1,9 @@
-import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import type { KeyboardEvent, PointerEvent, ReactElement, ReactNode, Ref } from 'react'
-import { Button, IconButton } from '../../components/ui/Button'
+import { lazy, Suspense, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import type { KeyboardEvent, ReactElement, ReactNode, Ref } from 'react'
 import { useMotion } from '../../lib/theme'
-import type { Cam } from '../nest/camera'
-import { clamp } from '../nest/camera'
+import { ZoomButtons, zoomKey } from '../nest/ZoomButtons'
 import type { Inset } from '../nest/stage'
+import { usePointer } from '../nest/usePointer'
 import { WebGLBoundary } from '../WebGLBoundary'
 import type { NoteMap } from './noteMap'
 import { NoteStage } from './noteStage'
@@ -40,7 +39,7 @@ function Names({ stage, onRound }: { stage: NoteStage; onRound: (id: string) => 
   )
 }
 
-/** Notes as points and links as lines. With `still` it is a small picture that stands as it is; else wheel, drag and the keys move it. */
+/** Notes as points and links as lines. With `still` it is a small picture that stands as it is; else wheel, drag, two fingers and the keys move it. */
 export function NoteScene({ map, label, width, height, inset, picked = '', lit = null, still, onNote, fallback, controls }: {
   map: NoteMap
   label: string
@@ -66,56 +65,19 @@ export function NoteScene({ map, label, width, height, inset, picked = '', lit =
   useLayoutEffect(() => stage.setLit(lit), [stage, lit])
   useImperativeHandle(controls, () => ({ light: (id) => stage.light(id) }), [stage])
 
-  const down = useRef<{ x: number; y: number; cam: Cam; far: boolean } | null>(null)
-  const spot = (e: { clientX: number; clientY: number }): [number, number] => {
-    const r = (box.current as HTMLElement).getBoundingClientRect()
-    return [e.clientX - r.left, e.clientY - r.top]
-  }
-  const cursor = (name: string): void => void (box.current && (box.current.dataset.cursor = name))
-  const onPointerDown = (e: PointerEvent): void => {
-    if (e.button !== 0) return
-    const [x, y] = spot(e)
-    down.current = { x, y, cam: stage.camera(), far: false }
-  }
-  const onPointerMove = (e: PointerEvent<HTMLElement>): void => {
-    const d = down.current, [x, y] = spot(e)
-    if (d && !still && (d.far || Math.hypot(x - d.x, y - d.y) > 4)) {
-      if (!d.far) {
-        d.far = true
-        e.currentTarget.setPointerCapture?.(e.pointerId)
-        cursor('hold')
-      }
-      stage.drag(d.cam, x - d.x, y - d.y)
-    } else if (!d) {
-      const on = stage.point(x, y), name = still ? '' : on ? '' : stage.roundAt(x, y)
-      cursor(on ? 'go' : '')
-      if (e.currentTarget.title !== name) e.currentTarget.title = name
-    }
-  }
-  const onPointerUp = (): void => {
-    const d = down.current
-    down.current = null
-    cursor('')
-    if (d && !d.far) onNote(stage.noteAt(d.x, d.y))
-  }
-  useEffect(() => {
-    const el = box.current
-    if (!el || still) return
-    const wheel = (e: WheelEvent): void => {
-      e.preventDefault()
-      const [x, y] = spot(e), turn = clamp(e.deltaY * (e.deltaMode ? 30 : 1), -160, 160)
-      stage.wheel(Math.exp(-turn * (e.ctrlKey ? 0.008 : 0.0022)), x, y)
-    }
-    el.addEventListener('wheel', wheel, { passive: false }) // React's own listener cannot stop the page from scrolling
-    return () => el.removeEventListener('wheel', wheel)
-  }, [stage, still])
+  const hand = usePointer(box, stage, {
+    fixed: still === true,
+    press: (x, y) => onNote(stage.noteAt(x, y)),
+    over: (x, y) => {
+      const on = stage.point(x, y), name = still || on ? '' : stage.roundAt(x, y), el = box.current
+      if (el && el.title !== name) el.title = name
+      return on
+    },
+  })
   const onKeyDown = (e: KeyboardEvent): void => {
     const step = { ArrowLeft: [-80, 0], ArrowRight: [80, 0], ArrowUp: [0, -80], ArrowDown: [0, 80] }[e.key]
     if (step) stage.push(step[0] as number, step[1] as number)
-    else if (e.key === '+' || e.key === '=') stage.zoom(1.6)
-    else if (e.key === '-') stage.zoom(1 / 1.6)
-    else if (e.key === 'Home') stage.whole()
-    else return
+    else if (!zoomKey(stage, e.key)) return
     e.preventDefault()
   }
 
@@ -128,11 +90,7 @@ export function NoteScene({ map, label, width, height, inset, picked = '', lit =
         role={still ? 'img' : 'group'}
         aria-label={label}
         tabIndex={still ? undefined : 0}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerUp}
-        onPointerCancel={() => void (down.current = null)}
-        onPointerLeave={() => stage.light('')}
+        {...hand}
         onKeyDown={still ? undefined : onKeyDown}
       >
         <Suspense fallback={null}>
@@ -140,15 +98,7 @@ export function NoteScene({ map, label, width, height, inset, picked = '', lit =
         </Suspense>
         <Names stage={stage} onRound={(id) => stage.goRound(id)} />
       </div>
-      {!still && (
-        <div className="nest-zoom">
-          <IconButton icon="minus" label="Zoom out" className="framed" onClick={() => stage.zoom(1 / 1.6)} />
-          <IconButton icon="plus" label="Zoom in" className="framed" onClick={() => stage.zoom(1.6)} />
-          <Button icon="fit" onClick={stage.whole}>
-            Whole
-          </Button>
-        </div>
-      )}
+      {!still && <ZoomButtons stage={stage} />}
     </WebGLBoundary>
   )
 }

@@ -1,6 +1,6 @@
 /** The Vault as its owner uses it: the real screen over exact URLs (any other request is a failure; the Vault has no write but "Open the folder").
  *  jsdom draws no WebGL, so the canvas is left out, or fails as it would on a computer without it. */
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { VaultScreen } from '../screens/VaultScreen'
@@ -271,6 +271,51 @@ describe('all notes as one picture', () => {
     fireEvent.click(button('Read it'))
     await note('Other note')
     expect(address().get('view')).toBeNull()
+  })
+  /** jsdom has no fingers: an event with the fields that the picture reads. */
+  const pointer = (type: string, x: number, y: number, { buttons = 1, pointerId = 1, pointerType = 'mouse' }: { buttons?: number; pointerId?: number; pointerType?: string } = {}): void => {
+    const e = Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons }), { pointerId, pointerType })
+    fireEvent(screen.getByRole('group', { name: /^5 notes/ }), e)
+  }
+  const at = (name: string): number[] => (button(name).style.transform.match(/-?[\d.]+/g) ?? []).slice(0, 2).map(Number)
+  const settled = (): Promise<void> => act(async () => void (await new Promise((r) => setTimeout(r, 40))))
+  async function picture(): Promise<void> {
+    mount('/vault?view=links', GRAPH)
+    await screen.findByRole('group', { name: /^5 notes/ })
+    await settled()
+  }
+  it('two fingers make it larger and smaller, and the second one moves nothing by itself', async () => {
+    await picture()
+    const one = { pointerId: 1, pointerType: 'touch' }, two = { pointerId: 2, pointerType: 'touch' }
+    const apart = (): number => Math.hypot(at('Web')[0]! - at('Ops')[0]!, at('Web')[1]! - at('Ops')[1]!), before = apart(), place = at('Web')
+    expect(before).toBeGreaterThan(0)
+    pointer('pointerdown', 300, 250, one)
+    pointer('pointerdown', 500, 250, two)
+    pointer('pointermove', 500, 250, two)
+    await settled()
+    expect(at('Web')).toEqual(place)
+    pointer('pointermove', 260, 250, one)
+    pointer('pointermove', 540, 250, two)
+    await settled()
+    const after = apart()
+    expect(after / before).toBeGreaterThan(1.25)
+    pointer('pointerup', 540, 250, two)
+    pointer('pointermove', 360, 250, one)
+    pointer('pointerup', 360, 250, one)
+    await settled()
+    expect(apart()).toBe(after)
+  })
+  it('a pull moves it, and one whose button was let go outside has ended', async () => {
+    await picture()
+    const place = at('Web')
+    pointer('pointerdown', 300, 250)
+    pointer('pointermove', 340, 270)
+    await settled()
+    expect(at('Web')).toEqual([place[0]! + 40, place[1]! + 20])
+    pointer('pointermove', 400, 330, { buttons: 0 })
+    pointer('pointermove', 420, 350, { buttons: 0 })
+    await settled()
+    expect(at('Web')).toEqual([place[0]! + 40, place[1]! + 20])
   })
   it('the find box and the filter say which notes are meant', async () => {
     mount('/vault?view=links', GRAPH)
