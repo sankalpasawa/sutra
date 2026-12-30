@@ -12,6 +12,7 @@ import { Coming, Did, NotRead, Part } from '../team/side/parts'
 import { useRead } from '../team/side/useRead'
 import { capital, stampOf } from '../team/side/words'
 import { OfTeam, useProject } from './ProjectContext'
+import { listed } from './projectText'
 
 /** Everything that happened in the project, all teams together, or only what was decided without asking you: by a team, or by Sutra Pro on a question
  *  of the project while "Decide for me" was on. */
@@ -19,11 +20,12 @@ export function ProjectActivity({ onClose }: { onClose: () => void }): ReactElem
   const { audit, names, steps, runOf, whole } = useProject(), { view, go } = whole
   const runs = steps.flatMap((n) => runOf(n.id) ? [{ step: n.id, run: runOf(n.id)! }] : [])
   const { read, again } = useRead(
-    () => Promise.all(runs.map(async ({ step, run }): Promise<{ step: string; rows: Decision[] }> => ({ step, rows: [...(await fetchDecisions(run.deptId, run.run))].reverse() }))),
+    () => Promise.all(runs.map(async ({ step, run }): Promise<{ step: string; rows: Decision[] | null }> => ({ step, rows: await fetchDecisions(run.deptId, run.run).then((all) => [...all].reverse(), () => null) }))),
     runs.map(({ step, run }) => `${step}${stampOf(run.state)}`).join(),
   )
   const answered = decidedList(audit).reverse()
-  const byTeam = read.status === 'ready' ? read.data.filter((t) => t.rows.length > 0) : []
+  const got = read.status === 'ready' ? read.data : []
+  const byTeam = got.flatMap(({ step, rows }) => (rows?.length ? [{ step, rows }] : [])), lost = got.filter((t) => t.rows === null).map((t) => names.get(t.step) ?? '')
   const n = answered.length + byTeam.reduce((sum, t) => sum + t.rows.length, 0)
   return (
     <SidePanel label="All activity" sign={<Icon name="pulse" size={16} />} title="All activity" onClose={onClose}>
@@ -57,12 +59,11 @@ export function ProjectActivity({ onClose }: { onClose: () => void }): ReactElem
               </ul>
             </Part>
           )}
+          {lost.length > 0 && <NotRead what={`The decisions of ${listed(lost)}`} onRetry={again} />}
           {read.status === 'loading' && runs.length > 0 ? (
             <Coming label="Loading the decisions" />
-          ) : read.status === 'failed' ? (
-            <NotRead what="The decisions" onRetry={again} />
           ) : byTeam.length === 0 ? (
-            answered.length === 0 && <p className="k-t13 k-m">Nothing was decided without you. What a team is not sure of, it asks you.</p>
+            answered.length === 0 && lost.length === 0 && <p className="k-t13 k-m">Nothing was decided without you. What a team is not sure of, it asks you.</p>
           ) : (
             byTeam.map(({ step, rows }) => (
               <Part key={step} title={names.get(step) ?? ''}>

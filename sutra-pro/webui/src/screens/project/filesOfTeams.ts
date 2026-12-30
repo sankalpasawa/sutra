@@ -1,3 +1,4 @@
+import type { NodeMessage } from '../../api/project'
 import { QUESTIONS, TESTS, listOf } from '../team/files/FileList'
 import type { Listed } from '../team/files/FileList'
 import { filesOf } from '../team/files/fileTree'
@@ -9,6 +10,19 @@ export interface TeamFiles {
   step: string
   name: string
   files: RunFiles
+}
+
+/** The files of your own folder that each team changed, as its hand-offs name them: every one, once. */
+export function changedIn(messages: readonly NodeMessage[], names: ReadonlyMap<string, string>): NonNullable<Listed['changed']> {
+  const by = new Map<string, { files: Set<string>; more: number }>()
+  for (const { from, body } of messages) {
+    const step = from?.node_id ?? '', said = body as { changes?: unknown; changes_more?: unknown } | null
+    if (!names.has(step) || !Array.isArray(said?.changes) || said.changes.length === 0) continue
+    const had = by.get(step) ?? { files: new Set<string>(), more: 0 }
+    for (const path of said.changes) if (typeof path === 'string') had.files.add(path)
+    by.set(step, { files: had.files, more: Math.max(had.more, Number(said.changes_more) || 0) })
+  }
+  return [...by].map(([id, { files, more }]) => ({ id, name: names.get(id) as string, files: [...files].sort(), more }))
 }
 
 /** The files of all teams as one list: a folder for each team, and the papers, the records and what else can be opened with the team's name. A file of

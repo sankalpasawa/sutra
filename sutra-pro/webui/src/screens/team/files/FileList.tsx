@@ -24,6 +24,8 @@ export interface Listed {
   tree: FileTree
   yours: Array<{ open: string; name: string; used: boolean }>
   about: Array<{ open: string; name: string; sign: IconName; end: ReactNode }>
+  /** Files of your own folder that a project changed, by the team that did. The record has their names, so they are read here and not opened. */
+  changed?: ReadonlyArray<{ id: string; name: string; files: readonly string[]; more: number }>
 }
 export const listOf = ({ tree, yours, tests, questions }: RunFiles): Listed => ({
   tree,
@@ -36,11 +38,12 @@ export const listOf = ({ tree, yours, tests, questions }: RunFiles): Listed => (
 
 /** The files of a run in groups: what the team made, part by part, the plan on paper, what the run wrote down, and what came from you. `by`: the head
  *  over the first group. `at`: a folder that is open from the start. */
-export function FileList({ files: { tree, yours, about }, open, onOpen, by = 'Made by the team', at = '' }: { files: Listed; open: string; onOpen: (file: string) => void; by?: string; at?: string }): ReactElement {
+export function FileList({ files: { tree, yours, about, changed = [] }, open, onOpen, by = 'Made by the team', at = '' }: { files: Listed; open: string; onOpen: (file: string) => void; by?: string; at?: string }): ReactElement {
   const [find, setFind] = useState('')
   const [turned, setTurned] = useState<ReadonlySet<string>>(new Set())
   const word = find.trim().toLowerCase()
   const fits = (f: TreeFile): boolean => word === '' || `${f.path} ${f.name} ${f.by?.tag ?? ''} ${f.by?.name ?? ''}`.toLowerCase().includes(word)
+  const touched = changed.map((t) => ({ ...t, files: t.files.filter((p) => p.toLowerCase().includes(word)) })).filter((t) => t.files.length > 0)
   const mine = yours.filter((f) => f.name.toLowerCase().includes(word))
   const parts = tree.made.some(isFolder)
   const made = filesOf(tree.made).filter(fits)
@@ -89,6 +92,31 @@ export function FileList({ files: { tree, yours, about }, open, onOpen, by = 'Ma
           <>
             <GroupHead n={papers.length}>Plan papers</GroupHead>
             {papers.map((f) => row(f, 'note'))}
+          </>
+        )}
+        {touched.length > 0 && (
+          <>
+            <GroupHead n={touched.reduce((n, t) => n + t.files.length + t.more, 0)}>Changed in your folder</GroupHead>
+            {touched.map((t) => {
+              const id = `changed ${t.id}`, shown = word !== '' || turned.has(id)
+              return (
+                <div key={id}>
+                  <button type="button" className="rf-row" aria-expanded={shown} onClick={() => turn(id)}>
+                    <Icon name={shown ? 'down' : 'right'} size={14} />
+                    <span className="k-gr k-ell">{t.name}</span>
+                    <span className="rf-end k-num">{t.files.length + t.more}</span>
+                  </button>
+                  {shown && (
+                    <ul className="rf-in rf-names" aria-label={`What ${t.name} changed`}>
+                      {t.files.map((p) => (
+                        <li key={p}>{p}</li>
+                      ))}
+                      {t.more > 0 && <li className="k-m">{`and ${t.more} more, which its record does not name`}</li>}
+                    </ul>
+                  )}
+                </div>
+              )
+            })}
           </>
         )}
         {mine.length > 0 && (
