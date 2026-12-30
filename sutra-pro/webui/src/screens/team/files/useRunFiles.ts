@@ -32,7 +32,7 @@ export async function readRunFiles(deptId: string, run: string | undefined): Pro
   const [list, groups, receipts, questions, yours] = await Promise.all([
     fetchFileList(deptId, run),
     fetchGroups(deptId, run).catch(() => null),
-    fetchReceipts(deptId, run),
+    fetchReceipts(deptId, run).catch(() => null),
     fetchBoard(deptId, run).catch(() => []),
     fetchFiles(deptId).catch(() => null),
   ])

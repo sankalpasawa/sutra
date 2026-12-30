@@ -95,6 +95,11 @@ export function Everything(): ReactElement {
             ),
             <Did key={e.key} at={clock(e.at)} icon={signOf(e)} note={e.note}>
               <EventWords e={e.flow && e.after === '.' ? { ...e, after: '' } : e} onOpen={open} />
+              {e.see && (
+                <button type="button" className="k-lk" onClick={() => go({ tab: e.see!.tab })}>
+                  {e.see.label}
+                </button>
+              )}
             </Did>,
           ]
         })}

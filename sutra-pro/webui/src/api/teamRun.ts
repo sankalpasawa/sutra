@@ -151,8 +151,8 @@ export interface TeamState {
   folderChanged: { folder: string; files: string[] } | null
   /** The run's id; it says when the run began ("j2-20260512-140200"). */
   runId: string
-  /** Dollars used and allowed; null for a run that does not count in dollars. */
-  usd: { used: number; limit: number | null } | null
+  /** Dollars used and allowed; null for a run that does not count in dollars. `unpriced`: the calls that came without a price, where somebody counts them. */
+  usd: { used: number; limit: number | null; unpriced?: number } | null
   calls: CallRow[]
   /** What you asked for, as the Chief of Staff wrote it down. */
   wanted: string[]

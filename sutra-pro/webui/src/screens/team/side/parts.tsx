@@ -93,9 +93,9 @@ export function Group({ name, most = 4, children }: { name: string; most?: numbe
 }
 
 /** A part that could not be read, small enough for the middle of a panel. */
-export const NotRead = ({ what, onRetry }: { what: string; onRetry: () => void }): ReactElement => (
+export const NotRead = ({ what, more, onRetry }: { what: string; more?: string; onRetry: () => void }): ReactElement => (
   <div className="k-row rs-unread" role="alert">
-    <span className="k-gr k-t13 k-m">{what} could not be read.</span>
+    <span className="k-gr k-t13 k-m">{what} could not be read.{more && ` ${more}`}</span>
     <Button small icon="refresh" onClick={onRetry}>
       Try again
     </Button>

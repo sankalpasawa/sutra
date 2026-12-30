@@ -4,7 +4,7 @@ import { tagOf } from '../map/nest'
 import type { NestNode } from '../map/nest'
 import type { Hand } from '../run/hands'
 
-export const several = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`
+export const several = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
 
 /** A length of time inside a sentence: "6 minutes", "2 hours". */
 export function lasting(seconds: number): string {
