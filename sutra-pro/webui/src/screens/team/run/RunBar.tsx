@@ -12,6 +12,8 @@ import { useProjects } from '../../../hooks/useProjects'
 import { projectRoute, teamRoute } from '../../../lib/routes'
 import { useRun } from '../RunContext'
 import type { RunTab } from '../RunContext'
+import { isPlanned } from '../map/nest'
+import { takenAlong } from '../phase'
 import { pageAmong, resultsOf } from '../files/fileTree'
 import { RenameProject } from '../side/RenameProject'
 import { RunMenu } from '../side/RunMenu'
@@ -29,8 +31,8 @@ const TABS: Record<RunTab, { label: string; icon: IconName }> = {
 
 /** The one thing to do with the run as it stands: stop it, let it go on, open what it made, or leave an earlier run. */
 function MainAction(): ReactElement | null {
-  const { deptId, run, state, standing, view, archived, made, go } = useRun()
-  const on = useGoOn(), wide = useWide()
+  const { deptId, run, state, chat, nest, standing, view, archived, made, go } = useRun()
+  const on = useGoOn(), wide = useWide(), planned = isPlanned(nest) || standing.kind === 'ready'
   if (run)
     return (
       <LinkButton to={teamRoute(deptId)} icon="back" className="run-past">
@@ -43,8 +45,8 @@ function MainAction(): ReactElement | null {
     on.can && (
       <>
         <Note text={on.refused} role="alert" onClose={on.clear} />
-        <Button look={look} icon="play" disabled={on.busy} onClick={on.start} title="From where it stopped. What is built stays.">
-          Go on
+        <Button look={look} icon="play" disabled={on.busy} onClick={on.start} title={planned ? 'From where it stopped. What is built stays.' : `The plan was not finished. It is made again, from ${takenAlong(chat)}.`}>
+          {planned ? 'Go on' : 'Plan again'}
         </Button>
         {on.gate}
       </>

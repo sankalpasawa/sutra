@@ -18,7 +18,7 @@ import { teamRoute } from '../lib/routes'
 import { useFade } from '../motion/transitions'
 import { RunContext } from './team/RunContext'
 import type { Run, RunTab, RunView } from './team/RunContext'
-import { around, buildNest, enter } from './team/map/nest'
+import { around, buildNest, enter, isPlanned } from './team/map/nest'
 import { MapView } from './team/map/MapView'
 import { FilesView } from './team/files/FilesView'
 import { PageView, pageOf } from './team/page/PageView'
@@ -31,7 +31,7 @@ import { StopNote } from './team/run/StopNote'
 import { Strip, useMinute } from './team/run/Strip'
 import { readView, writeView } from './team/run/address'
 import { goesOn, handsOf } from './team/run/hands'
-import { comesOf, comingWords, isOpen, isReady, isRunning, settled } from './team/phase'
+import { comesOf, comingWords, isOpen, isReady, isRunning, settled, takenAlong } from './team/phase'
 import { isSend, standingOf } from './team/run/standing'
 import { useWide } from './team/run/useWide'
 import { StartWaits } from './start/StartWaits'
@@ -75,7 +75,7 @@ function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWi
 
   const ready = read.status === 'ready', works = ready && isRunning(read.state)
   const recorded = ready && (read.chat.length > 0 || read.state.saved !== '' || works)
-  const comes = run || works || read.status === 'loading' ? null : comesOf(dept, recorded), fresh = comes !== null && !recorded
+  const comes = run || works || read.status === 'loading' ? null : (comesOf(dept, recorded) ?? (coming && !recorded ? 'start' : null)), fresh = comes !== null && !recorded
   const held = useHeld(comes === 'turn')
   const state = useMemo(() => (fresh ? BEGINS : ready ? settled(read.state, dept) : NOTHING), [fresh, ready, read, dept])
   const chat = useMemo(() => (ready ? read.chat : []), [ready, read])
@@ -106,9 +106,10 @@ function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWi
   const hands = useMemo(() => handsOf(state), [state])
   const standing = useMemo(() => {
     const s = standingOf({ state, chat, asks: asks.items, dept, name, nest, hands })
-    const words = coming && comes !== 'turn' && s.kind !== 'working' ? { word: 'Starting', h1: 'It goes on from where it stopped.', sub: 'The first builder is on its way.' } : comes && comingWords(comes, dept, recorded, held)
+    const goes = isPlanned(nest) ? { h1: 'It goes on from where it stopped.', sub: 'The first builder is on its way.' } : given ? { h1: 'It goes on with your answer.', sub: 'The plan comes next.' } : { h1: 'It plans again.', sub: `It takes ${takenAlong(chat)} along.` }
+    const words = coming && comes !== 'turn' && s.kind !== 'working' ? { word: 'Starting', ...goes } : comes && comingWords(comes, dept, recorded, held)
     return words ? { ...s, ...words, kind: 'working' as const, badge: 'wait' as const } : s
-  }, [state, chat, asks.items, dept, name, nest, hands, coming, comes, recorded, held])
+  }, [state, chat, asks.items, dept, name, nest, hands, coming, given, comes, recorded, held])
 
   const hasResult = isReady(state) || isSend(state)
   // a run that stopped after its work was judged: what it came to can be read, though it is not what the run opens on

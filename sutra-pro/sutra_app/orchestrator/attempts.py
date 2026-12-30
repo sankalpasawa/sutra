@@ -10,9 +10,10 @@
 as "Context from the team lead: ..." before the owner's words (engine/host/loop.py), so no J2 file changes.
 
 Facts only, each read from a record that code wrote: the task row (status and outcome), the run folder's `summary.json` (`done_when[].pass`,
-`limits_hit`, `to_be_confirmed`; J2's `_write_summary`, code only), the task's atoms (closed or not) and, for a crash, the tail of
+`limits_hit`, `to_be_confirmed`, `questions_to_user`; J2's `_write_summary`, code only), the task's atoms (closed or not) and, for a crash, the tail of
 `run.stderr.log`. No chat line is read and nothing is guessed. A retry starts fresh (no seed, no files of the old run), so the brief says what
-the earlier attempts showed and that none of it counts as done in the new run; it never marks a check met. A missing or unreadable file is
+the earlier attempts showed and that none of it counts as done in the new run; it never marks a check met. What the owner answered to a question
+about the work goes along word for word, so that nobody is asked twice; an answer about money, a limit or a send was for that run alone. A missing or unreadable file is
 skipped; every text goes through `scrub` (the app's redactor and the egress credential shapes).
 """
 from __future__ import annotations
@@ -29,6 +30,9 @@ __all__ = ["ATTEMPT_KEY", "BRIEF_CHARS", "attempt_of", "attempt_in", "chain", "b
 
 ATTEMPT_KEY = "_attempt"
 BRIEF_CHARS = 4000
+ANSWERS_CHARS = 6000                   # what the owner answered comes on top of BRIEF_CHARS: it is never what a long history pushes out
+ANSWER_CHARS = 1500
+ABOUT_WORK = ("info", "fact", "question", "charter_drop")      # the kinds of a pause whose answer says something about the work
 MAX_CHAIN = 20
 ITEMS_SHOWN = 10
 ITEM_CHARS = 160
@@ -102,6 +106,29 @@ def _listed(label: str, items: Sequence[str], scrub: Callable[[str], str]) -> li
     return [f"  {label}: " + "; ".join(shown) + more + "."]
 
 
+def _answers(folders: Sequence[Path | None], scrub: Callable[[str], str]) -> str:
+    """What the owner answered in these runs, each question once with its newest answer; "" when nothing was asked. A run that went on from another
+    holds the answers of that one too."""
+    said: dict[str, str] = {}
+    for folder in folders:
+        found = _summary(folder).get("questions_to_user")
+        for d in found if isinstance(found, list) else []:
+            answer = (d.get("picked") or d.get("answer")) if isinstance(d, dict) and d.get("kind") in ABOUT_WORK else None
+            asked = " ".join(" ".join(_texts(d.get("asked"))).split()) if isinstance(answer, str) else ""
+            if asked and answer.strip() and not answer.strip().isdigit():      # the number of an option says nothing without its list
+                said.pop(asked, None)
+                said[asked] = " ".join(answer.split())
+    lines: list[str] = []
+    left = ANSWERS_CHARS
+    for asked, answer in reversed(said.items()):
+        line = f"  Asked: {clip(scrub(asked), 600)}\n  The owner's answer: {clip(scrub(answer), ANSWER_CHARS)}"
+        if len(line) + 1 > left:
+            break
+        left -= len(line) + 1
+        lines.insert(0, line)
+    return "\n".join(["The owner has answered this already. It still holds, so use it and do not ask it again:", *lines]) if lines else ""
+
+
 def _block(conn: sqlite3.Connection, row: sqlite3.Row, run_dir: Callable[[str, str], Path | None], scrub: Callable[[str], str]) -> tuple[str, list[str]]:
     """(the attempt's one line, its detail lines)."""
     outcome = clip(" ".join(scrub(row["outcome"] or "").split()), OUTCOME_CHARS)
@@ -126,7 +153,7 @@ def _block(conn: sqlite3.Connection, row: sqlite3.Row, run_dir: Callable[[str, s
 
 def brief(conn: sqlite3.Connection, earlier: Sequence[sqlite3.Row], number: int, *, run_dir: Callable[[str, str], Path | None],
           scrub: Callable[[str], str] = lambda text: text) -> str:
-    """The paragraph attempt `number` is given about `earlier` (oldest first); "" when there is none. At most BRIEF_CHARS: the newest
+    """The paragraph attempt `number` is given about `earlier` (oldest first); "" when there is none. The owner's answers stand last. Without them at most BRIEF_CHARS: the newest
     attempt is filled first, line by whole line, then the one before it; what does not fit is left out, and dropped attempts are named."""
     if not earlier:
         return ""
@@ -149,4 +176,5 @@ def brief(conn: sqlite3.Connection, earlier: Sequence[sqlite3.Row], number: int,
         kept.insert(0, "\n".join(chosen))
     if len(kept) < len(earlier):
         kept.insert(0, f"(the {len(earlier) - len(kept)} oldest attempts are left out)")
-    return "\n".join([head, *kept, foot])[:BRIEF_CHARS]
+    answers = _answers([run_dir(row["dept_id"], row["run_id"]) if row["run_id"] else None for row in earlier], scrub)
+    return "\n".join([head, *kept, foot])[:BRIEF_CHARS] + (f"\n{answers}" if answers else "")

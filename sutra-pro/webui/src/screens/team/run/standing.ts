@@ -6,8 +6,8 @@ import { SIGNED_OUT } from '../../../lib/projectText'
 import { day, howLong } from '../../../lib/when'
 import { several } from '../../../lib/words'
 import type { NestNode, Nest } from '../map/nest'
-import { awaits, flowsIn } from '../map/nest'
-import { isReady, isRunning, questionOf, settled } from '../phase'
+import { awaits, flowsIn, isPlanned } from '../map/nest'
+import { isReady, isRunning, questionOf, settled, takenAlong } from '../phase'
 import type { TeamAsks } from '../phase'
 import { APP_CLOSED, endsWithYourStop, lastMoment } from './events'
 import { atIt } from './hands'
@@ -59,8 +59,9 @@ export function standingOf(f: Facts): Standing {
   const total = nest?.root.total ?? 0, done = nest?.root.done ?? 0
   const built = total ? `${done} of ${several(total, 'workflow')} built.` : ''
   const ended = state.saved ? day(lastMoment(state, chat)) : '', on = ended === 'today' || ended === 'yesterday' ? ended : `on ${ended}`
-  const safe = state.saved ? `${built}${ended ? ` It ended ${on}.` : ''}`.trim() : !total ? 'Nothing is lost.' : done === 0 ? 'Nothing is built yet.' : `${done} of ${several(total, 'workflow')} ${done === 1 || total === 1 ? 'is' : 'are'} built and safe.`
-  const further = (words: string): string => (state.saved ? safe : `${safe} ${words}`)
+  const unplanned = !state.saved && !isPlanned(nest)
+  const safe = unplanned ? 'The plan was not finished.' : state.saved ? `${built}${ended ? ` It ended ${on}.` : ''}`.trim() : !total ? 'Nothing is lost.' : done === 0 ? 'Nothing is built yet.' : `${done} of ${several(total, 'workflow')} ${done === 1 || total === 1 ? 'is' : 'are'} built and safe.`
+  const further = (words: string): string => (state.saved ? safe : `${safe} ${unplanned ? `It can be made again, from ${takenAlong(chat)}.` : words}`)
   const doing = state.step <= 1 ? 0 : state.step <= 5 ? 1 : state.step === 6 ? 2 : 3
   // one that waits for its run with your real data has nothing left to build
   const made = done + (nest ? flowsIn(nest.root).filter(awaits).length : 0)
@@ -101,7 +102,7 @@ export function standingOf(f: Facts): Standing {
   }
   if (!state.saved && f.dept.app_closed) return at('stopped', 'stop', 'Stopped', stoppedOn(state, chat, APP_CLOSED), further('You can go on from there.'))
   // the program of the run is gone: its task knows whether you stopped it, and of a saved run its last words do
-  if (state.saved ? /^Stopped: stopped on request/.test(state.outcome) || endsWithYourStop(chat) : f.dept.last_status === 'stopped') return at('stopped', 'stop', 'Stopped', 'You stopped it.', total ? further(total > done && done > 0 ? `${total - done === 1 ? 'The other one waits' : `The other ${total - done} wait`} until you go on.` : '').trim() : state.saved ? safe : 'It waits until you go on.')
+  if (state.saved ? /^Stopped: stopped on request/.test(state.outcome) || endsWithYourStop(chat) : f.dept.last_status === 'stopped') return at('stopped', 'stop', 'Stopped', 'You stopped it.', total || unplanned ? further(total > done && done > 0 ? `${total - done === 1 ? 'The other one waits' : `The other ${total - done} wait`} until you go on.` : '').trim() : state.saved ? safe : 'It waits until you go on.')
   if (state.error || /^(Crashed|Stopped)/.test(state.outcome)) return at('crashed', 'bad', 'Stopped', 'Something went wrong, and it stopped.', further('You can go on from there.'))
   return at('idle', 'next', 'Not at work', state.saved ? `${name} ended here.` : 'Nothing is running.', state.saved ? safe : built)
 }

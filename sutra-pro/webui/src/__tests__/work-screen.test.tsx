@@ -186,6 +186,12 @@ describe('one that stands open', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
+  it('work that stopped before it had a plan is planned again', async () => {
+    await openSix({ [`GET /api/diagnostics/runs/${DRIVE}`]: { ...(STOPPED as object), workflows: [] } as unknown as Json, 'GET /api/connectors/setup': { ready: true, providers: {} } }, `/work?open=task%3A${DRIVE}`)
+    expect(await within(panel()).findByRole('button', { name: 'Plan again' })).toBeInTheDocument()
+    expect(within(panel()).queryByRole('button', { name: 'Go on' })).toBeNull()
+  })
+
   it('work that stopped says what ended it, goes on, or is started new with its request in a box', async () => {
     const h = await openSix({ [`GET /api/diagnostics/runs/${DRIVE}`]: STOPPED, 'GET /api/connectors/setup': { ready: true, providers: {} }, 'POST /api/tasks': { id: 'tsk_00000000beef', dept_id: 'ops', status: 'running' } }, `/work?open=task%3A${DRIVE}`)
     const p = within(panel())

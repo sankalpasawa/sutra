@@ -94,6 +94,16 @@ describe('Stop', () => {
     expect(page.reload).toHaveBeenCalled()
   })
 
+  it('before there is a plan it says that the plan is made again, and what goes along', async () => {
+    net()
+    const asks = { ...said(2, 'identity', 'Who is it for?', '14:00:05'), pause: true }, early = { flows: [], state: { live: {} } }
+    mountRun(<StopRun />, { ...early, chat: [said(1, 'user', 'A price list', '14:00:00', false), asks, said(3, 'user', 'Walk-in customers', '14:01:00', false)] })
+    expect(await open()).toHaveTextContent('The team stops where it is. The plan is not finished. When you go on, it is made again, from your request and your answers.')
+    cleanup()
+    mountRun(<StopRun />, { ...early, chat: [said(1, 'user', 'A price list', '14:00:00', false)] })
+    expect(await open()).toHaveTextContent('it is made again, from your request.')
+  })
+
   it('"Let it go on" and Escape send nothing, and the focus goes back to the button', async () => {
     net()
     mountRun(<StopRun />, working)

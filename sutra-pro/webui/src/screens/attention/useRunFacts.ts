@@ -4,7 +4,7 @@ import { fetchOutbox } from '../../api/teamDocs'
 import type { Outbox } from '../../api/teamDocs'
 import { fetchTeamState } from '../../api/teamRun'
 import type { StateRead } from '../../api/teamRun'
-import { buildNest } from '../team/map/nest'
+import { buildNest, isPlanned } from '../team/map/nest'
 import { isSend } from '../team/run/standing'
 import { useRead } from '../../hooks/useRead'
 
@@ -15,6 +15,8 @@ export interface RunFacts {
   /** Workflows that are built, of all that count; `total` is 0 before there is a plan. */
   built: number
   total: number
+  /** It came to a plan, so there is something to go on with. */
+  planned: boolean
   usd: { used: number; limit: number | null } | null
   /** What goes out when you say yes, 'unread' when it does and nothing says to whom; null when the question is about no message. */
   outbox: Outbox | 'unread' | null
@@ -32,12 +34,12 @@ const stateOf = (dept: string): Promise<StateRead | null> =>
 
 async function read(dept: string): Promise<RunFacts> {
   const [got, map] = await Promise.all([stateOf(dept), fetchRunMap(dept).catch(() => null)])
-  if (!got) return { waits: null, built: 0, total: 0, usd: null, outbox: null }
+  if (!got) return { waits: null, built: 0, total: 0, planned: false, usd: null, outbox: null }
   const { state } = got
   const outbox = isSend(state) ? ((await fetchOutbox(dept, undefined, state.runId)) ?? 'unread') : null
   const nest = map && buildNest(map, dept, { busy: new Set(), asks: new Set(), live: state.status === 'running' })
   const node = state.paused?.workflow ? nest?.byId.get(state.paused.workflow) : undefined
-  return { waits: node ? { tag: node.tag, name: node.name } : null, built: nest?.root.done ?? 0, total: nest?.root.total ?? 0, usd: state.usd, outbox }
+  return { waits: node ? { tag: node.tag, name: node.name } : null, built: nest?.root.done ?? 0, total: nest?.root.total ?? 0, planned: isPlanned(nest), usd: state.usd, outbox }
 }
 
 /** The facts of the run behind an open line; null until they are here. `failed`: they could not be read. */

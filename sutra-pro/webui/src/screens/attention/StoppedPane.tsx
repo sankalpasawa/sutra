@@ -42,7 +42,7 @@ const Refused = ({ text }: { text: string }): ReactElement | null =>
 
 /** A run that stopped by itself: why, what stays, and the ways on. */
 export function StoppedPane({ row, aside, onStarted, onLetBe }: { row: HeadsUpRow; aside: boolean; onStarted: (words: string) => void; onLetBe: (on: boolean) => void }): ReactElement {
-  const { facts } = useRunFacts(row.deptId)
+  const { facts } = useRunFacts(row.deptId), planned = facts?.planned !== false
   const [over, setOver] = useState<ProjectSnapshot | null>(null)
   const { pass, gate } = useGate()
   const { busy, refused, press } = usePress()
@@ -66,8 +66,8 @@ export function StoppedPane({ row, aside, onStarted, onLetBe }: { row: HeadsUpRo
       </p>
       <h2 className="at-h">{whyStopped(row)}.</h2>
       <p className="k-t14 k-f2 k-wrap">
-        {facts && facts.total > 0 ? `${facts.built} of ${facts.total} workflows are built and safe. ` : 'What was built is safe. '}
-        {missed ? 'No answer counts as a no, so the whole project was stopped. You can start it over.' : row.retry ? 'It can go on from there.' : 'It is a step of a larger project, which starts it again itself.'}
+        {facts && facts.total > 0 ? `${facts.built} of ${facts.total} workflows are built and safe. ` : planned ? 'What was built is safe. ' : 'The plan was not finished. '}
+        {missed ? 'No answer counts as a no, so the whole project was stopped. You can start it over.' : row.retry ? (planned ? 'It can go on from there.' : 'It can be made again, from your request and what you have answered.') : 'It is a step of a larger project, which starts it again itself.'}
       </p>
       <dl className="k-t13 at-what">
         <dt className="k-m">You asked for</dt>
@@ -88,8 +88,8 @@ export function StoppedPane({ row, aside, onStarted, onLetBe }: { row: HeadsUpRo
       <Refused text={refused} />
       <div className="k-row at-acts">
         {row.retry && (
-          <Button look="primary" icon="play" disabled={busy !== ''} onClick={() => start('on', continueTask, `${name} goes on from where it stopped.`)}>
-            {busy === 'on' ? 'Starting…' : 'Continue from where it stopped'}
+          <Button look="primary" icon="play" disabled={busy !== ''} onClick={() => start('on', continueTask, planned ? `${name} goes on from where it stopped.` : `${name} plans again.`)}>
+            {busy === 'on' ? 'Starting…' : planned ? 'Continue from where it stopped' : 'Plan again'}
           </Button>
         )}
         {missed && row.projectId && (

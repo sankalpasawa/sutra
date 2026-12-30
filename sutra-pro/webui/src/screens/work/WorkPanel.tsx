@@ -81,7 +81,7 @@ function Task({ item, tags, onSaveTags, onStarted }: Tools & { item: WorkItem })
             </LinkButton>
           )}
           {(item.state === 'live' || item.state === 'ask') && <Stop item={item} onStopped={onStarted} />}
-          {item.state === 'stopped' && <GoOn item={item} onStarted={onStarted} />}
+          {item.state === 'stopped' && <GoOn item={item} planned={!d || d.workflows.length > 0} onStarted={onStarted} />}
           {item.dept && (item.state === 'done' || item.state === 'stopped') && (
             <Button icon="redo" on={again} aria-expanded={again} onClick={() => setAgain(!again)}>
               {item.state === 'done' ? 'Start from this' : 'Start it new'}
@@ -152,7 +152,8 @@ function Facts({ item, d }: { item: WorkItem; d: RunDiagnostic | null }): ReactE
   )
 }
 
-function GoOn({ item, onStarted }: { item: WorkItem; onStarted: (words: string) => void }): ReactElement {
+/** `planned`: the run came to a plan, so there is something to go on with; else the team plans again. */
+function GoOn({ item, planned, onStarted }: { item: WorkItem; planned: boolean; onStarted: (words: string) => void }): ReactElement {
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState('')
   const { pass, gate } = useGate()
@@ -162,7 +163,7 @@ function GoOn({ item, onStarted }: { item: WorkItem; onStarted: (words: string) 
     try {
       if (!(await pass())) return
       await continueTask(item.id)
-      onStarted(`${item.team || 'The team'} goes on from where it stopped.`)
+      onStarted(`${item.team || 'The team'} ${planned ? 'goes on from where it stopped' : 'plans again'}.`)
     } catch (err) {
       setRefused(actionRefusal('continue', err))
     } finally {
@@ -171,8 +172,8 @@ function GoOn({ item, onStarted }: { item: WorkItem; onStarted: (words: string) 
   }
   return (
     <>
-      <Button icon="play" title="From where it stopped, with everything that is built" disabled={busy} onClick={() => void go()}>
-        {busy ? 'Starting…' : 'Go on'}
+      <Button icon="play" title={planned ? 'From where it stopped, with everything that is built' : 'The plan was not finished. It is made again, from your request and what you have answered.'} disabled={busy} onClick={() => void go()}>
+        {busy ? 'Starting…' : planned ? 'Go on' : 'Plan again'}
       </Button>
       {refused && (
         <p className="k-bad k-t13 wk-refused" role="alert">

@@ -236,6 +236,9 @@ export function around(nest: Nest, at: NestNode, id: string): NestNode {
   return !n?.parent || pathTo(at).includes(n) ? at : n.parent
 }
 
+/** The run came to a plan. Without one there is nothing that it could go on with: the engine then begins again. True as long as the plan is not read. */
+export const isPlanned = (nest: Nest | null): boolean => nest === null || nest.root.kids.length > 0
+
 /** The workflows inside a circle (a workflow has itself). */
 export const flowsIn = (node: NestNode): NestNode[] => (node.kind === 'flow' ? [node] : node.kids.flatMap(flowsIn))
 

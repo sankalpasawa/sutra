@@ -5,7 +5,8 @@ import { fetchDepartment } from '../../../api/teamRun'
 import { Button } from '../../../components/ui/Button'
 import { Confirm } from '../../../components/ui/Dialog'
 import { useRun } from '../RunContext'
-import { comesOf } from '../phase'
+import { isPlanned } from '../map/nest'
+import { comesOf, takenAlong } from '../phase'
 import { several } from '../../../lib/words'
 
 const NOTHING_TO_STOP = 'There is no work to stop any more.'
@@ -33,7 +34,7 @@ export function StopRun(): ReactElement | null {
 /** "Stop the work?", for a run at work and for one that waits for you. The task to stop is read again when it is pressed, because a new run may have begun
  *  since the page read the project. */
 export function StopQuestion({ onClose, onStopped }: { onClose: () => void; onStopped?: () => void }): ReactElement {
-  const { deptId, dept, state, nest, reload } = useRun()
+  const { deptId, dept, state, chat, nest, reload } = useRun()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const crew = state.live.filter((l) => /^W-/.test(l.key)).length
@@ -41,7 +42,7 @@ export function StopQuestion({ onClose, onStopped }: { onClose: () => void; onSt
   const text = comesOf(dept, state.runId !== '') !== null ? 'The team has not begun. Your request stays in the chat.' : [
     crew > 1 ? `The ${crew} builders stop where they are.` : 'The team stops where it is.',
     built > 0 ? `The ${several(built, 'workflow')} that ${built === 1 ? 'is' : 'are'} built ${built === 1 ? 'stays' : 'stay'}.` : '',
-    'You can go on from here at any time.',
+    isPlanned(nest) ? 'You can go on from here at any time.' : `The plan is not finished. When you go on, it is made again, from ${takenAlong(chat)}.`,
   ]
     .filter(Boolean)
     .join(' ')

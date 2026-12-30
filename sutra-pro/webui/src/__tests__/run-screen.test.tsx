@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-rou
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TeamScreen } from '../screens/TeamScreen'
 import fixture from '../test/fixtures/teamState.web-design.json'
+import { SANDBOX_MAC } from '../test/fixtures/sandbox'
 import { TEAM_NEIGHBOURS } from '../test/fixtures/teamNeighbours'
 import { bootServed, errorEnvelope, routeFetch } from '../test/liveHarness'
 import type { Harness, RouteTable } from '../test/liveHarness'
@@ -149,7 +150,7 @@ describe('what opens at the right', () => {
 
 describe('a run that has ended', () => {
   const TASK = 'tsk_0123456789ab', SETUP = { ready: false, providers: { claude: { label: 'Claude Code', installed: true, signed_in: false } } }
-  const ended = (state: object, last_status: string): RouteTable => ({ ...served({ ...fixture, status: 'waiting', ...state }), 'GET /api/departments/web-design': { ...DEPT, last_status, last_task_id: TASK, live_task_id: null }, 'GET /api/connectors/setup?refresh=true': SETUP })
+  const ended = (state: object, last_status: string): RouteTable => ({ ...served({ ...fixture, status: 'waiting', ...state }), 'GET /api/departments/web-design': { ...DEPT, last_status, last_task_id: TASK, live_task_id: null }, 'GET /api/connectors/setup?refresh=true': SETUP, 'GET /api/map?dept=web-design': { schema: 'map/1', nodes: [], edges: [], groups: [], workflows: [{ id: 'W-1', name: 'Part', status: 'done', checks: { passed: 1, run: 1 } }] } })
   const bar = async (): Promise<string[]> => {
     await tabs()
     return ['Go on', 'Open it', 'Continue'].flatMap((name) => screen.queryAllByRole('button', { name }).map((b) => `${name}${b.classList.contains('primary') ? ', blue' : ''}`))
@@ -161,6 +162,23 @@ describe('a run that has ended', () => {
     expect(await bar()).toEqual(['Go on, blue'])
     expect(await screen.findByText('The work stopped')).toBeInTheDocument()
     expect(screen.queryByText('Needs you')).toBeNull()
+  })
+
+  it('one that you stopped before it had a plan is planned again, from what you asked for and answered, and never shows the page of an empty project on the way', async () => {
+    const READY = { ready: true, providers: {} }, IDLE_STATE = { ...IDLE, status: 'idle' }
+    let now: object = { ...fixture, status: 'waiting', paused: null, live: {}, outcome: 'Stopped: stopped on request' }, dept: object = { ...DEPT, last_status: 'stopped', last_task_id: TASK, live_task_id: null }
+    const read = (): object => now
+    mount('/team/web-design', { ...served(read), 'GET /api/state?dept=web-design&since=6': read, 'GET /api/departments/web-design': () => dept, 'GET /api/connectors/setup': READY, 'GET /api/connectors/setup?refresh=true': READY, 'GET /api/engine/sandbox': SANDBOX_MAC as unknown as object, [`POST /api/tasks/${TASK}/continue`]: () => ((now = IDLE_STATE), { id: TASK }) })
+    expect(await screen.findByRole('heading', { level: 1, name: 'You stopped it.' })).toBeInTheDocument()
+    expect(await screen.findByText(/^The plan was not finished\. It can be made again, from your request( and your answers)?\.$/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Go on' })).toBeNull()
+    const seen: string[] = [], look = new MutationObserver(() => seen.push(document.querySelector('h1')?.textContent ?? ''))
+    look.observe(document.body, { subtree: true, childList: true, characterData: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Plan again' }))
+    await waitFor(() => expect(seen).toContain('Your request is with the team.'))
+    dept = { ...DEPT, last_status: 'starting', last_task_id: TASK, live_task_id: TASK }
+    look.disconnect()
+    expect(seen.join()).not.toMatch(/do first|where it stopped/)
   })
 
   it.each([

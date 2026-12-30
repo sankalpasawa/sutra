@@ -21,6 +21,10 @@ export function comesOf(dept: Pick<DepartmentWire, 'last_status' | 'live_task_id
   return dept.last_status === 'starting' || (dept.last_status === 'running' && !recorded) ? 'start' : null
 }
 
+/** What a run that begins again takes along from the one before it. */
+export const takenAlong = (chat: readonly Pick<ChatRow, 'who' | 'pause'>[]): string =>
+  chat.slice(chat.findIndex((m) => m.pause) + 1 || chat.length).some((m) => m.who === 'user') ? 'your request and your answers' : 'your request'
+
 /** Its newest work was asked for and has not ended: its record can change at any moment. */
 export const isOpen = (dept: Pick<DepartmentWire, 'last_status' | 'live_task_id'>): boolean => inLine(dept) || dept.last_status === 'starting' || dept.last_status === 'running'
 

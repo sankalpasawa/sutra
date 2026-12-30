@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import stateOfTeam from '../test/fixtures/teamState.web-design.json'
 import { errorEnvelope } from '../test/liveHarness'
 import { closeAttention, finished, openAttention, posts, question, stopped, where } from '../test/openAttention'
 
@@ -16,6 +17,14 @@ describe('a run that stopped', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Continue from where it stopped' }))
     expect(await screen.findByText('Sorting goes on from where it stopped.')).toBeInTheDocument()
     expect(posts(h).map((p) => p.url)).toEqual([`/api/tasks/${TASK}/continue`])
+  })
+
+  it('one that stopped before it had a plan says that the plan is made again', async () => {
+    const state = { ...stateOfTeam, status: 'waiting', outcome: 'Stopped: the connection was lost' }
+    await openAttention([], [stopped()], { 'GET /api/state?dept=sorting&since=1000000000': state, 'GET /api/map?dept=sorting': { schema: 'map/1', nodes: [], edges: [], groups: [], workflows: [] }, [`POST /api/tasks/${TASK}/continue`]: {} })
+    fireEvent.click(await screen.findByRole('button', { name: 'Plan again' }))
+    expect(screen.getByText('The plan was not finished. It can be made again, from your request and what you have answered.')).toBeInTheDocument()
+    expect(await screen.findByText('Sorting plans again.')).toBeInTheDocument()
   })
 
   it('can start over instead', async () => {
