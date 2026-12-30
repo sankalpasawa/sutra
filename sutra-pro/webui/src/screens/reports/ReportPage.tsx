@@ -150,7 +150,7 @@ export function ReportPage({ task, tab, beside }: { task: string; tab: ReportTab
         actions={<Menu label="More for this report" items={items} trigger={(p) => <IconButton icon="more" label="Another run, save, what was said" {...p} />} />}
         h1={head.h1}
         sub={head.sub}
-        meta={<LinkButton to={teamRoute(d.run.team_id, { run: d.run.run_id ?? undefined })}>Open the run</LinkButton>}
+        meta={d.run.team_gone ? <span className="k-t13 k-m">Its project is gone</span> : <LinkButton to={teamRoute(d.run.team_id, { run: d.run.run_id ?? undefined })}>Open the run</LinkButton>}
         right={open && <ReportPanel open={open} run={run} onClose={close} onCall={onCall} />}
       >
         <div className="rr">

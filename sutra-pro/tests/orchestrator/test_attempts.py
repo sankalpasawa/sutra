@@ -5,9 +5,11 @@ and the atoms are written by hand, as J2 and the projector would leave them. Wha
 document the engine reads, whose `framing` the engine posts as "Context from the team lead: ..."."""
 import json
 
+import pytest
 from orchestrator.test_tasks import TEnv, ev, tenv  # noqa: F401  (tenv is a fixture)
 
 from sutra_app.orchestrator.attempts import ATTEMPT_KEY, BRIEF_CHARS, attempt_in, attempt_of, chain
+from sutra_app.orchestrator.errors import ReadOnly
 from sutra_app.orchestrator.models import RunSpec
 from sutra_app.orchestrator.redact import Redactor
 
@@ -160,3 +162,14 @@ def test_attempt_of_reads_only_a_whole_number():
     for bad in ({ATTEMPT_KEY: "3"}, {ATTEMPT_KEY: True}, {ATTEMPT_KEY: 0}, {}):
         assert attempt_of({"settings_json": json.dumps(bad)}) == 1
     assert attempt_of({"settings_json": "not json"}) == 1
+
+
+@pytest.mark.parametrize("resume", [False, True], ids=["starts new", "goes on"])
+def test_a_deleted_project_takes_no_new_work_from_a_run_that_stopped(tenv, resume):
+    """D896: "Go on" and "Start it new" of a stopped run made a run, and its cost, in a project that nobody can open."""
+    first = tenv.started()
+    tenv.projector.mark_ended(first, "stopped", "stopped by you")
+    tenv.sql("UPDATE departments SET hidden_at = 1 WHERE id = ?", tenv.row(first).dept_id)
+    with pytest.raises(ReadOnly, match="takes no new work"):
+        tenv.run(tenv.service.retry(first, resume=resume))
+    assert tenv.one("SELECT count(*) FROM tasks") == 1

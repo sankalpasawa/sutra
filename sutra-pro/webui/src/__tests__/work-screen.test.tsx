@@ -57,6 +57,15 @@ describe('the list', () => {
     await openSix({ 'GET /api/work?limit=25': [{ ...SIX[1], archived: true }] })
     expect(within(row('Write the menu for my cafe')).getByText('archived')).toBeInTheDocument()
   })
+
+  it('offers no way into a project that was deleted, and nothing that would start work in it', async () => {
+    await openSix({ 'GET /api/work?limit=25': [{ ...SIX[5], team: 'Drive (deleted 3 Dec)', deleted: true }] })
+    fireEvent.click(row('Tidy the shared drive'))
+    expect(await within(panel()).findByText(/^Its project is gone/)).toBeInTheDocument()
+    expect(within(panel()).queryByRole('button', { name: /Go on|Start it new|Start from this/ })).toBeNull()
+    expect(within(panel()).queryByRole('link', { name: /Open it|Drive/ })).toBeNull()
+    expect(within(panel()).getByRole('link', { name: 'Open the report' })).toHaveAttribute('href', expect.stringContaining(DRIVE))
+  })
 })
 
 describe('the filters', () => {

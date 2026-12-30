@@ -546,8 +546,11 @@ class TaskService:
         body = self.clean((text or "").strip())
         if not body:
             problems.append(violation("text", "empty", "a task needs the owner's words"))
-        if conn.execute("SELECT 1 FROM departments d JOIN org_nodes o ON o.id = d.id WHERE d.id = ? AND o.state = 'active'", (dept_id,)).fetchone() is None:
+        team = conn.execute("SELECT o.name, d.hidden_at FROM departments d JOIN org_nodes o ON o.id = d.id WHERE d.id = ? AND o.state = 'active'", (dept_id,)).fetchone()
+        if team is None:
             raise NotFound("that team")
+        if team["hidden_at"] is not None:                    # a deleted project takes no new work, whoever asks: "Go on", a retry, a plan (D426, D896). Its name says "(deleted ...)"
+            raise ReadOnly(f"{team['name']} takes no new work.")
         clean = self._clean_settings(settings)
         if scope_id is not None and not self._under(conn, scope_id, dept_id):
             problems.append(violation("scope_id", "bad_scope", f"{scope_id} is not a division of the team {dept_id}"))

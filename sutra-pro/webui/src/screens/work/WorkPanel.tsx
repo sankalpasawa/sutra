@@ -64,20 +64,29 @@ function Task({ item, tags, onSaveTags, onStarted }: Tools & { item: WorkItem })
   return (
     <>
       <Asked item={item} why={item.state === 'stopped' && d?.run.stopped_by ? WHY[d.run.stopped_by] : ''} />
-      <div className="k-row wk-acts">
-        {item.dept && (
-          <LinkButton look="primary" to={teamRoute(item.dept, item.state === 'done' ? { run, tab: 'result' } : {})}>
-            Open it
-          </LinkButton>
-        )}
-        {item.state === 'live' && <Stop item={item} onStopped={onStarted} />}
-        {item.state === 'stopped' && <GoOn item={item} onStarted={onStarted} />}
-        {item.dept && (item.state === 'done' || item.state === 'stopped') && (
-          <Button icon="redo" on={again} aria-expanded={again} onClick={() => setAgain(!again)}>
-            {item.state === 'done' ? 'Start from this' : 'Start it new'}
-          </Button>
-        )}
-      </div>
+      {item.gone ? (
+        <div className="k-col wk-asked">
+          <p className="k-t14 k-f2">Its project is gone, so nothing new can begin in it. What the run did, and what was said in it, is still in its report.</p>
+          <div className="k-row wk-acts">
+            <LinkButton to={reportRoute(item.id)}>Open the report</LinkButton>
+          </div>
+        </div>
+      ) : (
+        <div className="k-row wk-acts">
+          {item.dept && (
+            <LinkButton look="primary" to={teamRoute(item.dept, item.state === 'done' ? { run, tab: 'result' } : {})}>
+              Open it
+            </LinkButton>
+          )}
+          {item.state === 'live' && <Stop item={item} onStopped={onStarted} />}
+          {item.state === 'stopped' && <GoOn item={item} onStarted={onStarted} />}
+          {item.dept && (item.state === 'done' || item.state === 'stopped') && (
+            <Button icon="redo" on={again} aria-expanded={again} onClick={() => setAgain(!again)}>
+              {item.state === 'done' ? 'Start from this' : 'Start it new'}
+            </Button>
+          )}
+        </div>
+      )}
       {again && (item.state === 'done' ? <Again deptId={item.dept} deptName={item.team} taskId={item.id} onStarted={onStarted} /> : <StartNew item={item} onStarted={onStarted} />)}
       {read.status === 'loading' && <Waiting rows={4} label="Loading how it went" />}
       {d && (
@@ -128,7 +137,7 @@ function Facts({ item, d }: { item: WorkItem; d: RunDiagnostic | null }): ReactE
       <KeyValue
         width={72}
         rows={[
-          item.kind === 'project' ? ['Project', 'Several teams'] : item.team !== '' && ['Project', item.dept ? <Link className="k-lk blue" to={teamRoute(item.dept)}>{item.team}</Link> : item.team],
+          item.kind === 'project' ? ['Project', 'Several teams'] : item.team !== '' && ['Project', item.dept && !item.gone ? <Link className="k-lk blue" to={teamRoute(item.dept)}>{item.team}</Link> : item.team],
           item.createdAt !== '' && ['Asked', when(item.createdAt)],
           took !== '' && ['Took', took],
           cost !== null && ['Cost', `${usd(cost)}${limit !== null ? ` of $${limit.toLocaleString('en-US')}` : ''}`],

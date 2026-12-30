@@ -141,6 +141,16 @@ describe('the report of one run', () => {
     expect(calls().every((c) => c.method === 'GET')).toBe(true)
   })
 
+  it('leads nowhere into a project that is gone', async () => {
+    const d = structuredClone(live[`/api/diagnostics/runs/${NOW}`]) as unknown as RunDiagnostic
+    d.run.team_gone = true
+    report('work', { [ONE]: d as never })
+    expect(await screen.findByText('Its project is gone')).toBeInTheDocument()
+    fireEvent.click(screen.getAllByRole('button', { name: /Order form/ })[0]!)
+    expect(await screen.findByRole('complementary')).toHaveTextContent('Order form')
+    expect(screen.queryByRole('link', { name: /Open the run|Open it in the run/ })).toBeNull()
+  })
+
   it('opens what was found, with a text for the makers only where the fault may be theirs, and Escape gives the focus back', async () => {
     report()
     await says(/^It took/)

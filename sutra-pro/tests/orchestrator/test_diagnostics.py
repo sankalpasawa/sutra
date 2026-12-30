@@ -208,8 +208,10 @@ def test_the_routes_answer_from_the_real_rows_and_folders_and_write_nothing(env,
     assert body["metrics"]["runs"] == 1 and body["projects"][0]["team_id"] == "web"
     r = client.get("/api/diagnostics/runs/tsk_000000000001")
     assert r.status_code == 200 and r.json()["run"]["run_id"] == "j2-20261201-100000-aaaa"
-    assert SECRET_PROMPT not in r.text
+    assert SECRET_PROMPT not in r.text and r.json()["run"]["team_gone"] is False
     assert _snapshot(env, folder) == before
+    env.sql("UPDATE departments SET hidden_at = 1 WHERE id = 'web'")
+    assert client.get("/api/diagnostics/runs/tsk_000000000001").json()["run"]["team_gone"] is True                        # D896: its project was deleted, so the report offers no way into it
 
 
 def test_an_unknown_run_is_404_a_bad_id_422_and_a_bad_limit_422(env, settings, clock):

@@ -158,7 +158,7 @@ class WorkService:
         return prefix, tasks, ("".join(f" AND {w}" for w in pwhere) + pextra, [*pargs, *ptargs])
 
     def items(self, *, tag: str = "", q: str = "", status: str = "", state: str = "", limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
-        """Everything Sutra did, newest first: each `{kind, id, title, request, status, status_word, team, created_at, started_at, ended_at, usd, open_points, tags, link}`, a task's also with `dept` (its team's id, beside `team`, its name) and `archived` (that team was merged into another).
+        """Everything Sutra did, newest first: each `{kind, id, title, request, status, status_word, team, created_at, started_at, ended_at, usd, open_points, tags, link}`, a task's also with `dept` (its team's id, beside `team`, its name), `archived` (that team was merged into another) and `deleted` (its project was deleted: it takes no new work, D896).
         `request` is what the owner wrote (a project's is in its planner's task), `usd` what it cost at API prices (None when nobody reported anything), `open_points` how many points
         a task that ended with some left open has (0 when its record names none). The length and the cost of a task are those of its run report (`run_figures`): `started_at` and `ended_at` are its first and its last moment there.
         The filters are `_filters`'; a task that is any attempt of a project's step is not listed on its own: it is under its project. The filtering and the paging are done by the database; only
@@ -167,10 +167,10 @@ class WorkService:
         prefix, (task_where, task_args), project_filter = self._filters(tag, q, status, state)
         want = max(0, int(offset)) + max(1, min(int(limit), LIMIT_MAX))
         rows: list[dict[str, Any]] = []
-        sql = (prefix + "SELECT t.id AS id, t.title AS title, t.user_text AS request, t.status AS status, t.created_at AS created_at, t.started_at AS started_at, t.ended_at AS ended_at, COALESCE(o.name, t.dept_id) AS team, t.dept_id AS dept, o.state AS team_state, t.run_id AS run_id, d.home_dir AS home "
+        sql = (prefix + "SELECT t.id AS id, t.title AS title, t.user_text AS request, t.status AS status, t.created_at AS created_at, t.started_at AS started_at, t.ended_at AS ended_at, COALESCE(o.name, t.dept_id) AS team, t.dept_id AS dept, o.state AS team_state, d.hidden_at AS hidden_at, t.run_id AS run_id, d.home_dir AS home "
                "FROM tasks t LEFT JOIN org_nodes o ON o.id = t.dept_id LEFT JOIN departments d ON d.id = t.dept_id WHERE 1 = 1" + task_where + " ORDER BY t.created_at DESC, t.id LIMIT ?")
         for r in conn.execute(sql, (*task_args, want)):
-            rows.append({"kind": "task", "id": r["id"], "title": r["title"], "request": r["request"], "status": r["status"], "created_at": r["created_at"], "started_at": r["started_at"], "ended_at": r["ended_at"], "team": r["team"], "dept": r["dept"], "archived": r["team_state"] == "archived", "folder": self._folder(r["home"], r["run_id"]),
+            rows.append({"kind": "task", "id": r["id"], "title": r["title"], "request": r["request"], "status": r["status"], "created_at": r["created_at"], "started_at": r["started_at"], "ended_at": r["ended_at"], "team": r["team"], "dept": r["dept"], "archived": r["team_state"] == "archived", "deleted": r["hidden_at"] is not None, "folder": self._folder(r["home"], r["run_id"]),
                          "link": f"/d/{r['dept']}/"})
         if project_filter is not None:
             project_where, project_args = project_filter
@@ -195,7 +195,7 @@ class WorkService:
                 spent_usd[r["id"]] = self._cost(folder, spent_usd.get(r["id"]))
                 r["open"] = self.files.open_points(folder) if r["status"] == "done_with_open_items" else 0
         return [{"kind": r["kind"], "id": r["id"], "title": r["title"], "request": r["request"][:REQUEST_CHARS], "status": r["status"], "status_word": STATUS_WORDS.get(r["status"], r["status"]), "team": r["team"],
-                 **({"dept": r["dept"], "archived": r["archived"]} if r["kind"] == "task" else {}), "created_at": iso_z(r["created_at"]),
+                 **({"dept": r["dept"], "archived": r["archived"], "deleted": r["deleted"]} if r["kind"] == "task" else {}), "created_at": iso_z(r["created_at"]),
                  "started_at": r.get("began") or (iso_z(r["started_at"]) if r["started_at"] is not None else None), "usd": round(spent_usd[r["id"]], 6) if spent_usd.get(r["id"]) else None,
                  "ended_at": r.get("last") or (iso_z(r["ended_at"]) if r["ended_at"] is not None else None), "open_points": r.get("open", 0), "tags": tags.get((r["kind"], r["id"]), []), "link": r["link"]} for r in page]
 

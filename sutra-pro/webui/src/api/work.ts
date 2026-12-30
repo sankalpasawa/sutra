@@ -33,8 +33,10 @@ export interface WorkItem {
   team: string
   /** A task's team id; '' for a project or a row the server sent without a valid one. */
   dept: string
-  /** Its team is put away. */
+  /** Its team was merged into another one. */
   archived: boolean
+  /** Its project was deleted or its team merged away: it can not be opened, and it takes no new work. */
+  gone: boolean
   createdAt: string
   startedAt: string | null
   endedAt: string | null
@@ -168,6 +170,7 @@ export function mapWorkItem(row: unknown): WorkItem | null {
     team: kind === 'task' ? line(row.team) : '',
     dept,
     archived: row.archived === true,
+    gone: row.archived === true || row.deleted === true,
     createdAt: typeof row.created_at === 'string' ? row.created_at : '',
     startedAt: typeof row.started_at === 'string' && row.started_at ? row.started_at : null,
     usd: typeof row.usd === 'number' && Number.isFinite(row.usd) && row.usd > 0 ? row.usd : null,

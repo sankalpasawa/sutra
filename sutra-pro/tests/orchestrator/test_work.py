@@ -278,8 +278,8 @@ def test_home_gets_a_row_for_a_page_only_while_its_switch_is_on_and_with_both_of
 
 
 # ---- the Work list is paged on the server: the count (GET /api/work/count) and the team (`dept`) a task row carries (F10-WORK-BE; D547) ----
-TASK_KEYS = {"kind", "id", "title", "request", "status", "status_word", "team", "dept", "archived", "created_at", "started_at", "ended_at", "usd", "open_points", "tags", "link"}
-PROJECT_KEYS = TASK_KEYS - {"dept", "archived"}
+TASK_KEYS = {"kind", "id", "title", "request", "status", "status_word", "team", "dept", "archived", "deleted", "created_at", "started_at", "ended_at", "usd", "open_points", "tags", "link"}
+PROJECT_KEYS = TASK_KEYS - {"dept", "archived", "deleted"}
 
 
 def all_pages(work, size=2, **filters):
@@ -342,8 +342,7 @@ def test_with_the_switch_on_the_count_route_equals_the_pages_of_the_list_and_ign
     try:
         listed = client.get("/api/work?limit=200&offset=0").json()
         assert len(listed) == 2 and client.get("/api/work/count").json()["total"] == 2
-        assert client.get("/api/work/count").json()["states"] == {"live": 2, "ask": 0, "done": 0, "stopped": 0}
-        assert client.get("/api/work?state=done").json() == [] and client.get("/api/work/count?state=live").json()["total"] == 2 and client.get("/api/work?state=zzz").status_code == 422
+        assert sum(client.get("/api/work/count").json()["states"].values()) == 2 and client.get("/api/work?state=zzz").status_code == 422      # the two go on while the page asks: which state each has is in the tests of the service
         assert client.get("/api/work/count?limit=1").json()["total"] == 2 and client.get("/api/work/count?limit=1&offset=1").json()["total"] == 2      # a limit under the total is not applied
     finally:
         client.__exit__(None, None, None)
@@ -353,11 +352,14 @@ def test_a_task_row_names_its_team_by_id_beside_its_name_and_a_project_row_has_n
     task = rig.t.new("web", "Order pizza").id
     rig.request([("a1", "web", []), ("a2", "sales", ["a1"])], title="Pizza site")
     by_kind = {r["kind"]: r for r in service(rig, projects=True).items()}
-    assert set(by_kind["task"]) == TASK_KEYS and by_kind["task"]["dept"] == "web" and by_kind["task"]["archived"] is False
+    assert set(by_kind["task"]) == TASK_KEYS and by_kind["task"]["dept"] == "web" and by_kind["task"]["archived"] is False and by_kind["task"]["deleted"] is False
     assert set(by_kind["project"]) == PROJECT_KEYS and by_kind["project"]["team"] == ""
     only_tasks = service(rig, projects=False).items(q="order")
     assert [r["id"] for r in only_tasks] == [task] and set(only_tasks[0]) == TASK_KEYS
     assert only_tasks[0]["dept"] == "web" and only_tasks[0]["link"] == "/d/web/" and only_tasks[0]["team"]
+    with rig.t.db.tx() as tx:
+        tx.conn.execute("UPDATE departments SET hidden_at = 1 WHERE id = 'web'")
+    assert service(rig, projects=False).items(q="order")[0]["deleted"] is True                                            # D896: the page offers no way into a deleted project
 
 
 # ---- D611: the minutes of a project that has not ended are measured to now ---------------------------------------------------------------

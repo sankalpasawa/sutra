@@ -199,6 +199,8 @@ export interface RunDiagnostic {
     run_id: string | null
     team_id: string
     team: string
+    /** Its project was deleted or merged away: the run can not be opened any more. */
+    team_gone?: boolean
     title: string
     status: string
     outcome: string

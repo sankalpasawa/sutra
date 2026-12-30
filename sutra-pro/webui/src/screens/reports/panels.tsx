@@ -156,7 +156,7 @@ function FlowPanel({ id, run, onClose }: { id: string; run: Run; onClose: () => 
         </PanelPart>
       )}
       <div className="k-row rr-acts">
-        <LinkButton to={teamRoute(run.d.run.team_id, { run: run.d.run.run_id ?? undefined, side: 'workflow', of: id })}>Open it in the run</LinkButton>
+        {!run.d.run.team_gone && <LinkButton to={teamRoute(run.d.run.team_id, { run: run.d.run.run_id ?? undefined, side: 'workflow', of: id })}>Open it in the run</LinkButton>}
         {mine.length > 0 && (
           <LinkButton look="ghost" icon="code" to={raw(run, id)}>
             What was said

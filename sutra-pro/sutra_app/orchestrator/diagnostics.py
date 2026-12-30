@@ -713,7 +713,7 @@ def diagnose_run(task: dict[str, Any], team: str, folder: Path | None, rec: dict
     sb = _dict(summary.get("budget"))
     return {
         "schema": SCHEMA,
-        "run": {"task_id": task["id"], "run_id": task.get("run_id"), "team_id": task["dept_id"], "team": team, "title": _str(task.get("title")),
+        "run": {"task_id": task["id"], "run_id": task.get("run_id"), "team_id": task["dept_id"], "team": team, "team_gone": bool(task.get("team_gone")), "title": _str(task.get("title")),
                 "status": task["status"], "outcome": _str(task.get("outcome")), "created_at": task.get("created_at"), "started_at": task.get("started_at"),
                 "ended_at": task.get("ended_at"), "started": clock["started"], "ended": clock["ended"], "headline": headline, "lede": lede, "folder": bool(rec["_folder"]),
                 "stopped_by": stopped_by(task["status"], _str(task.get("outcome"))), "questions": questions_asked(summary, clock),
@@ -877,7 +877,7 @@ class DiagnosticsReader:
         self._lock = threading.Lock()
 
     def _rows(self, limit: int, task_id: str | None = None) -> list[dict[str, Any]]:
-        sql = ("SELECT t.id, t.dept_id, t.title, t.user_text, t.status, t.run_id, t.outcome, t.created_at, t.started_at, t.ended_at, d.home_dir, o.name AS team "
+        sql = ("SELECT t.id, t.dept_id, t.title, t.user_text, t.status, t.run_id, t.outcome, t.created_at, t.started_at, t.ended_at, d.home_dir, o.name AS team, (d.hidden_at IS NOT NULL OR COALESCE(o.state, '') != 'active') AS team_gone "
                "FROM tasks t LEFT JOIN departments d ON d.id = t.dept_id LEFT JOIN org_nodes o ON o.id = t.dept_id ")
         with self.db.read() as conn:
             if task_id is not None:
@@ -906,13 +906,13 @@ class DiagnosticsReader:
 
     def _diagnose(self, row: dict[str, Any]) -> dict[str, Any]:
         folder = self._folder(row)
-        key = (row["id"], row["status"], row["ended_at"], row["outcome"], row.get("team"), self._stamp(folder))
+        key = (row["id"], row["status"], row["ended_at"], row["outcome"], row.get("team"), row["team_gone"], self._stamp(folder))
         with self._lock:
             found = self._cache.get(key)
             if found is not None:
                 self._cache.move_to_end(key)
                 return found
-        task = {k: row[k] for k in ("id", "dept_id", "title", "user_text", "status", "run_id", "outcome", "created_at", "started_at", "ended_at", "runs")}
+        task = {k: row[k] for k in ("id", "dept_id", "title", "user_text", "status", "run_id", "outcome", "created_at", "started_at", "ended_at", "runs", "team_gone")}
         made = diagnose_run(task, row.get("team") or row["dept_id"], folder)
         with self._lock:
             self._cache[key] = made
