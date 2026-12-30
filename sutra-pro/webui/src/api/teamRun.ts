@@ -97,6 +97,8 @@ export interface CallRow {
   step: number
   /** The clock time it ended. */
   t: string
+  /** The moment it ended (Unix seconds), for a call that an earlier run made and this one took over: its clock time belongs to another day. */
+  at: number | null
   seconds: number
   usd: number
 }
@@ -220,7 +222,7 @@ function mapPaused(raw: unknown): PausedAsk | null {
 }
 
 const mapCalls = (raw: unknown): CallRow[] =>
-  list(raw).flatMap((c) => (isObj(c) && str(c.fn) ? [{ id: num(c.id), fn: str(c.fn), step: num(c.step), t: str(c.t), seconds: num(c.seconds), usd: num(c.usd) }] : []))
+  list(raw).flatMap((c) => (isObj(c) && str(c.fn) ? [{ id: num(c.id), fn: str(c.fn), step: num(c.step), t: str(c.t), at: Date.parse(str(c.at)) / 1000 || null, seconds: num(c.seconds), usd: num(c.usd) }] : []))
 
 /** The rows of the newest audit, one for each thing that was asked for. */
 const mapVerdicts = (raw: unknown): Verdict[] => {

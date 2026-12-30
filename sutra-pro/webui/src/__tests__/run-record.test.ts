@@ -22,7 +22,7 @@ import { changeLine, copyKind, mainFile } from '../screens/team/result/record'
 import { readView, writeView } from '../screens/team/run/address'
 import { eventsOf, lastMoment } from '../screens/team/run/events'
 import { dater, goesOn, handsOf, momentsOf } from '../screens/team/run/hands'
-import { upNext } from '../screens/team/run/Strip'
+import { lately, upNext } from '../screens/team/run/Strip'
 import { standingOf } from '../screens/team/run/standing'
 import type { Facts } from '../screens/team/run/standing'
 import { T0, call, file, flow, live, runAt, said } from '../test/runKit'
@@ -92,6 +92,15 @@ describe('a run that goes on from an earlier one', () => {
     ])
     expect(lastMoment(state, chat)).toBe(at('09:03:00'))
   })
+  it('a call that it took over has its own moment, so that every workflow has its builder, its time and its cost', () => {
+    const then = (hhmmss: string): object => ({ at: new Date((at(hhmmss) - 7 * DAY) * 1000).toISOString() })
+    const state = st({ call_log: [{ ...call(1, 'adaptation', '09:03:00', 60), ...then('09:03:00') }, { ...call(2, 'W-1', '23:10:00', 300, 1), ...then('23:10:00') }, call(3, 'W-2', '09:05:00', 60, 2)] })
+    const hands = handsOf(state)
+    expect(hands.get('W-1')).toEqual({ builder: 1, from: at('23:05:00') - 7 * DAY, to: at('23:10:00') - 7 * DAY, seconds: 300, usd: 1, calls: 1 })
+    expect(hands.get('W-2')).toMatchObject({ builder: 1, to: at('09:05:00') })
+    const events = eventsOf({ state, chat: [], nest: nestOf([flow('W-1', { later: 'W-2' }), flow('W-2', { cycle: 2 })]), hands })
+    expect(events.map((e) => [e.before, e.note, e.at])).toEqual([['Builder 1 finished', '3 checks passed', at('09:05:00')], ['The plan is written.', '1 workflow', at('09:03:00') - 7 * DAY]])
+  })
 })
 
 describe('what happened', () => {
@@ -145,6 +154,17 @@ describe('what happened', () => {
     ['Stopped: ValueError: a path', 'Something went wrong, and the run stopped.'],
   ])('%s', (line, words) => {
     expect(eventsOf({ state: st({}), chat: [said(1, 'system', line, '09:05:00', false)], nest: null, hands: new Map() })[0]!.before).toBe(words)
+  })
+  it('your Stop is the reason, also when the record names what it broke off; a budget that is used, and an earlier stop, keep theirs', () => {
+    const stops = (last: string, chat = [said(1, 'system', 'Stopped: ValueError: cut off', '09:05:00', false), said(2, 'user', 'Go on', '09:08:00'), said(3, 'system', last, '09:20:00', false)]): string[] =>
+      eventsOf({ state: st({ status: 'waiting' }), chat, nest: null, hands: new Map(), dept: { last_status: 'stopped' } }).filter((e) => e.sign === 'stop').map((e) => e.before)
+    expect(stops('Stopped: CallCancelledError: gone')).toEqual(['You stopped the run.', 'Something went wrong, and the run stopped.'])
+    expect(stops('Stopped: budget reached, $5 of $5.')[0]).toBe('The run stopped: its budget is used.')
+  })
+  it.each([
+    [T0 + 3600 * 3 - 60, 'Just now'], [T0, 'This morning'], [T0 - 86_400, 'Yesterday'], [T0 - 2 * 86_400, 'On Sunday'], [T0 - 7 * 86_400, 'On 24 Nov'],
+  ])('when that was: %s, %s', (then, words) => {
+    expect(lately(then)).toBe(words)
   })
 })
 

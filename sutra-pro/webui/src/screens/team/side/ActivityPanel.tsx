@@ -60,14 +60,24 @@ export function ActivityPanel({ onClose, onAsk }: { onClose: () => void; onAsk: 
 
 export function Everything(): ReactElement {
   const run = useRun()
-  const { state, chat, nest, hands, go } = run
+  const { state, chat, nest, hands, dept, go } = run
   const [shown, setShown] = useState(PAGE)
-  const events = useMemo(() => run.events ?? eventsOf({ state, chat, nest, hands }), [run.events, state, chat, nest, hands])
+  const [talk, setTalk] = useState(false)
+  const all = useMemo(() => run.events ?? eventsOf({ state, chat, nest, hands, dept }), [run.events, state, chat, nest, hands, dept])
+  const events = talk ? all : all.filter((e) => !e.talk)
   const open = (n: NestNode): void => go({ side: 'workflow', of: n.id })
   const busy = state.status === 'running' ? state.live : []
-  if (events.length === 0 && busy.length === 0) return <p className="k-t13 k-m">Nothing has happened yet.</p>
+  if (all.length === 0 && busy.length === 0) return <p className="k-t13 k-m">Nothing has happened yet.</p>
   return (
     <div>
+      {all.some((e) => e.talk) && (
+        <p className="k-t13 k-m">
+          {`${talk ? 'With' : 'Without'} what the agents told each other. `}
+          <button type="button" className="k-lk" onClick={() => setTalk(!talk)}>
+            {talk ? 'Leave it out' : `Show all ${all.length}`}
+          </button>
+        </p>
+      )}
       <ul>
         {busy.map((l) => {
           const n = nest?.byId.get(l.key)

@@ -355,6 +355,7 @@ def state(ctx: RunCtx, q: dict) -> Reply:
         from .host.export import folder_changed
         if changed := folder_changed(d, ctx.run_id):
             snap = {**snap, "folder_changed": changed}
+        snap = {**snap, "call_log": rawchat.whole_log(d, snap.get("call_log"))}
     return _json(snap) if snap else _json({"error": "no such run"}, 404)
 
 

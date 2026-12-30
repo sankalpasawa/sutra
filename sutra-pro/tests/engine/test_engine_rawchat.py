@@ -130,6 +130,24 @@ def test_the_calls_of_the_run_before_it_are_not_calls_of_this_run(api):
     assert body["total"] == 0 and body["after"] == "", "it has made no call yet, and its record does not name the run before it"
 
 
+@pytest.mark.parametrize("status", ["done", "running"])
+def test_the_state_of_a_run_that_went_on_has_the_calls_of_the_runs_before_it_with_their_moment(api, status):
+    svc, client = api
+    first, second, third = "j2-20261218-100000-0001", "j2-20261219-100000-0002", "j2-20261220-100000-0003"
+    started = json.dumps({"t": "run.started", "seed": "rehydrated"})
+    had = [call(1), call(2, "W-1"), call(3, "W-2"), call(4, "audit"), call(5, "W-3")]
+    svc.add_run("web", first, files={"calls.jsonl": "\n".join(had[:2]) + "\n", "events.jsonl": asked(first, 2, "W-1", at="2026-12-18T10:20:00Z") + "\n"})
+    svc.add_run("web", second, files={"calls.jsonl": "\n".join(had[:4]) + "\n", "task.json": {"seed_from": first},
+                                      "events.jsonl": "\n".join([started, asked(second, 3, "W-2", at="2026-12-19T10:20:00Z"), asked(second, 4, "audit", at="2026-12-19T10:40:00Z")]) + "\n"})
+    own = [json.loads(had[4])]
+    svc.add_run("web", third, status=status, files={"calls.jsonl": "\n".join(had) + "\n", "task.json": {"seed_from": second}, "snapshot.json": {"status": "running", "chat": [], "call_log": own},
+                                                    "events.jsonl": "\n".join([started, asked(third, 5, "W-3", at="2026-12-20T10:20:00Z")]) + "\n"})
+    log = client.get("/api/state?dept=web" + ("" if status == "running" else f"&run={third}")).json()["call_log"]
+    assert [(c["id"], c["fn"], c.get("at")) for c in log] == [(2, "W-1", "2026-12-18T10:20:00Z"), (3, "W-2", "2026-12-19T10:20:00Z"), (4, "audit", "2026-12-19T10:40:00Z"), (5, "W-3", None)], \
+        "the first call has no record of its moment, so nobody can say when it was"
+    assert not {"prompt", "system", "raw", "reply"} & set(log[0]) and log[0]["usd"] == 0.02 and log[0]["seconds"] == 1.5
+
+
 def test_the_calls_of_a_deleted_team_are_read_and_say_that_it_is_deleted(api):
     svc, client = api
     svc.add_department("old", "Old site", archived=True)

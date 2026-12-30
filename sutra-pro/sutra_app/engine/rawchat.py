@@ -10,19 +10,21 @@
                                  `q` keeps the calls whose function, model, system prompt, prompt or raw reply hold it (case-insensitive), `fn` those of one
                                  function; `matched` counts them, `total` counts every call, `usd` is what every call of the run cost and `fns` who made them,
                                  with how many each, what those cost, and how many of them were not kept.
+    whole_log(run_dir, calls)        `calls`, the `call_log` of a run's state, with the calls that the run took over from the runs before it.
     live_tail(run_dir, scrub=None)   {at, agents: {name: {call, since, text, tool, tools}}}: what each working agent has written so far
                                  (`agent_live.json`, D133), the text capped to LIVE_TEXT_CHARS; {} agents when there is no live file.
 
-Both read the folder only; a missing folder, a torn line or a file that is not ours reads as empty. `scrub` takes the secrets out of a text and works before
+They read the folder only; a missing folder, a torn line or a file that is not ours reads as empty. `scrub` takes the secrets out of a text and works before
 anything is cut, so that no half of one is left.
 """
 import json
 import os
 from collections.abc import Callable
 from datetime import datetime
+from functools import lru_cache
 from typing import Any, Optional
 
-__all__ = ["call_list", "live_tail", "row_of", "DEFAULT_LIMIT", "MAX_LIMIT", "PREVIEW_CHARS", "LIVE_TEXT_CHARS", "Q_CHARS"]
+__all__ = ["call_list", "live_tail", "row_of", "whole_log", "DEFAULT_LIMIT", "MAX_LIMIT", "PREVIEW_CHARS", "LIVE_TEXT_CHARS", "Q_CHARS"]
 
 DEFAULT_LIMIT = 200       # rows per page when the client does not ask
 MAX_LIMIT = 500           # the most rows one answer carries
@@ -197,6 +199,35 @@ def _before(run_dir: str) -> str:
         return ""
     seed = task.get("seed_from") if isinstance(task, dict) else None
     return seed if isinstance(seed, str) else ""
+
+
+def whole_log(run_dir: Optional[str], calls: Any) -> list:
+    """The engine's live state has only the calls since the run went on, and a saved one has the earlier ones with a clock time that belongs to another day.
+    The earlier calls come first, each with its moment (`at`); one whose moment no record tells is left out."""
+    rows = calls if isinstance(calls, list) else []
+    if not run_dir or not _before(run_dir):
+        return rows
+    first = _own_calls(run_dir).first
+    return [*_taken_over(run_dir, first), *(c for c in rows if isinstance(c, dict) and (_num(c.get("id")) or 0) >= first)]
+
+
+@lru_cache(maxsize=32)
+def _taken_over(run_dir: str, first: int) -> tuple[dict, ...]:
+    """The calls in the file of this run that have a number below `first`: the runs before it made them. They never change."""
+    from sutra_app.orchestrator.session_feed.own_calls import number_of
+    moments: dict = {}
+    at, seen = run_dir, set()
+    while (before := _before(at)) and before == os.path.basename(before) and before not in seen:
+        seen.add(before)
+        at = os.path.join(os.path.dirname(run_dir), before)
+        for request in _own_calls(at).requests:
+            moments.setdefault(number_of(request), request.get("at"))
+    try:
+        with open(os.path.join(run_dir, CALLS_FILE), "rb") as f:
+            rows = [rec for line in f if (rec := _record(line)) and isinstance(rec.get("id"), int) and rec["id"] < first and moments.get(rec["id"])]
+    except OSError:
+        return ()
+    return tuple({**{k: rec.get(k) for k in ("id", "fn", "step", "t", "seconds", "model", "usd")}, "at": moments[rec["id"]]} for rec in rows)
 
 
 def live_tail(run_dir: Optional[str], scrub: Callable[[Any], Any] = lambda text: text) -> dict:

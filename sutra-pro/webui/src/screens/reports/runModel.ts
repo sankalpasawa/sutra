@@ -77,7 +77,7 @@ export function readRun(d: RunDiagnostic): Run {
     const [a, b] = [at(w.from), at(w.to)]
     return a === null || b === null ? [] : [{ from: a, to: b }]
   })
-  const hands = handsOf({ runId: d.run.run_id ?? '', live: [], calls: spans.map((s) => ({ id: s.call.n, fn: s.call.fn ?? '', step: 0, t: clockS(s.to), seconds: s.call.seconds ?? 0, usd: s.call.usd ?? 0 })) })
+  const hands = handsOf({ runId: d.run.run_id ?? '', live: [], calls: spans.map((s) => ({ id: s.call.n, fn: s.call.fn ?? '', step: 0, t: '', at: Math.floor(s.to), seconds: s.call.seconds ?? 0, usd: s.call.usd ?? 0 })) })
   return { d, from, to, wall: d.totals.wall_seconds ?? (spans.length ? to - from : null), spans, flows, repairs, builders: new Map([...hands].map(([id, h]) => [id, h.builder])), waits }
 }
 

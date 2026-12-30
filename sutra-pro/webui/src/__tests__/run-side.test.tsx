@@ -80,6 +80,34 @@ describe('the column', () => {
     }
   })
 
+  it('from one detail to the next the keyboard stays in the column; a press on the Map keeps the focus there', async () => {
+    const routes = { ...F1, [`GET /api/workflow?dept=${TEAM}&id=W-3`]: FLOW }
+    h = routeFetch(routes)
+    const page = mountRun(
+      <>
+        <div className="rm">
+          <Opener />
+        </div>
+        <RunSide />
+      </>,
+      { ...GIVEN, view: { side: 'workflow', of: 'W-3' } },
+    )
+    const next = within(await panel('W3 Read the mail')).getByRole('button', { name: /^rules\.md|^W1/ })
+    next.focus()
+    fireEvent.pointerDown(next)
+    fireEvent.click(within(await panel('W3 Read the mail')).getByRole('button', { name: /^W4/ }))
+    const p = await panel('W4 Send it')
+    expect(p.parentElement).toHaveFocus()
+    fireEvent.keyDown(p.parentElement!, { key: 'Escape' })
+    expect(page.view().side).toBe('chat')
+    const onMap = screen.getByRole('button', { name: 'opener' })
+    fireEvent.pointerDown(onMap)
+    onMap.focus()
+    fireEvent.click(onMap)
+    await panel('W1 Find the rules')
+    expect(onMap).toHaveFocus()
+  })
+
   it('says so when the run has no such workflow, while the plan is read, and when it could not be', async () => {
     const page = open({ view: { side: 'workflow', of: 'W-77' } })
     expect(await screen.findByText('This run has no such workflow.')).toBeInTheDocument()
@@ -113,6 +141,29 @@ describe('a workflow', () => {
     fireEvent.click(within(p).getByRole('button', { name: 'See it on the map' }))
     fireEvent.click(within(p).getByRole('button', { name: 'Builder 2' }))
     expect(page.went).toEqual([{ tab: 'files', file: 'app/read.py' }, { tab: 'map', at: 'W-3', through: true }, { side: 'agent', of: 'W-3' }])
+  })
+
+  it('says first what it does, in the words of what you asked for; why the plan has it stands under its own head', async () => {
+    const flows = GIVEN.flows!.map((f) => (f.id === 'W-3' ? { ...f, purpose: 'Nothing reads the mail', covers: ['Every new mail is read once', 'Old mail is left alone', 'It stops at midnight'], method: 'Write read.py. Test it.' } : f))
+    const page = open({ flows, view: { side: 'workflow', of: 'W-3' } }, { [URL]: { ...FLOW, purpose: 'Nothing reads the mail', method: 'Write read.py. Test it.' } })
+    const p = await panel('W3 Read the mail')
+    await within(p).findByText('It reads')
+    expect(p).toHaveTextContent('Every new mail is read once. It takes care of 2 more things you asked for.')
+    expect(p.textContent!.indexOf('Every new mail')).toBeLessThan(p.textContent!.indexOf('Builder 2 has been'))
+    expect(part(p, 'Why it was needed')).toHaveTextContent('Nothing reads the mail')
+    page.now({ flows: flows.map((f) => ({ ...f, covers: [] })) })
+    expect(p).toHaveTextContent('Write read.py.')
+    expect(part(p, 'Why it was needed')).toHaveTextContent('Nothing reads the mail')
+  })
+
+  it('one that nobody began because something it needs is not built says that, without red and without a failed check', async () => {
+    const flows = [flow('W-9', { name: 'Rules', status: 'failed', atoms: 'verify_failed', checks: { passed: 0, run: 1 } }), flow('W-4', { name: 'Send it', status: 'failed', atoms: 'abandoned', unbuilt: true, reads: ['W-9'], checks: { passed: 0, run: 0 } })]
+    open({ flows, state: { live: {}, status: 'waiting', outcome: 'Stopped' }, view: { side: 'workflow', of: 'W-4' } }, { [`GET /api/workflow?dept=${TEAM}&id=W-4`]: { id: 'W-4', checks: [{ text: 'It sends', met: null }] } })
+    const p = await panel('W4 Send it')
+    await within(p).findByText('It sends')
+    expect(p).toHaveTextContent('Not built. It needs W9, which is not built.')
+    expect(p).not.toHaveTextContent(/did not pass|failed/)
+    expect(p.querySelector('.k-bad')).toBeNull()
   })
 
   it('one that is being made again says how many faults are fixed now, and which', async () => {
@@ -236,6 +287,16 @@ describe('all activity, and what the team decided', () => {
     clean(p)
     fireEvent.click(within(p).getByRole('button', { name: 'W1 Find the rules' }))
     expect(page.went).toEqual([{ side: 'workflow', of: 'W-1' }])
+  })
+
+  it('what the agents told each other comes only when you ask for it', async () => {
+    open({ chat: [...(GIVEN.chat ?? []), said(90, 'coordination', '@Priority W-1 is ready.', '09:30:00', false)], view: { side: 'activity' } }, QUIET)
+    const p = await panel('All activity')
+    expect(p).not.toHaveTextContent('wrote to the Budget Manager')
+    fireEvent.click(within(p).getByRole('button', { name: /^Show all \d+$/ }))
+    expect(p).toHaveTextContent('The Orchestrator wrote to the Budget Manager')
+    fireEvent.click(within(p).getByRole('button', { name: 'Leave it out' }))
+    expect(p).not.toHaveTextContent('wrote to the Budget Manager')
   })
 
   it('a stopped run has nobody at work, whatever its record still names', async () => {

@@ -1,6 +1,6 @@
 /** The page of a run as a whole: which views it has, what its address says, the one thing to do, and every way in which there is nothing to show. */
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TeamScreen } from '../screens/TeamScreen'
 import fixture from '../test/fixtures/teamState.web-design.json'
@@ -18,6 +18,7 @@ const DONE = { ...fixture, status: 'waiting', step: 8, outcome: 'Done', page: 'w
 let h: Harness | null = null
 let unboot: (() => void) | null = null
 let where = ''
+let go: (to: string) => void
 afterEach(() => {
   cleanup()
   h?.restore()
@@ -28,6 +29,7 @@ afterEach(() => {
 function Where(): null {
   const l = useLocation()
   where = l.pathname + l.search
+  go = useNavigate()
   return null
 }
 function mount(path: string, routes: RouteTable): void {
@@ -126,6 +128,25 @@ describe('what opens at the right', () => {
     mount('/team/web-design?tab=plan', WORK)
     fireEvent.click(await screen.findByRole('button', { name: /W1 Part W-1$/ }))
     expect(where).toBe('/team/web-design?tab=plan&side=workflow&of=W-1')
+  })
+})
+
+describe('from one run to another', () => {
+  it('the page starts with nothing of the run before, and says so when the new one cannot be read', async () => {
+    const map = (name: string): object => ({ schema: 'map/1', nodes: [], edges: [], groups: [], workflows: [{ id: 'W-1', name, status: 'done', atoms: 'closed', checks: { passed: 2, run: 2 }, reads: [], files: [], given: [] }] })
+    let answer = (_: Response): void => undefined
+    mount('/team/web-design?tab=plan', {
+      ...served(DONE), 'GET /api/map?dept=web-design': map('Of now'),
+      'GET /api/state?dept=web-design&since=0&run=j2-1': { ...DONE, status: 'saved', saved: 'j2-1', run_id: 'j2-1' }, 'GET /api/artifacts?dept=web-design&run=j2-1': { deliverables: [], records: [] },
+      'GET /api/map?dept=web-design&run=j2-1': () => new Promise<Response>((done) => (answer = done)),
+    })
+    expect(await screen.findByRole('button', { name: /W1 Of now$/ })).toBeInTheDocument()
+    act(() => go('/team/web-design?tab=plan&run=j2-1'))
+    expect(await screen.findByRole('link', { name: /Back to now/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /W1 Of now$/ })).toBeNull()
+    await act(async () => answer(errorEnvelope(500, 'internal', 'boom')))
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /W1 Of now$/ })).toBeNull()
   })
 })
 

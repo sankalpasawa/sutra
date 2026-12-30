@@ -34,21 +34,29 @@ export function EventWords({ e, onOpen }: { e: RunEvent; onOpen?: (flow: NestNod
   )
 }
 
+/** The head over the last things that happened: when that was. */
+export function lately(at: number, now = Date.now() / 1000): string {
+  if (now - at < 600) return 'Just now'
+  const d = day(at, new Date(now * 1000)), then = new Date(at * 1000), hour = then.getHours()
+  if (d === 'today') return `This ${hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}`
+  return d === 'yesterday' ? 'Yesterday' : `On ${now - at < 6 * 86_400 ? then.toLocaleDateString('en-US', { weekday: 'long' }) : d}`
+}
+
 /** The foot of the page while a run works or has stopped: who is at work and what each does this minute, then what just happened. Three rows in all. */
 export function Strip({ live }: { live: boolean }): ReactElement {
   const run = useRun()
-  const { state, nest, hands, go } = run
+  const { state, nest, hands, go, standing } = run
   const open = (n: NestNode): void => go({ side: 'workflow', of: n.id })
   const crew = live && nest ? state.live.map((l) => ({ l, n: nest.byId.get(l.key) ?? null })).filter((x): x is { l: (typeof state.live)[number]; n: NestNode } => x.n !== null) : []
   const more = crew.length > SHOWN ? crew.length - (SHOWN - 1) : 0
   const shown = crew.slice(0, more ? SHOWN - 1 : SHOWN)
   const events = (run.events ?? eventsOf(run)).filter((e) => !e.inside).slice(0, SHOWN - shown.length - (more ? 1 : 0))
   const next = live && nest ? upNext(nest) : []
-  const when = events[0] ? day(events[0].at) : ''
+  const title = shown.length ? 'At work now' : live || !events[0] ? 'Just now' : standing.kind === 'asks' ? 'Before it asked you' : lately(events[0].at)
   return (
     <section className="run-strip" aria-label={shown.length ? 'At work now' : 'What happened last'}>
       <header>
-        <span className="k-b5">{shown.length ? 'At work now' : live || when === 'today' || !when ? 'Just now' : when[0]!.toUpperCase() + when.slice(1)}</span>
+        <span className="k-b5">{title}</span>
         <span className="k-gr k-ell run-next">{next.length > 0 && `Next: ${next.map((n) => n.name).join(', then ')}`}</span>
         <Button look="ghost" small end="right" onClick={() => go({ side: 'activity', of: '' })}>
           All activity

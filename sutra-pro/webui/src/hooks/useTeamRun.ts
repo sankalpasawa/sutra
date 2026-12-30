@@ -200,17 +200,18 @@ export interface ArtifactsRead {
 /** What the team made: `GET /api/artifacts?dept=[&run=]`, read when the tab opens and again whenever `key` changes (the page passes
  *  a key built from the run's message count, status and versions, so it moves exactly when the run produced something). */
 export function useArtifacts(deptId: string, runId: string | undefined, key: string): ArtifactsRead {
-  const [read, setRead] = useState<ArtifactsRead>({ list: null, failed: false })
+  const run = `${deptId} ${runId ?? ''}`
+  const [read, setRead] = useState<ArtifactsRead & { run: string }>({ run, list: null, failed: false })
   useEffect(() => {
     let alive = true
     fetchArtifacts(deptId, runId)
-      .then((list) => alive && setRead({ list, failed: false }))
-      .catch(() => alive && setRead((prev) => ({ ...prev, failed: true })))
+      .then((list) => alive && setRead({ run, list, failed: false }))
+      .catch(() => alive && setRead((prev) => ({ run, list: prev.run === run ? prev.list : null, failed: true })))
     return () => {
       alive = false
     }
-  }, [deptId, runId, key])
-  return read
+  }, [deptId, runId, run, key])
+  return read.run === run ? read : { list: null, failed: false }
 }
 
 export interface RunMapRead {
@@ -221,9 +222,10 @@ export interface RunMapRead {
 }
 const NO_MAP = 'What it recorded about its workflows did not arrive. Sutra tries again by itself.'
 
-/** The recorded map of the run (`GET /api/map`), read again whenever `key` changes. A failed read keeps the last good map. */
+/** The recorded map of the run (`GET /api/map`), read again whenever `key` changes. A failed read keeps the last good map of the same run. */
 export function useRunMap(deptId: string, runId: string | undefined, key: string): RunMapRead {
-  const [read, setRead] = useState<Omit<RunMapRead, 'reload'>>({ map: null, error: '' })
+  const run = `${deptId} ${runId ?? ''}`
+  const [read, setRead] = useState<Omit<RunMapRead, 'reload'> & { run: string }>({ run, map: null, error: '' })
   const [tick, setTick] = useState(0)
   useEffect(() => {
     let alive = true
@@ -231,20 +233,20 @@ export function useRunMap(deptId: string, runId: string | undefined, key: string
     fetchRunMap(deptId, runId)
       .then((map) => {
         if (!map) throw new Error('the answer is no map')
-        if (alive) setRead({ map, error: '' })
+        if (alive) setRead({ run, map, error: '' })
       })
       .catch(() => {
         if (!alive) return
-        setRead((prev) => (prev.map ? prev : { map: null, error: NO_MAP }))
+        setRead((prev) => (prev.run === run && prev.map ? prev : { run, map: null, error: NO_MAP }))
         again = setTimeout(() => setTick((t) => t + 1), HEARTBEAT_IDLE_MS)
       })
     return () => {
       alive = false
       if (again) clearTimeout(again)
     }
-  }, [deptId, runId, key, tick])
+  }, [deptId, runId, run, key, tick])
   const reload = useCallback(() => setTick((t) => t + 1), [])
-  return { ...read, reload }
+  return { ...(read.run === run ? read : { map: null, error: '' }), reload }
 }
 
 /** How long the team worked on the run `runId` (seconds): asked again whenever `key` changes (it begins, waits for you, stops), and counted on from then while it is at work. Null until somebody knows. */

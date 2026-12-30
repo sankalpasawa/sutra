@@ -56,6 +56,12 @@ export function momentsOf(runId: string, chat: readonly ChatRow[]): Array<number
   })
 }
 
+/** The moment at which each call of the run ended. */
+export function endsOf({ runId, calls }: Pick<TeamState, 'runId' | 'calls'>): Array<number | null> {
+  const at = dater(runId)
+  return calls.map((c) => c.at ?? at(c.t))
+}
+
 const isFlow = (key: string): boolean => /^W-/.test(key)
 
 /** Two calls for one workflow with less than this between them are one go at it: its builder waited for a check, and did nothing else. */
@@ -66,21 +72,19 @@ export const PAUSE = 600
 export function handsOf(state: Pick<TeamState, 'runId' | 'calls' | 'live'>): ReadonlyMap<string, Hand> {
   const hands = new Map<string, Hand>()
   const goes: Array<{ flow: string; from: number; to: number }> = []
-  const at = dater(state.runId)
   const go = (flow: string, from: number, to: number): void => {
     const last = goes.filter((g) => g.flow === flow).pop()
     if (last && from - last.to < PAUSE) last.to = Math.max(last.to, to)
     else goes.push({ flow, from, to })
   }
-  const add = (c: CallRow): void => {
-    const end = at(c.t)
+  const add = (c: CallRow, end: number | null): void => {
     if (!isFlow(c.fn) || end === null) return
     go(c.fn, end - c.seconds, end)
     const had = hands.get(c.fn)
-    if (had) Object.assign(had, { to: end, seconds: had.seconds + c.seconds, usd: had.usd + c.usd, calls: had.calls + 1 })
+    if (had) Object.assign(had, { from: Math.min(had.from, end - c.seconds), to: Math.max(had.to ?? end, end), seconds: had.seconds + c.seconds, usd: had.usd + c.usd, calls: had.calls + 1 })
     else hands.set(c.fn, { builder: 0, from: end - c.seconds, to: end, seconds: c.seconds, usd: c.usd, calls: 1 })
   }
-  state.calls.forEach(add)
+  endsOf(state).forEach((end, i) => add(state.calls[i]!, end))
   for (const l of state.live.filter((x: LiveAgent) => isFlow(x.key))) {
     go(l.key, l.since, Infinity)
     const had = hands.get(l.key)
