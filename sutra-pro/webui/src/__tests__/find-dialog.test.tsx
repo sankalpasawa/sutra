@@ -273,14 +273,13 @@ it('Escape closes it', () => {
   expect(closed).toBe(1)
 })
 
-it('every line of Settings it knows stands on the page it leads to', async () => {
+// one test for each page: together they need more than the time of one test when the computer is busy
+it.each(settingsNav.flatMap((g) => g.pages).filter((p) => p.lines))('every line of Settings it knows stands on the page it leads to: $label', async (p) => {
   net = routeFetch({})
   const missing: string[] = []
-  for (const p of settingsNav.flatMap((g) => g.pages).filter((p) => p.lines)) {
-    await openSettings(settingsRoutes(), p.to)
-    // as words, or as the name of a choice
-    for (const line of p.lines!) await waitFor(() => expect(screen.queryAllByText(line).length + screen.queryAllByLabelText(line).length).toBeGreaterThan(0)).catch(() => missing.push(`${p.label}: ${line}`))
-    closeSettings()
-  }
+  await openSettings(settingsRoutes(), p.to)
+  // as words, or as the name of a choice
+  for (const line of p.lines!) await waitFor(() => expect(screen.queryAllByText(line).length + screen.queryAllByLabelText(line).length).toBeGreaterThan(0)).catch(() => missing.push(line))
+  closeSettings()
   expect(missing).toEqual([])
 })
