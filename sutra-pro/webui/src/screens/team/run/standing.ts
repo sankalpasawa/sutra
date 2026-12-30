@@ -96,7 +96,7 @@ export function standingOf(f: Facts): Standing {
   if (/^Stopped: budget reached/.test(state.outcome)) return at('budget', 'stop', 'Stopped', budgetLine(state), safe)
   const question = questionOf(state, chat, asks)
   if (question) {
-    if (state.paused && MONEY.includes(state.paused.kind) && state.usd?.limit) return at('asks', 'ask', 'Needs you', budgetLine(state), `${built} Nothing goes on until you answer.`.trim())
+    if (state.paused && MONEY.includes(state.paused.kind) && state.usd?.limit) return at('asks', 'ask', 'Needs you', budgetLine(state, question), `${built || (nest ? 'Nothing is built yet.' : '')} Nothing goes on until you answer.`.trim())
     if (isSend(state)) return at('asks', 'ask', 'Needs you', 'The messages are ready to go out.', 'The practice run sent nothing. Nothing goes out until you answer.')
     return at('asks', 'ask', 'Needs you', question.length <= 90 && !question.includes('\n') ? question : 'The team has a question for you.', `${built} It goes on when you have answered.`.trim())
   }
@@ -113,8 +113,17 @@ function stoppedOn(state: TeamState, chat: readonly ChatRow[], why: string): str
   return d === '' || d === 'today' ? why : `It stopped ${d === 'yesterday' ? d : `on ${d}`}: ${why}`
 }
 
-/** The engine also stops when what is left does not pay for the next step. */
-const budgetLine = ({ usd }: TeamState): string => `The budget${usd?.limit ? ` of ${moneyLimit(usd.limit)}` : ''} is ${usd?.limit && usd.limit - usd.used >= 0.01 ? 'almost ' : ''}used.`
+/** From this share of its budget on, a run has "almost used" it. */
+const ALMOST = 0.8
+/** The engine also stops when what is left does not pay for the next step, and it asks before anything is built when the plan needs more than there is
+ *  ("The plan needs about $8 in all. ...", `_ask_money` in the engine's j2.py): then the sum of the plan is the news. */
+function budgetLine({ usd }: TeamState, question = ''): string {
+  if (!usd?.limit) return 'The budget is used.'
+  const plan = /The plan needs about (\$[\d,]+(?:\.\d+)?)/.exec(question)?.[1], limit = moneyLimit(usd.limit)
+  if (plan) return `The plan needs about ${plan}, and you gave ${limit}.`
+  if (usd.limit - usd.used < 0.01) return `The budget of ${limit} is used.`
+  return usd.used >= usd.limit * ALMOST ? `The budget of ${limit} is almost used.` : `The next step needs more than what is left of ${limit}.`
+}
 
 /** The checks of every workflow that still counts, added up. */
 export function checksIn(nest: Nest, node: NestNode = nest.root): { passed: number; run: number } {

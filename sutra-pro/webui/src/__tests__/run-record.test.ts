@@ -222,6 +222,12 @@ describe('how a run stands', () => {
     const of = (used: number): string => standingOf(facts({ state: { ...st({ status: 'waiting', outcome: 'Stopped: budget reached' }), usd: { used, limit: 60 } } as TeamState })).h1
     expect([of(60.2), of(60), of(59.13)]).toEqual(['The budget of $60 is used.', 'The budget of $60 is used.', 'The budget of $60 is almost used.'])
   })
+  it('a plan that needs more than its budget names both sums, and money that is hardly touched is not "almost used"', () => {
+    const at = (kind: string, question: string, used: number): object => standingOf(facts({ state: { ...st({ status: 'waiting', step: 2, paused: { kind, questions: [question] } }), usd: { used, limit: 7 } } as TeamState }))
+    expect(at('limit', 'The plan needs about $8 in all. How should we go on?', 0.16)).toMatchObject({ kind: 'asks', h1: 'The plan needs about $8, and you gave $7.' })
+    expect(at('limit', 'Raise budget by $3 and keep going, or stop here?', 2.5)).toMatchObject({ kind: 'asks', h1: 'The next step needs more than what is left of $7.' })
+    expect(at('limit', 'Raise budget by $3 and keep going, or stop here?', 6.4)).toMatchObject({ kind: 'asks', h1: 'The budget of $7 is almost used.' })
+  })
   it('before a send only the sending is left: the run stands at "Check"', () => {
     const state = st({ status: 'waiting', step: 6, paused: { kind: 'send_approval', questions: ['May I send 14 reminders now?'] } })
     expect(standingOf(facts({ state, nest: four(3) }))).toMatchObject({ kind: 'asks', step: 3, h1: 'The messages are ready to go out.' })
