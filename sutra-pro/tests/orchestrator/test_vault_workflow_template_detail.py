@@ -62,13 +62,12 @@ def test_the_list_and_the_page_say_the_same(client):
     assert (card["uses"], card["used_runs"], card["checked"], card["passed"]) == (got["summary"]["uses"], got["summary"]["runs"], 2, 1)
 
 
-@pytest.mark.parametrize("paths, says", [(["a/prices.py", "prices.md", "c.txt", "d.txt", "e.txt"], "prices.py, prices.md and 3 more"), (["a.py", "b.py", "c.py"], "a.py, b.py and c.py"),
-                                         (["a.py", "b.py"], "a.py and b.py"), (["a.py"], "a.py"), ([], None)])
-def test_without_words_on_when_to_take_it_the_list_says_which_files_it_gives_and_never_the_gap(lib, paths, says):  # noqa: F811
+@pytest.mark.parametrize("run, project", [(RUN, "Web"), ("j2-20250101-000000-gone", None)])
+def test_without_words_on_when_to_take_it_the_list_says_where_it_was_made_and_never_the_gap(lib, run, project):  # noqa: F811
     got, data, _ = lib
-    keep(data, "price-table", purpose="No price table.", use_when=None, version=1, versions=[{"version": 1, "template": {"files": [{"path": p} for p in paths]}, "made_by": {"run": MAKER}, "at": AT}])
+    keep(data, "price-table", purpose="No price table.", use_when=None, version=1, versions=[{"version": 1, "template": {"files": [{"path": "prices.py"}]}, "made_by": {"run": run}, "at": AT}])
     card, = [i for i in body(got.get("/api/vault/library?kind=template"))["items"] if i["title"] == "price-table"]
-    assert card["about"] == says
+    assert (card["about"], card["made_in"]) == (None, project), "the name of a file is no sentence to choose by"
     assert body(got.get("/api/vault/template?entry=price-table"))["missing"] == "No price table."
 
 
@@ -85,8 +84,8 @@ def test_a_damaged_record_shows_what_is_left_of_it(lib):  # noqa: F811
     assert (page["missing"], page["use_when"], page["uses"], page["files"], page["maker"]["date"]) == (None, None, [], [{"path": "a.md", "format": None}], None)
 
 
-def test_a_template_that_came_with_sutra_says_what_it_is_for(lib):  # noqa: F811
+def test_a_sentence_that_code_put_together_stands_on_the_page_and_not_in_the_list(lib):  # noqa: F811
     got, _, _ = lib
     cards = [i for i in body(got.get("/api/vault/library?kind=template&origin=base"))["items"]]
-    assert cards and all(c["about"] for c in cards)
+    assert cards and [c["about"] for c in cards] == [None] * len(cards), "The generic Design/1 template: ..."
     assert body(got.get("/api/vault/template?entry=GOAL generic template"))["description"]

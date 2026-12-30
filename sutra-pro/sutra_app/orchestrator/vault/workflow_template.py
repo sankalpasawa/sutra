@@ -47,21 +47,12 @@ def _uses(note: Note, rec: dict) -> list[dict]:
             for u in _dicts(rec.get("uses")) if u.get("run")]
 
 
-def _gives(rec: dict) -> str | None:
-    """The files the newest version asks for, by name: "prices.py, prices.md and 3 more"."""
-    versions = [v["template"] for v in _dicts(rec.get("versions")) if isinstance(v.get("template"), dict)]
-    names = [os.path.basename(str(f["path"])) for f in _dicts(versions[-1].get("files")) if f.get("path")] if versions else []
-    if len(names) > 3:
-        return f"{names[0]}, {names[1]} and {len(names) - 2} more"[:_SHORT]
-    return " and ".join(filter(None, (", ".join(names[:-1]), names[-1])))[:_SHORT] if names else None
-
-
 def facts(note: Note) -> dict[str, Any]:
-    """What the list says beside its name: when to take it, or else which files it gives, and how the workflows that used it went. The record's `purpose` is what was missing when a
+    """What the list says beside its name: when to take it (None when nobody wrote it down), and how the workflows that used it went. The record's `purpose` is what was missing when a
     run made it, so it never stands for what the template gives."""
     rec = _record(note)
     others = [u for u in _uses(note, rec) if not u["made_here"]]
-    return {"about": _words(rec.get("use_when"), _SHORT) or _gives(rec), "uses": len(others), "passed": sum(u["passed"] for u in others), "checked": len(others)}
+    return {"about": _words(rec.get("use_when"), _SHORT), "uses": len(others), "passed": sum(u["passed"] for u in others), "checked": len(others)}
 
 
 def _use_row(u: dict, runs: Runs) -> dict[str, Any]:

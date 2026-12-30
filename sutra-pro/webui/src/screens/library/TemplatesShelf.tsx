@@ -15,7 +15,7 @@ import { familyOf, libraryEntry } from './libraryParams'
 import type { LibraryEntry } from './libraryParams'
 import { Find, Line, Passed, useLibraryAddress } from './pieces'
 import { useLibraryPager } from './useLibraryPager'
-import { hiddenWords, several, usedBy } from './words'
+import { hiddenWords, several, tagOf, usedBy } from './words'
 
 const COLS = [
   { name: 'Template', width: 'minmax(120px, 210px)' },
@@ -36,6 +36,9 @@ const From = ({ t }: { t: LibraryTemplate }): ReactElement =>
   ) : (
     <span className="k-f2">came with Sutra</span>
   )
+
+/** In place of a sentence that nobody wrote: the work it was made in ("From Studio booking, W3"); '' when that is not known. */
+const madeFrom = (t: LibraryTemplate): string => (t.madeIn ? `From ${[t.madeIn, tagOf(t.madeBy)].filter(Boolean).join(', ')}` : '')
 
 /** The shelf of templates: what each gives a builder, where it comes from, and how the workflows that used it went. One opens beside the list. */
 export function TemplatesShelf({ entry }: { entry: LibraryEntry | null }): ReactElement {
@@ -82,7 +85,7 @@ export function TemplatesShelf({ entry }: { entry: LibraryEntry | null }): React
                     key={t.id}
                     on={isOn(t)}
                     onOpen={() => open(isOn(t) ? { entry: undefined } : { entry: libraryEntry(t.name, t.version.replace(/^v/, '')), family: t.family ?? undefined })}
-                    cells={[<Line key="n">{t.name}</Line>, <Line key="a" soft>{t.about ?? t.type}</Line>, ...(entry ? [] : middle), used, <span key="l" className="k-m">{t.lastUsed ? day(`${t.lastUsed}T12:00:00`) : 'never'}</span>]}
+                    cells={[<Line key="n">{t.name}</Line>, <Line key="a" soft>{t.about ?? madeFrom(t)}</Line>, ...(entry ? [] : middle), used, <span key="l" className="k-m">{t.lastUsed ? day(`${t.lastUsed}T12:00:00`) : 'never'}</span>]}
                   />
                 )
               })}

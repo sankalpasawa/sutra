@@ -119,6 +119,7 @@ The design shows a little more than the record and the routes of the server hold
 | Raw chat, a whole session | What a thing amounts to ("5 tests"), and colours in code | The record has the text of a file, not what is in it: the lines are counted |
 | Agent Org | Which team another one waits for; a move between sections or an archived team in "Changes" | The chart does not log them |
 | Agent Org | "Its work" of one team; what an agent has spent, in dollars | The address of Work knows words, tags and states, no team; a budget is kept in credits, so its share is shown |
+| Library, Templates | What a template gives, when the run that made it wrote no sentence about it | The record holds its files only: the row says in which project it was made, or nothing |
 | Vault | The links between more than 6,000 notes | The server then says only how the teams are linked |
 | Run report | The time lost to a spent budget or a sign-out; why a workflow was given up; why a call was cut off | Not recorded |
 | Find | A workflow of a run, "21 of 50 built" | The search answers with saved workflows and the state alone |

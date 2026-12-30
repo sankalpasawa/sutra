@@ -45,6 +45,10 @@ export interface LibraryTemplate {
   lastUsed: string | null
   /** What it is for, in one line; null when its record does not say. */
   about: string | null
+  /** The project whose run made it; null when it came with Sutra or the project is gone. */
+  madeIn: string | null
+  /** The workflow that made it (`W-3`). */
+  madeBy: string | null
   /** Of the workflows that used it and ended: how many there are, and how many of them passed their checks. */
   checked: number
   passed: number
@@ -189,6 +193,8 @@ interface WireItem {
   used_runs?: unknown
   last_used?: unknown
   about?: unknown
+  made_in?: unknown
+  made_by?: { workflow?: unknown } | null
   checked?: unknown
 }
 interface WirePage {
@@ -222,6 +228,8 @@ export function mapTemplate(raw: WireItem): LibraryTemplate | null {
     usedRuns: whole(raw.used_runs, whole(raw.reused, 0)),
     lastUsed: /^\d{4}-\d{2}-\d{2}$/.test(text(raw.last_used)) ? text(raw.last_used) : null,
     about: text(raw.about) || null,
+    madeIn: text(raw.made_in) || null,
+    madeBy: text(raw.made_by?.workflow) || null,
     checked: whole(raw.checked, 0),
     passed: Math.min(whole(raw.passed, 0), whole(raw.checked, 0)),
   }

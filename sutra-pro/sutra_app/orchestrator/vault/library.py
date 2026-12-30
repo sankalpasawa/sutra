@@ -246,12 +246,18 @@ def run_date(run_id: str) -> str | None:
 
 
 def _families(shown: list[Note]) -> list[list[Note]]:
-    """D805: the versions shown, one list per template (newest version first), in the order of each template's newest version."""
+    """D805: the versions shown, one list per template (newest version first): the template used last stands first, one that no run used after them, in the order of its
+    newest version (`_sort_key`)."""
     groups: dict[str, list[Note]] = {}
     for n in shown:
         groups.setdefault(family_of(n), []).append(n)
     out = [sorted(g, key=lambda n: (-(n.version or 0), n.id)) for g in groups.values()]
-    return sorted(out, key=lambda g: _sort_key(g[0]))
+    return sorted(sorted(out, key=lambda g: _sort_key(g[0])), key=_last_used, reverse=True)
+
+
+def _last_used(group: list[Note]) -> str:
+    """The newest run that used any of its versions, by the time in the run's id; '' when none did."""
+    return max((r for n in group for r in n.used_runs if run_date(r)), default="")
 
 
 def _card(group: list[Note]) -> dict[str, Any]:
@@ -268,8 +274,8 @@ def library_page(corpus: Corpus, kind: str, origins: Iterable[str] = LISTED, q: 
     """One page of the Library. `kind` is `template` or `skill`; `origins` narrows templates (a skill is listed only when an agent made it, so it has no choice to make),
     `standing` narrows skills. `card` adds what has to be read from disk to the templates of the asked page, and to no other.
     `total` is after `origins` and `q`; `counts` ignore both and say what the whole library holds, hidden items included; `truncated` says template versions beyond the
-    listing cap were left out (so `counts` and `total` are short of what is on disk). The order is total and stable: origin rank
-    (`base`, `agent`, `starter`), artifact label, title, path, so pages never overlap or skip.
+    listing cap were left out (so `counts` and `total` are short of what is on disk). The order is total and stable: the templates used last come first (`_last_used`), then
+    origin rank (`base`, `agent`, `starter`), artifact label, title, path, so pages never overlap or skip.
     D805: templates are one item per TEMPLATE, not per version (`_card`: its newest version shown, `versions` lists every one shown), and `total` and `counts` count
     templates: a template with versions of two origins (a built-in example an agent extended) counts once in each origin's count and once in `all`."""
     pool = corpus.skills if kind == "skill" else corpus.templates

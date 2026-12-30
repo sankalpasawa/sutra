@@ -8,6 +8,7 @@ Only listed versions (built in, or proven made by an agent: `library.LISTED`) ar
 a time; the grid never asks for this."""
 import json
 import os
+import re
 from typing import Any
 
 from sutra_app.orchestrator.vault import library as LIB
@@ -156,6 +157,7 @@ class Runs:
 
     def __init__(self, corpus: Corpus) -> None:
         self.by_id = {r.id: (d.ref, r) for d in corpus.depts for r in d.runs}
+        self.names = {r.id: d.name for d in corpus.depts for r in d.runs}
         self.cache: dict[str, tuple[list, list]] = {}
 
     def files(self, run_id: str) -> tuple[list, list]:
@@ -230,11 +232,16 @@ def _use_rows(name: str, family: list[Note], runs: Runs) -> list[dict]:
     return rows
 
 
+_BY_CODE = re.compile(r"\bthe generic\b", re.I)      # a description that code put together from the names of its types
+
+
 def card_facts(group: list[Note], runs: Runs) -> dict:
     """What a card says beyond its own record: what the template is for, and how the workflows that used it went (the runs that made it left out, as in
-    `summary.uses`). `checked` counts those that ended: one that was never finished says nothing about the template. `group` is newest first."""
+    `summary.uses`). `checked` counts those that ended: one that was never finished says nothing about the template. `group` is newest first.
+    `about` is a sentence that somebody wrote about it, or None; `made_in` is the project whose run made it, which a row can say in its place."""
+    made_in = runs.names.get(str((group[0].made_by or {}).get("run") or ""))
     if group[0].template_kind == WT.KIND:
-        return WT.facts(group[0])
+        return {**WT.facts(group[0]), "made_in": made_in}
     spec, meta = _spec_meta(group[0])
     ended = []
     for note in group:
@@ -245,7 +252,9 @@ def card_facts(group: list[Note], runs: Runs) -> dict:
             _, workflows = runs.files(str(use["run"])[:200])
             ended.append(_checks(next((w for w in workflows if w.get("id") == use.get("workflow")), None)))
     passed = ended.count("passed")
-    return {"about": _clip(meta.get("use_when"), 300) or _purpose(spec, 300), "uses": len(ended), "passed": passed, "checked": passed + ended.count("failed")}
+    purpose = _purpose(spec, 300)
+    about = _clip(meta.get("use_when"), 300) or (None if purpose and _BY_CODE.search(purpose) else purpose)
+    return {"about": about, "made_in": made_in, "uses": len(ended), "passed": passed, "checked": passed + ended.count("failed")}
 
 
 def template_detail(corpus: Corpus, entry: str, family: str | None = None) -> dict | None:

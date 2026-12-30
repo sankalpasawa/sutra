@@ -245,6 +245,17 @@ def test_the_records_of_a_search_are_paged_like_the_documents_and_truncated_says
     assert body(get(client, "/api/vault/search?q=needle&offset=12&limit=5"))["records"] == []
 
 
+def test_the_templates_used_last_come_first_then_the_others_in_their_own_order(lib):
+    client, data, _ = lib
+    for slug, runs in (("never", []), ("long-ago", ["j2-20260301-100000-1", "j2-20260302-100000-1", "j2-20260303-100000-1"]), ("last", ["j2-20260901-090000-1"]), ("before", ["j2-20260901-080000-1"])):
+        folder = make_library_version(data, "website", "pages", slug, 1, name=slug.title(), section="Pages")
+        meta = json.loads((folder / "meta.json").read_text())
+        (folder / "meta.json").write_text(json.dumps({**meta, "used_by": [{"run": r, "workflow": "W-1"} for r in runs]}))
+    page = body(get(client, "/api/vault/library?kind=template&limit=100"))["items"]
+    assert [i["title"] for i in page[:3]] == ["Last", "Before", "Long-Ago"], "by the time of the last use, also within one day, and never by how often"
+    assert [i["origin"] for i in page[3:]] == ["base"] * len(GENERICS) + ["agent"]
+
+
 # ---- the shape of one item -----------------------------------------------------------------------------------------------------------------------
 def test_a_template_item_says_what_it_is_who_made_it_and_for_whom(lib):
     client, data, _ = lib
@@ -256,7 +267,7 @@ def test_a_template_item_says_what_it_is_who_made_it_and_for_whom(lib):
                     "made_by": {"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:11:11"}, "mtime": item["mtime"], "reused": 0, "artifact": "website", "type_label": None,
                     "section": "Pages", "version": 2, "template_kind": "specialised", "business": "Corner Shop", "fields": 1, "extends": None,
                     "family": "library/website/pages/checkout", "version_count": 1, "used_runs": 0, "last_used": None,
-                    "about": "Checkout pages for Pages.", "uses": 0, "checked": 0, "passed": 0,
+                    "about": "Checkout pages for Pages.", "made_in": None, "uses": 0, "checked": 0, "passed": 0,
                     "versions": [{"version": 2, "path": "library/website/pages/checkout/v2.md", "origin": "agent",
                                   "made_by": {"run": "j2-made", "workflow": "W-3", "date": "2026-11-03 16:11:11"}, "mtime": item["mtime"], "reused": 0}]}
     assert isinstance(item["mtime"], int) and item["type_label"] is None, "D840: no list of types labels a template's artifact"

@@ -70,12 +70,13 @@ describe('what a row says', () => {
       [T('offset=0&limit=10')]: libraryPage('template', [
         wireTemplate(1, { title: 'Rules', about: 'Each rule with a test', origin: 'agent', used_runs: 3, checked: 3, passed: 2, last_used: '2020-05-03' }),
         wireTemplate(2, { title: 'Report' }),
-        wireTemplate(3, { title: 'Older', used_runs: 2, last_used: '2020-05-01' }),
+        wireTemplate(3, { title: 'Older', used_runs: 2, last_used: '2020-05-01', about: null, origin: 'agent', made_in: 'Studio booking', made_by: { run: 'j2-x', workflow: 'W-3' } }),
       ], 3, 0, 10),
     })
     await screen.findByText('Rules')
     for (const words of ['Each rule with a test', 'made by a builder', '2 of 3', '3 May 2020']) expect(row('Rules')).toHaveTextContent(words)
-    for (const words of ['PRD', 'came with Sutra', 'not used yet', 'never']) expect(row('Report')).toHaveTextContent(words) // no line of its own: its type
+    expect(row('Report').textContent).toBe('Reportcame with Sutranot used yet0never') // nobody wrote a line about it, and its row makes none up
+    expect(row('Older')).toHaveTextContent('From Studio booking, W3')
     expect(row('Older')).toHaveTextContent('not recorded') // used, and nobody wrote down how it went
   })
 
