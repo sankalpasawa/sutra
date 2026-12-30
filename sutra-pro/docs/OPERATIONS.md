@@ -101,6 +101,8 @@ sutra-pro restore ~/Backups/sutra-pro-backup-20261104T180131Z.tar.gz
   chats, the Atom log and usage stay, because they are in the database.
 - In the app: Settings, About, **Keep a safe copy** makes the same backup in the default folder and says when the last one was made, and **Copy the command** gives the `restore` line of this install for the newest copy (`GET` and `POST /api/ops/backup`;
   409 while one is being made).
+- A backup holds the files that you sent in your chats and the choice of your working folder. An older version of Sutra Pro that does not know them refuses
+  such a backup and changes nothing.
 - A backup never holds the folders of the projects (each project works in a folder of its own, outside the data folder): copy them yourself.
 - A backup never holds `.env`, the lock files or `logs/`: it is meant to be copied around. `--include-env` is refused with that reason.
   Keep your `.env` somewhere safe yourself.

@@ -73,6 +73,10 @@ def data(tmp_path) -> Settings:
     write(root / "agents" / "j2" / "role.md", "role")
     write(root / "connectors" / "policy.json", "{}")
     write(root / "connectors" / "other.json", "not listed")
+    write(root / "connectors" / "workdir.json", '{"path": "D:/work"}')
+    write(root / "shared-library.json", '{"repo": "x"}')
+    write(root / "attachments" / f"{'a' * 64}.csv", "a,b")
+    write(root / "types" / "types.local.json", "{}")
     write(root / "engine.json", "{}")
     write(root / "limits.json", '{"version": 1}')
     write(root / "attention.json", '{"version": 1}')
@@ -131,6 +135,7 @@ def test_backup_holds_the_listed_files_and_never_secrets_or_locks_or_logs(data):
     assert result.path.name.endswith("Z.tar.gz")
     names = names_of(result.path)
     assert names == {"db.sqlite3", "MANIFEST.json", "engine.json", "connectors/policy.json", "limits.json", "attention.json", "library/index.json", "agents/j2/role.md",
+                     "connectors/workdir.json", "shared-library.json", f"attachments/{'a' * 64}.csv", "types/types.local.json",      # D896: the files of the chats and the working folder were lost
                      "departments/web/department.json", f"departments/web/runs/{RUN}/summary.json", f"departments/web/runs/{RUN}/events.jsonl",
                      f"departments/web/runs/{RUN}/run.stderr.log", f"departments/web/runs/{RUN}/site/index.html"}
     assert "secret-value" not in b"".join(contents(result.path).values()).decode("latin-1")

@@ -6,8 +6,9 @@
 
 What a backup holds, all relative to the data folder: `db.sqlite3` (a consistent copy made with `sqlite3.Connection.backup()`, so it is
 WAL-safe and works while the server runs), `departments/**` (the run logs `run.stdout.log` / `run.stderr.log` only when younger than
-7 days; `--no-runs` leaves every `runs/` folder out), `library/`, `agents/`, `connectors/policy.json`, `engine.json`, the owner's limits and
-quiet hours (`limits.json`, `attention.json`), and last a
+7 days; `--no-runs` leaves every `runs/` folder out), `library/`, `agents/`, `types/` (the kinds of results that runs made), `attachments/`
+(the files the owner sent), `connectors/policy.json`, `engine.json`, the working folder (`connectors/workdir.json`), the address of the shared
+library (`shared-library.json`), the owner's limits and quiet hours (`limits.json`, `attention.json`), and last a
 `MANIFEST.json` (format, app version, `user_version`, UTC time, every file with size and sha256). NEVER `.env`, `app.lock`, `app.pid`
 or `logs/`: a backup is meant to be kept and copied around, and the override key and SMTP password live in `.env`
 (`--include-env` is refused with that reason). Only regular files go in; links are skipped.
@@ -25,7 +26,7 @@ written with `--to` is the owner's own copy and is never rotated. The `pre-upgra
 Restore order (each step refuses before anything is touched): the instance lock must be free (it is held for the whole swap; on Windows,
 which cannot rename a folder with an open file in it, it is let go just before the rename); the
 manifest must be known and its `user_version` no newer than this build; every file the manifest lists must be one a backup writes (the
-database, `departments/**`, `library/**`, `agents/**` and the four root files above: the manifest comes from the archive, so it is not the
+database, a file in one of the five folders above, or one of the six root files: the manifest comes from the archive, so it is not the
 allow-list, and a crafted one must not plant `.env` or `connectors/bins.json`); every member must be a regular file named in the manifest
 and every sha256 and size must match; the files go into a staging folder next to the data folder, the staged database must pass
 `PRAGMA integrity_check`; then the data folder is renamed to `<data>.before-restore-<UTC>`, the staging folder takes its place, and
@@ -69,8 +70,8 @@ ENV_REFUSAL = ("--include-env is refused: .env holds the owner override key and 
                "synced and mailed. Keep .env apart (config init writes a new one) or copy it by hand.")
 _DIR_MODE = 0o700
 _FILE_MODE = 0o600
-_ROOT_FILES = ("engine.json", "connectors/policy.json", "limits.json", "attention.json")       # the owner's own choices: limits, quiet hours
-_ROOT_TREES = ("departments", "library", "agents")
+_ROOT_FILES = ("engine.json", "connectors/policy.json", "connectors/workdir.json", "shared-library.json", "limits.json", "attention.json")       # the owner's own choices
+_ROOT_TREES = ("departments", "library", "agents", "types", "attachments")
 
 
 class BackupError(RuntimeError):
@@ -378,8 +379,8 @@ def _safe_name(name: str) -> bool:
 
 
 def _is_backup_name(name: str) -> bool:
-    """True for a name `collect_files` and `create_backup` can write: the database, one of the four root files, or a file inside one of the
-    three trees. Exact and case-sensitive on purpose, so `.env`, `connectors/bins.json`, `app.lock`, `logs/` and `.ENV` are never restored."""
+    """True for a name `collect_files` and `create_backup` can write: the database, one of the root files, or a file inside one of the
+    trees. Exact and case-sensitive on purpose, so `.env`, `connectors/bins.json`, `app.lock`, `logs/` and `.ENV` are never restored."""
     if name == DB_FILENAME or name in _ROOT_FILES:
         return True
     parts = PurePosixPath(name).parts
