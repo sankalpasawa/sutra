@@ -77,7 +77,7 @@ describe('Settings, About', () => {
 
   it('says that it fetches a new version too, or that this copy cannot, and always leads to what is new', async () => {
     await open()
-    expect(await screen.findByText('It fetches a new version too, and asks before it restarts.')).toBeTruthy()
+    expect(await screen.findByText('It fetches a new version too, and asks before it restarts. A restart stops the teams at work, and you can let each one go on afterwards.')).toBeTruthy()
     expect(screen.getByText('What is new in the version you have.')).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Read it' }).getAttribute('href')).toBe('https://example.com/this-version')
     cleanup()

@@ -7,7 +7,7 @@ const WORDS: Record<string, { name: string; about: string; todo: string }> = {
   python: { name: 'Python', about: 'The app and the programs of the teams run on it.', todo: 'Install Sutra Pro again. It brings the right version.' },
   data_dir: { name: 'Data folder', about: 'Your projects, chats and settings are in it.', todo: 'Make sure this folder can be written to, and that only you can open it.' },
   disk: { name: 'Room on the disk', about: 'A run needs room for its files.', todo: 'Make at least 1 GB free on this disk.' },
-  database: { name: 'Database', about: 'It holds every project, chat and step.', todo: 'Close Sutra Pro, then bring back your last safe copy with the command `sutra-pro restore` and the name of the file. If the database is from a newer app, update this one instead.' },
+  database: { name: 'Database', about: 'It holds every project, chat and step.', todo: 'Close Sutra Pro, then bring back your last safe copy. If the database is from a newer app, update this one instead.' },
   env_file: { name: 'File with the keys', about: 'Nobody else on this computer should be able to read it.', todo: 'Let only yourself open this file.' },
   claude: { name: 'Claude Code', about: 'It plans, builds and talks to you.', todo: 'Set it up and sign in with your plan.' },
   codex: { name: 'Codex', about: 'It can step in when Claude cannot.', todo: 'Set it up and sign in with your plan, or leave it: one model is enough.' },
@@ -74,7 +74,6 @@ export function checkPlace(c: DoctorCheck, info: Pick<OpsInfo, 'dataDir'> | null
   }
   const dir = info?.dataDir
   if (!dir) return null
-  if (c.id === 'database') return { words: 'The safe copies are in', path: `${dir}${dir.includes('\\') ? '\\' : '/'}backups` }
   return c.id === 'data_dir' || c.id === 'disk' || c.id === 'settings' ? { words: 'The data folder is', path: dir } : null
 }
 

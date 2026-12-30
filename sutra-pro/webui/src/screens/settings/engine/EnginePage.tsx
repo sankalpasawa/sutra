@@ -193,7 +193,7 @@ export function EnginePage(): ReactElement {
                   <div className="en-fields">
                     <div className="st-row en-sandbox">
                       <div className="k-gr">
-                        <div className="k-t14 k-b5">Sandbox</div>
+                        <div className="k-t14 k-b5">Closed room</div>
                         <div className="k-t13">
                           <SandboxState sandbox={sandbox} />
                         </div>

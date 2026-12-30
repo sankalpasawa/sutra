@@ -113,7 +113,7 @@ export function AboutPage(): ReactElement {
         {(d) => (
           <div className="st-rows">
             {d.desktop && !d.offline && (
-              <Setting label="Look for new versions by itself" hint={d.tellsOnly ? 'It tells you when there is one. This copy of the app cannot fetch it by itself.' : 'It fetches a new version too, and asks before it restarts.'} error={problemOf(w.note, 'auto')}>
+              <Setting label="Look for new versions by itself" hint={d.tellsOnly ? 'It tells you when there is one. This copy of the app cannot fetch it by itself.' : 'It fetches a new version too, and asks before it restarts. A restart stops the teams at work, and you can let each one go on afterwards.'} error={problemOf(w.note, 'auto')}>
                 <Switch quiet label="Look for new versions by itself" checked={d.auto} disabled={w.busy} onChange={auto} />
               </Setting>
             )}

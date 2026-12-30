@@ -8,6 +8,7 @@ import { StartScreen } from '../screens/StartScreen'
 import { errorEnvelope, routeFetch } from '../test/liveHarness'
 import type { Harness, Json, RouteTable } from '../test/liveHarness'
 import { RUNNING, SANDBOX_MAC, SANDBOX_WIN_BROKEN, SANDBOX_WIN_IMPOSSIBLE, SANDBOX_WIN_NEEDS_SETUP, SANDBOX_WIN_OFF, SANDBOX_WIN_READY, withBypassOn, withSetup } from '../test/fixtures/sandbox'
+import { closedRoom } from '../lib/sandboxRefusal'
 import type { SandboxWire } from '../test/fixtures/sandbox'
 import { ROOM, SETUP, here, openPage, say, sendButton, words } from '../test/startKit'
 import type { Page } from '../test/startKit'
@@ -175,7 +176,7 @@ describe('the closed room', () => {
     const go = within(box).getByRole('button', { name: 'Set it up' })
     await waitFor(() => expect(go).toBeEnabled())
     fireEvent.click(go)
-    expect(await within(box).findByText(RUNNING)).toBeInTheDocument()
+    expect(await within(box).findByText(closedRoom(RUNNING))).toBeInTheDocument()
     expect(go).toBeDisabled()
     room = SANDBOX_WIN_READY
     await act(() => vi.advanceTimersByTimeAsync(5000))

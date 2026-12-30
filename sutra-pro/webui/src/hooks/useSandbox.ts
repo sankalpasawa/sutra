@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError } from '../api/client'
 import { answerNotNow, fetchSandbox, setBypass, startSandboxSetup } from '../api/sandbox'
 import type { SandboxInfo } from '../api/sandbox'
+import { closedRoom } from '../lib/sandboxRefusal'
 
 /** While a one-time setup runs, the page asks again this often (the setup itself takes a Windows prompt and a few minutes). */
 export const SETUP_POLL_MS = 2000
@@ -25,7 +26,7 @@ export interface UseSandbox {
   bypass: (on: boolean) => Promise<void>
 }
 
-const words = (e: unknown, fallback: string): string => (e instanceof ApiError && e.message.trim() ? e.message : fallback)
+const words = (e: unknown, fallback: string): string => (e instanceof ApiError && e.message.trim() ? closedRoom(e.message) : fallback)
 
 /** The sandbox's live state for a card or a question: one read on mount, then a read every SETUP_POLL_MS while a setup runs (whoever started it). */
 export function useSandbox(): UseSandbox {
@@ -81,8 +82,8 @@ export function useSandbox(): UseSandbox {
     loaded,
     busy,
     note,
-    setup: useCallback(() => act(startSandboxSetup, 'The sandbox setup could not be started. Try again.'), [act]),
-    check: useCallback(() => act(() => fetchSandbox(true), 'The sandbox could not be checked. Try again.'), [act]),
+    setup: useCallback(() => act(startSandboxSetup, 'The set-up of the closed room could not be started. Try again.'), [act]),
+    check: useCallback(() => act(() => fetchSandbox(true), 'The closed room could not be checked. Try again.'), [act]),
     notNow: useCallback(() => act(answerNotNow, 'Your answer could not be kept. It will be asked again.'), [act]),
     bypass: useCallback(
       (on: boolean) => act(() => setBypass(on), on ? 'The switch could not be turned on. Try again.' : 'The switch could not be turned off. Try again.'),

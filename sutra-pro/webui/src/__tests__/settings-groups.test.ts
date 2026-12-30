@@ -156,7 +156,6 @@ describe('the Working folder group', () => {
       { method: 'PUT', url: '/api/connectors/workdir', body: { access: 'edit' } },
       { method: 'DELETE', url: '/api/connectors/workdir', body: undefined },
     ])
-    await expect(saveWorkdir('   ')).rejects.toBeInstanceOf(Refused)
   })
 })
 

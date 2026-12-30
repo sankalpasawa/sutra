@@ -61,16 +61,28 @@ it('leads to the page of Chrome, and names the folder or file that is put right 
   const info = { ...opsInfo(1, 1), data_dir: 'C:\\Data\\Sutra' }
   await open({
     'GET /api/ops/info': info,
+    'GET /api/ops/backup': { last: { at: '2026-05-10T12:00:00Z', bytes: 1, restore: '& "C:\\app\\python.exe" -m sutra_app restore "copy-7.tar.gz"' } },
     [DOCTOR]: report(check('chrome', 'warn', 'not found'), check('database', 'fail', 'db.sqlite3 cannot be opened'), check('data_dir', 'fail', 'not writable'), check('env_file', 'warn', 'C:\\Data\\Sutra\\.env: readable by others')),
   })
   const card = async (name: string): Promise<HTMLElement> => screen.findByRole('region', { name })
   expect(within(await card('Chrome')).getByRole('link', { name: 'Get Chrome' }).getAttribute('href')).toBe('https://www.google.com/chrome/')
   expect((await card('Chrome')).textContent).toContain('Edge too, is not enough')
   const database = await card('Database')
-  expect(within(database).getByText('sutra-pro restore').tagName).toBe('CODE')
-  await waitFor(() => expect(within(database).getByText('C:\\Data\\Sutra\\backups')).toBeTruthy())
+  expect((await within(database).findByText('& "C:\\app\\python.exe" -m sutra_app restore "copy-7.tar.gz"')).tagName).toBe('CODE') // whole, as About gives it
+  expect(within(database).getByRole('button', { name: 'Copy the command' })).toBeTruthy()
+  expect(database.textContent).toMatch(/The last one is from 10 May( 2026)?, \d\d:\d\d/)
   expect(within(await card('Data folder')).getByText('C:\\Data\\Sutra')).toBeTruthy()
   expect(within(await card('File with the keys')).getByText('C:\\Data\\Sutra\\.env')).toBeTruthy()
+})
+
+it('says when there is no safe copy, and how many settings of Engine are yours, with the way there', async () => {
+  const info = { ...opsInfo(1, 1), engine_settings: { source: 'data/engine.json', file: '/x/engine.json', file_exists: true, fields: ['workflow_templates'], env: [], problem: '' } }
+  await open({ 'GET /api/ops/info': info, [DOCTOR]: report(check('database', 'fail', 'db.sqlite3 cannot be opened')) })
+  expect(await screen.findByText('There is no safe copy yet.')).toBeTruthy()
+  fireEvent.click(await screen.findByRole('button', { name: 'The numbers of the app' }))
+  expect(screen.getByRole('link', { name: 'Open Engine' }).getAttribute('href')).toBe('/settings?group=engine')
+  expect(document.body.textContent).toContain('1 changed by you.')
+  expect(document.body.textContent).not.toMatch(/engine\.json|workflow_templates/)
 })
 
 it('an answer is never cut: the checks are in one column where two do not fit, and a long answer goes on in a second line', async () => {

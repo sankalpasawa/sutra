@@ -171,6 +171,6 @@ export function lockedRows(settings: EngineSettings): Array<[string, string]> {
 
 /** Pure: the safety group in a few words, while it is closed: what is true now, never what is set. */
 export function safetyWords(sandbox: SandboxInfo | null, settings: EngineSettings): string {
-  const room = !sandbox ? 'the sandbox is not read yet' : sandbox.bypass.on ? 'real runs are not in the sandbox' : sandbox.state === 'ready' ? 'the sandbox is ready' : 'the sandbox needs a look'
+  const room = !sandbox ? 'the closed room is not read yet' : sandbox.bypass.on ? 'real runs are not in the closed room' : sandbox.state === 'ready' ? 'the closed room is ready' : 'the closed room needs a look'
   return `${room}, ${settings.effective.send_mode === 'live' ? 'mail goes out after your yes' : 'a run sends no mail by itself'}`
 }

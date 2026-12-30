@@ -218,7 +218,7 @@ describe('Engine in words', () => {
   })
   it('says of the safety what is true now', () => {
     const s = wireEngineSettings('')
-    expect(safetyWords(null, s)).toBe('the sandbox is not read yet, a run sends no mail by itself')
-    expect(safetyWords({ state: 'ready', bypass: { on: true } } as never, { ...s, effective: { ...s.effective, send_mode: 'live' } })).toBe('real runs are not in the sandbox, mail goes out after your yes')
+    expect(safetyWords(null, s)).toBe('the closed room is not read yet, a run sends no mail by itself')
+    expect(safetyWords({ state: 'ready', bypass: { on: true } } as never, { ...s, effective: { ...s.effective, send_mode: 'live' } })).toBe('real runs are not in the closed room, mail goes out after your yes')
   })
 })

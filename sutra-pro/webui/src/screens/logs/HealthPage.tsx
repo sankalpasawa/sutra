@@ -1,8 +1,10 @@
 import '../../styles/logs.css'
 import { Fragment, useEffect } from 'react'
 import type { ReactElement } from 'react'
+import { Link } from 'react-router-dom'
 import { bytesText, sortChecks, splitTicks } from '../../api/logs'
 import type { DoctorCheck, OpsInfo } from '../../api/logs'
+import { fetchSafeCopy } from '../../api/safeCopy'
 import { Button, LinkButton } from '../../components/ui/Button'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { Icon } from '../../components/ui/Icon'
@@ -10,7 +12,8 @@ import { KeyValue } from '../../components/ui/lists'
 import { Mark } from '../../components/ui/Mark'
 import { Failed, Waiting } from '../../components/ui/States'
 import { useDiagnostics, useHealth } from '../../hooks/useLogs'
-import { howLong } from '../../lib/when'
+import { useLiveData } from '../../hooks/useSettings'
+import { howLong, when } from '../../lib/when'
 import { CopyIt } from '../settings/CopyIt'
 import { Part } from '../settings/pieces'
 import { SettingsFrame } from '../settings/SettingsFrame'
@@ -31,6 +34,20 @@ const Ticked = ({ text }: { text: string }): ReactElement => (
     )}
   </>
 )
+
+/** The command that brings the newest safe copy back, as this computer runs it. */
+function LastCopy(): ReactElement | null {
+  const { state } = useLiveData(fetchSafeCopy)
+  if (state.status === 'loading') return null
+  if (state.status === 'error') return <p className="k-t13 k-m">The safe copies could not be read. They are in the folder backups of the data folder.</p>
+  if (!state.data) return <p className="k-t13 k-m">There is no safe copy yet.</p>
+  return (
+    <p className="k-t13 k-m hl-log">
+      The last one is from {when(state.data.at)}. With the app closed, run this in a terminal: <code className="st-code">{state.data.restore}</code>
+      <CopyIt text={state.data.restore}>Copy the command</CopyIt>
+    </p>
+  )
+}
 
 /** One thing that needs a look: what it is, why it matters, how to put it right, then what the app found, word for word. */
 function Problem({ check, info }: { check: DoctorCheck; info: OpsInfo | null }): ReactElement {
@@ -55,6 +72,7 @@ function Problem({ check, info }: { check: DoctorCheck; info: OpsInfo | null }):
             <CopyIt text={place.path}>Copy the path</CopyIt>
           </p>
         )}
+        {check.id === 'database' && <LastCopy />}
         {(check.detail || check.fix) && (
           <Disclosure className="hl-raw" title="What the check says, word for word">
             <p className="k-t13 k-m k-wrap">
@@ -139,7 +157,16 @@ function Numbers({ info }: { info: OpsInfo }): ReactElement {
           info.freeBytes !== null && ['Room on the disk', `${bytesText(info.freeBytes)} free`],
           info.atomLog !== null && ['Steps in the work log', count(info.atomLog.rows)],
           info.usageRows !== null && ['Calls on record', count(info.usageRows)],
-          es !== null && ['Engine settings', [es.source ?? 'not known', es.fields.length > 0 ? `set: ${es.fields.join(', ')}` : '', es.env.length > 0 ? `variables: ${es.env.join(', ')}` : '', es.problem ? `the file cannot be read: ${es.problem}` : ''].filter(Boolean).join('; ')],
+          es !== null && [
+            'Engine settings',
+            <Fragment key="engine">
+              {es.problem ? 'what you changed cannot be read' : es.fields.length > 0 ? `${es.fields.length} changed by you` : 'as they came'}
+              {es.env.length > 0 && `, ${es.env.length} set outside the app`}.{' '}
+              <Link className="k-lk blue" to="/settings?group=engine">
+                Open Engine
+              </Link>
+            </Fragment>,
+          ],
           info.python !== null && ['Python', info.python],
           info.platform !== null && ['System', info.platform],
         ]}

@@ -8,7 +8,7 @@ import type { ReactElement, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { ChatCard } from '../../api/chatCards'
 import { agentOrgRoute, projectRoute, teamRoute } from '../../lib/routes'
-import { SANDBOX_REFUSAL_MARK, isSandboxRefusal } from '../../lib/sandboxRefusal'
+import { SANDBOX_REFUSAL_MARK, closedRoom, isSandboxRefusal } from '../../lib/sandboxRefusal'
 import { stopWords, textOf } from '../../screens/project/projectText'
 import { SandboxCard } from '../sandbox/SandboxCard'
 import { ClampText } from '../ui/ClampText'
@@ -55,7 +55,7 @@ function doneHeadline(name: string, status: string): string {
 
 /** How it ended, in the words of the project's own page. */
 function endWords(status: string, outcome: string): string {
-  if (isSandboxRefusal(outcome)) return `T${outcome.slice(outcome.indexOf(SANDBOX_REFUSAL_MARK) + 1)}`
+  if (isSandboxRefusal(outcome)) return closedRoom(`T${outcome.slice(outcome.indexOf(SANDBOX_REFUSAL_MARK) + 1)}`)
   if (status === 'crashed') return 'Something went wrong, and it stopped. What was built is kept.'
   if (status !== 'stopped' && status !== 'cancelled') return /\bW-\d/.test(outcome) ? '' : textOf(outcome)
   const why = stopWords(outcome, null)

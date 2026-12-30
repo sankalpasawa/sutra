@@ -10,6 +10,7 @@
  *  `bypass` is the owner's switch "run without the sandbox" (D574): `available` only on Windows while the sandbox is on and not ready, `on` when a run started now would run
  *  without the sandbox. The server refuses to turn it on without `confirm: true`, so the only call this client makes for ON is the one the confirmation dialog's "Yes" sends.
  *  Every field is read defensively: a value that is not what the wire promises is the quiet default, never a thrown error. */
+import { closedRoom } from '../lib/sandboxRefusal'
 import { api } from './client'
 
 export const SANDBOX_PATH = '/api/engine/sandbox'
@@ -62,12 +63,12 @@ export function parseSandbox(raw: unknown): SandboxInfo | null {
   return {
     platform: str(raw.platform),
     state: raw.state as SandboxStateName,
-    reason: str(raw.reason),
-    hint: str(raw.hint),
+    reason: closedRoom(str(raw.reason)),
+    hint: closedRoom(str(raw.hint)),
     setupPossible: raw.setup_possible === true,
-    setup: { phase, sentence: str(setup.sentence) || null, exit: typeof setup.exit === 'number' ? setup.exit : null },
+    setup: { phase, sentence: closedRoom(str(setup.sentence)) || null, exit: typeof setup.exit === 'number' ? setup.exit : null },
     prompt: raw.prompt === 'not_now' ? 'not_now' : 'ask',
-    builderNote: str(raw.builder_note) || null,
+    builderNote: closedRoom(str(raw.builder_note)) || null,
     bypass: { available: bypass.available === true, on: bypass.available === true && bypass.on === true },
   }
 }

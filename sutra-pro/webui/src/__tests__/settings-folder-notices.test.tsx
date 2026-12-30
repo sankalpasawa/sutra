@@ -81,6 +81,14 @@ describe('Settings, Working folder', () => {
     vi.restoreAllMocks()
   })
 
+  it('an empty box asks for a path and sends nothing', async () => {
+    const h = await open()
+    fireEvent.change(await path(), { target: { value: '   ' } })
+    fireEvent.submit((await path()).closest('form') as HTMLFormElement)
+    expect(await screen.findByText(/^Write the full path of the folder, for example /)).toBeTruthy()
+    expect(writes(h)).toEqual([])
+  })
+
   it('says why a folder is refused and keeps the old one', async () => {
     await open({ 'PUT /api/connectors/workdir': () => errorEnvelope(422, 'bad_folder', 'ENOENT /nope') })
     fireEvent.change(await path(), { target: { value: '/nope' } })

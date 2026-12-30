@@ -3,17 +3,19 @@ import { checkForUpdate, fetchUpdateSetting, mapCheck, mapSetting, saveUpdateSet
 
 describe('mapSetting', () => {
   it('reads the auto flag, desktop/offline and the last check', () => {
-    const s = mapSetting({ auto: false, chosen: true, desktop: true, offline: false, last: { at: 1700000000, state: 'available', version: '0.11.0', message: 'Sutra Pro 0.11.0 is out.' } })
+    const s = mapSetting({ auto: false, chosen: true, desktop: true, offline: false, last: { at: 1700000000, state: 'available', version: '0.11.0', message: 'Sutra Pro 0.11.0 is out.' }, install: { can: false, why: 'x' }, notes_url: 'https://example.com/n' })
     expect(s).toEqual({
       auto: false,
       chosen: true,
       desktop: true,
       offline: false,
       last: { at: 1700000000, state: 'available', version: '0.11.0', message: 'Sutra Pro 0.11.0 is out.' },
+      tellsOnly: true,
+      notesUrl: 'https://example.com/n',
     })
   })
   it('defaults auto on when the field is missing and reads no last check', () => {
-    expect(mapSetting({})).toEqual({ auto: true, chosen: false, desktop: false, offline: false, last: null })
+    expect(mapSetting({})).toEqual({ auto: true, chosen: false, desktop: false, offline: false, last: null, tellsOnly: false, notesUrl: '' })
   })
 })
 

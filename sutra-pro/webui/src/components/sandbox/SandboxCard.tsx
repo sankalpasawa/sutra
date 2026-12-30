@@ -9,19 +9,19 @@ import './sandbox.css'
 
 /** What the owner is told about builder commands, on Windows (D571, D768). The first sentence is the server's (`builder_note`): it says whether they run in the sandbox now. */
 export const BUILDER_EXPLAIN =
-  'The sandbox covers real runs, test reruns, package installs and the commands builders run. The files builders write go only into their own folder.'
+  'The closed room covers real runs, test reruns, package installs and the commands builders run. The files builders write go only into their own folder.'
 
 /** The owner's switch "run without the sandbox" (D574): Windows only, and only while the sandbox is on and not ready. Off by default. Turning it on is a question (the dialog below);
  *  turning it off is one click. The server keeps it, and removes it the moment the sandbox is ready (a ready sandbox is always used), so it is asked again if the sandbox breaks later. */
-export const BYPASS_HINT = 'On a PC that uses made-up data only, you can run real work without the sandbox.'
-export const BYPASS_BUTTON = 'Run without the sandbox'
-export const BYPASS_TITLE = 'Run without the sandbox on this PC?'
+export const BYPASS_HINT = 'On a PC that uses made-up data only, you can run real work without the closed room.'
+export const BYPASS_BUTTON = 'Run without the closed room'
+export const BYPASS_TITLE = 'Run without the closed room on this PC?'
 export const BYPASS_WARNING =
   'Commands the team runs will not be fenced: they can read and change what this Windows user can. Use it only with made-up data, or with a PC and folders you trust.'
-export const BYPASS_YES = 'Yes, run without the sandbox'
+export const BYPASS_YES = 'Yes, run without it'
 export const BYPASS_CANCEL = 'Cancel'
 export const BYPASS_STATUS = 'Not fenced'
-export const BYPASS_ON = 'Real runs you start now are not run in the sandbox. Commands the team runs can read and change what this Windows user can.'
+export const BYPASS_ON = 'Real runs you start now are not run in the closed room. Commands the team runs can read and change what this Windows user can.'
 export const BYPASS_OFF = 'Turn it off'
 
 /** The sandbox's state as it is now (not the stored setting), in plain words, with the way forward: the setup button when it could work here, "Check again", the setup's own progress
@@ -35,12 +35,12 @@ export function SandboxCard(): ReactElement {
 export function SandboxState({ sandbox }: { sandbox: UseSandbox }): ReactElement {
   const { info, loaded, busy, note, setup, check, bypass } = sandbox
   const [asking, setAsking] = useState(false)
-  if (!loaded) return <p className="sbx-line k-m">Reading the sandbox…</p>
+  if (!loaded) return <p className="sbx-line k-m">Looking at the closed room…</p>
   if (!info) {
     return (
       <div className="sbx" data-state="unreadable">
         <p className="sbx-line" role="alert">
-          The sandbox state could not be read.
+          The closed room could not be looked at.
         </p>
         <div className="sbx-acts">
           <Button disabled={busy} onClick={() => void check()}>
@@ -85,7 +85,7 @@ export function SandboxState({ sandbox }: { sandbox: UseSandbox }): ReactElement
         <div className="sbx-acts">
           {info.setupPossible && (
             <Button disabled={busy || running} onClick={() => void setup()}>
-              Set up the sandbox
+              Set up the closed room
             </Button>
           )}
           {windows && (
