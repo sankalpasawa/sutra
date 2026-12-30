@@ -22,8 +22,8 @@ const row0 = res.groups.groups[0].rows[0]
 /** The same groups with only the first run, so that run is the latest. */
 const ONE_RUN = { ...res.groups, groups: [{ ...res.groups.groups[0], rows: [{ ...row0, real_runs: row0.real_runs.slice(0, 1) }] }] }
 const FINISHED: Given = { state: { status: 'waiting', outcome: 'Done' }, view: { tab: 'result' } }
-/** "1–250,000 of 600,000 bytes", with the thousands as this computer writes them. */
-const count = (from: number, to: number, of: number, unit = ' bytes'): string => `${from.toLocaleString()}–${to.toLocaleString()} of ${of.toLocaleString()}${unit}`
+/** "1–250,000 of 600,000 bytes", the way the pager writes it. */
+const count = (from: number, to: number, of: number, unit = ' bytes'): string => `${from.toLocaleString('en-US')}–${to.toLocaleString('en-US')} of ${of.toLocaleString('en-US')}${unit}`
 const UNREAD = 'The result could not be read'
 
 let h: Harness | null = null

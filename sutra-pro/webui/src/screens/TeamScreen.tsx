@@ -9,7 +9,7 @@ import { LinkButton } from '../components/ui/Button'
 import { Failed, Nothing, Waiting } from '../components/ui/States'
 import { useArchivedBanner } from '../hooks/useArchivedBanner'
 import { useArtifacts, useRunMap, useTeamDept, useTeamRun } from '../hooks/useTeamRun'
-import { agentOrgRoute, teamRoute } from '../lib/routes'
+import { teamRoute } from '../lib/routes'
 import { RunContext } from './team/RunContext'
 import type { Run, RunTab, RunView } from './team/RunContext'
 import { buildNest } from './team/map/nest'
@@ -42,7 +42,7 @@ export function TeamScreen(): ReactElement {
     return (
       <Whole>
         <Nothing title={`There is no project called ${deptId ?? ''}`.trim()} text="It may have been deleted, or the link is out of date.">
-          <LinkButton to={agentOrgRoute()}>See all teams</LinkButton>
+          <LinkButton to="/work">See all projects</LinkButton>
         </Nothing>
       </Whole>
     )

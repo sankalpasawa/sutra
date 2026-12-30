@@ -92,12 +92,12 @@ describe('nothing ran yet', () => {
 })
 
 describe('a project that is not there', () => {
-  it('says so, leads to all teams, and reads no run', async () => {
+  it('says so, leads to all projects, and reads no run', async () => {
     mount('/team/ghost', { 'GET /api/departments/ghost': () => errorEnvelope(404, 'not_found', 'No such team') })
     expect(await screen.findByText('There is no project called ghost')).toBeInTheDocument()
     expect(h!.calls().map((c) => c.url)).toEqual(['/api/departments/ghost'])
-    fireEvent.click(screen.getByRole('link', { name: 'See all teams' }))
-    expect(where).toBe('/agent-org')
+    fireEvent.click(screen.getByRole('link', { name: 'See all projects' }))
+    expect(where).toBe('/work')
   })
   it('an id that cannot be a team is not asked for', async () => {
     mount('/team/prj_0123456789ab', {})

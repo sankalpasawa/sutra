@@ -16,7 +16,7 @@ import { Printed } from './ProgramResult'
 
 const COLS = [
   { name: 'To', width: 'minmax(0, 1fr)' },
-  { name: 'By', width: '120px' },
+  { name: 'By', width: '88px' },
   { name: 'Messages', width: '76px', right: true },
 ]
 
@@ -52,7 +52,7 @@ export function Outbox({ box }: { box: Box }): ReactElement {
       <div className="rr-to">
         <Table label="Who gets a message" cols={COLS}>
           {box.lines.map((l, i) => (
-            <Row key={i} title={l.to} cells={[<span className="k-b5">{l.to}</span>, l.via, l.count]} />
+            <Row key={i} title={l.to} cells={[<div className="k-b5 k-ell">{l.to}</div>, l.via, l.count]} />
           ))}
         </Table>
       </div>

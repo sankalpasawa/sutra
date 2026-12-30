@@ -73,3 +73,13 @@ iframe.rr-letter { border: 0; background: white; }
   .rr-words { min-height: 520px; padding: 16px; }
   .rr-checked { padding: 0 4px 20px; }
 }
+/* a phone has no room for three columns: the proof stands under what was asked for */
+@media (max-width: 640px) {
+  .rr-checked > .k-row:first-child { flex-wrap: wrap; }
+  .rr-checked .k-tr { grid-template-columns: minmax(0, 1fr) auto; }
+  .rr-checked .k-tr.th { display: none; }
+  .rr-checked .k-tr > :nth-child(2) { grid-area: 2 / 1 / auto / span 2; }
+  .rr-checked .k-tr > :nth-child(3) { grid-area: 1 / 2; }
+  .rr-checked .rr-what { padding-bottom: 0; }
+  .rr-checked .rr-how-text { padding: 4px 0 12px 26px; }
+}
