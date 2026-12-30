@@ -62,7 +62,7 @@ export function NoteView({ note, article, words, notice, onLink, onRetry }: { no
         <h1 tabIndex={-1}><Marked text={note.name} words={words} /></h1>
         <p className="vt-by">
           {line}
-          {note.kind !== 'note' && note.team && note.team.id && (
+          {note.team?.id && (
             <>
               {line ? ', in ' : 'In '}
               <Link to={teamRoute(note.team.id, { run: note.run?.id })} title={note.run?.title}>{note.team.name}</Link>

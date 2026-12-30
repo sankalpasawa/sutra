@@ -21,7 +21,7 @@ __all__ = ["local_graph", "global_graph", "ref_node", "LOCAL_MAX_NODES", "LOCAL_
 
 LOCAL_MAX_NODES = 300
 LOCAL_MAX_DEPTH = 3
-GRAPH_CLUSTER_ABOVE = 1500
+GRAPH_CLUSTER_ABOVE = 6000             # as many as the tree lists (its 4,000 rows and the 2,000 of the library): the page draws every one of them as a point
 PALETTE = 12                          # department colours cycle through this many; `library`, `notes` and the rest come after
 
 
