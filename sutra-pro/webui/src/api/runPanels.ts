@@ -4,6 +4,8 @@
  *
  *  Both read the run's own records and change nothing. */
 import { api, ApiError } from './client'
+import { deptOf } from './project'
+import type { ProjectRow } from './project'
 
 const enc = encodeURIComponent
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -101,6 +103,19 @@ export async function fetchRounds(dept: string, run?: string): Promise<ReadonlyM
   const rounds = new Map<number, string>()
   for (const c of list(isObj(raw) ? raw.changes : null)) if (isObj(c) && typeof c.cycle === 'number' && str(c.request)) rounds.set(c.cycle, str(c.request))
   return rounds
+}
+
+/** The task that a run belongs to (what its report is asked by); null when the server does not know it any more. */
+export async function taskOfRun(dept: string, run: string): Promise<string | null> {
+  const refs = await api.get<unknown>(`/api/departments/${enc(dept)}/runs`)
+  const ref = list(refs).find((r) => isObj(r) && r.run_id === run)
+  return isObj(ref) && str(ref.task_id) ? str(ref.task_id) : null
+}
+
+/** The newest project whose steps run in this team: what a recipe is made from. Null for a team that was asked in its own chat. */
+export async function planOf(dept: string): Promise<string | null> {
+  const rows = await api.get<ProjectRow[]>('/api/projects')
+  return (Array.isArray(rows) ? rows : []).find((r) => deptOf({ caps: r.caps ?? {} }) === dept)?.id ?? null
 }
 
 /** An earlier run of the project, newest first. `status` is the engine's own word for how it ended, '' when its task is gone. */

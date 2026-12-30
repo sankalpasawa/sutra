@@ -1,7 +1,7 @@
-import type { ChatRow, TeamState } from '../../api/teamRun'
-import type { FaceState } from '../../components/ui/Face'
-import { WAITING_WORD, isAsking, isFailed, isReady, isRunning } from './phase'
-import type { TeamAsks } from './phase'
+import type { ChatRow, TeamState } from '../../../api/teamRun'
+import type { FaceState } from '../../../components/ui/Face'
+import { WAITING_WORD, isAsking, isFailed, isReady, isRunning } from '../phase'
+import type { TeamAsks } from '../phase'
 
 /** The line under the name over a project's chat, and what the face beside it does. A run that is live with nothing under way says Waiting,
  *  never that it works (D611). */

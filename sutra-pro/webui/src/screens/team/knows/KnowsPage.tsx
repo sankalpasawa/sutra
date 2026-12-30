@@ -1,0 +1,226 @@
+import { useEffect, useRef, useState } from 'react'
+import type { ReactElement } from 'react'
+import { useParams } from 'react-router-dom'
+import { ApiError } from '../../../api/client'
+import { fetchFileContent, saveInstructions } from '../../../api/projectContext'
+import type { ContextPreview, CtxFile, Instructions } from '../../../api/projectContext'
+import { Button, LinkButton } from '../../../components/ui/Button'
+import { TextBody } from '../../../components/ui/FileBody'
+import { Fold } from '../../../components/ui/Fold'
+import { Icon } from '../../../components/ui/Icon'
+import { Page, SidePanel } from '../../../components/ui/Page'
+import { Failed, Nothing, Waiting } from '../../../components/ui/States'
+import { Title } from '../../../components/ui/lists'
+import { useProjectContext } from '../../../hooks/useProjectContext'
+import { useTeamDept } from '../../../hooks/useTeamRun'
+import { teamRoute } from '../../../lib/routes'
+import { docKindOf } from '../../project/projectFiles'
+import { NotRead, Coming } from '../side/parts'
+import { useRead } from '../side/useRead'
+import { KnowsFiles } from './KnowsFiles'
+import { KnowsMemory } from './KnowsMemory'
+import '../../../styles/run-side.css'
+
+const LABEL = 'What the team knows'
+
+/** `/team/:deptId/knows`: what every request of a project begins with. */
+export function TeamKnows(): ReactElement {
+  const { deptId = '' } = useParams()
+  const { read, reload } = useTeamDept(deptId)
+  if (read.status === 'missing')
+    return (
+      <Nothing title={`There is no project called ${deptId}`.trim()} text="It may have been deleted, or the link is out of date.">
+        <LinkButton to="/work">All projects</LinkButton>
+      </Nothing>
+    )
+  if (read.status === 'error') return <Failed title="This project could not be read" text={read.message} onRetry={reload} />
+  const name = read.status === 'ready' ? read.dept.name || deptId : ''
+  return (
+    <KnowsPage
+      key={deptId}
+      deptId={deptId}
+      name={name}
+      crumbs={[
+        { label: 'All projects', to: '/work' },
+        { label: name || '…', to: teamRoute(deptId) },
+      ]}
+    />
+  )
+}
+
+/** The files, the rules and the remembered facts of one project, each with a switch, and the very text that goes to the model. */
+export function KnowsPage({ deptId, name, crumbs }: { deptId: string; name: string; crumbs: ReadonlyArray<{ label: string; to: string }> }): ReactElement {
+  const { state, reload } = useProjectContext({ id: deptId, deptId })
+  const [shown, setShown] = useState<CtxFile | null>(null)
+  return (
+    <Page
+      label={LABEL}
+      crumbs={crumbs}
+      title={LABEL}
+      h1="What the team knows before it begins."
+      sub={`It holds for every request${name ? ` in ${name}` : ''}. Switch off what it should leave alone.`}
+      right={shown && <FileText key={shown.id} deptId={deptId} file={shown} onClose={() => setShown(null)} />}
+    >
+      {state.status === 'loading' ? (
+        <Waiting rows={5} label="Loading what the team knows" />
+      ) : state.status === 'error' ? (
+        <Failed title="What the team knows could not be read" text={state.message} onRetry={reload} />
+      ) : (
+        <>
+          <div className="kn-cols">
+            <KnowsFiles deptId={deptId} files={state.data.files} reload={reload} onShow={setShown} shown={shown?.id ?? ''} />
+            <Rules deptId={deptId} rules={state.data.instructions} reload={reload} />
+            <KnowsMemory deptId={deptId} memory={state.data.memory} reload={reload} />
+          </div>
+          <Sent context={state.data.context} />
+        </>
+      )}
+    </Page>
+  )
+}
+
+/** The rules, as one text. What you wrote is never lost: a change made in another window is said, and you choose. */
+function Rules({ deptId, rules, reload }: { deptId: string; rules: Instructions; reload: () => void }): ReactElement {
+  const [text, setText] = useState(rules.text)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [saved, setSaved] = useState(false)
+  const base = useRef(rules)
+  const mine = useRef(text)
+  mine.current = text
+  const changed = text !== base.current.text
+  const [other, setOther] = useState(false)
+
+  useEffect(() => {
+    if (mine.current === base.current.text || mine.current === rules.text) {
+      base.current = rules
+      setText(rules.text)
+      setOther(false)
+    } else if (rules.rev !== base.current.rev) setOther(true)
+  }, [rules])
+
+  async function save(): Promise<void> {
+    setBusy(true)
+    setError('')
+    try {
+      base.current = await saveInstructions(deptId, text, base.current.rev || undefined)
+      setOther(false)
+      setSaved(true)
+      reload()
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 409) {
+        setOther(true)
+        reload()
+      } else setError(err instanceof Error && err.message ? err.message : 'The rules could not be saved. Try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const take = (): void => {
+    base.current = rules
+    setText(rules.text)
+    setOther(false)
+  }
+
+  return (
+    <section aria-label="Your rules">
+      <Title>Your rules</Title>
+      <p id="kn-rules" className="k-t13 k-m">
+        Write them as you would tell a person.
+      </p>
+      <textarea
+        className="k-in"
+        rows={9}
+        aria-label="Your rules"
+        aria-describedby="kn-rules"
+        maxLength={rules.maxChars}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value)
+          setSaved(false)
+        }}
+      />
+      {other && (
+        <div className="k-row rs-unread" role="alert">
+          <span className="k-gr k-t13">The rules were changed in another window.</span>
+          <Button small onClick={take}>
+            Show those
+          </Button>
+          <Button
+            small
+            look="ghost"
+            onClick={() => {
+              base.current = rules
+              setOther(false)
+            }}
+          >
+            Keep mine
+          </Button>
+        </div>
+      )}
+      <div className="k-row kn-save">
+        <span className={`k-gr k-t13 ${error ? 'k-bad' : 'k-m'}`} role={error ? 'alert' : 'status'}>
+          {error || (saved && !changed ? 'Saved' : text.length > rules.maxChars * 0.9 ? `${text.length.toLocaleString('en-US')} of ${rules.maxChars.toLocaleString('en-US')} characters` : '')}
+        </span>
+        <Button look="primary" disabled={busy || !changed || other} onClick={() => void save()}>
+          Save
+        </Button>
+      </div>
+    </section>
+  )
+}
+
+const words = (text: string): number => (text.match(/\S+/g) ?? []).length
+const about = (n: number): string => (n < 100 ? `${n} ${n === 1 ? 'word' : 'words'}` : `about ${(Math.round(n / 50) * 50).toLocaleString('en-US')} words`)
+
+/** The very text that goes along, folded away under how long it is. */
+function Sent({ context }: { context: ContextPreview }): ReactElement {
+  const [open, setOpen] = useState(false)
+  const chat = [context.chatStable, context.chatContext].filter(Boolean).join('\n\n')
+  const n = words(context.runBlock)
+  const cut = context.parts.filter((p) => p.cut).map((p) => p.name)
+  return (
+    <section className="kn-sent">
+      <button type="button" className="rs-fold" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name="right" size={14} />
+        <span>What goes to the model with each request</span>
+        <span className="k-gr k-t13 k-m">{context.off ? 'nothing: it is switched off on this computer' : n === 0 ? 'nothing yet' : about(n)}</span>
+      </button>
+      <Fold open={open}>
+        <div className="kn-sent-in">
+          {context.mode === 'excerpts' && <p className="k-t13 k-m">Your files are too long to go along whole. Each request gets the parts that fit it best.</p>}
+          {cut.length > 0 && <p className="k-t13 k-m">Shortened: {cut.join(', ')}.</p>}
+          <Said title="With a request" text={context.runBlock} />
+          {chat !== context.runBlock && <Said title={`With a message in the chat, ${about(words(chat))}`} text={chat} />}
+        </div>
+      </Fold>
+    </section>
+  )
+}
+const Said = ({ title, text }: { title: string; text: string }): ReactElement => (
+  <div>
+    <h3>{title}</h3>
+    <pre className="k-cd" tabIndex={0} aria-label={title}>
+      {text || 'Nothing: there is no file, no rule and nothing remembered.'}
+    </pre>
+  </div>
+)
+
+/** The words of one file, beside the page. */
+function FileText({ deptId, file, onClose }: { deptId: string; file: CtxFile; onClose: () => void }): ReactElement {
+  const { read, again } = useRead(() => fetchFileContent(deptId, file.id), file.id)
+  return (
+    <SidePanel label={file.name} sign={<Icon name="file" size={16} />} title={file.name} onClose={onClose}>
+      {read.status === 'loading' ? (
+        <Coming label="Loading the file" />
+      ) : read.status === 'failed' ? (
+        <NotRead what="This file" onRetry={again} />
+      ) : (
+        <>
+          {read.data.truncated && <p className="k-t13 k-m">It is long. These are its first {read.data.chars.toLocaleString('en-US')} characters.</p>}
+          <TextBody kind={docKindOf(file.name)} file={file.name} text={read.data.text} complete={!read.data.truncated} />
+        </>
+      )}
+    </SidePanel>
+  )
+}

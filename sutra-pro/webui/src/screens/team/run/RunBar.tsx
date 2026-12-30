@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type { ReactElement } from 'react'
 import { siteHref } from '../../../api/teamResult'
 import { Button, LinkButton } from '../../../components/ui/Button'
@@ -9,6 +10,7 @@ import { Tabs } from '../../../components/ui/controls'
 import { teamRoute } from '../../../lib/routes'
 import { useRun } from '../RunContext'
 import type { RunTab } from '../RunContext'
+import { RenameProject } from '../side/RenameProject'
 import { RunMenu } from '../side/RunMenu'
 import { StopRun } from '../side/StopRun'
 import { useGoOn } from './useGoOn'
@@ -64,16 +66,17 @@ function MainAction(): ReactElement | null {
 /** The bar over a run: where you are, how it stands, its views, and the one thing to do. `off`: nothing has run, so there is nothing to look at yet. */
 export function RunBar({ tabs, off }: { tabs: readonly RunTab[]; off?: boolean }): ReactElement {
   const { name, standing, view, go } = useRun()
+  const [naming, setNaming] = useState(false)
   return (
     <TopBar
       crumbs={[{ label: 'All projects', to: '/work' }]}
-      title={name}
+      title={naming ? <RenameProject onDone={() => setNaming(false)} /> : name}
       badge={<StateBadge state={standing.badge}>{standing.word}</StateBadge>}
-      tabs={<Tabs label="What the middle shows" items={tabs.map((key) => ({ key, ...TABS[key], off }))} on={view.tab} onPick={(tab) => go({ tab })} />}
+      tabs={<Tabs label="What the middle shows" items={tabs.map((key) => ({ key, ...TABS[key], off: off === true }))} on={view.tab} onPick={(tab) => go({ tab })} />}
       actions={
         <>
           <MainAction />
-          <RunMenu />
+          <RunMenu onRename={() => setNaming(true)} />
         </>
       }
     />

@@ -1,0 +1,63 @@
+import type { TeamState } from '../../../api/teamRun'
+import { JOB, faceOf, isJob } from '../../../lib/faces'
+import type { NestNode } from '../map/nest'
+import type { Hand } from '../run/hands'
+
+export const several = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`
+
+/** A length of time inside a sentence: "6 minutes", "2 hours". */
+export function lasting(seconds: number): string {
+  const m = Math.floor(seconds / 60)
+  if (m < 1) return 'less than a minute'
+  if (m < 60) return several(m, 'minute')
+  const h = Math.floor(m / 60)
+  return h < 48 ? several(h, 'hour') : several(Math.floor(h / 24), 'day')
+}
+
+export const dollars = (usd: number): string => (usd > 0 && usd < 0.01 ? 'less than one cent' : `$${usd.toFixed(2)}`)
+
+const MODELS: Readonly<Record<string, string>> = { opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku', fable: 'Fable' }
+/** "claude-opus-5-6" and "high" as a person says them: "Opus 5.6, high effort". A model of another shape keeps its own name. */
+export function runsOn(model: string | undefined, effort: string | undefined): string {
+  const m = /^(?:claude-)?([a-z]+)(?:-(\d+)(?:-(\d{1,2}))?)?(?:-\d{6,})?$/.exec(model ?? '')
+  const known = MODELS[m?.[1] ?? '']
+  const name = known ? [known, [m?.[2], m?.[3]].filter(Boolean).join('.')].filter(Boolean).join(' ') : (model ?? '')
+  return [name, effort ? `${effort} effort` : ''].filter(Boolean).join(', ')
+}
+
+/** Who a name on the wire is: a job, a builder by number, or '' for nobody we know. */
+export function nameOf(key: string, hands: ReadonlyMap<string, Hand>): string {
+  if (isJob(key)) return JOB[key]
+  const face = faceOf(key)
+  if (face === undefined) return ''
+  if (face !== 'builder') return JOB[face]
+  const no = hands.get(key)?.builder
+  return no ? `Builder ${no}` : 'A builder'
+}
+
+/** How a workflow stands, in one sentence. */
+export function standsNow(n: NestNode, hand: Hand | undefined, waitsFor: readonly NestNode[], now: number): string {
+  const who = hand ? `Builder ${hand.builder}` : 'A builder'
+  const failed = (n.flow?.checks.run ?? 0) - (n.flow?.checks.passed ?? 0)
+  switch (n.state) {
+    case 'live':
+      return hand ? `${who} has been at it for ${lasting(now - hand.from)}.` : 'A builder is at work on it.'
+    case 'done':
+      return hand?.to ? `${who} built it in ${lasting(hand.seconds)}.` : 'It is built.'
+    case 'bad':
+      return failed > 0 ? `${several(failed, 'check')} of it failed.` : 'It did not pass its checks.'
+    case 'ask':
+      return 'It waits for your answer.'
+    case 'stop':
+      return 'The work on it was stopped. It can go on from there.'
+    case 'off':
+      return n.flow?.later ? `${n.flow.later.replace(/^W-/, 'W')} took its place.` : 'It is not needed any more.'
+    default:
+      return waitsFor.length === 0 ? 'It has not been started.' : `It waits for ${waitsFor.slice(0, 2).map((w) => `${w.tag} ${w.name}`).join(' and ')}${waitsFor.length > 2 ? ` and ${waitsFor.length - 2} more` : ''}.`
+  }
+}
+
+/** Changes whenever the run moved, so that an open panel reads again. */
+export const stampOf = (s: TeamState): string => `${s.runId}|${s.total}|${s.calls.length}|${s.status}|${s.live.map((l) => `${l.key}${l.tool}`).join()}`
+
+export const sentence = (text: string): string => (text === '' || /[.!?…]$/.test(text) ? text : `${text}.`)

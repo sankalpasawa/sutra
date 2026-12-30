@@ -7,6 +7,7 @@ import { StartScreen } from './screens/StartScreen'
 // Start opens with the app; every other page is fetched when it is first opened (D896).
 const ProjectScreen = lazy(() => import('./screens/ProjectScreen').then((m) => ({ default: m.ProjectScreen })))
 const TeamScreen = lazy(() => import('./screens/TeamScreen').then((m) => ({ default: m.TeamScreen })))
+const TeamKnows = lazy(() => import('./screens/team/knows/KnowsPage').then((m) => ({ default: m.TeamKnows })))
 const VaultScreen = lazy(() => import('./screens/VaultScreen').then((m) => ({ default: m.VaultScreen })))
 const LibraryScreen = lazy(() => import('./screens/LibraryScreen').then((m) => ({ default: m.LibraryScreen })))
 const NewProjectScreen = lazy(() => import('./screens/NewProjectScreen').then((m) => ({ default: m.NewProjectScreen })))
@@ -39,6 +40,7 @@ export default function App(): ReactElement {
         <Route path="new" element={guard(<NewProjectScreen />)} />
         <Route path="project/:id" element={guard(<ProjectScreen />)} />
         <Route path="team/:deptId" element={guard(<TeamScreen />)} />
+        <Route path="team/:deptId/knows" element={guard(<TeamKnows />)} />
         <Route path="settings" element={guard(<SettingsScreen />)} />
         <Route path="settings/diagnostics" element={guard(<DiagnosticsScreen />)} />
         <Route path="logs" element={guard(<LogsScreen />)} />

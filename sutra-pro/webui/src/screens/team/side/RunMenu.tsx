@@ -1,7 +1,124 @@
+import { useState } from 'react'
 import type { ReactElement } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { showArtifactInFolder } from '../../../api/catalog'
+import { saveAsRecipe } from '../../../api/recipes'
+import { planOf, taskOfRun } from '../../../api/runPanels'
+import { isArchivedOnItsOwn, sectionOfTeam } from '../../../api/sections'
+import { archiveHref, copyText, fetchFolderPath } from '../../../api/teamExports'
+import { DeleteProject } from '../../../components/shell/SidebarProjects'
+import { Button, IconButton } from '../../../components/ui/Button'
+import { Menu } from '../../../components/ui/Menu'
+import type { MenuEntry } from '../../../components/ui/Menu'
+import { Toast } from '../../../components/ui/Toast'
+import { sectionsStore, useSectionsStore } from '../../../hooks/useSections'
+import { useTeamList } from '../../../hooks/useTeamList'
+import { knowsRoute, reportRoute } from '../../../lib/routes'
+import { useRun } from '../RunContext'
+import { StartOver } from './StartOver'
 
-/** The "…" of a run's bar with everything it opens: rename, move, what the team knows, earlier versions, activity, start over, archive, delete, and the
- *  questions before something is lost. */
-export function RunMenu(): ReactElement | null {
-  return null
+const BUSY = 'It is at work. Stop it first.'
+
+/** The "…" of a run's bar, with everything that can be done with the project, and the questions before something is lost. `onRename` puts a box in the
+ *  place of the project's name (RenameProject). */
+export function RunMenu({ onRename }: { onRename: () => void }): ReactElement {
+  const { deptId, name, run, state, chat, made, standing, archived, go, reload } = useRun()
+  const navigate = useNavigate()
+  const { pathname } = useLocation()
+  const sections = useSectionsStore()
+  const teams = useTeamList()
+  const [asking, setAsking] = useState<'over' | 'delete' | null>(null)
+  const [note, setNote] = useState('')
+
+  const begun = chat.length > 0 || state.saved !== ''
+  const working = state.status === 'running'
+  const files = made?.deliverables ?? []
+  const count = files.length + (made?.records ?? 0)
+  const at = sectionOfTeam(sections.doc, deptId)
+  const away = isArchivedOnItsOwn(sections.doc, deptId)
+  const ofRun = run ?? state.runId
+
+  async function openFolder(): Promise<void> {
+    const first = files[0]
+    if (!first) return
+    const answer = await showArtifactInFolder(deptId, first.file || first.name, ofRun)
+    if (!answer.ok) setNote(answer.error || 'The folder could not be opened.')
+  }
+  async function copyFolder(): Promise<void> {
+    try {
+      const path = await fetchFolderPath(deptId)
+      if (!path) return setNote('This project has no folder yet.')
+      setNote((await copyText(path)) ? `Copied ${path}` : `It could not be copied. The folder is ${path}`)
+    } catch {
+      setNote('The folder could not be read. Try again.')
+    }
+  }
+  async function recipe(): Promise<void> {
+    try {
+      const plan = await planOf(deptId)
+      if (!plan) return setNote('This work was asked for in its own chat, so there is no list of steps to make a recipe of.')
+      navigate('/recipes', { state: { recipeDraft: await saveAsRecipe(plan), recipeDraftFrom: name } })
+    } catch {
+      setNote('The recipe could not be made. Try again.')
+    }
+  }
+  const report = (): Promise<void> => taskOfRun(deptId, ofRun).then((task) => navigate(reportRoute(task)), () => navigate(reportRoute()))
+  const move = (id: string | null): void => {
+    const where = sections.doc.sections.find((s) => s.id === id)?.name
+    sectionsStore.move(deptId, id, where ? `${name} is in ${where}.` : `${name} is in no section.`)
+  }
+
+  const items: Array<MenuEntry | false> = [
+    !archived && { label: 'Rename', icon: 'pen', onPick: onRename },
+    !archived && {
+      label: 'Move to a section',
+      icon: 'folder',
+      off: sections.status === 'ready' ? undefined : 'Your sections could not be read',
+      itemsLabel: 'Move to a section',
+      items: [...sections.doc.sections.map((s) => ({ label: s.name, on: at === s.id, onPick: () => move(s.id) })), { label: 'No section', on: at === null, onPick: () => move(null) }],
+    },
+    !archived && '-',
+    { label: 'What the team knows', sub: 'Your files, rules and what it remembers', icon: 'note', to: knowsRoute(deptId) },
+    begun && { label: 'Earlier versions and runs', icon: 'history', onPick: () => go({ side: 'earlier', of: '' }) },
+    begun && { label: 'All activity', icon: 'pulse', onPick: () => go({ side: 'activity', of: '' }) },
+    begun && { label: 'Run report', sub: 'Time, money and faults', icon: 'chart', onPick: () => void report() },
+    '-',
+    begun && { label: 'Open the folder', icon: 'open', off: files.length ? undefined : 'Nothing is made yet', onPick: () => void openFolder() },
+    { label: 'Copy the folder’s path', icon: 'copy', onPick: () => void copyFolder() },
+    begun && { label: 'Download all files', sub: count > 1 ? `${count} files in one zip` : undefined, icon: 'download', off: count ? undefined : 'Nothing is made yet', onPick: () => window.location.assign(archiveHref(deptId, run)) },
+    begun && { label: 'Save as a recipe', icon: 'recipe', off: standing.kind === 'ready' ? undefined : 'When the work is finished', onPick: () => void recipe() },
+    !archived && '-',
+    begun && !archived && run === undefined && { label: 'Start over', icon: 'redo', off: working ? BUSY : undefined, onPick: () => setAsking('over') },
+    !archived && (away
+      ? { label: 'Bring back from the archive', icon: 'archive', onPick: () => void sectionsStore.unarchiveTeam(deptId, `${name} is back.`) }
+      : { label: 'Archive', sub: 'You can bring it back', icon: 'archive', off: working ? BUSY : undefined, onPick: () => void sectionsStore.archiveTeam(deptId, `${name} is in the archive.`) }),
+    !archived && { label: 'Delete…', icon: 'trash', bad: true, off: working ? BUSY : undefined, onPick: () => setAsking('delete') },
+  ]
+
+  return (
+    <>
+      <Menu label={`${name} options`} width={280} items={items} trigger={(p) => <IconButton icon="more" label={`More for ${name}`} {...p} />} />
+      {asking === 'over' && <StartOver onClose={() => setAsking(null)} />}
+      {asking === 'delete' && (
+        <DeleteProject
+          team={{ id: deptId, name }}
+          onClose={() => setAsking(null)}
+          onGone={() => {
+            setAsking(null)
+            if (at !== null || away) sectionsStore.move(deptId, null)
+            teams.reload()
+            reload()
+            if (pathname.startsWith('/team/')) navigate('/')
+          }}
+        />
+      )}
+      {note && (
+        <Toast text={note}>
+          <Button small look="ghost" onClick={() => setNote('')}>
+            Close
+          </Button>
+        </Toast>
+      )}
+    </>
+  )
 }
