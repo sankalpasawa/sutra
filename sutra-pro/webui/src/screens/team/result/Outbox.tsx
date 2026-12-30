@@ -20,12 +20,15 @@ const COLS = [
   { name: 'Messages', width: 'var(--sent, 76px)', right: true },
 ]
 
+/** Texts that stand beside a program and are never a message. */
+const ABOUT_CODE = /^(readme|license|changelog)\b|^requirements.*\.txt$/i
+
 /** The files that the messages are written with: the pages and texts of the workflow that sends, and of the ones it reads. */
 export function wordsOf(nest: Nest | null, workflow: string): string[] {
   const flow = nest?.byId.get(workflow)?.flow
   if (!nest || !flow) return []
   const near = [flow, ...flow.reads.map((id) => nest.byId.get(id)?.flow)]
-  const paths = near.flatMap((w) => w?.files.map((f) => f.path) ?? []).filter((p) => ['frame', 'markdown'].includes(fileKind(p)) || /\.txt$/i.test(p))
+  const paths = near.flatMap((w) => w?.files.map((f) => f.path) ?? []).filter((p) => (['frame', 'markdown'].includes(fileKind(p)) || /\.txt$/i.test(p)) && !ABOUT_CODE.test(baseName(p)))
   return [...new Set(paths)]
 }
 
@@ -41,7 +44,7 @@ export function Outbox({ box }: { box: Box }): ReactElement {
   const shown = file && part === 'words' ? 'words' : 'said'
   const waits = !box.real && box.answer !== 'no'
 
-  const h1 = waits ? `${several(box.total, 'message')} ${box.total === 1 ? 'is' : 'are'} ready to go out.` : box.real?.ok ? `${several(box.total, 'message')} went out.` : ''
+  const h1 = waits ? `${several(box.total, 'message')} ${box.total === 1 ? 'is' : 'are'} ready to go out.` : box.real?.ok && standing.kind === 'ready' ? `${several(box.total, 'message')} went out.` : ''
   const sub = waits ? 'The practice run sent nothing. This is what goes out.' : standing.sub
   useEffect(() => {
     if (h1) setHeadline({ h1, sub })

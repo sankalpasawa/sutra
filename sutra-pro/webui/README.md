@@ -102,7 +102,7 @@ The design shows a little more than the record and the routes of the server hold
 | A run, the column at the right | "Go back to it" for an earlier version; for a fault what was wanted beside what came; a new session of a chat | No route; a check keeps what was found, not what was expected |
 | A run, All activity | "W1 became 8 workflows"; what came out of each check of the whole, when the record holds fewer results than checks | The engine writes down which workflows it took, not which one they were cut from; a result has no time |
 | A run, its chat | "Try again" under a run that broke off | The route answers a line of the chat again, not a run: "Go on" stands over the page |
-| A run, its menu | "Delete the files too" | The server never deletes a project's folder |
+| A run, its menu | "Delete the files too"; "Its recipe" and "Open the folder" for a project that has not run yet | The server never deletes a project's folder; before the first run no answer names the recipe or the folder |
 | Start, New project | Rename, file or archive a plan of several teams; copy a folder into a new project | No route |
 | New project | How many files stand in the folder of a project that waits | No answer counts them |
 | A project of several teams | Pause for one team; which builder asks for a permission; which file went from team to team; what an estimate said | No route; the record names the team only |

@@ -79,9 +79,14 @@ describe('the page', () => {
     expect(papers).toHaveTextContent('2')
   })
   it('offers Page only when a team made one', async () => {
-    await openProject()
+    await openProject('', teamRoutes({ ...TEAM.pages, flows: [['W-1', 'Frame', 'done', ['frame.css']]] }))
     await headline()
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Map', 'Plan', 'Files'])
+    closeProject()
+    cleanup()
+    await openProject() // one of its teams wrote an index.html
+    await headline()
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Map', 'Page', 'Plan', 'Files'])
   })
   it('two teams with a page: a choice stands over it, and the frame shows the page of the chosen team', async () => {
     const page = (id: 'words' | 'pages', file: string) => teamRoutes({ ...TEAM[id], flows: [['W-1', 'Page', 'done', [file]]], page: file })

@@ -182,4 +182,15 @@ describe('messages that wait for a yes', () => {
     }
     h = null
   })
+
+  it('of a run that stopped, the headline stays, and a list of packages is no message', async () => {
+    const lines = [...SENDS, { type: 'send_approval', workflow: 'W-2', answer: 'yes' }, { type: 'real_run', workflow: 'W-2', id: 'rr-2', t: '2026-12-01T09:30:00', exit: 0 }]
+    const flows = [flow('W-1', { files: [file('requirements.txt'), file('README.md')] }), flow('W-2', { name: 'Send', reads: ['W-1'] })]
+    const page = boot(list([]), { [read('receipts.jsonl')]: plain(lines.map((x) => JSON.stringify(x)).join('\n')), 'GET /api/run-output?dept=web-design&id=rr-2': () => errorEnvelope(404, 'not_found', 'no record') }, { state: { status: 'waiting', outcome: 'Stopped: budget reached' }, flows })
+    expect(await screen.findByText('What it printed could not be read')).toBeInTheDocument()
+    await screen.findByText(/^Sent .* at /)
+    expect(page.setHeadline.mock.calls.filter(([x]) => x !== null)).toEqual([])
+    expect(screen.queryByText('Written in')).toBeNull()
+    expect(screen.queryByRole('radio', { name: 'The message' }) ?? screen.queryByRole('button', { name: 'The message' })).toBeNull()
+  })
 })
