@@ -9,7 +9,7 @@ import { decisionOption } from '../../project/decisionOptions'
 import { beganAt } from '../../../lib/when'
 import type { Nest, NestNode } from '../map/nest'
 import { flowsIn } from '../map/nest'
-import { endsOf, momentsOf } from './hands'
+import { PAUSE, endsOf, momentsOf } from './hands'
 import type { Hand } from './hands'
 import type { RunTab } from '../RunContext'
 
@@ -39,7 +39,7 @@ export interface RunEvent {
 
 export const event = (key: string, at: number, who: FaceKind | '', before: string, more: Partial<RunEvent> = {}): RunEvent => ({ key, at, who, before, flow: null, after: '', note: '', inside: false, ...more })
 const short = (text: string): string => {
-  const line = text.replace(/\s+/g, ' ').trim()
+  const line = text.replace(/\*\*|`/g, '').replace(/\s+/g, ' ').trim()
   return line.length <= 120 ? line : `${line.slice(0, line.lastIndexOf(' ', 118))}…`
 }
 
@@ -47,6 +47,10 @@ const short = (text: string): string => {
 const RAN = /^Code ran (\d+) check\(s\) for (W-[\d.-]*\d) \(.*?\): (\d+) failed:/
 const GAVE_UP = /^(W-[\d.-]*\d)\.a\S+(?:, \S+)* failed its checks on /
 const STOPPED = /^Stopped: (.*)/s
+const CHARTER = /^(?:@\w+ )*Charter valid\b/
+const REGISTERED = /^(?:@\w+ )*Registered (W-.*?)\. Workflow agents:/s
+/** What the Reviewer hands in at the end of a check of the whole: one row for each check. A row that begins with a number asks about one workflow. */
+const REPORT = /^(?:@\w+ )*@Identity (?!A-\d)/
 export const SIGNED_OUT = /not signed in|signed out|sign in again/i
 /** An answer that is only the number of a choice. */
 const NUMBER = /^\s*Option\s+(\d+)\s*\.?\s*$/i
@@ -54,7 +58,7 @@ const NUMBER = /^\s*Option\s+(\d+)\s*\.?\s*$/i
 const SAME_STOP = 60
 
 /** What broke a run off, when it has a reason that means something to you; '' for all that only the program can read. */
-export const brokeOff = (why: string): string => (/\bbudget reached/i.test(why) ? 'its budget is used' : SIGNED_OUT.test(why) ? 'the account was signed out' : '')
+export const brokeOff = (why: string): string => (/\bbudget reached/i.test(why) ? 'its budget is used' : SIGNED_OUT.test(why) ? 'the account was signed out' : /can't reach the api|ENOTFOUND|ECONNREFUSED/i.test(why) ? 'the internet did not answer' : '')
 
 function stopWords(why: string): string {
   if (/^stopped on request/.test(why)) return 'You stopped the run.'
@@ -78,7 +82,7 @@ interface Facts {
 export function eventsOf(run: Facts): RunEvent[] {
   if (beganAt(run.state.runId) === null) return []
   // of two in the same second the one that was written later stands first
-  return [...worked(run), ...written(run)].reverse().sort((a, b) => b.at - a.at)
+  return [...worked(run), ...planned(run), ...checked(run), ...written(run)].reverse().sort((a, b) => b.at - a.at)
 }
 
 /** What the rows of the chat tell: yours, those of the functions, and the lines of the engine about failed checks and stops. */
@@ -118,15 +122,43 @@ function written({ state, chat, nest, hands, part, dept }: Facts): RunEvent[] {
   return out
 }
 
-/** What the calls of the run tell: the plan, each check of the whole, and every workflow that was finished. */
-function worked({ state, nest, hands }: Facts): RunEvent[] {
-  const calls = dated(state)
-  const flows = nest ? flowsIn(nest.root).filter((n) => n.state !== 'off') : []
-  const out = calls.flatMap((c, i) => (c.fn === 'audit' ? [event(`c${i}`, c.at, 'audit', 'The Reviewer checked the work.')] : []))
+const workflows = (n: number): string => `${n} ${n === 1 ? 'workflow' : 'workflows'}`
+
+/** The Charter and the plan. The engine writes one line for every lot of workflows that it takes from the Planner. The first round has ended when a builder
+ *  begins: before that nobody can say that the plan is written, and each lot stands by itself. */
+function planned({ state, chat, nest }: Facts): RunEvent[] {
+  const at = momentsOf(state.runId, chat), calls = dated(state)
+  const rows = (is: RegExp): Array<{ at: number; found: string }> => chat.flatMap((m, i) => (m.who === 'validator' && at[i] != null && is.test(m.text) ? [{ at: at[i]!, found: is.exec(m.text)![1] ?? '' }] : []))
+  const out = rows(CHARTER).slice(0, 1).map((r) => event('charter', r.at, 'identity', 'The Charter is written.'))
+  const lots = rows(REGISTERED).map((r) => ({ at: r.at, ids: [...r.found.matchAll(/(?:^|, )(W-[\d.-]*\d) /g)].map((m) => m[1]!) }))
   const first = calls.findIndex((c) => /^W-/.test(c.fn))
-  const planned = calls.slice(0, first < 0 ? undefined : first).filter((c) => c.fn === 'adaptation').pop()
-  const inPlan = nest ? flowsIn(nest.root).filter((n) => (n.flow?.cycle ?? 1) === 1).length : 0
-  if (planned && inPlan) out.push(event('plan', planned.at, 'adaptation', 'The plan is written.', { note: `${inPlan} ${inPlan === 1 ? 'workflow' : 'workflows'}` }))
+  if (first < 0 && !state.live.some((l) => /^W-/.test(l.key))) {
+    lots.forEach(({ at, ids }, i) => ids.length && out.push(event(`lot${i}`, at, 'adaptation', i === 0 ? `Your request became ${workflows(ids.length)}.` : `The Planner added ${workflows(ids.length)}.`)))
+    return out
+  }
+  const inPlan = new Set((nest ? flowsIn(nest.root) : []).filter((n) => (n.flow?.cycle ?? 1) === 1).map((n) => n.id))
+  const end = lots.filter((l) => l.ids.some((id) => inPlan.has(id))).pop() ?? calls.slice(0, first < 0 ? undefined : first).filter((c) => c.fn === 'adaptation').pop()
+  if (end && inPlan.size) out.push(event('plan', end.at, 'adaptation', 'The plan is written.', { note: workflows(inPlan.size) }))
+  return out
+}
+
+/** Every check of the whole, with what came out. One check takes several calls, so its report counts; a record without reports has only the calls. */
+function checked({ state, chat }: Facts): RunEvent[] {
+  const at = momentsOf(state.runId, chat)
+  const reports = chat.flatMap((m, i) => (m.who === 'audit' && at[i] != null && REPORT.test(m.text) ? [at[i]!] : []))
+  const calls = dated(state).filter((c) => c.fn === 'audit').map((c) => c.at)
+  const ends = reports.length ? reports : calls.filter((t, i) => !(calls[i + 1]! - t < PAUSE))
+  return ends.map((t, i) => {
+    const { open, of } = (reports.length === state.audits.length && state.audits[i]) || { open: 0, of: 0 }
+    const came = of === 0 ? '' : open === 0 ? `: ${of === 1 ? 'the one thing you asked for is' : `all ${of} things you asked for are`} met` : `: ${open} of ${of} things ${open === 1 ? 'is' : 'are'} still open`
+    return event(`c${i}`, t, 'audit', `The Reviewer checked the work${came}.`)
+  })
+}
+
+/** What the calls of the builders tell: every workflow that was finished. */
+function worked({ nest, hands }: Facts): RunEvent[] {
+  const flows = nest ? flowsIn(nest.root).filter((n) => n.state !== 'off') : []
+  const out: RunEvent[] = []
   for (const n of flows) {
     const h = hands.get(n.id)
     if (!h || h.to === null || n.state !== 'done') continue
@@ -136,7 +168,7 @@ function worked({ state, nest, hands }: Facts): RunEvent[] {
   return out
 }
 
-const nth = (n: number): string => ['', 'first', 'second', 'third'][n] ?? `${n}th`
+export const nth = (n: number): string => ['', 'first', 'second', 'third'][n] ?? `${n}th`
 
 /** The run's calls with their moment. */
 export function dated(state: TeamState): Array<{ fn: string; at: number }> {

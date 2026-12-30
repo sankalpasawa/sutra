@@ -11,12 +11,12 @@ import { SidePanel } from '../../../components/ui/Page'
 import { Seg } from '../../../components/ui/controls'
 import { Wf } from '../../../components/ui/lists'
 import type { FaceKind } from '../../../lib/faces'
-import { clock, day } from '../../../lib/when'
+import { clock, day, howLong } from '../../../lib/when'
 import { useRun } from '../RunContext'
 import type { NestNode } from '../map/nest'
 import { FlowName } from '../run/FlowName'
-import { EventWords, toolIcon } from '../run/Strip'
-import { eventsOf } from '../run/events'
+import { EventWords, toolIcon, useMinute } from '../run/Strip'
+import { eventsOf, nth } from '../run/events'
 import type { RunEvent } from '../run/events'
 import { Coming, Did, NotRead } from './parts'
 import { useRead } from './useRead'
@@ -67,6 +67,7 @@ export function Everything(): ReactElement {
   const events = talk ? all : all.filter((e) => !e.talk)
   const open = (n: NestNode): void => go({ side: 'workflow', of: n.id })
   const busy = state.status === 'running' ? state.live : []
+  const now = useMinute(busy.length > 0)
   if (all.length === 0 && busy.length === 0) return <p className="k-t13 k-m">Nothing has happened yet.</p>
   return (
     <div>
@@ -81,9 +82,10 @@ export function Everything(): ReactElement {
       <ul>
         {busy.map((l) => {
           const n = nest?.byId.get(l.key)
-          const who = nameOf(l.key, hands)
+          const who = nameOf(l.key, hands), before = hands.get(l.key)?.calls ?? 0
+          const note = [n ? who : '', before ? `${nth(before + 1)} try` : '', `for ${howLong(now - l.since)}`].filter(Boolean).join(', ')
           return (
-            <Did key={l.key} at={clock(l.since)} icon={l.tool ? toolIcon(l.tool) : 'clock'} note={n ? who : undefined}>
+            <Did key={l.key} at="" icon={l.tool ? toolIcon(l.tool) : 'clock'} note={note}>
               {n ? (
                 <button type="button" className="k-lk" onClick={() => open(n)}>
                   <FlowName n={n} />
