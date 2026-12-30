@@ -156,7 +156,7 @@
       const width = top > 0 ? Math.max(v > 0 ? 2 : 0, Math.round(v / top * 100)) : 0;
       return '<div class="cday" role="listitem" data-day="' + esc(d.key) + '"><span class="cdate">' + esc(d.key) + '</span><span class="ctrack"><span class="cfill" style="width:' + width +
         '%"></span></span><span class="cdval">' + esc(metric === "usd" ? money(d.usd) : metric === "tokens" ? tokens(v) : group(v)) + " &middot; " + esc(group(d.calls || 0)) + " calls</span></div>";
-    }).join("") + '</div><p class="cnote">Bars show ' + esc(label) + " per UTC day.</p>";
+    }).join("") + '</div><p class="cnote">Bars show ' + esc(label) + " per day.</p>";
   }
 
   // The four number cells of a usage row: calls, dollars (blank when no call had a price: Codex reports tokens only), tokens in and out (blank when none were counted).

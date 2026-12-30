@@ -115,7 +115,7 @@ test("a bar per day: the longest is full width, the others in proportion, by dol
   assert.match(CV.usageHtml(tokensOnly, {}, ""), /Bars show tokens.*|width:25%/s);
   assert.match(CV.usageHtml(tokensOnly, {}, ""), /data-day="d1">.*?width:25%/);
   const callsOnly = {...REPORT, days: [{key: "d1", calls: 2, usd: null, tokens_in: null, tokens_out: null}, {key: "d2", calls: 4, usd: null, tokens_in: null, tokens_out: null}]};
-  assert.match(CV.usageHtml(callsOnly, {}, ""), /Bars show calls per UTC day/);
+  assert.match(CV.usageHtml(callsOnly, {}, ""), /Bars show calls per day\./);
   assert.match(CV.usageHtml({...REPORT, days: []}, {}, ""), /No calls in this period/);
   assert.match(CV.usageHtml({...REPORT, days: [{key: "d", calls: 1, usd: 0.0001, tokens_in: null, tokens_out: null}]}, {}, ""), /width:100%/);
 });

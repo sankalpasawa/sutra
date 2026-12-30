@@ -35,8 +35,8 @@
   const BAD_AMOUNT = "Type a dollar amount like 10 or 12.50, or leave it empty for no limit.";
   const SPEND_NOTE = "A guard for the time you are away: when the month's spending reaches the limit, new tasks wait and a task already running finishes. " +
     "The dollars are an estimate at Claude's list price and count known dollars only. Codex calls carry no dollar figure, so on a subscription your real limit is your plan's quota.";
-  const GUARD_NOTE = "Plan windows are the 5-hour and weekly limits your Claude and Codex plans report. Sutra warns from 70 %. When this switch is on, new team runs wait " +
-    "from 80 % and one Continue lets them proceed until that window resets. A run already going is never stopped. With no figure yet, nothing waits.";
+  const guardNote = share => "Plan windows are the 5-hour and weekly limits your Claude and Codex plans report. Sutra warns from 70 %. When this switch is on, new team runs wait " +
+    "from " + share + " % and one Continue lets them proceed until that window resets. A run already going is never stopped. With no figure yet, nothing waits.";
   const NOTICE_NOTE = "Desktop notices only reach you while Sutra is in the background. During quiet hours none is sent, but the count in the tab title and in the " +
     "Needs you strip stays. A notice that a team finished obeys the cap; a question, an approval and a problem are never capped.";
 
@@ -80,6 +80,7 @@
     const spend = limits.spend;
     const guard = limits.guard;
     const has = finite(spend.limit) && spend.limit > 0;
+    const share = Math.round((finite(guard.hold) ? guard.hold : 0.8) * 100);      // the owner can choose it (D896)
     const typed = typeof f.raw === "string" ? f.raw : shownLimit(spend.limit);
     const unpriced = finite(spend.unpriced_calls) && spend.unpriced_calls > 0
       ? '<p class="sethint">' + esc(spend.unpriced_calls) + " call" + (spend.unpriced_calls === 1 ? "" : "s") + " this month had no dollar figure and " + (spend.unpriced_calls === 1 ? "is" : "are") + " not counted.</p>" : "";
@@ -91,10 +92,10 @@
       (has ? '<button type="button" class="ghost" data-act="clear-limit"' + (f.busy === true ? " disabled" : "") + ">No limit</button>" : "") +
       (f.error ? '<span class="seterr" role="alert">' + esc(f.error) + "</span>" : "") + "</div>" +
       (has ? '<p class="setlimline" data-level="' + esc(spend.level) + '">' + esc(clean(spend.line)) + "</p>" + meter(spend) : "") + unpriced +
-      '<h4 class="setsub">Plan-window guard</h4><p class="setnote">' + esc(GUARD_NOTE) + "</p>" +
+      '<h4 class="setsub">Plan-window guard</h4><p class="setnote">' + esc(guardNote(share)) + "</p>" +
       '<div class="setfield" data-field="guard_enabled"><label class="setlabel" for="setf-guard">' +
       '<input type="checkbox" id="setf-guard" data-guard' + (guard.enabled === true ? " checked" : "") + (f.busy === true ? " disabled" : "") +
-      "> Hold new team runs when a plan window is at 80 % or more</label></div>" +
+      "> Hold new team runs when a plan window is at " + share + " % or more</label></div>" +
       '<p class="setlimline" data-level="' + esc(guard.level) + '">' + esc(guardWords(guard)) + "</p>" +
       (guard.holding === true ? '<div class="setacts"><button type="button" class="ghost" data-act="guard-continue"' + (f.busy === true ? " disabled" : "") + ">Continue</button></div>" : "") +
       '<div class="setacts"><span class="setstatus" role="status">' + (f.saved === true ? "Saved." : "") + "</span></div></section>";
