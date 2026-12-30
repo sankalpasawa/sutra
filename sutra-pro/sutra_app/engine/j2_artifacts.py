@@ -140,7 +140,7 @@ def _with_workflows(d, out):
     if not os.path.isfile(p):
         return out
     by = {}
-    with open(p, encoding="utf-8") as fh:
+    with open(p, encoding="utf-8", errors="replace") as fh:      # P326 (D896)
         for raw in fh:
             try:
                 x = json.loads(raw)
@@ -252,7 +252,7 @@ RECORD_NAME = {"calls.jsonl": "AI calls", "outputs.jsonl": "Workflow outputs", "
 
 def _lines(d, f):
     try:
-        with open(os.path.join(d, f), encoding="utf-8") as fh:
+        with open(os.path.join(d, f), encoding="utf-8", errors="replace") as fh:      # P326 (D896)
             return sum(1 for x in fh if x.strip())
     except OSError:
         return 0

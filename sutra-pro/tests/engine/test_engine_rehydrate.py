@@ -444,6 +444,19 @@ def test_a_line_that_was_cut_off_inside_of_a_letter_is_left_out(j2, source, new_
     assert len(j2._jsonl(str(source), name)) == before, "the page of the earlier run and the list of the team's runs read it with this"
 
 
+def test_the_files_of_a_run_that_was_cut_off_inside_of_a_letter_are_listed_as_before(j2, source):
+    """P326 (D896): the list of its files, the button that downloads them all and the place of a file read these records."""
+    from sutra_app.engine import j2_artifacts, j2_map
+    def listed():
+        return j2_artifacts.listing(str(source)), j2_artifacts.groups(str(source), j2_map.build(str(source)))
+    whole = listed()
+    for name in ("receipts.jsonl", "workflow_artifacts.jsonl"):
+        assert (source / name).is_file()
+        with open(source / name, "ab") as f:
+            f.write('{"id": 903, "text": "café'.encode()[:-1])
+    assert whole[0] and listed() == whole
+
+
 def test_a_run_that_was_ended_while_it_waited_for_an_answer_goes_on_too(j2, source, new_run):
     (source / "summary.json").unlink()
     ended_hard(source, status="waiting", paused={"kind": "info"}, outcome="Paused: Identity is waiting on the Requester (facts).")
