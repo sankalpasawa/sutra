@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { budgetPresets, fetchUsdBudget, fmtUsd, parseBudget } from '../../api/engineSettings'
 import { checkFiles, fileSize } from '../../api/newProject'
+import type { Access } from '../../api/newProject'
 import { LIMITS, requestText } from '../../api/recipes'
 import type { RecipeDetail } from '../../api/recipes'
 import { Button, IconButton } from '../../components/ui/Button'
@@ -12,7 +13,8 @@ import { Field, Select } from '../../components/ui/controls'
 import { useKept } from '../../lib/keptRequest'
 import { answersOf } from './useRecipeStart'
 import type { StartOrder } from './useRecipeStart'
-import { LOCK, asksForFile } from './words'
+import { RecipeFolder } from './RecipeFolder'
+import { LOCK, asksForFile, readsFolder } from './words'
 
 const NEW = ''
 const OWN = 'own'
@@ -77,6 +79,8 @@ export function StartRecipe({ recipe, projects, home, busy, error, onStart, onCl
   const [money, setMoney] = useKept(box, 'money', '')
   const [own, setOwn] = useKept(box, 'own', '')
   const [more, setMore] = useKept(box, 'more', '')
+  const [folder, setFolder] = useKept(box, 'folder', '')
+  const [access, setAccess] = useKept<Access>(box, 'access', 'edit')
   const [tried, setTried] = useState(false)
   const form = useRef<HTMLDivElement>(null)
 
@@ -108,7 +112,7 @@ export function StartRecipe({ recipe, projects, home, busy, error, onStart, onCl
       requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"], .k-field:has([role="alert"]) button')?.focus())
       return
     }
-    onStart({ recipe: recipe.id, title: recipe.title, text, files: files.filter((f): f is File => f !== null), project: to ?? null, taken: projects.map((p) => p.name), usd: usd === usual ? null : usd })
+    onStart({ recipe: recipe.id, title: recipe.title, text, files: files.filter((f): f is File => f !== null), project: to ?? null, taken: projects.map((p) => p.name), folder: to ? '' : folder.trim(), access: to || !folder.trim() ? null : access, usd: usd === usual ? null : usd })
   }
   return (
     <Dialog
@@ -139,6 +143,7 @@ export function StartRecipe({ recipe, projects, home, busy, error, onStart, onCl
             {money === OWN && <input className="k-in" inputMode="decimal" autoComplete="off" autoFocus aria-label="Your own amount in dollars" aria-invalid={(tried && noMoney) || undefined} placeholder="$1 to $10,000" value={own} onChange={(e) => setOwn(e.target.value)} />}
           </Field>
         </div>
+        {readsFolder(recipe.body) && <RecipeFolder project={to ?? null} folder={folder} access={access} onFolder={setFolder} onAccess={setAccess} />}
         <Field
           label={
             <>

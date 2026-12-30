@@ -1,6 +1,6 @@
 import { fmtUsd } from '../../api/engineSettings'
 import { LIMITS, toLines } from '../../api/recipes'
-import type { RecipeForm } from '../../api/recipes'
+import type { RecipeBody, RecipeForm } from '../../api/recipes'
 import { day, howLong } from '../../lib/when'
 
 /** How often a recipe was started: "used 2 times, last today", "used once, 3 May", "not used yet". */
@@ -41,6 +41,9 @@ export function formProblems(f: RecipeForm): FormProblems {
   else if (needs.some((l) => l.length > LIMITS.needLabel)) out.needs = `At most ${LIMITS.needLabel} characters on a line.`
   return out
 }
+
+/** Is it about a folder of yours ("List the main parts of the folder")? Then the window that starts it says which one is read. */
+export const readsFolder = (b: Pick<RecipeBody, 'overview' | 'procedure'>): boolean => [b.overview, ...b.procedure].some((l) => /\b(?:your|the|this) folder\b/i.test(l))
 
 /** Does this blank ask for a file? Then one can be chosen, and it goes along. */
 export const asksForFile = (label: string): boolean => /\bfiles?\b/i.test(label)

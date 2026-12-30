@@ -4,7 +4,7 @@ import { RecipesScreen } from '../screens/RecipesScreen'
 import { asksForFile } from '../screens/recipes/words'
 import { recipeById, recipeReads } from '../test/fixtures/recipes'
 import { errorEnvelope } from '../test/liveHarness'
-import type { RouteTable } from '../test/liveHarness'
+import type { Json, RouteTable } from '../test/liveHarness'
 import { CSV_B64, SETUP, csv, here, openPage } from '../test/startKit'
 import type { Page } from '../test/startKit'
 
@@ -121,6 +121,40 @@ it('a file that is asked for goes along, into a new project named after the reci
   expect(page.writes().map(([w]) => w)).toEqual(['POST /api/teams', 'POST /api/teams/pay/files', 'POST /api/say?dept=pay'])
   expect(JSON.stringify(page.writes()[1][1])).toContain(CSV_B64)
   expect(JSON.stringify(page.writes()[2][1])).toContain('Read hours.csv')
+})
+
+describe('a recipe about your folder', () => {
+  const ABOUT = { ...recipeById(UPDATE), title: 'Explain this folder', body: { overview: 'What is in your folder.', procedure: ['List the main parts of the folder'], needs: [] } }
+  const reads = (path: string, own: unknown[] = []): RouteTable => ({
+    [`GET /api/recipes/${UPDATE}`]: { ...ABOUT, versions: [{ version: 1, note: 'From Landing page', created_at: '2026-11-02T10:05:00Z', sha256: 'a' }], version: 1, current_version: 1 } as unknown as Json,
+    'GET /api/connectors/workdir': { path, usable: path !== '', access: 'edit' },
+    'GET /api/teams/folders': own as Json,
+  })
+  const field = (box: HTMLElement): HTMLElement => within(box).getByText('The folder it reads').closest<HTMLElement>('.k-field')!
+
+  it('says that none is chosen, and takes one for the new project', async () => {
+    const box = await openStart({ ...reads(''), 'POST /api/teams': { team: { id: 'x', name: 'X' }, folder: 'D:/Shop', access: 'read' }, 'POST /api/say?dept=x': SENT })
+    expect(await within(box).findByText('Landing page has no folder of yours, so the team finds nothing to read.')).toBeInTheDocument()
+    expect(within(box).getByRole('link', { name: 'Choose one' })).toHaveAttribute('href', '/settings?group=workdir')
+    fireEvent.change(within(box).getByRole('combobox', { name: 'Project' }), { target: { value: '' } })
+    expect(field(box)).toHaveTextContent('No folder is chosen, so the team finds nothing to read. Choose one here.')
+    fireEvent.change(within(box).getByRole('textbox', { name: 'The full path of the folder' }), { target: { value: 'D:/Shop' } })
+    fireEvent.click(within(box).getByRole('radio', { name: 'Only read' }))
+    await waitFor(() => expect(within(box).getByRole('combobox', { name: 'Budget' })).toBeEnabled())
+    go(box)
+    await waitFor(() => expect(here()).toMatch(/^\/team\/x/))
+    expect(page.writes()[0]).toEqual(['POST /api/teams', expect.objectContaining({ folder: 'D:/Shop', access: 'read' })])
+  })
+
+  it('names the folder that will be read: the one of the project, or the working folder', async () => {
+    const box = await openStart(reads('D:/Work', [{ team_id: 'p1', name: 'Landing page', path: 'D:/Landing', access: 'edit', usable: true }]))
+    expect(await within(box).findByText('D:/Landing')).toBeInTheDocument()
+    fireEvent.change(within(box).getByRole('combobox', { name: 'Project' }), { target: { value: 'p2' } })
+    expect(field(box)).toHaveTextContent('D:/Work')
+    fireEvent.change(within(box).getByRole('combobox', { name: 'Project' }), { target: { value: '' } })
+    expect(within(box).getByRole('textbox', { name: 'The full path of the folder' })).toHaveAttribute('placeholder', 'D:/Work')
+    expect(field(box)).toHaveTextContent('Your working folder, unless you choose another one.')
+  })
 })
 
 it('takes an amount of your own, and refuses one that is no amount', async () => {

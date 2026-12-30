@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { errorWords } from '../../api/client'
+import type { Access } from '../../api/newProject'
 import { useHere } from '../../hooks/useHere'
 import { useNewProject } from '../../hooks/useNewProject'
 import type { MadeProject } from '../../hooks/useNewProject'
@@ -25,6 +26,9 @@ export interface StartOrder {
   project: { id: string; name: string } | null
   /** The names a new project cannot have. */
   taken: string[]
+  /** The folder of yours that a new project works in, and what it may do there; '' for a new folder of its own. */
+  folder: string
+  access: Access | null
   /** The dollars of this start; null for the usual budget. */
   usd: number | null
 }
@@ -54,7 +58,7 @@ export function useRecipeStart(): { busy: boolean; error: string; gate: ReactEle
       dismissError()
       if (!(await pass())) return setBusy(false)
       if (!order.project) {
-        const made = await create({ name: nameFromRequest(order.title, order.taken), folder: '', access: null, brief: order.text, usd: order.usd, files: order.files })
+        const made = await create({ name: nameFromRequest(order.title, order.taken), folder: order.folder, access: order.access, brief: order.text, usd: order.usd, files: order.files })
         if (made.phase === 'done') emptyBox(answersOf(order.recipe)) // the project is there, and has the request in its own box until it is sent
         return
       }
