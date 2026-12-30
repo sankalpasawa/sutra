@@ -176,6 +176,30 @@ def test_the_standing_names_the_newest_project_of_several_teams(built, store):
     assert [(r.id, r.project_id) for r in [*store.listing(), store.get("web")]] == [("sales", "prj_000000000002"), ("web", "prj_000000000002"), ("web", "prj_000000000002")]
 
 
+def test_a_team_leaves_the_project_with_the_first_work_of_its_own(built, store):
+    site, alone = "prj_000000000001", "prj_000000000002"
+    built.sql("INSERT INTO projects(id, title, caps_json, created_at) VALUES (?,'Site',?,10)", site, json.dumps({"plan": [{"ref": t, "dept": t} for t in ("web", "sales")]}))
+    built.sql("INSERT INTO projects(id, title, caps_json, created_at) VALUES (?,'Alone',?,30)", alone, json.dumps({"plan": [{"ref": "web", "dept": "web"}]}))
+
+    def step(n: int, project: str, task: str) -> None:
+        built.sql("INSERT INTO agent_nodes(id, project_id, task_id, role, runtime, created_at) VALUES (?,?,?,'worker','engine',?)", f"nd_{n}", project, task, n)
+
+    def of() -> dict:
+        return {r.id: r.project_id for r in store.standing()}
+    add_task(built, 1, "web", "done", created=5)                            # its own work from before the project: the step is still to come
+    assert of() == {"web": site, "sales": site}
+    step(1, site, add_task(built, 2, "web", "crashed", created=11))
+    step(2, site, add_task(built, 3, "sales", "blocked", created=11))    # a step that waits for the other team
+    assert of() == {"web": site, "sales": site}
+    again = add_task(built, 4, "web", "queued", created=20)                 # tried again: a new task, and the step points at it
+    built.sql("UPDATE agent_nodes SET task_id=? WHERE id='nd_1'", again)
+    assert of() == {"web": site, "sales": site}
+    step(3, alone, add_task(built, 5, "web", "running", created=31))      # a project that it has for itself
+    assert of() == {"web": None, "sales": site}
+    add_task(built, 6, "sales", "queued", created=40)                       # work that you gave it by itself
+    assert of() == {"web": None, "sales": None}
+
+
 # ---- I4 ------------------------------------------------------------------------------------------------------------------------
 
 def test_a_healthy_chart_has_no_department_problems(store):
