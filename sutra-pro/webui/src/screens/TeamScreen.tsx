@@ -89,7 +89,7 @@ function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWi
   // the project's own row says which task can go on, and how the last one ended: it changes with the run
   useEffect(() => {
     if (state.status) onDept()
-  }, [state.status, state.outcome, onDept])
+  }, [state.runId, state.status, state.outcome, onDept])
   // until the request that was taken begins, only that row says how it stands
   useEffect(() => {
     if (comes === null) return

@@ -146,6 +146,12 @@ describe('Stop', () => {
     await waitFor(() => expect(writes()).toEqual([{ method: 'POST', url: `/api/tasks/${TASK}/stop`, body: {} }]))
   })
 
+  it('says what stays when builders work, also while the row of the team still says that it starts', async () => {
+    net()
+    mountRun(<StopRun />, { ...working, dept: { last_status: 'starting' } })
+    expect(await open()).toHaveTextContent('The 2 builders stop where they are. The 1 workflow that is built stays. You can go on from here at any time.')
+  })
+
   it('is there only while the run of now is at work', () => {
     net()
     const page = mountRun(<StopRun />, { state: { status: 'waiting' } })

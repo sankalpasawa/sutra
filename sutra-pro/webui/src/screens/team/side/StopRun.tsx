@@ -39,7 +39,9 @@ export function StopQuestion({ onClose, onStopped }: { onClose: () => void; onSt
   const [error, setError] = useState('')
   const crew = state.live.filter((l) => /^W-/.test(l.key)).length
   const built = nest?.root.done ?? 0
-  const text = comesOf(dept, state.runId !== '') !== null ? 'The team has not begun. Your request stays in the chat.' : [
+  // the run itself knows sooner than its team's row that it is at work
+  const begun = state.runId !== '' && state.status === 'running'
+  const text = !begun && comesOf(dept, state.runId !== '') !== null ? 'The team has not begun. Your request stays in the chat.' : [
     crew > 1 ? `The ${crew} builders stop where they are.` : 'The team stops where it is.',
     built > 0 ? `The ${several(built, 'workflow')} that ${built === 1 ? 'is' : 'are'} built ${built === 1 ? 'stays' : 'stay'}.` : '',
     isPlanned(nest) ? 'You can go on from here at any time.' : `The plan is not finished. When you go on, it is made again, from ${takenAlong(chat)}.`,
