@@ -594,7 +594,7 @@ export default {
   /** R8: a declared toolbar and its controls; any other flex row with >= 3 controls is a warning. */
   toolbar: { container: '.tb', control: '.ctl', genericControl: 'button, select, input, a, label', minGenericControls: 3 },
   /** R9: elements that must never collapse to nothing. */
-  stages: ['canvas', 'svg.wgsvg', '.org-stage-main', '.wgpane', '.vglobal-stage'],
+  stages: ['canvas', '.vglobal-stage'],
   /** R10: grids of cards whose rows must line up. */
   cardGrids: [
   ],
@@ -603,14 +603,13 @@ export default {
   messages: { message: '.ch-msg', head: 'time', media: 'img, svg, pre, table, video, canvas, ul' },
   /** R14: long text that must be clamped to a line limit unless the reader expanded it. */
   longText: [
-    { selector: '.atc-q', maxLines: 6 },
     { selector: '.ch-bubble', maxLines: 14 },
   ],
 
   /** R18: the boxes a message is written in (D576). Each one's resting border is told apart from what is behind it and from its own fill by `thresholds.fieldEdgeContrast`.
-   *  The box of a chat, the box of a request (Start, New project, a project that has not begun), the Attention answer box and its Start-from box.
+   *  The box of a chat, and the box of a request (Start, New project, a project that has not begun).
    *  A new box a person writes a message in is listed here, and takes `border: 1px solid var(--field-edge)`. */
-  fieldBoxes: ['.ch-write', '.rq', '.atc-box', '.atc-startfrom textarea'],
+  fieldBoxes: ['.ch-write', '.rq'],
 
   /** R16: elements that are MEANT to scroll sideways. Any other visible element with `overflow-x: auto|scroll` whose content is wider than
    *  its box is a finding (a row of chips or a card that runs out of its pane and hides the overflow behind a scrollbar). Every entry names

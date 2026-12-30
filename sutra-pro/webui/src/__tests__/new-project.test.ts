@@ -9,16 +9,12 @@ import {
   cleanName,
   createTeam,
   desktopFolderPicker,
-  fileKind,
-  fileLine,
   fileSize,
   filesOf,
   hasFiles,
   mapTeamMade,
-  newClientId,
   readBase64,
   refusalOf,
-  savedIn,
   sutraFolder,
   teamBody,
 } from '../api/newProject'
@@ -78,35 +74,15 @@ describe('teamBody (POST /api/teams, as the old box builds it)', () => {
   })
 })
 
-describe('newClientId', () => {
-  it('makes client_ids the server accepts', () => {
-    for (let i = 0; i < 20; i += 1) expect(newClientId()).toMatch(/^[A-Za-z0-9_-]{8,64}$/)
-    expect(newClientId()).not.toBe(newClientId())
-  })
-})
-
 describe('words', () => {
   it('collapses a name like the server', () => {
     expect(cleanName('  Pulse \t\n pilot  ')).toBe('Pulse pilot')
-  })
-
-  it('says where a project with no folder keeps its work', () => {
-    expect(savedIn('Pulse', false)).toBe('Saved in Documents/Sutra Pro/Pulse')
-    expect(savedIn('Pulse', true)).toBe('Saved in Documents\\Sutra Pro\\Pulse')
-    expect(savedIn('  ', false)).toBe('Saved in Documents/Sutra Pro, in a folder named after the project')
   })
 
   it('names the folder the server makes for a project with none, and none before there is a name', () => {
     expect(sutraFolder('  Pulse   pilot ', false)).toBe('~/Documents/Sutra Pro/Pulse pilot')
     expect(sutraFolder('Pulse', true)).toBe('Documents\\Sutra Pro\\Pulse')
     expect(sutraFolder('   ', true)).toBe('')
-  })
-
-  it('names a refused file once', () => {
-    expect(fileLine('a.xlsx', 'a.xlsx: Excel and PowerPoint files cannot be attached.')).toBe(
-      'a.xlsx: Excel and PowerPoint files cannot be attached.',
-    )
-    expect(fileLine('b.txt', 'The request was refused')).toBe('b.txt: The request was refused')
   })
 })
 
@@ -360,14 +336,5 @@ describe('fileSize — AttachBar.size', () => {
     expect(fileSize(-5)).toBe('0 B')
     expect(fileSize(Number.NaN)).toBe('0 B')
     expect(fileSize(Number.POSITIVE_INFINITY)).toBe('0 B')
-  })
-})
-
-describe('fileKind', () => {
-  it('reads the kind off the name: image, pdf, else text', () => {
-    for (const name of ['shot.png', 'shot.PNG', 'shot.jpg', 'shot.jpeg', 'a.gif', 'a.webp']) expect(fileKind(name)).toBe('image')
-    expect(fileKind('deck.pdf')).toBe('pdf')
-    expect(fileKind('deck.PDF')).toBe('pdf')
-    for (const name of ['brief.md', 'notes.docx', 'rows.csv', 'Makefile', 'x.pdf.txt']) expect(fileKind(name)).toBe('text')
   })
 })

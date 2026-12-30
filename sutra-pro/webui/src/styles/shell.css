@@ -8,60 +8,6 @@
   color: var(--fg);
 }
 
-.dot {
-  flex: none;
-  box-sizing: border-box;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--idle);
-}
-.dot.small {
-  width: 6px;
-  height: 6px;
-}
-.dot.needs {
-  background: var(--warn);
-}
-.dot.done {
-  background: var(--ok);
-}
-.dot.problem {
-  background: var(--bad);
-}
-.dot.idle {
-  background: transparent;
-  border: 1.5px solid var(--idle);
-}
-.dot.making {
-  background: transparent;
-  border: 2px solid var(--link);
-  border-right-color: transparent;
-}
-.dot.small.making,
-.dot.small.idle {
-  border-width: 1.5px;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .dot.making:not(.still) {
-    animation: dot-spin 0.9s linear infinite;
-  }
-}
-/* a still, whole ring: blue and thick, where idle is grey and thin. Also the dot of a team being made that has nothing active (D621, "Waiting"): it must not spin. */
-.dot.making.still {
-  border-right-color: var(--link);
-}
-@media (prefers-reduced-motion: reduce) {
-  .dot.making {
-    border-right-color: var(--link);
-  }
-}
-@keyframes dot-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 /* ---------------- main pane ---------------- */
 .main {
   flex: 1;

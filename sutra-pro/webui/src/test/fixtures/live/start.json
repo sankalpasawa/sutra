@@ -1,7 +1,4 @@
 {
-  "/api/teams/last": {
-    "dept": ""
-  },
   "/api/ops/welcome": {
     "seen": true,
     "facts": null
@@ -199,31 +196,6 @@
       }
     ],
     "next_after": 7
-  },
-  "/api/decided?limit=20": {
-    "total": 2,
-    "rows": [
-      {
-        "seq": 42,
-        "at": "2026-12-05T10:12:00Z",
-        "project_id": "prj_0123456789ab",
-        "node_id": "nod_000000000001",
-        "action": "gate.decided",
-        "decision": "allow",
-        "reason": "decided_by rule:decide_for_me: tier: Read-only access, for this project only",
-        "project_title": "Cafe website, menu page and opening-hours banner for the weekend launch"
-      },
-      {
-        "seq": 37,
-        "at": "2026-12-05T09:40:00Z",
-        "project_id": "prj_0123456789ab",
-        "node_id": "nod_000000000002",
-        "action": "gate.decided",
-        "decision": "deny",
-        "reason": "decided_by rule:decide_for_me: scope_violation: set aside",
-        "project_title": "Cafe website, menu page and opening-hours banner for the weekend launch"
-      }
-    ]
   },
   "/api/chats/cs_org/transcript?limit=100": {
     "session_id": "cs_org",
@@ -661,5 +633,88 @@
     },
     "live_call": null,
     "truncated": false
+  },
+  "/api/chats?include=archived": [
+    {
+      "id": "cs_org",
+      "node_id": "root",
+      "kind": "org",
+      "title": "Sutra",
+      "writable": true,
+      "status": "active",
+      "last_message_id": 7
+    },
+    {
+      "id": "cs_dept_web-design",
+      "node_id": "web-design",
+      "kind": "department",
+      "title": "sutra-pulse",
+      "writable": true,
+      "status": "active",
+      "last_message_id": 3
+    },
+    {
+      "id": "cs_org_2025",
+      "node_id": "root",
+      "kind": "org",
+      "title": "Plans for last year",
+      "writable": false,
+      "status": "archived",
+      "last_message_id": 12
+    }
+  ],
+  "/api/chats/cs_org/providers": {
+    "providers": [
+      {
+        "name": "claude",
+        "ready": true,
+        "why_not": "",
+        "model": "opus",
+        "models": [
+          "opus",
+          "sonnet"
+        ],
+        "plan": null,
+        "billing": "",
+        "chosen": true,
+        "can_pick": true,
+        "model_options": [
+          {
+            "slug": "opus",
+            "label": "Opus",
+            "efforts": [
+              "low",
+              "medium",
+              "high"
+            ]
+          },
+          {
+            "slug": "sonnet",
+            "label": "Sonnet",
+            "efforts": [
+              "low",
+              "medium",
+              "high"
+            ]
+          }
+        ],
+        "chat_model": "opus",
+        "chat_effort": "high"
+      }
+    ],
+    "chosen": "claude",
+    "kind": "org",
+    "agent": null,
+    "own": {
+      "provider": "claude",
+      "model": "opus",
+      "effort": "high"
+    },
+    "effective": {
+      "provider": "claude",
+      "model": "opus",
+      "effort": "high",
+      "source": "own"
+    }
   }
 }

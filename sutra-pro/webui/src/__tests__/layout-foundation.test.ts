@@ -195,10 +195,8 @@ describe('layout foundation: main.tsx import order', () => {
       'project.css',
       'graph.css',
       'vault.css',
-      'attention.css',
       'settings.css',
       'project-extras.css',
-      'start-extras.css',
       'a11y.css',
     ])
   })

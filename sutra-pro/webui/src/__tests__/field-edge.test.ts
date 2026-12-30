@@ -79,7 +79,7 @@ describe('--field-edge is 3:1 or more on every surface, in every theme block', (
 
 describe('every box a message is written in takes that border at rest', () => {
   it('names the boxes the layout audit measures, and the sheets exist (a gate that scans nothing proves nothing)', () => {
-    expect(config.fieldBoxes.length).toBeGreaterThanOrEqual(4)
+    expect(config.fieldBoxes.length).toBeGreaterThanOrEqual(2)
     expect(Object.keys(sheets).length).toBeGreaterThan(40)
   })
 

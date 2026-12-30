@@ -1,8 +1,8 @@
 /* Accessibility — ONE keyboard-focus ring across the app (tokens: --ring,
    --ring-offset). The bare :focus-visible covers every element; the listed
    selectors raise specificity so they restore the ring where a component set
-   `outline: none`. Rules that remove the ring on purpose (recipes.css, the
-   chat scroller `.lc-scroll`) stay. Pointer clicks don't trigger
+   `outline: none`. Rules that remove the ring on purpose (the words of
+   a chat or a request, whose whole box shows it) stay. Pointer clicks don't trigger
    :focus-visible, so this shows only for keyboard users. */
 
 :focus-visible,

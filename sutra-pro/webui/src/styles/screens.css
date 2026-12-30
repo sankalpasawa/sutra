@@ -41,29 +41,6 @@
   flex-direction: column;
 }
 
-/* the folder pill of ProjectSourcePick */
-.np-folder {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--card);
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
-}
-.np-folder:hover {
-  background: var(--sel);
-}
-
-@media (max-width: 620px) {
-  .only-wide {
-    display: none;
-  }
-}
-
 /* ---------------- project tabs ---------------- */
 .tabs {
   display: flex;

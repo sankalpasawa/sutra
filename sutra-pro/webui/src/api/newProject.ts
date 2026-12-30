@@ -115,9 +115,7 @@ export function filesOf(transfer: unknown): File[] | null {
 export const FAILED = 'That did not work. Try again.'
 
 export type Access = 'edit' | 'read'
-/** The two answers to "Allow Sutra Pro's team to read and edit files in <path>?" (create_project.js:24; connectors/workdir.py:57). */
-export const ACCESS_WORDS: Record<Access, string> = { edit: 'Read and edit', read: 'Read only' }
-
+/** What each answer means for the owner's own folder (connectors/workdir.py:57). */
 export const ACCESS_SAYS: Record<Access, string> = { edit: 'The team may read and change it', read: 'The team may only read it' }
 
 /* ---------------- request bodies (what this page sends) ---------------- */
@@ -171,24 +169,6 @@ export function teamBody(name: string, folder: string, access: Access | null): T
   return out
 }
 
-/** A client_id the server accepts (^[A-Za-z0-9_-]{8,64}$, api/projects.py:67); kept for a retry, so a
- *  second send of the same request starts nothing (D326). */
-export function newClientId(): string {
-  const raw =
-    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID()
-      : `web-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`
-  return raw.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64)
-}
-
-/** Where a project with no chosen folder keeps its work (team_admin.py:288-294; the old box's words, create_project.js:30-33).
- *  Before a name is typed the folder has none yet, so the line says it will be named after the project instead of printing a placeholder. */
-export function savedIn(name: string, win: boolean): string {
-  const clean = cleanName(name)
-  if (!clean) return 'Saved in ' + ['Documents', 'Sutra Pro'].join(win ? '\\' : '/') + ', in a folder named after the project'
-  return 'Saved in ' + ['Documents', 'Sutra Pro', clean].join(win ? '\\' : '/')
-}
-
 /** The folder a project with no folder of its own gets, as the server stores it (`~/Documents/Sutra Pro/<name>`; on Windows the old box
  *  wrote it from Documents, with no `~`). '' until a name is typed: the folder is named for it. */
 export function sutraFolder(name: string, win: boolean): string {
@@ -214,11 +194,6 @@ export function checkFiles(files: ReadonlyArray<{ name: string; size: number }>)
   })
 }
 
-/** One line of the files that could not be added: the server's sentence often starts with the name already. */
-export function fileLine(name: string, message: string): string {
-  return message.startsWith(name) ? message : `${name}: ${message}`
-}
-
 /* ---------------- what a chip says about a file (attach_bar.js:42-50, :57-66) ---------------- */
 
 const SIZE_UNITS = ['B', 'KB', 'MB'] as const
@@ -233,19 +208,6 @@ export function fileSize(bytes: number): string {
     i += 1
   }
   return `${i === 0 ? String(Math.round(v)) : v.toFixed(1)} ${SIZE_UNITS[i]}`
-}
-
-export type FileKind = 'image' | 'pdf' | 'text'
-
-/** The images a name alone marks as one (attach_bar.js:38). */
-const IMAGE_EXT = /\.(png|jpe?g|gif|webp)$/i
-
-/** What a file is, from its name — AttachBar.kindOf (attach_bar.js:50) with nothing uploaded yet,
- *  so the server's own `kind` is not there to ask: image, pdf, else text. */
-export function fileKind(name: string): FileKind {
-  if (IMAGE_EXT.test(name.trim())) return 'image'
-  if (/\.pdf$/i.test(name.trim())) return 'pdf'
-  return 'text'
 }
 
 export type RefusalField = 'name' | 'folder' | 'access'

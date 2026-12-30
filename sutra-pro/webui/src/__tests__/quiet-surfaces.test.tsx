@@ -1,9 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { quietNodeView } from '../api/node'
-import type { NodeView } from '../api/node'
-import { boxTeam, quietWire, runningTeams } from '../api/graph'
 import { applyQuiet } from '../api/orgTeams'
 import type { TeamRow } from '../api/orgTeams'
 import { mapStory } from '../api/agentStory'
@@ -14,8 +11,7 @@ import type { Harness } from '../test/liveHarness'
 import { FIVE, fnRow, QUIET_STATE } from '../test/stripKit'
 
 /* D621: every surface that said "Being made" or "running" from the stored graph state says Waiting when the engine says nothing is active (`quiet.seconds` of
- * GET /api/state?dept=, the one verdict D611 gave the project header and the step cards): the sidebar dot, the Start picker, the Agent Org cards and their function
- * chips, the workflow graph and the node drawer, the five function cards. The verdict is read ONCE for a team however many surfaces ask (no request per surface, no
+ * GET /api/state?dept=, the one verdict D611 gave the project header and the step cards): the sidebar mark, the project menu on Start and the five function cards. The verdict is read ONCE for a team however many surfaces ask (no request per surface, no
  * request per row) and nothing here decides it: no word list, no threshold of our own. */
 
 const TWO_H = 2 * 3600 + 3 * 60
@@ -23,14 +19,12 @@ const STATE_URL = (dept: string): string => `GET /api/state?dept=${dept}&since=1
 const QUIET = { ...QUIET_STATE, status: 'running', quiet: { seconds: TWO_H } }
 const ACTIVE = { ...QUIET_STATE, status: 'running' }
 
-const fnChip = (fn: string, status: string) => ({ id: `pulse.${fn}`, fn, status, chat_session_id: null })
 const dept = (id: string, name: string, over: Record<string, unknown> = {}) => ({
   id, name, purpose: '', node_status: 'idle', live_task_id: null, last_status: null, session_id: null, functions: [], ...over,
 })
 const PULSE = dept('pulse', 'Pulse', {
   node_status: 'running',
   live_task_id: 'tsk_000000000001',
-  functions: [fnChip('identity', 'running'), fnChip('adaptation', 'waiting'), fnChip('audit', 'filed')],
 })
 const OPS = dept('ops', 'Ops')
 
@@ -48,20 +42,10 @@ beforeEach(() => {
 const stateCalls = (): string[] => net!.calls().map((c) => c.url).filter((u) => u.startsWith('/api/state'))
 
 describe('applyQuiet: the one rule for a row', () => {
-  const row = (over: Partial<TeamRow> = {}): TeamRow => ({ id: 'pulse', name: 'Pulse', tone: 'making', word: 'Being made', sessionId: null, purpose: '', functions: [], ...over })
-  const fn = (status: 'running' | 'waiting' | 'filed', word: string) => ({ fn: 'identity' as const, who: 'Asha', tone: 'making' as const, word, status })
+  const row = (over: Partial<TeamRow> = {}): TeamRow => ({ id: 'pulse', name: 'Pulse', tone: 'making', word: 'Being made', sessionId: null, purpose: '', ...over })
 
-  it('only a function the engine reports running says Waiting (the others keep their word), and its dot stands still', () => {
-    const out = applyQuiet([row({ functions: [fn('running', 'Working'), fn('waiting', 'Waiting its turn'), fn('filed', 'Done')] })], { pulse: 90 })[0]
-    expect(out.word).toBe('Waiting')
-    expect(out.functions.map((f) => [f.word, f.still ?? false])).toEqual([['Waiting', true], ['Waiting its turn', false], ['Done', false]])
-  })
-
-  it('a chip is decided by the status the engine sent, never by its words', () => {
-    const odd = applyQuiet([row({ functions: [fn('running', 'Humming along')] })], { pulse: 5 })[0]
-    expect(odd.functions[0].word).toBe('Waiting')
-    const untouched = applyQuiet([row({ functions: [{ fn: 'identity', who: 'Asha', tone: 'making', word: 'Working' }] })], { pulse: 5 })[0]
-    expect(untouched.functions[0].word).toBe('Working')
+  it('a team being made whose run is quiet waits', () => {
+    expect(applyQuiet([row()], { pulse: 90 })[0]).toMatchObject({ word: 'Waiting' })
   })
 
   it('returns the very list it was given when no verdict applies, so every surface still shares one array', () => {
@@ -115,89 +99,6 @@ describe('the sidebar mark and the project menu on Start', () => {
     await waitFor(() => expect(stateCalls()).toHaveLength(1))
     expect(link('Pulse')).toHaveAttribute('title', 'Pulse: Being made')
     expect(mark(link('Pulse'))).toBe('live')
-  })
-})
-
-describe('the workflow graph', () => {
-  const wire = (over: Array<Record<string, unknown>> = []) => ({
-    nodes: [
-      { id: 'root', kind: 'root', label: 'Sutra Pro', status: 'idle' },
-      { id: 'pulse', kind: 'department', label: 'Pulse', status: 'running', dept_id: 'pulse' },
-      { id: 'pulse.identity', kind: 'function', label: 'Identity', status: 'running', dept_id: 'pulse', fn: 'identity' },
-      { id: 'pulse.step1', kind: 'step', label: 'Write copy', status: 'running', dept_id: 'pulse' },
-      { id: 'web', kind: 'department', label: 'Web', status: 'running', dept_id: 'web' },
-      { id: 'ops', kind: 'department', label: 'Ops', status: 'filed', dept_id: 'ops' },
-      ...over,
-    ],
-    edges: [],
-  })
-
-  it('names the team of every box, and the teams that have a box running (each once)', () => {
-    expect(boxTeam({ id: 'pulse', kind: 'department', dept_id: null })).toBe('pulse')
-    expect(boxTeam({ id: 'pulse.identity', kind: 'function', dept_id: 'pulse' })).toBe('pulse')
-    expect(boxTeam({ id: 'root', kind: 'root' })).toBe('')
-    expect(runningTeams(wire())).toEqual(['pulse', 'web'])                     // ops is filed; the root names none
-  })
-
-  it('a running box of a quiet team is waiting, with how long; a team with no verdict, or another state, is as the graph says', () => {
-    const out = quietWire(wire(), { pulse: TWO_H, web: null, ops: TWO_H })
-    expect((out.nodes ?? []).map((n) => [n.id, n.status])).toEqual([
-      ['root', 'idle'], ['pulse', 'waiting'], ['pulse.identity', 'waiting'], ['pulse.step1', 'waiting'], ['web', 'running'], ['ops', 'filed'],
-    ])
-    expect((out.nodes ?? [])[1].meta).toEqual({ quiet_s: TWO_H })
-    const w = wire()
-    expect(quietWire(w, {})).toBe(w)                                           // nothing to say: the very object, so the graph does not redraw
-    expect(w.nodes[1].status).toBe('running')                                  // the wire itself is never changed
-  })
-
-  async function mount(state: object): Promise<void> {
-    net = routeFetch({
-      'GET /api/graph?level=chart': wire(),
-      'GET /api/chart': { version: 1, nodes: [{ id: 'root', kind: 'root', name: 'Sutra Pro', parent_id: null, position: 0 }] },
-      'GET /api/chart/notes': { notes: [], total: 0 },
-      'GET /api/chart/changes?limit=50&newest=true': [],
-      'GET /api/chats': [],
-      'GET /api/departments': [dept('pulse', 'Pulse', { node_status: 'running', live_task_id: 'tsk_000000000001' }), dept('web', 'Web', { node_status: 'running', live_task_id: 'tsk_000000000002' })],
-      'GET /api/needs-you': [],
-      [STATE_URL('pulse')]: state,
-      [STATE_URL('web')]: ACTIVE,
-    })
-    const { AgentOrgScreen } = await import('../screens/AgentOrgScreen')
-    render(
-      <MemoryRouter initialEntries={['/agent-org?view=workflow']}>
-        <AgentOrgScreen />
-      </MemoryRouter>,
-    )
-    fireEvent.click(await screen.findByRole('button', { name: 'List' }))
-  }
-  const words = (): Array<[string, string]> =>
-    Array.from(document.querySelectorAll('.wgobtn')).map((b): [string, string] => [b.getAttribute('data-id') ?? '', b.querySelector('.wgost')?.textContent ?? ''])
-
-  it('the list of boxes says "waiting" for a quiet team and "running now" for one at work, from one read each', async () => {
-    await mount(QUIET)
-    await waitFor(() => expect(Object.fromEntries(words())['pulse']).toBe('waiting'))
-    expect(Object.fromEntries(words())).toMatchObject({ pulse: 'waiting', web: 'running now', ops: 'filed' })
-    expect(stateCalls().sort()).toEqual(['/api/state?dept=pulse&since=1000000000', '/api/state?dept=web&since=1000000000'])
-  })
-
-  it('a function box that waits with nobody named says plain "waiting", not "waiting on someone"', async () => {
-    const { statusWord } = await import('../three/graphRender')
-    expect(statusWord('waiting', 'function', undefined)).toBe('waiting')
-    expect(statusWord('waiting', 'function', 'adaptation')).toBe('waiting on Strategist')
-  })
-})
-
-describe('the node drawer', () => {
-  const view = (over: Partial<NodeView> = {}): NodeView => ({ status: 'running', statusWord: 'running now', tone: 'working', deptId: 'pulse', ...over }) as NodeView
-  it('says waiting, in the waiting tone, only for a running node of a quiet team', () => {
-    expect(quietNodeView(view(), { pulse: 5 })).toMatchObject({ status: 'waiting', statusWord: 'waiting', tone: 'waiting' })
-    const v = view()
-    expect(quietNodeView(v, { pulse: null })).toBe(v)
-    expect(quietNodeView(v, {})).toBe(v)
-    const filed = view({ status: 'filed', statusWord: 'filed', tone: 'done' })
-    expect(quietNodeView(filed, { pulse: 5 })).toBe(filed)
-    const noTeam = view({ deptId: null })
-    expect(quietNodeView(noTeam, { pulse: 5 })).toBe(noTeam)
   })
 })
 

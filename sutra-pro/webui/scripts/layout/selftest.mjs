@@ -65,7 +65,7 @@ export const BROKEN_HTML = `${HEAD}<body>
 <!-- R16 unexpected-hscroll: a row of chips wider than its pane, hidden behind a sideways scrollbar, on no allow-list entry -->
 <div class="chat-chips" style="width:200px;overflow-x:auto;white-space:nowrap"><span style="display:inline-block;width:600px;height:20px;background:#ccc"></span></div>
 <!-- R14 unclamped-long-text: a long question, far over its line limit, not clamped -->
-<p class="atc-q" style="width:150px">${LONG}</p>
+<p class="ch-bubble" style="width:150px">${LONG}</p>
 <!-- R17 clipped-top: a column centred with plain \`justify-content: center\` in a scroller shorter than it: its first child starts 50px above the top, where no scrolling reaches -->
 <div style="height:100px;overflow-y:auto;display:flex;flex-direction:column;justify-content:center"><div style="flex:none;height:200px;background:#ccc">tall child</div></div>
 <!-- R18 field-edge: the chat composer's textarea with the faint --line-2 border of issue 155: 1.57:1 on its own white fill, 1.45:1 on the pane behind it -->
@@ -102,10 +102,10 @@ export const GOOD_HTML = `${HEAD}<body>
 2
 3
 4</pre>
-<p class="atc-q" style="width:260px">one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen</p>
+<p class="ch-bubble" style="width:260px">one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen</p>
 <button style="font-size:12px">or pick a project</button>
 <!-- a long question the reader expanded with its own Show less button (aria-controls), which sits BESIDE the text, not around it: R14 lets it through -->
-<p class="atc-q" id="q-open" data-clamped="false" style="width:150px">${LONG}</p><button aria-expanded="true" aria-controls="q-open">Show less</button>
+<p class="ch-bubble" id="q-open" data-clamped="false" style="width:150px">${LONG}</p><button aria-expanded="true" aria-controls="q-open">Show less</button>
 <!-- the same tall column done right: it starts at the top (auto margins centre it when it fits), and a fixed box over a scroller is never cut by it -->
 <div style="height:100px;overflow-y:auto;display:flex;flex-direction:column;justify-content:flex-start"><div style="flex:none;height:200px;background:#ccc;margin-block:auto">tall child</div></div>
 <div style="height:100px;overflow-y:auto"><div style="position:fixed;top:-30px;left:0;width:10px;height:10px"></div><p>text</p></div>

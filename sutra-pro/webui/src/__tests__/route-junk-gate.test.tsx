@@ -60,7 +60,8 @@ interface RouteCase {
 }
 
 const ROUTE_URLS: RouteCase[] = [
-  { path: '/', heading: 'What should we make next?', shows: 'Yes. I am asking the web team to start on it.', urls: ['/api/ops/welcome', '/api/teams/last', '/api/engine/settings', '/api/chats/cs_org', '/api/chats/cs_org/messages?after=0&limit=200', '/api/decided?limit=20'] },
+  { path: '/', heading: 'What should we make next?', shows: '$20 budget', urls: ['/api/ops/welcome', '/api/engine/settings'] },
+  { path: '/?chat=1', heading: 'What should we make next?', shows: 'Yes. I am asking the web team to start on it.', urls: ['/api/ops/welcome', '/api/engine/settings', '/api/chats?include=archived', '/api/chats/cs_org', '/api/chats/cs_org/messages?after=0&limit=200'] },
   { path: '/attention', heading: 'Attention', shows: /The team has used the whole budget for this run/, urls: ['/api/heads-up', '/api/limits', '/api/ops/attention'] },
   {
     path: '/agent-org',
@@ -97,7 +98,7 @@ const ROUTE_URLS: RouteCase[] = [
     shows: /Ask asha for the next step 1/,
     urls: ['/api/runlist?dept=web-design', '/api/calls?dept=web-design&offset=0&limit=50'],
   },
-  { path: '/new', heading: 'Create project', shows: 'Create project', urls: [] },
+  { path: '/new', heading: 'Name it, and say where its files live.', shows: 'A folder I already have', urls: ['/api/engine/settings'] },
   { path: '/chat/cs_org', shows: 'Yes. I am asking the web team to start on it.', urls: ['/api/chats', '/api/chats/cs_org', '/api/chats/cs_org/messages?after=0&limit=200'] },
   {
     path: '/team/web-design',

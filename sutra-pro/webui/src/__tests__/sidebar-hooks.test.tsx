@@ -36,7 +36,7 @@ describe('useFind', () => {
     expect(result.current.active).toBe(true)
     await waitFor(() => expect(result.current.status).toBe('ready'))
     expect(net.calls().map((c) => `${c.method} ${c.url}`)).toEqual([VAULT, 'GET /api/find?q=bakery'])
-    await waitFor(() => expect(result.current.notes).toMatchObject([{ id: 'bakery-site/r1/menu.md', title: 'The menu', where: 'Bakery site / A menu', kind: 'artifact' }]))
+    await waitFor(() => expect(result.current.notes).toMatchObject([{ id: 'bakery-site/r1/menu.md', title: 'The menu', where: 'Bakery site', kind: 'artifact' }]))
     expect(result.current.result?.teams.map((t) => t.teamId)).toEqual(['bakery-site'])
     expect(result.current.result?.teams.every((t) => t.route?.startsWith('/team/'))).toBe(true)
   })

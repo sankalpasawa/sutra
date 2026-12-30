@@ -160,5 +160,24 @@
       "available": false,
       "on": false
     }
+  },
+  "/api/vault/search?q=sut&offset=0&limit=6": {
+    "query": "sut",
+    "documents": [
+      {
+        "path": "departments/web/runs/r1/report.md",
+        "title": "J2 run report",
+        "label": "J2 run report",
+        "kind": "artifact",
+        "filing": {
+          "department": "Web Design",
+          "run": "Take the decisions for me"
+        },
+        "snippet": "how sutra-pulse was planned"
+      }
+    ],
+    "counts": {
+      "documents": 1
+    }
   }
 }

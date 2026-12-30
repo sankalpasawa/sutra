@@ -52,10 +52,6 @@
     ],
     "next_after": 1
   },
-  "/api/decided?limit=20": {
-    "total": 0,
-    "rows": []
-  },
   "/api/chats/cs_org/transcript?limit=100": {
     "session_id": "cs_org",
     "source": "none",
@@ -73,5 +69,16 @@
     "meta": null,
     "live_call": null,
     "truncated": false
-  }
+  },
+  "/api/chats?include=archived": [
+    {
+      "id": "cs_org",
+      "node_id": "root",
+      "kind": "org",
+      "title": "Sutra",
+      "writable": true,
+      "status": "active",
+      "last_message_id": 1
+    }
+  ]
 }
