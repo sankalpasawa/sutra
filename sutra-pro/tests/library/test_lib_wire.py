@@ -146,17 +146,30 @@ def says(errors, *words) -> bool:
     return any(all(w in message for w in words) for _, message in errors)
 
 
+# what `engine/map_links.py` adds to a map that is served, from the records of the run (D896); map.json never has it
+LINKS = {"purpose", "covers", "method", "stage", "cycle", "later", "revises", "awaiting_real_run", "unbuilt", "files", "plans", "given"}
+
+
+def the_map(folder: Path, name: str) -> dict:
+    """The map/1 in `name`: a served one without the links, and with every other key it has."""
+    data = load(folder, name)
+    if name == "map.json":
+        return data
+    assert isinstance(data.pop("groups"), list) and all(LINKS <= set(w) for w in data["workflows"])
+    return {**data, "workflows": [{k: v for k, v in w.items() if k not in LINKS} for w in data["workflows"]]}
+
+
 # ---- real J2 output ------------------------------------------------------------------------------------------------------
 @pytest.mark.parametrize("scenario", ["site", "doc"])
 def test_the_map_j2_wrote_and_served_is_accepted_and_comes_back_unchanged(runs, scenario):
     folder = runs[scenario]
     for name in ("map.json", "map.live.json", "map.saved.json"):
-        doc = passes("map", load(folder, name))
+        doc = passes("map", the_map(folder, name))
         assert doc.nodes and doc.edges and doc.status.checks.run >= 0
 
 
 def test_a_site_run_map_has_the_function_row_the_teams_and_the_constellations(runs):
-    doc = passes("map", load(runs["site"], "map.saved.json"))
+    doc = passes("map", the_map(runs["site"], "map.saved.json"))
     assert [n.id for n in doc.nodes if n.kind == "function"] == [f"fn:{f}" for f in W.FUNCS]
     assert doc.teams and doc.constellations and doc.workflows
     assert any(e.kind == "speaks_to" and e.source.file == "chat.jsonl" for e in doc.edges)
@@ -278,7 +291,7 @@ def test_every_string_and_list_is_bounded_and_the_only_alias_is_schema():
 
 
 def test_the_models_are_closed_a_key_j2_does_not_write_is_refused(runs):
-    data = load(runs["site"], "map.saved.json")
+    data = the_map(runs["site"], "map.saved.json")
     data["nodes"][0]["colour"] = "red"
     assert says(shape_errors("map", data), "Extra inputs") or any("colour" in p for p, _ in shape_errors("map", data))
     data = load(runs["site"], "summary.json")

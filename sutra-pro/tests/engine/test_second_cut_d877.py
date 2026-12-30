@@ -4,6 +4,7 @@ import json
 import pytest
 
 from sutra_app.engine import j2_realization as R
+from sutra_app.library.wire import PlanChange
 
 GOAL = {"statement": "s", "done_when": ["a", "b", "c", "d"]}
 CHECKLIST = [{"id": f"K{n}", "item": i, "question": f"part {n} of item {i}?"} for n, i in enumerate((1, 1, 2, 2, 3, 4), 1)]
@@ -124,3 +125,4 @@ def test_the_change_row_names_the_pieces_of_a_cut_and_of_nothing_else(monkeypatc
     after, rows = s.split(GOAL, False, plan(), CHECKLIST, None)
     assert names(after) == ["One", "Big", "Reader", "Small"]
     assert {r["workflow"]: r.get("pieces", "none") for r in rows} == {"Big": ["One", "Big"], "Reader": "none", "Small": "none"}
+    assert [PlanChange.model_validate(r).model_dump(exclude_unset=True) for r in rows] == rows          # the library's closed record knows every key: in the strict mode one that it does not know ends the run

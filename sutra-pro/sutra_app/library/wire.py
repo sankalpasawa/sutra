@@ -946,6 +946,7 @@ class PlanChange(Value):
     weakest: Optional[Id] = None
     remedy: Optional[Text] = None
     axis: Optional[Id] = None
+    pieces: seq(Id) = []      # the workflows that a cut made of it (P325, D896)
 
 
 class PlanDeferred(Value):
