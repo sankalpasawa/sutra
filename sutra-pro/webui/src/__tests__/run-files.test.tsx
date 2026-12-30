@@ -6,6 +6,7 @@ import { errorEnvelope, routeFetch } from '../test/liveHarness'
 import type { Harness, RouteTable } from '../test/liveHarness'
 import { file, flow, mountRun } from '../test/runKit'
 import type { Given, Mounted } from '../test/runKit'
+import { NOTHING_SCORED } from '../test/fixtures/teamNeighbours'
 
 const D = 'dept=web-design'
 const plain = (body: string) => (): Response => new Response(body, { status: 200, headers: { 'Content-Type': 'text/plain' } })
@@ -42,6 +43,7 @@ function boot(routes: RouteTable = {}, given: Given = {}): Mounted {
     [read('receipts.jsonl')]: gone,
     [`GET /api/board?${D}`]: { entries: [] },
     'GET /api/teams/web-design/files': yours(),
+    [`GET /api/audit-scores?${D}`]: NOTHING_SCORED,
     [read('app/read.py')]: plain('import csv\n\nprint(1)\n'),
     ...routes,
   })
@@ -100,6 +102,15 @@ describe('an open file', () => {
     fireEvent.click(within(view).getByRole('button', { name: 'W1 Read the file' }))
     fireEvent.click(within(view).getByRole('button', { name: '1 workflow' }))
     expect(page.went).toEqual([{ side: 'workflow', of: 'W-1' }, { tab: 'map', at: 'W-1', through: true }])
+  })
+
+  it('says over what is in it when the Reviewer did not pass the work it belongs to, and nothing when it did', async () => {
+    const judged = (path: string, passed: boolean): object => ({ path, result: passed ? 'PASS' : 'NEEDS_REVISION', passed, items: [1, 4, 7] })
+    boot({ [`GET /api/audit-scores?${D}`]: { ...NOTHING_SCORED, files: [judged('app/read.py', false), judged('app/rows.csv', true)] }, [read('app/rows.csv')]: plain('a,b\n1,2\n') }, { view: { file: 'app/read.py' } })
+    expect(await screen.findByText('The Reviewer did not pass all of the work that this file belongs to: points 1, 4, 7 of what you asked for.')).toBeInTheDocument()
+    await open(/rows\.csv/)
+    await screen.findByRole('table')
+    expect(screen.queryByText(/The Reviewer did not pass/)).toBeNull()
   })
 
   it('a page is a sandboxed frame loaded by its address, and nothing of it is read as text', async () => {

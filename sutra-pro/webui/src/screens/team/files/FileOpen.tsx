@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
+import { fetchAuditScores, resultOf } from '../../../api/auditScores'
 import { showArtifactInFolder } from '../../../api/catalog'
 import { fetchFileText, fileFrameSrc, fileSrc } from '../../../api/teamResult'
 import type { DocRow } from '../../../api/teamResult'
@@ -18,7 +19,7 @@ import { baseName, extOf, fileKind } from '../../../lib/files'
 import { useRun } from '../RunContext'
 import { through } from '../map/nest'
 import { useRead } from '../side/useRead'
-import { several } from '../side/words'
+import { several, stampOf } from '../side/words'
 import { Changes } from './Changes'
 import { charterText } from './charter'
 import { copiesOf } from './copies'
@@ -40,6 +41,8 @@ export function FileOpen({ file, doc, roomy }: { file: TreeFile; doc: DocRow | u
   const yours = file.yours && picked === file.path && isText
   const changes = yours || (isText && at >= 0 && older !== undefined)
   const read = useRead(() => (!isText ? Promise.resolve('') : yours ? fetchYourFile(deptId, file.path, run) : fetchFileText(deptId, picked, run)), `${picked}|${yours}`)
+  // a sign that did not come is no reason to keep the file from you
+  const judged = useRead(() => (file.by ? fetchAuditScores(deptId, run).then((s) => resultOf(s, file.path), () => null) : Promise.resolve(null)), `${file.path}|${stampOf(state)}`).read
   const word = state.files.find((f) => extOf(f) === 'docx' && f.replace(/\.docx$/i, '') === file.path.replace(/\.[^.]+$/, ''))
 
   const openFolder = async (): Promise<void> => {
@@ -86,6 +89,9 @@ export function FileOpen({ file, doc, roomy }: { file: TreeFile; doc: DocRow | u
       }
     >
       {said}
+      {judged.status === 'ready' && judged.data?.passed === false && (
+        <p className="k-t13 k-ask rf-said">{`The Reviewer did not pass all of the work that this file belongs to: ${judged.data.items.length === 1 ? 'point' : 'points'} ${judged.data.items.join(', ')} of what you asked for.`}</p>
+      )}
       {changes && mode === 'changes' ? (
         <Compared key={picked} before={yours ? file.path : older!.file} after={yours ? null : picked} name={file.path} against={yours ? 'what the team saved' : older!.label} />
       ) : kind === 'frame' ? (
