@@ -7,7 +7,7 @@ import { render } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { vi } from 'vitest'
-import { bootServed, routeFetch } from './liveHarness'
+import { bootServed, LISTS, routeFetch } from './liveHarness'
 import type { Harness, RouteTable } from './liveHarness'
 
 let open: { h: Harness; unboot: () => void } | null = null
@@ -15,7 +15,7 @@ let open: { h: Harness; unboot: () => void } | null = null
 /** Serve `table`, import the module graph fresh, and render what `build` returns (it gets the freshly imported modules' loader). */
 export async function openServed(table: RouteTable, build: () => Promise<ReactElement>, entry = '/settings'): Promise<Harness> {
   const unboot = bootServed()
-  const h = routeFetch(table)
+  const h = routeFetch({ ...LISTS, ...table })
   open = { h, unboot }
   vi.resetModules()
   const element = await build()

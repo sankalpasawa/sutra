@@ -13,8 +13,8 @@ const FACTS = {
 describe('welcome pure helpers', () => {
   it('humanBytes reads sizes into words, unknown for a non-number', () => {
     expect(humanBytes(0)).toBe('0 B')
-    expect(humanBytes(1024)).toBe('1.0 KB')
-    expect(humanBytes(1048576)).toBe('1.0 MB')
+    expect(humanBytes(1024)).toBe('1 KB')
+    expect(humanBytes(1572864)).toBe('1.5 MB')
     expect(humanBytes(null)).toBe('unknown')
     expect(humanBytes(-1)).toBe('unknown')
   })

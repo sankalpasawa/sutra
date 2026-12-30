@@ -62,7 +62,7 @@ export function ReadSkill({ entry }: { entry: LibraryEntry }): ReactElement {
     if (text === null) return <Failed title="The text could not be read" text="Sutra Pro did not answer. Nothing is lost." onRetry={textAgain} />
     if (!path) return <Nothing title={read.data ? 'This version has no text any more' : 'The Library does not list it'} text={read.data ? 'Choose another version at the top.' : 'A skill is listed only when a run made it.'} />
     return (
-      <div className="lb-read">
+      <div className="lb-read md-note">
         <article className="k-pr" ref={article}>
           <h1>{title}</h1>
           <Markdown className="md-doc" text={body} />

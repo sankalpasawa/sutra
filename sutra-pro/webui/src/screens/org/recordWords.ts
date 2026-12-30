@@ -90,7 +90,7 @@ export function plainLine(text: string): string {
   return ENGINE.test(said) ? '' : said
 }
 /** Words that an agent wrote itself: whom they are for, the names of the five and the numbers of the workflows as everywhere in the app. */
-export const plainWords = (text: string): string => plainMessage(text.replace(/\bJ2\.[a-h]:?\s*/g, '')).replace(/\bW-(?=\d)/g, 'W').replace(/@(?=you\b)/g, '').trim()
+export const plainWords = (text: string): string => plainMessage(text.replace(/\bJ2\.[a-h]:?\s*/g, '')).replace(/@(?=you\b)/g, '').trim()
 
 /** The engine keeps so many letters of the last message of an agent, and does not say that it went on. */
 const KEPT = 140

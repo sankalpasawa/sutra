@@ -194,7 +194,7 @@ export function checkFiles(files: ReadonlyArray<{ name: string; size: number }>,
 const SIZE_UNITS = ['B', 'KB', 'MB'] as const
 
 /** A file's size in the chip's own words — AttachBar.size (attach_bar.js:42-47): bytes whole,
- *  KB and MB to one decimal, anything that is not a finite size 0 B. */
+ *  KB and MB to at most one decimal, anything that is not a finite size 0 B. */
 export function fileSize(bytes: number): string {
   let v = Number.isFinite(bytes) ? Math.max(0, bytes) : 0
   let i = 0
@@ -202,7 +202,7 @@ export function fileSize(bytes: number): string {
     v /= 1024
     i += 1
   }
-  return `${i === 0 ? String(Math.round(v)) : v.toFixed(1)} ${SIZE_UNITS[i]}`
+  return `${Number(v.toFixed(i === 0 ? 0 : 1))} ${SIZE_UNITS[i]}`
 }
 
 export type RefusalField = 'name' | 'folder' | 'access'

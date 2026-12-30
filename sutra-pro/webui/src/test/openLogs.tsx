@@ -5,7 +5,7 @@
 import { render } from '@testing-library/react'
 import { HashRouter, MemoryRouter } from 'react-router-dom'
 import { vi } from 'vitest'
-import { bootServed, routeFetch } from './liveHarness'
+import { bootServed, LISTS, routeFetch } from './liveHarness'
 import type { Harness, RouteTable } from './liveHarness'
 
 let open: { h: Harness; unboot: () => void; hash: string } | null = null
@@ -20,7 +20,7 @@ export interface OpenOptions {
 export async function openLogs(table: RouteTable, o: OpenOptions = {}): Promise<Harness> {
   const entry = o.entry ?? '/logs'
   const unboot = bootServed()
-  const h = routeFetch(table)
+  const h = routeFetch({ ...LISTS, ...table })
   open = { h, unboot, hash: window.location.hash }
   vi.resetModules()
   const { LogsScreen } = await import('../screens/LogsScreen')

@@ -208,6 +208,8 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
   const said = new Set<string>()
   const labels: Label[] = [], marks: Disc[] = []
   const pending: Array<{ n: Placed; x: number; y: number; kind: 'ask' | 'bad'; o: number }> = []
+  /** Where a name on top of a circle stands. */
+  const onTop = (y: number, F: number): number => y - F - 7 * smooth(fit * 0.6, fit * 0.95, F)
   const beside = (n: Placed, f: Placed | null): number => (f && f.depth > 0 && !within(n, f) && !within(f, n) ? 1 : 0)
 
   const node = (n: Placed, up: number): void => {
@@ -240,8 +242,8 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
       const need = Math.max(step(54, 58, F), step(30, 34, F) * mix((f) => (f === n.parent ? 1 : 0))) * t * (light < 1 ? 1 - v.openT : 1) * smooth(0.35, 0.65, o) * (1 - mid)
       // at the whole view the lowest ones wear it below, which leaves the middle free
       const low = n.depth === 1 && !isTeam(n) && n.Y > 420 ? 1 - step(fit * 0.52, fit * 0.56, F) : 0
-      const high = y - F - 7 * smooth(fit * 0.6, fit * 0.95, F)
-      const label = { id: n.c.id, tag: n.c.tag, name: n.c.name, x, done: s === 'done' && !isTeam(n), F, cx: x, cy: y }
+      const high = onTop(y, F)
+      const label = { id: n.c.id, tag: n.c.tag, name: n.c.name, x, done: s === 'done' && !isTeam(n), F, cx: x, cy: y, kids: n.kids.map((k) => ({ x: sx(k.X), y: sy(k.Y), r: k.R * cam.k })) }
       if (need * low > 0.02) labels.push({ ...label, y: y + F + 5, o: need * low, low: true, away: F + 5, turns: false })
       if (need * (1 - low) > 0.02 && high > 4 && F < fit * 3.6) labels.push({ ...label, y: high, o: need * (1 - low), away: y - high, turns: n.Y >= (n.parent as Placed).Y })
     }
@@ -287,6 +289,9 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
         else g.mark('face', mx, my, size / 2, a)
       }
     }
+    // a team with nothing in it yet, too small for its name: it wears the name on its edge, like the teams beside it
+    const rim = isTeam(n) && !n.crowded && !far ? (1 - near) * t * step(18, 22, F) : 0
+    if (rim > 0.02) labels.push({ id: c.id, tag: '', name: c.name, x, y: onTop(y, F), o: rim, done: false, F, cx: x, cy: y, away: y - onTop(y, F), turns: n.Y >= (n.parent as Placed).Y, kids: [] })
     if (c.news) {
       const [ux, uy] = NEWS, px = x + ux * F, py = y + uy * F, r = F < 20 ? 2.5 : 4
       g.disc(px, py, r + 2, 'bg', a)

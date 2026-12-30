@@ -73,7 +73,7 @@ export function NoteView({ note, gone, article, words, notice, onLink, onRetry }
   if (note === null) return <div className="vt-note"><Failed title="This note could not be opened" text="Sutra Pro did not answer. Nothing is lost." onRetry={onRetry} /></div>
   const line = writtenWords(note, flow)
   return (
-    <div className="vt-note" ref={top}>
+    <div className="vt-note md-note" ref={top}>
       {notice && <p className="vt-notice" role="status">{notice}</p>}
       <article className="k-pr" ref={article}>
         <h1 tabIndex={-1} title={`The file: ${inRun(note.path)}`}><Marked text={note.name} words={words} /></h1>

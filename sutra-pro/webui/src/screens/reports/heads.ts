@@ -9,7 +9,7 @@ export interface Head {
   h1: string
   sub?: string
 }
-/** "31 minutes", "2 h 4 min". */
+/** "31 minutes", "74 min", "3 h 4 min". */
 export const longTime = (s: number): string => (s >= 60 && s < 3570 ? count(Math.round(s / 60), 'minute') : minutes(s))
 
 /** "today at 08:05", "12 Dec at 08:05". */

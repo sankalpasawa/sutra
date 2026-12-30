@@ -58,7 +58,7 @@
 .ch-over { flex: none; gap: 10px; width: 100%; max-width: 752px; margin: 0 auto; padding: 0 16px 10px; }
 .ch-missed { display: block; }
 .ch-many { flex: none; gap: 4px; margin: 0 16px 6px; }
-.ch-ask { flex: none; margin: 0 16px 16px; max-height: 70%; overflow-y: auto; }
+.ch-ask { flex: none; margin: 0 16px 16px; padding: 14px; max-height: 70%; overflow-y: auto; }
 
 .ch-hits { list-style: none; margin: 0 -12px; padding: 0; }
 .ch-hit { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }

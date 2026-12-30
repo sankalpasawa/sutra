@@ -77,7 +77,8 @@ export function standingOf(f: Facts): Standing {
     return state.saved && open ? { ...now, word: `Earlier run, ${several(open, 'open point')}` } : now
   }
   if (isRunning(state)) {
-    const crew = nest ? flowsIn(nest.root).filter((n) => n.state === 'live' || (n.state === 'bad' && atIt(hands, n.id))) : [], bad = mending(nest, hands)
+    // until the map is read, the team's own list says who is at work
+    const crew = nest ? flowsIn(nest.root).filter((n) => n.state === 'live' || (n.state === 'bad' && atIt(hands, n.id))).length : state.live.filter((l) => /^W-/.test(l.key)).length, bad = mending(nest, hands)
     const working = (h1: string, sub: string): Standing => at('working', state.quietS === null ? 'live' : 'wait', state.quietS === null ? 'Working' : 'Waiting', h1, sub)
     if (state.quietS !== null) return working('Nothing moves at the moment.', `No one has been at work for ${howLong(state.quietS)}. ${built}`.trim())
     if (bad) {
@@ -87,7 +88,7 @@ export function standingOf(f: Facts): Standing {
     if (doing === 0) return working('Reading your request.', 'The Chief of Staff makes sure that it is clear.')
     if (doing === 1) return working(total > 1 ? `The plan has ${total} workflows so far.` : 'Planning the work.', 'The Planner splits your request into workflows.')
     if (doing === 3) return working('The work is being checked.', built)
-    return working(crew.length ? builders(crew.length) : 'The next work is being handed out.', built)
+    return working(crew ? builders(crew) : nest ? 'The next work is being handed out.' : 'The team is at work.', built)
   }
   if (signedOut(state)) return at('signed-out', 'stop', 'Stopped', stoppedOn(state, chat, `${providerOf(state.error || state.outcome)} was signed out.`), further('It goes on from there.'))
   if (/^Stopped: budget reached/.test(state.outcome)) return at('budget', 'stop', 'Stopped', budgetLine(state), safe)

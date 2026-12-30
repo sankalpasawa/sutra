@@ -19,7 +19,7 @@ import { leftOpen } from './projectStanding'
 import { FINAL } from './projectText'
 
 const TABS: ReadonlyArray<{ key: RunTab; label: string; icon: IconName }> = [
-  { key: 'map', label: 'Map', icon: 'tree' },
+  { key: 'map', label: 'Map', icon: 'map' },
   { key: 'page', label: 'Page', icon: 'globe' },
   { key: 'plan', label: 'Plan', icon: 'list' },
   { key: 'files', label: 'Files', icon: 'folder' },

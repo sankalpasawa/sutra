@@ -53,8 +53,9 @@ describe('before it is sent', () => {
     const files = await within(box).findByRole('list', { name: 'What is sent' })
     expect(within(files).getAllByRole('listitem')).toHaveLength(2)
     expect(files).toHaveTextContent(TEXT)
-    fireEvent.click(button(box, 'See what is sent')!)
+    fireEvent.click(button(box, 'Hide what is sent')!)
     expect(within(box).queryByRole('list', { name: 'What is sent' })).toBeNull()
+    expect(button(box, 'See what is sent')).toBeTruthy()
   })
 
   it('what the check found stops it: each finding once, no way to send, and a way to check again', async () => {

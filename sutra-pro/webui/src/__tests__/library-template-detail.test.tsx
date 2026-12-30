@@ -42,11 +42,13 @@ describe('what it is', () => {
     expect(within(part(panel, 'Code checks')).getAllByRole('listitem').map((x) => x.textContent)).toEqual(['the output says what it is for', 'rows are given'])
   })
 
-  it('an earlier version opens in its place', async () => {
+  it('an earlier version opens in its place, and each says what it changed', async () => {
     const { panel } = await open({}, { [`${READ}%402&family=library%2Fgoal%2Fwork%2Ftest-pulse-r1`]: wireTemplateDetail({ version: 2 }) })
+    expect(panel).toHaveTextContent('2 fields are new: sender_count, thread_count.')
     fireEvent.change(within(panel).getByRole('combobox', { name: 'Version' }), { target: { value: '2' } })
     await waitFor(() => expect(where()).toContain('%402'))
     await waitFor(() => expect(within(screen.getByRole('complementary', { name: 'Template' })).getByRole('combobox', { name: 'Version' })).toHaveValue('2'))
+    expect(screen.getByRole('complementary', { name: 'Template' })).toHaveTextContent('The rules changed.')
   })
 })
 

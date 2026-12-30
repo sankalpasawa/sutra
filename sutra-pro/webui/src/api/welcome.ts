@@ -64,7 +64,7 @@ export function humanBytes(n: unknown): string {
     v /= 1024
     i += 1
   }
-  return `${i === 0 ? String(Math.round(v)) : v.toFixed(1)} ${units[i]}`
+  return `${Number(v.toFixed(i === 0 ? 0 : 1))} ${units[i]}`
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)

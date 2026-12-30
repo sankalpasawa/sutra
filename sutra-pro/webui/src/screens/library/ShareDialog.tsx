@@ -69,8 +69,8 @@ export function ShareDialog({ name, item, dept, onClose }: { name: string; item:
       foot={
         <>
           {seen && seen.files.length > 0 && (
-            <Button look="ghost" icon="eye" aria-expanded={listed} onClick={() => setListed((v) => !v)}>
-              See what is sent
+            <Button look="ghost" icon="eye" onClick={() => setListed((v) => !v)}>
+              {listed ? 'Hide what is sent' : 'See what is sent'}
             </Button>
           )}
           <span className="k-gr" />

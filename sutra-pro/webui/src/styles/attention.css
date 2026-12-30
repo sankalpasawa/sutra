@@ -13,6 +13,7 @@
 
 /* ---- the open one ---- */
 .at-pane { flex: 1; min-width: 0; padding: 34px 32px 16px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 24px; overflow-y: auto; }
+.at-pane:focus { outline: 0; }
 .at-pane > * { flex: none; }
 .at-one { width: 100%; max-width: 600px; display: flex; flex-direction: column; gap: 18px; }
 .at-then { padding: 12px 16px; border-style: dashed; }

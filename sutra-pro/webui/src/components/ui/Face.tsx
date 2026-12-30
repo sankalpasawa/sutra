@@ -64,7 +64,7 @@ export function Face({ kind, size = 24, state = 'idle', move, no, title }: { kin
     </g>
   )
   return (
-    <span className="face" style={{ width: box, height: box }} title={title ?? (kind === 'builder' ? `Builder${no ? ` ${no}` : ''}` : JOB[kind])} aria-hidden="true">
+    <span className={`face${state === 'wait' && kind !== 'builder' ? ' aside' : ''}`} style={{ width: box, height: box }} title={title ?? (kind === 'builder' ? `Builder${no ? ` ${no}` : ''}` : JOB[kind])} aria-hidden="true">
       <svg ref={svg} width={box} height={box} viewBox={move ? '-8 -5 64 64' : '0 0 48 48'}>
         <g data-part="head" className="face-head">
           <path d={d} fill={`var(--face-${kind})`} className={kind === 'builder' ? 'face-edge' : undefined} />

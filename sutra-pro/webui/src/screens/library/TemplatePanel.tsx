@@ -129,7 +129,7 @@ function Body({ d }: { d: TemplateDetail }): ReactElement {
           ) : (
             d.origin !== 'agent' && 'It came with Sutra. '
           )}
-          {shown?.changes && `${changeWords(shown.changes)}.`}
+          {shown?.changes && changeWords(shown.changes)}
         </p>
       </div>
 

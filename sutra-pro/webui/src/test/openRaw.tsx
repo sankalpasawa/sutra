@@ -7,7 +7,7 @@ import { render, screen, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { vi } from 'vitest'
-import { bootServed, routeFetch } from './liveHarness'
+import { bootServed, LISTS, routeFetch } from './liveHarness'
 import type { Harness, RouteTable } from './liveHarness'
 
 /** The router's address as the screen leaves it. */
@@ -22,7 +22,7 @@ let open: { h: Harness; unboot: () => void } | null = null
 /** `entry` is the address inside the router (`/raw`, `/raw?team=web&run=r1`); `extra` is drawn beside the screen (a link a test follows). */
 export async function openRaw(table: RouteTable, entry = '/raw', extra: ReactNode = null): Promise<Harness> {
   const unboot = bootServed()
-  const h = routeFetch(table)
+  const h = routeFetch({ ...LISTS, ...table })
   open = { h, unboot }
   vi.resetModules()
   const { RawChatScreen } = await import('../screens/RawChatScreen')

@@ -96,6 +96,7 @@ export function ProjectChat(): ReactElement {
         <NeedsQuestion
           item={now.item}
           from={from}
+          builder={flow && whole.hands.get(flow.id)?.builder}
           show={show}
           sending={sent[now.key]}
           onOption={(i) => void send(now, () => answerStepQuestion(id, now.item!.messageId, i + 1))}

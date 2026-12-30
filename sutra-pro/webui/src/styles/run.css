@@ -44,7 +44,8 @@
 /* ---- the foot: who is at work, what just happened ---- */
 .run-strip { flex: none; height: 127px; padding: 10px 32px 14px; border-top: 1px solid var(--border); display: flex; flex-direction: column; }
 .run-strip > header { flex: none; display: flex; align-items: center; gap: 12px; height: 24px; font-size: 12px; color: var(--muted); }
-.run-strip > header .btn { height: 24px; padding: 0 6px; font-size: 12px; font-weight: 400; color: var(--muted); }
+.run-strip > header .btn { gap: 3px; height: 24px; padding: 0 6px; border: 0; font-size: 12px; font-weight: 400; color: var(--muted); }
+.run-strip > header .btn > .icon { width: 12px; height: 12px; }
 .run-next { text-align: right; }
 .run-line { display: flex; align-items: center; gap: 10px; height: 26px; min-width: 0; font-size: 14px; }
 .run-line > .icon { color: var(--muted); }
@@ -52,12 +53,14 @@
 .run-who:has(> .run-of) { display: flex; }
 .run-who > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
 .run-who > .run-of { flex: 0 1000 auto; min-width: 26px; }
-.run-when { width: 40px; flex: none; font-size: 12px; }
+.run-when { width: 40px; flex: none; font-size: 12px; white-space: nowrap; }
+.run-when.far { width: 108px; }
 .run-you { width: 18px; flex: none; display: inline-flex; justify-content: center; }
 
 /* ---- nothing runs yet ---- */
 .run-idle { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 24px; padding: 24px 24px 90px; }
 .run-folder { gap: 8px; max-width: 100%; }
+.run-folder > .k-row { gap: 0; }
 .run-may { flex: none; }
 
 @media (max-width: 900px) {

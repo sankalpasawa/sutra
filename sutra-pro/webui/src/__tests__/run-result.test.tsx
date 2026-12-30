@@ -138,7 +138,7 @@ describe('what you asked for', () => {
     fireEvent.click(within(await about()).getByRole('button', { name: 'How it was checked' }))
     const table = await screen.findByRole('table', { name: 'What you asked for, and how it was proved' })
     expect(within(table).getAllByRole('row').slice(1).map((r) => r.textContent)).toEqual([expect.stringContaining('It opened in a browser.'), expect.stringContaining('Two rows have none.')])
-    expect(screen.getByText(/4 of 4 passed/)).toBeInTheDocument()
+    expect(screen.getByText('Checked twice: by its builder, then by the Reviewer.')).toBeInTheDocument()
     fireEvent.click(await screen.findByRole('button', { name: 'the total is right.' }))
     expect(page.went).toEqual([{ side: 'workflow', of: 'W-1' }])
     fireEvent.click(screen.getByRole('button', { name: 'Back to the result' }))

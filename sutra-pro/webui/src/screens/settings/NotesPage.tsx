@@ -13,7 +13,7 @@ import { headOf, Part, problemOf, Ready, Said } from './pieces'
 import { SettingsFrame } from './SettingsFrame'
 import { tellIndex } from './useIndexCounts'
 
-const EXAMPLE: Record<NoteGroup, string> = { 'about-you': 'Who you are, in one line', work: 'Something that is true for a while', preferences: 'How you like it done' }
+const EXAMPLE: Record<NoteGroup, string> = { 'about-you': 'Who you are, in one line', work: 'Something that is true for a while', preferences: 'Add how you like it' }
 const NAME: Record<NoteGroup, string> = { 'about-you': 'About you', work: 'Your work', preferences: 'How you like it done' }
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 

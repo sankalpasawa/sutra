@@ -59,7 +59,7 @@ export function taskWords(t: RecurringTask, now: Date = new Date()): TaskWords {
   if (!t.enabled) return { mark: 'stop', next: 'paused', last: t.pausedReason || last }
   const next = due ? comingWords(due, now) : 'not known'
   if (t.lastRun?.result === 'working') return { mark: 'live', next, last }
-  if (t.waitsForYou) return { mark: 'ask', next: `${next}, after your answer`, last }
+  if (t.waitsForYou) return { mark: 'ask', next, last: RESULT.waiting }
   if (t.lastRun?.result === 'held') return { mark: 'ask', next, last }
   if (t.lastRun?.result === 'crashed') return { mark: 'bad', next, last }
   return { mark: 'next', next, last }

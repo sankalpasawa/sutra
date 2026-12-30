@@ -47,6 +47,7 @@
 .rr-runs .rr-person, .rr-record .rr-person { gap: 8px; }
 .rr-runs .r, .rr-times .r { white-space: nowrap; }
 .rr-runs:focus, .rr-record:focus { outline: 0; }
+.rr-tools + div:has(> .rr-record) { margin-top: -14px; }
 .rr-again > .rr-more { margin-left: 12px; }
 .rr-filters { display: flex; flex-wrap: wrap; gap: 10px; }
 .rr-check { appearance: none; flex: none; display: grid; place-content: center; width: 16px; height: 16px; margin: 0; border: 1px solid var(--muted); border-radius: 4px; }
@@ -88,7 +89,7 @@
 .rr-track { display: block; }
 .rr-track > i { display: block; height: 10px; border-radius: 0 4px 4px 0; background: var(--fg2); }
 .rr-pairs { list-style: none; display: flex; flex-direction: column; gap: 6px; }
-.rr-pairs > li { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 12px; align-items: center; }
+.rr-pairs > li { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 12px; align-items: center; }
 .rr-pair-bar { display: flex; align-items: center; gap: 8px; height: 13px; line-height: 13px; }
 .rr-pair-bar > i { flex: none; width: calc((100% - 52px) * var(--part)); height: 8px; border-radius: 0 4px 4px 0; background: var(--fg2); }
 .rr-pair-bar.other { color: var(--muted); }

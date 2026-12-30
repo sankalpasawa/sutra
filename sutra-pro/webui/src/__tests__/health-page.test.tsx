@@ -45,7 +45,7 @@ it('says that all works only when every check was made', async () => {
 it('beside a problem, the checks that were not made are counted, never called good', async () => {
   await open({ [DOCTOR]: report(check('chrome', 'warn', 'not found'), check('python', 'ok', '3.12.7'), check('claude', 'skip', 'not checked (offline)')) })
   await waitFor(() => expect(h1()).toBe('One thing to look at.'))
-  expect(screen.getByText(/Of the 3 checks 1 was not made\./)).toBeTruthy()
+  expect(screen.getByText(/^2 of 3 things were checked/)).toBeTruthy()
 })
 
 it('has the closed room, the working folder and the recurring work, each with the way to put it right', async () => {

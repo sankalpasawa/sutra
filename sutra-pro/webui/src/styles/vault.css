@@ -38,14 +38,6 @@
 .vt-by a { color: var(--fg2); text-decoration: underline; text-decoration-color: var(--border2); text-underline-offset: 3px; }
 .vt-by a:hover { color: var(--fg); }
 .vt-notice { max-width: 680px; margin-bottom: 14px; padding: 8px 12px; border: 1px solid var(--border2); border-radius: var(--radius-sm); font-size: 13px; line-height: 18px; }
-.vt-note .md-doc { max-width: none; font-size: 15px; line-height: 24px; color: var(--fg2); }
-.vt-note .md-doc .md-p { margin: 0 0 10px; }
-.vt-note .md-doc .md-h { margin: 20px 0 6px; font-family: inherit; font-size: 17px; line-height: 24px; font-weight: 600; letter-spacing: 0; color: var(--fg); }
-.vt-note .md-doc .md-h:first-child { margin-top: 0; }
-.vt-note .md-doc h3.md-h { font-size: 20px; line-height: 26px; }
-.vt-note .md-doc :is(h5, h6).md-h { font-size: 15px; }
-.vt-note .md-doc .md-l { margin: 0 0 10px; padding-left: 22px; }
-.vt-note .md-doc .md-l li { margin: 3px 0; }
 .vt-link { display: inline; padding: 0; border: 0; background: transparent; color: var(--link); font: inherit; text-align: left; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--link) 40%, transparent); text-underline-offset: 3px; }
 .vt-link:hover { text-decoration-color: var(--link); }
 

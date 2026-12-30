@@ -58,7 +58,7 @@ export function GateRoom({ onReady, onClose }: { onReady: () => void; onClose: (
       )}
       {info?.bypass.available && (
         <div>
-          <button type="button" className="k-lk k-row gt-fold" aria-expanded={without} onClick={() => setWithout((on) => !on)}>
+          <button type="button" className="k-lk k-row k-m gt-fold" aria-expanded={without} onClick={() => setWithout((on) => !on)}>
             <Icon name="down" size={14} />
             Work without it
           </button>

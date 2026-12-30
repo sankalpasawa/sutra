@@ -38,6 +38,15 @@ describe('nothing to show', () => {
     expect(await headline()).toHaveTextContent('Planning the work.')
     expect(await screen.findByText('No plan yet')).toBeInTheDocument()
   })
+  it('says nothing of the project before its teams are read', async () => {
+    let read: (state: object) => void = () => undefined
+    await openProject('', { 'GET /api/state?dept=words&since=0': () => new Promise<object>((done) => (read = done)) })
+    expect(await screen.findByRole('status', { name: 'Loading what the teams did' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading')).toBeNull()
+    expect(screen.queryByRole('tab')).toBeNull()
+    await act(async () => read(teamState(TEAM.words) as object))
+    expect(await headline()).toHaveTextContent('2 builders are at work.')
+  })
   it('a team that cannot be read leaves the others: its circle stands as the project knows it', async () => {
     await openProject('', { 'GET /api/state?dept=words&since=0': () => errorEnvelope(500, 'internal', 'boom') })
     const card = await screen.findByRole('region', { name: /part by part/ })
@@ -156,7 +165,7 @@ describe('the plan', () => {
     await openProject('tab=plan', { [READ]: s })
     expect(await screen.findByText('$2.23 or more of $20')).toBeInTheDocument()
     expect(screen.getAllByTitle(/4 calls came without a price/)).not.toHaveLength(0)
-    expect(screen.getByText('1 h 14 min')).toBeInTheDocument()
+    expect(screen.getByText('74 min')).toBeInTheDocument()
     const table = screen.getByRole('table', { name: 'Every team' })
     expect(within(table).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[5]?.textContent)).toEqual(['$0.82', '$1.41+', '$0.00'])
   })

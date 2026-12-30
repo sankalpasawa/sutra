@@ -12,7 +12,7 @@ import { Mark } from '../../components/ui/Mark'
 import { Pager } from '../../components/ui/Pager'
 import { Failed, Nothing, Waiting } from '../../components/ui/States'
 import { useAtomLog } from '../../hooks/useLogs'
-import { useTeamList } from '../../hooks/useTeamList'
+import { useOwnProjects } from '../../hooks/useOwnProjects'
 import { SettingsFrame } from '../settings/SettingsFrame'
 import { StepPanel } from './StepPanel'
 import { useLogPages } from './useLogPages'
@@ -56,14 +56,14 @@ const MEANS = RESULTS.map((r) => `${RESULT[r].word}: ${RESULT[r].means}`).join('
 /** Logs, Work log: every step that ended, the newest first, and whether its check passed. */
 export function WorkLogPage(): ReactElement {
   const log = useAtomLog('')
-  const { teams } = useTeamList()
+  const { teams, nameOf: fullName } = useOwnProjects()
   const [pick, setPick] = useState<LogPick>(EVERYTHING)
   const [open, setOpen] = useState<number | null>(null)
   const top = useRef<HTMLDivElement>(null)
   const rows = useMemo(() => pickRows(log.rows, pick), [log.rows, pick])
   const picked = isPicked(pick)
   const { list, offset, busy } = useLogPages(log, rows.length, picked, [pick])
-  const names = useMemo(() => new Map(teams.map((t) => [t.id, t.name])), [teams])
+  const names = useMemo(() => new Map(teams.map((t) => [t.id, fullName(t)])), [teams, fullName])
   const nameOf = (id: string | null): string => (id === null ? '' : (names.get(id) ?? id))
   // what is picked may be older than everything that is read
   useEffect(() => {

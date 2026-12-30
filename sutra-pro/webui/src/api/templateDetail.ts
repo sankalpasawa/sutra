@@ -247,14 +247,13 @@ export async function fetchTemplateDetail(entry: string, family?: string | null)
   return mapTemplateDetail(await api.get<unknown>(templateDetailUrl(entry, family)))
 }
 
-/** "+2 fields: x, y · rules changed": what a version changed, in words; "First version" for the first. */
-export function changeWords(c: TemplateChanges | null): string {
-  if (c === null) return 'First version'
-  const parts: string[] = []
-  const n = (k: number, one: string): string => `${k} ${one}${k === 1 ? '' : 's'}`
-  if (c.fieldsAdded.length) parts.push(`+${n(c.fieldsAdded.length, 'field')}: ${c.fieldsAdded.join(', ')}`)
-  if (c.fieldsRemoved.length) parts.push(`−${n(c.fieldsRemoved.length, 'field')}: ${c.fieldsRemoved.join(', ')}`)
-  if (c.valuesChanged.length) parts.push(`allowed values changed: ${c.valuesChanged.join(', ')}`)
-  if (c.rulesAdded.length || c.rulesRemoved.length) parts.push('rules changed')
-  return parts.length ? parts.join(' · ') : 'Wording only (no field, allowed value or rule changed)'
+/** What a version changed against the one before it, in sentences: "One field is new: not_covered. The rules changed." */
+export function changeWords(c: TemplateChanges): string {
+  const fields = (names: readonly string[], how: string): string => (names.length === 0 ? '' : `${names.length === 1 ? 'One field is' : `${names.length} fields are`} ${how}: ${names.join(', ')}.`)
+  return [
+    fields(c.fieldsAdded, 'new'),
+    fields(c.fieldsRemoved, 'gone'),
+    c.valuesChanged.length > 0 && `What may stand in ${c.valuesChanged.join(', ')} changed.`,
+    (c.rulesAdded.length > 0 || c.rulesRemoved.length > 0) && 'The rules changed.',
+  ].filter(Boolean).join(' ') || 'Only the wording changed.'
 }

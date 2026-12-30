@@ -140,7 +140,7 @@ function show(html) {
 }
 
 /* The window shows the server and nothing else. Whatever else a link asks for goes to the browser, and only if it is a web address.
-   Permissions are refused except the clipboard write of the server's own page (src/permissions.js). */
+   Permissions are refused except the clipboard write and the notices of the server's own page (src/permissions.js). */
 function guardNavigation() {
   const permissions = permissionHandlers(() => supervisor.origin);
   session.defaultSession.setPermissionRequestHandler(permissions.request);

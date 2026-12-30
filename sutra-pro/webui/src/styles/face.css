@@ -13,6 +13,10 @@
 .face-head {
   transform-origin: 24px 24px;
 }
+/* a function that waits for you steps back a little; its eyes say the rest */
+.face.aside .face-head > path {
+  opacity: 0.77;
+}
 .face-edge {
   stroke: var(--face-edge);
   stroke-width: 2.6;

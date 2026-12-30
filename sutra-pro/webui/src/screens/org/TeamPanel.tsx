@@ -8,6 +8,7 @@ import type { TeamState } from '../../api/teamRun'
 import type { AgentKey } from '../../api/types'
 import { LinkButton } from '../../components/ui/Button'
 import { Face } from '../../components/ui/Face'
+import type { FaceState } from '../../components/ui/Face'
 import { KeyValue, ListRow } from '../../components/ui/lists'
 import { Mark } from '../../components/ui/Mark'
 import { SidePanel } from '../../components/ui/Page'
@@ -73,6 +74,8 @@ export function TeamPanel({ team, teams, parts, editing, onEdit, onAgent, onTeam
   const files = made.read.status === 'ready' ? made.read.data.deliverables.length : 0
   const spent = costs.read.status === 'ready' ? (costs.read.data.get(team.id) ?? 0) : null
   const builders = run?.live.filter((l) => /^W-/.test(l.key)).length ?? 0
+  // the Orchestrator is at work as long as it keeps builders busy
+  const standing = (job: AgentKey): FaceState => (run?.live.some((l) => l.key === job) || (job === 'coordination' && builders > 0) ? 'work' : job === 'identity' && team.state === 'ask' ? 'wait' : 'idle')
   const beside = plan.read.status === 'ready' && plan.read.data ? neighbours(plan.read.data, team.id).flatMap((n) => teams.filter((t) => t.id === n.id).map((t) => ({ team: t, sub: n.sub }))) : []
   const name = renamed || team.name, used = lastUsed(team), runs = team.standing?.runs ?? 0
 
@@ -105,8 +108,8 @@ export function TeamPanel({ team, teams, parts, editing, onEdit, onAgent, onTeam
         <ul className="org-who">
           {JOBS.map((job) => (
             <li key={job}>
-              <button type="button" onClick={() => onAgent(job)}>
-                <Face kind={job} size={22} state={run?.live.some((l) => l.key === job) ? 'work' : job === 'identity' && team.state === 'ask' ? 'wait' : 'idle'} />
+              <button type="button" onClick={() => onAgent(job)} data-state={standing(job)}>
+                <Face kind={job} size={22} state={standing(job)} />
                 <b>{JOB[job]}</b>
                 <span className="k-ell">{doing(job, run, checks, team.state === 'ask')}</span>
               </button>

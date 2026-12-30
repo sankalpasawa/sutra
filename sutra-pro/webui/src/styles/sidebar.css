@@ -29,14 +29,13 @@
 .sb-sec { margin-top: 10px; border-radius: var(--radius-sm); }
 .sb-sec.over,
 .sb-tail .over { background: var(--faint); outline: 1px dashed var(--idle); }
-.sb-head { display: flex; align-items: center; height: 24px; padding: 0 10px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.sb-head { display: flex; align-items: center; height: 24px; padding: 0 10px; font-size: 12px; color: var(--muted); }
 .sb-head > button:first-child { flex: 1; min-width: 0; height: 24px; display: flex; align-items: center; gap: 4px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; }
 .sb-head > button:first-child:hover { color: var(--fg); }
 .sb-head > button > .icon { opacity: 0; transition: transform 0.15s; }
 .sb-head > button:hover > .icon,
 .sb-head > button:focus-visible > .icon { opacity: 1; }
 .sb-head > button[aria-expanded='false'] > .icon { opacity: 1; transform: rotate(-90deg); }
-.sb-head .n { font-weight: 400; }
 .sb-head .iconbtn { width: 24px; height: 24px; margin-right: -6px; }
 .sb-line { position: relative; }
 .sb-line .projrow { height: 30px; }

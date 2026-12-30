@@ -208,7 +208,7 @@ describe('the list and the record', () => {
 
 describe('words', () => {
   it('reads a length of time and a count at a glance', () => {
-    expect([took(252), took(4440), minutes(252), minutes(45)]).toEqual(['4 min 12 s', '1 h 14 min', '4 min', '45 s'])
+    expect([took(252), took(4440), minutes(252), minutes(45)]).toEqual(['4 min 12 s', '74 min', '4 min', '45 s'])
     expect([short(840), short(90_000), short(1_800_000)]).toEqual(['840', '90k', '1.8M'])
     expect(clip('one two three', 8)).toBe('one two …')
   })

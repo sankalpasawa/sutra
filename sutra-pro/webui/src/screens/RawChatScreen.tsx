@@ -11,6 +11,7 @@ import { Icon } from '../components/ui/Icon'
 import { Page } from '../components/ui/Page'
 import { Failed, Nothing, Waiting } from '../components/ui/States'
 import { Select } from '../components/ui/controls'
+import { useOwnProjects } from '../hooks/useOwnProjects'
 import { rawRoute } from '../lib/routes'
 import { Find } from './library/pieces'
 import { CallList } from './raw/CallList'
@@ -119,14 +120,15 @@ function Tools({ rc, names }: { rc: RawChat; names: Names }): ReactElement {
   const shown = asked.run || (answer?.run ?? '')
   const rows = runs.data ?? []
   const known = rows.some((r) => r.id === shown)
-  const projects = (teams.data ?? []).map((t) => ({ value: t.id, label: t.name }))
+  const { nameOf } = useOwnProjects()
+  const projects = (teams.data ?? []).map((t) => ({ value: t.id, label: nameOf(t) }))
   if (answer?.project.deleted && !projects.some((t) => t.value === asked.team)) projects.push({ value: asked.team, label: `${answer.project.name} (deleted)` })
   const readable = answer ? answer.total - answer.unkept : null
   const who = [...(answer?.fns ?? [])].sort((a, b) => Number(/^W/.test(a.fn)) - Number(/^W/.test(b.fn)))
   return (
     <>
       <Select small width={180} label="Project" value={asked.team} onChange={(team) => ask({ team })} options={projects} />
-      <Select small width={180} label="Run" value={shown} disabled={rows.length === 0} onChange={(run) => ask({ run })} options={[...(known ? [] : [{ value: shown, label: runs.status === 'loading' ? 'Loading the runs' : shown ? 'This run' : 'No run yet' }]), ...runOptions(rows)]} />
+      <Select small width={300} label="Run" value={shown} disabled={rows.length === 0} onChange={(run) => ask({ run })} options={[...(known ? [] : [{ value: shown, label: runs.status === 'loading' ? 'Loading the runs' : shown ? 'This run' : 'No run yet' }]), ...runOptions(rows)]} />
       <Select small width={150} label="Who" value={asked.fn} onChange={(fn) => ask({ fn })} options={[{ value: '', label: 'Everyone' }, ...(asked.fn && !who.some((f) => f.fn === asked.fn) ? [{ value: asked.fn, label: callerText(callerOf(asked.fn, names)) }] : []), ...who.map((f) => ({ value: f.fn, label: `${callerText(callerOf(f.fn, names))} (${f.calls})` }))]} />
       {runs.status === 'failed' && (
         <span className="k-t13 k-m" role="alert">

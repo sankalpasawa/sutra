@@ -7,6 +7,8 @@ const NAMES = 'Identity|Adaptation|Priority|Coordination|Audit'
 export const FLOW = 'W-\\d+(?:\\.\\d+)*'
 const FIRST = new RegExp(`^\\s*@(Requester|${NAMES}|${FLOW})\\b(?:\\s+Builder\\b)?[\\s:,]*`, 'i')
 const INSIDE = new RegExp(`(^|[^\\w@/.])@(?:(${NAMES})\\b|(${FLOW})\\b(?:\\s+Builder\\b)?)`, 'g')
+/** A workflow by its number alone. In a path or in the name of a file ("out/W-3.md") the number stays as it is. */
+const NUMBER = new RegExp(`(^|[^\\w@/\\\\.-])(${FLOW})(?![\\w/\\\\-]|\\.\\w)`, 'g')
 
 /** The name of each workflow of the run, by its id. */
 export type FlowNames = Readonly<Record<string, string>>
@@ -44,7 +46,9 @@ const aboutYou = (text: string): string => YOU.reduce((t, [was, now]) => t.repla
 /** A message as the owner reads it. */
 export function plainMessage(text: string, flows?: FlowNames): string {
   const { to, text: words } = addressed(text)
-  const said = (/\bRequester\b/.test(words) ? aboutYou(words) : words).replace(INSIDE, (_, before: string, job: string | undefined, flow: string | undefined) => before + receiver(job ? job.toLowerCase() : flow!, flows))
+  const said = (/\bRequester\b/.test(words) ? aboutYou(words) : words)
+    .replace(INSIDE, (_, before: string, job: string | undefined, flow: string | undefined) => before + receiver(job ? job.toLowerCase() : flow!, flows))
+    .replace(NUMBER, (_, before: string, flow: string) => before + flow.replace('-', ''))
   const who = receiver(to, flows)
   return who ? `To ${who}: ${said}` : said
 }

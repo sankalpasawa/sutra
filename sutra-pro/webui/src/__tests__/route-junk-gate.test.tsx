@@ -117,7 +117,7 @@ const ROUTE_URLS: RouteCase[] = [
   { path: '/settings?group=look', shows: 'Size of the text', urls: INDEX },
   { path: '/settings?group=about', shows: 'Keep a safe copy', urls: [...INDEX, '/api/ops/update-setting', '/api/ops/info', '/api/ops/backup'] },
   { path: '/logs?tab=health', heading: 'Everything works.', shows: 'version 3.12.7', urls: [...INDEX, '/api/ops/info'] },
-  { path: '/settings/diagnostics', heading: 'Your runs waited 1 h 6 min for you.', shows: 'Letters to suppliers', urls: [...INDEX, '/api/diagnostics/overview?limit=50'] },
+  { path: '/settings/diagnostics', heading: 'Your runs waited 66 min for you.', shows: 'Letters to suppliers', urls: [...INDEX, '/api/diagnostics/overview?limit=50'] },
   { path: '/settings/diagnostics?run=tsk_00000000b002', heading: 'It took 22 minutes and $5.00. One of your points is still open.', shows: 'The app put a small fault in the plan right by itself', urls: ['/api/diagnostics/overview?limit=50', '/api/diagnostics/runs/tsk_00000000b002'] },
   { path: '/settings/diagnostics?run=tsk_00000000b002&tab=work', heading: '4 workflows planned, 3 built.', shows: 'Thank-you page', urls: ['/api/diagnostics/overview?limit=50', '/api/diagnostics/runs/tsk_00000000b002'] },
   { path: '/settings/diagnostics?run=tsk_00000000b002&tab=record', heading: '29 records. 1 thing is not in the record.', shows: 'The run began', urls: ['/api/diagnostics/overview?limit=50', '/api/diagnostics/runs/tsk_00000000b002'] },

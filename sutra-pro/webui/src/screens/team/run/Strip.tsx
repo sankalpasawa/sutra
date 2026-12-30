@@ -4,7 +4,7 @@ import { Button } from '../../../components/ui/Button'
 import { Face } from '../../../components/ui/Face'
 import { Icon } from '../../../components/ui/Icon'
 import type { IconName } from '../../../components/ui/Icon'
-import { clock, day } from '../../../lib/when'
+import { clock, day, when } from '../../../lib/when'
 import { useRun } from '../RunContext'
 import { awaits, flowsIn, isMade } from '../map/nest'
 import type { NestNode, Nest } from '../map/nest'
@@ -13,8 +13,9 @@ import { eventsOf } from './events'
 import type { RunEvent } from './events'
 
 const SHOWN = 3
-const ICONS: ReadonlyArray<[RegExp, IconName]> = [[/^Reading/i, 'file'], [/^(Writing|Editing|Changing)/i, 'pen'], [/^Running/i, 'term'], [/search|grep|glob/i, 'search']]
-export const toolIcon = (tool: string): IconName => ICONS.find(([re]) => re.test(tool))?.[1] ?? 'work'
+const ICONS: ReadonlyArray<[RegExp, IconName]> = [[/^Read/i, 'file'], [/^(Writ|Wrote|Edit|Chang)/i, 'pen'], [/^R[au]n/i, 'term'], [/^Look|search|grep|glob/i, 'search']]
+/** The sign of what somebody does ("Reading price.ts") or did ("Read price.ts"). */
+export const toolIcon = (tool: string, other: IconName = 'work'): IconName => ICONS.find(([re]) => re.test(tool))?.[1] ?? other
 
 /** What can begin as soon as a builder is free: not started, and everything it reads is built, being built or being fixed. */
 export function upNext(nest: Nest, n = 2): NestNode[] {
@@ -55,7 +56,10 @@ export function Strip({ live }: { live: boolean }): ReactElement {
   const shown = crew.slice(0, more ? SHOWN - 1 : SHOWN)
   const events = (run.events ?? eventsOf(run)).filter((e) => !e.inside).slice(0, SHOWN - shown.length - (more ? 1 : 0))
   const next = live && nest && state.step > 5 ? upNext(nest) : [] // while the plan is still made nothing is next
-  const title = shown.length ? 'At work now' : live || !events[0] ? 'Just now' : standing.kind === 'asks' ? 'Before it asked you' : lately(events[0].at)
+  const past = shown.length || live || !events[0] || standing.kind === 'asks' ? '' : lately(events[0].at)
+  const title = shown.length ? 'At work now' : live || !events[0] ? 'Just now' : past || 'Before it asked you'
+  // a row of another day than the title speaks of says its own
+  const about = past ? day(events[0]!.at) : 'today', times = events.map((e) => (day(e.at) === about ? clock(e.at) : when(e.at))), far = times.some((t) => t.length > 5)
   return (
     <section className="run-strip" aria-label={shown.length ? 'At work now' : 'What happened last'}>
       <header>
@@ -83,9 +87,9 @@ export function Strip({ live }: { live: boolean }): ReactElement {
           {`and ${more} more at work`}
         </button>
       )}
-      {events.map((e) => (
+      {events.map((e, i) => (
         <div key={e.key} className="run-line k-m">
-          <span className="k-num run-when">{clock(e.at)}</span>
+          <span className={`k-num run-when${far ? ' far' : ''}`}>{times[i]}</span>
           {e.who ? <Face kind={e.who} size={18} no={e.no} /> : <span className="run-you"><Icon name={e.sign ?? 'user'} size={14} /></span>}
           <span className="k-ell">
             <EventWords e={e} onOpen={open} />

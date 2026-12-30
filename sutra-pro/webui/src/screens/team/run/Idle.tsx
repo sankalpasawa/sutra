@@ -30,8 +30,10 @@ export function Idle(): ReactElement {
       {folder && (
         <p className="k-row k-t14 k-m run-folder">
           <Icon name="folder" size={16} />
-          <span className="k-ell">{folder}</span>
-          {may && <span className="run-may">{may}</span>}
+          <span className="k-row">
+            <span className="k-ell">{folder}</span>
+            {may && <span className="run-may">{`. ${may}`}</span>}
+          </span>
         </p>
       )}
     </div>

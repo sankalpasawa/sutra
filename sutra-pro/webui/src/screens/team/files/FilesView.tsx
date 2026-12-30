@@ -9,7 +9,7 @@ import { FileOpen } from './FileOpen'
 import { QuestionsOpen } from './QuestionsOpen'
 import { TestsOpen } from './TestsOpen'
 import { YoursOpen } from './YoursOpen'
-import { allOf, firstFile, isFolder } from './fileTree'
+import { allOf, firstFile } from './fileTree'
 import { useRunFiles } from './useRunFiles'
 import type { RunFiles } from './useRunFiles'
 import '../../../styles/run-files.css'
@@ -42,7 +42,7 @@ export function Open({ files, open }: { files: RunFiles; open: string }): ReactE
   // an older link names a file by its last part only
   const all = allOf(tree)
   const file = all.find((f) => f.path === open) ?? all.find((f) => baseName(f.path) === open)
-  if (file) return <FileOpen file={file} doc={docs.find((d) => d.docFile === file.path)} receipts={receipts} roomy={!tree.made.some(isFolder)} />
+  if (file) return <FileOpen file={file} doc={docs.find((d) => d.docFile === file.path)} receipts={receipts} />
   return (
     <div className="rf-one">
       {open === '' ? <Nothing title="No files yet" text="Each file stands here as soon as a builder saves it." /> : <Nothing title="This file is not in the run" text="It may have been renamed or left out since." />}

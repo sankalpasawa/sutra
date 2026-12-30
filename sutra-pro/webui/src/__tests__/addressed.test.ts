@@ -26,6 +26,7 @@ describe('whom a message is for', () => {
     expect(plainMessage('@Audit Please look, then tell @W-3 Builder and @Adaptation.', FLOWS)).toBe('To the Reviewer: Please look, then tell W3 Read the mail and the Planner.')
     expect(plainMessage("@Requester The Requester's answer came. The Requester has said it, so tell the Requester.")).toBe('Your answer came. You have said it, so tell you.')
     expect(plainMessage('Mail me@audit.example or run npx @audit-tool/x', FLOWS)).toContain('me@audit.example')
+    expect(plainMessage('It is W-2.2.2 Offer a seat, after (W-12). See out/W-3.md, W-12.json and W-3/notes.', FLOWS)).toBe('It is W2.2.2 Offer a seat, after (W12). See out/W-3.md, W-12.json and W-3/notes.')
     expect([receiver('you'), receiver('')]).toEqual(['', ''])
   })
 })
@@ -41,7 +42,7 @@ describe('a stored question and its answer', () => {
   it('marks the choice that was taken: by its number, or by its words', () => {
     const byNo = answersIn([m('q', 'agent', Q, 'question'), m('r', 'agent', 'A reminder'), m('u', 'user', 'Option 2')])
     expect(byNo.questions.get('q')).toMatchObject({ body: 'The money ran out.\nRaise it?', taken: 1 })
-    expect(byNo.questions.get('q')!.options.map((o) => [o.label, o.note])).toEqual([['Raise it by $5', 'Adds $5 to the budget'], ['Stop here', '']])
+    expect(byNo.questions.get('q')!.options.map((o) => [o.label, o.note])).toEqual([['Raise it by $5', ''], ['Stop here', '']])
     expect(byNo.words.get('u')).toBe('Stop here')
     const byWords = answersIn([m('q', 'agent', Q, 'question'), m('u', 'user', 'stop here.')])
     expect([byWords.questions.get('q')!.taken, byWords.words.size]).toEqual([1, 0])

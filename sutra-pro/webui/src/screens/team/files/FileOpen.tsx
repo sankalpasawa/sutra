@@ -9,7 +9,7 @@ import { fetchFileText, fileFrameSrc, fileSrc } from '../../../api/teamResult'
 import type { DocRow } from '../../../api/teamResult'
 import { fetchYourFile } from '../../../api/runPanels'
 import { fileHref, judgedAs } from '../../../api/teamRun'
-import { Button, IconButton } from '../../../components/ui/Button'
+import { IconButton } from '../../../components/ui/Button'
 import { Icon } from '../../../components/ui/Icon'
 import { FileImage, TextBody } from '../../../components/ui/FileBody'
 import { Mark } from '../../../components/ui/Mark'
@@ -33,7 +33,7 @@ import { FixRows, TestRows } from './TestRows'
 import { makersOf, proofOf } from './proof'
 
 /** One file of the run: its name, who made it, who reads it, whether its checks passed, what can be done with it, and what is in it. */
-export function FileOpen({ file, doc, receipts, roomy }: { file: TreeFile; doc: DocRow | undefined; receipts: readonly Receipt[]; roomy: boolean }): ReactElement {
+export function FileOpen({ file, doc, receipts }: { file: TreeFile; doc: DocRow | undefined; receipts: readonly Receipt[] }): ReactElement {
   const { deptId, run, state, nest, view, go } = useRun()
   const copies = copiesOf(doc)
   const [picked, setPicked] = useState(file.path)
@@ -78,12 +78,12 @@ export function FileOpen({ file, doc, receipts, roomy }: { file: TreeFile; doc: 
         <>
           {proof && (
             // the record of an older run names no single check: the panel of the workflow then says what is known
-            <button type="button" className="k-lk rf-proof" aria-pressed={mode === 'proof'} title="Its tests, and what was fixed" onClick={() => (tests || fixes.length ? setMode(mode === 'proof' ? 'read' : 'proof') : go({ side: 'workflow', of: makers.at(-1)!.id }))}>
+            <button type="button" className="k-lk rf-proof" aria-pressed={mode === 'proof'} aria-label={proof.words} title={`${proof.words}. See its tests, and what was fixed`} onClick={() => (tests || fixes.length ? setMode(mode === 'proof' ? 'read' : 'proof') : go({ side: 'workflow', of: makers.at(-1)!.id }))}>
               <Mark state={proof.state} size={14} />
-              {proof.words}
+              {proof.state !== 'done' && proof.words}
             </button>
           )}
-          <span className="rf-tools">
+          <span className={`rf-tools${copies.length > 0 || changes || page ? ' many' : ''}`}>
           {copies.length > 0 && <Select small label="Version" value={picked} onChange={setPicked} options={copies.map((c) => ({ value: c.file, label: c.label }))} />}
           {(changes || page) && <Seg small label="What to show" value={mode} onChange={setMode} options={[{ value: 'read', label: page ? 'Page' : 'Read' }, ...(page ? [{ value: 'code' as const, label: 'Code' }] : []), ...(changes ? [{ value: 'changes' as const, label: 'Changes' }] : [])]} />}
           <IconButton icon="history" label="Earlier versions" onClick={() => go({ side: 'earlier', of: '' })} />
@@ -97,13 +97,10 @@ export function FileOpen({ file, doc, receipts, roomy }: { file: TreeFile; doc: 
               Word file
             </a>
           )}
-          {roomy ? (
-            <Button icon="folder" onClick={() => void openFolder()}>
-              Open the folder
-            </Button>
-          ) : (
-            <IconButton icon="folder" label="Open the folder" onClick={() => void openFolder()} />
-          )}
+          <button type="button" className="btn rf-folder" aria-label="Open the folder" title="Open the folder" onClick={() => void openFolder()}>
+            <Icon name="folder" size={16} />
+            <span>Open the folder</span>
+          </button>
           </span>
         </>
       }
@@ -177,7 +174,15 @@ export const Viewer = ({ name, title, by, tools, children }: { name: string; tit
       <h2 className="k-ell" title={title}>
         {name}
       </h2>
-      <span className="k-t13 k-m rf-by">{by}</span>
+      <span className="k-t13 k-m rf-by">
+        {typeof by === 'string' ? (
+          <span className="k-ell" title={by}>
+            {by}
+          </span>
+        ) : (
+          by
+        )}
+      </span>
       {tools}
     </header>
     <div className="rf-body">{children}</div>
@@ -193,7 +198,7 @@ function By({ file: { by, path } }: { file: TreeFile }): ReactElement | null {
     <>
       made by{' '}
       {team && `${team}, `}
-      <button type="button" className="k-lk" onClick={() => go({ side: 'workflow', of: by.id })}>
+      <button type="button" className="k-lk k-ell" title={`${by.tag} ${by.name}`} onClick={() => go({ side: 'workflow', of: by.id })}>
         <Wf tag={by.tag} name={by.name} />
       </button>
       {readers > 0 && (

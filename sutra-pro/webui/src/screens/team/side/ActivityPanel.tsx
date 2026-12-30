@@ -72,9 +72,9 @@ export function Everything(): ReactElement {
   return (
     <div>
       {all.some((e) => e.talk) && (
-        <p className="k-t13 k-m">
+        <p className="k-t13 k-m rs-talk">
           {`${talk ? 'With' : 'Without'} what the agents told each other. `}
-          <button type="button" className="k-lk" onClick={() => setTalk(!talk)}>
+          <button type="button" className="k-lk blue" onClick={() => setTalk(!talk)}>
             {talk ? 'Leave it out' : `Show all ${all.length}`}
           </button>
         </p>

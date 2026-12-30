@@ -42,7 +42,7 @@ const USAGE = '/settings?group=usage'
 const ENGINE = '/settings?group=engine'
 const FIRST = new Set(['/attention', USAGE, ENGINE])
 const sign = (icon: IconName): ReactNode => <Icon name={icon} size={15} />
-const project = (r: ProjectRow): Hit => ({ key: r.id, sign: <Mark state={r.state} size={15} />, head: r.name, sub: r.word, to: r.to })
+const project = (r: ProjectRow): Hit => ({ key: r.id, sign: <Mark state={r.state} size={15} />, head: r.name, sub: r.word.charAt(0).toLowerCase() + r.word.slice(1), to: r.to })
 /** Every line of Settings, each on its page. */
 const LINES: ReadonlyArray<Hit> = settingsNav.flatMap((g) =>
   g.pages.flatMap((p) => [...(p.lines ?? []), ...(p.to === ENGINE ? ENGINE_GROUPS.flatMap((e) => e.fields.map((f) => f.label)) : [])].map((line) => ({ key: `${p.to} ${line}`, sign: sign(p.icon), head: line, sub: `${g.group}, ${p.label}`, to: p.to }))),
@@ -187,7 +187,7 @@ export function FindDialog({ teams, plans = [], waiting, onClose }: { teams: Tea
                 {hit.sign}
                 <span className="k-gr">
                   <span className="k-ell">
-                    <Marked text={hit.head} words={words} />
+                    <Marked text={hit.head} words={g.name === 'Do' ? [] : words} />
                   </span>
                   {hit.sub && (
                     <small className="k-ell">

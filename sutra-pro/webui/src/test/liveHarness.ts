@@ -17,6 +17,9 @@ export interface FetchInit extends RequestInit {
 export type Handler = (init: FetchInit) => Json | Response | Promise<Json | Response>
 export type RouteTable = Record<string, Json | Handler>
 
+/** What a page with a list of projects reads beside the teams (`hooks/useOwnProjects`): no project of several teams, no section, nothing that waits. */
+export const LISTS: RouteTable = { 'GET /api/projects': [], 'GET /api/sections': { version: 2, sections: [], archived_teams: [] }, 'GET /api/needs-you': [] }
+
 export interface Call {
   method: string
   url: string

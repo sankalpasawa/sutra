@@ -205,7 +205,11 @@ export class Stage {
     const held = this.focus.kids.length > 0
     this.focus = same(this.focus) ?? next.root
     this.from = same(this.from)
-    this.hover = this.tip = this.tap = null
+    // news comes every two seconds: what is pointed at stays so while no circle moves away under the pointer
+    const pointed = (n: Placed | null): Placed | null => (from.size ? null : same(n))
+    this.hover = pointed(this.hover)
+    this.tip = pointed(this.tip)
+    this.tap = pointed(this.tap)
     if (from.size && !this.calm) {
       for (const [id, [X, Y, R, seen]] of from) Object.assign(next.byId.get(id) as Placed, { X, Y, R, seen })
       this.grow = { at: 0, from }

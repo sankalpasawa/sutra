@@ -117,7 +117,7 @@ export function RecordTab({ run, rows, on, onOpen, onSave }: { run: Run; rows: R
                   cells={[
                     <span key="n" className="k-num k-m">{r.no}</span>,
                     <span key="t" className="k-num k-m">{clockS(r.at)}</span>,
-                    <Person key="w" who={whoIs(r.who, run.builders)} size={20} />,
+                    <Person key="w" who={whoIs(r.who, run.builders)} size={22} />,
                     <span key="x" className="k-ell rr-block" title={r.text}>{r.text}</span>,
                     <span key="k" className={`rr-kind k-t13 ${r.fault ? 'k-bad' : 'k-m'}`}>
                       <Icon name={r.fault ? 'x' : SORT[r.sort].icon} size={14} />

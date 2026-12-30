@@ -32,7 +32,7 @@ describe('how long it took', () => {
   const start = '2026-05-12T14:00:00'
   it('runs from its start to its end, and to now while it goes on or waits', () => {
     expect(tookOf(at(start, { started_at: start, ended_at: '2026-05-12T14:31:00' }), now.getTime())).toBe('31 min')
-    expect(tookOf(at(start, { started_at: start, status: 'running' }), now.getTime())).toBe('1 h 37 min')
+    expect(tookOf(at(start, { started_at: start, status: 'running' }), now.getTime())).toBe('97 min')
   })
   it('rounds to the nearest minute, as the run report does', () => {
     expect(tookOf(at(start, { started_at: start, ended_at: '2026-05-12T14:30:40' }), now.getTime())).toBe('31 min')

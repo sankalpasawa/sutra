@@ -103,7 +103,12 @@ export function AboutPage(): ReactElement {
       (err) => failureWords(err, 'The copy could not be made. Look at the free room on the disk, then try again.', { 409: 'A copy is being made already.' }),
     )
   }
-  const said = found ? found.error || [found.said, found.newer ? found.how : ''].filter(Boolean).join(' ') : s?.last?.message || 'It asks where the new versions are published, and downloads nothing.'
+  const looked = s?.last?.state === 'up_to_date' && s.last.at !== null ? onDay(s.last.at, new Date()) : ''
+  const said = found
+    ? found.error || (found.newer ? [found.said, found.how].filter(Boolean).join(' ') : 'Just now: nothing newer.')
+    : looked
+      ? `${looked[0]!.toUpperCase()}${looked.slice(1)}: nothing newer.`
+      : s?.last?.message || 'It asks where the new versions are published, and downloads nothing.'
   const rows = i ? facts(i) : []
   const last = loaded(copy.state)
   const news = (found?.newer && found.notesUrl) || s?.notesUrl
@@ -126,7 +131,7 @@ export function AboutPage(): ReactElement {
               </Setting>
             )}
             {news && (
-              <Setting label="What is new" hint={found?.newer ? `What ${found.latest || 'the newest version'} brings.` : 'What is new in the version you have.'}>
+              <Setting label="What is new" hint={found?.newer && `What ${found.latest || 'the newest version'} brings.`}>
                 <Out to={news}>Read it</Out>
               </Setting>
             )}

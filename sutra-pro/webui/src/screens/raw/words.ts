@@ -9,8 +9,8 @@ import { capital, count, short, tag, took, usd, whose } from '../reports/words'
 import { modelName } from '../settings/usage/usageWords'
 import type { Names } from './useNames'
 
-/** A line of a list has no code marks, and calls a workflow as the rest of the app does: W7. */
-const asLine = (words: string): string => words.replace(/`/g, '').replace(/\bW-(?=\d)/g, 'W')
+/** A line of a list has no code marks. */
+const asLine = (words: string): string => words.replace(/`/g, '')
 
 /** What a call was about, in one line: what it said, else why it answered so. */
 export function headOf(c: Pick<RawCall, 'id' | 'ok' | 'replyPreview' | 'reason'>, names: Names): string {

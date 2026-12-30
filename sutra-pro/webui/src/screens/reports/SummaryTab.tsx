@@ -119,7 +119,13 @@ function saidOf(run: Run): Said[] {
     out.push({ key: w.id, mark: 'bad', title: <Wf tag={tag(w.id)} name={`${w.name} was sent back`} />, text: `${whySentBack({ ...back, evidence: null })} ${right}`, open: { kind: 'flow', id: w.id } })
   }
   const order: Record<Finding['status'], number> = { 'Needs attention': 0, 'Not verified': 1, Resolved: 2, 'Run stopped': 3 }
-  for (const f of [...d.findings].sort((a, b) => order[a.status] - order[b.status])) if (f.status !== 'Run stopped' && told.get(f.rule) !== f) out.push({ key: `${f.fingerprint}${f.kind}`, mark: FOUND[f.status].mark, title: findingTitle(f), text: f.impact, open: { kind: 'finding', finding: f } })
+  // what was put right is no good news, and no fault any more. When it was the work of a workflow that was sent back, its own row has said it
+  const back = run.flows.filter((w) => w.sent_back?.[0]).map((w) => w.id)
+  for (const f of [...d.findings].sort((a, b) => order[a.status] - order[b.status])) {
+    const right = f.status === 'Resolved'
+    if (f.status === 'Run stopped' || told.get(f.rule) === f || (right && f.workflow.split(', ').every((id) => back.includes(id)))) continue
+    out.push({ key: `${f.fingerprint}${f.kind}`, mark: right ? 'off' : FOUND[f.status].mark, title: findingTitle(f), text: right ? `Put right. ${f.impact}` : f.impact, open: { kind: 'finding', finding: f } })
+  }
   return out
 }
 

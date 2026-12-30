@@ -22,7 +22,7 @@ import { changeLine, copyKind, mainFile } from '../screens/team/result/record'
 import { readView, writeView } from '../screens/team/run/address'
 import { eventsOf, lastMoment } from '../screens/team/run/events'
 import { dater, goesOn, handsOf, momentsOf } from '../screens/team/run/hands'
-import { lately, upNext } from '../screens/team/run/Strip'
+import { lately, toolIcon, upNext } from '../screens/team/run/Strip'
 import { openOf, promisesOf } from '../screens/team/run/promises'
 import { standingOf } from '../screens/team/run/standing'
 import type { Facts } from '../screens/team/run/standing'
@@ -148,7 +148,7 @@ describe('what happened', () => {
       'The Reviewer ran the 8 checks of W1: 5 passed, 3 failed. Builder 1 works on it again.',
       'You sent the request.',
     ])
-    expect(words(true)).toEqual(['The Orchestrator wrote to the Budget Manager: “W-1 is ready.”', 'The Budget Manager wrote to W1: “Envelope check for W-1: within limits.”'])
+    expect(words(true)).toEqual(['The Orchestrator wrote to the Budget Manager: “W1 is ready.”', 'The Budget Manager wrote to W1: “Envelope check for W1: within limits.”'])
   })
   it.each([
     ['Stopped: the claude CLI is not signed in', 'The run stopped: the account was signed out.'],
@@ -278,6 +278,17 @@ describe('how a run stands', () => {
     expect(standingOf(facts({ state, nest: nestOf(flows, ['W-2']) }))).toMatchObject({ h1: 'The Reviewer found 3 faults in W2 Letter.', sub: 'Builder 1 is fixing them. 1 of 2 workflows built.' })
     expect(standingOf(facts({ state, nest: nestOf([flows[0]!, flow('W-2', { status: 'running' })], ['W-2']) })).h1).toBe('1 builder is at work.')
   })
+
+  it('until the map is read the own list of the team says who is at work, and the page does not say that nobody is', () => {
+    const at_work = (who: Record<string, number>): string => standingOf(facts({ state: st({ status: 'running', step: 6, live: live(who) }), nest: null })).h1
+    expect([at_work({ 'W-3': T0 }), at_work({ 'W-3': T0, 'W-4': T0 }), at_work({ audit: T0 }), at_work({})]).toEqual(['1 builder is at work.', '2 builders are at work.', 'The team is at work.', 'The team is at work.'])
+  })
+})
+
+it('the sign of what somebody does is the sign of what they did', () => {
+  expect(['Reading price.ts', 'Read price.ts', 'Writing page.html', 'Wrote page.html', 'Changing page.html', 'Changed page.html', 'Running the tests', 'Ran the tests', 'Looking for prices', 'Looked for prices'].map((t) => toolIcon(t)))
+    .toEqual(['file', 'file', 'pen', 'pen', 'pen', 'pen', 'term', 'term', 'search', 'search'])
+  expect([toolIcon('Thinking'), toolIcon('Thought', 'check')]).toEqual(['work', 'check'])
 })
 
 describe('what comes next', () => {

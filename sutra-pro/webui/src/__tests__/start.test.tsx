@@ -331,11 +331,13 @@ describe('which project', () => {
     expect(chip).toHaveFocus()
   })
 
-  it('counts a project of several teams, and opens its own page for what you want of it', async () => {
-    await open({ 'GET /api/departments': Array.from({ length: 6 }, (_, i) => dept(`q${i}`, `Shop ${i}`)), 'GET /api/projects': [{ id: 'prj_0a1b2c3d4e5f', title: 'Website refresh', status: 'running', paused: false }] })
+  it('counts a project of several teams once, offers none of its teams, and opens its own page for what you want of it', async () => {
+    const parts = ['Words', 'Look'].map((name) => ({ ...dept(name.toLowerCase(), name), project_id: 'prj_0a1b2c3d4e5f' }))
+    await open({ 'GET /api/departments': [...Array.from({ length: 6 }, (_, i) => dept(`q${i}`, `Shop ${i}`)), ...parts], 'GET /api/projects': [{ id: 'prj_0a1b2c3d4e5f', title: 'Website refresh', status: 'running', paused: false }] })
     fireEvent.click(await screen.findByRole('button', { name: 'New project' }))
     const menu = screen.getByRole('menu', { name: 'Which project' })
     expect(await within(menu).findByRole('menuitem', { name: 'All 7 projects' })).toBeInTheDocument()
+    expect(within(menu).queryByRole('menuitemradio', { name: /Words|Look/ })).toBeNull()
     fireEvent.change(within(menu).getByRole('searchbox', { name: 'Find a project' }), { target: { value: 'website' } })
     fireEvent.click(within(menu).getByRole('menuitem', { name: /Website refresh.*several teams/ }))
     expect(here()).toBe('/project/prj_0a1b2c3d4e5f')
@@ -428,6 +430,18 @@ describe('the options', () => {
     fireEvent.change(make(), { target: { value: 'website' } })
     expect(await screen.findByText(/This project has made something already/)).toBeInTheDocument()
     await waitFor(() => expect(make()).toHaveValue('report'))
+  })
+
+  it('Decide for me says what it is in two lines, and the rest when you ask', async () => {
+    await open()
+    options()
+    const says = async (): Promise<HTMLElement> => (await screen.findByText(/^The team takes its own suggestion and goes on/)).closest('p')!
+    expect(await says()).toHaveTextContent('More money, and anything that goes out, still come to you.')
+    expect(await says()).not.toHaveTextContent('read your GitHub')
+    fireEvent.click(screen.getByRole('button', { name: 'What else it decides' }))
+    expect(await says()).toHaveTextContent('read your GitHub')
+    fireEvent.click(screen.getByRole('button', { name: 'Less' }))
+    expect(await says()).not.toHaveTextContent('read your GitHub')
   })
 
   it('Decide for me of a project is its own, and goes back when it was not kept', async () => {

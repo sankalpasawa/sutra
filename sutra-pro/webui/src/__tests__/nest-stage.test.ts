@@ -6,7 +6,8 @@ import type { OpenFiles } from '../three/nest/picture'
 import { Stage } from '../three/nest/stage'
 import type { Host } from '../three/nest/stage'
 import { INKS, KIND, SIZE } from '../three/nest/shapes'
-import { markOn } from '../three/nest/names'
+import { boxAt, markOn, placeRims } from '../three/nest/names'
+import type { Disc } from '../three/nest/names'
 import { cut, lineOf, setName, wide } from '../three/nest/text'
 
 const circle = (id: string, kids: NestCircle[] = [], o: Partial<NestCircle> = {}): NestCircle => ({ id, name: `Name ${id}`, tag: id, state: 'next', word: 'not started', done: 0, total: 1, files: 0, fileWord: '', kids, ...o })
@@ -144,6 +145,20 @@ describe('the picture of circles in circles', () => {
     }
     expect(far).toBeLessThan(12)
     expect(stage.at.byId.get('d')!.seen).toBe(1)
+  })
+
+  it('the circle under a mouse that rests keeps its ring and its name when news comes that moves nothing', () => {
+    const b = spot('b'), ringed = (): number => (stage.redraw(), frame(), stage.shapes.count)
+    const plain = ringed()
+    stage.point(b.x, b.y)
+    const pointed = ringed()
+    expect(pointed).toBeGreaterThan(plain)
+    stage.setTree(tree())
+    expect(ringed()).toBe(pointed)
+    expect(stage.picture.tip?.id).toBe('b')
+    stage.setTree(tree([circle('d')]))
+    ringed()
+    expect(stage.picture.tip).toBeNull()
   })
 
   it('stays in the circle you stand in when new ones come, and goes to the whole when it is gone', () => {
@@ -314,6 +329,18 @@ describe('the picture of circles in circles', () => {
     expect(stage.picture.rims.find((r) => r.id === 'a')?.done).toBe(true)
   })
 
+  it('a team with nothing in it yet keeps its name in every window: in its middle, or on its edge while that is too small', () => {
+    const all = teams()
+    make({ ...all, kids: [...all.kids.slice(0, 3), circle('d', [], { name: 'Launch', tag: '' })] })
+    for (const H of [541, 420, 361, 300]) {
+      stage.resize(864, H, { left: 134, right: 356, top: 19, bottom: 18 })
+      stage.settle()
+      const { inside, rims } = stage.picture
+      expect([...inside, ...rims].filter((n) => n.id === 'd').map((n) => n.name), `${H} high`).toEqual(['Launch'])
+    }
+    expect(stage.picture.rims.some((r) => r.id === 'd')).toBe(true)
+  })
+
   it('in a team its name and how much has begun stand in the middle, its edge is plain, and the edge of the whole is gone', () => {
     make(teams())
     expect([edges('all'), edges('b'), stage.picture.mid]).toEqual([['fg'], ['warn'], null])
@@ -403,6 +430,17 @@ describe('nothing lies over a name', () => {
         expect(stage.picture.rims.filter((r) => r.y > spot(r.id).y && stage.at.byId.get(r.id)!.y < stage.at.byId.get(r.id)!.parent!.y)).toEqual([])
       }
   })
+})
+
+it('a name whose place is taken goes along its edge, and is left out where it would lie on the circles inside', () => {
+  const taken = { boxes: [boxAt(200, 100, 60, 18)], discs: [] }, room = { x0: 0, y0: 0, x1: 400, y1: 400 }
+  const at = (kids: Disc[]): number[] => placeRims([{ id: 'a', tag: 'W3', name: 'Checkout', x: 200, y: 100, o: 1, done: false, F: 100, cx: 200, cy: 200, away: 100, turns: false, kids }], taken, 1, room).map((r) => Math.round(r.x))
+  /** A circle under the place where the name may go, whose middle lies this far under it. */
+  const under = (x: number, far: number): Disc => ({ x, y: 147 + far, r: 20 })
+  expect(at([])).toEqual([278])
+  expect(at([under(278, 16)])).toEqual([278]) // its rim only
+  expect(at([under(278, 8)])).toEqual([122]) // the other side
+  expect(at([under(278, 8), under(122, 8)])).toEqual([])
 })
 
 describe('a name in its circle', () => {

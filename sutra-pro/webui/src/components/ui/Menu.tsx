@@ -26,6 +26,8 @@ export interface MenuItem {
   end?: ReactNode
   /** Why it cannot be used now: it takes the place of the quiet line. */
   off?: string
+  /** It is there to be read, and nothing can be done with it. */
+  still?: boolean
   to?: string
   /** A file that the server sends: it is saved, and the page stays. */
   href?: string
@@ -99,7 +101,7 @@ function Items({ items, close, back }: { items: ReadonlyArray<Entry>; close: (ba
         {x.items && <Icon name="right" size={14} />}
       </>
     )
-    const cls = `k-mi${x.bad ? ' bad' : ''}${second === i ? ' on' : ''}`
+    const cls = `k-mi${x.bad ? ' bad' : ''}${x.still ? ' still' : ''}${second === i ? ' on' : ''}`
     if (x.to !== undefined && !x.off)
       return (
         <Link key={i} to={x.to} role="menuitem" className={cls} onClick={() => close()} onPointerEnter={() => setSecond(-1)}>
@@ -118,14 +120,14 @@ function Items({ items, close, back }: { items: ReadonlyArray<Entry>; close: (ba
         type="button"
         role={x.on === undefined ? 'menuitem' : 'menuitemradio'}
         aria-checked={x.on}
-        aria-disabled={x.off ? true : undefined}
+        aria-disabled={x.off || x.still ? true : undefined}
         aria-haspopup={x.items ? 'menu' : undefined}
         aria-expanded={x.items ? second === i : undefined}
         data-second={x.items && !x.off ? i : undefined}
         className={cls}
         onPointerEnter={() => setSecond(x.items && !x.off ? i : -1)}
         onClick={(e) => {
-          if (x.off) return
+          if (x.off || x.still) return
           if (x.items) return e.detail === 0 ? enter(i) : setSecond(i)
           close(true)
           x.onPick?.()

@@ -36,7 +36,7 @@ export function Checked({ back, onBack }: { back: string; onBack: () => void }):
           {back}
         </Button>
         <span className="k-gr" />
-        <span className="k-t13 k-m">{[checks.run ? `The builders’ checks: ${checks.passed} of ${checks.run} passed.` : '', judged.length ? 'Then the Reviewer looked at all of it.' : ''].filter(Boolean).join(' ')}</span>
+        <span className="k-t13 k-m">{checks.run && judged.length ? 'Checked twice: by its builder, then by the Reviewer.' : checks.run ? 'Checked by its builders. The Reviewer has not judged it.' : judged.length ? 'Checked by the Reviewer.' : ''}</span>
       </div>
       <Table label="What you asked for, and how it was proved" cols={COLS}>
         {promises.map((p, i) => (
@@ -85,11 +85,11 @@ export function Checked({ back, onBack }: { back: string; onBack: () => void }):
             ))}
           </Card>
         )}
-        {end && (end.checks || end.audits.length > 0) && (
+        {end && (end.checks?.couldNotRun || end.conditions || end.audits.length > 0) && (
           <Card title="In numbers">
             <KeyValue
               rows={[
-                end.checks && ['Checks', [`${end.checks.passed} of ${end.checks.run} passed`, end.checks.couldNotRun ? `${end.checks.couldNotRun} could not run` : ''].filter(Boolean).join(', ')],
+                !!end.checks?.couldNotRun && ['Checks', `${end.checks.couldNotRun} could not run`],
                 end.conditions && ['Conditions', `${end.conditions.met} of ${end.conditions.total} met`],
                 end.audits.length > 0 && ['Reviews', `${several(end.audits.length, 'round')}, ${end.audits.at(-1)!.allPass ? 'the last one passed all' : 'the last one sent work back'}`],
                 end.versions > 0 && ['Versions', String(end.versions)],

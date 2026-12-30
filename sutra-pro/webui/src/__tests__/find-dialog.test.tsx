@@ -234,7 +234,7 @@ describe('a search', () => {
 
   it('says of a project that it is in the archive', async () => {
     type(open(found('landing', { 'GET /api/sections': { version: 2, sections: [], archived_teams: ['p1'] } })), 'landing')
-    await waitFor(() => expect(screen.getByRole('option', { name: /Landing page/ })).toHaveTextContent('In the archive'))
+    await waitFor(() => expect(screen.getByRole('option', { name: /Landing page/ })).toHaveTextContent('in the archive'))
   })
 })
 

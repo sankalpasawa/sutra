@@ -139,7 +139,7 @@ describe('Recurring work in words', () => {
   })
   it('marks a task by its last run, and a pause by its reason', () => {
     expect(taskWords(task(), NOW)).toEqual({ mark: 'next', next: 'Monday, 09:00', last: 'the first time by itself' })
-    expect(taskWords(task({ waitsForYou: true, lastRun: { ...run, result: 'waiting' } }), NOW)).toEqual({ mark: 'ask', next: 'Monday, 09:00, after your answer', last: 'waits for your answer' })
+    expect(taskWords(task({ waitsForYou: true, lastRun: { ...run, result: 'waiting' } }), NOW)).toEqual({ mark: 'ask', next: 'Monday, 09:00', last: 'waits for your answer' })
     expect(taskWords(task({ lastRun: { ...run, result: 'crashed' } }), NOW).mark).toBe('bad')
     expect(taskWords(task({ lastRun: { ...run, result: 'skipped', reason: 'the team was still working' } }), NOW).last).toBe('left out the last time: the team was still working')
     expect(taskWords(task({ enabled: false, pausedReason: 'It had a problem three times.' }), NOW)).toEqual({ mark: 'stop', next: 'paused', last: 'It had a problem three times.' })

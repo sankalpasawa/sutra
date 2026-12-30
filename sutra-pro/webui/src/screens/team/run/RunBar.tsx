@@ -20,7 +20,7 @@ import { useWide } from './useWide'
 
 const TABS: Record<RunTab, { label: string; icon: IconName }> = {
   result: { label: 'Result', icon: 'box' },
-  map: { label: 'Map', icon: 'tree' },
+  map: { label: 'Map', icon: 'map' },
   page: { label: 'Page', icon: 'globe' },
   plan: { label: 'Plan', icon: 'list' },
   files: { label: 'Files', icon: 'folder' },

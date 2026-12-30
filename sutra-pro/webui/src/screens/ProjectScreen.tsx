@@ -52,6 +52,8 @@ function OneProject({ data, reload }: { data: ProjectData; reload: () => void })
   const { project, hasPage, words } = useProjectPage(data, reload)
   const archived = useArchivedBanner()
   const { whole, name, names, ready, lost } = project, { view, standing, state } = whole
+  // the sentence, the step, the tabs and the chat are all worked out from the teams: none of them is said before they are read
+  if (!ready) return <Whole><Waiting rows={6} label="Loading what the teams did" /></Whole>
   return (
     <ProjectContext.Provider value={project}>
       <RunContext.Provider value={whole}>
@@ -62,7 +64,7 @@ function OneProject({ data, reload }: { data: ProjectData; reload: () => void })
             <Headline standing={standing} words={view.tab === 'map' ? words : null} usd={state.usd} worked={whole.worked ?? null} />
             {lost.length > 0 && <div className="pj-lost"><NotRead what={listed(lost.map((step) => names.get(step) as string))} more="The numbers here are without it." onRetry={project.reload} /></div>}
             <div className="run-body" data-tab={view.tab}>
-              {!ready ? <div className="run-one"><Waiting rows={8} label="Loading what the teams did" /></div> : view.tab === 'page' ? <ProjectPage /> : view.tab === 'plan' ? <ProjectPlan /> : view.tab === 'files' ? <ProjectFiles /> : <MapView />}
+              {view.tab === 'page' ? <ProjectPage /> : view.tab === 'plan' ? <ProjectPlan /> : view.tab === 'files' ? <ProjectFiles /> : <MapView />}
             </div>
             <Strip live={standing.kind === 'working' || standing.kind === 'asks'} />
           </section>

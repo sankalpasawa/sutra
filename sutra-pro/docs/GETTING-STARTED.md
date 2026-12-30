@@ -92,8 +92,8 @@ API key), and what the team asks you first. **Start** keeps the window away for 
 
 - The paper clip adds files. **New project** can be changed to a project you have; "Name it, or use a folder you have" opens a page for that.
 - The budget is what the team may use before it asks you. It counts at API prices; a plan you are signed in with covers it.
-- **Options**: what to make, the section it goes to, and **Decide for me**: the team takes its own suggestion and goes on. Money and approvals still
-  come to you.
+- **Options**: what to make, the section it goes to, and **Decide for me**: the team takes its own suggestion and goes on. More money,
+  and anything that goes out, still come to you.
 
 What happens next, on the page of the run:
 

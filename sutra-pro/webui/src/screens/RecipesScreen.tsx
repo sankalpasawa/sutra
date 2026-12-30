@@ -13,7 +13,7 @@ import { Failed, Nothing, Waiting } from '../components/ui/States'
 import { UndoToast } from '../components/ui/Toast'
 import { useRecipeDetail, useRecipeList } from '../hooks/useRecipes'
 import { useSectionsStore } from '../hooks/useSections'
-import { useTeamList } from '../hooks/useTeamList'
+import { useOwnProjects } from '../hooks/useOwnProjects'
 import { Held } from './new/Held'
 import { RecipeList } from './recipes/RecipeList'
 import { RecipeReader } from './recipes/RecipeReader'
@@ -31,7 +31,7 @@ export function RecipesScreen(): ReactElement {
   const navigate = useNavigate()
   const { state: given } = useLocation()
   const [params, setParams] = useSearchParams()
-  const { teams } = useTeamList()
+  const { teams, alone, nameOf } = useOwnProjects()
   const { doc } = useSectionsStore()
   const list = useRecipeList(false)
   const away = useRecipeList(true)
@@ -137,8 +137,9 @@ export function RecipesScreen(): ReactElement {
     )
   }
 
-  const mine = teams.filter((t) => !isArchivedTeam(doc, t.id)).map((t) => ({ id: t.id, name: t.name, why: whyNoStart(t) }))
-  const home = recipe?.origin ? (mine.find((t) => t.name === recipe.origin) ?? null) : null
+  const from = recipe?.origin ? teams.find((t) => t.name === recipe.origin && !isArchivedTeam(doc, t.id)) : undefined
+  const mine = teams.filter((t) => t === from || (alone.includes(t) && !isArchivedTeam(doc, t.id))).map((t) => ({ id: t.id, name: nameOf(t), why: whyNoStart(t) }))
+  const home = mine.find((t) => t.id === from?.id) ?? null
   const body = (): ReactElement => {
     if (list.status === 'loading') return <Waiting label="Loading the recipes" />
     if (list.status === 'error') return <Failed title="Your recipes could not be read" text="Sutra Pro did not answer. Nothing is lost." onRetry={list.reload} />

@@ -49,10 +49,10 @@ const pick = (label: string, value: string): boolean => fireEvent.change(screen.
 describe('every run', () => {
   it('says first what held the runs up, and lists each run with what it took and cost', async () => {
     const { calls, unmatched } = open(PAGE)
-    await says('Your runs waited 1 h 6 min for you.')
+    await says('Your runs waited 66 min for you.')
     expect(titles()).toEqual(['finished: A page for the bakery', 'finished: The first page for the bakery', 'stopped: A guide for new people', 'waits for you: The rules of the house', 'finished: Letters to suppliers', 'broke off: A list of machines'])
     expect(cells('Runs, the newest first', /A guide for new people/).slice(3)).toEqual(['15 min', '$15.00', '5 of 7', 'the budget'])
-    expect(cells('What came up again', /waited for your answer/)).toEqual(['Work waited for your answer', '2 runs', '1 h 6 min', 'Choose what it may decide'])
+    expect(cells('What came up again', /waited for your answer/)).toEqual(['Work waited for your answer', '2 runs', '66 min', 'Choose what it may decide'])
     expect(unmatched()).toEqual([])
     expect(calls().every((c) => c.method === 'GET')).toBe(true)
   })
@@ -139,6 +139,17 @@ describe('the report of one run', () => {
     expect(screen.getByText('To the Chief of Staff: The page is right. The form needs a line that says what happens next.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Open the run' }).getAttribute('href')).toMatch(/^\/team\/web-design\?run=j2-20261204-100000/)
     expect(calls().every((c) => c.method === 'GET')).toBe(true)
+  })
+
+  it('says of a fault that it was put right, once: the row of its workflow says it already', async () => {
+    const d = structuredClone(live[`/api/diagnostics/runs/${NOW}`]) as unknown as RunDiagnostic
+    const right = d.findings.find((f) => f.status === 'Resolved')!
+    d.findings.push({ ...right, fingerprint: 'a1', rule: 'other', title: 'A builder tried again', workflow: 'W-3' }, { ...right, fingerprint: 'a2', rule: 'more', title: 'Two builders tried again', workflow: 'W-2, W-3' })
+    report('', { [ONE]: d as never })
+    await says(/^It took/)
+    const rows = within(screen.getByRole('region', { name: 'What went well, and what did not' })).getAllByRole('listitem').map((x) => x.textContent!)
+    expect(rows.filter((t) => t.includes('Put right.'))).toEqual([expect.stringMatching(/fault in the plan right by itself.*Put right\. No work was lost\./), expect.stringContaining('Two builders tried again')])
+    expect(rows.join()).not.toContain('A builder tried again')
   })
 
   it('leads nowhere into a project that is gone', async () => {

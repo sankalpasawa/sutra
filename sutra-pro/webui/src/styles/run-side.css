@@ -23,6 +23,7 @@
 .rs-did > .icon { margin-top: 3px; flex: none; color: var(--muted); }
 .rs-at { width: 36px; flex: none; font-size: 12px; color: var(--muted); }
 .rs-day { margin: 14px 0 6px; }
+.rs-talk { margin-bottom: 12px; }
 
 /* files, and the workflows that read them */
 .rs-group + .rs-group { margin-top: 2px; }
@@ -71,7 +72,7 @@ p + .rs-cards { margin-top: 10px; }
 /* ---- what the team knows ---- */
 .kn-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; align-items: start; }
 .kn-cols > section { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-.kn-cols textarea { resize: vertical; }
+.kn-cols textarea { resize: none; }
 .kn-rows > li { display: flex; align-items: center; gap: 2px; min-height: 47px; padding: 4px 0; border-top: 1px solid var(--border); font-size: 14px; line-height: 20px; }
 .kn-rows > li > .k-gr { display: flex; flex-direction: column; align-items: flex-start; }
 .kn-rows > li > .k-gr > * { max-width: 100%; }

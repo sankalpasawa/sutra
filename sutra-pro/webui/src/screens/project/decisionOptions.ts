@@ -9,7 +9,7 @@ import { plainMessage } from '../../lib/addressed'
 export interface DecisionOption {
   /** What the owner reads on the button. */
   label: string
-  /** One line of what the option does, only when the wire says so; '' otherwise. */
+  /** One line of what the option does, only when the wire says so and the label does not; '' otherwise. */
   note: string
   /** The engine recommends this one. */
   recommended: boolean
@@ -29,5 +29,6 @@ export function decisionOption(raw: string): DecisionOption {
     label = label.replace(RECOMMENDED, '').replace(ADDS_TAIL, '')
   }
   label = plainMessage(label.trim())
-  return { label, note: raise !== null ? `Adds $${raise} to the budget` : '', recommended }
+  const told = [...label.matchAll(/\$([\d,]*\.?\d+)/g)].some((m) => Number(m[1]!.replace(/,/g, '')) === raise)
+  return { label, note: raise !== null && !told ? `Adds $${raise} to the budget` : '', recommended }
 }

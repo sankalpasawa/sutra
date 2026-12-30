@@ -85,7 +85,7 @@ export function healthHead(d: DoctorReport): { h1: string; sub: string } {
   const n = d.checks.length
   const made = d.checks.filter(wasMade).length
   const left = n - made
-  const notMade = left === 0 ? '' : `${left} ${left === 1 ? 'was' : 'were'} not made.`
+
   const at = d.checkedAt ? ` ${day(d.checkedAt) === 'today' ? '' : `${day(d.checkedAt)} `}at ${clock(d.checkedAt)}` : ''
   const many = NUMBER[look] ?? String(look)
   return {
@@ -95,8 +95,8 @@ export function healthHead(d: DoctorReport): { h1: string; sub: string } {
         : look > 0
           ? `${many} ${look === 1 ? 'thing' : 'things'} ${bad > 0 ? 'to put right' : 'to look at'}.${look < n && left === 0 ? ' The rest works.' : ''}`
           : left > 0
-            ? `${made} of ${n} checks passed, ${notMade}`
+            ? `${made} of ${n} checks passed, ${left} ${left === 1 ? 'was' : 'were'} not made.`
             : 'Everything works.',
-    sub: n === 0 ? 'Press “Check again”.' : `${made} ${made === 1 ? 'thing was' : 'things were'} checked${at}. ${look > 0 && left > 0 ? `Of the ${n} checks ${notMade} ` : ''}No check asks a model, so none costs anything.`,
+    sub: n === 0 ? 'Press “Check again”.' : look === 0 && left > 0 ? `Checked${at}.` : `${left > 0 ? `${made} of ${n}` : made} ${n === 1 ? 'thing was' : 'things were'} checked${at}.`,
   }
 }

@@ -45,12 +45,12 @@ export function when(at: string | number | null | undefined, now: Date = new Dat
   return d === '' ? '' : d === 'today' ? clock(at) : `${d}, ${clock(at)}`
 }
 
-/** A length of time in a few words: "20 s", "4 min", "2 h 4 min", "3 days". */
+/** A length of time in a few words: "20 s", "4 min", "95 min", "2 h", "3 h 10 min", "3 days". Up to three hours the minutes are counted on. */
 export function howLong(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds))
   if (s < 60) return `${s} s`
   const m = Math.floor(s / 60)
-  if (m < 60) return `${m} min`
+  if (m < 60 || (m < 180 && m % 60)) return `${m} min`
   const h = Math.floor(m / 60)
   if (h < 48) return m % 60 ? `${h} h ${m % 60} min` : `${h} h`
   return `${Math.floor(h / 24)} days`

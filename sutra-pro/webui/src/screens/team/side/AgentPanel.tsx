@@ -19,7 +19,7 @@ import { addressed, plainMessage, receiver } from '../../../lib/addressed'
 import type { FlowNames } from '../../../lib/addressed'
 import { faceOf, isJob } from '../../../lib/faces'
 import { rawRoute } from '../../../lib/routes'
-import { clock } from '../../../lib/when'
+import { clock, when } from '../../../lib/when'
 import { useRun } from '../RunContext'
 import type { Run } from '../RunContext'
 import { toolIcon } from '../run/Strip'
@@ -156,7 +156,7 @@ function Agent({ who, onClose }: { who: string; onClose: () => void }): ReactEle
             isJob(who) && <p className="k-t14 k-wrap">{DOES[who]}</p>
           )}
           <p className="k-t13 k-m">
-            {live ? (hand || live.since ? `for ${lasting(Date.now() / 1000 - (hand?.from ?? live.since))}` : 'at work now') : hand?.to ? `until ${clock(hand.to)}` : 'Not at work now'}
+            {live ? (hand || live.since ? `for ${lasting(Date.now() / 1000 - (hand?.from ?? live.since))}` : 'at work now') : hand?.to ? `until ${when(hand.to)}` : 'Not at work now'}
           </p>
         </div>
       </div>
@@ -176,7 +176,7 @@ function Agent({ who, onClose }: { who: string; onClose: () => void }): ReactEle
               </Did>
             )}
             {rows.map((r) => (
-              <Did key={r.id} at={r.t.slice(0, 5)} icon={SIGN[r.mark]} note={noteOf(r, who, flows)}>
+              <Did key={r.id} at={r.t.slice(0, 5)} icon={r.mark === 'check' ? toolIcon(r.what, 'check') : SIGN[r.mark]} note={noteOf(r, who, flows)}>
                 <ClampText lines={3} text={capital(plainMessage(r.from === undefined ? r.what : addressed(r.what).text, flows))} />
               </Did>
             ))}
@@ -203,7 +203,7 @@ function Agent({ who, onClose }: { who: string; onClose: () => void }): ReactEle
         <Part title="Built before" end={<span className="k-num k-t12 k-m">{several(before.length, 'workflow')}</span>}>
           <Group most={5}>
             {[...before].reverse().map((n) => (
-              <Line key={n.id} sign={null} words={<Wf tag={n.tag} name={n.name} />} end={clock(hands.get(n.id)?.to)} onOpen={() => go({ side: 'agent', of: n.id })} />
+              <Line key={n.id} sign={null} words={<Wf tag={n.tag} name={n.name} />} end={when(hands.get(n.id)?.to)} onOpen={() => go({ side: 'agent', of: n.id })} />
             ))}
           </Group>
         </Part>

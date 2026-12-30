@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react'
-import type { ReactElement } from 'react'
+import type { ComponentProps, ReactElement } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { fetchOverview, OVERVIEW_LIMIT, OVERVIEW_MOST } from '../../api/diagnostics'
 import type { RunCard } from '../../api/diagnostics'
@@ -22,14 +22,15 @@ import type { Again } from './again'
 import { capital, count, ENDING, heldUpBy, markOf, minutes, usd } from './words'
 
 const AGAIN = [{ name: 'What came up again', width: 'minmax(0,1fr)' }, { name: 'In', width: '80px' }, { name: 'Time lost', width: '100px', right: true }, { name: '', width: '226px', right: true }]
-const RUNS = [
+/** With `clock` a day has a time beside it, and takes the room for it from the names. */
+const runCols = (clock: boolean): ComponentProps<typeof Table>['cols'] => [
   { name: 'Run', width: 'minmax(0,1fr)' },
-  { name: 'Project', width: '110px' },
-  { name: 'When', width: '106px' },
+  { name: 'Project', width: clock ? '110px' : '128px' },
+  { name: 'When', width: clock ? '106px' : '74px' },
   { name: 'Took', width: '74px', right: true },
   { name: 'Cost', width: '56px', right: true },
   { name: 'First try', width: '60px', right: true },
-  { name: 'Held up by', width: '156px' },
+  { name: 'Held up by', width: '148px' },
 ]
 const TOP = 3
 const ENDS: ReadonlyArray<State> = ['done', 'stop', 'bad', 'live', 'ask', 'wait']
@@ -82,6 +83,7 @@ export function ReportsPage(): ReactElement {
   const words = find.trim().toLowerCase()
   const picked = runs.filter((r) => (!project || r.team_id === project) && (!end || markOf(r.status) === end) && (!group || group.runs.includes(r.task_id)) && (!words || `${r.title} ${names.get(r.task_id)!.name} ${r.team} ${heldUpBy(r)?.text ?? ''}`.toLowerCase().includes(words)))
   const list = usePagedList({ total: state.status === 'ready' ? picked.length : null, defaultSize: 25, sizes: [25, 50, 100], mode: 'state', resetOn: [project, end, find, why] })
+  const shown = pageSlice(picked, list)
   const projects = [...new Map(runs.map((r) => [r.team_id, r.team]))].sort((a, b) => a[1].localeCompare(b[1]))
   const every = (): void => {
     setProject('')
@@ -186,8 +188,8 @@ export function ReportsPage(): ReactElement {
                   </Nothing>
                 ) : (
                   <div className={`st-table rr-runs${two ? ' choosing' : ''}`} ref={top} tabIndex={-1}>
-                    <Table label="Runs, the newest first" cols={RUNS}>
-                      {pageSlice(picked, list).map(row)}
+                    <Table label="Runs, the newest first" cols={runCols(shown.some((r) => names.get(r.task_id)!.when.includes(':')))}>
+                      {shown.map(row)}
                     </Table>
                   </div>
                 )}

@@ -33,7 +33,7 @@ export function NeedsQuestion({
   item: NeedsYouItem
   big?: boolean
   from?: ReactNode
-  /** The builder who waits for the answer, by number; without one it is the Chief of Staff. */
+  /** The builder who waits for the answer, by number; without one it is the Chief of Staff. For a permission the record names only the team. */
   builder?: number
   show?: { to: string } | { onOpen: () => void }
   sending?: Sending
@@ -106,7 +106,7 @@ export function NeedsQuestion({
     <Question
       key={box}
       box={box}
-      who={asked !== null ? { kind: 'priority', line: raiseStopped(item.text) ? 'The Budget Manager stopped the work for this.' : 'The Budget Manager waits for this.' } : builder ? { kind: 'builder', no: builder, line: `Builder ${builder} waits for this.` } : { kind: 'identity', line: 'The Chief of Staff waits for this.' }}
+      who={asked !== null ? { kind: 'priority', line: raiseStopped(item.text) ? 'The Budget Manager stopped the work for this.' : 'The Budget Manager waits for this.' } : builder ? { kind: 'builder', no: builder, line: `Builder ${builder} waits for this.` } : { kind: 'identity', line: item.approval ? 'The team waits.' : 'The Chief of Staff waits.' }}
       from={from}
       show={show}
       q={q}

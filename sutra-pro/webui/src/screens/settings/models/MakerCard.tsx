@@ -176,7 +176,7 @@ export function MakerCard({ maker, setup, needed, onChanged }: { maker: Maker; s
             label={`More about ${maker.label}`}
             width={300}
             items={[
-              maker.installed && maker.detail?.version ? { label: `Version ${maker.detail.version}`, sub: maker.path, icon: 'info', off: maker.path || 'the program file is not known' } : null,
+              maker.installed && maker.detail?.version ? { label: `Version ${maker.detail.version}`, sub: maker.path || 'the program file is not known', icon: 'info', still: true } : null,
               { label: 'Look for it again', icon: 'refresh', onPick: () => void again() },
               { label: 'Choose another program file', icon: 'file', onPick: () => setChoosing(true) },
             ]}

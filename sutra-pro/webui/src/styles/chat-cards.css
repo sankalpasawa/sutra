@@ -17,7 +17,7 @@
   line-height: 1.45;
 }
 .cc-title {
-  font-weight: 700;
+  font-weight: 600;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -37,7 +37,7 @@
 }
 .cc-label {
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--muted);
 }

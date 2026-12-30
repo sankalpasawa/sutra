@@ -193,12 +193,12 @@ export function WorkTab({ run, on, onOpen }: { run: Run; on?: string; onOpen: (o
                       mine.length > 0 && <span className="k-m">{mine.length}</span>,
                       cost !== null && usd(cost),
                       !w.taken_over && w.tries && <span className={w.tries > 1 ? 'k-ask' : 'k-m'}>{w.tries}</span>,
-                      !w.taken_over && w.tests && `${w.tests.passed} of ${w.tests.passed + w.tests.failed}`,
+                      !w.taken_over && w.tests && <span className={w.tests.failed ? '' : 'k-m'}>{`${w.tests.passed} of ${w.tests.passed + w.tests.failed}`}</span>,
                     ]}
                   />
                   {reason && (
                     <div role="row" className="rr-why">
-                      <div role="cell" className="k-t13 k-m k-wrap">
+                      <div role="cell" className="k-t13 k-f2 k-wrap">
                         {reason}
                       </div>
                     </div>

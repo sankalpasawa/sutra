@@ -35,7 +35,7 @@ export function Headline({ standing, words, usd, worked, since = false }: Props)
           <h1 tabIndex={-1} title={h1}>
             {h1}
           </h1>
-          <p>{sub || ' '}</p>
+          <p>{sub || '\u00a0'}</p>
           {/* a screen reader hears that it asks you something, is ready or broke off, and not every step of a builder */}
           <span className="sr-only" role="status">
             {news}

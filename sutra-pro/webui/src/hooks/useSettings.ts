@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useTeamList } from './useTeamList'
+import { useOwnProjects } from './useOwnProjects'
 import { fetchConnectors } from '../api/connectors'
 import { fetchLimits } from '../api/limits'
 import { fetchModels } from '../api/models'
@@ -171,9 +171,9 @@ export const useRecurring = (): LiveData<RecurringTask[]> => useLiveData(fetchRe
 /** The teams a standing task or a team's engine settings can belong to: id and name from the one shared team list
  *  (hooks/useTeamList.ts: GET /api/departments), so the page does not read it a second time. */
 export function useTeams(): { state: Loaded<Team[]> } {
-  const { status, teams, reload } = useTeamList()
+  const { status, teams, reload, nameOf } = useOwnProjects()
   useFailed(status === 'error', reload)
-  const rows = useMemo(() => teams.map((t) => ({ id: t.id, name: t.name })), [teams])
+  const rows = useMemo(() => teams.map((t) => ({ id: t.id, name: nameOf(t) })), [teams, nameOf])
   return { state: status === 'ready' ? { status: 'ready', data: rows } : status === 'error' ? { status: 'error' } : { status: 'loading' } }
 }
 

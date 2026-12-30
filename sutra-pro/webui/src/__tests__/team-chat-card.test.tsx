@@ -78,7 +78,7 @@ describe('the open question at the foot of the chat', () => {
   it('stands in the place of the message box, with the suggested answer marked and not carrying its mark in words', async () => {
     const page = open({ asks: [ask()] }, { [ASK_URL]: { id: 1 } })
     const q = await card()
-    expect(within(q).getByText('The Chief of Staff waits for this.')).toBeInTheDocument()
+    expect(within(q).getByText('The Chief of Staff waits.')).toBeInTheDocument()
     const blue = within(q).getByRole('radio', { name: /^Blue/ })
     expect(blue).toBeChecked()
     expect(blue.closest('label')).toHaveTextContent('What the team suggests.')

@@ -13,6 +13,7 @@ import { awaits, flowsIn } from '../map/nest'
 import type { Nest } from '../map/nest'
 import { count, wordOf } from '../map/words'
 import type { Hand } from '../run/hands'
+import { useMinute } from '../run/Strip'
 import { checksIn } from '../run/standing'
 import { PICKS, SMALL, countsOf, firstOpen, rowsOf } from './planRows'
 import type { Pick, PlanRow } from './planRows'
@@ -44,7 +45,7 @@ function Plan({ nest }: { nest: Nest }): ReactElement {
     }
   }, [deptId, run, map]) // a new map means that the plan moved on
   const beside = sideBySide(graph, nest, working)
-  const rows = rowsOf(nest, { open, pick, find })
+  const rows = rowsOf(nest, { open, pick, find }), now = useMinute(working)
   const counts = countsOf(nest)
   const split = nest.root.kids.some((n) => n.kids.length > 0)
   const turn = (id: string): void =>
@@ -79,7 +80,7 @@ function Plan({ nest }: { nest: Nest }): ReactElement {
           <div role="columnheader" className="r">Checks</div>
         </div>
         {rows.map((r) => (
-          <Line key={r.node.id} row={r} nest={nest} hands={hands} on={r.node.id === shown} onPress={() => (r.open === null ? go({ side: 'workflow', of: r.node.id }) : turn(r.node.id))} />
+          <Line key={r.node.id} row={r} nest={nest} hands={hands} now={now} on={r.node.id === shown} onPress={() => (r.open === null ? go({ side: 'workflow', of: r.node.id }) : turn(r.node.id))} />
         ))}
       </div>
       {rows.length === 0 && <Nothing title="No workflow fits" text="Try another word, or look at all of them." />}
@@ -88,7 +89,7 @@ function Plan({ nest }: { nest: Nest }): ReactElement {
   )
 }
 
-function Line({ row: { node, level, open }, nest, hands, on, onPress }: { row: PlanRow; nest: Nest; hands: ReadonlyMap<string, Hand>; on: boolean; onPress: () => void }): ReactElement {
+function Line({ row: { node, level, open }, nest, hands, now, on, onPress }: { row: PlanRow; nest: Nest; hands: ReadonlyMap<string, Hand>; now: number; on: boolean; onPress: () => void }): ReactElement {
   const checks = checksIn(nest, node), failed = checks.run - checks.passed, bad = failed > 0 && node.state === 'bad'
   const one = open === null, hand = hands.get(node.flow?.id ?? '')
   // a circle that waits says so by its newest version; one of which a part is built has begun
@@ -111,7 +112,8 @@ function Line({ row: { node, level, open }, nest, hands, on, onPress }: { row: P
       <div role="cell" className="k-t13 k-f2">{one && hand ? `Builder ${hand.builder}` : ''}</div>
       <div role="cell" className="k-t13 k-m k-num">
         {one ? (
-          hand && hand.calls > 0 && [howLong(hand.seconds), hand.usd > 0 ? `$${hand.usd.toFixed(2)}` : ''].filter(Boolean).join(', ')
+          // while somebody is at it the time goes on, as in its panel
+          hand && [howLong(hand.to === null ? now - hand.from : hand.seconds), hand.usd > 0 ? `$${hand.usd.toFixed(2)}` : ''].filter(Boolean).join(', ')
         ) : (
           <span className="k-row run-built">
             <Meter value={node.done} total={node.total} width={84} {...(node.total > 0 && node.done === node.total ? { tone: 'ok' as const } : {})} label={`${node.done} of ${node.total} built`} />

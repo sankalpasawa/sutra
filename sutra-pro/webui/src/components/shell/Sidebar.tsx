@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { IconButton } from '../ui/Button'
@@ -10,11 +10,10 @@ import { UndoToast } from '../ui/Toast'
 import { FindDialog } from './FindDialog'
 import { primaryNav } from './nav'
 import { SidebarProjects } from './SidebarProjects'
-import { isOpen, placed, rowOfTeam } from './projectRows'
+import { isOpen, rowOfTeam } from './projectRows'
 import type { ProjectRow } from './projectRows'
 import { ThemeToggle } from './ThemeToggle'
-import { useProjects } from '../../hooks/useProjects'
-import { useTeamList } from '../../hooks/useTeamList'
+import { useOwnProjects } from '../../hooks/useOwnProjects'
 import { useNeedsYouCount } from '../../hooks/useAttention'
 import { sectionsStore, useSectionsStore } from '../../hooks/useSections'
 import { isArchivedTeam } from '../../api/sections'
@@ -57,10 +56,9 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
   }
   const [peeking, setPeeking] = useState(false)
   const [finding, setFinding] = useState(false)
-  const teams = useTeamList()
-  const projects = useProjects()
+  const teams = useOwnProjects()
   const { doc, undo } = useSectionsStore()
-  const { plans, alone } = useMemo(() => placed(projects.rows, teams.teams, doc, projects.status === 'loading'), [projects, teams.teams, doc])
+  const { plans, alone } = teams
   const waiting = useNeedsYouCount()
   const location = useLocation()
   const rail = useRef<HTMLElement>(null)

@@ -89,21 +89,25 @@ export interface Label extends RimName {
   away: number
   /** The other side of the circle is free for it: nothing stands there that would seem to have this name. */
   turns: boolean
+  /** The circles right inside it. */
+  kids: readonly Disc[]
 }
 /** Where on the edge a name may go when its place is taken, in radians from there. */
 const ROUND = [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9]
-/** The larger circle keeps its place when two names would meet. A name whose place is taken goes along the edge to one that is free, and is left out
- *  when there is none. While the picture moves the names stay where they are: they fade, and come back at their new place. */
+/** The larger circle keeps its place when two names would meet. A name whose place is taken goes along the edge to one that is free, where it covers
+ *  at most the rim of a circle inside its own, and is left out when there is none. While the picture moves the names stay where they are: they fade,
+ *  and come back at their new place. */
 export function placeRims(labels: readonly Label[], taken: { boxes: readonly Box[]; discs: readonly Disc[] }, still: number, room: Box): RimName[] {
   const out: RimName[] = [], names: Box[] = []
-  for (const { F: _, cx, cy, away, turns, ...m } of [...labels].sort((a, b) => b.F - a.F)) {
+  for (const { F: _, cx, cy, away, turns, kids, ...m } of [...labels].sort((a, b) => b.F - a.F)) {
     const w = rimWidth(m), up = m.low ? 1 : -1
     const box = (x: number, y: number): Box => boxAt(x, y, w + 12, 18)
     const alone = (b: Box): boolean => !names.some((n) => meet(b, n))
     const free = (b: Box): boolean => alone(b) && !taken.boxes.some((t) => meet(b, t)) && !taken.discs.some((d) => near(b, d, 1))
     const spots = (turns ? [up, -up] : [up]).flatMap((side) => ROUND.map((a): [number, number] => [cx + Math.sin(a) * away, cy + side * Math.cos(a) * away]))
     const inside = (b: Box): boolean => b.x0 > room.x0 && b.x1 < room.x1 && b.y0 > room.y0 && b.y1 < room.y1
-    const to = spots.find(([x, y], i) => free(box(x, y)) && (i === 0 || inside(box(x, y))))
+    const covers = (b: Box): boolean => kids.some((d) => near(b, d, -d.r / 3))
+    const to = spots.find(([x, y], i) => free(box(x, y)) && (i === 0 || (inside(box(x, y)) && !covers(box(x, y)))))
     const stays = to === spots[0], [x, y] = still < 0.5 || !to ? spots[0]! : to
     const o = stays ? m.o : m.o * (to ? Math.abs(2 * still - 1) : Math.max(0, 1 - 2 * still))
     if (o <= 0.02 || !alone(box(x, y))) continue

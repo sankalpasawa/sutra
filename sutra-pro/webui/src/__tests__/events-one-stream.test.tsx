@@ -25,7 +25,7 @@ const ROUTES = [
     path: '/team/web-design',
     heading: 'Reading your request.',
     urls: [
-      '/api/departments/web-design', '/api/state?dept=web-design&since=0', '/api/state?dept=web-design&since=6', '/api/map?dept=web-design', '/api/artifacts?dept=web-design',
+      '/api/departments/web-design', '/api/departments/web-design/runs', '/api/state?dept=web-design&since=0', '/api/state?dept=web-design&since=6', '/api/map?dept=web-design', '/api/artifacts?dept=web-design',
       '/api/chats?node_id=web-design&include=archived&own=true', '/api/chats/cs_dept_web-design', '/api/chats/cs_dept_web-design/messages?after=0&limit=200', '/api/teams/web-design/agents',
     ],
   },

@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react'
+import { useState, type ReactElement } from 'react'
 import { DECIDE_GIVES } from '../../api/startDecide'
 import { Chip } from '../../components/ui/Chip'
 import { Popover } from '../../components/ui/Popover'
@@ -8,6 +8,7 @@ import type { RunOptions } from './useRunOptions'
 
 /** The quieter choices of a request: what to make, where the project stands in the sidebar, and who decides the small things. */
 export function OptionsPick({ options, sections, section, onSection }: { options: RunOptions; sections: ReadonlyArray<Section>; section: string | null; onSection: (id: string | null) => void }): ReactElement {
+  const [more, setMore] = useState(false)
   return (
     <Popover label="Options" width={368} align="start" within=".rq" className="pad" trigger={(p) => <Chip icon="sliders" {...p}>Options</Chip>}>
       {() => (
@@ -21,7 +22,12 @@ export function OptionsPick({ options, sections, section, onSection }: { options
           {options.decide !== null && (
             <div className="k-col">
               <Switch label="Decide for me" checked={options.decide} disabled={options.busy} onChange={options.setDecide} />
-              <p className="k-t13 k-m op-says">The team takes its own suggestion and goes on. {DECIDE_GIVES}</p>
+              <p className="k-t13 k-m op-says">
+                {`The team takes its own suggestion and goes on. More money, and anything that goes out, still come to you. ${more ? `${DECIDE_GIVES} ` : ''}`}
+                <button type="button" className="k-lk blue" aria-expanded={more} onClick={() => setMore(!more)}>
+                  {more ? 'Less' : 'What else it decides'}
+                </button>
+              </p>
             </div>
           )}
         </>

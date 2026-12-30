@@ -12,11 +12,11 @@ import { begin, namedRun } from './again'
 import { linesOf, middleOf, pairsOf, sideOf } from './compareRuns'
 import type { Pair, Side } from './compareRuns'
 import type { Run } from './runModel'
-import { capital, usd } from './words'
+import { clip, usd } from './words'
 
 export const MIDDLE = 'middle'
-/** How a run reads in the field, which is narrow: its day first, as runs of one project often have one name, and the project where it is another one. */
-const line = (c: RunCard, names: ReadonlyMap<string, RunName>, team: string): string => capital(`${names.get(c.task_id)!.when}${c.team_id === team ? '' : `, ${c.team}`}: ${names.get(c.task_id)!.name}`)
+/** How a run reads in the field, which is narrow: its day is never cut, as runs of one project often have one name. A run of another project names it. */
+const line = (c: RunCard, names: ReadonlyMap<string, RunName>, team: string): string => `with ${c.team_id === team ? '' : `${clip(c.team, 16)}: `}${clip(names.get(c.task_id)!.name, 26)}, ${names.get(c.task_id)!.when}`
 /** The runs to compare with: the other runs of the same project first, then the rest. */
 export function choices(run: Run, cards: readonly RunCard[]): RunCard[] {
   const others = cards.filter((c) => c.task_id !== run.d.run.task_id)
@@ -80,7 +80,7 @@ export function CompareTab({ run, cards, other, theirs, onPick }: { run: Run; ca
   if (all.length === 0) return <Nothing left title="There is no other run yet" text="When this or another project has run once more, the two stand beside each other here." />
   const names = runNames(all.map(namedRun))
   const select = (
-    <Select small width={220} label="Compare with" value={other} onChange={onPick} options={[...all.map((c) => ({ value: c.task_id, label: line(c, names, run.d.run.team_id) })), { value: MIDDLE, label: 'The middle of all runs' }]} />
+    <Select small width={270} label="Compare with" value={other} onChange={onPick} options={[...all.map((c) => ({ value: c.task_id, label: line(c, names, run.d.run.team_id) })), { value: MIDDLE, label: 'with the middle of all runs' }]} />
   )
   const card = all.find((c) => c.task_id === other)
   const mine = sideOf(run)

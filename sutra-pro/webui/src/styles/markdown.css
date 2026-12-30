@@ -13,7 +13,7 @@
 }
 .md-h {
   margin: 10px 0 6px;
-  font-weight: 800;
+  font-weight: 600;
   line-height: 1.25;
 }
 .md-l {
@@ -78,7 +78,7 @@
 }
 .md-t th {
   background: var(--sel);
-  font-weight: 700;
+  font-weight: 600;
 }
 .md-ac {
   text-align: center;
@@ -151,3 +151,13 @@
 .md-doc .md-pre {
   margin: 10px 0;
 }
+
+/* a note of the Vault and the text of a skill: they are read on a page of their own, beside other things */
+.md-note .md-doc { max-width: none; font-size: 15px; line-height: 24px; color: var(--fg2); }
+.md-note .md-doc .md-p { margin: 0 0 10px; }
+.md-note .md-doc .md-h { margin: 20px 0 6px; font-family: inherit; font-size: 17px; line-height: 24px; font-weight: 600; letter-spacing: 0; color: var(--fg); }
+.md-note .md-doc .md-h:first-child { margin-top: 0; }
+.md-note .md-doc h3.md-h { font-size: 20px; line-height: 26px; }
+.md-note .md-doc :is(h5, h6).md-h { font-size: 15px; }
+.md-note .md-doc .md-l { margin: 0 0 10px; padding-left: 22px; }
+.md-note .md-doc .md-l li { margin: 3px 0; }

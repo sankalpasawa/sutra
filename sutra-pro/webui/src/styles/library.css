@@ -44,7 +44,6 @@
 .lb-read { display: flex; align-items: flex-start; gap: 48px; padding-top: 6px; }
 .lb-read > article { flex: 1; min-width: 0; max-width: 700px; }
 .lb-read h1 { margin-bottom: 8px; font-size: 24px; line-height: 30px; font-weight: 600; letter-spacing: -0.015em; color: var(--fg); overflow-wrap: anywhere; }
-.lb-read .md-doc { font-size: 14px; line-height: 24px; }
 .lb-read .md-doc p code, .lb-read .md-doc li code { white-space: nowrap; }
 .lb-read > aside { position: sticky; top: 0; width: 260px; flex: none; gap: 20px; }
 
