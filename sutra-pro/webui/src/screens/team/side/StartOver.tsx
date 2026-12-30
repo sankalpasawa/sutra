@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { fetchChatTail } from '../../../api/chat'
 import type { ChatMessageFull } from '../../../api/chat'
+import { tooLong } from '../../../api/newProject'
 import { actionRefusal, endWaiting, resetTeam } from '../../../api/teamActions'
 import { StartOverWindow } from '../../start/StartOverWindow'
 import { useGate } from '../../../hooks/useGate'
@@ -49,7 +50,8 @@ export function StartOver({ onClose }: { onClose: () => void }): ReactElement {
   }
 
   async function start(): Promise<void> {
-    if (!words) return setError('Write what the team should do.')
+    const no = words ? tooLong(words) : 'Write what the team should do.'
+    if (no) return setError(no)
     setBusy(true)
     setError('')
     try {

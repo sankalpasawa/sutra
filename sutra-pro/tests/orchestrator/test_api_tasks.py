@@ -2,10 +2,11 @@
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from orchestrator.test_tasks import TEnv, tenv  # noqa: F401  (tenv is a fixture)
+from orchestrator.test_tasks import TEnv, pick, tenv  # noqa: F401  (tenv is a fixture)
 
 from sutra_app.orchestrator.api import tasks as tasks_api
 from sutra_app.orchestrator.api.deps import install_error_handlers, redacted_response_class
+from sutra_app.orchestrator.errors import MAX_REQUEST_CHARS, AppError
 from sutra_app.orchestrator.models import RunRef, TaskOut
 from sutra_app.orchestrator.redact import Redactor
 from sutra_app.orchestrator.services import Services
@@ -67,6 +68,24 @@ def test_post_task_stores_a_credential_in_its_words_and_title_replaced(client, a
     assert row.user_text == "deploy with [redacted:openai-key] and [redacted]" and row.title == "title [redacted:openai-key]"
     stored = "\n".join(tenv.db.conn().iterdump()) + (tenv.run_dir(row.id) / "task.json").read_text()
     assert leak not in stored and tenv.settings.token not in stored
+
+
+def test_a_request_that_is_too_long_is_refused_in_plain_words_and_one_that_just_fits_is_taken(client, auth, tenv):
+    for text in ("x" * 111_800, "x" * 200_000):
+        refused = error_of(client.post("/api/tasks", json={"dept_id": "web", "text": text}, headers=auth), 422, "validation")
+        assert refused["message"] == f"Your request has {len(text):,} letters. 100,000 fit. Put the long part into a file."
+        with pytest.raises(AppError, match="100,000 fit"):                     # what `POST /api/say` calls (Start): it was "shape refused a 'work_task' payload: user_text: ..."
+            tenv.service.deliver_to_department("web", text, start=True)
+    assert tenv.db.conn().execute("SELECT (SELECT COUNT(*) FROM tasks) + (SELECT COUNT(*) FROM chat_messages WHERE role = 'user')").fetchone()[0] == 0
+    assert client.post("/api/tasks", json={"dept_id": "web", "text": "x" * MAX_REQUEST_CHARS}, headers=auth).status_code == 201
+
+
+def test_a_long_request_after_a_stopped_run_is_not_refused_for_the_words_of_the_run_before(client, auth, tenv):
+    first = client.post("/api/tasks", json={"dept_id": "web", "text": "A page for a bike shop. " * 50}, headers=auth).json()
+    tenv.projector.mark_ended(first["id"], "stopped", "stopped")
+    pick(tenv, first["id"])
+    made = tenv.service.deliver_to_department("web", "y" * MAX_REQUEST_CHARS)
+    assert tenv.row(made.task_id).user_text == "y" * MAX_REQUEST_CHARS
 
 
 def test_post_task_title_scope_and_follows(client, auth, tenv):

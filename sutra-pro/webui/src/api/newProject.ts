@@ -18,8 +18,8 @@ import { api, ApiError } from './client'
 
 /** A project name, after whitespace is collapsed (team_admin.py NAME_CHARS, clean_name). */
 export const NAME_CHARS = 80
-/** MAX_TEXT, what the store of the messages holds. */
-export const BRIEF_CHARS = 200000 // D638: as long as a message (was 8000)
+/** The longest request a run is given (MAX_REQUEST_CHARS, orchestrator/errors.py). A line of a chat may be longer. */
+export const REQUEST_CHARS = 100000
 /** The folder's path. TeamIn.folder takes up to 1100. */
 export const FOLDER_CHARS = 1024
 /** One file (connectors/attachments.py MAX_BYTES). */
@@ -140,14 +140,18 @@ export interface FormInput {
 }
 
 /** Create stays disabled until a name is typed (D426: 1 to 80 characters) and while a picked folder
- *  waits for its trust answer; a first request may be at most BRIEF_CHARS long. */
+ *  waits for its trust answer; a first request may be at most REQUEST_CHARS long. */
 export function canCreate(f: FormInput): boolean {
   const name = cleanName(f.name)
   if (!name || name.length > NAME_CHARS || f.busy === true || f.editingFolder) return false
   if (f.folder.trim() && !f.access) return false
-  const brief = f.brief.trim()
-  if (brief.length > BRIEF_CHARS) return false
-  return true
+  return tooLong(f.brief) === ''
+}
+
+/** Why a request is too long to send, with the numbers and what to do; '' when it fits. The server counts letters as this does, an emoji once. */
+export function tooLong(request: string): string {
+  const words = request.trim(), letters = words.length > REQUEST_CHARS ? [...words].length : 0
+  return letters > REQUEST_CHARS ? `Your request has ${letters.toLocaleString('en-US')} letters. ${REQUEST_CHARS.toLocaleString('en-US')} fit. Put the long part into a file.` : ''
 }
 
 /** The body of POST /api/teams. */

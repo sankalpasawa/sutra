@@ -3,7 +3,7 @@ import type { CSSProperties, ReactElement, ReactNode } from 'react'
 import { IconButton } from '../../components/ui/Button'
 import { Icon } from '../../components/ui/Icon'
 import { notTaken, pastedFiles } from '../../api/attachments'
-import { BRIEF_CHARS } from '../../api/newProject'
+import { tooLong } from '../../api/newProject'
 import { fileSize } from '../../lib/words'
 import type { RequestFiles } from './useRequestFiles'
 
@@ -59,8 +59,9 @@ export function RequestBox({
     if (was.current && !busy && (document.activeElement === document.body || document.activeElement === null)) area.current?.focus({ preventScroll: true })
     was.current = busy
   }, [busy])
-  const said = error || notTaken(files.list.filter((f) => f.problem).map((f) => f.file.name))
-  const ready = text.trim() !== '' && !busy && !held
+  const long = tooLong(text)
+  const said = long || error || notTaken(files.list.filter((f) => f.problem).map((f) => f.file.name))
+  const ready = text.trim() !== '' && !long && !busy && !held
 
   return (
     <form
@@ -82,7 +83,6 @@ export function RequestBox({
         className="k-ar"
         rows={rows}
         style={{ '--rows': rows } as CSSProperties}
-        maxLength={BRIEF_CHARS}
         aria-label="What you want"
         placeholder={placeholder}
         value={text}

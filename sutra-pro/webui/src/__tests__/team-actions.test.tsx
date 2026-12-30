@@ -244,6 +244,15 @@ describe('Start over', () => {
     expect(inBox(TEAM).text).toBe('')
   })
 
+  it('a request that is too long clears nothing', async () => {
+    net({ ...OPEN_GATES })
+    const { dialog } = open()
+    fireEvent.change(within(dialog).getByLabelText('Your request'), { target: { value: 'x'.repeat(100001) } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Start over' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Your request has 100,001 letters. 100,000 fit.')
+    expect(writes()).toEqual([])
+  })
+
   it('the files of the request go with it again, without the one you took out; one that is gone is named', async () => {
     net({ ...OPEN_GATES, [LINES]: chatOf([{ id: 'a', name: 'plan.md', kept: true }, { id: 'b', name: 'prices.csv', kept: true }, { id: 'c', name: 'old.pdf', kept: false }]), [RESET]: { ok: true }, [SAY]: { ok: true } })
     const { dialog } = open()

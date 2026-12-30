@@ -44,6 +44,15 @@ def test_off_the_routes_do_not_exist_and_on_a_write_needs_the_token_and_a_closed
             assert client.post("/api/projects", json=bad, headers=HEADERS).status_code == 422, bad
 
 
+def test_a_request_that_no_team_can_be_given_is_refused_before_a_line_or_a_team_is_made(tmp_path):
+    app, _connector = make_app(tmp_path, nodes_v1=True)
+    with TestClient(app, base_url=BASE) as client:
+        refused = client.post("/api/projects", json={"client_id": CLIENT, "text": "x" * 111_800}, headers=HEADERS)
+        assert refused.status_code == 422
+        assert refused.json()["error"]["message"] == "Your request has 111,800 letters. 100,000 fit. Put the long part into a file."
+        assert rows(app.state.services, "SELECT id FROM chat_messages WHERE role = 'user'") == []
+
+
 def test_the_request_becomes_a_project_that_stops_all_and_the_same_send_again_starts_nothing(tmp_path):
     app, connector = make_app(tmp_path, nodes_v1=True)
     script(connector)

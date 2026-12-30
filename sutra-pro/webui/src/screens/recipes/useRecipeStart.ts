@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { errorWords } from '../../api/client'
+import { tooLong } from '../../api/newProject'
 import type { Access } from '../../api/newProject'
 import { useHere } from '../../hooks/useHere'
 import { useNewProject } from '../../hooks/useNewProject'
@@ -53,6 +54,8 @@ export function useRecipeStart(): { busy: boolean; error: string; gate: ReactEle
 
   const send = useCallback(
     async (order: StartOrder): Promise<void> => {
+      const long = tooLong(order.text)
+      if (long) return setError(long)
       setBusy(true)
       setError('')
       dismissError()

@@ -139,6 +139,21 @@ describe('a request without a project', () => {
     ])
   })
 
+  it('that is too long makes nothing: it says how long it is and what to do, and goes when it is shorter', async () => {
+    await open(made('menu', 'Summer menu'))
+    say('x'.repeat(111800))
+    expect(words().value).toHaveLength(111800) // nothing is cut in silence
+    expect(screen.getByRole('alert').textContent).toBe('Your request has 111,800 letters. 100,000 fit. Put the long part into a file.')
+    expect(sendButton()).toBeDisabled()
+    fireEvent.keyDown(words(), { key: 'Enter', ctrlKey: true })
+    await act(async () => {})
+    expect(p.writes()).toEqual([])
+    say('Make a summer menu')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    fireEvent.click(sendButton())
+    await waitFor(() => expect(here()).toBe('/team/menu'))
+  })
+
   it('goes out with Ctrl Enter; a plain Enter is a new line', async () => {
     await open(made('menu', 'Summer menu'))
     say('Make a summer menu')

@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from sutra_app.library.gate import GateError
-from sutra_app.library.types import Violation
+from sutra_app.library.types import Violation, violation
 
 __all__ = [
     "STATUS_BY_CODE", "AppError", "NotFound", "Busy", "NotWorking", "NotContinuable", "ReadOnly", "AlreadyDecided", "StoreBusy", "validation_error",
@@ -92,12 +92,23 @@ def rules_error(violations: Sequence[Violation], message: str = "The change brea
 
 
 def from_gate_error(exc: GateError) -> AppError:
-    """A GateError on API input is 422 `validation` (an internal write that fails is a bug: callers raise `internal`)."""
-    return validation_error(exc.violations, str(exc))
+    """A GateError on API input is 422 `validation` (an internal write that fails is a bug: callers raise `internal`). Its own words are the program's: they
+    stay in the violations, and the message is one that a person can read (D896)."""
+    return validation_error(exc.violations, "This does not fit what Sutra Pro can keep, so nothing was changed.")
+
+
+MAX_REQUEST_CHARS = 100_000      # the owner's words that one run is given (`user_text` of WorkTask and RunSpec)
+
+
+def need_fitting_request(text: str) -> None:
+    """Refuse a request that no run can be given, in plain words, before anything is made of it (D896)."""
+    if len(text) > MAX_REQUEST_CHARS:
+        sentence = f"Your request has {len(text):,} letters. {MAX_REQUEST_CHARS:,} fit. Put the long part into a file."
+        raise validation_error([violation("text", "string_too_long", sentence)], sentence)
 
 
 def error_body(code: str, message: str, details: dict[str, Any] | None = None) -> dict[str, Any]:
     return {"error": {"code": code, "message": message, "details": dict(details or {})}}
 
 
-__all__.append("from_gate_error")
+__all__ += ["from_gate_error", "MAX_REQUEST_CHARS", "need_fitting_request"]

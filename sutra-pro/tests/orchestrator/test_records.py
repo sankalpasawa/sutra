@@ -393,6 +393,7 @@ def test_gate_and_rule_violations_become_422():
         check("usage_record", provider="gpt", at=1, purpose="p")
     err = from_gate_error(gate.value)
     assert (err.status, err.code) == (422, "validation") and err.details["violations"][0]["path"] == "provider"
+    assert err.message == "This does not fit what Sutra Pro can keep, so nothing was changed."        # the gate's own words ("shape refused a 'usage_record' payload") reached a page (D896)
     found = rules_error([Violation(path="ops.0", code="busy", message="Web is busy")])
     assert (found.status, found.code, found.details["violations"][0]["code"]) == (422, "rules", "busy")
     assert validation_error([]).details == {"violations": []}

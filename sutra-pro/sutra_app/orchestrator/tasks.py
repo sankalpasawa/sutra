@@ -52,7 +52,7 @@ from sutra_app.orchestrator.attempts import ATTEMPT_KEY
 from sutra_app.orchestrator.chat_v2 import ChatChoices
 from sutra_app.orchestrator.records import WorkTask
 from sutra_app.orchestrator.db import Database, Tx, run_blocking
-from sutra_app.orchestrator.errors import AppError, Busy, NotFound, NotWorking, ReadOnly, from_gate_error, validation_error
+from sutra_app.orchestrator.errors import MAX_REQUEST_CHARS, AppError, Busy, NotFound, NotWorking, ReadOnly, from_gate_error, need_fitting_request, validation_error
 from sutra_app.orchestrator.graph import GraphStore, _task_out
 from sutra_app.orchestrator.ids import Clock, IdFactory, SystemClock, iso_z
 from sutra_app.orchestrator.models import (
@@ -546,6 +546,7 @@ class TaskService:
         body = self.clean((text or "").strip())
         if not body:
             problems.append(violation("text", "empty", "a task needs the owner's words"))
+        need_fitting_request(body)
         team = conn.execute("SELECT o.name, d.hidden_at FROM departments d JOIN org_nodes o ON o.id = d.id WHERE d.id = ? AND o.state = 'active'", (dept_id,)).fetchone()
         if team is None:
             raise NotFound("that team")
@@ -929,6 +930,8 @@ class TaskService:
         body = (text or "").strip()
         if not body:
             raise validation_error([violation("text", "empty", "write something first")])
+        if start:
+            need_fitting_request(body)                   # before the agent is asked which run it follows
         said = self.clean(body)                          # the answer, the follow-up and the team's chat line; the override is read from `body`
         snapshot = self._snapshot(input_files)           # a file that is gone is a 404 here, before anything is stored
         refusal: AppError | None = None
@@ -1106,7 +1109,9 @@ class TaskService:
         found = self._candidates(conn, dept_id, sid)
         seed, question = next(((r, q) for r, q in found if r.id == pick), (None, ""))
         framing = clip(f"Earlier the team asked the owner: {question}", 20_000) if question else ""
-        text = f"{clip(seed.user_text, 20_000)}\n\nThe owner now writes: {body}" if seed is not None and seed.status in BAD_END else body
+        joint = "\n\nThe owner now writes: "
+        room = min(20_000, MAX_REQUEST_CHARS - len(joint) - len(body))      # the words of now come first when both do not fit (D896)
+        text = f"{clip(seed.user_text, room)}{joint}{body}" if seed is not None and seed.status in BAD_END and room > 0 else body
         row = self._insert(
             tx, dept_id=dept_id, text=text, title=seed.title if text != body else None, scope_id=scope_id, framing=framing, depends_on=(), follows=None,
             request=None, change_id=None, settings=settings, seed_run=seed.run_id if seed is not None else None,

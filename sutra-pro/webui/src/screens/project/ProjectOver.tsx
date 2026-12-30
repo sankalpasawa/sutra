@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { errorWords } from '../../api/client'
+import { tooLong } from '../../api/newProject'
 import { deptsOf, ownBudget, startProject } from '../../api/project'
 import type { ProjectSnapshot } from '../../api/project'
 import { Button, LinkButton } from '../../components/ui/Button'
@@ -25,7 +26,8 @@ export function ProjectOver({ snapshot: { project, request, request_files: came 
   const { pass, gate } = useGate()
 
   async function start(): Promise<void> {
-    if (!text.trim()) return setError('Write what the teams should do.')
+    const no = text.trim() ? tooLong(text) : 'Write what the teams should do.'
+    if (no) return setError(no)
     setBusy(true)
     setError('')
     try {

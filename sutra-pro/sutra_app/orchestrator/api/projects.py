@@ -37,7 +37,7 @@ from sutra_app.engine.spec import DEPT_ID_RE
 from sutra_app.orchestrator.api.deps import RedactedJSONResponse, require_token, services_of
 from sutra_app.orchestrator.db import run_blocking
 from sutra_app.orchestrator.direct_turns import MAX_TEXT
-from sutra_app.orchestrator.errors import AlreadyDecided, AppError, NotFound
+from sutra_app.orchestrator.errors import AlreadyDecided, AppError, NotFound, need_fitting_request
 from sutra_app.orchestrator.ids import ORG_SESSION_ID, IdFactory
 from sutra_app.orchestrator.killswitch import REASON_MAX, NodeControl
 from sutra_app.orchestrator.models import FileRef, OutputPick, known_output
@@ -186,6 +186,7 @@ def build_router() -> APIRouter:
             raise AppError("internal", "the chat agent is not wired")
         if (found := await run_blocking(runner.line_of, body.client_id)) is not None:
             return _json(request, {"duplicate": True, "message_id": found, "client_id": body.client_id})
+        need_fitting_request(body.text)                     # before the line is stored: the plan of a request that no team can be given would make teams for nothing
         try:
             accepted = await runner.post_user_message(ORG_SESSION_ID, body.text, None, budget=body.budget, decide_for_me=body.decide_for_me, failure_policy=body.failure_policy,
                                                       client_id=body.client_id, usd_budget=body.usd_budget, output=body.output, team_id=body.team_id, files=[f.model_dump() for f in body.files])      # D517: `output` goes the way the dollars go. D516: the dollars go the way `budget` goes — kept with the owner's line, read back for the project's ceiling. D564: so does `team_id`

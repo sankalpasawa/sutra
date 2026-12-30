@@ -25,7 +25,7 @@ from sutra_app.orchestrator.agent_sessions import pick_dict
 from sutra_app.orchestrator.api.chat_v2 import ChoiceIn
 from sutra_app.orchestrator.api.deps import RedactedJSONResponse, require_token, services_of
 from sutra_app.orchestrator.db import run_blocking
-from sutra_app.orchestrator.errors import AppError, Busy, NotContinuable, NotFound
+from sutra_app.orchestrator.errors import MAX_REQUEST_CHARS, AppError, Busy, NotContinuable, NotFound
 from sutra_app.orchestrator.models import TASK_STATUSES
 from sutra_app.orchestrator.tasks import TaskService
 
@@ -53,7 +53,7 @@ class TaskIn(BaseModel):
 
     model_config = ConfigDict(extra="forbid", strict=True)
     dept_id: str = Field(min_length=1, max_length=40)
-    text: str = Field(min_length=1, max_length=100_000)
+    text: str = Field(min_length=1, max_length=2 * MAX_REQUEST_CHARS)         # above the limit, so that the service says it in its own words (D896)
     scope_id: str | None = Field(None, min_length=1, max_length=60)
     title: str | None = Field(None, min_length=1, max_length=200)
     settings: dict[str, Any] | None = None

@@ -15,6 +15,7 @@ import {
   refusedField,
   sutraFolder,
   teamBody,
+  tooLong,
 } from '../api/newProject'
 import type { FormInput } from '../api/newProject'
 import { ApiError, NO_ANSWER } from '../api/client'
@@ -44,11 +45,13 @@ describe('canCreate (D426: Create stays disabled until a name is typed)', () => 
     expect(canCreate(form({ editingFolder: true }))).toBe(false)
   })
 
-  // mutation: `brief.length > BRIEF_CHARS` -> `brief.length > BRIEF_CHARS + 1` (the 200001-character case goes green)
-  it('takes a first request of up to 200000 characters (D638: was 8000), and not while busy', () => {
+  it('takes a first request as long as a run can be given, says what does not fit, and not while busy', () => {
     expect(canCreate(form({ brief: 'x'.repeat(8289) }))).toBe(true) // the Pulse brief that was cut
-    expect(canCreate(form({ brief: 'x'.repeat(200000) }))).toBe(true)
-    expect(canCreate(form({ brief: 'x'.repeat(200001) }))).toBe(false)
+    expect(canCreate(form({ brief: 'x'.repeat(100000) }))).toBe(true)
+    expect(canCreate(form({ brief: 'x'.repeat(100001) }))).toBe(false)
+    expect(tooLong('x'.repeat(111800))).toBe('Your request has 111,800 letters. 100,000 fit. Put the long part into a file.')
+    expect(tooLong(` ${'x'.repeat(100000)} `)).toBe('')
+    expect(tooLong('😀'.repeat(60000))).toBe('') // the server counts an emoji once
     expect(canCreate(form({ brief: '' }))).toBe(true)
     expect(canCreate(form({ busy: true }))).toBe(false)
   })
