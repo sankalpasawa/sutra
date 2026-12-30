@@ -23,8 +23,12 @@ export interface Result {
   team: string
   teamName: string
   run: string
+  /** The request it belongs to (`tsk_...`). */
+  task: string
   /** The run came to its end; otherwise it was stopped or broke off, and this is what it left. */
   finished: boolean
+  /** It came to its end with something left open. */
+  withOpen: boolean
   endedAt: string | null
   title: string
   fileCount: number
@@ -58,7 +62,9 @@ export function mapResults(raw: unknown): Result[] {
         team: str(r.team),
         teamName: str(r.team_name) || str(r.team),
         run: str(r.run),
+        task: str(r.task),
         finished: r.status === 'done' || r.status === 'done_with_open_items',
+        withOpen: r.status === 'done_with_open_items',
         endedAt: str(r.ended_at) || null,
         title: str(r.title) || 'A result',
         fileCount: num(r.file_count) ?? parts.reduce((n, p) => n + p.fileCount, 0),

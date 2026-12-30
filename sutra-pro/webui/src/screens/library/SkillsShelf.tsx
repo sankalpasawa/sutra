@@ -4,13 +4,14 @@ import type { LibrarySkill, SkillStatus } from '../../api/libraryItems'
 import { Button, LinkButton } from '../../components/ui/Button'
 import { Mark } from '../../components/ui/Mark'
 import { Row, Table } from '../../components/ui/lists'
+import { Pager } from '../../components/ui/Pager'
 import { Failed, Nothing, Waiting } from '../../components/ui/States'
 import { Seg } from '../../components/ui/controls'
 import { LibraryPage, useShelves } from './LibraryPage'
 import { SkillPanel } from './SkillPanel'
 import { libraryEntry } from './libraryParams'
 import type { LibraryEntry } from './libraryParams'
-import { Find, Line, Pager, Passed, useLibraryAddress } from './pieces'
+import { Find, Line, Passed, useLibraryAddress } from './pieces'
 import { useLibraryPager } from './useLibraryPager'
 import { SOURCE, STANDING, several, skillTitle } from './words'
 
@@ -107,7 +108,9 @@ export function SkillsShelf({ entry }: { entry: LibraryEntry | null }): ReactEle
             <LinkButton to="/settings?group=engine">Settings for skills</LinkButton>
           </Nothing>
         ))}
-      <Pager list={list} label="Skills" />
+      <div className="lb-pager">
+        <Pager list={list} label="Skills" />
+      </div>
     </LibraryPage>
   )
 }

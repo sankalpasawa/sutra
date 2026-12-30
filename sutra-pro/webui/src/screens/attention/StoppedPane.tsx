@@ -1,0 +1,155 @@
+import type { ReactElement } from 'react'
+import { useState } from 'react'
+import { retryTask } from '../../api/attention'
+import type { HeadsUpRow } from '../../api/attention'
+import { continueGuard } from '../../api/settings'
+import { actionRefusal, continueTask } from '../../api/teamActions'
+import { Button, LinkButton } from '../../components/ui/Button'
+import { Mark } from '../../components/ui/Mark'
+import { errorWords } from '../../hooks/useNeedsAnswers'
+import { routeOfRef } from '../../lib/routes'
+import { day, clock, howLong } from '../../lib/when'
+import { SIGNED_OUT } from '../team/run/events'
+import { useGate } from '../start/useGate'
+import { whyStopped } from './entries'
+import { useRunFacts } from './useRunFacts'
+
+/** One press at a time, and the words when it was refused. */
+function usePress(): { busy: string; refused: string; press: (name: string, act: () => Promise<void>, words: (err: unknown) => string) => void } {
+  const [busy, setBusy] = useState('')
+  const [refused, setRefused] = useState('')
+  const press = (name: string, act: () => Promise<void>, words: (err: unknown) => string): void => {
+    if (busy) return
+    setBusy(name)
+    setRefused('')
+    act()
+      .catch((err: unknown) => setRefused(words(err)))
+      .finally(() => setBusy(''))
+  }
+  return { busy, refused, press }
+}
+
+const Refused = ({ text }: { text: string }): ReactElement | null =>
+  text ? (
+    <p className="k-bad k-t13" role="alert">
+      {text}
+    </p>
+  ) : null
+
+/** A run that stopped by itself: why, what stays, and the ways on. */
+export function StoppedPane({ row, aside, onStarted, onLetBe }: { row: HeadsUpRow; aside: boolean; onStarted: (words: string) => void; onLetBe: (on: boolean) => void }): ReactElement {
+  const facts = useRunFacts(row.deptId)
+  const { pass, gate } = useGate()
+  const { busy, refused, press } = usePress()
+  const name = row.deptName || 'The project'
+  const known = SIGNED_OUT.test(row.outcome) || /^the app was closed/i.test(row.outcome)
+  const start = (which: string, act: (id: string) => Promise<void>, said: string): void =>
+    press(
+      which,
+      async () => {
+        if (!(await pass())) return
+        await act(row.taskId)
+        onStarted(said)
+      },
+      which === 'on' ? (err) => actionRefusal('continue', err) : errorWords,
+    )
+  return (
+    <>
+      <p className="k-row k-t12 at-from">
+        <Mark state="stop" size={14} />
+        {name}, {day(row.at)} {clock(row.at)}
+      </p>
+      <h2 className="at-h">{whyStopped(row)}.</h2>
+      <p className="k-t14 k-f2 k-wrap">
+        {facts && facts.total > 0 ? `${facts.built} of ${facts.total} workflows are built and safe. ` : 'What was built is safe. '}
+        {row.retry ? 'It can go on from there.' : 'It is a step of a larger project, which starts it again itself.'}
+      </p>
+      <dl className="k-t13 at-what">
+        <dt className="k-m">You asked for</dt>
+        <dd>{row.title}</dd>
+        {row.outcome && !known && (
+          <>
+            <dt className="k-m">What it said</dt>
+            <dd>{row.outcome}</dd>
+          </>
+        )}
+      </dl>
+      <Refused text={refused} />
+      <div className="k-row at-acts">
+        {row.retry && (
+          <Button look="primary" icon="play" disabled={busy !== ''} onClick={() => start('on', continueTask, `${name} goes on from where it stopped.`)}>
+            {busy === 'on' ? 'Starting…' : 'Continue from where it stopped'}
+          </Button>
+        )}
+        <LinkButton to={routeOfRef({ projectId: row.projectId, deptId: row.deptId })}>Open it</LinkButton>
+        {row.retry && (
+          <Button look="ghost" disabled={busy !== ''} title="A new run of the same request. It takes nothing over." onClick={() => start('fresh', retryTask, `${name} started again, from the beginning.`)}>
+            {busy === 'fresh' ? 'Starting…' : 'Start over'}
+          </Button>
+        )}
+        <span className="k-gr" />
+        <Button look="ghost" onClick={() => onLetBe(!aside)}>
+          {aside ? 'Put it back' : 'Let it be'}
+        </Button>
+      </div>
+      {gate}
+    </>
+  )
+}
+
+/** A run that has shown no sign of work for a while. */
+export function QuietPane({ row, elapsedMs }: { row: HeadsUpRow; elapsedMs: number }): ReactElement {
+  return (
+    <>
+      <p className="k-row k-t12 at-from">
+        <Mark state="wait" size={14} />
+        {row.deptName || 'A project'}
+      </p>
+      <h2 className="at-h">It has gone quiet.</h2>
+      <p className="k-t14 k-f2 k-wrap">There was no sign of work for {howLong(row.sinceS + elapsedMs / 1000)}. A long step can look like this. Open it to see what it does, or to stop it.</p>
+      <dl className="k-t13 at-what">
+        <dt className="k-m">You asked for</dt>
+        <dd>{row.title}</dd>
+      </dl>
+      <div className="k-row at-acts">
+        <LinkButton look="primary" to={routeOfRef({ projectId: row.projectId, deptId: row.deptId })}>
+          Open it
+        </LinkButton>
+      </div>
+    </>
+  )
+}
+
+/** A limit of yours or of your plan that is near, or that holds new runs back. */
+export function LimitPane({ line, holding, onGoOn }: { line: string; holding: boolean; onGoOn: () => void }): ReactElement {
+  const { busy, refused, press } = usePress()
+  return (
+    <>
+      <h2 className="at-h">{holding ? 'New runs wait for a limit.' : 'A limit is near.'}</h2>
+      <p className="k-t14 k-f2 k-wrap">{line}</p>
+      <Refused text={refused} />
+      <div className="k-row at-acts">
+        {holding && (
+          <Button
+            look="primary"
+            icon="play"
+            disabled={busy !== ''}
+            onClick={() =>
+              press(
+                'on',
+                async () => {
+                  await continueGuard()
+                  onGoOn()
+                },
+                errorWords,
+              )
+            }
+          >
+            Let them go on
+          </Button>
+        )}
+        <LinkButton to="/settings?group=usage">Open the limits</LinkButton>
+      </div>
+    </>
+  )
+}

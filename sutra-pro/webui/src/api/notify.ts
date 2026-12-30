@@ -194,8 +194,8 @@ export function plan(prev: NotifyState | null, items: NotifyItem[], env: NotifyE
   return { state: { started: true, seen, settled }, notify, wakeIn, history }
 }
 
-/** How many items the count shows: questions, approvals and problems — never finished notices. */
-export const countOf = (items: NotifyItem[]): number => (Array.isArray(items) ? items.filter((i) => !isFinishedItem(i)).length : 0)
+/** The number before the title of the window: what waits for your answer, the same number as in the sidebar. */
+export const countOf = (items: NotifyItem[]): number => (Array.isArray(items) ? items.filter((i) => i.ref.messageId !== undefined).length : 0)
 
 /* ---------------- the owner's quiet hours + hourly cap (read) ---------------- */
 

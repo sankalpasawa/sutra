@@ -12,6 +12,8 @@ interface NeedsYouDeps {
 interface NeedsYouStore {
   subscribe: (listener: () => void) => () => void
   getSnapshot: () => number
+  /** Somebody else has just read the list. */
+  tell: (count: number) => void
 }
 
 /** The stream frames that change the count: the open list itself, a chat message (an answer clears a question, a reply can raise
@@ -71,7 +73,7 @@ function createNeedsYouStore(deps: NeedsYouDeps): NeedsYouStore {
     }
   }
 
-  return { subscribe, getSnapshot: () => count }
+  return { subscribe, getSnapshot: () => count, tell: (next) => void (listeners.size > 0 && set(next)) }
 }
 
 const needsYouStore = createNeedsYouStore({
@@ -81,6 +83,9 @@ const needsYouStore = createNeedsYouStore({
       if (NEEDS_YOU_EVENTS.has(e.type)) onChange()
     }, NEEDS_YOU_TOPICS),
 })
+
+/** Attention reads the whole list; its length is the count, so the sidebar and the page never say two numbers. */
+export const tellNeedsYou = (count: number): void => needsYouStore.tell(count)
 
 /** The live count for the attention badge (sidebar, project header): how many rows GET /api/needs-you holds, kept current from the
  *  event stream. 0 until an agent run raises something, never a hardcoded number. */

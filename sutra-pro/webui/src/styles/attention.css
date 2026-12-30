@@ -1,93 +1,45 @@
-/* Attention — the owner's cross-project inbox (questions / approvals / decisions).
-   Not a deck frame of its own; it inherits the warm-paper system (tokens.css). */
+/* attention.css: the list of what waits, and the open one beside it. What the kit has (styles/kit.css) is not repeated here. Tokens only. */
+.k-bd.fix > .at { flex: 1; min-height: 0; margin-top: 20px; display: flex; border-top: 1px solid var(--border); container-type: inline-size; }
+.k-bd.fix > .at-alone { flex: 1; min-height: 0; margin-top: 20px; padding: 48px 32px; border-top: 1px solid var(--border); overflow-y: auto; }
+.at-list { flex: none; width: 392px; padding: 18px 16px 16px 20px; display: flex; flex-direction: column; gap: 2px; border-right: 1px solid var(--border); overflow-y: auto; scrollbar-width: thin; }
+.at-list > * { flex: none; }
+.at-list > .k-li + .k-grp, .at-pager + .k-grp { margin-top: 12px; }
+.at-pager { padding: 2px 4px 0 12px; }
+.at-aside { padding: 10px 0 0; }
+.at-aside .ui-disc-head { padding: 0 12px; font-size: 13px; line-height: 18px; color: var(--muted); }
+.at-aside p { padding: 4px 12px 6px 34px; }
+.at-offer { margin: auto 0 0; padding: 14px 12px 0; }
+.at-offer .k-row { gap: 8px; margin-top: 8px; }
 
-.att {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-.att-top {
-  align-items: flex-end;
-}
-.att-count {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-  padding: 7px 12px;
-  border: 1px solid var(--border2);
-  border-radius: 999px;
-  white-space: nowrap;
-}
-.att-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 22px 32px 40px;
-}
+/* ---- the open one ---- */
+.at-pane { flex: 1; min-width: 0; padding: 34px 32px 16px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 24px; overflow-y: auto; }
+.at-pane > * { flex: none; }
+.at-one { width: 100%; max-width: 600px; display: flex; flex-direction: column; gap: 18px; }
+.at-then { padding: 12px 16px; border-style: dashed; }
+.at-then b { font-weight: 600; }
+.at-keys { gap: 6px; flex-wrap: wrap; justify-content: center; }
+.at-from { gap: 8px; }
+.at-h { margin-top: -8px; font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.01em; text-wrap: pretty; }
+.at-h + p { margin-top: -8px; }
+.at-acts { gap: 8px; flex-wrap: wrap; }
+.at-what { margin: 0; display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 4px 12px; }
+.at-what dd { margin: 0; color: var(--fg2); overflow-wrap: anywhere; }
+.at-out { max-height: 184px; padding: 6px 14px; border: 1px solid var(--border); border-radius: var(--radius); overflow-y: auto; scrollbar-width: thin; }
+.at-out ul, .at-decided ul, .at-steps ol { margin: 0; padding: 0; list-style: none; }
+.at-out li { display: flex; gap: 12px; padding: 3px 0; font-size: 13px; line-height: 18px; }
+.at-steps { display: flex; flex-direction: column; gap: 8px; }
+.at-steps ol { padding-left: 20px; list-style: decimal; }
+.at-decided { display: flex; flex-direction: column; gap: 6px; }
+.at-decided li { display: flex; flex-direction: column; padding: 7px 0; font-size: 14px; line-height: 20px; }
+.at-decided li + li { border-top: 1px solid var(--border); }
+.at-again { display: flex; flex-direction: column; gap: 10px; }
 
-/* empty + loading */
-.att-empty {
-  max-width: 440px;
-  margin: 12vh auto 0;
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
+/* ---- a narrow window: the list stands over the open one ---- */
+@container (max-width: 720px) {
+  .at-list { width: 300px; }
 }
-.att-empty-badge {
-  /* 11px is the floor (layout audit R15 minFontPx, the same size as .badge-dot in layout.css): 10.5px here was the one finding the empty-state audit made */
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ok);
-  background: color-mix(in srgb, var(--ok) 13%, transparent);
-  padding: 3px 10px;
-  border-radius: 999px;
-}
-.att-empty h2 {
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 22px;
-  color: var(--fg);
-}
-.att-empty p {
-  font-size: 14px;
-  color: var(--muted);
-  line-height: 1.5;
-}
-.att-loading {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.att-skel {
-  height: 74px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: linear-gradient(100deg, var(--card) 30%, var(--faint) 50%, var(--card) 70%);
-  background-size: 200% 100%;
-  animation: att-shimmer 1.3s ease-in-out infinite;
-}
-@keyframes att-shimmer {
-  from {
-    background-position: 200% 0;
-  }
-  to {
-    background-position: -200% 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .att-skel {
-    animation: none;
-  }
-}
-
-@media (max-width: 760px) {
-  .att-scroll {
-    padding: 16px 16px 32px;
-  }
+@media (max-width: 900px) {
+  .at { flex-direction: column; container-type: normal; }
+  .at-list { width: auto; max-height: 38%; border-right: 0; border-bottom: 1px solid var(--border); }
+  .at-pane { flex: 1; min-height: 0; padding: 20px 16px 12px; }
 }

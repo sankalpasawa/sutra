@@ -5,6 +5,7 @@ import type { LibraryTemplate, OriginFilter } from '../../api/libraryItems'
 import { Button } from '../../components/ui/Button'
 import { Face } from '../../components/ui/Face'
 import { Row, Table } from '../../components/ui/lists'
+import { Pager } from '../../components/ui/Pager'
 import { Failed, Nothing, Waiting } from '../../components/ui/States'
 import { Seg } from '../../components/ui/controls'
 import { day } from '../../lib/when'
@@ -12,7 +13,7 @@ import { LibraryPage, useShelves } from './LibraryPage'
 import { TemplatePanel } from './TemplatePanel'
 import { familyOf, libraryEntry } from './libraryParams'
 import type { LibraryEntry } from './libraryParams'
-import { Find, Line, Pager, Passed, useLibraryAddress } from './pieces'
+import { Find, Line, Passed, useLibraryAddress } from './pieces'
 import { useLibraryPager } from './useLibraryPager'
 import { several, usedBy } from './words'
 
@@ -92,7 +93,9 @@ export function TemplatesShelf({ entry }: { entry: LibraryEntry | null }): React
             {(q || origin !== 'all') && <Button onClick={() => to({ q: undefined, origin: undefined })}>Show all</Button>}
           </Nothing>
         ))}
-      <Pager list={list} label="Templates" />
+      <div className="lb-pager">
+        <Pager list={list} label="Templates" />
+      </div>
     </LibraryPage>
   )
 }

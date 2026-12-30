@@ -52,7 +52,7 @@ function readNums(key: string): number[] {
 export function useNotifications(
   needs: NeedsYouItem[],
   heads: HeadsUpRow[],
-  seen: Set<string>,
+  seen: ReadonlySet<string>,
   prefs: NotifyPrefs,
   onOpen: (ref: NotifyRef) => void,
 ): UseNotifications {
@@ -113,7 +113,6 @@ export function useNotifications(
     for (const id of seen) seenMarks[id] = true
     const items = itemsOf(needs, heads, seenMarks, { finished: true })
 
-    // the tab title carries the count of questions/approvals/problems (never finished notices)
     const prevTitle = document.title
     document.title = titleFor(prevTitle, countOf(items))
 

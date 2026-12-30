@@ -11,7 +11,7 @@
 .lb-name { gap: 10px; width: 100%; }
 .lb-from { gap: 8px; white-space: nowrap; }
 .lb-passed { gap: 10px; white-space: nowrap; }
-.lb-pager { gap: 6px; margin-top: 12px; font-size: 13px; line-height: 18px; color: var(--muted); }
+.lb-pager { margin-top: 12px; }
 
 /* ---- what opens beside a shelf ---- */
 .lb-lead { gap: 14px; }

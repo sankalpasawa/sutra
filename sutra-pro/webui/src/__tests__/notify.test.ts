@@ -48,10 +48,11 @@ describe('titleFor / countOf', () => {
     expect(titleFor('(2) Sutra', 3)).toBe('(3) Sutra')
     expect(titleFor('(2) Sutra', 0)).toBe('Sutra')
   })
-  it('countOf counts questions/problems but not finished notices', () => {
+  it('countOf counts what waits for an answer: no stopped run and no finished work', () => {
     expect(
       countOf([
         { key: 'q:1', title: 'Sutra', body: 'b', ref: { kind: 'question', messageId: 1 } },
+        { key: 'p:tsk_1a2b3c4d5e6f', title: 'Sutra', body: 'b', ref: { kind: 'problem', taskId: 'tsk_1a2b3c4d5e6f' } },
         { key: 'f:tsk_0a1b2c3d4e5f', title: 'Sutra', body: 'b', ref: { kind: 'finished', taskId: 'tsk_0a1b2c3d4e5f' } },
       ]),
     ).toBe(1)

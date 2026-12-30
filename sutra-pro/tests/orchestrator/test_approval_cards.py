@@ -32,6 +32,7 @@ def test_an_open_question_makes_one_card_and_one_needs_you_item_and_an_answer_cl
     assert "only that step is cancelled" in card["question"] and row["answered_by"] is None
     [item] = rig.t.chats.needs_you()
     assert item.kind == "node_approval" and item.message_id == row["id"] and item.options == ["allow_once", "allow_project", "deny"] and rig.t.chats.needs_you_count() == 1
+    assert item.approval is not None and item.approval.about and item.approval.project_id and item.approval.approval_id   # the page answers on the project's own routes
     rig.t.run(rig.projects.answer(reservation.project_id, rig.store.approvals(reservation.project_id)[0].id, "allow_once"))
     assert cards(rig)[0]["answered_by"] == row["id"] and rig.t.chats.needs_you() == [] and rig.t.chats.needs_you_count() == 0
     assert len(cards(rig)) == 1                                                                       # a second answer makes no second card

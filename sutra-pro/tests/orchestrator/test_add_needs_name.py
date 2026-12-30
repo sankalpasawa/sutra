@@ -42,7 +42,7 @@ def test_a_chat_agent_add_waits_for_the_owner(convo):
     head = convo.one("SELECT max(revision) FROM org_charts")
     card = ask_for_cafe(convo)
     assert card["adds"] == [{"ref": "$web", "name": "Cafe site"}]
-    assert card["question"] == "I'd start a new project for this: Cafe site. Name it to create it, or say no."
+    assert card["question"] == "I'd start a new project for this: Cafe site. Create it?"
     assert convo.one("SELECT max(revision) FROM org_charts") == head and departments(convo) == []
     assert convo.one("SELECT status FROM chart_changes ORDER BY seq DESC LIMIT 1") == "pending_approval"
 

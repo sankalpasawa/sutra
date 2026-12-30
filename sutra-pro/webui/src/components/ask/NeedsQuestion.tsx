@@ -7,6 +7,7 @@ import { cardOptions, questionBody, raiseAnswer, raiseFromText, raiseStopped } f
 import type { NeedsYouItem } from '../../api/attention'
 import { parseBudget } from '../../api/engineSettings'
 import { decisionOption } from '../../screens/project/decisionOptions'
+import { ANSWERS, REVIEW_ANSWERS } from '../../screens/project/projectText'
 
 /** An open question or approval of a team (one row of `GET /api/needs-you`) as the one question card. It reads the marks the engine writes in
  *  the options (the one it recommends, the dollars a yes adds) and offers another amount where money is asked for. `onOption` gets the index of
@@ -45,7 +46,10 @@ export function NeedsQuestion({
   const [wrong, setWrong] = useState('')
   const adds = (item.adds ?? []).map((a) => a.name)
 
+  // a project's permission is answered with the engine's own words for yes and no
+  const words = item.approval ? { ...ANSWERS, ...(item.approval.about === 'review' ? REVIEW_ANSWERS : {}) } : {}
   const options: QuestionOption[] = given.map((o) => {
+    if (o.send in words) return { label: words[o.send] }
     const { label, note, recommended } = decisionOption(item.options.length ? o.send : o.label)
     return { label, note, suggested: recommended }
   })

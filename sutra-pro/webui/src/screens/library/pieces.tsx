@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { IconButton } from '../../components/ui/Button'
 import { FindBox, Meter } from '../../components/ui/controls'
-import type { PagedList } from '../../hooks/usePagedList'
 import { SEARCH_DELAY_MS, SEARCH_MAX, addressOf, libraryParams } from './libraryParams'
 import type { LibraryAddress } from './libraryParams'
 
@@ -36,23 +34,6 @@ export function Find({ label, value, width, onCommit }: { label: string; value: 
     return () => clearTimeout(timer)
   }, [text, value, onCommit])
   return <FindBox label={label} value={text} onChange={setText} maxLength={SEARCH_MAX} width={width} />
-}
-
-/** Which rows are shown, and the way to the others. Nothing when they all fit. */
-export function Pager({ list, label }: { list: PagedList; label: string }): ReactElement | null {
-  if (list.total === null || list.pages <= 1) return null
-  return (
-    <nav className="k-row lb-pager" aria-label={`${label} pages`}>
-      <span className="k-gr" aria-live="polite">
-        {list.first} to {list.last} of {list.total.toLocaleString()}
-      </span>
-      <IconButton small icon="back" label="The page before" disabled={list.page <= 1} onClick={() => list.setPage(list.page - 1)} />
-      <span className="k-num">
-        {list.page} of {list.pages}
-      </span>
-      <IconButton small icon="right" label="The next page" disabled={list.page >= list.pages} onClick={() => list.setPage(list.page + 1)} />
-    </nav>
-  )
 }
 
 /** How many of them passed: a bar and the numbers; `none` when there is nothing to count. */

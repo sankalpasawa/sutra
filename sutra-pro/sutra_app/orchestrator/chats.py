@@ -30,7 +30,13 @@ from sutra_app.orchestrator.chat_v2 import DIRECT_ASK, ChatSegments
 from sutra_app.orchestrator.db import Database, Tx
 from sutra_app.orchestrator.errors import NotFound
 from sutra_app.orchestrator.ids import iso_z
-from sutra_app.orchestrator.models import ChatMessageOut, ChatSessionOut, NeedsYouOut, ResumeInfo
+from sutra_app.orchestrator.models import (
+    ChatMessageOut,
+    ChatSessionOut,
+    NeedsYouApproval,
+    NeedsYouOut,
+    ResumeInfo,
+)
 from sutra_app.orchestrator.records import ChatMessage, ChatSession
 from sutra_app.orchestrator.waiting import ask_state
 
@@ -432,10 +438,11 @@ class ChatStore:
                 message_id=r["id"], session_id=r["session_id"], kind="approval", text=card["question"],
                 options=[o["label"] for o in card["options"]], asked_at=iso_z(r["at"]), change_id=card["change_id"],
                 adds=card.get("adds") or [], **age(r["at"])))
-        for r in conn.execute("SELECT m.id, m.session_id, m.card_json, m.at FROM chat_messages m WHERE m.kind = 'card' AND json_extract(m.card_json, '$.type') = 'node_approval' "
-                              "AND m.answered_by IS NULL" + _NOT_DELETED + " ORDER BY m.id"):                     # the open questions of a multi-agent project (D317); no such row exists while SUTRA_NODES_V1 is off
+        for r in conn.execute("SELECT m.id, m.session_id, m.card_json, m.at, p.title FROM chat_messages m LEFT JOIN projects p ON p.id = json_extract(m.card_json, '$.project_id')"
+                              " WHERE m.kind = 'card' AND json_extract(m.card_json, '$.type') = 'node_approval' AND m.answered_by IS NULL" + _NOT_DELETED + " ORDER BY m.id"):                     # the open questions of a multi-agent project (D317); no such row exists while SUTRA_NODES_V1 is off
             card = json.loads(r["card_json"])
             out.append(NeedsYouOut(message_id=r["id"], session_id=r["session_id"], kind="node_approval", text=card["question"], options=[str(o) for o in card["options"]],
+                                   approval=NeedsYouApproval(project_id=card["project_id"], title=(r["title"] or "")[:200], approval_id=card["approval_id"], about=card["kind"], item=card.get("item", "")),
                                    asked_at=iso_z(r["at"]), **age(r["at"])))
         return sorted(out, key=lambda item: item.message_id)
 

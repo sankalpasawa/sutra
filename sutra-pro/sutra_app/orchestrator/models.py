@@ -33,7 +33,7 @@ __all__ = [
     "ChatCard", "ChartChangeCard", "TaskCard", "ApprovalCard", "ChoiceCard", "NeedsYouCard", "DoneCard", "DoneReceipt", "DoneReport", "AtomCard", "CardRow",
     "DeliverableCard", "DeliverableChanges", "ChangedFile", "DELIVERABLE_TEXT_MAX", "DELIVERABLE_FILES_MAX", "AnswerCard", "AnswerSource",
     "ChatChoice", "ChatPost", "OutputPick", "known_output", "Accepted", "Delivery", "TaskOut", "RunRef", "FunctionChip", "DepartmentOut", "DeptRow", "AtomOut",
-    "AtomLogRow", "UsageOut", "NeedsYouOut", "NodeDetail", "TaskSettings", "UpstreamRef", "InputFile", "FileRef", "RunSpec", "RunEvent", "RUN_EVENT_TYPES",
+    "AtomLogRow", "UsageOut", "NeedsYouApproval", "NeedsYouOut", "NodeDetail", "TaskSettings", "UpstreamRef", "InputFile", "FileRef", "RunSpec", "RunEvent", "RUN_EVENT_TYPES",
     "RUN_EVENT_VARIANTS", "EventParseError", "parse_event", "RunStarted", "RunSay", "RunNode", "RunStep", "RunAtom", "RunUsage",
     "RunHeartbeat", "RunEnded", "ChangeContext", "NodeInit", "ResumeInfo", "TASK_STATUSES", "LIVE_STATUSES", "TERMINAL_STATUSES",
     "STEP_ID_RE", "PROJECT_FINAL", "ProjectId", "AgentNodeId", "GrantId", "ApprovalId", "AgentNodeState", "NodeCaps", "NodeBlock", "ProjectOut", "NodeOut", "NodeApprovalCard", "SystemPermissionCard", "PROJECT_STATUSES", "NODE_STATES", "NODE_ROLES",
@@ -742,6 +742,16 @@ class UsageOut(Value):
     detail: JsonObject | None = None
 
 
+class NeedsYouApproval(Value):
+    """The open question of a project behind a needs-you row: which project, which question, what it is about, and for a permission of the computer which one. The page answers it on the
+    project's own routes (`/api/projects/{id}/approvals/{approval_id}`, `/api/projects/{id}/system/{item}/check` and `/skip`)."""
+    project_id: ProjectId
+    title: Annotated[str, StringConstraints(max_length=200)] = ""
+    approval_id: ApprovalId
+    about: Annotated[str, StringConstraints(max_length=40)] = ""
+    item: Annotated[str, StringConstraints(max_length=40)] = ""
+
+
 class NeedsYouOut(Value):
     message_id: Annotated[int, Field(ge=1)]
     session_id: SessionId
@@ -755,12 +765,14 @@ class NeedsYouOut(Value):
     stale: bool = False                     # waited past waiting.ASK_STALE_S (24 h)
     change_id: ChangeId | None = None       # an approval's change, and the projects it would start (D427): both left out when there are none
     adds: Annotated[list[ProposedAdd], Field(max_length=8)] = []
+    approval: NeedsYouApproval | None = None   # a node_approval's project and question; left out for the other kinds
 
     @model_serializer(mode="wrap")
     def _change_only_for_approvals(self, handler: Any) -> dict[str, Any]:
         data = handler(self)
-        if data.get("change_id") is None:
-            data.pop("change_id", None)
+        for key in ("change_id", "approval"):
+            if data.get(key) is None:
+                data.pop(key, None)
         if not data.get("adds"):
             data.pop("adds", None)
         return data

@@ -4,6 +4,7 @@ import { findResults, kindsOf } from '../../api/results'
 import type { Result } from '../../api/results'
 import { Button, LinkButton } from '../../components/ui/Button'
 import { Row, Table } from '../../components/ui/lists'
+import { Pager } from '../../components/ui/Pager'
 import { Failed, Nothing, Waiting } from '../../components/ui/States'
 import { Select } from '../../components/ui/controls'
 import { pageSlice, usePagedList } from '../../hooks/usePagedList'
@@ -11,7 +12,7 @@ import { day } from '../../lib/when'
 import { LibraryPage, useShelves } from './LibraryPage'
 import { ResultPanel } from './ResultPanel'
 import type { LibraryEntry } from './libraryParams'
-import { Find, Line, Pager, Passed, useLibraryAddress } from './pieces'
+import { Find, Line, Passed, useLibraryAddress } from './pieces'
 import { several } from './words'
 import { SHELF_PAGE } from './useLibraryPager'
 
@@ -108,7 +109,9 @@ export function ResultsShelf({ entry }: { entry: LibraryEntry | null }): ReactEl
             </LinkButton>
           </Nothing>
         ))}
-      <Pager list={list} label="Results" />
+      <div className="lb-pager">
+        <Pager list={list} label="Results" />
+      </div>
     </LibraryPage>
   )
 }
