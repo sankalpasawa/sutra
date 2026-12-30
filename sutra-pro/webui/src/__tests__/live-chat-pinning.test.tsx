@@ -2,11 +2,12 @@
  *  says how many arrived below. The server is stubbed; a `chat.message` frame is what it sends when a message is stored. */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
-let feed: ((e: { type: string; data: unknown }) => void) | null = null
+type Feed = (e: { type: string; data: unknown }) => void
+const feeds = new Set<Feed>()
 vi.mock('../api/events', () => ({
-  subscribeEvents: (fn: (e: { type: string; data: unknown }) => void) => {
-    feed = fn
-    return vi.fn()
+  subscribeEvents: (fn: Feed) => {
+    feeds.add(fn)
+    return () => void feeds.delete(fn)
   },
 }))
 
@@ -44,7 +45,6 @@ let contentH: number
 let urls: string[]
 
 beforeEach(() => {
-  feed = null
   urls = []
   contentH = 1000
   history = [stored(1, 'first'), stored(2, 'second'), stored(3, 'third')]
@@ -74,7 +74,7 @@ async function arrives(id: number, text: string, grownTo: number): Promise<void>
   history = [...history, stored(id, text)]
   contentH = grownTo
   await act(async () => {
-    feed?.({ type: 'chat.message', data: { session_id: SID } })
+    feeds.forEach((say) => say({ type: 'chat.message', data: { session_id: SID } }))
   })
   await screen.findByText(text)
 }
@@ -161,6 +161,23 @@ describe('<LiveChat> scroll pinning', () => {
     readerScrollsTo(box, 300)
     grows(2400)
     expect(box.scrollTop).toBe(300)
+  })
+
+  it('goes no further than the head of a question that came after your last words, until you moved in the chat', async () => {
+    const box = await mountChat()
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return { top: this.dataset.mid === 'm-5' ? 1300 - box.scrollTop : 0 } as DOMRect
+    })
+    history = [...history, { ...stored(4, 'A website for the hotel'), role: 'user' }, { ...stored(5, ''), kind: 'card', card: { type: 'choice', question: 'Which team fits best?', options: [{ id: 'web', label: 'Web' }] } }]
+    await arrives(6, 'I gave this to three teams', 2400)
+    expect(box.scrollTop).toBe(1300 - 12)
+    fireEvent.scroll(box) // what a browser says after every move, its own too
+    await arrives(7, 'Words has this to do', 2600)
+    expect(box.scrollTop).toBe(1300 - 12)
+    readerScrollsTo(box, 2600 - VIEW_H)
+    await arrives(8, 'Photos has this to do', 2900)
+    expect(box.scrollTop).toBe(2900)
+    vi.restoreAllMocks()
   })
 
   it('scrolling back down to the bottom un-parks it without the pill being pressed', async () => {

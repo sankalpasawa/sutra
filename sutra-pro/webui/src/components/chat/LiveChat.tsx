@@ -221,6 +221,19 @@ function Chat({
   const before = useRef(chat.messages.length)
   const above = useRef(0)
   const follows = useRef(true)
+  const said = useRef(chat.messages)
+  said.current = chat.messages
+  // the last message when this chat was opened, or when you last moved in it: a question from before it holds nothing back
+  const past = useRef<number | null>(null)
+  if (past.current === null && chat.status === 'ready') past.current = lastId(chat.messages)
+  /** Down to the end, and no further than the head of a question that came after your last words and waits for you. */
+  const goDown = useCallback((el: HTMLElement): void => {
+    el.scrollTop = el.scrollHeight
+    const after = Math.max(past.current ?? 0, lastId(said.current.filter((m) => m.role === 'user')))
+    const ask = [...el.querySelectorAll('.cc-ask')].map((card) => card.closest<HTMLElement>('[data-mid]')!).find((m) => lastId([{ id: m.dataset.mid! }]) > after)
+    if (ask) el.scrollTop += Math.min(0, ask.getBoundingClientRect().top - el.getBoundingClientRect().top - 12)
+    above.current = el.scrollTop
+  }, [])
   useLayoutEffect(() => {
     const el = scroll.current
     if (!el) return
@@ -228,24 +241,25 @@ function Chat({
     before.current = chat.messages.length
     if (grew) follows.current = true
     if (!parked && (grew || distance(el) <= 24)) {
-      el.scrollTop = el.scrollHeight
+      goDown(el)
       setSeen(lastId(chat.messages))
     }
-  }, [chat.messages, chat.live, parked, look])
+  }, [chat.messages, chat.live, parked, look, goDown])
   // a card grows after it came, when its question is read: the end stays in sight until the reader moves up, or opens something in the chat
   useEffect(() => {
     const el = scroll.current
     if (!el?.firstElementChild || parked || typeof ResizeObserver === 'undefined') return
     const watch = new ResizeObserver(() => {
-      if (follows.current) el.scrollTop = el.scrollHeight
+      if (follows.current) goDown(el)
     })
     watch.observe(el.firstElementChild)
     return () => watch.disconnect()
-  }, [parked, look])
+  }, [parked, look, goDown])
   const touched = (): void => void (follows.current = false)
   const onScroll = (): void => {
     const el = scroll.current
     if (!el) return
+    if (Math.abs(el.scrollTop - above.current) > 1) past.current = lastId(chat.messages)
     if (distance(el) <= 24) {
       setParked(false)
       setSeen(lastId(chat.messages))
