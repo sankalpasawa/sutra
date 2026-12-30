@@ -331,6 +331,22 @@ describe('which project', () => {
     expect(chip).toHaveFocus()
   })
 
+  it.each([
+    ['one of its projects', 'inbox', /Inbox agent/, null],
+    ['one of several teams', 'website', /Website refresh/, '/project/prj_0a1b2c3d4e5f'],
+  ])('Enter takes the first one that is found, and it is marked: %s', async (_, typed, name, opened) => {
+    await open({ 'GET /api/engine/settings?dept=p2': engine(), 'GET /api/projects': [{ id: 'prj_0a1b2c3d4e5f', title: 'Website refresh', status: 'running', paused: false }] })
+    fireEvent.click(await screen.findByRole('button', { name: 'New project' }))
+    const menu = screen.getByRole('menu', { name: 'Which project' }), box = within(menu).getByRole('searchbox', { name: 'Find a project' })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(menu).toBeInTheDocument() // nothing is typed, so nothing is taken
+    fireEvent.change(box, { target: { value: typed } })
+    expect((await within(menu).findByText(name)).closest('button')).toHaveClass('pp-first')
+    fireEvent.keyDown(box, { key: 'Enter' })
+    if (opened) expect(here()).toBe(opened)
+    else expect(await screen.findByRole('button', { name: 'Inbox agent' })).toBeInTheDocument()
+  })
+
   it('counts a project of several teams once, offers none of its teams, and opens its own page for what you want of it', async () => {
     const parts = ['Words', 'Look'].map((name) => ({ ...dept(name.toLowerCase(), name), project_id: 'prj_0a1b2c3d4e5f' }))
     await open({ 'GET /api/departments': [...Array.from({ length: 6 }, (_, i) => dept(`q${i}`, `Shop ${i}`)), ...parts], 'GET /api/projects': [{ id: 'prj_0a1b2c3d4e5f', title: 'Website refresh', status: 'running', paused: false }] })

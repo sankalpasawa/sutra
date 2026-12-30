@@ -39,6 +39,7 @@ form .rq-send.btn { width: 36px; height: 36px; margin-left: auto; padding: 0; bo
 .chip:disabled { opacity: 0.6; cursor: default; }
 .pp-find { padding: 4px 4px 6px; }
 .pp-find .k-find { width: 100%; }
+.pp-find:focus-within ~ .pp-first { background: var(--sel); }
 .bg-own { gap: 12px; }
 .bg-own .k-in { width: 150px; }
 .op-says { padding-left: 46px; }

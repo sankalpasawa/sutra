@@ -58,10 +58,17 @@ export function ProjectPick({ teams, plans = [], pick, onPick, onName }: { teams
           close(true)
           onPick(id)
         }
+        /** Enter in the search box takes the first one that is found; it is the marked one. */
+        const first = (e: KeyboardEvent<HTMLInputElement>): void => {
+          if (e.key !== 'Enter' || words.length === 0) return
+          e.preventDefault()
+          if (shown[0]) take(shown[0].id)
+          else if (several[0]) navigate(several[0].to)
+        }
         return (
           <div className="k-mn-in">
             <div className="pp-find">
-              <FindBox label="Find a project" value={query} onChange={setQuery} />
+              <FindBox label="Find a project" value={query} onChange={setQuery} onKeyDown={first} />
             </div>
             {words.length === 0 && (
               <>
@@ -71,15 +78,15 @@ export function ProjectPick({ teams, plans = [], pick, onPick, onName }: { teams
               </>
             )}
             {shown.length + several.length > 0 && <div className="k-grp">{words.length ? 'Your projects' : 'Lately'}</div>}
-            {shown.map((t) => (
-              <button key={t.id} type="button" role="menuitemradio" aria-checked={t.id === pick} className={`k-mi${t.id === pick ? ' on' : ''}`} onClick={() => take(t.id)}>
+            {shown.map((t, i) => (
+              <button key={t.id} type="button" role="menuitemradio" aria-checked={t.id === pick} className={`k-mi${t.id === pick ? ' on' : ''}${words.length && i === 0 ? ' pp-first' : ''}`} onClick={() => take(t.id)}>
                 <Mark state={teamState(t)} size={14} label={t.word} />
                 <span className="k-gr k-ell">{t.name}</span>
                 {t.id === pick && <Icon name="check" size={16} />}
               </button>
             ))}
-            {several.map((p) => (
-              <button key={p.id} type="button" role="menuitem" className="k-mi" onClick={() => navigate(p.to)}>
+            {several.map((p, i) => (
+              <button key={p.id} type="button" role="menuitem" className={`k-mi${shown.length === 0 && i === 0 ? ' pp-first' : ''}`} onClick={() => navigate(p.to)}>
                 <Mark state={p.state} size={14} label={p.word} />
                 <span className="k-gr">
                   {p.name}
