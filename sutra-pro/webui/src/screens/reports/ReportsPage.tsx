@@ -27,12 +27,12 @@ const AGAIN = [{ name: 'What came up again', width: 'minmax(0,1fr)' }, { name: '
 /** With `clock` a day has a time beside it, and takes the room for it from the names. */
 const runCols = (clock: boolean): ComponentProps<typeof Table>['cols'] => [
   { name: 'Run', width: 'minmax(0,1fr)' },
-  { name: 'Project', width: clock ? '110px' : '126px' },
-  { name: 'When', width: clock ? '106px' : '66px' },
+  { name: 'Project', width: clock ? '110px' : '122px' },
+  { name: 'When', width: clock ? '106px' : '62px' },
   { name: 'Took', width: '70px', right: true },
   { name: 'Cost', width: '56px', right: true },
   { name: 'First try', width: '56px', right: true },
-  { name: 'Held up by', width: '140px' },
+  { name: 'Held up by', width: '148px' },
 ]
 const TOP = 3
 const ENDS: ReadonlyArray<State> = ['done', 'stop', 'bad', 'live', 'ask', 'wait']
