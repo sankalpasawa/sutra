@@ -47,6 +47,12 @@ describe('a stored question and its answer', () => {
     const byWords = answersIn([m('q', 'agent', Q, 'question'), m('u', 'user', 'stop here.')])
     expect([byWords.questions.get('q')!.taken, byWords.words.size]).toEqual([1, 0])
   })
+  it('an answer that is only in the record of its run stays, also when a newer run has the page: each question has that of its own run', () => {
+    const asked = 'Who is it for?', rows = [{ ...m('q', 'agent', asked, 'question'), said: 'Decide for me: typical choices.' }, m('r', 'agent', 'Thanks'), m('p', 'agent', asked, 'question')]
+    const said = answersIn(rows, [{ question: asked, answer: 'For our guests' }]).questions
+    expect([said.get('q')?.said, said.get('p')?.said]).toEqual(['Decide for me: typical choices.', 'For our guests'])
+    expect(answersIn([{ ...m('q', 'agent', Q, 'question'), said: 'Stop here' }]).questions.get('q')).toMatchObject({ taken: 1 })
+  })
   it('marks none while it is open, for an answer in other words, and for a number it never had; a later question is not answered by an earlier one', () => {
     for (const said of ['Neither', 'Option 7']) expect(answersIn([m('q', 'agent', Q, 'question'), m('u', 'user', said)]).questions.get('q')!.taken).toBe(-1)
     const two = answersIn([m('a', 'agent', Q, 'question'), m('b', 'agent', Q, 'question'), m('u', 'user', 'Option 1')])

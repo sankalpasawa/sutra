@@ -192,6 +192,8 @@ export interface ChatMessageFull extends ChatMessageOut {
   card?: unknown
   pause?: string | null
   answered_by?: number | null
+  /** the answer to a question that did not go through this chat, as the record of its own run has it (`run_answers.py`). */
+  said?: string
   task_id?: string | null
 }
 
@@ -418,6 +420,7 @@ export function mapChatMessageFull(m: ChatMessageFull): ThreadMessage & {
   pause?: string | null
   /** A question, or a card that asks something, has its answer. */
   answered?: boolean
+  said?: string
   taskId?: string
 } {
   return {
@@ -438,6 +441,7 @@ export function mapChatMessageFull(m: ChatMessageFull): ThreadMessage & {
     card: m.card == null ? null : parseCard(m.card),
     pause: m.pause,
     answered: m.answered_by != null,
+    said: m.said,
     taskId: m.task_id ?? undefined,
   }
 }

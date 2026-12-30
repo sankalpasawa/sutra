@@ -23,6 +23,7 @@ from sutra_app.orchestrator.db import run_blocking
 from sutra_app.orchestrator.errors import AppError
 from sutra_app.orchestrator.headsup import HeadsUp
 from sutra_app.orchestrator.models import ChatMessageOut
+from sutra_app.orchestrator.run_answers import with_answers
 
 __all__ = ["router", "build_router", "MessagePage", "ID_PATTERN"]
 
@@ -82,7 +83,8 @@ def build_router() -> APIRouter:
             page = _store(request).messages(sid, after=after, limit=limit)
             for file in (f for m in page for f in m.attachments if store is not None):
                 file["kept"] = store.get(file["id"]) is not None
-            return page
+            tasks = getattr(services_of(request), "tasks", None)
+            return with_answers(services_of(request).db.conn(), tasks.run_folder, page) if tasks is not None else page
         found = await run_blocking(read)
         return respond(request, MessagePage(messages=found, next_after=found[-1].id if found else after))
 

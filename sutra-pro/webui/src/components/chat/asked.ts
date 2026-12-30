@@ -44,16 +44,16 @@ export interface Answers {
   words: ReadonlyMap<string, string>
 }
 
-export function answersIn(messages: readonly Pick<FullMessage, 'id' | 'role' | 'kind' | 'text'>[], record: readonly Recorded[] = []): Answers {
+export function answersIn(messages: readonly Pick<FullMessage, 'id' | 'role' | 'kind' | 'text' | 'said'>[], record: readonly Recorded[] = []): Answers {
   const questions = new Map<string, Asked>()
   const words = new Map<string, string>()
-  const silent = new Map<string, Asked>() // no line of yours follows them
+  const silent = new Map<string, Asked & { inRecord?: string }>() // no line of yours follows them
   let open: Asked | null = null, latest = ''
   for (const m of messages) {
     if (m.role !== 'user') {
       if (m.kind !== 'question') continue
       const asked: Asked = { body: questionBody(m.text), options: questionOptions(m.text).map(decisionOption), taken: -1 }
-      silent.set((latest = m.id), asked)
+      silent.set((latest = m.id), m.said === undefined ? asked : { ...asked, inRecord: m.said })
       open = asked.options.length > 0 ? asked : null
       if (open) questions.set(m.id, open)
       continue
@@ -67,8 +67,9 @@ export function answersIn(messages: readonly Pick<FullMessage, 'id' | 'role' | '
     if (NUMBER.test(m.text)) words.set(m.id, label)
     open = null
   }
-  for (const [id, asked] of silent) {
-    const answer = record.find((r) => r.question === asked.body)?.answer
+  for (const [id, { inRecord, ...asked }] of silent) {
+    // the server has it from the record of the run that asked; the page's own record is that of the newest run, and it is ahead of the server while that run goes on
+    const answer = inRecord ?? record.find((r) => r.question === asked.body)?.answer
     if (answer === undefined) continue
     asked.taken = taken(asked, answer)
     if (!asked.options[asked.taken]) asked.said = answer

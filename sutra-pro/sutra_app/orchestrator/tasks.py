@@ -263,6 +263,11 @@ class TaskStore:
             raise ValueError(f"task {row.id} has no run folder yet")
         return self.data_dir / self.home_dir_in(self.db.conn(), row.dept_id) / "runs" / row.run_id
 
+    def run_folder(self, run_id: str) -> Path | None:
+        """The folder of a run by its id, None when no task has that run."""
+        ref = self.run_ref(run_id)
+        return self.data_dir / ref.dir if ref is not None else None
+
     def runs_dir_in(self, conn: sqlite3.Connection, dept_id: str) -> Path:
         return self.data_dir / self.home_dir_in(conn, dept_id) / "runs"
 

@@ -1,0 +1,65 @@
+"""What was answered to a question of a run when the answer did not go through the chat ("Decide for me": the team answers itself): it stands only in the
+record of that run, `chat.jsonl`, as the next line of the owner after the pause.
+
+    with_answers(conn, folder_of, page)    # the messages, each such question with `said`
+
+The question of a run is stored with the `src_ref` `<run id>#chat:<line>` (projector.py). A record that is missing or cut off leaves the question as it is.
+"""
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+from collections.abc import Callable, Sequence
+from pathlib import Path
+
+from sutra_app.library.types import clip
+from sutra_app.orchestrator.models import ChatMessageOut
+
+__all__ = ["answers_in", "with_answers"]
+
+SAID_CHARS = 20_000
+_REF = re.compile(r"([A-Za-z0-9_.\-]{1,120})#chat:(\d{1,12})")
+
+
+def answers_in(folder: Path) -> dict[int, str]:
+    """The answer to each question of a run, by the number of the question's line: the owner's first line after it and before the next question."""
+    try:
+        lines = (folder / "chat.jsonl").read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return {}
+    out: dict[int, str] = {}
+    waits: int | None = None
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(row, dict):
+            continue
+        if row.get("pause"):
+            waits = row["id"] if isinstance(row.get("id"), int) else None
+        elif waits is not None and row.get("who") == "user" and isinstance(row.get("text"), str) and row["text"].strip():
+            out[waits], waits = clip(row["text"], SAID_CHARS), None
+    return out
+
+
+def with_answers(conn: sqlite3.Connection, folder_of: Callable[[str], Path | None], page: Sequence[ChatMessageOut]) -> list[ChatMessageOut]:
+    """`page` with `said` on each question that no line of this chat answers and that the record of its run has an answer for. `folder_of` gives the folder
+    of a run by its id. Each record is read once."""
+    silent = [m.id for m in page if m.kind == "question" and m.answered_by is None]
+    if not silent:
+        return list(page)
+    refs = {r["id"]: _REF.fullmatch(r["src_ref"] or "") for r in conn.execute(f"SELECT id, src_ref FROM chat_messages WHERE id IN ({','.join('?' * len(silent))})", silent)}
+    read: dict[str, dict[int, str]] = {}
+    out = []
+    for m in page:
+        if ref := refs.get(m.id):
+            run = ref[1]
+            if run not in read:
+                folder = folder_of(run)
+                read[run] = answers_in(folder) if folder is not None else {}
+            if said := read[run].get(int(ref[2])):
+                m = m.model_copy(update={"said": said})
+        out.append(m)
+    return out
