@@ -1,13 +1,10 @@
-/** Teams: the owner's named projects (D426) — rename and delete (hide) a project without a model call, and the
- *  project last picked on Attention.
+/** Teams: the owner's named projects (D426): rename and delete (hide) a project without a model call.
  *
- *  The contract (sutra_app/orchestrator/api/teams.py, model sutra_app/orchestrator/models.py:635 DepartmentOut):
- *    PATCH  /api/teams/{dept_id}  {name}   -> DepartmentOut        the token; names the bad field in details.field (teams.py:71-74)
- *    DELETE /api/teams/{dept_id}           -> {"hidden": true}     the token; its runs and files stay on disk (teams.py:76-79)
- *    GET    /api/teams/last                -> {dept}               read, no token; "" = Let Sutra choose (teams.py:61-63)
- *    PUT    /api/teams/last       {dept}   -> {dept}               the token (teams.py:65-67)
- *  `dept_id` matches DEPT_ID_RE `^[a-z][a-z0-9-]{1,39}$` (engine/spec.py:36); the route answers 422 for any other shape,
- *  before the handler runs. Every route but the read carries the X-Sutra-Token (api.patch/del/put attach it).
+ *  The contract (sutra_app/orchestrator/api/teams.py, model `DepartmentOut` in sutra_app/orchestrator/models.py):
+ *    PATCH  /api/teams/{dept_id}  {name}   -> DepartmentOut        names the bad field in details.field
+ *    DELETE /api/teams/{dept_id}           -> {"hidden": true}     its runs and files stay on disk
+ *  `dept_id` matches `DEPT_ID_RE` of engine/spec.py, `^[a-z][a-z0-9-]{1,39}$`; the route answers 422 for any other shape, before the handler runs. Both carry the
+ *  X-Sutra-Token (api.patch and api.del attach it).
  *
  *  The mappers keep what the server sent and invent nothing. */
 import { ApiError, NO_ANSWER, api } from './client'
