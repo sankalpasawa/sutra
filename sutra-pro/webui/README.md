@@ -112,6 +112,8 @@ The design shows a little more than the record and the routes of the server hold
 | Settings, Models | "Make first" for a model that is off, sign out | No route |
 | Settings, Recurring | A budget for one time | A recurring task keeps its words and its rhythm alone; a run of it takes the budget of its team |
 | Settings, About | Restart, reset | No route |
+| Health | Rows for the connector, the engine, the network and the shared library; a look every hour by itself | No check asks for them; the page checks when it is opened and on "Check again" |
+| Work log | Which builder did a step ("Builder 2"); the steps at work | The log names the role alone, and holds a step once it has ended |
 
 ## Routing and motion (every screen inherits these)
 
