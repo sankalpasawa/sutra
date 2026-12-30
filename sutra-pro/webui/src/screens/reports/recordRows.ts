@@ -3,10 +3,10 @@ import type { IconName } from '../../components/ui/Icon'
 import type { State } from '../../components/ui/Mark'
 import { plainMessage } from '../../lib/addressed'
 import type { FlowNames } from '../../lib/addressed'
-import { JOB } from '../../lib/faces'
+import { JOB, isJob } from '../../lib/faces'
 import { at } from './runModel'
 import type { Run } from './runModel'
-import { count, fileName, isFlow, stepOf, tag, took, whose } from './words'
+import { count, fileName, isFlow, listed, stepOf, tag, took, whose } from './words'
 
 export type Sort = 'message' | 'step' | 'call' | 'check' | 'file'
 export interface RecordRow {
@@ -95,13 +95,28 @@ export function recordOf(run: Run): RecordRow[] {
 /** How many events of the record have no line in the list: they only say that an agent goes on or rests. */
 export const leftOut = (run: Run): number => run.d.timeline.length - recordOf(run).filter((r) => r.sort === 'message' || r.sort === 'step').length
 
-/** What the app could not write down or could not check. */
+/** The files that every run has, by what the server calls them. */
+const FILES: Record<string, string> = { 'Events and model-call usage': 'What happened, step by step', 'Work items': 'The list of workflows', 'Run summary': 'The summary of the run', Timing: 'How long the steps took' }
+/** What is written down of every call, by what the server calls it. The other things it looks for (reasons, hand-overs, turns) are not written of
+ *  every agent, so a run without them has lost nothing. */
+const OF_CALLS: Record<string, string> = { 'Start / end time': 'when they began and ended', 'Token split': 'how much was read and written', Cost: 'what they cost', 'Stable IDs': 'which step they belong to' }
+
+/** What a run has as a rule and this one has not. What never took place is no hole: a check or a plan that a stopped run did not come to, an agent
+ *  that made no call. */
 export function holesOf(d: RunDiagnostic): Array<{ what: string; text: string }> {
-  const thin = d.coverage.rows.flatMap((r) => {
-    const none = d.coverage.dimensions.filter((_, i) => r.cells[i] === 'miss')
-    return none.length ? [{ what: r.comp, text: `Not written down: ${none.join(', ')}.` }] : []
+  const ended = d.run.status.startsWith('done'), built = d.model_calls.some((c) => c.fn?.startsWith('W-'))
+  const files = d.gaps.flatMap((g) => {
+    if (!ended && (g.area === 'Final review' || (g.area === 'Work items' && !built))) return []
+    if (g.area === 'Final review') return [{ what: 'The last check', text: 'It is not written down, so nobody can say that the result was checked.' }]
+    return [FILES[g.area] ? { what: FILES[g.area]!, text: `Its file, ${g.source}, is not in the folder of the run.` } : { what: g.area, text: g.text }]
   })
-  return [...d.gaps.map((g) => ({ what: g.area, text: g.text })), ...thin]
+  const calls = d.coverage.rows.flatMap((r) => {
+    const lost = (cell: 'miss' | 'part'): string => listed(d.coverage.dimensions.filter((name, i) => r.cells[i] === cell && OF_CALLS[name]).map((name) => OF_CALLS[name]!))
+    const job = r.comp.toLowerCase(), all = lost('miss'), some = lost('part')
+    const text = [all && `Of its calls it is not written down ${all}.`, some && `Of some of its calls it is not written down ${some}.`].filter(Boolean).join(' ')
+    return text ? [{ what: isJob(job) ? JOB[job] : 'Builders', text }] : []
+  })
+  return [...files, ...calls]
 }
 
 export type Show = 'all' | 'faults' | 'message' | 'call' | 'check' | 'file'

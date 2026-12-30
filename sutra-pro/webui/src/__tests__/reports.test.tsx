@@ -204,7 +204,7 @@ describe('the report of one run', () => {
 
   it('lists the whole record, finds in it, and says what it does not hold', async () => {
     report('record')
-    await says(/^\d+ records\. 2 things are not in the record\.$/)
+    await says(/^\d+ records\. 1 thing is not in the record\.$/)
     const rows = (): HTMLElement[] => within(screen.getByRole('table', { name: 'Records, the newest first' })).getAllByRole('row').slice(1)
     expect(rows()[0]).toHaveTextContent('The run ended')
     fireEvent.click(screen.getByRole('radio', { name: /^Faults/ }))
@@ -216,7 +216,7 @@ describe('the report of one run', () => {
     expect(await screen.findByRole('complementary')).toHaveTextContent('an order without bread was sent')
     expect(screen.getByRole('region', { name: 'For the makers of Sutra' })).toHaveTextContent('One fault may come from Sutra itself')
     fireEvent.click(screen.getByRole('button', { name: /What the record does not hold/ }))
-    expect(screen.getByText('timing.json is not in the run folder.')).toBeInTheDocument()
+    expect(screen.getByText('Its file, timing.json, is not in the folder of the run.')).toBeInTheDocument()
   })
 
   const changed = (change: (d: RunDiagnostic) => void): RouteTable => {

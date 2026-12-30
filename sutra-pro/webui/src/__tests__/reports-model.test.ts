@@ -4,7 +4,7 @@ import { adviceOf } from '../screens/reports/advice'
 import { againOf } from '../screens/reports/again'
 import { compareWords, linesOf, middleOf, pairsOf, sideOf } from '../screens/reports/compareRuns'
 import { axisOf, idleBuilders, lanesOf, together, waitedFor } from '../screens/reports/lanes'
-import { missingWords, recordOf } from '../screens/reports/recordRows'
+import { holesOf, missingWords, recordOf } from '../screens/reports/recordRows'
 import { at, firstTry, partsOf, readRun, stepTimes, testsOf, timeOf } from '../screens/reports/runModel'
 import { clip, heldUpBy, minutes, short, took, whose, whySentBack } from '../screens/reports/words'
 import live from '../test/fixtures/live/reports.json'
@@ -165,10 +165,31 @@ describe('the list and the record', () => {
     expect(heldUpBy({ ...card, stopped_by: 'you', waited_seconds: 0 })!.text).toBe('you stopped it')
   })
 
-  it('says that nothing is missing only when nothing is', () => {
-    expect(missingWords(NOW)).toBe('2 things are not in the record.')
-    expect(missingWords(copy((d) => (d.gaps = [])))).toBe('1 thing is not in the record.')
-    expect(missingWords(copy((d) => Object.assign(d, { gaps: [], coverage: { dimensions: [], rows: [] } })))).toBe('None is missing.')
+  it('says that something is missing only when this run has not what every run has', () => {
+    const DIMS = ['Turn events', 'Model-call usage', 'Start / end time', 'Token split', 'Cost', 'Decision rationale', 'Hand-off target', 'Stable IDs']
+    const gap = (area: string, source: string) => ({ cat: 'notrecorded' as const, area, text: 'missing telemetry does not prove the action did not happen.', source })
+    const run = (status: string, gaps: RunDiagnostic['gaps'], ...rows: Array<[string, ...Array<'ok' | 'part' | 'miss' | 'na'>]>): RunDiagnostic =>
+      copy((d) => Object.assign(d, { run: { ...d.run, status }, gaps, coverage: { dimensions: DIMS, rows: rows.map(([comp, ...cells]) => ({ comp, cells, note: '' })) } }))
+    // no reason, no turn and no hand-over is written of every agent, and one that made no call has nothing to write
+    const usual = run('done', [], ['Priority', 'ok', 'ok', 'ok', 'ok', 'ok', 'miss', 'miss', 'ok'], ['Builders (W-*)', 'miss', 'ok', 'ok', 'ok', 'ok', 'miss', 'ok', 'ok'], ['Audit', 'ok', 'miss', 'na', 'na', 'na', 'miss', 'miss', 'na'])
+    expect([holesOf(usual), missingWords(usual)]).toEqual([[], 'None is missing.'])
+    const thin = run('done', [], ['Priority', 'ok', 'ok', 'ok', 'part', 'part', 'miss', 'ok', 'ok'], ['Builders (W-*)', 'miss', 'ok', 'ok', 'miss', 'ok', 'miss', 'ok', 'ok'])
+    expect(holesOf(thin)).toEqual([
+      { what: 'Budget Manager', text: 'Of some of its calls it is not written down how much was read and written and what they cost.' },
+      { what: 'Builders', text: 'Of its calls it is not written down how much was read and written.' },
+    ])
+    expect(missingWords(thin)).toBe('2 things are not in the record.')
+    // a stopped run did not come to its check; a finished one without it lost something
+    const files = [gap('Final review', 'audits.json'), gap('Timing', 'timing.json')]
+    expect(holesOf(run('stopped', files)).map((h) => h.what)).toEqual(['How long the steps took'])
+    expect(holesOf(run('done_with_open_items', files))).toEqual([
+      { what: 'The last check', text: 'It is not written down, so nobody can say that the result was checked.' },
+      { what: 'How long the steps took', text: 'Its file, timing.json, is not in the folder of the run.' },
+    ])
+    // the list of workflows is missed as soon as one was built
+    const early = run('stopped', [gap('Work items', 'workflows.json')])
+    expect(missingWords(early)).toBe('1 thing is not in the record.')
+    expect(missingWords({ ...early, model_calls: early.model_calls.filter((c) => !c.fn?.startsWith('W-')) })).toBe('None is missing.')
   })
 
   it('writes the record in the words of the app, the newest first, each with its number', () => {
