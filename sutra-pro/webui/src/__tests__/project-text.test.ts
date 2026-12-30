@@ -12,6 +12,12 @@ describe('projectText — the owner’s words', () => {
     expect(stopWords('Not signed in to Claude. Please run /login', null)).toBe('The account was signed out')
     expect(stopWords('the kill switch file was written', null)).toBe('The kill switch was used')
     expect(stopWords('', null)).toBe('')
+    // what the server has already put into words for a card of the company chat (orchestrator/stopwords.py) comes through as it is
+    expect(stopWords('You stopped it', null)).toBe('You stopped it')
+    expect(stopWords('The kill switch was used', null)).toBe('The kill switch was used')
+    expect(stopWords('It was stopped before it finished', null)).toBe('It was stopped before it finished')
+    expect(stopWords('It stopped: it found nothing to build for this request.', null)).toBe('It stopped: it found nothing to build for this request')
+    expect(stopWords('The step before it did not finish', null)).toBe('A team before it did not finish')
   })
 
   it('the text of a program is never shown: it stays in the run report', () => {

@@ -189,8 +189,8 @@ const ENGINE_WORDS = /rubric|done-when|necessary condition|workflow|\batoms?\b|\
 /** The reasons that the server and the engine write in words of their own, as you read them. */
 const REASONS: ReadonlyArray<[RegExp, string]> = [
   [/kill switch|kill file/, 'The kill switch was used'],
-  [/^(stopped|reset) by you$/, 'You stopped it'],
-  [/^waiting task .* did not finish$|a step it needed/, 'A team before it did not finish'],
+  [/^(stopped|reset) by you$|^you stopped it$/, 'You stopped it'],
+  [/^waiting task .* did not finish$|a step it needed|^the step before it did not finish$/, 'A team before it did not finish'],
   [/^not approved: you said no$/, 'You said no to something it asked for'],
   [/the computer did not allow it/, 'Your computer did not allow something it needs'],
   [/^no step finished$/, 'No team finished'],
@@ -198,7 +198,7 @@ const REASONS: ReadonlyArray<[RegExp, string]> = [
   [/went quiet/, 'It went quiet, and was stopped'],
 ]
 /** The server's other reasons are whole sentences for you, and begin like this. What begins in any other way is the text of a program: it stays in the run report. */
-const SENTENCE = /^(its results|its verdict|it changed|it had|this step |this project|the project|the question|the request|the review|the app was|the computer|your |sutra was|not approved|following)/
+const SENTENCE = /^(its results|its verdict|it changed|it had|it was stopped|it stopped|this step |this project|the project|the question|the request|the review|the app was|the computer|your |sutra was|not approved|following)/
 
 export const SIGNED_OUT = /not signed in|signed out|sign in again/i
 /** What broke a run off, when it has a reason that means something to you; '' for all that only the program can read. */

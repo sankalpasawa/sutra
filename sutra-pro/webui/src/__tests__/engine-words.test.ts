@@ -30,6 +30,7 @@ const WORDS: ReadonlyArray<readonly [app: string, from: string, words: ReadonlyA
   ['lib/projectText.ts', 'orchestrator/projects.py', ['not approved: you said no', 'the computer did not allow it', ['decided_by owner', 'decided_by {row.decided_by}']]],
   ['lib/projectText.ts', 'orchestrator/conductor.py', ['a step it needed', 'no step finished', 'some steps', 'went quiet', ['the request', 'the request was cut off'],
     ...['its results', 'its verdict', 'it changed', 'it had', 'this step ', 'the project', 'the question', 'the review', 'the app was', 'the computer', 'your ', 'not approved', 'following'].map((begin) => [begin, `"${begin}`] as const)]],
+  ['lib/projectText.ts', 'orchestrator/stopwords.py', [['you stopped it', 'You stopped it'], ['it was stopped', 'It was stopped before it finished'], ['it stopped', 'It stopped: '], ['the step before it did not finish', 'The step before it did not finish']]],
   ['screens/project/projectNest.ts', 'orchestrator/conductor.py', ['step it needed', 'waiting task']],
   ['screens/project/projectEvents.ts', 'orchestrator/projects.py', [['decided_by owner', 'decided_by {row.decided_by}']]],
   ['screens/project/projectStanding.ts', 'engine/j2.py', ['Done with open items']],
