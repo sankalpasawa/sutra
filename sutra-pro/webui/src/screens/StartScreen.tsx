@@ -132,12 +132,13 @@ export function StartScreen(): ReactElement {
         )}
         <div className="st-in">
           <h1 className="st-h1">What should we make next?</h1>
-          <RequestBox text={text} onText={setText} files={files} focus={!chat} busy={busy} held={options.busy || (!!team && whyNoStart(team) !== '')} error={error} onSend={() => void go()} placeholder={pick ? 'Say what this project should do next' : undefined}>
-            <ProjectPick teams={mine.filter((t) => t.id === pick || alone.includes(t))} plans={plans} pick={pick} onPick={choose} onName={() => navigate('/new')} />
-            <BudgetChip key={pick} scope={pick} usd={usd} onChange={setUsd} />
-            <OptionsPick options={options} sections={sections} section={inSection} onSection={(id) => (pick ? void sectionsStore.move(pick, id) : setSection(id))} />
-          </RequestBox>
-          <StartWaits asking={gate !== null} project={busy ? undefined : team} />
+          <StartWaits asking={gate !== null} project={busy ? undefined : team}>
+            <RequestBox text={text} onText={setText} files={files} focus={!chat} busy={busy} held={options.busy || (!!team && whyNoStart(team) !== '')} error={error} onSend={() => void go()} placeholder={pick ? 'Say what this project should do next' : undefined}>
+              <ProjectPick teams={mine.filter((t) => t.id === pick || alone.includes(t))} plans={plans} pick={pick} onPick={choose} onName={() => navigate('/new')} />
+              <BudgetChip key={pick} scope={pick} usd={usd} onChange={setUsd} />
+              <OptionsPick options={options} sections={sections} section={inSection} onSection={(id) => (pick ? void sectionsStore.move(pick, id) : setSection(id))} />
+            </RequestBox>
+          </StartWaits>
           <p className="k-t14 k-m" role={drop.note ? 'status' : undefined}>
             {drop.note || 'Or drop a folder here, to start from what you have.'}{' '}
             <Link className="k-lk blue" to="/new">

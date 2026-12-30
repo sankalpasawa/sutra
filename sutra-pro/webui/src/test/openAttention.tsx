@@ -7,6 +7,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { vi } from 'vitest'
 import { bootServed, errorEnvelope, routeFetch } from './liveHarness'
 import type { Harness, RouteTable } from './liveHarness'
+import { SANDBOX_MAC, asJson } from './fixtures/sandbox'
 
 let opened: { h: Harness; unboot: () => void } | null = null
 
@@ -84,6 +85,7 @@ export async function openAttention(needs: unknown, heads: unknown, more: RouteT
     'GET /api/ops/attention': { quiet_hours: null, nudges_per_hour: 0 },
     'GET /api/limits': {},
     'GET /api/departments': [],
+    'GET /api/engine/sandbox': asJson(SANDBOX_MAC),
     'GET /api/state?dept=inbox&since=1000000000': () => errorEnvelope(404, 'not_found', 'no run'),
     ...more,
   })

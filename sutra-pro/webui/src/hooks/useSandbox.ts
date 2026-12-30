@@ -28,8 +28,9 @@ export interface UseSandbox {
 
 const words = (e: unknown, fallback: string): string => (e instanceof ApiError && e.message.trim() ? closedRoom(e.message) : fallback)
 
-/** The sandbox's live state for a card or a question: one read on mount, then a read every SETUP_POLL_MS while a setup runs (whoever started it). */
-export function useSandbox(): UseSandbox {
+/** The sandbox's live state for a card or a question: one read on mount, then a read every SETUP_POLL_MS while a setup runs (whoever started it). `away`: a window that
+ *  asks about the room is open; when it closes, the room is read again. */
+export function useSandbox(away = false): UseSandbox {
   const [info, setInfo] = useState<SandboxInfo | null>(null)
   const [loaded, setLoaded] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -37,6 +38,7 @@ export function useSandbox(): UseSandbox {
   const alive = useRef(true)
 
   useEffect(() => {
+    if (away) return undefined
     alive.current = true
     fetchSandbox()
       .then((got) => {
@@ -49,11 +51,11 @@ export function useSandbox(): UseSandbox {
     return () => {
       alive.current = false
     }
-  }, [])
+  }, [away])
 
   const running = info?.setup.phase === 'running'
   useEffect(() => {
-    if (!running) return undefined
+    if (!running || away) return undefined
     const timer = setTimeout(() => {
       fetchSandbox()
         .then((got) => {
@@ -62,7 +64,7 @@ export function useSandbox(): UseSandbox {
         .catch(() => undefined)
     }, SETUP_POLL_MS)
     return () => clearTimeout(timer)
-  }, [running, info])
+  }, [running, away, info])
 
   const act = useCallback(async (run: () => Promise<SandboxInfo>, fallback: string): Promise<void> => {
     setBusy(true)

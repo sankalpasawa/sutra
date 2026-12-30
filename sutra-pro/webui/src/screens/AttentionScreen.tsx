@@ -2,6 +2,7 @@ import type { ReactElement } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { OpenRoom } from '../components/sandbox/OpenRoom'
 import { Button, LinkButton } from '../components/ui/Button'
 import { Face } from '../components/ui/Face'
 import { Page } from '../components/ui/Page'
@@ -10,6 +11,7 @@ import { useSaid } from '../components/ui/useSaid'
 import { tellAnswered, tellStarted } from '../hooks/useAttention'
 import { useNeedsAnswers } from '../hooks/useNeedsAnswers'
 import { useNoticeOffer } from '../hooks/useNotifications'
+import { useSandbox } from '../hooks/useSandbox'
 import { useTeamList } from '../hooks/useTeamList'
 import { howLong } from '../lib/when'
 import { AskPane, Keys } from './attention/AskPane'
@@ -35,6 +37,7 @@ export function AttentionScreen(): ReactElement {
   const lists = useAttentionList()
   const { state, asks, headsUp, finished, aside, reload } = lists
   const { said, say } = useSaid()
+  const room = useSandbox()
 
   const entries = [...asks, ...headsUp, ...finished, ...aside]
   const wanted = params.get('open') || null
@@ -164,6 +167,7 @@ export function AttentionScreen(): ReactElement {
       }
     >
       {said}
+      <OpenRoom room={room} />
       {state.status === 'loading' ? (
         <div className="at-alone">
           <Waiting label="Loading what needs you" />

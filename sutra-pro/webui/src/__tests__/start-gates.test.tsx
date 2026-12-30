@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter } from 'react-router-dom'
 import { CHAT_ROUTE, mapSetup } from '../api/cliSetup'
 import { CliSetupGate } from '../components/setup/CliSetupGate'
+import { AttentionScreen } from '../screens/AttentionScreen'
 import { StartScreen } from '../screens/StartScreen'
 import { errorEnvelope, routeFetch } from '../test/liveHarness'
 import type { Harness, Json, RouteTable } from '../test/liveHarness'
@@ -251,6 +252,32 @@ describe('the closed room', () => {
     fireEvent.click(go)
     expect(await within(box).findByRole('alert')).toHaveTextContent('Windows is busy.')
     await waitFor(() => expect(go).toBeEnabled())
+  })
+})
+
+describe('work without the closed room', () => {
+  const OPEN = 'The closed room is open'
+  it.each(['Start', 'Attention'])('is said on %s with one read of the room, until it is closed again', async (page) => {
+    let room = withBypassOn(SANDBOX_WIN_NEEDS_SETUP)
+    let busy = true
+    const reads: RouteTable = {
+      [ROOM]: () => wire(room),
+      'PUT /api/engine/sandbox/bypass': () => (busy ? errorEnvelope(409, 'busy', 'Windows is busy.') : wire((room = SANDBOX_WIN_NEEDS_SETUP))),
+      'GET /api/results': [],
+      'GET /api/ops/attention': { quiet_hours: null, nudges_per_hour: 0 },
+    }
+    p = page === 'Start' ? openPage(<StartScreen />, reads) : openPage(<AttentionScreen />, reads, '/attention')
+    const line = await screen.findByRole('region', { name: OPEN })
+    expect(line).toHaveTextContent('Builders can touch every file of this computer.')
+    if (page === 'Start') expect(line.compareDocumentPosition(words()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const close = within(line).getByRole('button', { name: 'Close it again' })
+    fireEvent.click(close)
+    expect(await within(line).findByRole('alert')).toHaveTextContent('Windows is busy.')
+    busy = false
+    fireEvent.click(close)
+    await waitFor(() => expect(screen.queryByRole('region', { name: OPEN })).not.toBeInTheDocument())
+    expect(p.writes().map(([, body]) => body)).toEqual([{ on: false }, { on: false }])
+    expect(p.net.calls().filter((c) => c.method === 'GET' && c.url === '/api/engine/sandbox')).toHaveLength(1)
   })
 })
 

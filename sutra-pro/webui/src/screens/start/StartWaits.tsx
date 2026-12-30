@@ -1,38 +1,31 @@
-import { useEffect, useState } from 'react'
-import type { ReactElement } from 'react'
+import { useState } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { limitNews } from '../../api/limits'
 import { whyNoStart } from '../../api/orgTeams'
 import type { TeamRow } from '../../api/orgTeams'
-import { fetchSandbox, shouldAsk } from '../../api/sandbox'
-import type { SandboxInfo } from '../../api/sandbox'
+import { shouldAsk } from '../../api/sandbox'
+import { OpenRoom } from '../../components/sandbox/OpenRoom'
 import { Mark } from '../../components/ui/Mark'
+import { useSandbox } from '../../hooks/useSandbox'
 import { useLimits } from '../../hooks/useSettings'
 import { teamRoute } from '../../lib/routes'
 import { GateRoom } from './GateRoom'
 
 /** What holds new work back, said where it is asked for: builders that cannot run a command because the closed room is not there, and a limit that is
- *  used up. So does the chosen `project` while it is at work or waits for you. Nothing is drawn while none is so. `asking`: the window that asks for what
- *  is missing is open; when it closes, the room is read again. */
-export function StartWaits({ asking, project }: { asking: boolean; project?: TeamRow }): ReactElement | null {
-  const [room, setRoom] = useState<SandboxInfo | null>(null)
+ *  used up. So does the chosen `project` while it is at work or waits for you. Nothing is drawn while none is so. Above the box (`children`) stands that
+ *  builders work outside of the closed room. `asking`: the window that asks for what is missing is open; when it closes, the room is read again. */
+export function StartWaits({ asking, project, children }: { asking: boolean; project?: TeamRow; children?: ReactNode }): ReactElement {
   const [open, setOpen] = useState(false)
+  const sandbox = useSandbox(asking || open)
+  const room = sandbox.info
   const limits = useLimits()
-  useEffect(() => {
-    if (asking || open) return undefined
-    let alive = true
-    fetchSandbox().then((got) => alive && setRoom(got), () => undefined) // the run itself says what is wrong
-    return () => {
-      alive = false
-    }
-  }, [asking, open])
 
   // while the window still asks by itself, there is nothing to say twice
   const closed = room !== null && (room.state === 'needs_setup' || room.state === 'broken') && !room.bypass.on && !shouldAsk(room)
   const news = limits.state.status === 'ready' ? limitNews(limits.state.data) : null
   const why = project ? whyNoStart(project) : ''
-  if (!closed && !news?.waits && !why) return null
-  return (
+  const lines = (closed || news?.waits || why) && (
     <div className="st-waits k-t14">
       {project && why && (
         <p className="k-row">
@@ -71,5 +64,12 @@ export function StartWaits({ asking, project }: { asking: boolean; project?: Tea
       )}
       {open && <GateRoom onReady={() => setOpen(false)} onClose={() => setOpen(false)} />}
     </div>
+  )
+  return (
+    <>
+      <OpenRoom room={sandbox} />
+      {children}
+      {lines}
+    </>
   )
 }

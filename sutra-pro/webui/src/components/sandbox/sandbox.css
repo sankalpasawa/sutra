@@ -44,3 +44,17 @@
   font-weight: 600;
   white-space: nowrap;
 }
+.k-cd.sbx-open {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 10px 12px 16px;
+  border-color: var(--bad);
+}
+.st-in > .sbx-open {
+  width: 680px;
+}
+.k-bd > .sbx-open,
+.run-hl + .sbx-open {
+  margin: 14px 32px 0;
+}
