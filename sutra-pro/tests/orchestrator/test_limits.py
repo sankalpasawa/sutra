@@ -10,6 +10,7 @@ import pytest
 from orchestrator.test_tasks import TEnv, tenv  # noqa: F401  (tenv is a fixture used by name)
 
 from sutra_app.connectors.models import Quota, QuotaWindow
+from sutra_app.orchestrator.ids import iso_z
 from sutra_app.orchestrator.limits import (
     GUARD_HOLD, GUARD_WARN, WAIT_SPEND, Limits, LimitsFile, LimitsStore, guard_reading, money, month_end, month_start, reset_words,
     spend_status,
@@ -80,10 +81,11 @@ def test_the_warn_line_is_one_sentence_with_about_and_the_over_line_says_what_wa
     spend_row(tenv, 2.0)
     over = spend_status(tenv.db.conn(), 10.0, NOW)
     assert over["line"] == "This month's spending limit is used up: about $10.20 of your $10 monthly limit. New tasks wait until you raise it or the month ends"
-    assert spend_status(tenv.db.conn(), 10.0, NOW)["month"] == "2026-11" and over["month_ends_at"] == "2026-12-01T00:00:00Z"
+    assert spend_status(tenv.db.conn(), 10.0, NOW)["month"] == "2026-11" and over["month_ends_at"] == iso_z(datetime(2026, 12, 1).timestamp())
+    assert (over["day"], over["days"]) == (datetime.fromtimestamp(NOW).day, 30)
 
 
-def test_only_known_dollars_of_this_utc_month_count(tenv):
+def test_only_known_dollars_of_this_month_of_the_owners_clock_count(tenv):
     spend_row(tenv, 3.0)
     spend_row(tenv, None, provider="codex")                                          # a Codex call has no dollar figure: not counted, and said so
     spend_row(tenv, None, provider="codex", ref="r2")
@@ -91,9 +93,9 @@ def test_only_known_dollars_of_this_utc_month_count(tenv):
     spend_row(tenv, 50.0, at=month_start(NOW) - 1)                                   # the last second of October
     state = spend_status(tenv.db.conn(), 10.0, NOW)
     assert state["spent"] == 3.0 and state["unpriced_calls"] == 2 and state["level"] == "ok"
-    assert month_start(NOW) == int(datetime(2026, 11, 1, tzinfo=timezone.utc).timestamp()) and month_end(NOW) - month_start(NOW) == 30 * DAY
-    december = int(datetime(2026, 12, 31, 23, tzinfo=timezone.utc).timestamp())
-    assert month_end(december) == int(datetime(2027, 1, 1, tzinfo=timezone.utc).timestamp())
+    assert month_start(NOW) == datetime(2026, 11, 1).timestamp() and month_end(NOW) == datetime(2026, 12, 1).timestamp()
+    december = datetime(2026, 12, 31, 23).timestamp()
+    assert month_start(december) == datetime(2026, 12, 1).timestamp() and month_end(december) == datetime(2027, 1, 1).timestamp()
 
 
 # ---- spend: the gate on a real queue ----------------------------------------------------------------------------------------------------

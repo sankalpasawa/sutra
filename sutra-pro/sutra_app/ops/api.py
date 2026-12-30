@@ -41,19 +41,18 @@ from sutra_app.orchestrator.api.deps import TOKEN_HEADER, RedactedJSONResponse, 
 from sutra_app.orchestrator.db import run_blocking
 from sutra_app.orchestrator.errors import AppError
 from sutra_app.orchestrator.ids import iso_z
-from sutra_app.orchestrator.limits import month_start
+from sutra_app.orchestrator.limits import day_start, month_start
 from sutra_app.orchestrator.models import LIVE_STATUSES
 
 __all__ = ["router", "build_router", "collect_info", "usage_report", "build_diagnostics", "tail_lines", "scrub_text", "period_start", "last_backup",
            "PERIODS", "DOCTOR_TTL_S", "LOG_TAIL_LINES", "TOP_ATOMS"]
 
 log = logging.getLogger(__name__)
-PERIODS: dict[str, int | None] = {"today": 1, "7d": 7, "30d": 30, "all": None}      # days, counted in UTC dates, today included
-MONTH = "month"                                    # the owner's calendar month in local time: the month the spending limit counts (orchestrator/limits.py)
+PERIODS: dict[str, int | None] = {"today": 1, "7d": 7, "30d": 30, "all": None}      # days of this computer's clock (limits.day_start), today included
+MONTH = "month"                                    # the calendar month the spending limit counts (limits.month_start)
 DOCTOR_TTL_S = 30.0
 LOG_TAIL_LINES = 2000
 TOP_ATOMS = 10
-DAY_S = 86400
 MAX_DEPARTMENTS = 500
 FN_TABS = {"identity": "charter", "adaptation": "workflows", "priority": "conflicts", "coordination": "timeline", "audit": "audit"}
 _PROCESS_STARTED = time.time()                     # fallback for the uptime when the instance lock does not name this process
@@ -206,13 +205,15 @@ def doctor_answer(app: Any, services: Any, refresh: bool = False) -> dict[str, A
 # ---- usage by period -----------------------------------------------------------------------------------------------------------
 
 def period_start(period: str, now: int) -> int | None:
-    """Epoch seconds of the first moment of the period (UTC midnight, `today` included; local midnight of the first for `month`), None for `all`."""
+    """Epoch seconds of the midnight that begins the period (`today` included), None for `all`."""
     if period == MONTH:
         return month_start(now)
     days = PERIODS[period]
-    if days is None:
-        return None
-    return (now - now % DAY_S) - (days - 1) * DAY_S
+    return None if days is None else day_start(now, days - 1)
+
+
+def _day(at: int) -> str:
+    return time.strftime("%Y-%m-%d", time.localtime(at))
 
 
 def _sums(row: Any) -> dict[str, Any]:
@@ -232,7 +233,7 @@ def _dearest_first(groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
 def usage_report(services: Any, period: str, include_stub: bool, now: int) -> dict[str, Any]:
     """Usage over `period`: totals, per provider (with the basis of the dollar figure), per day, per team and function, per purpose (what the calls were for,
     the dearest first, D159), per model, how many calls have no price, and the ten atoms that cost most. Stub rows are left out unless `include_stub`. A sum is
-    null when every row's part is null. The days are UTC dates, and local dates for `month`."""
+    null when every row's part is null. The days are those of this computer's clock; `from_day` and `to_day` are the first and the last one of the period."""
     since = period_start(period, now)
     where, args = [], []
     if since is not None:
@@ -265,9 +266,8 @@ def usage_report(services: Any, period: str, include_stub: bool, now: int) -> di
         # a dollar figure the subscription does not bill is notional: the console labels it so
         entry["notional"] = "subscription" in entry["billing"]
 
-    zone = ", 'localtime'" if period == MONTH else ""
     days = [{"key": r["k"], **_sums(r)} for r in conn.execute(
-        f"SELECT strftime('%Y-%m-%d', u.at, 'unixepoch'{zone}) AS k, {cols} FROM usage_ledger u{clause} GROUP BY k ORDER BY k", args)]
+        f"SELECT strftime('%Y-%m-%d', u.at, 'unixepoch', 'localtime') AS k, {cols} FROM usage_ledger u{clause} GROUP BY k ORDER BY k", args)]
 
     teams: dict[str, dict[str, Any]] = {}
     functions = []
@@ -299,7 +299,9 @@ def usage_report(services: Any, period: str, include_stub: bool, now: int) -> di
         top.append({"atom_id": r["atom"], "dept": dept, "fn": fn, "node_id": r["node"], **_sums(r),
                     "team_href": f"/d/{dept}/?tab={FN_TABS[fn]}" if dept and fn in FN_TABS else None,
                     "node_href": f"/?pane=graph&node={r['node']}" if r["node"] else None})
-    return {"period": period, "since": iso_z(since) if since is not None else None, "include_stub": include_stub, "totals": totals,
+    today = _day(now)
+    return {"period": period, "since": iso_z(since) if since is not None else None, "to_day": today,
+            "from_day": _day(since) if since is not None else min([today, *(d["key"] for d in days)]), "include_stub": include_stub, "totals": totals,
             "providers": list(providers.values()), "days": days, "teams": list(teams.values()), "functions": functions, "purposes": purposes, "models": models,
             "atoms": top}
 

@@ -39,7 +39,7 @@ NO_KEY = "(none)"
 MAX_ROWS = 500
 _COLUMNS = ("id, at, provider, model, purpose, session_id, node_id, task_id, dept_id, fn, step, atom_id, usd, tokens_in, tokens_out, "
             "seconds, ok, how, call_ref, detail_json")
-_GROUP_SQL = {"dept": "dept_id", "fn": "fn", "provider": "provider", "day": "strftime('%Y-%m-%d', at, 'unixepoch')", "atom": "atom_id",
+_GROUP_SQL = {"dept": "dept_id", "fn": "fn", "provider": "provider", "day": "strftime('%Y-%m-%d', at, 'unixepoch', 'localtime')", "atom": "atom_id",
               "session": "session_id", "purpose": "purpose"}
 _LINKS = (("session_id", "chat_sessions"), ("node_id", "graph_nodes"), ("task_id", "tasks"), ("dept_id", "departments"))
 
@@ -184,7 +184,7 @@ class UsageStore:
     def summary(self, by: Literal["dept", "fn", "provider", "day", "atom", "session", "purpose"], *, include_stub: bool = False, limit: int = MAX_ROWS,
                 session_id: str | None = None, since: int | None = None) -> list[UsageGroup]:
         """Calls and sums per `by`, in key order; a row without a key is grouped under `(none)`. A sum is null when every row's
-        part is null. The days are UTC dates. `session_id` limits the rows to one chat session first and `since` (epoch seconds) to
+        part is null. The days are those of this computer's clock. `session_id` limits the rows to one chat session first and `since` (epoch seconds) to
         the rows at or after it. `purpose` is what the call was for: the ledger's open word (`agent_turn`, `plan`, `judge`, `agent_chat`, ...)."""
         if by not in _GROUP_SQL:
             raise ValueError(f"usage is grouped by {', '.join(SUMMARY_KEYS)}, not {by!r}")

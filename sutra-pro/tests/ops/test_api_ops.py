@@ -29,7 +29,7 @@ from sutra_app.ops import api as ops_api
 from sutra_app.ops import doctor
 from sutra_app.orchestrator import schema
 from sutra_app.orchestrator.ids import iso_z
-from sutra_app.orchestrator.limits import month_start
+from sutra_app.orchestrator.limits import month_start, spend_status
 from sutra_app.orchestrator.testing.fake_engine import FakeLauncher
 from sutra_app.orchestrator.testing.scripted import ScriptedConnector
 
@@ -37,9 +37,9 @@ BASE = "http://127.0.0.1:8780"
 HEADERS = {"X-Sutra-Token": TOKEN}
 FAKE_KEY = "fake-key-AAAA1111BBBB2222"
 FAKE_TOKEN = "fake-token-CCCC3333DDDD4444"
-NOW = int(datetime(2026, 11, 4, 12, 0, 0, tzinfo=timezone.utc).timestamp())
+NOW = int(datetime(2026, 11, 4, 12, 0, 0).timestamp())                 # noon on this computer's clock: a day of the app begins at its midnight
 DAY = 86400
-MIDNIGHT = NOW - NOW % DAY
+MIDNIGHT = int(datetime(2026, 11, 4).timestamp())
 CLAUDE_DETAIL = json.dumps({"usd_basis": "reported", "billing": "subscription"})
 CODEX_DETAIL = json.dumps({"usd_basis": "unknown", "billing": "unknown"})
 
@@ -193,12 +193,16 @@ def seed(c):
     return c
 
 
-def test_period_start_is_utc_midnight_counting_today(world):
+def midnight(*day):
+    return int(datetime(*day).timestamp())
+
+
+def test_period_start_is_the_midnight_of_the_owners_clock_counting_today(world):
     assert ops_api.period_start("today", NOW) == MIDNIGHT
-    assert ops_api.period_start("7d", NOW) == MIDNIGHT - 6 * DAY
-    assert ops_api.period_start("30d", NOW) == MIDNIGHT - 29 * DAY
+    assert ops_api.period_start("7d", NOW) == midnight(2026, 10, 29)
+    assert ops_api.period_start("30d", NOW) == midnight(2026, 10, 6)
     assert ops_api.period_start("all", NOW) is None
-    assert ops_api.period_start("today", MIDNIGHT) == MIDNIGHT and ops_api.period_start("today", MIDNIGHT - 1) == MIDNIGHT - DAY
+    assert ops_api.period_start("today", MIDNIGHT) == MIDNIGHT and ops_api.period_start("today", MIDNIGHT - 1) == midnight(2026, 11, 3)
 
 
 def test_each_period_counts_its_own_rows_and_all_counts_everything(done):
@@ -206,7 +210,7 @@ def test_each_period_counts_its_own_rows_and_all_counts_everything(done):
     calls = {p: ops_api.usage_report(done.services, p, False, NOW)["totals"]["calls"] for p in ("today", "7d", "30d", "all")}
     assert calls == {"today": 11, "7d": 12, "30d": 13, "all": 14}
     report = ops_api.usage_report(done.services, "7d", False, NOW)
-    assert report["since"] == "2026-10-29T00:00:00Z" and report["period"] == "7d"
+    assert report["since"] == iso_z(midnight(2026, 10, 29)) and (report["from_day"], report["to_day"]) == ("2026-10-29", "2026-11-04") and report["period"] == "7d"
     assert ops_api.usage_report(done.services, "all", False, NOW)["since"] is None
 
 
@@ -271,7 +275,20 @@ def test_a_provider_with_two_bases_is_one_row_with_both(done):
     assert sorted(codex["usd_basis"]) == ["rate_card", "unknown"] and codex["calls"] == 2 and codex["usd"] == 0.3 and codex["tokens_in"] == 2001
 
 
-def test_days_are_utc_dates_in_order_with_their_sums(done):
+def test_one_call_at_two_in_the_morning_is_on_the_same_day_in_every_period_and_in_the_limit(done):
+    """The columns, the month and the limit cut the day at one place: at two in the morning of the first, all of them are in the new day and the new month."""
+    early = midnight(2026, 11, 1) + 2 * 3600
+    at_of_first_row(done, early - 60)
+    add_usage(done, midnight(2026, 11, 1) - 60, usd=9.0, detail=CLAUDE_DETAIL, ref="evening")
+    for period in ("today", "7d", "month", "all"):
+        report = ops_api.usage_report(done.services, period, False, early)
+        assert report["days"][-1]["key"] == "2026-11-01" == report["to_day"] and report["days"][-1]["calls"] == 1, period
+    assert ops_api.usage_report(done.services, "all", False, early)["from_day"] == "2026-10-31"
+    spend = spend_status(done.db.conn(), 50.0, early)
+    assert (spend["month"], spend["day"], spend["days"], spend["spent"]) == ("2026-11", 1, 30, 0.02)
+
+
+def test_days_are_the_owners_dates_in_order_with_their_sums(done):
     seed(done)
     days = ops_api.usage_report(done.services, "30d", False, NOW)["days"]
     assert [d["key"] for d in days] == ["2026-10-25", "2026-11-02", "2026-11-04"]

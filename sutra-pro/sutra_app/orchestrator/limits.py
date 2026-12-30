@@ -12,7 +12,7 @@ detail, and starts by itself when the reason ends (the limit is raised, Continue
 scheduler's tick and every route that changes a limit call `start_ready`.
 
   spend   the owner's monthly limit in dollars. Level none (no limit), ok, warn from 80 %, over from 100 %. Spent = the month's known dollars
-          in the usage ledger (UTC month, like the console; stub rows left out). Dollars are Claude's list-price estimate (D37) and Codex rows
+          in the usage ledger (the month of this computer's own clock, `month_start`; stub rows left out). Dollars are Claude's list-price estimate (D37) and Codex rows
           carry none, so the number is "about" and a subscription's real limit is its quota. A limit of 0 or none is no limit.
   guard   plan windows (the 5-hour and weekly windows the CLIs report, GAP-providers). Warn from 70 % always; hold from 80 % only when the owner
           switched the guard on (default off). One Continue lets work proceed until the holding window resets (stored with its reset time, so a
@@ -32,7 +32,7 @@ import threading
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Literal
 
@@ -46,7 +46,7 @@ from sutra_app.orchestrator.ids import iso_z
 
 __all__ = [
     "Limits", "LimitsFile", "GuardSetting", "LimitsStore", "LIMITS_FILE", "WARN_AT", "GUARD_WARN", "GUARD_HOLD", "MAX_LIMIT_USD", "STALE_S",
-    "month_start", "month_end", "spend_status", "guard_reading", "money", "reset_words", "WAIT_SPEND", "WAIT_GUARD",
+    "day_start", "month_start", "month_end", "spend_status", "guard_reading", "money", "reset_words", "WAIT_SPEND", "WAIT_GUARD",
 ]
 
 log = logging.getLogger(__name__)
@@ -152,28 +152,34 @@ def _lower_first(text: str) -> str:
 
 # ---- spend ----------------------------------------------------------------------------------------------------------------------
 
+def day_start(now: float, back: int = 0) -> int:
+    """Epoch seconds of the midnight that began the day of `now`, or the day `back` days before it, on this computer's own clock. Every day and
+    month the app counts money by begins here: the limit, the month and the columns of the usage page."""
+    day = datetime.fromtimestamp(now).date() - timedelta(days=back)
+    return int(datetime(day.year, day.month, day.day).timestamp())
+
+
 def month_start(now: float) -> int:
-    """Epoch seconds of the first moment of the UTC month that holds `now`."""
-    moment = datetime.fromtimestamp(now, timezone.utc)
-    return int(datetime(moment.year, moment.month, 1, tzinfo=timezone.utc).timestamp())
+    """The midnight that began the month of `now`."""
+    return day_start(now, datetime.fromtimestamp(now).day - 1)
 
 
 def month_end(now: float) -> int:
-    """Epoch seconds of the first moment of the next UTC month."""
-    moment = datetime.fromtimestamp(now, timezone.utc)
-    year, month = (moment.year + 1, 1) if moment.month == 12 else (moment.year, moment.month + 1)
-    return int(datetime(year, month, 1, tzinfo=timezone.utc).timestamp())
+    """The midnight that begins the next month."""
+    first = datetime.fromtimestamp(month_start(now))
+    return month_start(datetime(first.year + first.month // 12, first.month % 12 + 1, 1).timestamp())
 
 
 def spend_status(conn: sqlite3.Connection, limit: float | None, now: float) -> dict[str, Any]:
     """The month's known dollars against the limit. `partial` counts the calls of this month that carry no dollar figure (Codex rows): they
     are not in `spent`, and the answer says so rather than pretending."""
-    start = month_start(now)
+    start, end = month_start(now), month_end(now)
     row = conn.execute("SELECT sum(usd) AS usd, sum(usd IS NULL) AS unpriced FROM usage_ledger WHERE at >= ? AND provider != 'stub'", (start,)).fetchone()
     spent = round(float(row["usd"] or 0.0), 6)
     unpriced = int(row["unpriced"] or 0)
     out: dict[str, Any] = {"limit": limit, "spent": spent, "pct": None, "level": "none", "unpriced_calls": unpriced,
-                           "month": datetime.fromtimestamp(start, timezone.utc).strftime("%Y-%m"), "month_ends_at": iso_z(month_end(now)), "line": ""}
+                           "month": datetime.fromtimestamp(start).strftime("%Y-%m"), "month_ends_at": iso_z(end),
+                           "day": datetime.fromtimestamp(now).day, "days": round((end - start) / 86400), "line": ""}
     if not limit:
         out["limit"] = None
         return out

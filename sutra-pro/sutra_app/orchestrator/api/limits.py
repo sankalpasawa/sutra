@@ -1,7 +1,8 @@
 """The limits routes (gap package routines-limits; docs/notes/GAP2-routines-limits.md). Reads need no token; every write depends on `require_token`.
 
     GET  /api/limits            -> {spend, guard}
-                                   spend {limit, spent, pct, level none|ok|warn|over, line, unpriced_calls, month, month_ends_at}
+                                   spend {limit, spent, pct, level none|ok|warn|over, line, unpriced_calls, month, month_ends_at, day, days}
+                                   (the month of this computer's clock; day 12 of 31)
                                    guard {enabled, level none|ok|warn|hold, holding, line, top, windows}
     PUT  /api/limits            {monthly_usd?: number|null, guard_enabled?: bool} -> {spend, guard}
                                 (0 or null clears the limit; a negative or non-finite number, or more than 100000, is a 422; raising a limit
