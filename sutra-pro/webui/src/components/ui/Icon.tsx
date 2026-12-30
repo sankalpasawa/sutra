@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactElement, SVGProps } from 'react'
+import type { ReactElement, SVGProps } from 'react'
 
 /** The line icons: one grid (24), one stroke (2), drawn in currentColor, so a state recolours them from CSS. */
 const GLYPHS = {
@@ -99,12 +99,9 @@ function snapIconSize(size: number): number {
 export function Icon({
   name,
   size = 16,
-  style,
   ...rest
 }: { name: IconName; size?: number } & Omit<SVGProps<SVGSVGElement>, 'name'>): ReactElement {
   const px = snapIconSize(size)
-  // --ic lets `.ic-lines` centre the glyph on the first line of wrapped text.
-  const inline = { '--ic': `${px}px`, ...style } as CSSProperties
   return (
     <svg
       className="icon"
@@ -117,7 +114,6 @@ export function Icon({
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
-      style={inline}
       {...rest}
     >
       {GLYPHS[name]}

@@ -120,21 +120,12 @@
 
   /* type */
   --font-body: 'Inter', -apple-system, 'Segoe UI', system-ui, sans-serif;
-  --font-display: var(--font-body);
   --font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 
   /* shape */
   --radius-sm: 8px;
   --radius: 10px;
   --radius-lg: 12px;
-
-  /* spacing scale */
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 24px;
-  --space-6: 32px;
 
   /* control heights */
   --control-h-sm: 28px;

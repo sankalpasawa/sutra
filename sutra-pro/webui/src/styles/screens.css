@@ -1,5 +1,3 @@
-/* Screen-level styles: the tabs of a page, and the page a screen shows when it hit an error. */
-
 /* The animated route wrapper (motion/AnimatedOutlet) fills the main pane so
    screens lay out exactly as they would under a plain Outlet. */
 .route-motion {
@@ -8,29 +6,4 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-}
-
-/* ---------------- project tabs ---------------- */
-.tabs {
-  display: flex;
-  gap: 4px;
-  padding: 0 32px;
-  border-bottom: 1px solid var(--border);
-}
-.tab {
-  position: relative;
-  padding: 12px 14px;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font-size: 14px;
-  font-weight: 600;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-}
-.tab:hover {
-  color: var(--fg);
-}
-.tab.active {
-  color: var(--fg);
 }

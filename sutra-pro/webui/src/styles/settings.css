@@ -38,7 +38,6 @@
 .st-short .k-in { min-height: 32px; padding: 5px 10px; border-radius: var(--radius-sm); text-align: right; font-variant-numeric: tabular-nums; }
 .st-short .k-in.mid { padding: 5px 8px; text-align: center; }
 .st-part { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.st-part.roomy { gap: 10px; }
 .st-part-head { display: flex; align-items: center; gap: 10px; min-height: 28px; }
 .st-part > .st-part-head + p { margin: -4px 0 4px; text-wrap: pretty; }
 .st-two { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 40px; }

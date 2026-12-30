@@ -1,8 +1,7 @@
 import { render } from '@testing-library/react'
 import { Icon } from '../components/ui/Icon'
 
-/** Icon snaps every requested size onto the 12/14/16/18/20 scale and writes the
- *  px size to --ic so .ic-lines can centre it on the first text line. */
+/** Icon snaps every requested size onto the 12/14/16/18/20 scale. */
 describe('Icon scale', () => {
   const table: [number, number][] = [
     [10, 12],
@@ -23,16 +22,10 @@ describe('Icon scale', () => {
     expect(svg.getAttribute('height')).toBe(String(drawn))
   })
 
-  it.each(table)('size %i sets --ic to its snapped px', (asked, drawn) => {
-    const { container } = render(<Icon name="bell" size={asked} />)
-    expect(container.querySelector('svg')!.style.getPropertyValue('--ic')).toBe(`${drawn}px`)
-  })
-
-  it('defaults to 16 and keeps a caller style next to --ic', () => {
+  it('defaults to 16 and keeps the style of its caller', () => {
     const { container } = render(<Icon name="plus" style={{ color: 'red' }} />)
     const svg = container.querySelector('svg')!
     expect(svg.getAttribute('width')).toBe('16')
-    expect(svg.style.getPropertyValue('--ic')).toBe('16px')
     expect(svg.style.color).toBe('red')
   })
 })

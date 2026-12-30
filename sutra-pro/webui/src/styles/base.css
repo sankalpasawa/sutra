@@ -26,11 +26,6 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
-.bric,
-.display {
-  font-family: var(--font-display);
-  letter-spacing: -0.01em;
-}
 a {
   color: var(--link);
   text-decoration: none;
@@ -49,17 +44,12 @@ code {
 body {
   overflow-wrap: break-word;
 }
-.mono,
-code,
-.path,
-.hash,
-.url {
+code {
   overflow-wrap: anywhere;
 }
 h1,
 h2,
-h3,
-.balance {
+h3 {
   text-wrap: balance;
 }
 p,
@@ -68,7 +58,6 @@ dd,
 .md {
   text-wrap: pretty;
 }
-.prose,
 .md-doc {
   max-width: var(--measure);
 }

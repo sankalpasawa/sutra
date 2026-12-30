@@ -1,35 +1,9 @@
-/*
- * Layout primitives (F1-LAYOUT). Plain classes, no @layer. Imported LAST in
- * main.tsx so they win equal-specificity ties against the screen sheets.
- * Tokens come from tokens.css (--space-*, --control-h*, --badge-*, ...).
- *
- *   icon         .icon  .ic-lines
- *   cards        .card
- *   text         .trunc  .clamp-2  .clamp-3  .clamp-5  .clamp-8
- */
+/* Icons and cut text. Imported last in main.tsx, so these win a tie against the sheets of the pages. */
 
 /* Icons: never squeezed by a flex row, sit on the text baseline. */
 .icon {
   flex: none;
   vertical-align: -0.125em;
-}
-/* Icon + text that may wrap: the icon sits on the FIRST line, not the block
-   centre. Icon writes --ic (its px size) inline. */
-.ic-lines {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  column-gap: var(--space-2);
-  align-items: start;
-}
-.ic-lines > .icon {
-  margin-top: calc((1lh - var(--ic, 16px)) / 2);
-}
-
-/* Cards: a flex column that may shrink. */
-.card {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
 }
 
 /* Text: truncate to one line, never wrap, or clamp to N lines. */
@@ -64,7 +38,7 @@
 }
 /* ClampText's Show more / Show less button: a quiet text link. */
 .clamp-toggle {
-  margin-top: var(--space-1);
+  margin-top: 4px;
   padding: 0;
   border: 0;
   background: none;

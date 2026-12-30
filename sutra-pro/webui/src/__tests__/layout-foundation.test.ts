@@ -23,12 +23,6 @@ function rule(css: string, selector: string): string {
 }
 
 const TOKENS: Record<string, string> = {
-  '--space-1': '4px',
-  '--space-2': '8px',
-  '--space-3': '12px',
-  '--space-4': '16px',
-  '--space-5': '24px',
-  '--space-6': '32px',
   '--control-h-sm': '28px',
   '--control-h': '32px',
   '--control-pad-x': '12px',
@@ -67,24 +61,9 @@ describe('layout foundation: tokens.css', () => {
 })
 
 describe('layout foundation: layout.css primitives', () => {
-  it('icons do not shrink and rows centre; .ic-lines puts the icon on the first line (1lh)', () => {
+  it('icons do not shrink', () => {
     expect(rule(layout, '.icon')).toContain('flex: none')
     expect(rule(layout, '.icon')).toContain('vertical-align: -0.125em')
-    expect(rule(layout, '.ic-lines')).toContain('grid-template-columns: auto minmax(0, 1fr)')
-    expect(rule(layout, '.ic-lines > .icon')).toContain('1lh')
-    expect(rule(layout, '.ic-lines > .icon')).toContain('var(--ic, 16px)')
-  })
-
-  it('a card is a shrinkable flex column', () => {
-    expect(rule(layout, '.card')).toContain('display: flex')
-    expect(rule(layout, '.card')).toContain('flex-direction: column')
-    expect(rule(layout, '.card')).toContain('min-width: 0')
-  })
-
-  it('no layout token and no primitive is defined without a user (each deletion is a grep that finds nothing)', () => {
-    const unused = ['--icon', '--rail-w', '--icon-xs', '--icon-sm', '--icon-md', '--icon-lg', '--clamp-lines', '--control-h-lg']
-    for (const name of unused) expect(tokens).not.toContain(`${name}:`)
-    for (const cls of ['.ic-row', '.cards', '.card-title', '.nowrap', '.btn']) expect(squash(layout)).not.toContain(`${cls} `)
   })
 
   it('the shell widths are used where the shell sets them, not written out again', () => {
@@ -106,10 +85,10 @@ describe('layout foundation: layout.css primitives', () => {
 describe('layout foundation: base.css and a11y.css', () => {
   it('prose breaks at words, tokens break anywhere, headings balance', () => {
     expect(rule(base, 'body')).toContain('overflow-wrap: break-word')
-    expect(rule(base, '.mono, code, .path, .hash, .url')).toContain('overflow-wrap: anywhere')
-    expect(rule(base, 'h1, h2, h3, .balance')).toContain('text-wrap: balance')
+    expect(rule(base, 'code')).toContain('overflow-wrap: anywhere')
+    expect(rule(base, 'h1, h2, h3')).toContain('text-wrap: balance')
     expect(rule(base, 'p, li, dd, .md')).toContain('text-wrap: pretty')
-    expect(rule(base, '.prose, .md-doc')).toContain('max-width: var(--measure)')
+    expect(rule(base, '.md-doc')).toContain('max-width: var(--measure)')
   })
 
   it('base.css has no focus ring and no dead screen-reader duplicate (.sr-only is the live one)', () => {
