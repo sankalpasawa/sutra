@@ -14,7 +14,7 @@
 .vt-row.note { padding-left: calc(18px + (var(--deep) - 1) * 16px); }
 .vt-row.on,
 .vt-row[aria-current] { background: var(--sel); color: var(--fg); font-weight: 500; }
-.vt-row.gone { color: var(--muted); text-decoration: line-through; }
+.vt-row.gone { color: var(--muted); }
 .vt-row.more { color: var(--muted); }
 .vt-row .n { flex: none; font-size: 12px; font-weight: 400; color: var(--muted); }
 .vt-others { margin-top: 10px; }
@@ -78,7 +78,11 @@
 .vt-rows { list-style: none; margin: 6px -10px 0; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
 .vt-rows .vt-row { min-height: 26px; font-size: 14px; line-height: 20px; }
 .vt-rows small { flex: 0 1 auto; max-width: 45%; font-size: 12px; color: var(--muted); }
-.vt-byplace { height: 100%; padding: 8px 32px 72px; overflow-y: auto; }
+.vt-byplace { padding: 8px 32px 16px; overflow-y: auto; }
+/* without WebGL the list ends over the filter and beside the cards */
+.vt-picture > .gl-off { height: calc(100% - 64px); }
+.vt-picture > .gl-off > p { padding-inline: 32px; }
+.vt-whole:not(.narrow) .vt-picture > .gl-off { margin-right: 352px; }
 .vt-byplace section + section { margin-top: 10px; }
 .vt-byplace .vt-rows { margin-inline: 0; }
 .vt-whole.narrow { display: flex; flex-direction: column; overflow-y: auto; }
@@ -103,3 +107,5 @@
   .k-pg:has(.vt) > .k-tb { height: auto; min-height: var(--bar-h); flex-wrap: wrap; gap: 4px 8px; padding-block: 8px; }
   .vt-whole.narrow .vt-filter { bottom: 58px; }
 }
+.vt-star:has(> .gl-off) { height: auto; }
+.vt-star .gl-off > p { padding: 0; }

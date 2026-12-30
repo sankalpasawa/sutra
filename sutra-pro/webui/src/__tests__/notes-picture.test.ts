@@ -46,6 +46,26 @@ describe('the picture', () => {
     expect(s.noteAt(400 + d.x * k, 300 + d.y * k)).toBe(d.id)
     expect(s.noteAt(2, 2)).toBe('')
   })
+  it.each([600, 460])('a name takes two lines before it is cut, and no plate hides a note, in a picture of %d pixels', (size) => {
+    const names = ['Pulse one flow for the studio', 'Pulse one flow for the shop', 'Customer onboarding emails', 'Teacher pay', 'Old booking data']
+    const sets = Array.from({ length: 33 }, (_, i) => ({ ...set(`p${i}-`, 1 + ((i * 7) % 12)), name: names[i % 5]! })), map = wholeMap(sets, [])
+    const s = new NoteStage(map), k = size / 2000
+    s.calm = true
+    s.resize(900, size + 60, { left: 0, right: 0, top: 30, bottom: 30 })
+    const said = s.now().filter((n) => n.kind === 'round')
+    expect(said).toHaveLength(33)
+    if (size === 600) expect(said.map((n) => n.lines!.join(' / '))).toContain('Customer / onboarding emails')
+    for (const n of said.filter((x) => !x.over)) {
+      const h = n.lines!.length * 18 + 2
+      const under = map.dots.filter((d) => Math.abs(450 + d.x * k - n.x) < n.w / 2 && Math.abs(size / 2 + 30 + d.y * k - n.y) < h / 2)
+      expect(under.map((d) => d.id), n.lines!.join(' / ')).toEqual([])
+    }
+    // the pointer over a circle tells its whole name
+    const o = map.rounds[2]!
+    if (size === 600) expect(said.filter((n) => n.over)).toEqual([])
+    expect(s.roundAt(450 + o.x * k, size / 2 + 30 + o.y * k)).toBe('Customer onboarding emails')
+    expect(s.roundAt(2, 2)).toBe('')
+  })
   it('stands still when nothing moves: a change asks for one frame, and that frame for no other', () => {
     const frames: FrameRequestCallback[] = [], ask = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((f) => frames.push(f))
     const s = staged([set('a', 9)])

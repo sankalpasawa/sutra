@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { showArtifactInFolder } from '../api/catalog'
+import { ApiError } from '../api/client'
 import { SEARCH_MAX, fetchLinks, fetchNote, resolveLink } from '../api/vault'
 import { Button, LinkButton } from '../components/ui/Button'
 import { FindBox } from '../components/ui/controls'
@@ -49,9 +50,9 @@ function Notes({ path, q, map, status, again, go }: { path: string; q: string; g
   const { said, say } = useSaid(), [notice, setNotice] = useState('')
   const search = useSearch(q), words = useMemo(() => (search.answered ? [search.answered] : []), [search.answered])
   // what an older address gave is never shown under a newer one
-  const { read, again: noteAgain } = useRead(async () => ({ path, note: path ? await fetchNote(path).catch(() => null) : null }), path)
+  const { read, again: noteAgain } = useRead(async () => ({ path, note: path ? await fetchNote(path).catch((e: unknown) => (e instanceof ApiError && e.status === 404 ? 'gone' as const : null)) : null }), path)
   const { read: linked, again: linksAgain } = useRead(async () => ({ path, links: path ? await fetchLinks(path).catch(() => null) : null }), path)
-  const note = read.status === 'ready' && read.data.path === path ? read.data.note : undefined
+  const got = read.status === 'ready' && read.data.path === path ? read.data.note : undefined, gone = got === 'gone', note = got === 'gone' ? null : got
   const links = linked.status === 'ready' && linked.data.path === path ? linked.data.links : undefined
   const article = useRef<HTMLElement>(null), heads = useHeads(article, note?.text)
 
@@ -77,10 +78,10 @@ function Notes({ path, q, map, status, again, go }: { path: string; q: string; g
 
   const inFolder = Boolean(note && note.kind === 'artifact' && note.team?.id && note.run?.id)
   const empty = map !== null && map.places.length === 0
-  const everyNote = useMemo(() => (map ? map.places.reduce((n, p) => n + p.notes.length, 0) : 0), [map])
+  const everyNote = useMemo(() => (map ? map.places.reduce((n, p) => n + p.notes.filter((x) => !x.gone).length, 0) : 0), [map])
   const wholeTo = vaultRoute({ note: path, view: 'links' })
   const middle = (): ReactElement => {
-    if (path) return <NoteView note={note} article={article} words={words} notice={notice} onLink={follow} onRetry={noteAgain} />
+    if (path) return <NoteView note={note} gone={gone} article={article} words={words} notice={notice} onLink={follow} onRetry={noteAgain} />
     return (
       <div className="vt-note">
         {map ? (

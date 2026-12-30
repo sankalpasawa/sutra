@@ -79,6 +79,10 @@ describe('every link', () => {
     serve({ 'GET /api/vault/graph?scope=global': { nodes: [...nodes, { id: 'ref:run:w/r', type: 'run' }], edges: [{ source: 'a', target: 'b' }, { source: 'b', target: 'a' }, { source: 'a', target: 'ref:run:w/r' }, { source: 'c', target: 'c' }, { source: 'c', target: 'gone' }] } })
     expect(await fetchAllLinks()).toEqual([['a', 'b'], ['b', 'a']])
   })
+  it('are not known when the server groups very many notes by team', async () => {
+    serve({ 'GET /api/vault/graph?scope=global': { clustered: true, nodes: [{ id: 'w', type: 'department', count: 6100 }], edges: [] } })
+    expect(await fetchAllLinks()).toBeNull()
+  })
 })
 
 describe('the search', () => {
@@ -99,11 +103,12 @@ describe('the words of a note', () => {
   const now = new Date(2026, 4, 12, 15, 37), at = new Date(2026, 4, 12, 15, 33).getTime() / 1000
   const note = { path: 'a.md', name: 'A', kind: 'artifact' as const, text: '', cut: false, at, by: 'W-3.2.1', team: null, run: null }
   it('says who wrote it and when, and leaves out what is not known', () => {
-    expect(writtenWords(note, now)).toBe('Written by the builder of W3.2.1 today at 15:33')
-    expect(writtenWords({ ...note, by: 'identity' }, now)).toBe('Written by the Chief of Staff today at 15:33')
-    expect(writtenWords({ ...note, by: '', at: at - 86400 * 10 }, now)).toBe('Written on 2 May at 15:33')
-    expect(writtenWords({ ...note, by: 'somebody', at: null }, now)).toBe('')
-    expect(writtenWords({ ...note, kind: 'note', by: '' }, now)).toBe('What you want every team to know, written today at 15:33')
+    expect(writtenWords(note, '', now)).toBe('Written by the builder of W3.2.1 today at 15:33')
+    expect(writtenWords(note, 'Refund rules', now)).toBe('Written by the builder of W3.2.1 Refund rules today at 15:33')
+    expect(writtenWords({ ...note, by: 'identity' }, '', now)).toBe('Written by the Chief of Staff today at 15:33')
+    expect(writtenWords({ ...note, by: '', at: at - 86400 * 10 }, '', now)).toBe('Written on 2 May at 15:33')
+    expect(writtenWords({ ...note, by: 'somebody', at: null }, '', now)).toBe('')
+    expect(writtenWords({ ...note, kind: 'note', by: '' }, '', now)).toBe('What you want every team to know, written today at 15:33')
   })
   it('the text loses the heading that stands over it already, and no other', () => {
     expect(bodyOf('# Refund  Rules\n\nAll of it.', 'Refund rules')).toBe('\nAll of it.')

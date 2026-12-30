@@ -54,10 +54,10 @@ function Line({ b, level, s }: { b: Branch; level: number; s: Shared }): ReactEl
   const open = s.set.isOpen(b.key)
   return (
     <>
-      <button type="button" role="treeitem" aria-level={level} aria-expanded={open} className={`vt-row${level === 1 ? ' top' : ''}`} style={deep(level)} title={b.about ?? b.name} onClick={() => s.set.toggle(b.key)}>
+      <button type="button" role="treeitem" aria-level={level} aria-expanded={open} className={`vt-row${level === 1 ? ' top' : ''}${b.gone ? ' gone' : ''}`} style={deep(level)} title={b.about ?? b.name} onClick={() => s.set.toggle(b.key)}>
         <Icon name={open ? 'down' : 'right'} size={14} />
         <span className="k-gr k-ell">{b.name}</span>
-        <span className="n k-num">{b.n.toLocaleString('en-US')}</span>
+        {!b.gone && <span className="n k-num">{b.n.toLocaleString('en-US')}</span>}
       </button>
       {open && (
         <div role="group" aria-label={b.name}>

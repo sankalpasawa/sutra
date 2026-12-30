@@ -13,9 +13,10 @@ export function drawn(map: VaultMap, links: ReadonlyArray<readonly [string, stri
     .map(({ id, name, notes }) => ({ id, name, notes }))
 }
 
-/** The heading over the picture: how many notes, and whether they are linked at all. */
-export function wholeWords(map: VaultMap, sets: readonly NoteSet[], links: ReadonlyArray<readonly [string, string]>): string {
+/** The heading over the picture: how many notes, and whether they are linked at all; without the links (null) nothing about them. */
+export function wholeWords(map: VaultMap, sets: readonly NoteSet[], links: ReadonlyArray<readonly [string, string]> | null): string {
   const notes = sets.reduce((n, s) => n + s.notes.length, 0), projects = map.places.filter((p) => p.project && sets.some((s) => s.id === p.id)).length
+  if (!links) return `${several(notes, 'note')} in ${several(projects, 'project')}.`
   const cross = links.some(([a, b]) => map.at.get(a)?.place !== map.at.get(b)?.place)
   if (links.length === 0) return `${several(notes, 'note')} in ${several(projects, 'project')}, and no link between them yet.`
   return cross ? `${several(notes, 'note')}, linked across ${several(projects, 'project')}.` : `${several(notes, 'note')} in ${several(projects, 'project')}, with ${several(links.length, 'link')} between them.`

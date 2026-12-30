@@ -38,10 +38,11 @@ describe('the tree of the Vault', () => {
     expect(map.at.get('w1')!.above).toEqual(['project:prj', 'team:words'])
     expect(map.at.get('t1')!.place.project).toBe(false)
   })
-  it('two notes of one name in one run say their file; one that is gone is listed and not counted', () => {
+  it('two notes of one name in one run say their file; those that are gone are one line that is not counted', () => {
     const twin = (path: string): Note => ({ ...note(path), name: 'Report' })
     const m = vaultMap(shelves({ teams: [{ id: 'a', name: 'A', loose: [], runs: [{ id: '1', title: '', at: null, notes: [twin('x/a.md'), twin('x/b.md'), { ...note('z'), gone: true }] }] }] }), null, now)
-    expect(names(m.projects[0]!.kids)).toEqual(['Report (a.md) 1', 'Report (b.md) 1', 'z 0'])
+    expect(names(m.projects[0]!.kids)).toEqual(['Report (a.md) 1', 'Report (b.md) 1', '1 is no longer on the disk 0'])
+    expect(m.projects[0]!.kids[2]!.kids.map((b) => b.name)).toEqual(['z'])
     expect(m.projects[0]!.n).toBe(2)
   })
   it('without the answer about projects each team stands for itself', () => {

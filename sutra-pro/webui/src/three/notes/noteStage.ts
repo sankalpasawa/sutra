@@ -3,6 +3,8 @@ import type { Cam, Way } from '../nest/camera'
 import { Shapes } from '../nest/shapes'
 import type { Inset } from '../nest/stage'
 import type { NoteMap } from './noteMap'
+import { NAMED, platesOf, setPlate } from './plates'
+import type { Plate } from './plates'
 
 /** The words over the canvas, in pixels. */
 export interface Said {
@@ -12,6 +14,10 @@ export interface Said {
   y: number
   /** How wide it may be. */
   w: number
+  /** The name of a project as it is set: on one line or two, cut where it is too long. */
+  lines?: readonly string[]
+  /** It lies over a note: nothing stands behind it, and a press goes through. */
+  over?: boolean
   kind: 'round' | 'note' | 'main' | 'tip'
 }
 
@@ -38,6 +44,7 @@ export class NoteStage {
   private raf = 0
   private last = 0
   private listeners = new Set<() => void>()
+  private plates: Plate[] = []
 
   constructor(private map: NoteMap) {}
 
@@ -77,6 +84,7 @@ export class NoteStage {
     this.hover = -1
     this.picked = -1
     this.setPicked(id ?? '')
+    this.place()
     this.redraw()
   }
   resize(W: number, H: number, inset: Inset): void {
@@ -84,7 +92,12 @@ export class NoteStage {
     this.box = { W, H, cx: inset.left + (W - inset.left - inset.right) / 2, cy: inset.top + (H - inset.top - inset.bottom) / 2, fit }
     this.cam = { ...this.cam, k: was.fit ? (this.cam.k * fit) / was.fit : fit / this.map.R }
     this.flight = null
+    this.place()
     this.paint()
+  }
+  private place(): void {
+    const { W, H, cx, cy } = this.box
+    this.plates = this.base > 0 ? platesOf(this.map, this.base, { w: Math.min(cx, W - cx), h: Math.min(cy, H - cy) }) : []
   }
   setPicked(id: string): void {
     const i = id ? this.map.dots.findIndex((d) => d.id === id) : -1
@@ -161,6 +174,8 @@ export class NoteStage {
     this.hover = i
     this.redraw()
   }
+  /** The name of the project whose circle is at a point, '' beside all of them. */
+  roundAt = (px: number, py: number): string => this.map.rounds.find((o) => Math.hypot(this.x(o.x) - px, this.y(o.y) - py) < o.r * this.cam.k)?.name ?? ''
   /** The note at a point, '' for none. */
   noteAt = (px: number, py: number): string => this.map.dots[this.hit(px, py)]?.id ?? ''
 
@@ -177,13 +192,16 @@ export class NoteStage {
       g.ring(this.x(0), this.y(0), map.R * cam.k, 'fg', 1, 0.18)
     }
     const room = map.rounds.map((o) => (o.r * cam.k * 1.4) / Math.sqrt(Math.max(1, o.n)))
-    for (const o of map.rounds) {
+    map.rounds.forEach((o, i) => {
       const x = this.x(o.x), y = this.y(o.y), F = o.r * cam.k
-      if (!this.seen(x, y, F)) continue
+      if (!this.seen(x, y, F)) return
       g.disc(x, y, F, 'fg', 0.034)
       g.ring(x, y, F, 'fg', 1, 0.26)
-      if (F > 26) said.push({ id: o.id, name: o.name, x, y: Math.max(12, y - F), w: 2 * F + 16, kind: 'round' })
-    }
+      const plate = this.plates[i]
+      if (F <= NAMED || !plate) return
+      const [across, down, own] = plate.at, { lines, w, h } = setPlate(o.name, F, plate.form)
+      said.push({ id: o.id, name: o.name, lines, over: plate.over, x: x + across * F, y: clamp(y + down * F + own * h, h / 2 + 2, this.box.H - h / 2 - 2), w, kind: 'round' })
+    })
     const lines = map.rounds.length > 0
     for (const l of map.lines) {
       const a = map.dots[l.a]!, b = map.dots[l.b]!, mine = l.a === this.picked || l.b === this.picked

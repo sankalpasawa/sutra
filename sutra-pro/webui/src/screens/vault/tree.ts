@@ -12,6 +12,8 @@ export interface Branch {
   about?: string
   /** How many notes it holds. */
   n: number
+  /** It holds the notes of its run that are no longer on the disk; its name says how many. */
+  gone?: boolean
   kids: Branch[]
   note?: Note
 }
@@ -46,19 +48,22 @@ function runNames(runs: readonly VaultRun[], now: Date): string[] {
     return d === 'today' || d === 'yesterday' || days.indexOf(d) !== days.lastIndexOf(d) ? `${d}, ${clock(r.at)}` : d
   })
 }
-/** Two notes of one run may be called the same: then each says its file too. */
-function told(notes: readonly Note[]): Branch[] {
+/** Two notes of one run may be called the same: then each says its file too. Those that are no longer on the disk are one line, `of` the run or the team. */
+function told(notes: readonly Note[], of: string): Branch[] {
   const names = notes.map((n) => n.name)
-  return notes.map((n, i) => {
+  const all = notes.map((n, i) => {
     const b = leaf(n)
     return names.indexOf(n.name) === names.lastIndexOf(n.name) ? b : { ...b, name: `${names[i]} (${n.path.replace(/^.*\//, '')})` }
   })
+  const gone = all.filter((b) => b.note?.gone)
+  if (gone.length === 0) return all
+  return [...all.filter((b) => !b.note?.gone), { ...branch(`gone:${of}`, `${gone.length.toLocaleString('en-US')} ${gone.length === 1 ? 'is' : 'are'} no longer on the disk`, gone, 'The run lists them, but their files are gone from the disk'), gone: true }]
 }
 function teamLines(t: VaultTeam, now: Date): Branch[] {
   const runs = [...t.runs].filter((r) => r.notes.length > 0).sort((a, b) => (b.at ?? 0) - (a.at ?? 0)), names = runNames(runs, now)
   // the only run of a team is no choice, so its notes stand under the team itself
-  const lines = runs.length === 1 ? told((runs[0] as VaultRun).notes) : runs.map((r, i) => branch(`run:${t.id}/${r.id}`, names[i] as string, told(r.notes), r.title))
-  return [...lines, ...told(t.loose)]
+  const lines = runs.length === 1 ? told((runs[0] as VaultRun).notes, `${t.id}/run`) : runs.map((r, i) => branch(`run:${t.id}/${r.id}`, names[i] as string, told(r.notes, `${t.id}/${r.id}`), r.title))
+  return [...lines, ...told(t.loose, t.id)]
 }
 
 /** Every note in its place. The tree, the search and the picture of the links all read this one map. */

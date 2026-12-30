@@ -116,11 +116,15 @@ describe('the tree', () => {
     expect(seen).toContain(line('Doc 120')) // it comes into view, however far down it stands
     Element.prototype.scrollIntoView = was
   })
-  it('a note that is no longer on the disk is marked, and cannot be opened', async () => {
-    const tree = { ...TREE, departments: [{ ref: 'web', name: 'Web', runs: [{ id: 'r1', title: 'One', docs: [{ path: 'gone.md', title: 'Gone away', missing: true }, { path: OTHER, title: 'Other note' }] }] }], unfiled: [] }
+  it('notes that are no longer on the disk are one line, count nowhere, and cannot be opened', async () => {
+    const lost = (path: string, title: string): object => ({ path, title, missing: true })
+    const tree = { ...TREE, departments: [{ ref: 'web', name: 'Web', runs: [{ id: 'r1', title: 'One', docs: [lost('gone.md', 'Gone away'), { path: OTHER, title: 'Other note' }, lost('gone2.md', 'Gone too')] }] }], unfiled: [], library: {}, notes: [], transcripts: [] }
     mount('/vault', { 'GET /api/vault/tree': tree })
     await screen.findByRole('tree')
+    expect(screen.getByText(/^1 plan, report or rule\. Open one/)).toBeInTheDocument()
     fireEvent.click(line(/^Web/))
+    expect(lines()).toEqual(['Web', 'Other note', '2 are no longer on the disk'])
+    fireEvent.click(line('2 are no longer on the disk'))
     expect(line('Gone away')).toHaveAttribute('aria-disabled', 'true')
     fireEvent.click(line('Gone away'))
     expect(address().get('note')).toBeNull()
@@ -168,11 +172,22 @@ describe('a note', () => {
   })
   it('one that could not be opened says so, and is read again', async () => {
     let down = true
-    mount(`/vault?note=${enc(OTHER)}`, { [`GET /api/vault/doc?path=${enc(OTHER)}`]: () => (down ? errorEnvelope(404, 'not_found', 'gone') : REPORT_DOC) })
+    mount(`/vault?note=${enc(OTHER)}`, { [`GET /api/vault/doc?path=${enc(OTHER)}`]: () => (down ? errorEnvelope(500, 'internal', 'down') : REPORT_DOC) })
     expect(await screen.findByText('This note could not be opened')).toBeInTheDocument()
     down = false
     fireEvent.click(button('Try again'))
     await waitFor(() => expect(screen.queryByText('This note could not be opened')).toBeNull())
+  })
+  it('one that is not there any more says that, and offers no second try', async () => {
+    mount(`/vault?note=${enc(OTHER)}`, { [`GET /api/vault/doc?path=${enc(OTHER)}`]: () => errorEnvelope(404, 'not_found', 'gone') })
+    expect(await screen.findByText('This note is not here any more')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+  })
+  it('names the workflow that wrote it, and its file on hover', async () => {
+    const wrote = { frontmatter: { ...REPORT_DOC.frontmatter, agent: 'W-2' } }
+    mount(`/vault?note=${enc(PLAN)}`, { ...doc(PLAN, 'Bread plan', 'Flour', wrote), 'GET /api/map?dept=web&run=r1': { schema: 'map/1', nodes: [], groups: [], workflows: [{ id: 'W-2', name: 'Bake the bread' }] } })
+    expect(await screen.findByText(/^Written by the builder of W2 Bake the bread/)).toBeInTheDocument()
+    expect(await note('Bread plan')).toHaveAttribute('title', 'The file: plan.md')
   })
   it('your own notes are changed in Settings; a note of a run can be shown in its folder', async () => {
     mount('/vault?note=notes%2Fmine.md', doc('notes/mine.md', 'My own note', 'I like bread.', { kind: 'note', filing: {} }))
@@ -270,11 +285,29 @@ describe('all notes as one picture', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     mount('/vault?view=links', GRAPH)
     const web = await screen.findByRole('region', { name: 'Web' })
+    expect(screen.getByText('Every note, by the project it was written in.')).toBeInTheDocument()
+    expect(screen.queryByText(/A dot is a note/)).toBeNull()
     expect(within(web).getAllByRole('button')).toHaveLength(4)
     fireEvent.change(screen.getByRole('searchbox', { name: 'Find a note' }), { target: { value: 'ops' } })
     expect(screen.queryByRole('region', { name: 'Web' })).toBeNull()
     fireEvent.click(button('Ops note', cards('Ops')))
     expect(address().get('note')).toBe('departments/ops/runs/o1/ops.md')
+  })
+  it('a long list can be read to its end', async () => {
+    canvas.fails = true
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const docs = Array.from({ length: 70 }, (_, i) => ({ path: `departments/web/runs/r1/n${i}.md`, title: `Note ${i}` }))
+    mount('/vault?view=links', { ...GRAPH, 'GET /api/vault/tree': { departments: [{ ref: 'web', name: 'Web', runs: [{ id: 'r1', title: 'One', docs }] }] } })
+    const web = await screen.findByRole('region', { name: 'Web' })
+    expect(within(web).queryByRole('button', { name: 'Note 69' })).toBeNull()
+    fireEvent.click(button('Show 10 more, 10 left', web))
+    expect(button('Note 69', web)).toBeInTheDocument()
+  })
+  it('with so many notes that the server groups them, nothing is said about links', async () => {
+    mount(`/vault?view=links&note=${enc(REPORT_PATH)}`, { 'GET /api/vault/graph?scope=global': { scope: 'global', clustered: true, nodes: [], edges: [] } })
+    expect(await screen.findByRole('group', { name: '5 notes in 2 circles' })).toBeInTheDocument()
+    expect(screen.getByText(/There are too many of them to draw the links/)).toBeInTheDocument()
+    expect(document.body).not.toHaveTextContent(/no link|no other note|without a link/i)
   })
   it('links that could not be read say so', async () => {
     mount('/vault?view=links', { 'GET /api/vault/graph?scope=global': () => errorEnvelope(500, 'internal', 'down') })

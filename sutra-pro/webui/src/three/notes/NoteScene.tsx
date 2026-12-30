@@ -27,8 +27,8 @@ function Names({ stage, onRound }: { stage: NoteStage; onRound: (id: string) => 
       {said.map((s) => {
         const at = { transform: `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) translate(-50%, -50%)`, maxWidth: s.w }
         return s.kind === 'round' ? (
-          <button key={s.id} type="button" className="nm-round" style={at} onPointerDown={(e) => e.stopPropagation()} onClick={() => onRound(s.id)}>
-            {s.name}
+          <button key={s.id} type="button" className={`nm-round${s.over ? ' over' : ''}`} style={at} title={s.name} aria-label={s.name} onPointerDown={(e) => e.stopPropagation()} onClick={() => onRound(s.id)}>
+            {s.lines?.map((l, i) => <span key={i}>{l}</span>)}
           </button>
         ) : (
           <span key={`${s.kind} ${s.id}`} className={`nm-${s.kind}`} style={at} aria-hidden="true">
@@ -86,7 +86,11 @@ export function NoteScene({ map, label, width, height, inset, picked = '', lit =
         cursor('hold')
       }
       stage.drag(d.cam, x - d.x, y - d.y)
-    } else if (!d) cursor(stage.point(x, y) ? 'go' : '')
+    } else if (!d) {
+      const on = stage.point(x, y), name = still ? '' : on ? '' : stage.roundAt(x, y)
+      cursor(on ? 'go' : '')
+      if (e.currentTarget.title !== name) e.currentTarget.title = name
+    }
   }
   const onPointerUp = (): void => {
     const d = down.current

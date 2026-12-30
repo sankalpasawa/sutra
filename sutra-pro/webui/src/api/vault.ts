@@ -143,9 +143,11 @@ export async function fetchLinks(path: string): Promise<NoteLinks> {
   }
 }
 
-/** GET /api/vault/graph?scope=global: every link, from the note that has it to the one it names, once. The runs and builders that the server draws between them are no notes. */
-export async function fetchAllLinks(): Promise<Array<readonly [string, string]>> {
+/** GET /api/vault/graph?scope=global: every link, from the note that has it to the one it names, once. The runs and builders that the server draws between them are no notes.
+ *  null when there are so many notes that the server says only how the teams are linked. */
+export async function fetchAllLinks(): Promise<Array<readonly [string, string]> | null> {
   const d = await api.get<unknown>('/api/vault/graph?scope=global')
+  if (isRaw(d) && d.clustered === true) return null
   const notes = new Set(list(d, 'nodes').filter((n) => n.type === 'note').map((n) => text(n.id))), seen = new Set<string>()
   return list(d, 'edges').flatMap((e) => {
     const a = text(e.source), b = text(e.target), key = `${a}|${b}`

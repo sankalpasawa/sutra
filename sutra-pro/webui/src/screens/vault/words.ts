@@ -5,16 +5,17 @@ import { tagOf } from '../library/words'
 
 export const KIND_WORD: Record<NoteKind, string> = { artifact: 'Written in a run', file: 'Files of a run', template: 'Templates', skill: 'Skills', note: 'About you', transcript: 'Chats' }
 
-/** Who wrote a note: a job, the builder of a workflow, or '' for nobody the record names. */
-function writer(by: string): string {
+export const isFlow = (by: string): boolean => /^w-?\d/i.test(by)
+/** Who wrote a note: a job, the builder of a workflow (`flow` is its name), or '' for nobody the record names. */
+function writer(by: string, flow: string): string {
   const face = faceOf(by)
   if (!face) return ''
   if (face !== 'builder') return `the ${JOB[face]}`
-  return /^w-?\d/i.test(by) ? `the builder of ${tagOf(by.toUpperCase())}` : 'a builder'
+  return isFlow(by) ? `the builder of ${[tagOf(by.toUpperCase()), flow].filter(Boolean).join(' ')}` : 'a builder'
 }
 /** The line under the name of a note: who wrote it, and when. */
-export function writtenWords(n: NoteText, now: Date = new Date()): string {
-  const who = writer(n.by), d = day(n.at, now), at = d && `${d === 'today' || d === 'yesterday' ? d : `on ${d}`} at ${clock(n.at)}`
+export function writtenWords(n: NoteText, flow = '', now: Date = new Date()): string {
+  const who = writer(n.by, flow), d = day(n.at, now), at = d && `${d === 'today' || d === 'yesterday' ? d : `on ${d}`} at ${clock(n.at)}`
   if (n.kind === 'note') return `What you want every team to know${at && `, written ${at}`}`
   if (n.kind === 'transcript') return `What was said, word for word${at && `, last ${at}`}`
   if (!who && !at) return ''
