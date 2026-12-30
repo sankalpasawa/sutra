@@ -32,6 +32,11 @@ export class Shapes {
   ring(x: number, y: number, r: number, ink: Ink, width: number, o: number, dash?: readonly [number, number]): void {
     if (o > 0.004) this.add(KIND.disc, x, y, r, ink, 0, ink, o, width, dash?.[0] ?? 0, dash?.[1] ?? 0, 0, 1, 0)
   }
+  /** The first part of an edge (0 to 1), from twelve o'clock on. */
+  arc(x: number, y: number, r: number, ink: Ink, width: number, o: number, part: number): void {
+    const all = Math.PI * 2 * r
+    if (o > 0.004 && part > 0) this.add(KIND.disc, x, y, r, ink, 0, ink, o, width, all * part, all * (1 - part), all / 4, 1, 0)
+  }
   /** A mark that fills its place by itself: done, stopped, off, or a builder's face that stands still. */
   mark(kind: 'done' | 'stop' | 'off' | 'face', x: number, y: number, r: number, o: number): void {
     if (o <= 0.01) return

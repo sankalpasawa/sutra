@@ -134,8 +134,10 @@ function inside(c: NestCircle, depth: number, packs: Map<NestCircle, Pack>): num
     return 1 / (pack.r[0] as number)
   }
   const mixed = depth === 0 && c.kids.some((k) => k.kids.length > 0)
-  const asked = wants.map((w, i) => (mixed && (c.kids[i] as NestCircle).kids.length === 0 ? ALONE : w))
-  const room = ROOM[Math.min(depth, ROOM.length - 1)] as (typeof ROOM)[number], least = Math.max(...asked) / room.spread
+  // a circle that shows how much of it is built is as large here as in a group, so that its edge can be compared
+  const even = c.kids.some((k) => k.part !== undefined)
+  const asked = wants.map((w, i) => (mixed && !even && (c.kids[i] as NestCircle).kids.length === 0 ? ALONE : w))
+  const room = ROOM[Math.min(depth, ROOM.length - 1)] as (typeof ROOM)[number], least = even ? 0 : Math.max(...asked) / room.spread
   const sizes = asked.map((w) => Math.max(w, least))
   const { R, at } = ring(sizes, room)
   packs.set(c, { at: at.map((p) => ({ x: p.x / R, y: p.y / R })), r: sizes.map((s) => s / R) })

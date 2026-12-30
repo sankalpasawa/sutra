@@ -42,6 +42,9 @@ export interface NestSceneProps {
   onFiles?: (id: string, byKey?: boolean) => void
   onShut?: Host['onShut']
   onThere?: Host['onThere']
+  /** With this a single circle opens beside the picture when it is pressed; `picked` is the one that lies open there. */
+  onOpen?: (id: string) => void
+  picked?: string
   /** The camera left its place, or came back to it. */
   onAway?: (away: boolean) => void
   /** The circles cannot be drawn here: a list stands in their place. */
@@ -72,6 +75,7 @@ export function NestScene(p: NestSceneProps): ReactElement {
         onFiles: (id) => (now.current.onFiles ?? nothing)(id),
         onShut: () => (now.current.onShut ?? nothing)(),
         onThere: (there) => (now.current.onThere ?? nothing)(there),
+        ...(p.onOpen ? { onOpen: (id: string) => (now.current.onOpen ?? nothing)(id) } : {}),
       }),
   )
   const still = useMotion() !== 'all'
@@ -88,6 +92,7 @@ export function NestScene(p: NestSceneProps): ReactElement {
     if (!first.current) stage.setTree(p.tree)
   }, [stage, p.tree])
   useLayoutEffect(() => stage.setPlan(p.plan === true), [stage, p.plan])
+  useLayoutEffect(() => stage.setPicked(p.picked ?? ''), [stage, p.picked])
   useLayoutEffect(() => {
     // the first view is there at once; only what changes later is a flight
     if (first.current) stage.setCalm(true)
@@ -177,8 +182,7 @@ export function NestScene(p: NestSceneProps): ReactElement {
     return () => cancelAnimationFrame(wait)
   }, [stage, p.at, p.open])
   const stepIn = (id: string): void => {
-    byKeys.current = ''
-    stage.into(id)
+    if (stage.into(id)) byKeys.current = ''
   }
   const stepOut = (): boolean => {
     byKeys.current = box.current?.contains(document.activeElement) ? stage.focus.c.id : null
@@ -210,7 +214,7 @@ export function NestScene(p: NestSceneProps): ReactElement {
     e.stopPropagation()
   }
 
-  const list = <NestList tree={p.tree} at={p.at} onStep={(id) => p.onStep(id, false)} onFiles={p.onFiles} onShown={p.onList} />
+  const list = <NestList tree={p.tree} at={p.picked || p.at} onStep={(id) => p.onStep(id, false)} onOpen={p.onOpen} onFiles={p.onFiles} onShown={p.onList} />
   return (
     <WebGLBoundary fallback={list}>
       <div
@@ -235,7 +239,7 @@ export function NestScene(p: NestSceneProps): ReactElement {
       {!p.open && way.length > 0 && (
         <nav className="nest-trail" aria-label="Step out">
           {way.map((c, i) => (
-            <button key={c.id} type="button" className="btn ghost sm" style={{ marginLeft: i * 5 }} aria-label={`Step out to ${c.name}`} onClick={() => stage.into(c.id)}>
+            <button key={c.id} type="button" className="btn ghost sm" style={{ marginLeft: i * 5 }} aria-label={`Step out to ${c.name}`} onClick={() => void stage.into(c.id)}>
               <Icon name={i ? 'nest' : 'box'} size={14} />
               <span className="k-ell">
                 {c.tag && <span className="k-wt">{c.tag} </span>}

@@ -24,6 +24,8 @@ export interface Host {
   onShut: () => void
   /** The flight to the files that lie open has ended (true), or a new one began. */
   onThere: (there: boolean) => void
+  /** A single circle was pressed: with this it opens beside the picture, and the camera stays where it is. */
+  onOpen?: (id: string) => void
 }
 interface Flight {
   way: Way
@@ -60,6 +62,7 @@ export class Stage {
   private hover: Placed | null = null
   private tip: Placed | null = null
   private tap: Placed | null = null
+  private picked = ''
   private box = { W: 1024, H: 541, cx: 416, cy: 271, fit: 252, edge: 692 }
   private raf = 0
   private last = 0
@@ -205,6 +208,12 @@ export class Stage {
     this.plan = plan
     this.redraw()
   }
+  /** The circle that lies open beside the picture ('' for none). */
+  setPicked(id: string): void {
+    if (this.picked === id) return
+    this.picked = id
+    this.redraw()
+  }
   setCalm(calm: boolean): void {
     this.calm = calm
   }
@@ -243,7 +252,7 @@ export class Stage {
   }
   private look(): Look {
     const still = this.flight !== null
-    return { ...this.box, cam: this.cam, focus: this.focus, from: this.from, turn: this.turn, hover: still ? null : this.hover, tip: still ? null : this.tip, tap: still ? null : this.tap, plan: this.plan, open: this.open, openT: this.openT, lineT: this.lineT }
+    return { ...this.box, cam: this.cam, focus: this.focus, from: this.from, turn: this.turn, hover: still ? null : this.hover, tip: still ? null : this.tip, tap: still ? null : this.tap, picked: this.at.byId.get(this.picked) ?? null, plan: this.plan, open: this.open, openT: this.openT, lineT: this.lineT }
   }
   private stand(n: Placed): void {
     this.hover = this.tip = this.tap = null
@@ -258,7 +267,11 @@ export class Stage {
     this.flight = { way, ms: this.calm ? 0 : flightMs(way), at: 0, free: false }
     this.redraw()
   }
+  private single(n: Placed): boolean {
+    return this.host.onOpen !== undefined && n.kids.length === 0 && n.depth > 0
+  }
   private step(n: Placed): void {
+    if (this.single(n)) return this.host.onOpen!(n.c.id)
     window.clearTimeout(this.told)
     if (n !== this.focus) this.host.onStep(n.c.id, false)
     this.fly(n)
@@ -271,9 +284,11 @@ export class Stage {
     this.step(this.focus.parent)
     return true
   }
-  into = (id: string): void => {
+  /** One step in; false when the circle opens beside the picture instead. */
+  into = (id: string): boolean => {
     const n = this.at.byId.get(id)
     if (n) this.step(n)
+    return Boolean(n && !this.single(n))
   }
   /** The camera `f` times nearer, with the point under (px, py) where it is. Far out, the whole comes back to the middle. */
   private nearer(f: number, px: number, py: number): Cam {
@@ -316,7 +331,7 @@ export class Stage {
     let n = this.at.root
     for (;;) {
       if (n.depth > 0 && openness(n, n.R * this.cam.k, fit) < 0.5) break
-      const k = n.kids.find((c) => Math.hypot(x - c.X, y - c.Y) <= c.R && c.R * this.cam.k >= fit * (c.kids.length ? 0.62 : 0.39))
+      const k = n.kids.find((c) => !this.single(c) && Math.hypot(x - c.X, y - c.Y) <= c.R && c.R * this.cam.k >= fit * (c.kids.length ? 0.62 : 0.39))
       if (!k) break
       n = k
     }
@@ -335,7 +350,7 @@ export class Stage {
     const f = this.focus, last = this.picture
     const file = last.files.find((s) => s.o > 0.3 && Math.abs(s.x - px) < s.reach + 2 && Math.abs(s.y - py) < 15)
     if (file) return { files: file.node }
-    const straight = (n: Placed): Placed | null => (n.kids.length || n.parent === f || n === f ? n : n.parent)
+    const straight = (n: Placed): Placed | null => (n.kids.length || n.parent === f || n === f || this.single(n) ? n : n.parent)
     const sign = last.signs.find((s) => Math.hypot(s.x - px, s.y - py) < 13)
     if (sign) {
       let a = sign.of[0] as Placed
@@ -348,6 +363,7 @@ export class Stage {
     const n = hit(this.at, this.look(), px, py, 5)
     if (!n) return { go: f.parent }
     if (n === f) return {}
+    if (this.single(n) && n.R * this.cam.k > 14) return { go: n, tip: n }
     let up = f // the smallest circle that holds both
     while (!within(n, up)) up = up.parent as Placed
     if (up === n) return { go: n }

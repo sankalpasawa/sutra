@@ -5,7 +5,7 @@ import { BufferAttribute, Color, DoubleSide, DynamicDrawUsage, InstancedBufferGe
 import { useTheme } from '../../lib/theme'
 import { colourResolver } from '../scenePaint'
 import { INKS, SIZE } from './shapes'
-import type { Stage } from './stage'
+import type { Shapes } from './shapes'
 
 /** The circles, marks, diamonds and lines of the picture, painted by Three.js: every shape is one instance of a square, and the edge of each
  *  is worked out for every pixel, so it is sharp at any size. The picture is made in screen pixels (picture.ts), so the camera is not used. */
@@ -38,7 +38,7 @@ void main() {
   if (kind < 0.5) {
     float d = length(at) - radius;
     inner.a *= cover(d);
-    edge.a *= stroke.x > 0.0 ? cover(abs(d) - stroke.x * 0.5) * dashes((atan(at.y, at.x) + 6.2831853) * radius) : 0.0;
+    edge.a *= stroke.x > 0.0 ? cover(abs(d) - stroke.x * 0.5) * dashes((atan(at.y, at.x) + 6.2831853) * radius + stroke.w) : 0.0;
   } else if (kind < 1.5) {
     vec2 p = at / radius * 8.0;
     inner.a *= cover(length(at) - radius);
@@ -96,7 +96,13 @@ function meshOf(): { mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>; grow: 
   return { mesh, grow, free: () => (geometry.dispose(), material.dispose()) }
 }
 
-function Paint({ stage, onLost, onDrawn }: { stage: Stage; onLost: () => void; onDrawn: () => void }): ReactElement {
+/** What is painted: shapes, and word whenever they change. The circles have one (stage.ts), and the notes of the Vault (three/notes). */
+export interface Painted {
+  readonly shapes: Shapes
+  subscribe: (fn: () => void) => () => void
+}
+
+function Paint({ stage, onLost, onDrawn }: { stage: Painted; onLost: () => void; onDrawn: () => void }): ReactElement {
   const { gl, scene, camera, size, invalidate } = useThree()
   const dpr = useThree((s) => s.viewport.dpr)
   const { effective } = useTheme()
@@ -166,7 +172,7 @@ function canDraw(): boolean {
 }
 
 /** `onDrawn` is told when the first picture stands. */
-export default function NestCanvas({ stage, onDrawn }: { stage: Stage; onDrawn: () => void }): ReactElement {
+export default function NestCanvas({ stage, onDrawn }: { stage: Painted; onDrawn: () => void }): ReactElement {
   const [lost, setLost] = useState(false)
   const onLost = useMemo(() => () => setLost(true), [])
   // WebGLBoundary shows the list instead

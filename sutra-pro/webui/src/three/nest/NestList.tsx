@@ -11,18 +11,20 @@ export interface NestListProps {
   at: string
   onStep: (id: string) => void
   onFiles?: (id: string) => void
+  /** Where a single circle opens beside the picture, it does so from here too. */
+  onOpen?: (id: string) => void
   /** Told once, when the list takes the place of the picture. */
   onShown?: () => void
 }
 /** The same circles as a list in lists, for a computer that cannot draw them: it says and opens the same. */
-export function NestList({ tree, at, onStep, onFiles, onShown }: NestListProps): ReactElement {
+export function NestList({ tree, at, onStep, onFiles, onOpen, onShown }: NestListProps): ReactElement {
   useEffect(() => onShown?.(), [onShown])
   const row = (c: NestCircle): ReactElement => {
     const open = c.kids.length > 0 && (c === tree || holds(c, at))
     return (
       <li key={c.id}>
         <div className="k-row">
-          <button type="button" className="k-li" aria-current={c.id === at ? 'true' : undefined} aria-expanded={c.kids.length ? open : undefined} onClick={() => onStep(c.id)}>
+          <button type="button" className="k-li" aria-current={c.id === at ? 'true' : undefined} aria-expanded={c.kids.length ? open : undefined} onClick={() => (onOpen && c.kids.length === 0 && c !== tree ? onOpen : onStep)(c.id)}>
             <span className="sign">
               <Mark state={c.state} />
             </span>

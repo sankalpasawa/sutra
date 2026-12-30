@@ -196,6 +196,11 @@ describe('the picture of circles in circles', () => {
     expect(stage.picture.signs.map((s) => [s.kind, s.of.map((n) => n.c.id)])).toEqual([['ask', ['w7']]])
   })
 
+  it('a circle that waits for an answer shows its builder over its name; a team that waits has the name alone', () => {
+    make(circle('all', [circle('w', [], { state: 'ask' }), circle('t', [], { state: 'ask', part: 0.4 })]))
+    expect(Object.fromEntries(stage.picture.inside.map((n) => [n.id, n.sits > 0]))).toEqual({ w: true, t: false })
+  })
+
   it('a thousand circles are worked out in a few milliseconds', () => {
     const kids = (id: string, n: number, of: (i: string) => NestCircle): NestCircle[] => Array.from({ length: n }, (_, i) => of(`${id}.${i}`))
     make(circle('all', kids('w', 8, (a) => circle(a, kids(a, 8, (b) => circle(b, kids(b, 16, (c) => circle(c))))))))

@@ -18,6 +18,8 @@ export interface NestCircle {
   files: number
   /** What the diamonds say when there is room: the name of its only file, or how many. */
   fileWord: string
+  /** How much of it is built, 0 to 1: the bright part of its edge, from twelve o'clock. A circle without it has a plain edge. */
+  part?: number
   kids: readonly NestCircle[]
 }
 

@@ -54,6 +54,8 @@ export interface Look {
   tip: Placed | null
   /** The circle whose diamonds are pointed at. */
   tap: Placed | null
+  /** The circle that lies open beside the picture. */
+  picked: Placed | null
   /** The work is being planned: a circle is an outline, and nothing has a state yet. */
   plan: boolean
   open: OpenFiles | null
@@ -219,6 +221,7 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
     }
     g.disc(x, y, F, line === 'idle' ? 'fg' : line, (s === 'live' || s === 'done' ? 0.07 : s === 'off' ? 0.012 : 0.028) * a)
     g.ring(x, y, F, v.plan ? 'fg' : line, 1.2, (v.plan ? 0.4 : s === 'done' ? 0.55 : s === 'live' ? 0.65 : s === 'off' ? 0.4 : 0.85) * a)
+    if (c.part && c.part < 1 && F > 12) g.arc(x, y, F, s === 'ask' || s === 'bad' ? line : 'fg', 2.6, a, c.part)
     if (n.kids.length) g.ring(x, y, F - 4, v.plan ? 'fg' : line, 1, 0.4 * a) // it holds others: a second edge
     // the mark: in the middle while the circle is small, on its edge once the name needs the middle
     const first = mix((f) => (f === n.parent || f === n ? 1 : 0)) * (openNode && openNode !== n ? 1 - v.openT : 1)
@@ -238,12 +241,13 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
     if (free * t < 0.02) return
     if (o > 0.5) said.add(c.id)
     const large = 12 + smooth(33, 37, F) + smooth(46, 64, F)
-    const sits = s === 'ask' && F >= 60 ? (F >= 75 ? 36 : 30) : 0
+    const team = c.part !== undefined
+    const sits = s === 'ask' && !team && F >= 60 ? (F >= 75 ? 36 : 30) : 0
     const { size, lines } = setName(c.name, F, large, sits ? 2 : F < 40 ? 3 : 4)
-    const small = F < 74 && lines.length > 2 // a long name takes the room of the two small lines
+    const small = F < (team ? 44 : 74) && lines.length > 2 // a long name takes the room of the two small lines
     const roomy = v.plan && lines.length === 1 && F > 38 // nothing else stands in a circle of a plan
     const tagO = c.tag === '' || small ? 0 : roomy ? 1 : smooth(56, 60, F)
-    const wordO = c.word === '' || small ? 0 : roomy ? 1 : smooth(48, 56, F)
+    const wordO = c.word === '' || small ? 0 : roomy ? 1 : team ? smooth(34, 40, F) : smooth(48, 56, F)
     if (o > 0.02) {
       const name: InName = { id: c.id, tag: c.tag, name: c.name, x, y, o, size, lines, tagO, word: c.word, wordO, tone: s === 'ask' || s === 'bad' ? s : '', sits, no: c.builder }
       out.inside.push(name)
@@ -287,6 +291,7 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
     if (near) near.of.push(s.n)
     else out.signs.push({ x: s.x, y: s.y, kind: s.kind, o: s.o, of: [s.n] })
   }
+  if (v.picked && v.picked !== v.hover) g.ring(sx(v.picked.X), sy(v.picked.Y), v.picked.R * cam.k, 'fg', 2.2, 0.85)
   if (v.hover) g.ring(sx(v.hover.X), sy(v.hover.Y), Math.max(5, v.hover.R * cam.k), 'fg', 2, 0.85)
   if (v.tip && !said.has(v.tip.c.id)) {
     const n = v.tip, r = Math.max(9, n.R * cam.k)
