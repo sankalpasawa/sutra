@@ -141,8 +141,22 @@ describe('what you asked for', () => {
     expect(screen.getByText('Checked twice: by its builder, then by the Reviewer.')).toBeInTheDocument()
     fireEvent.click(await screen.findByRole('button', { name: 'the total is right.' }))
     expect(page.went).toEqual([{ side: 'workflow', of: 'W-1' }])
-    fireEvent.click(screen.getByRole('button', { name: 'Back to the result' }))
-    expect(await about()).toBeInTheDocument()
+    // the focus goes to what has just come, and back again
+    const back = screen.getByRole('button', { name: 'Back to the result' })
+    expect(back).toHaveFocus()
+    fireEvent.click(back)
+    expect(within(await about()).getByRole('button', { name: 'How it was checked' })).toHaveFocus()
+  })
+
+  it.each([
+    [1, 'See it'],
+    [2, 'See each one'],
+  ])('How it was checked, with %s decided for you, leads to them by "%s"', async (n, words) => {
+    const decisions = Array.from({ length: n }, (_, i) => ({ id: `D-${i + 1}`, text: `Choice ${i + 1}` }))
+    const page = boot(list([]), { [read('receipts.jsonl')]: gone, [`GET /api/decisions?${D}`]: { decisions }, [read('summary.json')]: gone, [`GET /api/agent-counters?${D}`]: {} }, given)
+    fireEvent.click(within(await about()).getByRole('button', { name: 'How it was checked' }))
+    fireEvent.click(await screen.findByRole('button', { name: words }))
+    expect(page.went).toEqual([{ side: 'decisions' }])
   })
 
   it.each([

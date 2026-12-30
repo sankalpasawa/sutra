@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import type { ReactElement, ReactNode, Ref } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import type { MutableRefObject, ReactElement, ReactNode, Ref } from 'react'
 import { Button } from '../../../components/ui/Button'
 import { Icon } from '../../../components/ui/Icon'
 import { Mark } from '../../../components/ui/Mark'
@@ -14,20 +14,20 @@ import { count, filesLine, fullName, noteOf, teamsIn } from './words'
 const ROWS = 8
 
 /** The frame of a card at the right of the circles. In a narrow window it is one line at the foot of them, and unfolds; with `unfolded` it begins that way. */
-export function Card({ label, sign, title, sub, folded, unfolded = false, children }: { label: string; sign: ReactNode; title: ReactNode; sub: string; folded: boolean; unfolded?: boolean; children?: ReactNode }): ReactElement {
+export function Card({ label, sign, title, sub, folded, unfolded = false, at, children }: { label: string; sign: ReactNode; title: ReactNode; sub: string; folded: boolean; unfolded?: boolean; at?: Ref<HTMLElement>; children?: ReactNode }): ReactElement {
   const [open, setOpen] = useState(unfolded)
   useEffect(() => setOpen(unfolded), [label, folded, unfolded])
   const head = (
     <>
       {sign}
       <span className="k-gr">
-        <b>{title}</b>
+        <b tabIndex={folded ? undefined : -1}>{title}</b>
         {sub && <span className="s">{sub}</span>}
       </span>
     </>
   )
   return (
-    <section className={`rm-card${folded ? ' folded' : ''}`} aria-label={label}>
+    <section ref={at} className={`rm-card${folded ? ' folded' : ''}`} aria-label={label}>
       {folded ? (
         <button type="button" className="rm-head" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
           {head}
@@ -63,7 +63,9 @@ export interface RunCardProps {
   now: number
   /** The button that opens the files, so that the focus can come back to it. */
   filesAt: Ref<HTMLButtonElement>
-  onStep: (id: string) => void
+  /** The next step was made with the keys, from within the card: the focus goes along. */
+  along: MutableRefObject<boolean>
+  onStep: (id: string, byKey: boolean) => void
   onLight: (id: string) => void
   onFiles: (byKey: boolean) => void
   onAll: (flow: string) => void
@@ -71,9 +73,16 @@ export interface RunCardProps {
 }
 
 /** What is in the circle you stand in, one row for each; or, in a single workflow, how it stands and where to read all about it. */
-export function RunCard({ node, through, made, hands, live, ended, folded, now, filesAt, onStep, onLight, onFiles, onAll, onAnswer }: RunCardProps): ReactElement {
+export function RunCard({ node, through, made, hands, live, ended, folded, now, filesAt, along, onStep, onLight, onFiles, onAll, onAnswer }: RunCardProps): ReactElement {
   const [all, setAll] = useState(false)
   useEffect(() => setAll(false), [node.id])
+  const card = useRef<HTMLElement>(null), was = useRef(node.id)
+  useEffect(() => {
+    // to the row that you come out of, else to the title
+    if (along.current) (card.current?.querySelector<HTMLElement>(`[data-id="${was.current}"]`) ?? card.current?.querySelector<HTMLElement>('button.rm-head, .rm-head b'))?.focus({ preventScroll: true })
+    along.current = false
+    was.current = node.id
+  }, [node.id, along])
   const whole = node.kind === 'run', line = filesLine(node, through, ended, made), flow = node.flow
   const files = line && (
     <Foot at={filesAt} icon={<Diamond />} onClick={onFiles}>
@@ -87,10 +96,10 @@ export function RunCard({ node, through, made, hands, live, ended, folded, now, 
     </>
   )
   if (node.kids.length === 0) {
-    if (whole) return <Card label={node.name} folded={folded} sign={<Sign icon="box" />} title={title} sub={live ? 'No workflow yet' : 'It ended before a workflow was planned'} />
+    if (whole) return <Card at={card} label={node.name} folded={folded} sign={<Sign icon="box" />} title={title} sub={live ? 'No workflow yet' : 'It ended before a workflow was planned.'} />
     const waits = (flow?.reads ?? []).map((id) => through.from.find((f) => f.by.id === id)?.by).filter((n): n is NestNode => n !== undefined && !isMade(n))
     return (
-      <Card label={fullName(node)} folded={folded} title={title} sub={!flow && node.says !== undefined ? `${capital(node.says)}.` : standsNow(node, flow ? hands.get(flow.id) : undefined, waits, now)} sign={<span className="k-avx"><Mark state={node.state} /></span>}>
+      <Card at={card} label={fullName(node)} folded={folded} title={title} sub={!flow && node.says !== undefined ? `${capital(node.says)}.` : standsNow(node, flow ? hands.get(flow.id) : undefined, waits, now)} sign={<span className="k-avx"><Mark state={node.state} /></span>}>
         {flow && doesOf(flow) && <p className="rm-for">{doesOf(flow)}</p>}
         {node.state === 'ask' && (
           <Button small onClick={onAnswer}>
@@ -112,11 +121,11 @@ export function RunCard({ node, through, made, hands, live, ended, folded, now, 
   const teams = teamsIn(node)
   const sub = teams ? several(teams, 'team') : whole ? several(node.kids.length, 'part') : versions ? several(node.kids.length, 'version') : `${count(node.done)} of ${count(node.total)} built`
   return (
-    <Card label={`${fullName(node)}, part by part`} folded={folded} sign={<Sign icon={teams ? 'users' : whole ? 'box' : 'nest'} />} title={title} sub={sub}>
+    <Card at={card} label={`${fullName(node)}, part by part`} folded={folded} sign={<Sign icon={teams ? 'users' : whole ? 'box' : 'nest'} />} title={title} sub={sub}>
       <ul className="rm-rows" onPointerLeave={() => onLight('')}>
         {rows.map((k) => (
           <li key={k.id}>
-            <button type="button" className="rm-row" onClick={() => onStep(k.id)} onPointerEnter={() => onLight(k.id)} onFocus={() => onLight(k.id)} onBlur={() => onLight('')}>
+            <button type="button" className="rm-row" data-id={k.id} onClick={(e) => onStep(k.id, e.detail === 0)} onPointerEnter={() => onLight(k.id)} onFocus={() => onLight(k.id)} onBlur={() => onLight('')}>
               <Mark state={k.state} />
               <span className="k-gr k-ell" title={fullName(k)}>
                 {k.tag && <span className="k-wt">{k.tag} </span>}

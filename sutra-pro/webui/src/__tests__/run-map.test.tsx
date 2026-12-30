@@ -107,6 +107,21 @@ describe('the Map tab', () => {
     expect(card(/^W2 Booking, part by part/)).toBeTruthy()
   })
 
+  it('with the keys the focus goes from a row to the title of what it opened, and back to the row; a press with the mouse leaves it alone', async () => {
+    await open()
+    const row = (): HTMLElement => within(card(/^Pay, part by part/)).getByRole('button', { name: /Booking/ })
+    row().focus()
+    fireEvent.click(row(), { detail: 0 })
+    const title = within(card(/^W2 Booking, part by part/)).getByText('Booking').closest('b')!
+    expect(title).toHaveFocus()
+    fireEvent.keyDown(title, { key: 'Escape' })
+    expect(row()).toHaveFocus()
+    row().blur()
+    fireEvent.click(row(), { detail: 1 })
+    expect(card(/^W2 Booking, part by part/)).toBeTruthy()
+    expect(document.body).toHaveFocus()
+  })
+
   it('Enter on a circle steps in, Escape steps out, also from elsewhere on the page but not from a text field', async () => {
     await open()
     fireEvent.click(circle(/^W2 Booking/), { detail: 0 })
@@ -246,7 +261,7 @@ describe('the Map tab', () => {
 
   it('a run that ended before a workflow was planned says so', async () => {
     await open({ raw: { ...MAP, workflows: [], groups: [] } })
-    expect(within(card('Pay')).getByText('It ended before a workflow was planned')).toBeTruthy()
+    expect(within(card('Pay')).getByText('It ended before a workflow was planned.')).toBeTruthy()
   })
 
   it('while the work is planned the Planner’s card stands beside the circles', async () => {

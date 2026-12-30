@@ -83,6 +83,16 @@ describe('the column', () => {
     }
   })
 
+  it('the button that folds the chat gives the focus to the one that opens it, and back again', async () => {
+    const CHAT: RouteTable = { [`GET /api/chats?node_id=${TEAM}&include=archived&own=true`]: [], [`GET /api/teams/${TEAM}/agents`]: [], 'GET /api/chats/cs_27a6fc733411': () => errorEnvelope(404, 'x', 'x'), 'GET /api/chats/cs_27a6fc733411/messages?after=0&limit=200': { messages: [], next_after: 0 } }
+    open({ view: { side: 'chat' } }, CHAT)
+    expect(screen.getByRole('button', { name: 'Fold the chat' })).not.toHaveFocus() // a chat that just stands there takes nothing
+    fireEvent.click(screen.getByRole('button', { name: 'Fold the chat' }))
+    expect(await screen.findByRole('button', { name: 'Open the chat' })).toHaveFocus()
+    fireEvent.click(screen.getByRole('button', { name: 'Open the chat' }))
+    expect(await screen.findByRole('button', { name: 'Fold the chat' })).toHaveFocus()
+  })
+
   it('from one detail to the next the keyboard stays in the column; a press on the Map keeps the focus there', async () => {
     const CHAT: RouteTable = { [`GET /api/chats?node_id=${TEAM}&include=archived&own=true`]: [], [`GET /api/teams/${TEAM}/agents`]: [], 'GET /api/chats/cs_27a6fc733411': () => errorEnvelope(404, 'x', 'x'), 'GET /api/chats/cs_27a6fc733411/messages?after=0&limit=200': { messages: [], next_after: 0 } }
     const routes = { ...F1, ...CHAT, [`GET /api/workflow?dept=${TEAM}&id=W-3`]: FLOW, [`GET /api/workflow?dept=${TEAM}&id=W-4`]: { id: 'W-4', checks: [] } }

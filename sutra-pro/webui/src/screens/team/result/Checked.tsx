@@ -34,7 +34,7 @@ export function Checked({ back, onBack }: { back: string; onBack: () => void }):
   return (
     <div className="rr-checked">
       <div className="k-row">
-        <Button look="ghost" icon="back" onClick={onBack}>
+        <Button look="ghost" icon="back" autoFocus onClick={onBack}>
           {back}
         </Button>
         <span className="k-gr" />
@@ -76,7 +76,7 @@ export function Checked({ back, onBack }: { back: string; onBack: () => void }):
               <p key={d.id}>{sentence(d.text)}</p>
             ))}
             <button type="button" className="k-lk blue" onClick={() => go({ side: 'decisions' })}>
-              See each one
+              {more.decided.length === 1 ? 'See it' : 'See each one'}
             </button>
           </Card>
         )}

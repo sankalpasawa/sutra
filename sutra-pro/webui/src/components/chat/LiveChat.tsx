@@ -96,7 +96,18 @@ export interface LiveChatProps {
  *  works (D698). Where nothing runs the model of the chat answers, and a new run starts only with "Let the team do it": a question costs no run. With
  *  "Ask only" that model changes nothing. */
 export function LiveChat(props: LiveChatProps): ReactElement {
-  const { sid, onOpenChat, fold, focusMessageId } = props
+  const { sid, onOpenChat, focusMessageId } = props
+  // the button that folds the chat goes with it: the focus goes to the one that opens it, and back again
+  const pressed = useRef(false), page = props.fold
+  useEffect(() => void (pressed.current = false), [page?.folded])
+  const fold = page && {
+    folded: page.folded,
+    focus: pressed.current,
+    onFold: (to: boolean): void => {
+      pressed.current = true
+      page.onFold(to)
+    },
+  }
   const [other, setOther] = useState<{ sid: string; message?: number; agent?: TeamAgent } | null>(null)
   useEffect(() => setOther(null), [sid])
   // words that begin here are for the chat of the page
@@ -115,12 +126,12 @@ export function LiveChat(props: LiveChatProps): ReactElement {
   if (fold?.folded)
     return (
       <aside className="chat-strip" aria-label={`Chat with the ${name || 'team'}, folded`}>
-        <IconButton icon="panelR" size={15} label="Open the chat" onClick={() => fold.onFold(false)} />
+        <IconButton icon="panelR" size={15} label="Open the chat" autoFocus={fold.focus} onClick={() => fold.onFold(false)} />
         <Face kind={props.speaker?.kind ?? 'identity'} no={props.speaker?.no} size={28} state={props.state} />
         <span className="chat-strip-words">{props.status}</span>
       </aside>
     )
-  return <Chat key={`${other?.sid ?? sid ?? ''}:${other?.message ?? focusMessageId ?? ''}`} {...props} shown={other?.sid ?? sid} other={other} open={open} name={name} />
+  return <Chat key={`${other?.sid ?? sid ?? ''}:${other?.message ?? focusMessageId ?? ''}`} {...props} fold={fold} shown={other?.sid ?? sid} other={other} open={open} name={name} />
 }
 
 type Look = 'chat' | 'search' | 'session'
@@ -152,7 +163,7 @@ function Chat({
   over,
   onWriting,
   onSay,
-}: LiveChatProps & { shown?: string; other: { sid: string; message?: number; agent?: TeamAgent } | null; open: (sid: string, message?: number, agent?: TeamAgent) => void; name: string }): ReactElement {
+}: LiveChatProps & { fold?: { focus: boolean }; shown?: string; other: { sid: string; message?: number; agent?: TeamAgent } | null; open: (sid: string, message?: number, agent?: TeamAgent) => void; name: string }): ReactElement {
   const home = shown === sid
   const chat = useLiveChat(shown, home ? fallback : [])
   const answers = useMemo(() => answersIn(chat.messages, record), [chat.messages, record])
@@ -319,7 +330,7 @@ function Chat({
           )}
         />
         {home && side}
-        {fold && <IconButton icon="panelR" size={15} label="Fold the chat" onClick={() => fold.onFold(true)} />}
+        {fold && <IconButton icon="panelR" size={15} label="Fold the chat" autoFocus={fold.focus} onClick={() => fold.onFold(true)} />}
       </header>
 
       {look !== 'chat' && (

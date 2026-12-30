@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import type { RunFile } from '../../../api/teamResult'
 import { Icon } from '../../../components/ui/Icon'
@@ -19,6 +19,12 @@ export function ResultView(): ReactElement {
   const { result, failed, again } = useResult()
   const [checked, setChecked] = useState(false)
   const onChecked = (): void => setChecked(true)
+  // "Back" goes away with what it closes: the focus goes to the button that had opened it
+  const was = useRef(false)
+  useEffect(() => {
+    if (was.current && !checked) document.querySelector<HTMLElement>('.rr-how')?.focus()
+    was.current = checked
+  }, [checked])
   if (failed) return <div className="run-one"><Failed title="The result could not be read" error={failed.error} onRetry={again} /></div>
   if (!result) return <div className="run-one"><Waiting rows={8} label="Loading the result" /></div>
   if (checked) return <Checked back={result.kind === 'file' && fileKind(result.file.file) === 'frame' ? 'Back to the page' : 'Back to the result'} onBack={() => setChecked(false)} />

@@ -90,7 +90,7 @@ function Picture({ nest, frame }: { nest: Nest; frame: Frame }): ReactElement {
   }, [h1, sub, setHeadline])
 
   // opened or closed with the keys, the focus goes along
-  const closer = useRef<HTMLButtonElement>(null), line = useRef<HTMLButtonElement>(null), byKey = useRef(false)
+  const closer = useRef<HTMLButtonElement>(null), line = useRef<HTMLButtonElement>(null), byKey = useRef(false), along = useRef(false)
   useEffect(() => {
     if (byKey.current) (open ? closer : line).current?.focus({ preventScroll: true })
     byKey.current = false
@@ -114,7 +114,10 @@ function Picture({ nest, frame }: { nest: Nest; frame: Frame }): ReactElement {
       if (open) {
         byKey.current = true
         shut()
-      } else if (out !== node) onStep(out.id)
+      } else if (out !== node) {
+        along.current = Boolean(from.closest?.('.rm-card'))
+        onStep(out.id)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -233,7 +236,11 @@ function Picture({ nest, frame }: { nest: Nest; frame: Frame }): ReactElement {
               folded={frame.folded}
               now={Date.now() / 1000}
               filesAt={line}
-              onStep={onStep}
+              along={along}
+              onStep={(id, key) => {
+                along.current = key
+                onStep(id)
+              }}
               onLight={(id) => controls.current?.light(id)}
               onFiles={(key) => {
                 byKey.current = key
