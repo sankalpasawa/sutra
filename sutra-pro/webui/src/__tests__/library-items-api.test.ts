@@ -60,7 +60,7 @@ describe('reads', () => {
     h = routeFetch({ 'GET /api/vault/library?kind=template&origin=agent&offset=0&limit=24': libraryPage('template', templateRows(1, 2), 2, 0, 24, { agent: 2 }) })
     const page = await fetchTemplates({ origins: ['agent'], offset: 0, limit: 24 })
     expect(page.total).toBe(2)
-    expect(page.counts).toEqual({ base: COUNTS.base, starter: COUNTS.starter, agent: 2, all: null, standing: { proven: 0, provisional: 0, dropped: 0 } })
+    expect(page.counts).toEqual({ base: COUNTS.base, starter: COUNTS.starter, agent: 2, ofTests: COUNTS.hidden_mock, noMaker: 0, all: null, standing: { proven: 0, provisional: 0, dropped: 0 } })
     expect(h.calls()).toEqual([{ method: 'GET', url: '/api/vault/library?kind=template&origin=agent&offset=0&limit=24' }])
   })
 

@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { mapTemplateDetail } from '../api/templateDetail'
 import { shareRefOf, usesWords } from '../screens/library/TemplatePanel'
-import { sharedOn, wireTemplateDetail } from '../test/fixtures/library'
+import { wireTemplateDetail } from '../test/fixtures/library'
 import { errorEnvelope } from '../test/liveHarness'
 import { mountLibrary, teardownLibrary, where } from '../test/libraryKit'
 
@@ -85,47 +85,43 @@ describe('why and by whom', () => {
   })
 })
 
-describe('passing it on', () => {
-  const CHECK = { ok: true, kind: 'template', name: NAME, version: 3, digest: 'd1', already: null, files: [{ path: 'templates/goal/work/x/v3.json', bytes: 2100 }], left_out: [], findings: [], refusal: '' }
-  const check = 'POST /api/shared-library/share/check?dept=web'
-  const send = 'POST /api/shared-library/share?dept=web'
-  const press = async (panel: HTMLElement): Promise<HTMLElement> => {
-    fireEvent.click(within(panel).getByRole('button', { name: 'Pass on' }))
-    return screen.findByRole('dialog', { name: `Pass on “${NAME}”` })
+it('names the template that is passed on by the parts of its family, and only one that was made here', () => {
+  const ref = (over: Over) => shareRefOf(mapTemplateDetail(wireTemplateDetail(over)))
+  expect(ref({})).toEqual({ kind: 'template', artifact: 'goal', section: 'work', slug: 'test-pulse-r1', version: 3 })
+  expect(ref({ origin: 'starter' })).toBeNull()
+  expect(ref({ family: 'somewhere/else' })).toBeNull()
+})
+
+describe('a template of a whole workflow', () => {
+  const OF_FILES: Over = {
+    kind: 'workflow', family: 'library/workflow-templates/mail-reader.md', type_label: 'Workflow', built_on: null, use_when: 'When mail is read', description: 'Reads a mailbox', fields: [],
+    files: [{ path: 'mail/reader.py', format: 'python' }, { path: 'mail/README.md', format: 'markdown' }],
+    rules: [{ text: 'it defines fetch', type: 'defines', fields: ['mail/reader.py'], from: 'this template' }],
+    unchecked: ['Only a person can hear the tone'],
+    uses: [use({ outputs: [{ name: 'reader.py', exists: true }], reason: null }), use({ run: 'j2-w', workflow_name: 'Read the bills', checks: 'failed', reason: null })], uses_total: 2, summary: { fields: 0, rules: 1, uses: 2, runs: 2, last_used: '2026-12-01' },
+  }
+  const show = async (): Promise<HTMLElement> => {
+    await mountLibrary(at, { [READ]: wireTemplateDetail(OF_FILES) })
+    const panel = await screen.findByRole('complementary', { name: 'Template' })
+    await within(panel).findByText('mail/reader.py')
+    return panel
   }
 
-  it('first checks here and shows what would be sent; only your press sends exactly that, and you get the link', async () => {
-    const { net, panel } = await open({}, { 'GET /api/shared-library?dept=web': sharedOn(), [check]: CHECK, [send]: { ...CHECK, branch: 'share/x', pr: 'https://github.com/example/library/pull/7', note: '' } })
-    const box = await press(panel)
-    fireEvent.click(await within(box).findByRole('button', { name: 'See what is sent' }))
-    expect(within(box).getByRole('list', { name: 'What is sent' })).toHaveTextContent('templates/goal/work/x/v3.json')
-    const posts = () => net.calls().filter((c) => c.method === 'POST')
-    expect(posts()).toEqual([{ method: 'POST', url: '/api/shared-library/share/check?dept=web', body: { kind: 'template', artifact: 'goal', section: 'work', slug: 'test-pulse-r1', version: 3 } }])
-    fireEvent.click(within(box).getByRole('button', { name: 'Pass it on' }))
-    expect(await within(box).findByRole('link', { name: 'https://github.com/example/library/pull/7' })).toBeInTheDocument()
-    expect(posts()[1].body).toMatchObject({ digest: 'd1' })
+  it('says what it is for, how it went, the files it makes with what code checks in each, and what it does not check', async () => {
+    const panel = await show()
+    expect(panel).toHaveTextContent('When mail is read. Reads a mailbox. Used by 2 workflows, and 1 of the 2 that ended passed.')
+    const files = within(part(panel, 'The files it makes, and what code checks')).getAllByRole('listitem').map((x) => x.textContent)
+    expect(files[0]).toBe('mail/reader.py pythonit defines fetch')
+    expect(files.at(-1)).toBe('mail/README.md markdownOnly that it is there.')
+    expect(part(panel, 'Code does not check')).toHaveTextContent('Only a person can hear the tone')
+    for (const gone of ['It names no fields.', 'No reason was written down.', 'No workflow has used it yet.']) expect(panel).not.toHaveTextContent(gone)
   })
 
-  it('what the check found stops it: each finding by its place, and no way to send', async () => {
-    const { panel } = await open({}, { [check]: { ...CHECK, ok: false, refusal: 'Take these out first.', findings: [{ file: 'v3.json', line: 4, words: 'An email address was found.' }] } })
-    const box = await press(panel)
-    expect(await within(box).findByText('An email address was found.')).toBeInTheDocument()
-    expect(within(box).getByText('v3.json, line 4')).toBeInTheDocument()
-    expect(within(box).queryByRole('button', { name: 'Pass it on' })).toBeNull()
-  })
-
-  it('a check that fails says that nothing was sent', async () => {
-    const { net, panel } = await open({}, { [check]: () => errorEnvelope(500, 'internal', 'x') })
-    const box = await press(panel)
-    expect(await within(box).findByRole('alert')).toHaveTextContent('Nothing was sent.')
-    expect(net.calls().filter((c) => c.url.includes('/share?'))).toEqual([])
-  })
-
-  it('names the template by the parts of its family, and only one that was made here', () => {
-    const ref = (over: Over) => shareRefOf(mapTemplateDetail(wireTemplateDetail(over)))
-    expect(ref({})).toEqual({ kind: 'template', artifact: 'goal', section: 'work', slug: 'test-pulse-r1', version: 3 })
-    expect(ref({ origin: 'starter' })).toBeNull()
-    expect(ref({ family: 'somewhere/else' })).toBeNull()
+  it('names who used it, and what one of them made with it', async () => {
+    const panel = await show()
+    expect(within(part(panel, 'Used last by')).getAllByRole('link').map((x) => x.textContent)).toEqual(['W3.2 Read the mail', 'W3.2 Read the bills'])
+    expect(within(part(panel, 'What Read the mail made with it')).getByRole('link', { name: 'reader.py' })).toBeInTheDocument()
+    expect(within(panel).queryByRole('button', { name: 'What Read the bills made with it' })).toBeNull()
   })
 })
 

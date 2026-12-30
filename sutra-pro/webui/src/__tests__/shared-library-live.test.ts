@@ -61,7 +61,7 @@ describe('mapShareCheck / mapShareSent', () => {
   it('reads what a share would send, keeping only files with a path and findings with words', () => {
     const seen = mapShareCheck(CHECK)
     expect(seen.ok).toBe(false)
-    expect(seen.files).toEqual([{ path: 'main.py', bytes: 2600 }])
+    expect(seen.files).toEqual([{ path: 'main.py', bytes: 2600, text: null }])
     expect(seen.leftOut).toEqual(['secrets.env'])
     expect(seen.findings).toEqual([
       { file: 'main.py', line: 12, words: 'A link was found.' },
@@ -117,7 +117,7 @@ it('D880: reads what the runs of this computer sent when they ended, and whether
   const run = { run: 'j2-made-up', at: '2026-12-24T16:05:00', ok: true, pr: 'https://github.com/acme/shared/pull/9', branch: 'share/run-j2-made-up', note: '', refusal: '', sent: [{ kind: 'template', name: 'A', version: 1 }, { kind: 'run-template', name: 'B', version: 1 }], skipped: [{ kind: 'template', name: 'C', why: 'x' }] }
   const s = mapStatus({ ...STATUS, after_run: true, sent: [run] })
   expect(s.afterRun).toBe(true)
-  expect(s.sent).toMatchObject([{ ok: true, sent: 2, skipped: 1, pr: run.pr }])
+  expect(s.sent).toMatchObject([{ ok: true, sent: [{ name: 'A', version: 1 }, {}], skipped: 1, pr: run.pr, byHand: false }])
   expect(mapStatus(STATUS).afterRun).toBe(false)
 })
 

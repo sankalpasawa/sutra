@@ -56,7 +56,7 @@ export function LibraryScreen(): ReactElement {
       results,
       dept,
       nameOf: (id) => teams.find((t) => t.id === id)?.name ?? id,
-      shared: shared.status === 'ready' && (shared.data.connected || shared.data.error !== '') ? { data: shared.data, syncing: shared.syncing, sync } : null,
+      shared: shared.status === 'ready' && (shared.data.connected || shared.data.error !== '') ? { data: shared.data, syncing: shared.syncing, failed: shared.failed, sync } : null,
     }),
     [counts, count, made, results, dept, teams, shared, sync],
   )

@@ -1,5 +1,7 @@
 /** What the teams made, all projects together: one row per ended run that left something (GET /api/results, sutra_app/orchestrator/results.py), the
  *  newest first. A count that a run did not record is null, never zero. A read needs no token. */
+import { extOf, fileKind } from '../lib/files'
+import type { FileKind } from '../lib/files'
 import { api } from './client'
 
 export interface ResultFile {
@@ -33,9 +35,11 @@ export interface Result {
   title: string
   fileCount: number
   parts: ResultPart[]
-  /** The workflows that were built, and the things you asked for that are there. */
+  /** The workflows that were built, and the things you asked for that are there, of the ones that were looked at. */
   workflows: Count | null
   asked: Count | null
+  /** How many things you asked for nobody looked at: they are not known to be missing. */
+  unchecked: number
 }
 
 type Raw = Record<string, unknown>
@@ -49,11 +53,15 @@ const count = (v: unknown): Count | null => {
   return of ? { passed: Math.min(num(c.passed) ?? 0, of), of } : null
 }
 
+/** A part that the record names by its file is called by what kind of file it is. */
+const KIND: Record<FileKind, string> = { markdown: 'Text', text: 'Text', json: 'Data', table: 'Table', image: 'Picture', frame: 'Page', code: 'Code', download: 'File' }
+const partName = (label: string): string => (/^\S+\.[a-z0-9]{1,5}$/i.test(label) && extOf(label) ? KIND[fileKind(label)] : label) || 'Result'
+
 export function mapResults(raw: unknown): Result[] {
   return list(raw).flatMap((r): Result[] => {
     const parts = list(r.parts).map((p): ResultPart => {
       const files = list(p.files).flatMap((f): ResultFile[] => (str(f.path) ? [{ path: str(f.path), bytes: num(f.bytes) }] : []))
-      return { type: str(p.type), label: str(p.label) || 'Result', isProgram: p.is_program === true, fileCount: num(p.file_count) ?? files.length, files }
+      return { type: str(p.type), label: partName(str(p.label)), isProgram: p.is_program === true, fileCount: num(p.file_count) ?? files.length, files }
     })
     if (!str(r.team) || !str(r.run) || parts.length === 0) return []
     const checks = obj(r.checks)
@@ -71,6 +79,7 @@ export function mapResults(raw: unknown): Result[] {
         parts,
         workflows: count(checks.workflows),
         asked: count(checks.asked),
+        unchecked: num(checks.unchecked) ?? 0,
       },
     ]
   })

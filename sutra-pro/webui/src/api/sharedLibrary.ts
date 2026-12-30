@@ -32,7 +32,7 @@ export interface SharedItem {
   why: string
 }
 
-/** D880: what one run sent to the shared library when it ended (shared_auto.py `sent`). */
+/** D880: what one run sent to the shared library when it ended, or what you passed on by hand (shared_auto.py `sent`). */
 export interface SentRun {
   run: string
   at: string | null
@@ -41,12 +41,13 @@ export interface SentRun {
   branch: string | null
   note: string
   refusal: string
-  sent: number
+  sent: Array<{ name: string; version: number | null }>
   skipped: number
+  byHand: boolean
 }
 
 export interface SharedStatus {
-  /** D880: is sending a run's templates when it ends on, and the last runs' records (oldest first). */
+  /** D880: is sending a run's templates when it ends on, and the last records of what went there (oldest first). */
   afterRun: boolean
   sent: SentRun[]
   connected: boolean
@@ -72,7 +73,8 @@ export interface ShareSeen {
   version: number | null
   digest: string
   already: number | null
-  files: Array<{ path: string; bytes: number | null }>
+  /** Every file that goes, with its text; the text is null while the check has a finding. */
+  files: Array<{ path: string; bytes: number | null; text: string | null }>
   leftOut: string[]
   findings: ShareFinding[]
   refusal: string
@@ -92,6 +94,9 @@ const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 const int = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) ? v : null)
 const posCount = (v: unknown): number => (typeof v === 'number' && Number.isInteger(v) && v > 0 ? v : 0)
+
+/** A link is only followed when it is a plain github.com address. */
+export const safeGithub = (url: string | null): string => (url && /^https:\/\/github\.com\/[A-Za-z0-9_./-]+$/.test(url) ? url : '')
 
 const STATE = new Set(['taken', 'shared', 'refused'])
 
@@ -125,8 +130,9 @@ export function mapStatus(raw: unknown): SharedStatus {
     branch: typeof r.branch === 'string' && r.branch ? r.branch : null,
     note: str(r.note),
     refusal: str(r.refusal),
-    sent: Array.isArray(r.sent) ? r.sent.length : 0,
+    sent: (Array.isArray(r.sent) ? r.sent : []).filter(isObj).map((i) => ({ name: str(i.name), version: int(i.version) })),
     skipped: Array.isArray(r.skipped) ? r.skipped.length : 0,
+    byHand: r.by_hand === true,
   }))
   return {
     afterRun: s.after_run === true,
@@ -147,7 +153,7 @@ export function mapShareCheck(raw: unknown): ShareSeen {
   const files = (Array.isArray(s.files) ? s.files : [])
     .filter(isObj)
     .filter((f) => typeof f.path === 'string')
-    .map((f) => ({ path: str(f.path), bytes: int(f.bytes) }))
+    .map((f) => ({ path: str(f.path), bytes: int(f.bytes), text: typeof f.text === 'string' ? f.text : null }))
   const leftOut = (Array.isArray(s.left_out) ? s.left_out : []).filter((x): x is string => typeof x === 'string')
   const findings = (Array.isArray(s.findings) ? s.findings : [])
     .filter(isObj)

@@ -98,7 +98,8 @@ export interface TemplateDetail {
   name: string
   family: string
   typeLabel: string
-  kind: 'generic' | 'specialised'
+  /** `workflow`: a template of all files of one workflow; it has files and rules, and no fields. */
+  kind: 'generic' | 'specialised' | 'workflow'
   origin: LibraryOrigin
   version: number
   latest: number
@@ -111,6 +112,9 @@ export interface TemplateDetail {
   maker: { run: string; workflow: string | null; date: string | null; team: string | null } | null
   summary: { fields: number; rules: number; uses: number; runs: number; lastUsed: string | null }
   fields: TemplateField[]
+  /** The files a workflow template asks for, and what code cannot check about them. */
+  files: { path: string; format: string | null }[]
+  unchecked: string[]
   rules: TemplateRule[]
   versions: TemplateVersionRow[]
   uses: TemplateUse[]
@@ -143,7 +147,7 @@ export function mapTemplateDetail(raw: unknown): TemplateDetail {
     name: str(r.name) || 'Template',
     family: str(r.family),
     typeLabel: str(r.type_label) || str(r.artifact).replace(/_/g, ' ') || 'template',
-    kind: r.kind === 'generic' ? 'generic' : 'specialised',
+    kind: r.kind === 'generic' || r.kind === 'workflow' ? r.kind : 'specialised',
     origin: origin(r.origin),
     version: whole(r.version, 1),
     latest: whole(r.latest, whole(r.version, 1)),
@@ -167,6 +171,11 @@ export function mapTemplateDetail(raw: unknown): TemplateDetail {
         section: opt(x.section),
       }
     }),
+    files: list(r.files).flatMap((f0) => {
+      const f = obj(f0)
+      return str(f.path) ? [{ path: str(f.path), format: opt(f.format) }] : []
+    }),
+    unchecked: strings(r.unchecked),
     rules: list(r.rules).map((x0) => {
       const x = obj(x0)
       return { text: str(x.text) || 'A rule', type: opt(x.type), fields: strings(x.fields), from: x.from === 'generic' ? 'generic' : 'this template' }

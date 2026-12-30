@@ -9,6 +9,8 @@
 .lb-rows .k-tr .k-lk:hover { text-decoration: none; }
 .lb-line { display: block; }
 .lb-name { gap: 10px; width: 100%; }
+.lb-result { gap: 8px; min-width: 0; }
+.lb-result > .k-m { flex: none; }
 .lb-from { gap: 8px; white-space: nowrap; }
 .lb-passed { gap: 10px; white-space: nowrap; }
 .lb-pager { margin-top: 12px; }
@@ -50,14 +52,17 @@
 .lb-checks { gap: 12px; padding: 14px 16px; }
 .lb-checks li { gap: 12px; }
 .lb-gap { width: 15px; flex: none; }
-.lb-files { max-height: 200px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); overflow-y: auto; }
-.lb-files li { display: flex; gap: 12px; padding: 2px 0; }
+.lb-files { max-height: min(320px, 40vh); padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); overflow-y: auto; }
+.lb-files li { padding: 2px 0; }
+.lb-files li + li:has(.lb-text) { margin-top: 12px; }
+.lb-files .k-row { gap: 12px; }
+.lb-text { margin: 4px 0 0; font-family: var(--font-mono); font-size: 12px; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg2); }
 
 /* ---- a narrow window: a row keeps what tells one thing from another, and what is open lies over the list ---- */
 @container (max-width: 960px) {
   .lb-skills .k-tr { grid-template-columns: minmax(0, 260px) minmax(0, 1fr) 92px 150px; }
   .lb-skills .k-tr > :nth-child(5) { display: none; }
-  .lb-results-list .k-tr { grid-template-columns: minmax(0, 1fr) minmax(90px, 180px) 100px 160px 84px; }
+  .lb-results-list .k-tr { grid-template-columns: minmax(0, 1fr) minmax(90px, 180px) minmax(80px, 140px) 160px 84px; }
   .lb-results-list .k-tr > :nth-child(4) { display: none; }
 }
 @container (max-width: 840px) {

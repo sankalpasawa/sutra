@@ -48,9 +48,21 @@ describe('the shelf', () => {
     await mountLibrary('/library?tab=artifacts', { [ALL]: [wireResult(1, { status: 'stopped', checks: {} })] })
     await screen.findByText('Result 1')
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Everything the teams made.')
-    const row = screen.getByRole('button', { name: 'Result 1' }).closest('[role="row"]')
-    expect(row).toHaveTextContent('stopped')
-    expect(row).toHaveTextContent('not recorded')
+    const row = screen.getByText('Result 1').closest('[role="row"]')
+    expect(within(row as HTMLElement).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Result 1stopped', 'Web', 'Report', '2 files', 'not recorded', '30 Nov'])
+  })
+
+  it('points nobody looked at are not checked, never missing', async () => {
+    const asked = (passed: number, of: number, unchecked: number): Record<string, unknown> => ({ checks: { workflows: null, asked: of ? { passed, of } : null, unchecked } })
+    await mountLibrary('/library?tab=artifacts', { [ALL]: [wireResult(1, asked(0, 0, 42)), wireResult(2, asked(40, 40, 2))] })
+    await screen.findByText('Result 1')
+    const checks = (name: string): string | null | undefined => screen.getByRole('button', { name }).closest('[role="row"]')?.children[4]?.textContent
+    expect([checks('Result 1'), checks('Result 2')]).toEqual(['not checked', '40 of 40'])
+    fireEvent.click(screen.getByRole('button', { name: 'Result 1' }))
+    const panel = await screen.findByRole('complementary', { name: 'Result' })
+    expect(panel).toHaveTextContent('You asked fornot checked')
+    fireEvent.click(screen.getByRole('button', { name: 'Result 2' }))
+    await waitFor(() => expect(screen.getByRole('complementary', { name: 'Result' })).toHaveTextContent('You asked for40 of 40 are there, 2 not checked'))
   })
 
   it('says when there is nothing, when nothing matches, and when it could not be read', async () => {
@@ -106,6 +118,12 @@ describe('one result', () => {
     expect(within(panel).getByRole('button', { name: 'Pass on' })).toBeInTheDocument()
   })
 
+  it('a program that never did real work says so', async () => {
+    const facts = 'GET /api/artifact/program?run=j2-run1&type=csv-tidy&dept=web'
+    const { panel } = await open(wireResult(1, { parts: [PROGRAM] }), { [facts]: { program: { entry: ['main.py'], command: ['python', 'main.py'], real_run: null, tests: [] } } })
+    expect(await within(panel).findByText('This program has not been run for real yet.')).toBeInTheDocument()
+  })
+
   it('a program with nothing recorded, or whose record cannot be read, invents nothing', async () => {
     const facts = 'GET /api/artifact/program?run=j2-run1&type=csv-tidy&dept=web'
     const { panel, net } = await open(wireResult(1, { parts: [PROGRAM] }), { [facts]: () => errorEnvelope(500, 'internal', 'down') })
@@ -127,6 +145,11 @@ describe('the mapping', () => {
     expect(mapResults({})).toEqual([])
     const [r] = mapResults([wireResult(1, { checks: { workflows: { passed: 9, of: 3 }, asked: { passed: 0, of: 0 } }, title: '' })])
     expect(r).toMatchObject({ workflows: { passed: 3, of: 3 }, asked: null, title: 'A result', finished: true })
+  })
+
+  it('a part that is named by its file is called by its kind', () => {
+    const part = (label: string): object => ({ ...PROGRAM, label })
+    expect(kindsOf(mapResults([wireResult(1, { parts: [part('plan.md'), part('numbers.csv'), part('Report 2.0 of today')] })])[0])).toEqual(['Text', 'Table', 'Report 2.0 of today'])
   })
 
   it('every word typed must be somewhere, and a kind and a project narrow it', () => {

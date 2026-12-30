@@ -9,7 +9,7 @@ afterEach(() => {
 })
 
 const T = (qs: string): string => `GET /api/vault/library?kind=template&${qs}`
-const pageSays = (text: string): Promise<void> => waitFor(() => expect(screen.getByRole('navigation', { name: 'Templates pages' })).toHaveTextContent(text))
+const pageSays = (text: string): Promise<void> => waitFor(() => expect(screen.getByRole('navigation', { name: 'Templates pages' }).parentElement).toHaveTextContent(text))
 const row = (name: string): HTMLElement => screen.getByRole('button', { name }).closest('[role="row"]') as HTMLElement
 
 describe('what it asks', () => {
@@ -100,4 +100,14 @@ it('a search that finds nothing offers the whole shelf again', async () => {
   await screen.findByText('Template 1')
   expect(where()).toBe('/library?tab=templates')
   expect(screen.getByRole('searchbox', { name: 'Find a template' })).toHaveValue('')
+})
+
+it('says how many templates of this computer it does not list, and why', async () => {
+  const { unmount } = await mountLibrary('/library')
+  expect(await screen.findByText('Not listed: 26 templates made by test runs.')).toBeInTheDocument()
+  unmount()
+  teardownLibrary()
+  await mountLibrary('/library', { [T('offset=0&limit=10')]: libraryPage('template', templateRows(1, 1), 1, 0, 10, { hidden_mock: 0, unverified: 0 }) })
+  await screen.findByText('Template 1')
+  expect(screen.queryByText(/^Not listed/)).toBeNull()
 })

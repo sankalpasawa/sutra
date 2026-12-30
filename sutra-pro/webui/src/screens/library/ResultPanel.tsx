@@ -84,15 +84,19 @@ function Body({ r }: { r: Result }): ReactElement {
   )
 }
 
+/** Of the things you asked for, how many are there, and how many nobody looked at. */
+const askedWords = ({ asked, unchecked }: Result): string =>
+  asked ? `${asked.passed} of ${asked.of} ${asked.passed === 1 ? 'is' : 'are'} there${unchecked > 0 ? `, ${unchecked} not checked` : ''}` : 'not checked'
+
 const Checked = ({ r, tests }: { r: Result; tests: { passed: number; of: number } | null }): ReactElement | null =>
-  r.workflows || tests || r.asked ? (
+  r.workflows || tests || r.asked || r.unchecked > 0 ? (
     <Part title="Checked">
       <KeyValue
         width={104}
         rows={[
           r.workflows && ['Workflows', `${r.workflows.passed} of ${r.workflows.of} built`],
           tests && ['Tests', `${tests.passed} of ${tests.of} passed`],
-          r.asked && ['You asked for', `${r.asked.passed} of ${r.asked.of} ${r.asked.passed === 1 ? 'is' : 'are'} there`],
+          (r.asked || r.unchecked > 0) && ['You asked for', askedWords(r)],
         ]}
       />
     </Part>
@@ -112,12 +116,16 @@ function Program({ r, part }: { r: Result; part: ResultPart }): ReactElement {
           <div>
             <CopyButton className="btn sm" label="command" value={facts.command} text="Copy the command" />
           </div>
-          {facts.realRun && (
-            <p className="k-t13 k-m">
-              Its last real run {facts.realRun.time ? `(${when(facts.realRun.time)}) ` : ''}
-              {facts.realRun.status === 'passed' || facts.realRun.status === 'ok' ? 'went well' : `ended as “${facts.realRun.status}”`}.
-            </p>
-          )}
+          <p className="k-t13 k-m">
+            {facts.realRun ? (
+              <>
+                Its last real run {facts.realRun.time ? `(${when(facts.realRun.time)}) ` : ''}
+                {facts.realRun.status === 'passed' || facts.realRun.status === 'ok' ? 'went well' : `ended as “${facts.realRun.status}”`}.
+              </>
+            ) : (
+              'This program has not been run for real yet.'
+            )}
+          </p>
         </Part>
       )}
       {tests.length > 0 && (

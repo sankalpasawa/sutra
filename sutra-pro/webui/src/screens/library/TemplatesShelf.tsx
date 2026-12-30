@@ -15,7 +15,7 @@ import { familyOf, libraryEntry } from './libraryParams'
 import type { LibraryEntry } from './libraryParams'
 import { Find, Line, Passed, useLibraryAddress } from './pieces'
 import { useLibraryPager } from './useLibraryPager'
-import { several, usedBy } from './words'
+import { hiddenWords, several, usedBy } from './words'
 
 const COLS = [
   { name: 'Template', width: 'minmax(120px, 210px)' },
@@ -95,6 +95,7 @@ export function TemplatesShelf({ entry }: { entry: LibraryEntry | null }): React
         ))}
       <div className="lb-pager">
         <Pager list={list} label="Templates" />
+        {c && hiddenWords(c) && <p className="k-t13 k-m">{hiddenWords(c)}</p>}
       </div>
     </LibraryPage>
   )

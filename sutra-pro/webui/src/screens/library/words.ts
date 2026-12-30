@@ -1,4 +1,4 @@
-import type { LibraryTemplate, SkillStatus, SkillTrial } from '../../api/libraryItems'
+import type { LibraryCounts, LibraryTemplate, SkillStatus, SkillTrial } from '../../api/libraryItems'
 import type { ShapeFit, TemplateField, TemplateUse } from '../../api/templateDetail'
 import type { SkillVersion } from '../../api/skillDetail'
 import type { State } from '../../components/ui/Mark'
@@ -41,6 +41,12 @@ export const SOURCE: Record<NonNullable<SkillTrial['from']>, string> = { written
 
 /** How often a template was used, counted as the Library's card counts: the run that made it is left out. */
 export const usedBy = (t: LibraryTemplate): number => Math.max(t.checked, t.usedRuns)
+
+/** The templates of this computer that the Library does not list, and why; '' when it lists them all. */
+export function hiddenWords({ ofTests, noMaker }: LibraryCounts): string {
+  const why = [ofTests > 0 && `${several(ofTests, 'template')} made by test runs`, noMaker > 0 && `${several(noMaker, 'template')} with no maker on record`].filter(Boolean)
+  return why.length > 0 ? `Not listed: ${why.join(' and ')}.` : ''
+}
 
 const TYPES: Record<string, string> = { string: 'text', array: 'list', object: 'group', integer: 'number', boolean: 'yes or no' }
 /** What a field holds, in plain words: "text", "list, may be left out", "one of low, high". */

@@ -20,7 +20,7 @@ export interface Shelves {
   /** A shelf that was read says how much is on it, so its number and its list cannot differ. */
   count: (tab: LibraryTab, n: number) => void
   results: { read: Read<Result[]>; again: () => void }
-  shared: { data: SharedStatus; syncing: boolean; sync: () => Promise<void> } | null
+  shared: { data: SharedStatus; syncing: boolean; failed: boolean; sync: () => Promise<void> } | null
   /** The team that asks for the shared library: it is one for the whole app, so any team may. */
   dept: string
   /** A team's name; its id when it is not there any more. */
@@ -96,7 +96,7 @@ export function LibraryPage({ tab, h1, sub, tools, right, onClose, children }: {
         h1={h1}
         sub={sub}
         tools={tools}
-        right={news && shared ? <SharedPanel data={shared.data} syncing={shared.syncing} onClose={back} /> : right}
+        right={news && shared ? <SharedPanel data={shared.data} syncing={shared.syncing} failed={shared.failed} onLook={() => void shared.sync()} onClose={back} /> : right}
       >
         {children}
       </Page>

@@ -79,9 +79,11 @@ export async function mountLibrary(entry: string, table: RouteTable = {}): Promi
   current = { net, unboot }
   vi.resetModules()
   const { LibraryScreen } = await import('../screens/LibraryScreen')
+  const { SendingToast } = await import('../components/shell/SendingToast')
   const view = render(
     <MemoryRouter initialEntries={[entry]}>
       <LibraryScreen />
+      <SendingToast />
       <Where />
     </MemoryRouter>,
   )

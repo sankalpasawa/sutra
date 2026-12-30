@@ -79,11 +79,13 @@ function Body({ d }: { d: TemplateDetail }): ReactElement {
   const ref = shareRefOf(d)
   const team = d.maker?.team ?? dept
   const why = d.uses[picked]
+  const ofFiles = d.kind === 'workflow'
+  const about = [...new Set([d.useWhen ?? '', ofFiles || !d.useWhen ? (d.description ?? '') : ''])].filter(Boolean).map((x) => x.replace(/([^.!?])$/, '$1.'))
   return (
     <>
       <div className="k-col lb-lead">
         <p className="k-t14 k-f2 k-wrap">
-          {d.useWhen ?? d.description ?? `It gives the shape of a ${d.typeLabel}.`} {usesWords(d)}
+          {about.join(' ') || `It gives the shape of a ${d.typeLabel}.`} {usesWords(d)}
           {d.builtOn && (
             <>
               {' '}
@@ -129,46 +131,18 @@ function Body({ d }: { d: TemplateDetail }): ReactElement {
         </p>
       </div>
 
-      <Part title="What must be in it" end={d.fields.length}>
-        {d.fields.length === 0 ? (
-          <p className="k-t13 k-m">It names no fields.</p>
-        ) : (
-          <ul className="lb-fields">
-            {d.fields.map((f, i) => (
-              <li key={`${f.section ?? ''}.${f.name}.${i}`} style={f.depth > 0 ? { paddingLeft: f.depth * 14 } : undefined}>
-                <span className="lb-code">{f.name}</span> <span className="k-t12 k-m k-wrap">{fieldWords(f)}</span>
-                {f.description && <span className="k-t13 k-m lb-line k-wrap">{f.description}</span>}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Part>
+      {ofFiles ? <FilesAndRules d={d} /> : <FieldsAndRules d={d} />}
 
-      <Part title="Code checks" end={d.rules.length || undefined}>
-        {d.rules.length === 0 ? (
-          <p className="k-t13 k-m">Code checks only that its fields are there.</p>
-        ) : (
-          <ul className="lb-list k-t14">
-            {d.rules.map((r, i) => (
-              <li key={i} title={[r.fields.length > 0 ? `In ${r.fields.join(', ')}` : 'In the whole file', r.from === 'generic' ? 'from the template it builds on' : ''].filter(Boolean).join(', ')}>
-                <Mark state="done" size={15} />
-                <span className="k-f2 k-gr k-wrap">{r.text}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Part>
-
-      {why && (
-        <Part title={`Why ${useName(why)} got it`}>
-          {whyWords(why).map((line, i) => (
+      {why && (!ofFiles || why.outputs.length > 0) && (
+        <Part title={ofFiles ? `What ${useName(why)} made with it` : `Why ${useName(why)} got it`}>
+          {(ofFiles ? [] : whyWords(why)).map((line, i) => (
             <p key={i} className="k-t14 k-f2 k-wrap">
               {line}
             </p>
           ))}
           {why.outputs.length > 0 && (
             <p className="k-t13 k-m k-wrap">
-              It made{' '}
+              {!ofFiles && 'It made '}
               {why.outputs.map((o, i) => (
                 <span key={o.name}>
                   {i > 0 && ', '}
@@ -199,7 +173,7 @@ function Body({ d }: { d: TemplateDetail }): ReactElement {
                 <span className="k-t12 k-m" title={u.madeHere ? 'The run that made it: it is not counted as a use' : undefined}>
                   {u.madeHere ? 'made it' : day(u.date)}
                 </span>
-                {d.uses.length > 1 && <IconButton small icon="info" on={i === picked} label={`Why ${useName(u)} got it`} aria-pressed={i === picked} onClick={() => setPicked(i)} />}
+                {d.uses.length > 1 && (!ofFiles || u.outputs.length > 0) && <IconButton small icon="info" on={i === picked} label={ofFiles ? `What ${useName(u)} made with it` : `Why ${useName(u)} got it`} aria-pressed={i === picked} onClick={() => setPicked(i)} />}
               </li>
             ))}
           </ul>
@@ -216,3 +190,69 @@ function Body({ d }: { d: TemplateDetail }): ReactElement {
     </>
   )
 }
+
+/** The fields of a template for one file, and what code checks in them. */
+const FieldsAndRules = ({ d }: { d: TemplateDetail }): ReactElement => (
+  <>
+    <Part title="What must be in it" end={d.fields.length}>
+      {d.fields.length === 0 ? (
+        <p className="k-t13 k-m">It names no fields.</p>
+      ) : (
+        <ul className="lb-fields">
+          {d.fields.map((f, i) => (
+            <li key={`${f.section ?? ''}.${f.name}.${i}`} style={f.depth > 0 ? { paddingLeft: f.depth * 14 } : undefined}>
+              <span className="lb-code">{f.name}</span> <span className="k-t12 k-m k-wrap">{fieldWords(f)}</span>
+              {f.description && <span className="k-t13 k-m lb-line k-wrap">{f.description}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Part>
+    <Part title="Code checks" end={d.rules.length || undefined}>
+      {d.rules.length === 0 ? <p className="k-t13 k-m">Code checks only that its fields are there.</p> : <RuleList rules={d.rules} />}
+    </Part>
+  </>
+)
+
+/** The files of a template for a whole workflow, each with what code checks in it, and what it leaves to a person. */
+const FilesAndRules = ({ d }: { d: TemplateDetail }): ReactElement => (
+  <>
+    <Part title="The files it makes, and what code checks" end={d.files.length}>
+      <ul className="lb-fields">
+        {d.files.map((f) => {
+          const rules = d.rules.filter((r) => r.fields.includes(f.path))
+          return (
+            <li key={f.path} className="k-col lb-part">
+              <span className="k-wrap">
+                <span className="lb-code">{f.path}</span> <span className="k-t12 k-m">{f.format}</span>
+              </span>
+              {rules.length > 0 ? <RuleList rules={rules} /> : <span className="k-t13 k-m">Only that it is there.</span>}
+            </li>
+          )
+        })}
+      </ul>
+    </Part>
+    {d.unchecked.length > 0 && (
+      <Part title="Code does not check">
+        <ul className="k-col lb-lines k-t14">
+          {d.unchecked.map((why, i) => (
+            <li key={i} className="k-f2 k-wrap">
+              {why}
+            </li>
+          ))}
+        </ul>
+      </Part>
+    )}
+  </>
+)
+
+const RuleList = ({ rules }: { rules: TemplateDetail['rules'] }): ReactElement => (
+  <ul className="lb-list k-t14">
+    {rules.map((r, i) => (
+      <li key={i} title={[r.fields.length > 0 ? `In ${r.fields.join(', ')}` : 'In the whole file', r.from === 'generic' ? 'from the template it builds on' : ''].filter(Boolean).join(', ')}>
+        <Mark state="done" size={15} />
+        <span className="k-f2 k-gr k-wrap">{r.text}</span>
+      </li>
+    ))}
+  </ul>
+)

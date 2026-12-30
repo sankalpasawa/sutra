@@ -19,6 +19,9 @@ export interface LibraryCounts {
   base: number
   starter: number
   agent: number
+  /** On this computer and never listed: made by a test run, or with no maker on record. */
+  ofTests: number
+  noMaker: number
   /** Every template listed, counted once however many versions it has, and once though it has versions of two origins (D805); null from an older server. */
   all: number | null
   /** Of the skills, how many stand where. */
@@ -124,7 +127,7 @@ export interface LibraryRequest {
   limit: number
 }
 
-const NO_COUNTS: LibraryCounts = { base: 0, starter: 0, agent: 0, all: null, standing: { proven: 0, provisional: 0, dropped: 0 } }
+const NO_COUNTS: LibraryCounts = { base: 0, starter: 0, agent: 0, ofTests: 0, noMaker: 0, all: null, standing: { proven: 0, provisional: 0, dropped: 0 } }
 
 /** The origins a filter asks for; `all` asks for none (the server's default is every listed origin). */
 export function originsOf(filter: OriginFilter): LibraryOrigin[] {
@@ -285,6 +288,8 @@ function mapPage<T>(raw: WirePage, fromItem: (r: WireItem) => T | null, asked: {
       base: whole(c.base, NO_COUNTS.base),
       starter: whole(c.starter, NO_COUNTS.starter),
       agent: whole(c.agent, NO_COUNTS.agent),
+      ofTests: whole(c.hidden_mock, NO_COUNTS.ofTests),
+      noMaker: whole(c.unverified, NO_COUNTS.noMaker),
       all: typeof c.all === 'number' ? whole(c.all, 0) : null,
       standing: { proven: whole(c.proven, 0), provisional: whole(c.provisional, 0), dropped: whole(c.dropped, 0) },
     },

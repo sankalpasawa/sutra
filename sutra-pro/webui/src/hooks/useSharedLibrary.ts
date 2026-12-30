@@ -8,10 +8,12 @@ export type SharedState =
   | { status: 'error' }
 
 /** The library that everyone who uses Sutra shares, as this computer knows it: GET /api/shared-library. It is one for the whole app, so any team
- *  may ask (`dept`); nothing is read before there is one. `sync()` posts /api/shared-library/sync and puts its answer in place of the status. */
-export function useSharedLibrary(dept: string): SharedState & { sync: () => Promise<void>; syncing: boolean; reload: () => void } {
+ *  may ask (`dept`); nothing is read before there is one. `sync()` posts /api/shared-library/sync and puts its answer in place of the status;
+ *  `failed` says that the last look had no answer, and the status is then the one of before. */
+export function useSharedLibrary(dept: string): SharedState & { sync: () => Promise<void>; syncing: boolean; failed: boolean; reload: () => void } {
   const [state, setState] = useState<SharedState>({ status: 'loading' })
   const [syncing, setSyncing] = useState(false)
+  const [failed, setFailed] = useState(false)
   const [tick, setTick] = useState(0)
 
   useEffect(() => {
@@ -35,14 +37,14 @@ export function useSharedLibrary(dept: string): SharedState & { sync: () => Prom
     try {
       const data = await syncSharedLibrary(dept)
       setState({ status: 'ready', data })
+      setFailed(false)
     } catch {
-      // keep the current line; the status itself carries the server's words when it can
-      setState((prev) => prev)
+      setFailed(true)
     } finally {
       setSyncing(false)
     }
   }, [dept])
 
   const reload = useCallback(() => setTick((t) => t + 1), [])
-  return { ...state, sync, syncing, reload }
+  return { ...state, sync, syncing, failed, reload }
 }

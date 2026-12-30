@@ -19,7 +19,7 @@ import { SHELF_PAGE } from './useLibraryPager'
 const COLS = [
   { name: 'Result', width: 'minmax(0, 1fr)' },
   { name: 'Project', width: 'minmax(90px, 180px)' },
-  { name: 'Kind', width: '100px' },
+  { name: 'Kind', width: 'minmax(80px, 160px)' },
   { name: 'Files', width: '80px' },
   { name: 'Checks passed', width: '160px' },
   { name: 'Finished', width: '84px', right: true },
@@ -73,7 +73,10 @@ export function ResultsShelf({ entry }: { entry: LibraryEntry | null }): ReactEl
                     on={on}
                     onOpen={() => open({ entry: on ? undefined : r.run })}
                     cells={[
-                      <Line key="t">{r.title}</Line>,
+                      <span key="t" className="k-row lb-result" title={r.finished ? undefined : 'The run stopped before its end. This is what it left.'}>
+                        <Line>{r.title}</Line>
+                        {!r.finished && <span className="k-t13 k-m">stopped</span>}
+                      </span>,
                       <Line key="p" soft>
                         {r.teamName}
                       </Line>,
@@ -87,10 +90,10 @@ export function ResultsShelf({ entry }: { entry: LibraryEntry | null }): ReactEl
                             <span key="f" className="k-m">
                               {several(r.fileCount, 'file')}
                             </span>,
-                            <Passed key="c" passed={r.asked?.passed ?? 0} of={r.asked?.of ?? 0} none="not recorded" />,
+                            <Passed key="c" passed={r.asked?.passed ?? 0} of={r.asked?.of ?? 0} none={r.unchecked > 0 ? 'not checked' : 'not recorded'} />,
                           ]),
-                      <span key="d" className="k-m" title={r.finished ? undefined : 'The run stopped before its end. This is what it left.'}>
-                        {r.finished ? day(r.endedAt) : 'stopped'}
+                      <span key="d" className="k-m">
+                        {day(r.endedAt)}
                       </span>,
                     ]}
                   />
