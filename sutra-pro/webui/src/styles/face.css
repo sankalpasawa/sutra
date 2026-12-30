@@ -15,7 +15,7 @@
 }
 .face-edge {
   stroke: var(--face-edge);
-  stroke-width: 1.5;
+  stroke-width: 2.6;
 }
 .face-eye {
   fill: var(--face-eye);

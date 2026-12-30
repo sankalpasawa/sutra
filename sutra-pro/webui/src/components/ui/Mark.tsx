@@ -19,7 +19,7 @@ export const SAYS: Record<State, string> = {
 
 const face = (fill: string, slant: number): ReactElement => (
   <g transform="translate(-8 -8) scale(.3333)">
-    <path d={FACE.builder.d} fill={fill} stroke="var(--face-edge)" strokeWidth={1.5} />
+    <path d={FACE.builder.d} fill={fill} stroke="var(--face-edge)" strokeWidth={2.6} />
     {[-8, 8].map((x) => (
       <path key={x} transform={`translate(${24 + x} 25) rotate(${slant})`} d="M0 -4.8V4.8" stroke="var(--face-eye)" strokeWidth={6.6} strokeLinecap="round" />
     ))}

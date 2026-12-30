@@ -45,7 +45,7 @@
   --shadow-lg: 0 24px 64px #00000040;
 
   /* the edge of the white face of a builder */
-  --face-edge: #00000040;
+  --face-edge: #00000099;
 }
 
 @media (prefers-color-scheme: dark) {
