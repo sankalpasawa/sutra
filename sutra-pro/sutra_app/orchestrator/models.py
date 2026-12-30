@@ -880,6 +880,8 @@ class NodeOut(Value):
     runtime: NodeRuntime
     plan_ref: Annotated[str, StringConstraints(max_length=200)] = ""
     title: Annotated[str, StringConstraints(max_length=200)] = ""          # the step's own title (its task's), so the page names a step by what it does (D383)
+    dept_id: DeptId | None = None                                          # the team that the step runs in and its newest run, so the page can read what that team recorded (None: no task, or not begun)
+    run_id: RunId | None = None
     calls: Count | None = None                                             # what the step used, every attempt counted (D395): model calls, dollars (None: no call priced) and minutes from its first start
     usd: Annotated[float, Field(ge=0)] | None = None
     minutes: Annotated[float, Field(ge=0)] | None = None

@@ -845,6 +845,7 @@ class ProjectService:
     def _node_out(row: sqlite3.Row) -> NodeOut:
         grants = json.loads(row["grants_json"] or "{}")
         return NodeOut(id=row["id"], project_id=row["project_id"], task_id=row["task_id"], role=row["role"], runtime=row["runtime"], plan_ref=row["plan_ref"], title=(row["task_title"] if "task_title" in row.keys() and row["task_title"] else "")[:200],
+                       dept_id=row["task_dept"] if "task_dept" in row.keys() else None, run_id=row["task_run"] if "task_run" in row.keys() else None,
                        depends_on=json.loads(row["depends_on"] or "[]"), state=row["state"], attempt=row["attempt"], grants=grants, scope=json.loads(row["writes_json"] or "[]"),
                        slice_credits=row["slice_credits"], last_beat_at=iso_z(row["last_beat_at"]) if row["last_beat_at"] is not None else None,
                        lease_expires_at=iso_z(row["lease_expires_at"]) if row["lease_expires_at"] is not None else None, failure_reason=row["failure_reason"],
@@ -873,7 +874,7 @@ class ProjectService:
         """The page's snapshot (architecture 6): the project, its nodes, the plan's edges, what it spent, the open questions and the last message number (0 until hand-offs exist)."""
         conn = self.db.conn()
         project = self.get(project_id)
-        nodes = [self._node_out(r) for r in conn.execute("SELECT n.*, t.title AS task_title FROM agent_nodes n LEFT JOIN tasks t ON t.id = n.task_id WHERE n.project_id = ? ORDER BY n.created_at, n.rowid", (project_id,))]
+        nodes = [self._node_out(r) for r in conn.execute("SELECT n.*, t.title AS task_title, t.dept_id AS task_dept, t.run_id AS task_run FROM agent_nodes n LEFT JOIN tasks t ON t.id = n.task_id WHERE n.project_id = ? ORDER BY n.created_at, n.rowid", (project_id,))]
         nodes = [self._with_usage(conn, node, int(self._clock.now())) for node in nodes]
         edges = [{"from": dep, "to": node.id, "kind": "depends_on"} for node in nodes for dep in node.depends_on]
         edges += [{"from": earlier, "to": later, "kind": "conflict"} for earlier, later in self._conflict_edges(project, nodes)]

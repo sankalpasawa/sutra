@@ -87,3 +87,14 @@ def test_a_step_whose_calls_carry_no_price_says_no_dollars_not_zero(rig):
     by_ref = {n["plan_ref"]: n for n in rig.projects.snapshot(reservation.project_id)["nodes"]}
     assert (by_ref["a1"]["calls"], by_ref["a1"]["usd"]) == (2, None)
     assert (by_ref["a2"]["calls"], by_ref["a2"]["usd"]) == (2, 0.4), "one priced call: the dollars known so far, with 'about'"
+
+
+def test_each_step_names_its_team_and_the_run_of_it(rig):
+    reservation, tasks = rig.request([("a1", "web", []), ("a2", "sales", ["a1"])])
+    rig.sql("INSERT INTO agent_nodes(id, project_id, role, runtime, state, created_at) VALUES (?, ?, 'planner', 'inline', 'done', ?)", PLANNER, reservation.project_id, BASE)
+    rig.start()
+    nodes = {n["plan_ref"] or n["role"]: n for n in rig.projects.snapshot(reservation.project_id)["nodes"]}
+    teams = {ref: rig.sql("SELECT dept_id, run_id FROM tasks WHERE id = ?", task).fetchone() for ref, task in tasks.items()}
+    assert (nodes["a1"]["dept_id"], nodes["a1"]["run_id"]) == tuple(teams["a1"]) and nodes["a1"]["run_id"]
+    assert (nodes["a2"]["dept_id"], nodes["a2"]["run_id"]) == (teams["a2"]["dept_id"], None), "a step that has not begun has a team and no run"
+    assert (nodes["planner"]["dept_id"], nodes["planner"]["run_id"]) == (None, None)
