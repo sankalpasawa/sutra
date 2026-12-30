@@ -22,6 +22,11 @@ describe('the chat column cannot be widened by its content', () => {
     expect(has(rule(chat, part), 'overflow-wrap: anywhere')).toBe(true)
   })
 
+  it('the message box is as high as its words from the start, also the grey ones; your own words are 320 px wide in the column of 360', () => {
+    expect(has(rule(chat, '.ch-write textarea'), 'field-sizing: content')).toBe(true)
+    expect(has(rule(chat, '.ch-bubble'), 'max-width: min(100% - 8px, 520px)')).toBe(true)
+  })
+
   it('a card holds long words inside the column (min-width: 0, wrapping text)', () => {
     expect(has(rule(cards, '.cc'), 'min-width: 0')).toBe(true)
     expect(has(rule(cards, '.cc-title'), 'overflow-wrap: anywhere')).toBe(true)

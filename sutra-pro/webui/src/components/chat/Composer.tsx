@@ -19,6 +19,8 @@ export const isNew = (seed: DraftSeed): boolean => !applied.has(seed)
 /** The longest note an agent's chat takes (agent_sessions.py NOTE_CHARS). */
 const MAX_NOTE = 2000
 const NONE: readonly AttachmentRef[] = []
+/** The box is as high as its words, also the grey ones, by its style (chat.css). A browser that cannot do this gets its height from here. */
+const GROWS = typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content')
 
 /** The message box: it grows with the words, keeps them and their files per chat until they are sent, takes files (up to the server's limits) and
  *  sends with Enter. While an answer is being written and the box is empty its button stops the answer. Where the words go is the chat's to say. */
@@ -70,14 +72,16 @@ export function Composer({
   useEffect(() => {
     const el = area.current
     if (!el) return
-    el.style.height = 'auto'
-    el.style.height = el.scrollHeight > 0 ? `${el.scrollHeight}px` : ''
+    if (!GROWS) {
+      el.style.height = 'auto'
+      el.style.height = el.scrollHeight > 0 ? `${el.scrollHeight}px` : ''
+    }
     if (toEnd.current && seed && text === seed.text && el.value === text) {
       toEnd.current = false
       el.focus()
       el.setSelectionRange(text.length, text.length)
     }
-  }, [text, seed])
+  }, [text, seed, placeholder])
 
   const most = note ? MAX_NOTE : MAX_MESSAGE_CHARS
   const tooLong = text.length > most
