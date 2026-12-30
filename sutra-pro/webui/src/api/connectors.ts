@@ -41,8 +41,6 @@ export interface QuotaWindow {
 }
 export interface ConnectorQuota {
   windows: QuotaWindow[]
-  /** epoch seconds the book saw this snapshot; null when unknown. */
-  seenAt: number | null
   planLabel: string
   account: string
   billing: 'subscription' | 'api_key' | 'unknown'
@@ -57,8 +55,6 @@ export interface ConnectorDetail {
   detail: string
   health: Health
   state: ConnState
-  /** true when the provider has a CLI file to choose and the device sign-in (claude / codex). */
-  choosable: boolean
   quota: ConnectorQuota | null
   today: { calls: number; tokens: number; usd: number }
 }
@@ -77,7 +73,6 @@ export interface LiveProvider {
   health?: { state?: string; until?: number | null; reason?: string | null } | null
   quota?: {
     windows?: Array<{ key?: string; label?: string; used?: number | null; resets_at?: number | null }>
-    seen_at?: number | null
     window?: string | null
     used?: number | null
     resets_at?: number | null
@@ -98,7 +93,7 @@ export function connState(p: { installed: boolean; signedIn: boolean; health: He
   return 'unknown'
 }
 
-/** Pure: the quota windows of one provider (every window with a figure), newest `seen_at`, and the plan line
+/** Pure: the quota windows of one provider (every window with a figure), and the plan line
  *  ("Claude Max, you@example.com, counted against your plan"). null when the provider sent no window. */
 export function mapQuota(raw: LiveProvider['quota'], planLabel: string, account: string, billing: string): ConnectorQuota | null {
   if (!isObj(raw)) return null
@@ -113,7 +108,7 @@ export function mapQuota(raw: LiveProvider['quota'], planLabel: string, account:
   }
   const bill = (BILLINGS as readonly string[]).includes(billing) ? (billing as ConnectorQuota['billing']) : 'unknown'
   if (windows.length === 0 && !planLabel && !account) return null
-  return { windows, seenAt: num(raw.seen_at), planLabel, account, billing: bill }
+  return { windows, planLabel, account, billing: bill }
 }
 
 const PROVIDER_LABEL = (name: string): string => providerName(name)
@@ -138,7 +133,6 @@ export function mapConnector(raw: LiveProvider): ConnectorDetail {
     detail: clean(raw.detail),
     health,
     state: connState({ installed, signedIn, health }),
-    choosable: (CHOOSABLE as readonly string[]).includes(name),
     quota: mapQuota(raw.quota, planLabel, account, billing),
     today: { calls: Math.max(0, Math.floor(num(t.calls) ?? 0)), tokens: Math.max(0, Math.floor(num(t.tokens) ?? 0)), usd: num(t.usd) ?? 0 },
   }
@@ -226,8 +220,6 @@ export interface SignInStart {
   id: string
   url: string
   code: string
-  /** seconds the one-time code is good for. */
-  expiresIn: number
 }
 interface SignInStatus {
   state: SignInState
@@ -237,10 +229,10 @@ const SIGN_IN_STATES: SignInState[] = ['pending', 'signed_in', 'failed', 'expire
 
 /** POST /api/connectors/codex/sign-in → {id, url, code, expires_in}. Starts `codex login --device-auth`. */
 export async function startCodexSignIn(): Promise<SignInStart> {
-  const r = await api.post<{ id?: string; url?: string; code?: string; expires_in?: number }>(`${CONNECTORS_PATH}/codex/sign-in`)
+  const r = await api.post<{ id?: string; url?: string; code?: string }>(`${CONNECTORS_PATH}/codex/sign-in`)
   const id = clean(r.id)
   if (!id) throw new Refused('The sign-in could not be started. Try again.')
-  return { id, url: clean(r.url), code: clean(r.code), expiresIn: Math.max(0, Math.floor(num(r.expires_in) ?? 0)) }
+  return { id, url: clean(r.url), code: clean(r.code) }
 }
 
 /** GET /api/connectors/codex/sign-in/{id} → {state, reason}. Poll until signed_in, failed or expired. */

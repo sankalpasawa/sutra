@@ -16,7 +16,6 @@ export interface Spend {
   level: SpendLevel
   line: string
   unpricedCalls: number
-  month: string
   /** Day 12 of 31, on the clock the month is counted by. */
   day: number
   days: number
@@ -45,8 +44,6 @@ export interface LiveLimits {
     level?: string
     line?: string
     unpriced_calls?: number
-    month?: string
-    month_ends_at?: string
     day?: number
     days?: number
   }
@@ -68,7 +65,6 @@ export function mapLimits(raw: LiveLimits): LimitsState {
       level: (SPEND_LEVELS as string[]).includes(String(s.level)) ? (s.level as SpendLevel) : 'none',
       line: clean(s.line),
       unpricedCalls: Math.max(0, Math.floor(num(s.unpriced_calls) ?? 0)),
-      month: clean(s.month),
       day: num(s.day) ?? 0,
       days: num(s.days) ?? 0,
     },

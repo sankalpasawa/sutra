@@ -20,7 +20,7 @@ export interface ProjectAsk {
 }
 
 const item = (kind: NeedsYouItem['kind'], n: number, text: string, options: string[], more: Partial<NeedsYouItem>): NeedsYouItem => ({
-  messageId: n, sessionId: '', kind, deptId: null, deptName: '', text, options, askedAt: '', waitingS: null, stale: false, changeId: null, ...more,
+  messageId: n, sessionId: '', kind, deptId: null, deptName: '', text, options, waitingS: null, stale: false, changeId: null, ...more,
 })
 /** What the server takes as an answer to a permission. */
 const ANSWERABLE: readonly string[] = ['allow_once', 'allow_project', 'deny']

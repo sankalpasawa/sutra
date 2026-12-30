@@ -19,7 +19,6 @@ const need = (over: Partial<NeedsYouItem>): NeedsYouItem => ({
   deptName: 'Landing page',
   text: 'hi',
   options: [],
-  askedAt: '',
   waitingS: null,
   stale: false,
   changeId: null,

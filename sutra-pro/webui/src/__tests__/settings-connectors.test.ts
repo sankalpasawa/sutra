@@ -17,7 +17,6 @@ const CLAUDE: LiveProvider = {
   detail: 'Signed in',
   health: { state: 'ok' },
   quota: {
-    seen_at: NOW - 60,
     windows: [
       { key: 'five_hour', label: '5-hour', used: 0.42, resets_at: NOW + 3600 },
       { key: 'seven_day', label: 'Weekly', used: 0.9, resets_at: NOW + 3 * 86400 },
@@ -40,17 +39,17 @@ describe('connState', () => {
 describe('mapConnector / mapQuota', () => {
   it('keeps every real field and derives Ready, with the quota windows and plan line', () => {
     const c = mapConnector(CLAUDE)
-    expect(c).toMatchObject({ name: 'claude', label: 'Claude', version: '2.1.308', signedIn: true, state: 'ready', choosable: true })
+    expect(c).toMatchObject({ name: 'claude', label: 'Claude', version: '2.1.308', signedIn: true, state: 'ready' })
     expect(c.quota?.windows.map((w) => [w.key, w.used, w.resetsAt])).toEqual([
       ['five_hour', 0.42, NOW + 3600],
       ['seven_day', 0.9, NOW + 3 * 86400],
     ])
-    expect(c.quota).toMatchObject({ planLabel: 'Claude Max', account: 'you@example.com', billing: 'subscription', seenAt: NOW - 60 })
+    expect(c.quota).toMatchObject({ planLabel: 'Claude Max', account: 'you@example.com', billing: 'subscription' })
     expect(c.today).toEqual({ calls: 128, tokens: 184000, usd: 2.14 })
   })
 
   it('reads an older one-window snapshot (window/used/resets_at) when there is no windows array', () => {
-    const q = mapQuota({ window: '5h', used: 0.5, resets_at: NOW + 60, seen_at: NOW }, '', '', 'unknown')
+    const q = mapQuota({ window: '5h', used: 0.5, resets_at: NOW + 60 }, '', '', 'unknown')
     expect(q?.windows).toEqual([{ key: '5h', label: '5h', used: 0.5, resetsAt: NOW + 60 }])
   })
 
@@ -119,7 +118,7 @@ describe('the connector routes (fetch stubbed: no server, no model quota spent)'
     const f = stubFetch(200, { id: 'si_1', url: 'https://codex.example/activate', code: 'ABCD-1234', expires_in: 900 })
     const start = await startCodexSignIn()
     expect(sent(f)).toMatchObject({ url: '/api/connectors/codex/sign-in', method: 'POST' })
-    expect(start).toEqual({ id: 'si_1', url: 'https://codex.example/activate', code: 'ABCD-1234', expiresIn: 900 })
+    expect(start).toEqual({ id: 'si_1', url: 'https://codex.example/activate', code: 'ABCD-1234' })
 
     const g = stubFetch(200, { state: 'signed_in', reason: null })
     expect(await pollCodexSignIn('si_1')).toEqual({ state: 'signed_in', reason: '' })

@@ -34,7 +34,7 @@ describe('useCodexSignIn', () => {
       await vi.advanceTimersByTimeAsync(0) // resolve the POST (not the poll interval)
     })
     expect(result.current.phase).toBe('pending')
-    expect(result.current.start).toEqual({ id: 'si_1', url: 'https://codex.example/activate', code: 'ABCD-1234', expiresIn: 900 })
+    expect(result.current.start).toEqual({ id: 'si_1', url: 'https://codex.example/activate', code: 'ABCD-1234' })
     expect(calls[0]).toEqual({ url: '/api/connectors/codex/sign-in', method: 'POST' })
 
     await act(async () => {

@@ -78,8 +78,6 @@ export const wireLimits: LiveLimits = {
     level: 'ok',
     line: 'About $12.40 of your $50 monthly limit',
     unpriced_calls: 3,
-    month: '2026-12',
-    month_ends_at: '2027-01-01T00:00:00Z',
     day: 4,
     days: 31,
   },
@@ -113,7 +111,6 @@ export const wireConnectors: LiveProvider[] = [
     detail: 'Signed in',
     health: { state: 'ok', until: null, reason: null },
     quota: {
-      seen_at: NOW_S - 300,
       windows: [
         { key: 'five_hour', label: '5-hour', used: 0.42, resets_at: NOW_S + 3600 },
         { key: 'seven_day', label: 'Weekly', used: 0.81, resets_at: NOW_S + 3 * 86400 },
@@ -132,7 +129,7 @@ export const wireConnectors: LiveProvider[] = [
     account: 'you@example.com',
     detail: 'Signed in with ChatGPT',
     health: { state: 'ok', until: null, reason: null },
-    quota: { seen_at: NOW_S - 120, windows: [{ key: 'thirty_day', label: 'Monthly', used: 0.12, resets_at: NOW_S + 20 * 86400 }] },
+    quota: { windows: [{ key: 'thirty_day', label: 'Monthly', used: 0.12, resets_at: NOW_S + 20 * 86400 }] },
     today: { calls: 12, tokens: 9400, usd: 0 },
   },
 ]

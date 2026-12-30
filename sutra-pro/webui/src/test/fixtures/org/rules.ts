@@ -8,7 +8,6 @@ export function teamRulesFixture(deptId: string): TeamRulesOut {
       { tag: 'always', text: 'Keep the hero copy under 12 words.' },
       { tag: 'never', text: 'Promise a launch date we have not agreed.' },
     ],
-    pack: { id: 'money-movement', name: 'Money movement', use_case: 'payments', fits: 'teams that move money', lines: [] },
     declined: [],
     rev: 'abc123def456',
     max_rules: 12,

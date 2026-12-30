@@ -68,8 +68,6 @@ export interface DocRow {
   /** True when the newest kept copy is byte for byte the current document (the engine sets the row's own `file` then). */
   latestIsCurrent: boolean
   copies: DocCopy[]
-  /** The workflow ids that wrote it. */
-  madeIn: string[]
   /** A folder row's files, each with the workflows whose checks named it. */
   files: Array<{ file: string; name: string; madeBy: Array<{ id: string; name: string }> }>
 }
@@ -107,7 +105,6 @@ export function mapDocRows(raw: unknown): DocRow[] {
         docFile: str(row.doc_file),
         latestIsCurrent: str(row.doc_file) !== '' && str(row.file) !== '',
         copies: list(row.docs).flatMap((c): DocCopy[] => (isObj(c) && COPY.test(str(c.label)) && str(c.file) ? [{ label: str(c.label), file: str(c.file) }] : [])),
-        madeIn: list(row.made_in).map(str).filter(Boolean),
         files: list(row.files).flatMap((f) =>
           isObj(f) && str(f.file)
             ? [{ file: str(f.file), name: str(f.name), madeBy: list(f.made_by).flatMap((m) => (isObj(m) && str(m.id) ? [{ id: str(m.id), name: str(m.name) }] : [])) }]

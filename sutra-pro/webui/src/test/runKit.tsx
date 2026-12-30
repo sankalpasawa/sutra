@@ -35,7 +35,7 @@ export const live = (who: Record<string, number>, tool = ''): object => Object.f
 export const said = (id: number, who: string, text: string, t = '09:00:05', to_user = who !== 'user'): ChatRow => mapChatRow({ id, who, text, t, to_user })!
 /** An open question of the team, as the page has read it from `GET /api/needs-you`. */
 export const ask = (over: Partial<NeedsYouItem> = {}): NeedsYouItem => ({
-  messageId: 41, sessionId: 'cs_ask000000001', kind: 'question', deptId: TEAM, deptName: 'sutra-pulse', text: 'Which colour should the site lean on?', options: ['Blue (recommended)', 'Green'], askedAt: '2026-12-01T09:00:00Z', waitingS: 120, stale: false, changeId: null, ...over,
+  messageId: 41, sessionId: 'cs_ask000000001', kind: 'question', deptId: TEAM, deptName: 'sutra-pulse', text: 'Which colour should the site lean on?', options: ['Blue (recommended)', 'Green'], waitingS: 120, stale: false, changeId: null, ...over,
 })
 
 export interface Given {

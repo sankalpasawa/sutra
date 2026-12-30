@@ -163,10 +163,10 @@ describe('the Working folder group', () => {
 describe('the Limits group', () => {
   it('maps the spend and the guard as the server reads them', () => {
     const l = mapLimits({
-      spend: { limit: 80, spent: 70.5, pct: 0.8812, level: 'warn', line: 'About $70.50 of your $80 monthly limit', unpriced_calls: 2, month: '2026-12' },
+      spend: { limit: 80, spent: 70.5, pct: 0.8812, level: 'warn', line: 'About $70.50 of your $80 monthly limit', unpriced_calls: 2 },
       guard: { enabled: true, level: 'hold', holding: true, top: { continued: false }, line: 'Claude 5-hour window is at 84%, resets 14:05' },
     })
-    expect(l.spend).toMatchObject({ limit: 80, level: 'warn', unpricedCalls: 2, month: '2026-12' })
+    expect(l.spend).toMatchObject({ limit: 80, level: 'warn', unpricedCalls: 2 })
     expect(l.guard).toMatchObject({ enabled: true, level: 'hold', holding: true, continued: false })
     expect(mapLimits({}).spend).toMatchObject({ limit: null, level: 'none', spent: 0 })
   })

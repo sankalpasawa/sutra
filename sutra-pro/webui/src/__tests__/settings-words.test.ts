@@ -16,7 +16,7 @@ import { wireEngineSettings } from '../test/fixtures/settings'
 const NOW = new Date(2026, 11, 4, 10, 0) // a Friday
 
 describe('Usage and limits in words', () => {
-  const limits = (spend: Partial<LimitsState['spend']>, holding = false): LimitsState => ({ spend: { limit: 400, spent: 131.7, pct: 0.33, level: 'ok', line: '', unpricedCalls: 0, month: '2026-12', day: 4, days: 31, ...spend }, guard: { enabled: true, hold: 80, level: 'ok', holding, line: '', continued: false } })
+  const limits = (spend: Partial<LimitsState['spend']>, holding = false): LimitsState => ({ spend: { limit: 400, spent: 131.7, pct: 0.33, level: 'ok', line: '', unpricedCalls: 0, day: 4, days: 31, ...spend }, guard: { enabled: true, hold: 80, level: 'ok', holding, line: '', continued: false } })
 
   it('says the month against its limit, and what waits', () => {
     expect(usageHead(limits({})).h1).toBe('$131.70 of $400 this month.')

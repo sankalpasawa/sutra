@@ -38,7 +38,6 @@ export interface NeedsYouItem {
   text: string
   /** the answer options, in order (button i answers with "Option {i+1}"). */
   options: string[]
-  askedAt: string
   /** how long it has waited, in seconds (the server's clock), or null. */
   waitingS: number | null
   /** waited past 24h. */
@@ -107,7 +106,6 @@ export function mapNeedsYou(r: NeedsYouOut): NeedsYouItem {
     deptName: String(r.dept_name ?? r.dept_id ?? ''),
     text: String(r.text ?? ''),
     options: Array.isArray(r.options) ? r.options.map(String) : [],
-    askedAt: String(r.asked_at ?? ''),
     waitingS: typeof r.waiting_s === 'number' ? r.waiting_s : null,
     stale: Boolean(r.stale),
     changeId: r.change_id ?? null,

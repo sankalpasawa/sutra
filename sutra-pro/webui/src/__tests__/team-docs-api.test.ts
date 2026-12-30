@@ -145,7 +145,6 @@ describe('mapDocRows', () => {
       { label: 'v7', file: 'site/prd-v7.md' },
       { label: 'v8', file: 'site/prd-v8.md' },
     ])
-    expect(rows[0].madeIn).toEqual(['W-3'])
     expect(rows[1].files).toEqual([{ file: 'out/agent.py', name: 'agent.py', madeBy: [{ id: 'W-6', name: 'Gmail reader' }] }])
   })
   it('a payload with no documents group has no rows', () => {
