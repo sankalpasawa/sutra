@@ -6,6 +6,7 @@ import type { ReactElement } from 'react'
 import type { TeamAgent } from '../api/chat'
 import { bootServed, routeFetch } from '../test/liveHarness'
 import type { Harness, RouteTable } from '../test/liveHarness'
+import { sessionWire } from '../test/liveFixtures'
 import { GOLDEN, GOLDEN_SID, tailUrl } from '../test/sessionKit'
 
 const ROW: TeamAgent = {
@@ -161,29 +162,36 @@ describe('the dialog follows the live agent row', () => {
   it('another team agent in the list never replaces the one that is open (the row is found by its session)', async () => {
     await mount({ [`GET ${AGENTS}`]: [{ ...ROW, session_id: 'cs_other', state: 'failed', label: 'Other' }, { ...ROW, usage: { ...ROW.usage, calls: 77 } }] })
     await waitFor(() => expect(fact('Calls')).toBe('77'))
-    expect(screen.getByRole('dialog', { name: 'Writer session' })).toBeTruthy()
+    expect(screen.getByRole('dialog', { name: 'Writer, session' })).toBeTruthy()
     expect(within(screen.getByRole('dialog')).queryByText('Other')).toBeNull()
     expect(header().textContent).toBe('Done')
   })
 })
 
-describe('the team list opens the dialog with its own team and run', () => {
-  it('a click on a row asks GET /api/teams/pulse/agents?run=run-1 for the row of that run', async () => {
+describe('the chat opens the dialog with its own team and run', () => {
+  it('a builder picked in the menu of the chat, every word of it, wide: GET /api/teams/pulse/agents?run=run-1 answers with the row of that run', async () => {
+    const main = 'cs_00000000000b'
     h = routeFetch({
       [tailUrl(GOLDEN_SID)]: GOLDEN,
       'GET /api/teams/pulse/agents': [ROW],
       [`GET ${AGENTS}`]: [{ ...ROW, state: 'failed' }],
-      // the record panel's "What it did" log of that agent in that run
-      'GET /api/activity?dept=pulse&run=run-1&who=writer': { schema: 'activity/1', who: 'writer', found: false, events: [] },
+      ...Object.fromEntries([main, GOLDEN_SID].flatMap((id) => [
+        [`GET /api/chats/${id}`, sessionWire({ id, title: 'Pulse' })],
+        [`GET /api/chats/${id}/messages?after=0&limit=200`, { messages: [], next_after: 0 }],
+      ])),
     })
     unboot = bootServed()
     vi.resetModules()
-    const { TeamAgents } = await import('../components/session/TeamAgents')
-    render(<TeamAgents deptId="pulse" />)
-    fireEvent.click(await screen.findByRole('button', { name: 'See everything it did' }))
-    await screen.findByRole('dialog', { name: 'Writer session' })
-    await waitFor(() => expect(header().textContent).toBe('Failed'))
-    expect(h.calls().map((c) => c.url).filter((u) => u.startsWith('/api/teams/'))).toEqual(['/api/teams/pulse/agents', AGENTS])
+    const { LiveChat } = await import('../components/chat/LiveChat')
+    render(<LiveChat sid={main} deptId="pulse" who="Chief of Staff" />)
+    fireEvent.click(await screen.findByRole('button', { name: /^Chief of Staff/ }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Write the page/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /Builder.*Write the page/ }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /^Every word of it/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Open wide' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Writer, session' })
+    await waitFor(() => expect((dialog.querySelector('.as-state') as HTMLElement).textContent).toBe('Failed'))
+    expect(new Set(h.calls().map((c) => c.url).filter((u) => u.startsWith('/api/teams/')))).toEqual(new Set(['/api/teams/pulse/agents', AGENTS]))
     expect(h.unmatched()).toEqual([])
   })
 })

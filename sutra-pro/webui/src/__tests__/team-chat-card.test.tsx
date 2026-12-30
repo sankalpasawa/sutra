@@ -1,44 +1,24 @@
-import type { ReactNode } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import fixture from '../test/fixtures/teamState.web-design.json'
-import { TEAM_NEIGHBOURS, docReads } from '../test/fixtures/teamNeighbours'
-import { errorEnvelope, routeFetch, type Harness } from '../test/liveHarness'
-import { TeamScreen } from '../screens/TeamScreen'
-
-// the chat is replaced IN THIS TEST ONLY: it records what the team page hands it (the status under the name, the control above the box)
-vi.mock('../components/session/AgentSession', () => ({ AgentSession: () => <div data-testid="agent-session" /> }))
-vi.mock('../components/chat/LiveChat', () => ({
-  LiveChat: (p: { blurb?: string; children?: ReactNode; controls?: ReactNode }) => (
-    <div data-testid="live-chat" data-blurb={p.blurb ?? ''}>
-      {p.children}
-      <div data-testid="chat-controls">{p.controls}</div>
-    </div>
-  ),
-}))
+/** The chat at the right of a project: who it is with, what they do now, the open question at its foot, the other chats of the project, and what a
+ *  saved run shows. The chat itself (LiveChat) is the real one. */
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
+import { RunSide } from '../screens/team/side/RunSide'
+import type { ChatSessionOut } from '../api/chat'
+import { sessionWire, userWire, wire } from '../test/fixtures/chatWire'
+import { errorEnvelope, routeFetch } from '../test/liveHarness'
+import type { Harness, RouteTable } from '../test/liveHarness'
+import { TEAM, ask, mountRun, said } from '../test/runKit'
+import type { Given, Mounted } from '../test/runKit'
 
 const SID = 'cs_27a6fc733411'
-const TASK = 'tsk_0123456789ab'
-const DEPT_ROW = { id: 'web-design', name: 'sutra-pulse', purpose: '', node_status: 'running', session_id: SID, live_task_id: TASK }
-const STATE = 'GET /api/state?dept=web-design&since=0'
-const ARTS = 'GET /api/artifacts?dept=web-design'
+const OLD = 'cs_000000000abc'
 const ASK_URL = 'POST /api/chats/cs_ask000000001/messages'
-const WAITING = { ...fixture, status: 'waiting', step: 4 }
-const ROW = (over: object = {}) => ({
-  message_id: 41,
-  session_id: 'cs_ask000000001',
-  kind: 'question',
-  dept_id: 'web-design',
-  dept_name: 'sutra-pulse',
-  text: 'Which colour should the site lean on?',
-  options: ['Blue (recommended)', 'Green'],
-  asked_at: '2026-12-01T09:00:00Z',
-  waiting_s: 120,
-  stale: false,
-  ...over,
+const chatReads = (sid: string, messages: object[] = [], over: Partial<ChatSessionOut> = {}): RouteTable => ({
+  [`GET /api/chats/${sid}`]: sessionWire({ id: sid, title: 'sutra-pulse', ...over }),
+  [`GET /api/chats/${sid}/messages?after=0&limit=200`]: { messages, next_after: 0 },
+  // what it can run on: read when the menu under the name opens
+  [`GET /api/chats/${sid}/providers`]: { providers: [], effective: { provider: 'claude', model: 'sonnet', effort: 'high' } },
 })
-const reads = (over: Record<string, unknown> = {}) => ({ ...TEAM_NEIGHBOURS, 'GET /api/departments/web-design': DEPT_ROW, [STATE]: WAITING, [ARTS]: { deliverables: [], records: [] }, ...over })
 
 let h: Harness | null = null
 afterEach(() => {
@@ -47,196 +27,175 @@ afterEach(() => {
   h?.restore()
   h = null
 })
-
-function Where(): null {
-  const l = useLocation()
-  ;(globalThis as { __where?: string }).__where = l.pathname + l.search
-  return null
+function open(given: Given = {}, routes: RouteTable = {}): Mounted {
+  h = routeFetch({ 'GET /api/chats?include=archived': [], 'GET /api/teams/web-design/agents': [], ...chatReads(SID), ...routes })
+  return mountRun(<RunSide />, { state: { status: 'waiting', step: 4 }, ...given })
 }
-const where = (): string => (globalThis as { __where?: string }).__where ?? ''
-function mount(path = '/team/web-design?chat=1') {
-  return render(
-    <MemoryRouter initialEntries={[path]}>
-      <Where />
-      <Routes>
-        <Route path="/team/:deptId" element={<TeamScreen />} />
-      </Routes>
-    </MemoryRouter>,
-  )
-}
+const chat = (): Promise<HTMLElement> => screen.findByRole('complementary', { name: 'Chat with the Chief of Staff' })
 const posts = () => h!.calls().filter((c) => c.method === 'POST')
+const card = async (q = 'Which colour should the site lean on?'): Promise<HTMLElement> => screen.findByRole('article', { name: q })
 
-describe('Asha\'s question as a decision card', () => {
-  it('"Asha needs you", the question, the recommended option highlighted and not carrying its mark, and the options as buttons', async () => {
-    h = routeFetch(reads({ 'GET /api/needs-you': [ROW()], [ASK_URL]: { id: 1 } }))
-    mount()
-    const card = (await screen.findByText('Which colour should the site lean on?')).closest('[data-ask-card]') as HTMLElement
-    expect(within(card).getByText('Asha needs you')).toBeInTheDocument()
-    const blue = within(card).getByRole('button', { name: 'Blue Recommended' })
-    expect(blue).toHaveClass('recommended')
-    expect(within(card).getByRole('button', { name: 'Green' })).not.toHaveClass('recommended')
-    expect(card.textContent).not.toContain('(recommended)')
-    fireEvent.click(blue)
-    await waitFor(() => expect(posts()).toHaveLength(1))
-    expect(posts()).toEqual([{ method: 'POST', url: '/api/chats/cs_ask000000001/messages', body: { text: 'Option 1' } }])
+describe('who the chat is with', () => {
+  it('the Chief of Staff, on the project’s own chat, with what they do now under the name', async () => {
+    const page = open({ state: { status: 'running', step: 6 } })
+    const c = await chat()
+    expect(within(c).getByRole('button', { name: /^Chief of Staff/ })).toHaveTextContent('Nothing needs you')
+    expect(within(c).getByRole('switch', { name: 'Decide for me' })).toBeChecked()
+    await waitFor(() => expect(h!.calls().some((x) => x.url === `/api/chats/${SID}`)).toBe(true))
+    page.now({ asks: [ask()] })
+    expect(within(c).getByRole('button', { name: /^Chief of Staff/ })).toHaveTextContent('Waits for you')
   })
 
-  it('a budget option says what it adds, from the engine\'s own tail, and still sends its own number', async () => {
-    h = routeFetch(reads({ 'GET /api/needs-you': [ROW({ options: ['Add and keep going [adds $5]', 'Stop here'] })], [ASK_URL]: { id: 1 } }))
-    mount()
-    const add = await screen.findByRole('button', { name: /Add and keep going/ })
-    expect(within(add).getByText('Adds $5 to the budget')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Stop here' }).querySelector('small')).toBeNull()
-    fireEvent.click(add)
-    await waitFor(() => expect(posts()).toEqual([{ method: 'POST', url: '/api/chats/cs_ask000000001/messages', body: { text: 'Option 1' } }]))
+  it('a project that has no chat yet says so and offers no box to write in', async () => {
+    h = routeFetch({ 'GET /api/chats?include=archived': [], 'GET /api/teams/web-design/agents': [] })
+    mountRun(<RunSide />, { dept: { session_id: null }, state: { status: 'waiting' } })
+    expect(await screen.findByText('The Chief of Staff has no chat with this project yet. It starts with the first thing you ask for.')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).toBeNull()
   })
 
-  it('an approval says what a yes would start, and its buttons answer the card, not the chat', async () => {
-    h = routeFetch(
-      reads({
-        'GET /api/needs-you': [ROW({ kind: 'approval', text: 'Start the Pulse site?', options: [], adds: [{ ref: '$a', name: 'Pulse site' }], change_id: 'chg-1' })],
-        'POST /api/chats/cs_ask000000001/messages': { id: 3 },
-      }),
-    )
-    mount()
-    expect(await screen.findByText('A yes starts Pulse site.')).toBeInTheDocument()
-    expect(within(screen.getByText('A yes starts Pulse site.').closest('[data-ask-card]') as HTMLElement).getByText('Needs your OK')).toBeInTheDocument()
-    expect(screen.queryByLabelText('Your answer')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
-    await waitFor(() => expect(posts()).toEqual([{ method: 'POST', url: '/api/chats/cs_ask000000001/messages', body: { text: 'Yes', choice: { message_id: 41, option: 'Yes' } } }]))
+  it('folds to a strip that still says how it stands, and opens again', async () => {
+    const page = open()
+    fireEvent.click(within(await chat()).getByRole('button', { name: 'Fold the chat' }))
+    expect(page.view()).toMatchObject({ side: '' })
+    const strip = await screen.findByRole('complementary', { name: 'Chat with the Chief of Staff, folded' })
+    expect(strip).toHaveTextContent('Nothing is running')
+    fireEvent.click(within(strip).getByRole('button', { name: 'Open the chat' }))
+    expect(page.view().side).toBe('chat')
+    await chat()
+  })
+})
+
+describe('the open question at the foot of the chat', () => {
+  it('stands in the place of the message box, with the suggested answer marked and not carrying its mark in words', async () => {
+    const page = open({ asks: [ask()] }, { [ASK_URL]: { id: 1 } })
+    const q = await card()
+    expect(within(q).getByText('The Chief of Staff waits for this.')).toBeInTheDocument()
+    const blue = within(q).getByRole('radio', { name: /^Blue/ })
+    expect(blue).toBeChecked()
+    expect(blue.closest('label')).toHaveTextContent('What the team suggests.')
+    expect(within(q).getByRole('radio', { name: 'Green' }).closest('label')).not.toHaveTextContent('suggests')
+    expect(q.textContent).not.toContain('(recommended)')
+    expect(screen.queryByRole('textbox', { name: /^Message/ })).toBeNull()
+    fireEvent.click(within(q).getByRole('radio', { name: 'Green' }))
+    expect(posts()).toEqual([]) // a choice is no answer yet
+    fireEvent.click(within(q).getByRole('button', { name: 'Answer' }))
+    await waitFor(() => expect(posts()).toEqual([{ method: 'POST', url: '/api/chats/cs_ask000000001/messages', body: { text: 'Option 2' } }]))
+    expect(await screen.findByText('Your answer is with the team.')).toBeInTheDocument()
+    expect(page.asksReload).toHaveBeenCalled()
+    expect(page.expect).toHaveBeenCalled()
   })
 
-  it('"Answer later" folds the card to one line and sends nothing; "Answer" opens it again', async () => {
-    h = routeFetch(reads({ 'GET /api/needs-you': [ROW()] }))
-    mount()
-    fireEvent.click(await screen.findByRole('button', { name: 'Answer later' }))
-    expect(screen.queryByRole('button', { name: 'Green' })).toBeNull()
-    expect(screen.getByText('Which colour should the site lean on?')).toBeInTheDocument()
-    expect(posts()).toEqual([])
-    fireEvent.click(within(document.querySelector('[data-ask-card]') as HTMLElement).getByRole('button', { name: 'Answer' }))
-    expect(screen.getByRole('button', { name: 'Green' })).toBeInTheDocument()
-    expect(posts()).toEqual([])
-  })
-
-  it('"or type your own answer" posts the words to the chat of the question', async () => {
-    h = routeFetch(reads({ 'GET /api/needs-you': [ROW({ options: [] })], [ASK_URL]: { id: 2 } }))
-    mount()
-    const box = await screen.findByLabelText('Your answer')
-    expect(box).toHaveAttribute('placeholder', 'Or type your own answer…')
-    fireEvent.change(box, { target: { value: 'Warm yellow' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+  it('own words go to the chat that asked', async () => {
+    open({ asks: [ask({ options: [] })] }, { [ASK_URL]: { id: 2 } })
+    const q = await card()
+    fireEvent.change(within(q).getByRole('textbox', { name: 'Your answer' }), { target: { value: 'Warm yellow' } })
+    fireEvent.click(within(q).getByRole('button', { name: 'Answer' }))
     await waitFor(() => expect(posts()).toEqual([{ method: 'POST', url: '/api/chats/cs_ask000000001/messages', body: { text: 'Warm yellow' } }]))
   })
 
+  it('money: the Budget Manager asks, an option says what it adds, and it still sends its own number', async () => {
+    const text = 'The budget ran out. Raise the budget by $5?'
+    open({ asks: [ask({ text, options: ['Add and keep going [adds $5]', 'Stop here'] })] }, { [ASK_URL]: { id: 1 } })
+    const q = (await screen.findByRole('radio', { name: /^Add and keep going/ })).closest('article')!
+    expect(q.textContent).not.toContain('[adds')
+    expect(within(q).getByRole('radio', { name: /^Add and keep going/ }).closest('label')).toHaveTextContent('Adds $5 to the budget')
+    fireEvent.click(within(q).getByRole('radio', { name: /^Add and keep going/ }))
+    fireEvent.click(within(q).getByRole('button', { name: 'Answer' }))
+    await waitFor(() => expect(posts()).toEqual([{ method: 'POST', url: '/api/chats/cs_ask000000001/messages', body: { text: 'Option 1' } }]))
+  })
+
+  it('an approval says what a yes would start, has no box for words, and answers the card it belongs to', async () => {
+    open({ asks: [ask({ kind: 'approval', text: 'Start the Pulse site?', options: [], adds: [{ ref: '$a', name: 'Pulse site' }] as never, changeId: 'chg-1' })] }, { [ASK_URL]: { id: 3 } })
+    const q = await card('Start the Pulse site?')
+    expect(q).toHaveTextContent('It starts Pulse site.')
+    expect(within(q).queryByRole('textbox')).toBeNull()
+    fireEvent.click(within(q).getAllByRole('radio')[0]!)
+    fireEvent.click(within(q).getByRole('button', { name: 'Answer' }))
+    await waitFor(() => expect(posts()).toEqual([{ method: 'POST', url: '/api/chats/cs_ask000000001/messages', body: { text: 'Yes', choice: { message_id: 41, option: 'Yes' } } }]))
+  })
+
+  it('Later puts it away in one line and sends nothing; Answer brings it back', async () => {
+    open({ asks: [ask()] })
+    fireEvent.click(within(await card()).getByRole('button', { name: 'Later' }))
+    expect(screen.queryByRole('article')).toBeNull()
+    expect(await screen.findByRole('textbox', { name: 'Message Chief of Staff' })).toBeInTheDocument()
+    expect(screen.getByText('One question waits for you.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Answer' }))
+    await card()
+    expect(posts()).toEqual([])
+  })
+
+  it('the second question comes when the first is put off', async () => {
+    open({ asks: [ask(), ask({ messageId: 42, text: 'Which font?', options: ['Serif'] })] })
+    fireEvent.click(within(await card()).getByRole('button', { name: 'Later' }))
+    fireEvent.click(within(await card('Which font?')).getByRole('button', { name: 'Later' }))
+    expect(await screen.findByText('2 questions wait for you.')).toBeInTheDocument()
+  })
+
   it('a refused answer says so on the card and keeps it open', async () => {
-    h = routeFetch(reads({ 'GET /api/needs-you': [ROW()], [ASK_URL]: () => errorEnvelope(409, 'conflict', 'That question was already answered.') }))
-    mount()
-    fireEvent.click(await screen.findByRole('button', { name: 'Green' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('That question was already answered.')
-    expect(screen.getByRole('button', { name: 'Green' })).toBeEnabled()
+    open({ asks: [ask()] }, { [ASK_URL]: () => errorEnvelope(409, 'conflict', 'That question was already answered.') })
+    const q = await card()
+    fireEvent.click(within(q).getByRole('button', { name: 'Answer' }))
+    expect(await within(q).findByRole('alert')).toHaveTextContent('That question was already answered.')
+    expect(within(q).getByRole('button', { name: 'Answer' })).toBeEnabled()
   })
 })
 
-describe('the waiting banner', () => {
-  it('says the team waits and is a status; "Answer" opens the chat on the question and puts focus on its card', async () => {
-    h = routeFetch(reads({ 'GET /api/needs-you': [ROW()] }))
-    mount('/team/web-design')
-    const banner = await screen.findByText('Asha has a question for you.')
-    expect(banner.closest('[role="status"]')).toHaveTextContent('Asha has a question for you. The team waits on your answer.')
-    expect(screen.queryByTestId('live-chat')).toBeNull()
-    fireEvent.click(within(banner.closest('[role="status"]') as HTMLElement).getByRole('button', { name: 'Answer' }))
-    expect(where()).toBe('/team/web-design?chat=1')
-    await waitFor(() => expect(document.activeElement).toBe(document.querySelector('[data-ask-card]')))
+describe('the other chats of the project', () => {
+  const chats = [
+    sessionWire({ id: SID, node_id: TEAM, title: 'sutra-pulse', last_message_id: 9 }),
+    sessionWire({ id: OLD, node_id: TEAM, title: 'The first try', last_message_id: 4 }),
+    sessionWire({ id: 'cs_other', node_id: 'another-team', title: 'Not ours', last_message_id: 5 }),
+    sessionWire({ id: 'cs_fn', node_id: TEAM, kind: 'function', title: 'Planner', last_message_id: 6 }),
+  ]
+
+  it('an earlier chat opens in the same column, without the question and the switch of now, and there is a way back', async () => {
+    open({ asks: [ask()] }, { 'GET /api/chats?include=archived': chats, ...chatReads(OLD, [userWire({ id: 1, session_id: OLD, text: 'Something from before' })], { title: 'The first try' }) })
+    fireEvent.click(within(await chat()).getByRole('button', { name: /^Chief of Staff/ }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: /^Earlier chats/ }))
+    const list = await screen.findByRole('menu', { name: 'Earlier chats of this project' })
+    expect(within(list).getAllByRole('menuitemradio').map((x) => x.textContent)).toEqual(['The first try'])
+    fireEvent.click(within(list).getByRole('menuitemradio'))
+    const old = await screen.findByRole('complementary', { name: 'Chat, The first try' })
+    expect(await within(old).findByText('Something from before')).toBeInTheDocument()
+    expect(old).toHaveTextContent('An earlier chat')
+    expect(within(old).queryByRole('switch')).toBeNull()
+    expect(screen.queryByRole('article', { name: /Which colour/ })).toBeNull()
+    fireEvent.click(within(old).getByRole('button', { name: /^The first try/ }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Back to the chat of now' }))
+    await chat()
   })
 
-  it('"Answer" on a folded card opens it', async () => {
-    h = routeFetch(reads({ 'GET /api/needs-you': [ROW()] }))
-    mount()
-    fireEvent.click(await screen.findByRole('button', { name: 'Answer later' }))
-    expect(screen.queryByRole('button', { name: 'Green' })).toBeNull()
-    const banner = screen.getByText('Asha has a question for you.').closest('[role="status"]') as HTMLElement
-    fireEvent.click(within(banner).getByRole('button', { name: 'Answer' }))
-    expect(await screen.findByRole('button', { name: 'Green' })).toBeInTheDocument()
-  })
-
-  it('is there too while the run is still running with a question open, as the header\'s line says', async () => {
-    h = routeFetch(reads({ [STATE]: { ...fixture, status: 'running', step: 6 }, 'GET /api/needs-you': [ROW()] }))
-    mount('/team/web-design')
-    expect(await screen.findByText('Asha has a question for you.')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Waiting for your answer' })).toBeInTheDocument()
-  })
-
-  it('asks for an OK when the open item is an approval', async () => {
-    h = routeFetch(reads({ 'GET /api/needs-you': [ROW({ kind: 'approval', options: [] })] }))
-    mount('/team/web-design')
-    expect(await screen.findByText('Asha needs your OK.')).toBeInTheDocument()
-    expect(screen.getByText('The team waits on it.')).toBeInTheDocument()
-  })
-
-  it('is not there while nothing waits, nor on a saved run', async () => {
-    h = routeFetch(reads({ [STATE]: fixture }))
-    mount('/team/web-design')
-    await screen.findByRole('heading', { level: 1 })
-    expect(screen.queryByRole('button', { name: 'Answer' })).toBeNull()
-    cleanup()
-    h.restore()
-    h = routeFetch(
-      reads({
-        ...docReads('web-design', 'j2-20261101-100000-aaaa'),
-        'GET /api/needs-you': [ROW()],
-        'GET /api/state?dept=web-design&since=0&run=j2-20261101-100000-aaaa': { ...WAITING, saved: 'j2-20261101-100000-aaaa', paused: { kind: 'fact', msg: '7', questions: [{ question: 'Which colours?', options: [] }], label: 'a fact' } },
-        'GET /api/artifacts?dept=web-design&run=j2-20261101-100000-aaaa': { deliverables: [], records: [] },
-      }),
-    )
-    mount('/team/web-design?run=j2-20261101-100000-aaaa')
-    await screen.findByRole('heading', { level: 1 })
-    expect(screen.queryByText('Asha has a question for you.')).toBeNull()
+  it('a hit of the search opens the chat at that message, in the same column', async () => {
+    const hit = { message_id: 7, session_id: OLD, title: 'The first try', snippet: 'a warm yellow', at: '2026-12-01T09:00:00Z', archived: true }
+    open({}, {
+      ...chatReads(OLD, [userWire({ id: 6, session_id: OLD, text: 'Before it' }), userWire({ id: 7, session_id: OLD, text: 'We want a warm yellow' }), wire({ id: 8, session_id: OLD, text: 'After it' })], { title: 'The first try' }),
+      ...chatReads(SID, [], { kind: 'department', node_id: TEAM }),
+      'GET /api/chats/search?q=yellow&scope=dept%3Aweb-design&include=archived': { results: [hit] },
+    })
+    fireEvent.click(within(await chat()).getByRole('button', { name: /^Chief of Staff/ }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Look something up in this chat' }))
+    fireEvent.change(await screen.findByRole('searchbox'), { target: { value: 'yellow' } })
+    fireEvent.click(await screen.findByRole('button', { name: /warm yellow/ }))
+    const line = (await screen.findByText('We want a warm yellow')).closest('[data-mid]')
+    expect(line).toHaveAttribute('aria-current', 'true')
+    expect(document.querySelectorAll('[aria-current="true"][data-mid]')).toHaveLength(1)
   })
 })
 
-describe('Asha\'s chat besides the conversation', () => {
-  it('her live status is under her name: waiting for you, else the step she is on, else the team at work', async () => {
-    h = routeFetch(reads({ 'GET /api/needs-you': [ROW()] }))
-    mount()
-    expect(await screen.findByTestId('live-chat')).toHaveAttribute('data-blurb', 'Waiting for you')
-    cleanup()
-    h.restore()
-    h = routeFetch(reads({ [STATE]: { ...fixture, status: 'running', step: 3 } }))
-    mount()
-    expect(await screen.findByTestId('live-chat')).toHaveAttribute('data-blurb', 'Pricing the plan')
-    cleanup()
-    h.restore()
-    h = routeFetch(reads({ [STATE]: { ...fixture, status: 'running', step: 6 } }))
-    mount()
-    expect(await screen.findByTestId('live-chat')).toHaveAttribute('data-blurb', 'Working with the team')
-  })
-
-  it('the people\'s own lines come with their face and the time', async () => {
-    const stream = [
-      { id: 1, t: '09:38', who: 'mira', role: 'Writer', text: 'Finished hero copy' },
-      { id: 2, t: '09:41', who: 'kabir', role: 'Designer', text: 'Finished the layout' },
-      { id: 3, t: '09:42', who: '', role: 'Planner', text: 'Backstage note' },
-    ]
-    h = routeFetch(reads({ [STATE]: { ...fixture, status: 'running', step: 6, studio: { ...fixture.studio, stream } } }))
-    mount()
-    const list = await screen.findByRole('list', { name: 'What the team did' })
-    const rows = within(list).getAllByRole('listitem')
-    expect(rows.map((r) => r.textContent)).toEqual(['Mira finished hero copy09:38', 'Kabir finished the layout09:41'])
-    expect(rows[1].querySelector('.tav[data-who="kabir"]')).not.toBeNull()
-  })
-
-  it('a Stop control sits above the message box while the run runs: it reads the live task again and posts the stop', async () => {
-    h = routeFetch(reads({ [STATE]: { ...fixture, status: 'running', step: 6 }, [`POST /api/tasks/${TASK}/stop`]: { id: TASK }, 'GET /api/departments/web-design': DEPT_ROW }))
-    mount()
-    fireEvent.click(await within(await screen.findByTestId('chat-controls')).findByRole('button', { name: 'Stop' }))
-    await waitFor(() => expect(posts()).toEqual([{ method: 'POST', url: `/api/tasks/${TASK}/stop`, body: {} }]))
-    expect(await screen.findByText('Stopping. The team will stop in a moment.')).toBeInTheDocument()
-  })
-
-  it('no Stop while the team only waits', async () => {
-    h = routeFetch(reads())
-    mount()
-    await screen.findByTestId('live-chat')
-    expect(within(screen.getByTestId('chat-controls')).queryByRole('button')).toBeNull()
+describe('a saved run', () => {
+  const RUN = 'j2-20261101-100000-aaaa'
+  it('shows what was said in it, asks nothing and takes no words, and leads back to now', async () => {
+    h = routeFetch({})
+    mountRun(<RunSide />, { run: RUN, asks: [ask()], chat: [said(1, 'user', 'Build a page', '10:00:01'), said(2, 'identity', 'Here is the plan', '10:00:09'), said(3, 'audit', 'A note among the team', '10:01:00', false)] })
+    const c = await chat()
+    expect(within(c).getByText('Build a page')).toBeInTheDocument()
+    expect(within(c).getByText('Here is the plan')).toBeInTheDocument()
+    expect(within(c).queryByText('A note among the team')).toBeNull()
+    expect(within(c).queryByRole('textbox')).toBeNull()
+    expect(within(c).queryByRole('switch')).toBeNull()
+    expect(screen.queryByRole('article', { name: /Which colour/ })).toBeNull()
+    expect(within(c).getByRole('link', { name: 'go back to now' })).toHaveAttribute('href', `/team/${TEAM}`)
+    expect(h.calls()).toEqual([])
   })
 })

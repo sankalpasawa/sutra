@@ -134,10 +134,10 @@ describe('the Terminal tab', () => {
     runLive = true
     render(<AgentSession sessionId={SID} />)
     await openTerminal()
-    await waitFor(() => expect(shown()).toContain('IN  AGENT Budget lead (Priority) → W-3\n  message 1\nreply of call 1\n'))
+    await waitFor(() => expect(shown()).toContain('IN  AGENT Budget Manager → W-3\n  message 1\nreply of call 1\n'))
     messages = [...messages, m(2, 'W-3', 'coordination')]
     await pass(2 * IDLE_POLL_MS)
-    await waitFor(() => expect(shown()).toBe('── Call 1\nIN  AGENT Budget lead (Priority) → W-3\n  message 1\nOUT W-3 → Scheduler (Coordination)\n  message 2\n'))
+    await waitFor(() => expect(shown()).toBe('── Call 1\nIN  AGENT Budget Manager → W-3\n  message 1\nOUT W-3 → Orchestrator\n  message 2\n'))
   })
 
   it('follows a running call and writes only what is new; its end and its row change nothing on the screen', async () => {

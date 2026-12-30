@@ -1,4 +1,4 @@
-import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { fetchNode, mapNode, statsText, usageText } from '../api/node'
 import type { NodeDetailWire } from '../api/node'
@@ -177,6 +177,8 @@ afterEach(() => {
 const RULES = { 'GET /api/departments/web/rules': { rules: [], max_rules: 10, max_chars: 200, full: false, pack: null, rev: 'r0' } }
 /** A node the engine reports running asks its team's quiet verdict (D621, the one read the graph and the cards share): GET /api/state?dept=. A run with something active has none. */
 const STATE = { 'GET /api/state?dept=web&since=1000000000': { status: 'running' } }
+/** A chat that is part of a team also asks who else of the team can be talked to (GET /api/teams/{id}/agents). */
+const AGENTS = { 'GET /api/teams/web/agents': [] }
 const urls = (): string[] => h.calls().map((c) => `${c.method} ${c.url}`)
 
 describe('NodeDrawer in the served app', () => {
@@ -205,6 +207,7 @@ describe('NodeDrawer in the served app', () => {
   it('the Chat tab is the shared LiveChat: it reads exactly the session and the messages of the node chat', async () => {
     mount({
       [nodeUrl('web.identity')]: FN,
+      ...AGENTS,
       [sessionUrl(FN_SID)]: fnSession,
       [messagesUrl(FN_SID)]: { messages: [], next_after: 0 },
     })
@@ -212,11 +215,11 @@ describe('NodeDrawer in the served app', () => {
     await screen.findByRole('heading', { name: 'Identity · Client Lead' })
     fireEvent.click(screen.getByRole('tab', { name: 'Chat' }))
 
-    expect(await screen.findByText('No messages yet.')).toBeInTheDocument()
-    expect(root.querySelector('aside.lc')).not.toBeNull()
+    expect(await screen.findByText('Nothing was said here yet.')).toBeInTheDocument()
+    expect(root.querySelector('aside.chat')).not.toBeNull()
     // the session row and the messages load side by side: the set is exact, their order is not
     expect(urls()[0]).toBe(nodeUrl('web.identity'))
-    expect(urls().slice(1).sort()).toEqual([messagesUrl(FN_SID), sessionUrl(FN_SID)].sort())
+    expect(urls().slice(1).sort()).toEqual([messagesUrl(FN_SID), sessionUrl(FN_SID), 'GET /api/teams/web/agents'].sort())
   })
 
   it('the Session tab reads the node session transcript (the newest 100 events) and draws the shared AgentSession', async () => {
@@ -236,6 +239,7 @@ describe('NodeDrawer in the served app', () => {
   it('an atom card in the chat shows its label and goal; no message body is empty (no hollow pill)', async () => {
     mount({
       [nodeUrl('web.identity')]: FN,
+      ...AGENTS,
       [sessionUrl(FN_SID)]: fnSession,
       [messagesUrl(FN_SID)]: { messages: [cardMsg(1, cards.atom, { session_id: FN_SID, who: 'Identity' })], next_after: 1 },
     })
@@ -245,7 +249,7 @@ describe('NodeDrawer in the served app', () => {
 
     expect(await screen.findByText('Check links')).toBeInTheDocument()
     expect(screen.getByText('Every link opens')).toBeInTheDocument()
-    const bodies = Array.from(root.querySelectorAll('.lc-msg-body'))
+    const bodies = Array.from(root.querySelectorAll('[data-mid]'))
     expect(bodies.length).toBeGreaterThan(0)
     for (const b of bodies) expect((b.textContent ?? '').trim()).not.toBe('')
   })
@@ -255,6 +259,7 @@ describe('NodeDrawer in the served app', () => {
       [nodeUrl('web')]: DEPT,
       ...RULES,
       ...STATE,
+      ...AGENTS,
       [sessionUrl(DEPT_SID)]: deptSession(false),
       [messagesUrl(DEPT_SID)]: { messages: [], next_after: 0 },
     })
@@ -262,7 +267,7 @@ describe('NodeDrawer in the served app', () => {
     await screen.findByRole('heading', { name: 'Web' })
     fireEvent.click(screen.getByRole('tab', { name: 'Chat' }))
 
-    expect(await screen.findByText('This chat is read-only.')).toBeInTheDocument()
+    expect(await screen.findByText('This chat can be read, not written in.')).toBeInTheDocument()
     expect(screen.queryByRole('textbox')).toBeNull()
   })
 
@@ -271,6 +276,7 @@ describe('NodeDrawer in the served app', () => {
       [nodeUrl('web')]: DEPT,
       ...RULES,
       ...STATE,
+      ...AGENTS,
       [sessionUrl(DEPT_SID)]: deptSession(true),
       [messagesUrl(DEPT_SID)]: { messages: [], next_after: 0 },
     })
@@ -279,15 +285,18 @@ describe('NodeDrawer in the served app', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Chat' }))
 
     expect(await screen.findByRole('textbox', { name: 'Message Web' })).toBeInTheDocument()
-    // the node variant opens on "Ask the model" (the org variant would open on "Tell the team")
-    expect(screen.getByRole('button', { name: 'Ask the model' })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByRole('button', { name: 'Tell the team' })).toHaveAttribute('aria-pressed', 'false')
+    // a node's chat answers here to begin with (the company's chat would send the words to the team); the choice stands in the menu under its name
+    fireEvent.click(screen.getByRole('button', { name: /^Web/ }))
+    const where = within(await screen.findByRole('menu', { name: 'This chat' })).getByRole('radiogroup', { name: 'Where your words go' })
+    expect(within(where).getByRole('radio', { name: 'Answered here' })).toBeChecked()
+    expect(within(where).getByRole('radio', { name: 'To the team' })).not.toBeChecked()
     expect(h.calls().every((c) => c.method === 'GET')).toBe(true)
   })
 
   it('a function node chat takes notes (steer), not messages', async () => {
     mount({
       [nodeUrl('web.identity')]: FN,
+      ...AGENTS,
       [sessionUrl(FN_SID)]: fnSession,
       [messagesUrl(FN_SID)]: { messages: [], next_after: 0 },
     })
@@ -295,8 +304,9 @@ describe('NodeDrawer in the served app', () => {
     await screen.findByRole('heading', { name: 'Identity · Client Lead' })
     fireEvent.click(screen.getByRole('tab', { name: 'Chat' }))
 
-    expect(await screen.findByRole('textbox', { name: 'Note to Identity' })).toBeInTheDocument()
-    expect(screen.queryByRole('textbox', { name: 'Message Identity' })).toBeNull()
+    expect(await screen.findByRole('textbox')).toHaveAttribute('placeholder', 'A note for the Identity, read at the next step…')
+    fireEvent.click(screen.getByRole('button', { name: /^Identity/ }))
+    expect(within(await screen.findByRole('menu', { name: 'This chat' })).queryByRole('radiogroup')).toBeNull()
   })
 
   it('a node with no session says so on both tabs and makes no chat or transcript request', async () => {

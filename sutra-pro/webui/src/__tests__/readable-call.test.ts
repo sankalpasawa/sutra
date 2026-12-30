@@ -199,11 +199,11 @@ describe('readCall: one call, readable', () => {
 
 describe('who: the name the app shows for a role', () => {
   it('a person by their name, a backstage agent by its plain name, both with the agent after it', () => {
-    expect(who('identity')).toBe('Asha (Identity)')
-    expect(who('Audit')).toBe('Nora (Audit)')
-    expect(who('adaptation')).toBe('Planner (Adaptation)')
-    expect(who('Priority')).toBe('Budget lead (Priority)')
-    expect(who('coordination')).toBe('Scheduler (Coordination)')
+    expect(who('identity')).toBe('Chief of Staff')
+    expect(who('Audit')).toBe('Reviewer')
+    expect(who('adaptation')).toBe('Planner')
+    expect(who('Priority')).toBe('Budget Manager')
+    expect(who('coordination')).toBe('Orchestrator')
   })
   it('the Requester is You, a builder is its step, anything else as written', () => {
     expect(who('Requester (you)')).toBe('You')

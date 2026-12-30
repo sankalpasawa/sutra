@@ -241,7 +241,7 @@ function Chat({
     : (home && placeholder) || (mode === 'team' ? 'Tell the team what to do next…' : ask ? 'Ask a question. Nothing is changed…' : 'Ask anything, or tell the team a change…')
 
   return (
-    <aside className={`chat${fold ? ' col' : ''}`} aria-label={`Chat with the ${title}`}>
+    <aside className={`chat${fold ? ' col' : ''}`} aria-label={(home && name) || agent ? `Chat with the ${title}` : `Chat, ${title}`}>
       <header className="ch-head">
         <Face kind={them.kind} no={them.no} size={28} state={home ? state : agent?.live ? 'work' : 'idle'} />
         <Menu

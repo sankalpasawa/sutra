@@ -123,35 +123,35 @@ describe('who gave an agent its input, and who its reply went to', () => {
 
   it('names a human and an agent apart, puts each input under the call it was for, and each reply after it', () => {
     expect(text({ events: [made(1, 1), made(2, 4), made(7, 9)], messages: TALK })).toEqual([
-      '── Call 1', 'IN  HUMAN You → Asha (Identity)', '  Build a page', 'OUT Asha (Identity) → You', '  Which menu?', '',
-      '── Call 2', 'IN  HUMAN You → Asha (Identity)', '  You choose', 'OUT Asha (Identity) → Planner (Adaptation)', '  the charter is recorded', '',
-      '── Call 7', 'IN  AGENT Nora (Audit) → Asha (Identity)', '  all pass', 'OUT Asha (Identity) → You', '  Done',
+      '── Call 1', 'IN  HUMAN You → Chief of Staff', '  Build a page', 'OUT Chief of Staff → You', '  Which menu?', '',
+      '── Call 2', 'IN  HUMAN You → Chief of Staff', '  You choose', 'OUT Chief of Staff → Planner', '  the charter is recorded', '',
+      '── Call 7', 'IN  AGENT Reviewer → Chief of Staff', '  all pass', 'OUT Chief of Staff → You', '  Done',
     ])
   })
 
   it('the engine\'s own code is neither a human nor an agent', () => {
-    expect(text({ events: [made(1, 1)], messages: [msg(1, 'validator', ['identity'], 'Charter valid')] })[1]).toBe('IN  CODE Validator → Asha (Identity)')
+    expect(text({ events: [made(1, 1)], messages: [msg(1, 'validator', ['identity'], 'Charter valid')] })[1]).toBe('IN  CODE Validator → Chief of Staff')
   })
 
   it('a second call with nothing new says so, and a reply that was sent to no one is still shown', () => {
     expect(text({ events: [made(1, 1), made(2, 1)], messages: TALK.slice(0, 2) })).toEqual([
-      '── Call 1', 'IN  HUMAN You → Asha (Identity)', '  Build a page', 'reply 1', '',
-      '── Call 2', 'IN  no new message: it goes on from before', 'OUT Asha (Identity) → You', '  Which menu?',
+      '── Call 1', 'IN  HUMAN You → Chief of Staff', '  Build a page', 'reply 1', '',
+      '── Call 2', 'IN  no new message: it goes on from before', 'OUT Chief of Staff → You', '  Which menu?',
     ])
   })
 
   it('messages answered without a call stand after the calls, each turn apart', () => {
     const talk = [...TALK.slice(0, 2), msg(3, 'audit', ['identity'], 'ping'), msg(4, 'identity', ['audit'], 'pong')]
-    expect(text({ events: [made(1, 1)], messages: talk }).slice(3)).toEqual(['OUT Asha (Identity) → You', '  Which menu?', '', 'IN  AGENT Nora (Audit) → Asha (Identity)', '  ping', 'OUT Asha (Identity) → Nora (Audit)', '  pong'])
+    expect(text({ events: [made(1, 1)], messages: talk }).slice(3)).toEqual(['OUT Chief of Staff → You', '  Which menu?', '', 'IN  AGENT Reviewer → Chief of Staff', '  ping', 'OUT Chief of Staff → Reviewer', '  pong'])
   })
 
   it('a running call shows its input while it works, and its row and reply only add to that', () => {
     const work = [userPrompt(0, 'STATE:\n{"a": 1}\n\nYOUR TURN: go'), toolUse(1, 'a', 'Bash', { command: 'make' }), toolResult(2, 'a', 'built')]
     const sessions = new Map([['s', { events: work, more: false }]])
     const live = text({ events: [made(1, 1)], messages: TALK.slice(0, 3), sessions, running: { call: 2, session: 's', live: true } })
-    expect(live.slice(-5)).toEqual(['── Call 2', 'IN  HUMAN You → Asha (Identity)', '  You choose', '$ make', '  built'])
+    expect(live.slice(-5)).toEqual(['── Call 2', 'IN  HUMAN You → Chief of Staff', '  You choose', '$ make', '  built'])
     const after = text({ events: [made(1, 1), made(2, 4, 'x', 's')], messages: TALK.slice(0, 4), sessions, running: { call: 2, session: 's', live: true } })
-    expect(after).toEqual([...live, 'OUT Asha (Identity) → Planner (Adaptation)', '  the charter is recorded'])
+    expect(after).toEqual([...live, 'OUT Chief of Staff → Planner', '  the charter is recorded'])
   })
 
   it('the record a session ends with reads as words until the message is sent, and is not written twice', () => {

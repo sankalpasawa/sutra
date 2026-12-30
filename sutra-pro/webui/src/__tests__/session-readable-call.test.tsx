@@ -63,10 +63,10 @@ describe('a function agent call that reads as messages', () => {
     const turn = container.querySelector('[data-turn]') as HTMLElement
     // the message that woke it, on the other side, with who wrote it and to whom
     const woke = turn.querySelector('.as-rc-in') as HTMLElement
-    expect(woke.querySelector('.as-rc-who')).toHaveTextContent('W-2 → Scheduler (Coordination)')
+    expect(woke.querySelector('.as-rc-who')).toHaveTextContent('W-2 → Orchestrator')
     expect(woke).toHaveTextContent('I wrote specs/safety.md.')
     // what it wrote: from the agent's plain name to the next one's
-    expect(turn.querySelector('.as-rc-out .as-rc-who')).toHaveTextContent('Scheduler (Coordination) → Budget lead (Priority)')
+    expect(turn.querySelector('.as-rc-out .as-rc-who')).toHaveTextContent('Orchestrator → Budget Manager')
     expect(turn.querySelector('.as-rc-details')).toHaveTextContent('Ready nowW-1, W-2')
     expect(turn.querySelector('.as-rc-details')).toHaveTextContent('Run orderW-1, W-2, W-3')
     expect(turn.querySelector('.as-rc-given')).toHaveTextContent('Looking atCharter: Pulse: 30 done-when items · Workflows: 3 registered (2 done, 1 held)')

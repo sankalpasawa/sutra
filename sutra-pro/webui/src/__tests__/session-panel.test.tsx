@@ -69,11 +69,10 @@ async function openPanel() {
 describe('AgentSessionPanel', () => {
   it('is a dialog: the facts of the agent row on the left, its session on the right', async () => {
     await openPanel()
-    const dialog = screen.getByRole('dialog', { name: 'Writer session' })
+    const dialog = screen.getByRole('dialog', { name: 'Writer, session' })
     expect(dialog).toHaveAttribute('aria-modal', 'true')
     const facts = Object.fromEntries(Array.from(dialog.querySelectorAll('.as-fact')).map((f) => [f.querySelector('dt')?.textContent, f.querySelector('dd')?.textContent]))
     expect(facts).toMatchObject({
-      Role: 'Step',
       State: 'running',
       Model: 'claude · sonnet · high',
       Calls: '12',

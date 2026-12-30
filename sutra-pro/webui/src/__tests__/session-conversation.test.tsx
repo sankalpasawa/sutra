@@ -212,7 +212,8 @@ describe('tool cards and thinking', () => {
     const { container } = mount()
     await screen.findByText('Run it')
     const card = container.querySelector('.as-tool') as HTMLElement
-    expect(card.querySelector('.as-badge')).toHaveTextContent('$')
+    expect(card).toHaveClass('as-kind-run')
+    expect(card.querySelector('.as-badge svg')).not.toBeNull()
     expect(card.querySelector('.as-tool-name')).toHaveTextContent('Bash')
     expect(card.querySelector('.as-tool-sum')).toHaveTextContent('ls /work/x')
     expect(card.querySelector('.as-tool-sum')).toHaveAttribute('title', 'ls /work/x')
@@ -545,9 +546,9 @@ describe('what is shown when there is nothing to show (never a blank panel)', ()
     })
     const { container } = mount(<AgentSession deptId="web" agent="identity" runId="run-1" />)
     await screen.findByText('Agent prompt')
-    expect(container.querySelector('.as-name')).toHaveTextContent('Identity')
-    expect(container.querySelector('.as-chip')).toHaveTextContent('function · sonnet')
-    expect(container.querySelector('.as-letter')).toHaveTextContent('I')
+    expect(container.querySelector('.as-name')).toHaveTextContent('Chief of Staff')
+    expect(container.querySelector('.as-chip')?.textContent).toBe('sonnet')
+    expect(container.querySelector('.as-face svg')).not.toBeNull()
   })
 
   it('a failed agent says Failed in the header', async () => {

@@ -1,203 +1,208 @@
-import type { ReactNode } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+/** The "…" of a run: what it offers in which state, where each item leads, and the exact write behind the ones that change something. */
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import fixture from '../test/fixtures/teamState.web-design.json'
-import { TEAM_NEIGHBOURS, docReads } from '../test/fixtures/teamNeighbours'
-import { routeFetch, type Harness } from '../test/liveHarness'
-import type { AuditRow } from '../api/project'
-import { TeamScreen } from '../screens/TeamScreen'
+import { RunMenu } from '../screens/team/side/RunMenu'
+import { sectionsStore } from '../hooks/useSections'
+import { errorEnvelope, routeFetch } from '../test/liveHarness'
+import type { Harness, RouteTable } from '../test/liveHarness'
+import { TEAM, file, flow, mountRun, said } from '../test/runKit'
+import type { Given, Mounted } from '../test/runKit'
 
-vi.mock('../components/session/AgentSession', () => ({ AgentSession: () => <div data-testid="agent-session" /> }))
-vi.mock('../components/chat/LiveChat', () => ({ LiveChat: (p: { children?: ReactNode }) => <div data-testid="live-chat">{p.children}</div> }))
-
-const DEPT = { id: 'web-design', name: 'sutra-pulse', purpose: '', node_status: 'running', session_id: 'cs_27a6fc733411', live_task_id: 'tsk_0123456789ab' }
-const STATE = 'GET /api/state?dept=web-design&since=0'
-const ARTS = 'GET /api/artifacts?dept=web-design'
+const SECTIONS = { version: 2, sections: [{ id: 'sec_hr0001', name: 'People', teams: [], collapsed: false, archived: false }], archived_teams: [] }
 const FOLDER = 'GET /api/teams/web-design/folder'
-const PRJ = 'prj_0000000a1b2c'
-const READS = { ...TEAM_NEIGHBOURS, 'GET /api/departments/web-design': DEPT, [STATE]: fixture, [ARTS]: { deliverables: [], records: [] } }
+const SAVED = 'j2-20261101-100000-aaaa'
+const RESULT = { name: 'site', label: 'The site', form: 'page', file: 'site/index.html', version: 1 }
+const FINISHED: Given = { state: { status: 'waiting', outcome: 'Done' }, chat: [said(1, 'user', 'Build a page')], made: { deliverables: [RESULT], records: 1 } as unknown as Given['made'] }
 
 let h: Harness | null = null
-afterEach(() => {
+afterEach(async () => {
   cleanup()
+  await sectionsStore.settled()
   expect(h?.unmatched() ?? []).toEqual([])
   h?.restore()
   h = null
   vi.unstubAllGlobals()
 })
+const writes = () => h!.calls().filter((c) => c.method !== 'GET')
 
-function Where(): null {
-  const l = useLocation()
-  ;(globalThis as { __where?: string }).__where = l.pathname + l.search
-  return null
+let renamed = 0
+async function open(given: Given, routes: RouteTable = {}): Promise<{ page: Mounted; menu: HTMLElement }> {
+  renamed = 0
+  h = routeFetch({ 'GET /api/departments': [], 'GET /api/needs-you': [], 'GET /api/sections': SECTIONS, 'PUT /api/sections': ({ body }) => JSON.parse(String(body)) as object, ...routes })
+  const page = mountRun(<RunMenu onRename={() => (renamed += 1)} />, given)
+  return { page, menu: await openAgain() }
 }
-const where = (): string => (globalThis as { __where?: string }).__where ?? ''
+async function openAgain(): Promise<HTMLElement> {
+  fireEvent.click(screen.getByRole('button', { name: 'More for sutra-pulse' }))
+  return screen.findByRole('menu', { name: 'sutra-pulse options' })
+}
+const item = (menu: HTMLElement, name: string | RegExp): HTMLElement => within(menu).getByRole('menuitem', { name })
+const names = (menu: HTMLElement): string[] => within(menu).getAllByRole('menuitem').map((x) => x.querySelector('.k-gr')!.firstChild!.textContent!)
+const off = (menu: HTMLElement): string[] => within(menu).getAllByRole('menuitem').filter((x) => x.getAttribute('aria-disabled') === 'true').map((x) => x.querySelector('.k-gr')!.textContent!)
 
-function mount(path = '/team/web-design') {
-  return render(
-    <MemoryRouter initialEntries={[path]}>
-      <Where />
-      <Routes>
-        <Route path="/team/:deptId" element={<TeamScreen />} />
-        <Route path="/attention" element={<p>the attention page</p>} />
-      </Routes>
-    </MemoryRouter>,
-  )
-}
-const heading = () => screen.findByRole('heading', { level: 1, name: 'Take the decisions for me' })
-async function openMenu(): Promise<HTMLElement> {
-  await heading()
-  fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
-  return screen.findByRole('menu', { name: 'More actions' })
-}
-
-describe('the team header: the live line', () => {
-  it('says what the run is doing in one line, and opens "Decisions so far" from the newest plan that ran in the team', async () => {
-    const audit: AuditRow[] = [
-      { seq: 1, at: '2026-11-02T09:00:05', action: 'project.created', actor: 'owner', reason: '', decision: 'n/a' },
-      { seq: 2, at: '2026-11-02T09:01:00', action: 'node.spawned', actor: 'conductor', reason: '', decision: 'n/a' },
-      { seq: 3, at: '2026-11-02T09:02:00', action: 'project.paused', actor: 'owner', reason: '', decision: 'n/a' },
-    ]
-    h = routeFetch({
-      ...READS,
-      'GET /api/projects': [
-        { id: 'prj_0000000a9999', status: 'done', caps: { plan: [{ ref: 'a1', dept: 'other-team' }] } },
-        { id: PRJ, status: 'running', caps: { plan: [{ ref: 'a1', dept: 'web-design' }] } },
-      ],
-      [`GET /api/projects/${PRJ}`]: { project: { id: PRJ, status: 'running', caps: {} }, nodes: [], edges: [], caps: {}, spend: {}, approvals: [], cards: [], system_cards: [], questions: [], request: '', last_message_seq: 0 },
-      [`GET /api/projects/${PRJ}/audit?after=0&limit=500`]: audit,
-    })
-    mount()
-    await heading()
-    // nothing about the decisions is read until the line is opened
-    expect(h.calls().some((c) => c.url.startsWith('/api/projects'))).toBe(false)
-    fireEvent.click(await screen.findByRole('button', { name: 'Reading your request' }))
-    const feed = await screen.findByRole('region', { name: 'Decisions so far' })
-    await waitFor(() => expect(within(feed).getAllByRole('listitem').map((r) => r.textContent)).toEqual(['09:02YYou · The project was paused', '09:00YYou · The project was started']))
+describe('what the menu offers', () => {
+  it('a finished run: everything, and nothing is off', async () => {
+    const { menu } = await open(FINISHED)
+    await waitFor(() => expect(off(menu)).toEqual([]))
+    expect(names(menu)).toEqual([
+      'Rename', 'Move to a section', 'What the team knows', 'Earlier versions and runs', 'All activity', 'Run report',
+      'Open the folder', 'Copy the folder’s path', 'Download all files', 'Save as a recipe', 'Start over', 'Archive', 'Delete…',
+    ])
   })
 
-  it('says so when no plan has run in the team', async () => {
-    h = routeFetch({ ...READS, 'GET /api/projects': [{ id: PRJ, status: 'done', caps: { plan: [{ ref: 'a1', dept: 'other-team' }] } }] })
-    mount()
-    await heading()
-    fireEvent.click(await screen.findByRole('button', { name: 'Reading your request' }))
-    expect(await screen.findByText('No plan has run in this project yet, so nothing has changed it.')).toBeInTheDocument()
+  it('a run at work cannot be started over, archived or deleted, has no recipe yet, and says why', async () => {
+    const { menu } = await open({ chat: FINISHED.chat })
+    await waitFor(() => expect(off(menu)).not.toContain('Move to a sectionYour sections could not be read'))
+    const busy = 'It is at work. Stop it first.'
+    expect(off(menu)).toEqual(['Open the folderNothing is made yet', 'Download all filesNothing is made yet', 'Save as a recipeWhen the work is finished', `Start over${busy}`, `Archive${busy}`, `Delete…${busy}`])
+    fireEvent.click(item(menu, /^Delete/))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(writes()).toEqual([])
   })
 
-  it('says so when the decisions could not be read', async () => {
-    h = routeFetch({ ...READS, 'GET /api/projects': () => new Response(JSON.stringify({ error: { code: 'boom', message: 'boom' } }), { status: 500, headers: { 'Content-Type': 'application/json' } }) })
-    mount()
-    await heading()
-    fireEvent.click(await screen.findByRole('button', { name: 'Reading your request' }))
-    expect(await screen.findByText('What changed could not be read. Try again.')).toBeInTheDocument()
+  it('a project where nothing ran yet has no history, no files and nothing to start over', async () => {
+    const { menu } = await open({ state: { status: 'waiting' } })
+    expect(names(menu)).toEqual(['Rename', 'Move to a section', 'What the team knows', 'Copy the folder’s path', 'Archive', 'Delete…'])
+  })
+
+  it('a saved run is not started over; a project in the archive only shows what it holds', async () => {
+    const { menu, page } = await open({ ...FINISHED, run: SAVED })
+    expect(names(menu)).not.toContain('Start over')
+    page.now({ run: undefined, archived: true })
+    expect(names(menu)).toEqual(['What the team knows', 'Earlier versions and runs', 'All activity', 'Run report', 'Open the folder', 'Copy the folder’s path', 'Download all files', 'Save as a recipe'])
   })
 })
 
-describe('the team header: the bell and the chat button', () => {
-  it('the bell carries the shared attention count and goes to Attention', async () => {
-    h = routeFetch({ ...READS, 'GET /api/needs-you': [{ message_id: 1, session_id: 's', kind: 'question', dept_id: 'web-design', text: 'a?' }, { message_id: 2, session_id: 's', kind: 'question', dept_id: 'other', text: 'b?' }] })
-    mount()
-    await heading()
-    const bell = await screen.findByRole('button', { name: 'Attention, 2 waiting' })
-    expect(within(bell).getByRole('img', { name: '2 waiting' })).toHaveTextContent('2')
-    fireEvent.click(bell)
-    expect(where()).toBe('/attention')
+describe('where the items lead', () => {
+  it('Rename, the earlier versions and all activity open on the page itself', async () => {
+    const { menu, page } = await open(FINISHED)
+    fireEvent.click(item(menu, 'Rename'))
+    expect(renamed).toBe(1)
+    fireEvent.click(item(await openAgain(), 'Earlier versions and runs'))
+    fireEvent.click(item(await openAgain(), 'All activity'))
+    expect(page.went).toEqual([{ side: 'earlier', of: '' }, { side: 'activity', of: '' }])
   })
 
-  it('"Chat with Asha" carries Asha\'s face', async () => {
-    h = routeFetch(READS)
-    mount()
-    await heading()
-    expect(screen.getByRole('button', { name: 'Chat with Asha' }).querySelector('.tav[data-who="asha"]')).not.toBeNull()
+  it('What the team knows is a page of its own', async () => {
+    const { menu, page } = await open(FINISHED)
+    fireEvent.click(item(menu, /^What the team knows/))
+    expect(page.path()).toBe(`/team/${TEAM}/knows`)
+  })
+
+  it('Run report opens on the task of this very run, and on the newest one when the server no longer knows it', async () => {
+    const runs = 'GET /api/departments/web-design/runs'
+    const { menu, page } = await open({ ...FINISHED, run: SAVED }, { [runs]: [{ run_id: 'j2-other', task_id: 'tsk_1' }, { run_id: SAVED, task_id: 'tsk_2' }] })
+    fireEvent.click(item(menu, /^Run report/))
+    await waitFor(() => expect(page.path()).toBe('/settings/diagnostics?run=tsk_2&view=summary'))
+    cleanup()
+    h!.restore()
+    const other = await open(FINISHED, { [runs]: () => errorEnvelope(500, 'boom', 'boom') })
+    fireEvent.click(item(other.menu, /^Run report/))
+    await waitFor(() => expect(other.page.path()).toMatch(/^\/settings\/diagnostics/))
   })
 })
 
-describe('the team header menu', () => {
-  it('Download all files is one link to the archive of the current run, with the download attribute, once the run lists files', async () => {
-    h = routeFetch({ ...READS, [ARTS]: { deliverables: [{ name: 'site', label: 'The site', form: 'page', file: 'site/index.html', version: 1 }], records: [{}] } })
-    mount()
-    const menu = await openMenu()
-    const link = await waitFor(() => {
-      const a = within(menu).getByRole('menuitem', { name: 'Download all files' })
-      expect(a.tagName).toBe('A')
-      return a
-    })
-    expect(link).toHaveAttribute('href', '/api/teams/web-design/archive')
-    expect(link).toHaveAttribute('download')
-    expect(link.textContent).toContain('One zip of 2 files')
+describe('the files', () => {
+  it('Download all files is the archive of the run that is shown', async () => {
+    const assign = vi.fn()
+    vi.stubGlobal('location', { ...window.location, assign })
+    const { menu, page } = await open(FINISHED)
+    fireEvent.click(item(menu, /^Download all files/))
+    page.now({ run: SAVED })
+    fireEvent.click(item(await openAgain(), /^Download all files/))
+    expect(assign.mock.calls).toEqual([['/api/teams/web-design/archive'], [`/api/teams/web-design/archive?run=${SAVED}`]])
   })
 
-  it('a saved run is downloaded as that run: ?run= goes into the link', async () => {
-    h = routeFetch({
-      ...READS,
-      ...docReads('web-design', 'j2-20261101-100000-aaaa'),
-      'GET /api/state?dept=web-design&since=0&run=j2-20261101-100000-aaaa': { ...fixture, saved: 'j2-20261101-100000-aaaa' },
-      'GET /api/artifacts?dept=web-design&run=j2-20261101-100000-aaaa': { deliverables: [{ name: 'site', label: 'The site', form: 'page', file: 'site/index.html', version: 1 }], records: [] },
-    })
-    mount('/team/web-design?run=j2-20261101-100000-aaaa')
-    const menu = await openMenu()
-    const link = await waitFor(() => {
-      const a = within(menu).getByRole('menuitem', { name: 'Download all files' })
-      expect(a.tagName).toBe('A')
-      return a
-    })
-    expect(link).toHaveAttribute('href', '/api/teams/web-design/archive?run=j2-20261101-100000-aaaa')
+  it('Open the folder shows the first result there; while there is none, what a workflow wrote', async () => {
+    const { menu, page } = await open(FINISHED, { 'POST /api/artifact/folder?dept=web-design': { ok: true } })
+    fireEvent.click(item(menu, /^Open the folder/))
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    page.now({ made: null, flows: [flow('W-1', { files: [file('specs/one.md')] })] })
+    fireEvent.click(item(await openAgain(), /^Open the folder/))
+    await waitFor(() => expect(writes()).toHaveLength(2))
+    expect(writes().map((c) => (c.body as { name: string }).name)).toEqual(['site/index.html', 'specs/one.md'])
   })
 
-  it('Download all files is off, saying why, while the run lists nothing', async () => {
-    h = routeFetch(READS)
-    mount()
-    const menu = await openMenu()
-    const item = within(menu).getByRole('menuitem', { name: 'Download all files' })
-    expect(item).toBeDisabled()
-    expect(item.textContent).toContain('Nothing made yet')
+  it('a folder that cannot be opened says so', async () => {
+    const { menu } = await open(FINISHED, { 'POST /api/artifact/folder?dept=web-design': () => new Response(JSON.stringify({ ok: false, error: 'The folder is gone.' }), { status: 409 }) })
+    fireEvent.click(item(menu, /^Open the folder/))
+    expect(await screen.findByText('The folder is gone.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
+    expect(screen.queryByText('The folder is gone.')).toBeNull()
   })
 
-  it('Copy folder path puts the team folder, written ~/..., on the clipboard', async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined)
+  it('Copy the folder’s path puts it, written ~/…, on the clipboard; a refused clipboard says the path in words', async () => {
+    const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValue(new Error('no'))
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
-    h = routeFetch({ ...READS, [FOLDER]: { path: '~/Documents/sutra-pulse' } })
-    mount()
-    const menu = await openMenu()
-    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Copy folder path' }))
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith('~/Documents/sutra-pulse'))
+    const { menu } = await open(FINISHED, { [FOLDER]: { path: '~/Documents/sutra-pulse' } })
+    fireEvent.click(item(menu, 'Copy the folder’s path'))
     expect(await screen.findByText('Copied ~/Documents/sutra-pulse')).toBeInTheDocument()
+    expect(writeText).toHaveBeenCalledWith('~/Documents/sutra-pulse')
+    fireEvent.click(item(await openAgain(), 'Copy the folder’s path'))
+    expect(await screen.findByText('It could not be copied. The folder is ~/Documents/sutra-pulse')).toBeInTheDocument()
+  })
+})
+
+describe('a recipe of a finished run', () => {
+  const row = (id: string, dept: string) => ({ id, status: 'done', caps: { plan: [{ ref: 'a1', dept }] } })
+
+  it('is made from the plan that ran in this project', async () => {
+    const { menu, page } = await open(FINISHED, { 'GET /api/projects': [row('prj_a', 'other'), row('prj_b', TEAM)], 'POST /api/projects/prj_b/save-as-recipe': { name: 'Pulse', steps: [] } })
+    fireEvent.click(item(menu, 'Save as a recipe'))
+    await waitFor(() => expect(page.path()).toBe('/recipes'))
+    expect(writes()).toEqual([{ method: 'POST', url: '/api/projects/prj_b/save-as-recipe', body: {} }])
   })
 
-  it('when the browser refuses the clipboard, the folder is said in words instead', async () => {
-    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: vi.fn().mockRejectedValue(new Error('no')) } })
-    h = routeFetch({ ...READS, [FOLDER]: { path: '~/Documents/sutra-pulse' } })
-    mount()
-    fireEvent.click(within(await openMenu()).getByRole('menuitem', { name: 'Copy folder path' }))
-    expect(await screen.findByText('Could not copy. The folder is ~/Documents/sutra-pulse')).toBeInTheDocument()
+  it('work that was asked for in its own chat has no list of steps, and it says so', async () => {
+    const { menu, page } = await open(FINISHED, { 'GET /api/projects': [row('prj_a', 'other')] })
+    fireEvent.click(item(menu, 'Save as a recipe'))
+    expect(await screen.findByText('This work was asked for in its own chat, so there is no list of steps to make a recipe of.')).toBeInTheDocument()
+    expect(page.path()).toBe(`/team/${TEAM}`)
+  })
+})
+
+describe('sections, the archive, and what is lost', () => {
+  it('moves the project into a section and out of it again, the whole document in one write', async () => {
+    const { menu } = await open(FINISHED)
+    await waitFor(() => expect(item(menu, 'Move to a section')).not.toHaveAttribute('aria-disabled'))
+    fireEvent.click(item(menu, 'Move to a section'))
+    const second = await screen.findByRole('menu', { name: 'Move to a section' })
+    expect(within(second).getByRole('menuitemradio', { name: 'No section' })).toBeChecked()
+    fireEvent.click(within(second).getByRole('menuitemradio', { name: 'People' }))
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    expect(writes()[0]).toMatchObject({ method: 'PUT', url: '/api/sections', body: { sections: [{ id: 'sec_hr0001', teams: [TEAM] }] } })
   })
 
-  it('Start over names what it throws away, from the plan\'s own parts', async () => {
-    const parts = [
-      { sec: 'a', name: 'One', person: 'mira', st: 'done', doc: '', kind: 'writer', workflows: ['W-1'], fixes: [], fixing: false },
-      { sec: 'b', name: 'Two', person: 'mira', st: 'done', doc: '', kind: 'writer', workflows: ['W-2'], fixes: [], fixing: false },
-      { sec: 'c', name: 'Three', person: 'dev', st: 'next', doc: '', kind: 'writer', workflows: ['W-3'], fixes: [], fixing: false },
-    ]
-    h = routeFetch({ ...READS, [STATE]: { ...fixture, studio: { ...fixture.studio, parts, total: 3, done: 2 } } })
-    mount()
-    const menu = await openMenu()
-    expect(within(menu).getByRole('menuitem', { name: 'Start over' })).toHaveAccessibleDescription('Throws away the 2 built parts')
+  it('Archive puts it away, and the menu then offers to bring it back', async () => {
+    const { menu } = await open(FINISHED)
+    await waitFor(() => expect(off(menu)).toEqual([]))
+    fireEvent.click(item(menu, 'Archive'))
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    expect(writes()[0]).toMatchObject({ method: 'PUT', url: '/api/sections', body: { archived_teams: [TEAM] } })
+    fireEvent.click(item(await openAgain(), 'Bring back from the archive'))
+    await waitFor(() => expect(writes()).toHaveLength(2))
+    expect(writes()[1]).toMatchObject({ body: { archived_teams: [] } })
   })
 
-  it('Start over counts the built parts that are not a clean finish too: it throws them away all the same (review of 0.17.4)', async () => {
-    const part = (sec: string, o: Record<string, unknown>) => ({ sec, name: sec, person: 'mira', st: 'done', doc: '', kind: 'writer', workflows: ['W-1'], fixes: 0, fixing: false, ...o })
-    const parts = [part('a', { checks_failed: true, settled: false }), part('b', { awaiting_real_run: true, settled: false }), part('c', { st: 'next', settled: false })]
-    h = routeFetch({ ...READS, [STATE]: { ...fixture, studio: { ...fixture.studio, parts, total: 3, done: 0 } } })
-    mount()
-    const menu = await openMenu()
-    expect(within(menu).getByRole('menuitem', { name: 'Start over' })).toHaveAccessibleDescription('Throws away the 2 built parts')
+  it('Start over and Delete ask first; Escape sends nothing and the focus goes back to the menu’s button', async () => {
+    const { menu } = await open(FINISHED)
+    fireEvent.click(item(menu, 'Start over'))
+    fireEvent.keyDown(await screen.findByRole('dialog', { name: 'Start over?' }), { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.click(item(await openAgain(), 'Delete…'))
+    const dialog = await screen.findByRole('dialog', { name: 'Delete sutra-pulse?' })
+    expect(dialog).toHaveTextContent('Its files stay on this computer.')
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole('button', { name: 'More for sutra-pulse' })).toHaveFocus()
+    expect(writes()).toEqual([])
   })
 
-  it('Start over with nothing finished says so', async () => {
-    h = routeFetch(READS)
-    mount()
-    const menu = await openMenu()
-    expect(within(menu).getByRole('menuitem', { name: 'Start over' })).toHaveAccessibleDescription('Nothing built yet')
+  it('Delete hides the project and leaves its page', async () => {
+    const { menu, page } = await open(FINISHED, { 'DELETE /api/teams/web-design': { hidden: true } })
+    fireEvent.click(item(menu, 'Delete…'))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(page.path()).toBe('/'))
+    expect(writes()).toEqual([{ method: 'DELETE', url: '/api/teams/web-design' }])
   })
 })

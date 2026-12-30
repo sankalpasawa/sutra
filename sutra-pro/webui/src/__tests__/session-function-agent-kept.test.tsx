@@ -86,7 +86,7 @@ describe("the Session panel of a function agent: the switch off, so nothing was 
     serve([none(1), none(2), none(3)])
     render(<AgentSessionPanel agent={AGENT} onClose={() => {}} />)
     await screen.findByText('prompt of call 3')
-    const panel = screen.getByRole('dialog', { name: 'Identity session' })
+    const panel = screen.getByRole('dialog', { name: 'Chief of Staff, session' })
     expect(notes(panel)).toEqual([AGENT_LINE])
     expect(screen.queryByRole('button', { name: OPEN })).toBeNull()
     expect(h?.calls().map((c) => `${c.method} ${c.url}`)).toEqual([tailUrl(SID)])

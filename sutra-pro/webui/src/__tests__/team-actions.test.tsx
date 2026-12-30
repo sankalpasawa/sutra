@@ -1,371 +1,290 @@
-import type { ReactNode } from 'react'
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import fixture from '../test/fixtures/teamState.web-design.json'
-import { TEAM_NEIGHBOURS } from '../test/fixtures/teamNeighbours'
-import { errorEnvelope, routeFetch, type Harness } from '../test/liveHarness'
-import { COUNTS } from '../test/stripKit'
-import { TeamScreen } from '../screens/TeamScreen'
-
-// The two heavy neighbours are replaced IN THIS TEST ONLY: they record what the team page hands them.
-vi.mock('../components/session/AgentSession', () => ({
-  AgentSession: (p: { deptId?: string; agent?: string; variant?: string; runId?: string }) => (
-    <div data-testid="agent-session" data-dept={p.deptId ?? ''} data-agent={p.agent ?? ''} data-variant={p.variant ?? ''} data-run={p.runId ?? ''} />
-  ),
-}))
-vi.mock('../components/chat/LiveChat', () => ({
-  LiveChat: (p: { sid?: string; variant?: string; who?: string; deptId?: string; children?: ReactNode }) => (
-    <div data-testid="live-chat" data-sid={p.sid ?? ''} data-variant={p.variant ?? ''} data-who={p.who ?? ''} data-dept={p.deptId ?? ''}>
-      {p.children}
-    </div>
-  ),
-}))
-
-const SID = 'cs_27a6fc733411'
-const TASK = 'tsk_0123456789ab'
-const DEPT = { id: 'web-design', name: 'sutra-pulse', purpose: '', node_status: 'running', session_id: SID, live_task_id: TASK }
-const DEPT_URL = 'GET /api/departments/web-design'
-const STATE = 'GET /api/state?dept=web-design&since=0'
-const ARTS = 'GET /api/artifacts?dept=web-design'
-const EMPTY_ARTS = { deliverables: [], records: [] }
-const READS = { ...TEAM_NEIGHBOURS, [DEPT_URL]: DEPT, [STATE]: fixture, [ARTS]: EMPTY_ARTS }
-// the run's counts (D578): the panel of a function reads them, the panel of anyone else does not
-const COUNTERS = 'GET /api/agent-counters?dept=web-design'
-const SETTINGS = 'POST /api/settings?dept=web-design'
-const RESET = 'POST /api/reset?dept=web-design'
-const STOP = `POST /api/tasks/${TASK}/stop`
+/** What the owner does to a run from its page: Decide for me, Stop, Go on, Start over, and a new name. Each is one write with an exact body, sent only
+ *  after the click that asks for it, and a refusal is said in plain words where the click was. */
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
+import { DecideSwitch } from '../screens/team/side/DecideSwitch'
+import { RenameProject } from '../screens/team/side/RenameProject'
+import { StartOver } from '../screens/team/side/StartOver'
+import { StopRun } from '../screens/team/side/StopRun'
+import { useGoOn } from '../screens/team/run/useGoOn'
+import { keptRequest, dropRequest } from '../screens/start/keptRequest'
+import { errorEnvelope, routeFetch } from '../test/liveHarness'
+import type { Harness, RouteTable } from '../test/liveHarness'
+import { SANDBOX_MAC } from '../test/fixtures/sandbox'
+import { T0, TASK, TEAM, flow, live, mountRun, said } from '../test/runKit'
 
 let h: Harness | null = null
-const confirm = vi.fn<(message?: string) => boolean>()
-beforeEach(() => {
-  document.documentElement.removeAttribute('data-avatars')
-})
+const net = (routes: RouteTable = {}): void => {
+  h = routeFetch(routes)
+}
 afterEach(() => {
   cleanup()
+  dropRequest(TEAM)
   expect(h?.unmatched() ?? []).toEqual([])
   h?.restore()
   h = null
-  vi.unstubAllGlobals()
-  confirm.mockReset()
 })
-
-function Where(): null {
-  const l = useLocation()
-  ;(globalThis as { __where?: string }).__where = l.pathname + l.search
-  return null
-}
-const where = (): string => (globalThis as { __where?: string }).__where ?? ''
-
-function mount(path = '/team/web-design') {
-  return render(
-    <MemoryRouter initialEntries={[path]}>
-      <Where />
-      <Routes>
-        <Route path="/team/:deptId" element={<TeamScreen />} />
-      </Routes>
-    </MemoryRouter>,
-  )
-}
-const posts = () => h!.calls().filter((c) => c.method === 'POST')
-const heading = () => screen.findByRole('heading', { level: 1, name: 'Take the decisions for me' })
+const writes = () => h!.calls().filter((c) => c.method !== 'GET')
+const DEPT = { id: TEAM, name: 'sutra-pulse', live_task_id: TASK }
+/** A model can answer and programs have a safe room to run in: nothing stands in the way of new work. */
+const OPEN_GATES = { 'GET /api/connectors/setup': { ready: true, providers: {} }, 'GET /api/engine/sandbox': SANDBOX_MAC } as unknown as RouteTable
 
 describe('Decide for me', () => {
-  it('a click sends POST /api/settings?dept=web-design {"decide_for_me":false} with the token, and the engine answer wins', async () => {
+  const SETTINGS = 'POST /api/settings?dept=web-design'
+  const sw = (): HTMLElement => screen.getByRole('switch', { name: 'Decide for me' })
+
+  it('a click sends {"decide_for_me":false} with the token, and the engine answer wins over the click', async () => {
     let sent: { token: string | null; body: string } | null = null
-    h = routeFetch({
-      ...READS,
-      // the engine says the switch is STILL on: its word beats the click
+    net({
       [SETTINGS]: (init) => {
         sent = { token: new Headers(init.headers).get('X-Sutra-Token'), body: String(init.body) }
-        return { ok: true, decide_for_me: true }
+        return { ok: true, decide_for_me: true } // it says that the switch is still on
       },
     })
-    mount()
-    await heading()
-    const sw = screen.getByRole('switch', { name: 'Decide for me' })
-    expect(sw).toHaveAttribute('aria-checked', 'true')
-    fireEvent.click(sw)
-    await waitFor(() => expect(posts()).toHaveLength(1))
-    expect(posts()).toEqual([{ method: 'POST', url: '/api/settings?dept=web-design', body: { decide_for_me: false } }])
+    render(<DecideSwitch deptId={TEAM} value disabled={false} />)
+    expect(sw()).toBeChecked()
+    fireEvent.click(sw())
+    expect(sw()).not.toBeChecked() // the click shows at once
+    await waitFor(() => expect(sw()).toBeChecked())
+    expect(writes()).toEqual([{ method: 'POST', url: '/api/settings?dept=web-design', body: { decide_for_me: false } }])
     expect(sent!.body).toBe('{"decide_for_me":false}')
     expect(sent!.token).toBeTruthy()
-    await waitFor(() => expect(screen.getByText('Decide for me is on: the team answers its own questions.')).toBeInTheDocument())
-    expect(sw).toHaveAttribute('aria-checked', 'true')
   })
 
   it('the engine says off: the switch is off', async () => {
-    h = routeFetch({ ...READS, [SETTINGS]: { ok: true, decide_for_me: false } })
-    mount()
-    await heading()
-    const sw = screen.getByRole('switch', { name: 'Decide for me' })
-    fireEvent.click(sw)
-    await waitFor(() => expect(sw).toHaveAttribute('aria-checked', 'false'))
-    expect(screen.getByText('Decide for me is off: questions come to you.')).toBeInTheDocument()
+    net({ [SETTINGS]: { ok: true, decide_for_me: false } })
+    render(<DecideSwitch deptId={TEAM} value disabled={false} />)
+    fireEvent.click(sw())
+    await waitFor(() => expect(writes()).toHaveLength(1))
+    expect(sw()).not.toBeChecked()
   })
 
   it('a refused change puts the switch back and says why', async () => {
-    h = routeFetch({ ...READS, [SETTINGS]: () => errorEnvelope(500, 'boom', 'boom') })
-    mount()
-    await heading()
-    const sw = screen.getByRole('switch', { name: 'Decide for me' })
-    fireEvent.click(sw)
+    net({ [SETTINGS]: () => errorEnvelope(500, 'boom', 'boom') })
+    render(<DecideSwitch deptId={TEAM} value disabled={false} />)
+    fireEvent.click(sw())
     expect(await screen.findByText('The setting did not change. Try again.')).toBeInTheDocument()
-    expect(sw).toHaveAttribute('aria-checked', 'true')
+    expect(sw()).toBeChecked()
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(screen.queryByText('The setting did not change. Try again.')).toBeNull()
   })
 })
 
-describe('Continue from where it stopped (D699)', () => {
-  const STOPPED = { ...DEPT, node_status: 'idle', live_task_id: null, last_status: 'stopped', last_task_id: TASK }
-  const CONTINUE = `POST /api/tasks/${TASK}/continue`
-  const button = () => screen.queryByRole('button', { name: 'Continue from where it stopped' })
-
-  it('a stopped run shows it; a click posts POST /api/tasks/<task>/continue {} and says so', async () => {
-    h = routeFetch({ ...READS, [DEPT_URL]: STOPPED, [STATE]: { ...fixture, status: 'waiting' }, [CONTINUE]: { id: 'tsk_0123456789ac' } })
-    mount()
-    await heading()
-    fireEvent.click(await screen.findByRole('button', { name: 'Continue from where it stopped' }))
-    await waitFor(() => expect(posts()).toEqual([{ method: 'POST', url: `/api/tasks/${TASK}/continue`, body: {} }]))
-    expect(await screen.findByText('Continuing from where it stopped.')).toBeInTheDocument()
-  })
-
-  it('a running team, or one whose last run finished well, shows none', async () => {
-    h = routeFetch(READS)
-    mount()
-    await heading()
-    expect(button()).toBeNull()
-    cleanup()
-    h.restore()
-    h = routeFetch({ ...READS, [DEPT_URL]: { ...STOPPED, last_status: 'done' }, [STATE]: { ...fixture, status: 'waiting' } })
-    mount()
-    await heading()
-    expect(button()).toBeNull()
-  })
-})
-
-describe('the "..." menu', () => {
-  const open = async () => {
-    await heading()
-    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
-    return screen.findByRole('menu', { name: 'More actions' })
+describe('Stop', () => {
+  const STOP = `POST /api/tasks/${TASK}/stop`
+  const working = { flows: [flow('W-1'), flow('W-2', { status: 'running', atoms: '' }), flow('W-3', { status: 'running', atoms: '' })], state: { live: live({ 'W-2': T0, 'W-3': T0 }) } }
+  const open = async (): Promise<HTMLElement> => {
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }))
+    return screen.findByRole('dialog', { name: 'Stop the work?' })
   }
 
-  it('Stop posts POST /api/tasks/tsk_0123456789ab/stop {} while the run is running', async () => {
-    h = routeFetch({ ...READS, [STOP]: { id: TASK } })
-    mount()
-    const menu = await open()
-    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Stop' }))
-    await waitFor(() => expect(posts()).toHaveLength(1))
-    expect(posts()).toEqual([{ method: 'POST', url: `/api/tasks/${TASK}/stop`, body: {} }])
-    expect(await screen.findByText('Stopping. The team will stop in a moment.')).toBeInTheDocument()
+  it('asks first, says what stays, and then stops the task that is live at that moment', async () => {
+    const other = 'tsk_0123456789ff'
+    net({ 'GET /api/departments/web-design': { ...DEPT, live_task_id: other }, [`POST /api/tasks/${other}/stop`]: { id: other } })
+    const page = mountRun(<StopRun />, working)
+    const dialog = await open()
+    expect(dialog).toHaveTextContent('The 2 builders stop where they are. The 1 workflow that is built stays. You can go on from here at any time.')
+    expect(writes()).toEqual([])
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Stop' }))
+    await waitFor(() => expect(writes()).toEqual([{ method: 'POST', url: `/api/tasks/${other}/stop`, body: {} }]))
+    expect(await screen.findByRole('button', { name: 'Stopping…' })).toBeDisabled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(page.reload).toHaveBeenCalled()
   })
 
-  it('has no Stop when the live task is not a task id (a run id is not one)', async () => {
-    h = routeFetch({ ...READS, [DEPT_URL]: { ...DEPT, live_task_id: 'j2-20261201-090000-0001' } })
-    mount()
-    const menu = await open()
-    expect(within(menu).queryByRole('menuitem', { name: 'Stop' })).not.toBeInTheDocument()
-    expect(within(menu).getByRole('menuitem', { name: 'Start over' })).toBeInTheDocument()
-    expect(posts()).toEqual([])
+  it('"Let it go on" and Escape send nothing, and the focus goes back to the button', async () => {
+    net()
+    mountRun(<StopRun />, working)
+    screen.getByRole('button', { name: 'Stop' }).focus()
+    fireEvent.click(within(await open()).getByRole('button', { name: 'Let it go on' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.keyDown(await open(), { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Stop' })).toHaveFocus()
+    expect(h!.calls()).toEqual([])
   })
 
-  it('has no Stop when the run is not running', async () => {
-    h = routeFetch({ ...READS, [STATE]: { ...fixture, status: 'waiting' } })
-    mount()
-    const menu = await open()
-    expect(within(menu).queryByRole('menuitem', { name: 'Stop' })).not.toBeInTheDocument()
+  it('a live task that is no task id is never put in an address: it says that nothing is left to stop', async () => {
+    net({ 'GET /api/departments/web-design': { ...DEPT, live_task_id: 'j2-20261201-090000-0001' } })
+    mountRun(<StopRun />, working)
+    const dialog = await open()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Stop' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('There is no work to stop any more.')
+    expect(writes()).toEqual([])
   })
 
-  it('Start over asks first; "no" sends nothing, "yes" sends POST /api/reset?dept=web-design', async () => {
-    h = routeFetch({ ...READS, [RESET]: { ok: true } })
-    vi.stubGlobal('confirm', confirm)
-    confirm.mockReturnValue(false)
-    mount()
-    let menu = await open()
-    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Start over' }))
-    expect(confirm).toHaveBeenCalledTimes(1)
-    expect(posts()).toEqual([])
-
-    confirm.mockReturnValue(true)
-    fireEvent.click(screen.getByRole('button', { name: 'More actions' }))
-    menu = await screen.findByRole('menu', { name: 'More actions' })
-    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Start over' }))
-    await waitFor(() => expect(posts()).toHaveLength(1))
-    expect(posts()).toEqual([{ method: 'POST', url: '/api/reset?dept=web-design' }])
+  it('a run that ended meanwhile says so in the question', async () => {
+    net({ 'GET /api/departments/web-design': DEPT, [STOP]: () => errorEnvelope(409, 'ended', 'ended') })
+    mountRun(<StopRun />, working)
+    const dialog = await open()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Stop' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('That run has already ended.')
   })
 
-  it('Start over refused with 409 says "A run is going on."', async () => {
-    h = routeFetch({ ...READS, [RESET]: () => errorEnvelope(409, 'busy', 'busy') })
-    vi.stubGlobal('confirm', confirm)
-    confirm.mockReturnValue(true)
-    mount()
-    const menu = await open()
-    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Start over' }))
-    expect(await screen.findByText('A run is going on.')).toBeInTheDocument()
+  it('is there only while the run of now is at work', () => {
+    net()
+    const page = mountRun(<StopRun />, { state: { status: 'waiting' } })
+    expect(screen.queryByRole('button')).toBeNull()
+    page.now({ state: {}, archived: true })
+    expect(screen.queryByRole('button')).toBeNull()
+    page.now({ archived: false })
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument()
+    page.now({ run: 'j2-20261101-100000-aaaa' })
+    expect(screen.queryByRole('button')).toBeNull()
   })
 })
 
-describe('the right-hand panel', () => {
-  it('a click on Asha opens her Claude session: AgentSession for web-design, agent identity, panel density', async () => {
-    h = routeFetch({ ...READS, [COUNTERS]: COUNTS })
-    mount()
-    await heading()
-    expect(screen.queryByTestId('agent-session')).not.toBeInTheDocument()
-    fireEvent.click(within(screen.getByRole('region', { name: 'Your team' })).getByRole('button', { name: /^Asha/ }))
-    const s = await screen.findByTestId('agent-session')
-    expect(s).toHaveAttribute('data-dept', 'web-design')
-    expect(s).toHaveAttribute('data-agent', 'identity')
-    expect(s).toHaveAttribute('data-variant', 'panel')
-    expect(where()).toBe('/team/web-design?agent=asha')
-    expect(screen.getByText('Talks to you, writes down what you want and keeps the team on track')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Message Asha' })).toBeInTheDocument()
+describe('Go on from where it stopped (D699)', () => {
+  const STOPPED = { live_task_id: null, last_status: 'stopped', last_task_id: TASK }
+  function GoOn(): JSX.Element {
+    const on = useGoOn()
+    return (
+      <>
+        {on.can && <button onClick={on.start}>Go on</button>}
+        {on.refused && <p role="alert">{on.refused}</p>}
+        {on.gate}
+      </>
+    )
+  }
+
+  it('a stopped run can go on: a click posts to its own task, and the page keeps its last state until it works again', async () => {
+    net({ ...OPEN_GATES, [`POST /api/tasks/${TASK}/continue`]: { id: 'tsk_0123456789ac' } })
+    const page = mountRun(<GoOn />, { state: { status: 'waiting' }, dept: STOPPED })
+    fireEvent.click(screen.getByRole('button', { name: 'Go on' }))
+    await waitFor(() => expect(writes()).toEqual([{ method: 'POST', url: `/api/tasks/${TASK}/continue`, body: {} }]))
+    await waitFor(() => expect(page.expect).toHaveBeenCalledTimes(1))
   })
 
-  it('Asha’s panel shows what Identity did in this run, counted from the run’s files: charter items, questions to you, conflicts decided', async () => {
-    h = routeFetch({ ...READS, [COUNTERS]: COUNTS })
-    mount()
-    await heading()
-    fireEvent.click(within(screen.getByRole('region', { name: 'Your team' })).getByRole('button', { name: /^Asha/ }))
-    const facts = await waitFor(() => {
-      const el = document.querySelector('.team-ap-facts')
-      expect(el).not.toBeNull()
-      return el as HTMLElement
-    })
-    expect(Array.from(facts.querySelectorAll('.agf-row')).map((r) => r.textContent)).toEqual(['Charter items12', 'Questions to you1', 'Conflicts decided0'])
-    expect(h.calls().filter((c) => c.url.startsWith('/api/agent-counters'))).toEqual([{ method: 'GET', url: '/api/agent-counters?dept=web-design' }])
+  it('a refusal is said in words', async () => {
+    net({ ...OPEN_GATES, [`POST /api/tasks/${TASK}/continue`]: () => errorEnvelope(409, 'no', 'no') })
+    const page = mountRun(<GoOn />, { state: { status: 'waiting' }, dept: STOPPED })
+    fireEvent.click(screen.getByRole('button', { name: 'Go on' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('That run cannot be continued: it did not stop, or it is part of a plan.')
+    expect(page.expect).not.toHaveBeenCalled()
   })
 
-  it('draws no count the run’s files do not hold, and no facts at all when none is held', async () => {
-    h = routeFetch({
-      ...READS,
-      [COUNTERS]: { ...COUNTS, identity: { charter_items: 12, questions: null, conflicts_decided: null } },
-    })
-    mount()
-    await heading()
-    fireEvent.click(within(screen.getByRole('region', { name: 'Your team' })).getByRole('button', { name: /^Asha/ }))
-    await waitFor(() => expect(document.querySelector('.team-ap-facts')).not.toBeNull())
-    expect(Array.from(document.querySelectorAll('.team-ap-facts .agf-row')).map((r) => r.textContent)).toEqual(['Charter items12'])
+  it('a team at work, one whose last run finished well, and a saved run cannot', () => {
+    net()
+    const page = mountRun(<GoOn />, {})
+    expect(screen.queryByRole('button')).toBeNull()
+    page.now({ state: { status: 'waiting' }, dept: { ...STOPPED, last_status: 'done' } })
+    expect(screen.queryByRole('button')).toBeNull()
+    page.now({ dept: STOPPED, run: 'j2-20261101-100000-aaaa' })
+    expect(screen.queryByRole('button')).toBeNull()
+  })
+})
+
+describe('Start over', () => {
+  const RESET = 'POST /api/reset?dept=web-design'
+  const SAY = 'POST /api/say?dept=web-design'
+  const run = { state: { status: 'waiting', usd: { used: 3, limit: 12 } }, chat: [said(1, 'user', 'Build a page'), said(2, 'identity', 'I will.')] }
+  const open = (closed: () => void = () => undefined) => {
+    const page = mountRun(<StartOver onClose={closed} />, run)
+    return { page, dialog: screen.getByRole('dialog', { name: 'Start over?' }) }
+  }
+
+  it('says what becomes of the work, holds the request, and sends nothing until it is confirmed', () => {
+    net()
+    const { dialog } = open()
+    expect(dialog).toHaveTextContent('What is built now moves to the earlier runs.')
+    expect(within(dialog).getByLabelText('Your request')).toHaveValue('Build a page')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(h!.calls()).toEqual([])
+  })
+
+  it('clears the run, then sends the request as it stands in the box, with the money of the run before', async () => {
+    net({ ...OPEN_GATES, [RESET]: { ok: true }, [SAY]: { ok: true } })
+    let closed = 0
+    const { page, dialog } = open(() => (closed += 1))
+    fireEvent.change(within(dialog).getByLabelText('Your request'), { target: { value: 'Build two pages' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Start over' }))
+    await waitFor(() => expect(closed).toBe(1))
+    expect(writes()).toEqual([
+      { method: 'POST', url: '/api/reset?dept=web-design' },
+      { method: 'POST', url: '/api/say?dept=web-design', body: { text: 'Build two pages', usd_budget: 12 } },
+    ])
+    expect(page.expect).toHaveBeenCalled()
+    expect(page.reload).toHaveBeenCalled()
+    expect(keptRequest(TEAM)).toBeUndefined()
+  })
+
+  it('refused because a run is going on: it says so, and the request is not sent', async () => {
+    net({ ...OPEN_GATES, [RESET]: () => errorEnvelope(409, 'busy', 'busy') })
+    const { dialog } = open()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Start over' }))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('A run is going on.')
+    expect(writes()).toHaveLength(1)
+  })
+
+  it('a request that does not arrive is kept for the project’s empty page', async () => {
+    net({ ...OPEN_GATES, [RESET]: { ok: true }, [SAY]: () => errorEnvelope(500, 'boom', 'boom') })
+    let closed = 0
+    const { page, dialog } = open(() => (closed += 1))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Start over' }))
+    await waitFor(() => expect(closed).toBe(1))
+    expect(keptRequest(TEAM)?.text).toBe('Build a page')
+    expect(page.expect).not.toHaveBeenCalled()
+    expect(page.reload).toHaveBeenCalled()
+  })
+
+  it('an empty request starts nothing', () => {
+    net()
+    const { dialog } = open()
+    fireEvent.change(within(dialog).getByLabelText('Your request'), { target: { value: '  ' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Start over' }))
+    expect(within(dialog).getByRole('alert')).toHaveTextContent('Write what the team should do.')
+    expect(h!.calls()).toEqual([])
+  })
+})
+
+describe('Rename, in the place of the name', () => {
+  const PUT = 'PATCH /api/teams/web-design'
+  const LIST = { 'GET /api/departments': [], 'GET /api/needs-you': [] }
+  const open = (routes: RouteTable = {}) => {
+    net({ ...LIST, ...routes })
+    const done: number[] = []
+    const page = mountRun(<RenameProject onDone={() => done.push(1)} />)
+    return { done, page, box: screen.getByRole('textbox', { name: 'Name of the project' }) as HTMLInputElement }
+  }
+
+  it('opens with the name marked; Enter keeps the new one, and leaving the box afterwards does not send it twice', async () => {
+    const { box, done, page } = open({ [PUT]: { id: TEAM, name: 'Pulse two' } })
+    expect(box).toHaveFocus()
+    expect(box.value.slice(box.selectionStart ?? 0, box.selectionEnd ?? 0)).toBe('sutra-pulse')
+    fireEvent.change(box, { target: { value: '  Pulse   two ' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => expect(done).toHaveLength(1))
+    fireEvent.blur(box)
+    await act(async () => undefined)
+    expect(writes()).toEqual([{ method: 'PATCH', url: '/api/teams/web-design', body: { name: 'Pulse two' } }])
+    expect(page.reload).toHaveBeenCalled()
+    expect(done).toHaveLength(1)
+  })
+
+  it('Escape gives the old name back and sends nothing; so does a name that did not change', () => {
+    const { box, done } = open()
+    fireEvent.change(box, { target: { value: 'Something else' } })
+    fireEvent.keyDown(box, { key: 'Escape' })
+    expect(done).toHaveLength(1)
+    fireEvent.blur(box)
+    expect(writes()).toEqual([])
     cleanup()
-    h.restore()
-    h = routeFetch({ ...READS, [COUNTERS]: { identity: {}, adaptation: {}, audit: {} } })
-    mount()
-    await heading()
-    fireEvent.click(within(screen.getByRole('region', { name: 'Your team' })).getByRole('button', { name: /^Asha/ }))
-    await screen.findByTestId('agent-session')
-    await waitFor(() => expect(h!.calls().some((c) => c.url === '/api/agent-counters?dept=web-design')).toBe(true))
-    expect(document.querySelector('.team-ap-facts')).toBeNull()
+    h!.restore()
+    const again = open()
+    fireEvent.keyDown(again.box, { key: 'Enter' })
+    expect(again.done).toHaveLength(1)
+    expect(writes()).toEqual([])
   })
 
-  it('a person who has no part yet says so and mounts no session', async () => {
-    h = routeFetch(READS)
-    mount()
-    await heading()
-    fireEvent.click(within(screen.getByRole('region', { name: 'Your team' })).getByRole('button', { name: /^Mira/ }))
-    expect(await screen.findByText('Mira has not started yet.')).toBeInTheDocument()
-    expect(screen.queryByTestId('agent-session')).not.toBeInTheDocument()
-  })
-
-  it('a maker opens the workflow of their part', async () => {
-    const part = { sec: 's1', name: 'Hero copy', person: 'mira', st: 'doing', doc: '', kind: 'writer', workflows: ['W-3'], fixes: [], fixing: false }
-    h = routeFetch({ ...READS, [STATE]: { ...fixture, studio: { ...fixture.studio, parts: [part], total: 1, done: 0 } } })
-    mount()
-    await heading()
-    fireEvent.click(within(screen.getByRole('region', { name: 'Your team' })).getByRole('button', { name: /^Mira/ }))
-    const s = await screen.findByTestId('agent-session')
-    expect(s).toHaveAttribute('data-agent', 'W-3')
-    expect(s).toHaveAttribute('data-dept', 'web-design')
-    // a step has no counts: the page asks for none (an unmatched URL would fail this test)
-    expect(h.calls().some((c) => c.url.startsWith('/api/agent-counters'))).toBe(false)
-  })
-
-  it('?agent=adaptation opens that agent when the page loads, and the close button clears it', async () => {
-    h = routeFetch({ ...READS, [COUNTERS]: COUNTS })
-    mount('/team/web-design?agent=adaptation')
-    const s = await screen.findByTestId('agent-session')
-    expect(s).toHaveAttribute('data-agent', 'adaptation')
-    expect(s).toHaveAttribute('data-dept', 'web-design')
-    expect(screen.getByRole('heading', { name: 'Planner' })).toBeInTheDocument()
-    await waitFor(() => expect(Array.from(document.querySelectorAll('.team-ap-facts .agf-row')).map((r) => r.textContent)).toEqual(['Workflows planned11', 'Fixes proposed2', 'Assumptions3']))
-    fireEvent.click(screen.getByRole('button', { name: 'Close this panel' }))
-    expect(screen.queryByTestId('agent-session')).not.toBeInTheDocument()
-    expect(where()).toBe('/team/web-design')
-  })
-
-  it('?chat=1 opens Asha\'s chat on the team\'s own session (DepartmentOut.session_id)', async () => {
-    h = routeFetch({ ...READS, 'GET /api/needs-you': [] })
-    mount('/team/web-design?chat=1')
-    const c = await screen.findByTestId('live-chat')
-    expect(c).toHaveAttribute('data-sid', SID)
-    expect(c).toHaveAttribute('data-variant', 'team')
-    expect(c).toHaveAttribute('data-who', 'Asha')
-    expect(c).toHaveAttribute('data-dept', 'web-design')
-  })
-
-  it('"Chat with Asha" and "Message Asha" open the chat and write ?chat=1', async () => {
-    h = routeFetch({ ...READS, 'GET /api/needs-you': [], [COUNTERS]: COUNTS })
-    mount()
-    await heading()
-    fireEvent.click(screen.getByRole('button', { name: 'Chat with Asha' }))
-    expect(await screen.findByTestId('live-chat')).toHaveAttribute('data-sid', SID)
-    expect(where()).toBe('/team/web-design?chat=1')
-    fireEvent.click(screen.getByRole('button', { name: 'Chat with Asha' }))
-    expect(screen.queryByTestId('live-chat')).not.toBeInTheDocument()
-    fireEvent.click(within(screen.getByRole('region', { name: 'Your team' })).getByRole('button', { name: /^Asha/ }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Message Asha' }))
-    expect(await screen.findByTestId('live-chat')).toBeInTheDocument()
-    expect(where()).toBe('/team/web-design?chat=1')
-  })
-
-  it('a team with no chat session says so instead of opening a chat on nothing', async () => {
-    h = routeFetch({ ...READS, [DEPT_URL]: { ...DEPT, session_id: null } })
-    mount('/team/web-design?chat=1')
-    expect(await screen.findByText(/Asha has no chat with this team yet/)).toBeInTheDocument()
-    expect(screen.queryByTestId('live-chat')).not.toBeInTheDocument()
-  })
-})
-
-describe('Asha\'s questions at the end of her chat', () => {
-  const ROW = (over: object) => ({
-    message_id: 41,
-    session_id: 'cs_ask000000001',
-    kind: 'question',
-    dept_id: 'web-design',
-    dept_name: 'sutra-pulse',
-    text: 'Which colour should the site lean on?',
-    options: ['Blue', 'Green'],
-    asked_at: '2026-12-01T09:00:00Z',
-    waiting_s: 120,
-    stale: false,
-    ...over,
-  })
-
-  it('shows only this team\'s question; an option answers with POST /api/chats/<sid>/messages {text:"Option 2"}', async () => {
-    h = routeFetch({
-      ...READS,
-      'GET /api/needs-you': [ROW({}), ROW({ message_id: 42, session_id: 'cs_other0000001', dept_id: 'other-team', text: 'Not yours' })],
-      'POST /api/chats/cs_ask000000001/messages': { id: 1 },
-    })
-    mount('/team/web-design?chat=1')
-    const chat = await screen.findByTestId('live-chat')
-    expect(await within(chat).findByText('Which colour should the site lean on?')).toBeInTheDocument()
-    expect(screen.queryByText('Not yours')).not.toBeInTheDocument()
-    fireEvent.click(within(chat).getByRole('button', { name: 'Green' }))
-    await waitFor(() => expect(posts()).toHaveLength(1))
-    expect(posts()).toEqual([{ method: 'POST', url: '/api/chats/cs_ask000000001/messages', body: { text: 'Option 2' } }])
-    expect(await within(chat).findByText('Answer sent. The team is picking it up.')).toBeInTheDocument()
-  })
-
-  it('the owner\'s own words go to the same chat', async () => {
-    h = routeFetch({
-      ...READS,
-      'GET /api/needs-you': [ROW({ options: [] })],
-      'POST /api/chats/cs_ask000000001/messages': { id: 2 },
-    })
-    mount('/team/web-design?chat=1')
-    const chat = await screen.findByTestId('live-chat')
-    fireEvent.change(await within(chat).findByLabelText('Your answer'), { target: { value: 'Warm yellow' } })
-    fireEvent.click(within(chat).getByRole('button', { name: 'Send' }))
-    await waitFor(() => expect(posts()).toHaveLength(1))
-    expect(posts()).toEqual([{ method: 'POST', url: '/api/chats/cs_ask000000001/messages', body: { text: 'Warm yellow' } }])
+  it('a refused name stays in the box with the reason, which the box points at', async () => {
+    const { box, done } = open({ [PUT]: () => errorEnvelope(409, 'name_taken', 'taken') })
+    fireEvent.change(box, { target: { value: 'Taken' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    const why = await screen.findByRole('alert')
+    expect(why.textContent).not.toBe('')
+    expect(box).toHaveValue('Taken')
+    expect(box).toBeInvalid()
+    expect(box).toHaveAttribute('aria-describedby', why.id)
+    expect(done).toEqual([])
   })
 })
