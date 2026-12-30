@@ -14,6 +14,7 @@ from sutra_app.library.gate import GATE, GateError
 from sutra_app.orchestrator.atoms import AtomStore
 from sutra_app.orchestrator.chats import ChatStore
 from sutra_app.orchestrator.errors import NotFound
+from sutra_app.orchestrator.ids import iso_z
 from sutra_app.orchestrator.models import RunAtom
 from sutra_app.orchestrator.usage import MAX_ROWS, NO_KEY, UsageStore, parse_since
 
@@ -335,6 +336,19 @@ def test_one_ledger_row_per_atom_a_second_is_ignored(db, atoms):
         assert atoms.append_ledger(tx, _row()) is False
         assert atoms.append_ledger(tx, _row("a-3f9a1c2b7d-02")) is True
     assert [e.atom_id for e in atoms.log()] == ["a-3f9a1c2b7d-01", "a-3f9a1c2b7d-02"]
+
+
+def test_a_step_that_a_run_took_over_stands_once_in_the_log_where_it_was_done(db, world, atoms, step, task):
+    """Finding 616: a run that goes on from an earlier one sees its steps for the first time when they are closed already."""
+    apply(db, atoms, view_event(step, "open"), task=task)
+    apply(db, atoms, view_event(step, "closed", ts_closed=5060), task=task)
+    later = "j2-20261202-100000-bbbb"
+    apply(db, atoms, view_event(step, "closed", ts_open=9000, ts_closed=9000), run=later, task=task)                       # taken over
+    apply(db, atoms, view_event(step, "closed", vid="W-1.a2", ts_open=9000, ts_closed=9000), run=later, task=task)        # done in one second, by this run
+    apply(db, atoms, view_event(step, "open", vid="W-1.a3", ts_open=9000), run=later, task=task)
+    apply(db, atoms, view_event(step, "closed", vid="W-1.a3", ts_open=9000, ts_closed=9090), run=later, task=task)
+    assert [(e.seq, e.atom_id, e.ts) for e in atoms.log()] == [(1, f"{RUN}:W-1.a1", iso_z(5060)), (3, f"{later}:W-1.a2", iso_z(9000)), (4, f"{later}:W-1.a3", iso_z(9090))]
+    assert [e.seq for e in atoms.log(after=1, limit=1)] == [3] and row(world, f"{later}:W-1.a1")["display"] == "closed"
 
 
 def test_the_log_cannot_be_updated_or_deleted(db, world, atoms):

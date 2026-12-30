@@ -126,6 +126,13 @@ def _atom_outs(conn: sqlite3.Connection, rows: Sequence[sqlite3.Row]) -> list[At
         body=json.loads(r["body"]), usage=usage.get(r["id"], UsageTotals())) for r in rows]
 
 
+# A run that goes on from an earlier one shows that run's steps in its first seconds, ended already: they are opened and closed in one moment, and the same
+# step of the same project is in the log before (finding 616). A step that a run did itself was seen open first.
+TAKEN_OVER = """a.schema = 'atom/1' AND a.ts_open = a.ts_closed AND EXISTS (
+ SELECT 1 FROM atoms b WHERE b.id IN (SELECT e.atom_id FROM atom_ledger e WHERE +e.seq < l.seq AND substr(e.atom_id, instr(e.atom_id, ':')) = substr(a.id, instr(a.id, ':')))
+ AND b.schema = 'atom/1' AND b.department_id = a.department_id AND b.goal = a.goal AND b.display = a.display)"""
+
+
 class AtomStore:
     """`atoms` and `atom_ledger`. `chats` and `graph` are only needed by `apply_transition` (the card and the node body)."""
 
@@ -161,8 +168,8 @@ class AtomStore:
         return _atom_outs(conn, rows)
 
     def log(self, *, node_id: str | None = None, after: int = 0, limit: int = 50) -> list[AtomLogRow]:
-        """The Atom log in `seq` order, rows with a `seq` above `after`."""
-        where, args = ["l.seq > ?"], [max(0, int(after))]
+        """The Atom log in `seq` order, rows with a `seq` above `after`. A step that a run took over from an earlier one stands once, where it was done."""
+        where, args = ["l.seq > ?", f"NOT ({TAKEN_OVER})"], [max(0, int(after))]
         if node_id is not None:
             where.append("l.node_id = ?")
             args.append(node_id)
