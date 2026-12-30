@@ -10,7 +10,8 @@ import { docMeta, metaLine } from './docMeta'
 import { DocStrip } from './DocStrip'
 import { useDocRecord, useReceipts } from './useDocData'
 import { PageFrame } from '../../components/ui/PageFrame'
-import { baseName, fileKind, WORDS } from './result'
+import { baseName, fileKind } from '../../lib/files'
+import { WORDS } from './result'
 import '../../styles/team-result.css'
 
 type Read = { status: 'loading' } | { status: 'ready'; text: string } | { status: 'failed' }

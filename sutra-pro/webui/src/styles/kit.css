@@ -228,6 +228,18 @@ button.k-li:hover { background: var(--faint); color: var(--fg); }
   from { background-position: -4.5rem 0, 0 0; }
   to { background-position: calc(100% + 4.5rem) 0, 0 0; }
 }
+/* a bar with views keeps the name of the page on a narrow window: the way back stands in the sidebar too, and on a phone the views have a row of their own */
+@media (max-width: 900px) {
+  .k-tb:has(.k-tabs) > .k-row:has(.k-crumb) { display: none; }
+}
+@media (max-width: 640px) {
+  .k-tb:has(.k-tabs) { height: auto; min-height: var(--bar-h); flex-wrap: wrap; gap: 8px; padding: 8px 8px 8px 16px; }
+  .k-tb:has(.k-tabs) > .k-ttl { flex: 1 1 0; }
+  .k-tb:has(.k-tabs) > :is(.k-gr, .k-bar) { display: none; }
+  .k-tb > .k-tabs { order: 1; flex: 1 0 100%; }
+  .k-tb > .k-tabs > .k-tab { flex: 1; justify-content: center; }
+  .k-tb > .k-tabs > .k-tab > .icon { display: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   .k-sk { animation: none; }
   .k-shine { color: var(--fg2); background: none; animation: none; }

@@ -1,5 +1,5 @@
 import { PAGE_SLACK, RESULT_CHUNK, RESULT_PAGE } from '../api/teamResult'
-import { cutAt, pageSpan } from '../screens/team/result'
+import { cutAt, pageSpan } from '../screens/team/result/record'
 import { serveResult } from '../test/resultServer'
 
 /** The byte-range pager of the Result tab: where each page lies (`pageSpan`), and what a page is made of once the engine has cut it (`cutAt`). The engine is stood in

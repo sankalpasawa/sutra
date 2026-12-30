@@ -1,5 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { CSSProperties, MouseEvent, ReactElement } from 'react'
+import { getRunGraph } from '../../../api/runGraph'
+import type { RunGraph } from '../../../api/runGraph'
 import { Icon } from '../../../components/ui/Icon'
 import { Mark, SAYS } from '../../../components/ui/Mark'
 import { Failed, Nothing, Waiting } from '../../../components/ui/States'
@@ -12,6 +14,7 @@ import type { Hand } from '../run/hands'
 import { checksIn } from '../run/standing'
 import { PICKS, countsOf, firstOpen, rowsOf } from './planRows'
 import type { Pick, PlanRow } from './planRows'
+import { sideBySide } from './sideBySide'
 
 /** With this many workflows the list fits on one screen, and needs no states to choose from. */
 const SMALL = 14
@@ -25,13 +28,23 @@ export function PlanView(): ReactElement {
 }
 
 function Plan({ nest }: { nest: Nest }): ReactElement {
-  const { hands, view, go } = useRun()
+  const { deptId, run, state, hands, view, go } = useRun()
   const shown = view.side === 'workflow' ? view.of : ''
   const [start] = useState(() => firstOpen(nest, hands, shown))
   const [turned, setTurned] = useState<ReadonlySet<string>>(new Set())
   const [pick, setPick] = useState<Pick>('all')
   const [find, setFind] = useState('')
   const open = useMemo(() => new Set([...start].filter((id) => !turned.has(id)).concat([...turned].filter((id) => !start.has(id)))), [start, turned])
+  const [graph, setGraph] = useState<RunGraph | null>(null)
+  const working = state.status === 'running'
+  useEffect(() => {
+    let alive = true
+    void getRunGraph(deptId, run).then((g) => alive && setGraph(g))
+    return () => {
+      alive = false
+    }
+  }, [deptId, run, nest]) // a new map means that the plan moved on
+  const beside = sideBySide(graph, nest, working)
   const rows = rowsOf(nest, { open, pick, find })
   const counts = countsOf(nest)
   const split = nest.root.kids.some((n) => n.kids.length > 0)
@@ -71,6 +84,7 @@ function Plan({ nest }: { nest: Nest }): ReactElement {
         ))}
       </div>
       {rows.length === 0 && <Nothing title="No workflow fits" text="Try another word, or look at all of them." />}
+      {beside.length > 0 && rows.length > 0 && <p className="run-beside k-t13 k-m">{beside.join(' ')}</p>}
     </div>
   )
 }

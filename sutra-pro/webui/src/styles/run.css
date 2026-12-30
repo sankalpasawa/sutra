@@ -34,6 +34,7 @@
 .run-plan .k-tr.th { min-height: 26px; }
 .run-plan-name { display: flex; align-items: center; gap: 10px; width: 100%; }
 .run-plan-name:hover { text-decoration: none; }
+.run-beside { padding: 2px 12px 0; }
 .run-turn { width: 14px; flex: none; display: inline-flex; color: var(--muted); }
 .run-built { gap: 10px; }
 

@@ -327,13 +327,19 @@ export interface FileList {
   records: RunFile[]
 }
 
+/** The files of a list, each once. A run on Windows names some of its files a second time, with that computer's own separators. */
 function mapRows(raw: unknown): RunFile[] {
+  const seen = new Set<string>()
+  const path = (d: unknown): string => (isObj(d) ? str(d.file).replaceAll('\\', '/') : '')
   return list(raw).flatMap((d): RunFile[] => {
-    if (!isObj(d) || !str(d.file)) return []
+    const file = path(d)
+    if (!isObj(d) || !file || seen.has(file)) return []
+    seen.add(file)
+    const name = str(d.name) || str(d.label) || file
     return [
       {
-        name: str(d.name) || str(d.label) || str(d.file),
-        file: str(d.file),
+        name: name.replaceAll('\\', '/') === file ? file : name,
+        file,
         form: str(d.form),
         type: str(d.type),
         version: typeof d.version === 'number' && Number.isFinite(d.version) ? d.version : null,

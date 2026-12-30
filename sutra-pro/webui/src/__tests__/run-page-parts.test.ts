@@ -1,6 +1,6 @@
-/** Wave 11 FEAT-WEB: the parts of a page, read from its source (pure), and the width a page is drawn at (pure). */
+/** The parts of a page, read from its source (pure), and the width a page is drawn at (pure). */
 import { describe, expect, it } from 'vitest'
-import { DEVICE_WIDTH, deviceScale } from '../components/ui/PageFrame'
+import { deviceFit } from '../components/ui/PageFrame'
 import { changeDraft, MAX_PARTS, pageSections, parsePageParts, WHOLE_PAGE_DRAFT } from '../screens/team/page/pageParts'
 import type { StudioPart } from '../api/teamRun'
 
@@ -65,13 +65,14 @@ describe('pageSections', () => {
   })
 })
 
-describe('deviceScale', () => {
-  it('fits the width to the room, never enlarges, and is 1 where nothing is measured', () => {
-    expect(DEVICE_WIDTH).toEqual({ laptop: 1280, phone: 390 })
-    expect(deviceScale('laptop', 640)).toBe(0.5)
-    expect(deviceScale('laptop', 2000)).toBe(1)
-    expect(deviceScale('phone', 195)).toBe(0.5)
-    expect(deviceScale('phone', 600)).toBe(1)
-    expect(deviceScale('laptop', 0)).toBe(1)
+describe('deviceFit', () => {
+  it('shows the whole page smaller in a narrow room, gives a laptop the width it has, and never enlarges a phone', () => {
+    expect(deviceFit('laptop', 512)).toEqual({ width: 1024, scale: 0.5 })
+    expect(deviceFit('laptop', 1300)).toEqual({ width: 1300, scale: 1 })
+    expect(deviceFit('phone', 172)).toEqual({ width: 344, scale: 0.5 })
+    expect(deviceFit('phone', 1300)).toEqual({ width: 344, scale: 1 })
+  })
+  it('is the own width of the device where nothing is measured', () => {
+    expect(deviceFit('laptop', 0)).toEqual({ width: 1024, scale: 1 })
   })
 })

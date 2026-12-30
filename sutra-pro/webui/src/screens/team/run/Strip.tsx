@@ -42,7 +42,7 @@ export function Strip({ live }: { live: boolean }): ReactElement {
   const crew = live && nest ? state.live.map((l) => ({ l, n: nest.byId.get(l.key) ?? null })).filter((x): x is { l: (typeof state.live)[number]; n: NestNode } => x.n !== null) : []
   const more = crew.length > SHOWN ? crew.length - (SHOWN - 1) : 0
   const shown = crew.slice(0, more ? SHOWN - 1 : SHOWN)
-  const events = eventsOf(run).slice(0, SHOWN - shown.length - (more ? 1 : 0))
+  const events = eventsOf(run).filter((e) => !e.inside).slice(0, SHOWN - shown.length - (more ? 1 : 0))
   const next = live && nest ? upNext(nest) : []
   const when = events[0] ? day(events[0].at) : ''
   return (
@@ -72,7 +72,7 @@ export function Strip({ live }: { live: boolean }): ReactElement {
       {events.map((e) => (
         <div key={e.key} className="run-line k-m">
           <span className="k-num run-when">{clock(e.at)}</span>
-          {e.who ? <Face kind={e.who} size={18} no={e.no} /> : <span className="run-you"><Icon name="user" size={14} /></span>}
+          {e.who ? <Face kind={e.who} size={18} no={e.no} /> : <span className="run-you"><Icon name={e.sign ?? 'user'} size={14} /></span>}
           <span className="k-ell">
             <EventWords e={e} onOpen={open} />
           </span>

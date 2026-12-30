@@ -6,7 +6,8 @@ import { fixesOf, testsOf, workflowOf } from '../../api/teamDocs'
 import type { DocRecord, Fix, Receipt, TestRun } from '../../api/teamDocs'
 import { PERSONAS } from './persona'
 import type { PersonKey } from '../../api/teamRun'
-import { fileKind, when } from './result'
+import { fileKind } from '../../lib/files'
+import { when } from './result'
 
 /** One earlier or current copy of a document: what the version switch offers. */
 export interface Copy {

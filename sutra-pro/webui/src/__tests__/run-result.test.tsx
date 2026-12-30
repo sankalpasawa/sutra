@@ -1,0 +1,143 @@
+/** The Result of a run that is no program: one file in the shape of what it is, several files, none, how each promise was checked, and the messages that wait
+ *  for a yes. (A program's result: run-result-program.) */
+import { cleanup, fireEvent, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
+import { ResultView } from '../screens/team/result/ResultView'
+import { errorEnvelope, routeFetch } from '../test/liveHarness'
+import type { Harness, RouteTable } from '../test/liveHarness'
+import { file, flow, mountRun } from '../test/runKit'
+import type { Given, Mounted } from '../test/runKit'
+
+const D = 'dept=web-design'
+const read = (name: string): string => `GET /api/artifact?name=${encodeURIComponent(name)}&${D}`
+const plain = (body: string) => (): Response => new Response(body, { status: 200, headers: { 'Content-Type': 'text/plain' } })
+const gone = (): Response => new Response('', { status: 404 })
+const item = (path: string, over: object = {}): object => ({ name: path, label: path, form: 'doc', file: path, type: path, ...over })
+const list = (deliverables: object[], records: object[] = []): object => ({ deliverables, records })
+const audit = (results: object[]): object => ({ audits: [{ cycle: 1, version: 1, all_pass: true, results }] })
+const MET = { id: 'D1', item: 1, criterion: 'The page opens', verdict: 'met', pass: true, note: 'It opened in a browser' }
+const OPEN = { id: 'D2', item: 2, criterion: 'Every row has a date', verdict: 'not met', pass: false, note: 'Two rows have none' }
+
+let h: Harness | null = null
+afterEach(() => {
+  cleanup()
+  expect(h?.unmatched() ?? []).toEqual([])
+  h?.restore()
+  h = null
+})
+function boot(listing: object | (() => Response), routes: RouteTable = {}, given: Given = {}): Mounted {
+  h = routeFetch({ [`GET /api/artifacts?${D}`]: listing, [`GET /api/artifacts/groups?${D}`]: { schema: 'artifacts-groups/1', main: null, groups: [] }, [read('receipts.jsonl')]: gone, ...routes })
+  return mountRun(<ResultView />, { state: { status: 'waiting', outcome: 'Done' }, view: { tab: 'result' }, ...given })
+}
+const about = (): Promise<HTMLElement> => screen.findByRole('complementary', { name: 'About the result' })
+
+describe('one file', () => {
+  it('a page stands in its sandboxed frame and opens in the browser', async () => {
+    boot(list([item('site/index.html', { form: 'page', label: 'Website' })]), {}, { state: { status: 'waiting', outcome: 'Done', page: '' } })
+    const frame = await screen.findByTitle('site/index.html')
+    expect(frame).toHaveAttribute('sandbox', '')
+    expect(frame).toHaveAttribute('src', `/view?name=site%2Findex.html&${D}`)
+    expect(within(await about()).getByRole('link', { name: 'Open the page' })).toHaveAttribute('href', `/view?name=site%2Findex.html&${D}`)
+  })
+
+  it('a paper is read here, printed, or saved; the table that belongs to it opens under Files', async () => {
+    const page = boot(list([item('report.md')], [item('report.csv')]), { [read('report.md')]: plain('# July\n\nAll paid.\n') }, { state: { status: 'waiting', outcome: 'Done', files: ['report.docx'] } })
+    expect(within(await screen.findByRole('article', { name: 'report.md' })).getByRole('heading', { name: 'July' })).toBeInTheDocument()
+    const side = within(await about())
+    expect(side.getByRole('button', { name: 'Print' })).toBeEnabled()
+    expect(side.getByRole('link', { name: 'Save as a Word file' })).toHaveAttribute('href', expect.stringContaining('report.docx'))
+    fireEvent.click(side.getByRole('button', { name: 'Open as a table' }))
+    expect(page.went).toEqual([{ tab: 'files', file: 'report.csv' }])
+  })
+
+  it('a table, a kind that has no view here, and one that cannot be read', async () => {
+    boot(list([item('rows.csv')]), { [read('rows.csv')]: plain('name\nAnn\n') })
+    expect(await screen.findByRole('cell', { name: 'Ann' })).toBeInTheDocument()
+    cleanup()
+    h!.restore()
+    boot(list([item('all.zip')]))
+    expect(await screen.findByText('This kind of file does not open here. Download it, or open its folder.')).toBeInTheDocument()
+    expect(within(await about()).getByRole('link', { name: 'Download' })).toHaveAttribute('download', 'all.zip')
+    cleanup()
+    h!.restore()
+    let no = true
+    boot(list([item('notes.md')]), { [read('notes.md')]: () => (no ? errorEnvelope(413, 'too_large', 'too large') : plain('It works.')()) })
+    expect(await screen.findByText('The result could not be read')).toBeInTheDocument()
+    no = false
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByText('It works.', { selector: 'article *' })).toBeInTheDocument()
+  })
+})
+
+describe('no main file', () => {
+  it('several files stand side by side, and each opens under Files', async () => {
+    const page = boot(list([item('a.py'), item('b.py')]))
+    fireEvent.click(await screen.findByRole('button', { name: /b\.py/ }))
+    expect(page.went).toEqual([{ tab: 'files', file: 'b.py' }])
+  })
+  it('none says where to look instead; a list that cannot be read says so', async () => {
+    boot(list([]))
+    expect(await screen.findByText('What it found out stands in the chat.')).toBeInTheDocument()
+    cleanup()
+    h!.restore()
+    boot(() => errorEnvelope(500, 'internal', 'boom'))
+    expect(await screen.findByRole('button', { name: 'Try again' })).toBeInTheDocument()
+  })
+})
+
+describe('what you asked for', () => {
+  const given: Given = { state: { status: 'waiting', outcome: 'Done with open items', ...audit([MET, OPEN]) }, flows: [flow('W-1', { checks: { passed: 4, run: 4 } })] }
+
+  it('says what is met and what is still open; saying what to do puts words in the chat and starts nothing', async () => {
+    const page = boot(list([]), {}, given)
+    const side = within(await about())
+    expect(side.getByText('Two rows have none.')).toBeInTheDocument()
+    fireEvent.click(side.getByRole('button', { name: 'Say what to do' }))
+    expect(page.went).toEqual([{ side: 'chat', of: '' }])
+    expect(h!.calls().filter((c) => c.method !== 'GET')).toEqual([])
+  })
+
+  it('a saved run is only looked at', async () => {
+    h = routeFetch({ [`GET /api/artifacts?${D}&run=j2-1`]: list([]), [`GET /api/artifacts/groups?${D}&run=j2-1`]: { schema: 'artifacts-groups/1', main: null, groups: [] }, [`${read('receipts.jsonl')}&run=j2-1`]: gone })
+    mountRun(<ResultView />, { ...given, run: 'j2-1' })
+    expect(within(await about()).queryByRole('button', { name: 'Say what to do' })).toBeNull()
+  })
+
+  it('How it was checked: each promise with its proof, what was mended on the way, what the team decided, and the way back', async () => {
+    const RECEIPTS = [false, true].map((pass, i) => JSON.stringify({ atom: 'W-1.a1', type: 'test-passed', check: 'the total is right', target: 'tests/test_sum.py', pass, attempt: i + 1, by: 'code', actual: '', evidence: '' })).join('\n')
+    const page = boot(list([]), { [read('receipts.jsonl')]: plain(RECEIPTS), [`GET /api/decisions?${D}`]: { decisions: [] }, [read('summary.json')]: gone }, given)
+    fireEvent.click(within(await about()).getByRole('button', { name: 'How it was checked' }))
+    const table = await screen.findByRole('table', { name: 'What you asked for, and how it was proved' })
+    expect(within(table).getAllByRole('row').slice(1).map((r) => r.textContent)).toEqual([expect.stringContaining('It opened in a browser.'), expect.stringContaining('Two rows have none.')])
+    expect(screen.getByText(/4 of 4 passed/)).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'the total is right.' }))
+    expect(page.went).toEqual([{ side: 'workflow', of: 'W-1' }])
+    fireEvent.click(screen.getByRole('button', { name: 'Back to the result' }))
+    expect(await about()).toBeInTheDocument()
+  })
+})
+
+describe('messages that wait for a yes', () => {
+  const SENDS = [{ type: 'real_data_dry_run', id: 'rr-1', workflow: 'W-2', preview: [{ via: 'Slack', to: 'Ann', count: 2 }, { via: 'Email', to: 'Bob', count: 1 }] }]
+  const given: Given = { state: { status: 'waiting', paused: { kind: 'send_confirm', msg: 'Send them?', label: '' } }, flows: [flow('W-1', { files: [file('letter.md')] }), flow('W-2', { name: 'Send', reads: ['W-1'] })] }
+
+  it('who gets how many, and the words; nothing here can send', async () => {
+    boot(list([]), { [read('receipts.jsonl')]: plain(SENDS.map((x) => JSON.stringify(x)).join('\n')), [read('letter.md')]: plain('Dear {name}') }, given)
+    const rows = within(await screen.findByRole('table', { name: 'Who gets a message' })).getAllByRole('row').slice(1)
+    expect(rows.map((r) => r.textContent)).toEqual(['AnnSlack2', 'BobEmail1'])
+    expect(await screen.findByText('Dear {name}')).toBeInTheDocument()
+    expect(screen.getByText(/Nothing goes out before you say yes\./)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /send/i })).toHaveTextContent('W2 Send') // only the way to the workflow
+    expect(h!.calls().every((c) => c.method === 'GET')).toBe(true)
+  })
+
+  it('after a no it says that nothing was sent; after the run for real, when it went out', async () => {
+    const answer = (yes: boolean, more: object[] = []): string => [...SENDS, { type: 'send_approval', workflow: 'W-2', answer: yes ? 'yes' : 'no' }, ...more].map((x) => JSON.stringify(x)).join('\n')
+    boot(list([]), { [read('receipts.jsonl')]: plain(answer(false)), [read('letter.md')]: plain('Dear') }, given)
+    expect(await screen.findByText('You said no. Nothing was sent.')).toBeInTheDocument()
+    cleanup()
+    h!.restore()
+    boot(list([]), { [read('receipts.jsonl')]: plain(answer(true, [{ type: 'real_run', workflow: 'W-2', id: 'rr-2', t: '2026-12-01T09:30:00', exit: 0 }])), [read('letter.md')]: plain('Dear') }, { ...given, state: { status: 'waiting', outcome: 'Done' } })
+    expect(await screen.findByText(/^Sent .* at 09:30\.$/)).toBeInTheDocument()
+  })
+})

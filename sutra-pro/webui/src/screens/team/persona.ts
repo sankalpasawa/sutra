@@ -1,4 +1,4 @@
-/** The five people of a team and the plain words the page speaks in (ports j2_ui.html PEOPLE :1036-1041 and plain() :975-1009).
+/** The makers of a part as the old project page names them, and the plain words it speaks in.
  *  Asha (Client Lead: Identity), the Makers Mira (Writer), Kabir (Designer) and Dev (Developer), and Nora (Quality check: Audit).
  *  The names, roles and one-line "does" are fixed words, never read from the server. */
 import type { PersonKey } from '../../api/teamRun'
@@ -18,19 +18,6 @@ export const PERSONAS: Record<PersonKey, Persona> = {
   kabir: { key: 'kabir', name: 'Kabir', role: 'Designer', does: 'Designs the look, the layout and the big picture', verb: 'designing' },
   dev: { key: 'dev', name: 'Dev', role: 'Developer', does: 'Builds the parts that do things: forms, buttons, the details', verb: 'building' },
   nora: { key: 'nora', name: 'Nora', role: 'Quality check', does: 'Checks every part, and the whole, against your list', verb: 'checking' },
-}
-
-/** The order the rail shows them in. */
-export const CREW: readonly PersonKey[] = ['asha', 'mira', 'kabir', 'dev', 'nora']
-
-/** The function that is a person: Identity is Asha, Audit is Nora (raw_chat.js PEOPLE). The other functions stay backstage. */
-export const FUNCTION_PERSON: Record<string, PersonKey> = { identity: 'asha', audit: 'nora' }
-
-/** The three agents that work backstage: no face, a plain name and what they do (the Agent Org card's words). */
-export const BACKSTAGE: Record<string, { name: string; does: string }> = {
-  adaptation: { name: 'Planner', does: 'Plans the work' },
-  priority: { name: 'Budget lead', does: 'Picks what comes first' },
-  coordination: { name: 'Scheduler', does: 'Hands out the work' },
 }
 
 /* ---- plain(): internals become plain words; nothing is invented. Order matters: specific phrases first, then names and words. ---- */

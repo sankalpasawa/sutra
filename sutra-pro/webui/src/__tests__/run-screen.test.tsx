@@ -1,0 +1,121 @@
+/** The page of a run as a whole: which views it has, what its address says, the one thing to do, and every way in which there is nothing to show. */
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { afterEach, describe, expect, it } from 'vitest'
+import { TeamScreen } from '../screens/TeamScreen'
+import fixture from '../test/fixtures/teamState.web-design.json'
+import { TEAM_NEIGHBOURS } from '../test/fixtures/teamNeighbours'
+import { bootServed, errorEnvelope, routeFetch } from '../test/liveHarness'
+import type { Harness, RouteTable } from '../test/liveHarness'
+
+const DEPT = { id: 'web-design', name: 'sutra-pulse', purpose: '', node_status: 'running' }
+const STATE = 'GET /api/state?dept=web-design&since=0'
+const IDLE = { ...fixture, status: 'idle', step: 0, chat: [], total: 0, run_id: '' }
+const DONE = { ...fixture, status: 'waiting', step: 8, outcome: 'Done', page: 'website' }
+
+let h: Harness | null = null
+let unboot: (() => void) | null = null
+let where = ''
+afterEach(() => {
+  cleanup()
+  h?.restore()
+  h = null
+  unboot?.()
+  unboot = null
+})
+function Where(): null {
+  const l = useLocation()
+  where = l.pathname + l.search
+  return null
+}
+function mount(path: string, routes: RouteTable): void {
+  h = routeFetch(routes)
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <Where />
+      <Routes>
+        <Route path="/team/:deptId" element={<TeamScreen />} />
+        <Route path="*" element={<p>another page</p>} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+const served = (state: unknown): RouteTable => ({
+  ...TEAM_NEIGHBOURS, 'GET /api/departments/web-design': DEPT, [STATE]: state as object, 'GET /api/state?dept=web-design&since=6': { ...(state as object), chat: [] },
+  'GET /api/artifacts?dept=web-design': { deliverables: [], records: [] }, 'GET /api/map?dept=web-design': { schema: 'map/1', workflows: [], nodes: [], edges: [], groups: [] },
+})
+const tabs = async (): Promise<HTMLElement[]> => within(await screen.findByRole('tablist', { name: 'What the middle shows' })).getAllByRole('tab')
+
+describe('the views of a run', () => {
+  it('a run at work has Map, Plan and Files, and Page when it builds one; an unknown ?tab= falls back, and a press writes the address', async () => {
+    mount('/team/web-design?tab=plan', served({ ...fixture, status: 'running', page: 'website' }))
+    expect((await tabs()).map((t) => t.textContent)).toEqual(['Map', 'Page', 'Plan', 'Files'])
+    expect(await screen.findByRole('heading', { level: 1 })).not.toBeEmptyDOMElement()
+    fireEvent.click(screen.getByRole('tab', { name: 'Page' }))
+    expect(where).toBe('/team/web-design?tab=page')
+    expect(await screen.findByText('No page yet')).toBeInTheDocument()
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'Page' }), { key: 'ArrowRight' })
+    expect(where).toBe('/team/web-design?tab=plan')
+    expect(screen.getByRole('tab', { name: 'Plan' })).toHaveFocus()
+  })
+
+  it('a run that is ready opens on its result, and has no Page beside it', async () => {
+    mount('/team/web-design?tab=nope', served(DONE))
+    expect((await tabs()).map((t) => t.textContent)).toEqual(['Result', 'Map', 'Plan', 'Files'])
+    expect(screen.getByRole('tab', { name: 'Result' })).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByText('This run made no files')).toBeInTheDocument()
+  })
+
+  it('addresses of the page as it was before still lead to the same thing', async () => {
+    mount('/team/web-design?tab=how', served({ ...fixture, status: 'running' }))
+    await tabs()
+    expect(screen.getByRole('tab', { selected: true })).toHaveTextContent('Plan')
+  })
+})
+
+describe('nothing ran yet', () => {
+  it.each([
+    ['a run with no word in it', IDLE],
+    ['a project that the engine has no run of', () => errorEnvelope(404, 'not_found', 'no such run')],
+  ])('%s: the box asks what it should do first, and the views are off', async (_, state) => {
+    mount('/team/web-design', served(state))
+    expect(await screen.findByRole('heading', { name: 'What should sutra-pulse do first?' })).toBeInTheDocument()
+    for (const t of await tabs()) expect(t).toHaveAttribute('aria-disabled', 'true')
+  })
+
+  it('a deleted project says so, and has no box to write in', async () => {
+    unboot = bootServed({ archived: true, note: 'This project was deleted.' })
+    mount('/team/web-design', served(IDLE))
+    expect(await screen.findByText('This project was deleted.')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).toBeNull()
+  })
+})
+
+describe('a project that is not there', () => {
+  it('says so, leads to all teams, and reads no run', async () => {
+    mount('/team/ghost', { 'GET /api/departments/ghost': () => errorEnvelope(404, 'not_found', 'No such team') })
+    expect(await screen.findByText('There is no project called ghost')).toBeInTheDocument()
+    expect(h!.calls().map((c) => c.url)).toEqual(['/api/departments/ghost'])
+    fireEvent.click(screen.getByRole('link', { name: 'See all teams' }))
+    expect(where).toBe('/agent-org')
+  })
+  it('an id that cannot be a team is not asked for', async () => {
+    mount('/team/prj_0123456789ab', {})
+    expect(await screen.findByText('There is no project called prj_0123456789ab')).toBeInTheDocument()
+    expect(h!.calls()).toEqual([])
+  })
+  it('one that cannot be read says so and is tried again', async () => {
+    let no = true
+    mount('/team/web-design', { ...served(IDLE), 'GET /api/departments/web-design': () => (no ? errorEnvelope(500, 'internal', 'boom') : new Response(JSON.stringify(DEPT), { headers: { 'Content-Type': 'application/json' } })) })
+    const again = await screen.findByRole('button', { name: 'Try again' })
+    no = false
+    fireEvent.click(again)
+    expect(await screen.findByRole('heading', { name: 'What should sutra-pulse do first?' })).toBeInTheDocument()
+  })
+  it('an unknown earlier run says so and leads back', async () => {
+    mount('/team/web-design?run=j2-9', { ...served(IDLE), 'GET /api/state?dept=web-design&since=0&run=j2-9': () => errorEnvelope(404, 'not_found', 'no such run') })
+    expect(await screen.findByText('That saved run could not be found')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('link', { name: 'Back to sutra-pulse' }))
+    await waitFor(() => expect(where).toBe('/team/web-design'))
+  })
+})

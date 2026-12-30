@@ -30,17 +30,16 @@ function query(params: Record<string, Param>): string {
   return parts.length ? `?${parts.join('&')}` : ''
 }
 
-/** The agent panels a team page can open (`?agent=`): the five engine roles and the five named helpers. */
-export type TeamAgent = 'identity' | 'adaptation' | 'priority' | 'coordination' | 'audit' | 'asha' | 'mira' | 'kabir' | 'dev' | 'nora'
-/** The centre tabs of a team page: the Page tab (a team that builds a page), the four that are always there (Map, D682, beside How it was made), the run's Digest, and one tab per design document (`doc-prd`, `doc-hld`). */
-export type TeamTab = 'page' | 'result' | 'files' | 'how' | 'map' | 'digest' | `doc-${string}`
+/** The five functions of the engine: their agents can be opened beside a run. */
+export type TeamAgent = 'identity' | 'adaptation' | 'priority' | 'coordination' | 'audit'
+/** The views of a run (screens/team/RunContext). Result and Page are there only when the run has one. */
+export type TeamTab = 'result' | 'map' | 'page' | 'plan' | 'files'
 
 export interface TeamRouteOpts {
+  /** One agent of the run at its right: the short form of `side: 'agent', of: agent`. */
   agent?: TeamAgent | string
   run?: string
   tab?: TeamTab
-  /** Opens Asha's chat on the team page (`chat=1`). */
-  chat?: boolean
   /** On the Files tab, the run file to open (`file=digest.py`: its path in the run or its bare name). */
   file?: string
   /** What stands at the right of the run, and what it is about (`side=workflow&of=W-4`: that workflow). */
@@ -50,7 +49,7 @@ export interface TeamRouteOpts {
 
 /** `/team/:deptId` — the native team page. */
 export function teamRoute(id: string, o: TeamRouteOpts = {}): string {
-  return `/team/${encodeURIComponent(id)}${query({ agent: o.agent, chat: o.chat ? '1' : undefined, file: o.file, of: o.of, run: o.run, side: o.side, tab: o.tab })}`
+  return `/team/${encodeURIComponent(id)}${query({ file: o.file, of: o.agent || o.of, run: o.run, side: o.agent ? 'agent' : o.side, tab: o.tab })}`
 }
 
 /** The tabs of a plan's page: the work, the Page tab (only when a team of the plan has made a page), the Result, the Files and how it was made. */
@@ -93,9 +92,11 @@ export function libraryRoute(o: LibraryRouteOpts = {}): string {
   return `/library${query({ entry: o.entry, family: o.family, tab: o.tab })}`
 }
 
+/** The Agent Org as circles, as a list, and what changed in it. */
+export type OrgView = 'map' | 'list' | 'changes'
 export interface AgentOrgRouteOpts {
-  view?: 'workflow' | 'chart'
-  /** A graph node id, e.g. `web-design.adaptation`. */
+  view?: OrgView
+  /** A team, or one of its five functions: `web-design`, `web-design.adaptation`. */
   node?: string
   /** A change-log sequence number. */
   change?: number | string

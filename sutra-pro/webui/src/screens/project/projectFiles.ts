@@ -20,7 +20,7 @@
  *  both readable here now. */
 import type { FileGroup, ProjectFile } from '../../api/types'
 import type { CtxFile, FileContent } from '../../api/projectContext'
-import { fileKind } from '../team/result'
+import { fileKind } from '../../lib/files'
 
 /* ---------------- the rows of the tree ---------------- */
 

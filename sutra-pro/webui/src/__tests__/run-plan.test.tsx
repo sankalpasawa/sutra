@@ -1,0 +1,79 @@
+/** The Plan tab of a run: every workflow in the circle it lies in, who has it, how far it is, and what it took. */
+import { cleanup, fireEvent, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
+import { PlanView } from '../screens/team/plan/PlanView'
+import { routeFetch } from '../test/liveHarness'
+import type { Harness } from '../test/liveHarness'
+import { call, flow, mountRun } from '../test/runKit'
+import type { Given, Mounted } from '../test/runKit'
+
+const GRAPH = 'GET /api/artifact?name=graph.json&dept=web-design'
+let h: Harness | null = null
+afterEach(() => {
+  cleanup()
+  expect(h?.unmatched() ?? []).toEqual([])
+  h?.restore()
+  h = null
+})
+function boot(given: Given = {}, graph: object | null = null): Mounted {
+  h = routeFetch({ [GRAPH]: () => new Response(graph ? JSON.stringify(graph) : '', { status: graph ? 200 : 404 }) })
+  return mountRun(<PlanView />, { state: { status: 'waiting' }, view: { tab: 'plan' }, ...given })
+}
+const rows = (): string[] => within(screen.getByRole('table', { name: 'Every workflow' })).getAllByRole('row').slice(1).map((r) => r.textContent!)
+const FEW = [flow('W-1', { name: 'Read' }), flow('W-2', { name: 'Draw', checks: { passed: 5, run: 8 } }), flow('W-3', { name: 'Send', status: 'registered', checks: { passed: 0, run: 0 } })]
+const MANY = Array.from({ length: 16 }, (_, i) => flow(`W-${i + 1}`, { name: `Step ${i + 1}`, status: i < 10 ? 'done' : 'registered' }))
+
+describe('the plan as a list', () => {
+  it('each workflow with its builder, its time and cost, and its checks; a press opens it at the right', async () => {
+    const page = boot({ flows: FEW, state: { status: 'waiting', call_log: [call(1, 'W-1', '09:10:00', 300, 0.5)] } })
+    expect(await screen.findByText('1 of 3 workflows built')).toBeInTheDocument()
+    expect(rows().join(' | ')).toBe('doneW1 ReadBuilder 15 min, $0.503 | check failedW2 Draw3 failed | not startedW3 Send')
+    fireEvent.click(screen.getByRole('button', { name: /W2 Draw/ }))
+    expect(page.went).toEqual([{ side: 'workflow', of: 'W-2' }])
+  })
+
+  it('finds a workflow by its name, and says when none fits', () => {
+    boot({ flows: FEW })
+    const find = screen.getByRole('searchbox', { name: 'Find a workflow' })
+    fireEvent.change(find, { target: { value: 'dra' } })
+    expect(rows()).toHaveLength(1)
+    fireEvent.change(find, { target: { value: 'zzz' } })
+    expect(screen.getByText('No workflow fits')).toBeInTheDocument()
+  })
+
+  it('a long plan can be narrowed to one state, with only the states that occur', () => {
+    boot({ flows: MANY })
+    expect(screen.getAllByRole('radio').map((r) => r.closest('label')!.textContent)).toEqual(['All 16', 'Done 10', 'Not started 6'])
+    fireEvent.click(screen.getByRole('radio', { name: 'Not started 6' }))
+    expect(rows()).toHaveLength(6)
+  })
+
+  it('a workflow and its fix are one row that opens', () => {
+    boot({ flows: [flow('W-1', { name: 'Draw' }), flow('W-2', { name: 'Draw better', revises: 'W-1' }), flow('W-3', { name: 'Send' })] })
+    const circle = screen.getAllByRole('button').find((b) => b.getAttribute('aria-expanded') === 'false')!
+    const before = rows().length
+    fireEvent.click(circle)
+    expect(circle).toHaveAttribute('aria-expanded', 'true')
+    expect(rows().length).toBeGreaterThan(before)
+  })
+
+  it('says what is built side by side, when the run recorded it', async () => {
+    boot({ flows: FEW }, { schema: 'graph/1', nodes: [{ id: 'W-1' }], edges: [], cap: 3, waves: [{ wave: 1, members: ['W-1'], saved_seconds: 187 }] })
+    expect(await screen.findByText(/Building side by side saved 3 min/)).toBeInTheDocument()
+  })
+})
+
+describe('no plan', () => {
+  it('not made yet, still read, or not to be read', () => {
+    h = routeFetch({})
+    mountRun(<PlanView />, { flows: [] })
+    expect(screen.getByText('No plan yet')).toBeInTheDocument()
+    cleanup()
+    mountRun(<PlanView />, { flows: null })
+    expect(screen.getByLabelText('Loading the plan')).toBeInTheDocument()
+    cleanup()
+    const page = mountRun(<PlanView />, { flows: null, mapError: 'The app did not answer.' })
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(page.reload).toHaveBeenCalledTimes(1)
+  })
+})

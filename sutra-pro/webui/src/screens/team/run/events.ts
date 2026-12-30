@@ -1,6 +1,9 @@
+import { questionBody, questionOptions } from '../../../api/attention'
 import type { ChatRow, TeamState } from '../../../api/teamRun'
+import { addressed, plainMessage, receiver } from '../../../lib/addressed'
 import { JOB, isJob } from '../../../lib/faces'
 import type { FaceKind } from '../../../lib/faces'
+import { decisionOption } from '../../project/decisionOptions'
 import type { Nest, NestNode } from '../map/nest'
 import { flowsIn } from '../map/nest'
 import { PAUSE, beganAt, dater } from './hands'
@@ -20,39 +23,95 @@ export interface RunEvent {
   after: string
   /** A second, quieter line. */
   note: string
+  /** The team talked among itself: it stands under All activity only. */
+  inside: boolean
+  /** Neither a person nor you: the run itself. */
+  sign?: 'stop'
 }
 
-const event = (key: string, at: number, who: FaceKind | '', before: string, more: Partial<RunEvent> = {}): RunEvent => ({ key, at, who, before, flow: null, after: '', note: '', ...more })
+const event = (key: string, at: number, who: FaceKind | '', before: string, more: Partial<RunEvent> = {}): RunEvent => ({ key, at, who, before, flow: null, after: '', note: '', inside: false, ...more })
 const short = (text: string): string => {
   const line = text.replace(/\s+/g, ' ').trim()
   return line.length <= 120 ? line : `${line.slice(0, line.lastIndexOf(' ', 118))}…`
 }
 
-/** What happened in the run, the newest first: what its people wrote, the plan, and every workflow that was finished. Only what the record holds. */
-export function eventsOf({ state, chat, nest, hands }: { state: TeamState; chat: readonly ChatRow[]; nest: Nest | null; hands: ReadonlyMap<string, Hand> }): RunEvent[] {
+/** The engine writes these lines itself, always in the same words. */
+const RAN = /^Code ran (\d+) check\(s\) for (W-[\d.-]*\d) \(.*?\): (\d+) failed:/
+const GAVE_UP = /^(W-[\d.-]*\d)\.a\S+(?:, \S+)* failed its checks on /
+const STOPPED = /^Stopped: (.*)/s
+export const SIGNED_OUT = /not signed in|signed out|sign in again/i
+/** An answer that is only the number of a choice. */
+const NUMBER = /^\s*Option\s+(\d+)\s*\.?\s*$/i
+/** Two lines about one stop are written within this many seconds. */
+const SAME_STOP = 60
+
+function stopWords(why: string): string {
+  if (/^stopped on request/.test(why)) return 'You stopped the run.'
+  if (/^budget reached/.test(why)) return 'The run stopped: its budget is used.'
+  return SIGNED_OUT.test(why) ? 'The run stopped: the account was signed out.' : 'Something went wrong, and the run stopped.'
+}
+
+type Facts = { state: TeamState; chat: readonly ChatRow[]; nest: Nest | null; hands: ReadonlyMap<string, Hand> }
+
+/** What happened in the run, the newest first: what you wrote and answered, the plan, every workflow that was finished or failed, every check of the whole,
+ *  every stop, and what the team wrote. Only what the record holds. */
+export function eventsOf(run: Facts): RunEvent[] {
+  if (beganAt(run.state.runId) === null) return []
+  // of two in the same second the one that was written later stands first
+  return [...worked(run), ...written(run)].reverse().sort((a, b) => b.at - a.at)
+}
+
+/** What the rows of the chat tell: yours, those of the functions, and the lines of the engine about failed checks and stops. */
+function written({ state, chat, nest, hands }: Facts): RunEvent[] {
   const out: RunEvent[] = []
-  const start = beganAt(state.runId)
-  if (start === null) return out
-  const at = dater(state.runId)
-  let asked = false
+  const at = dater(state.runId), calls = dated(state)
+  let request = '', choices: string[] | null = null, stop: RunEvent | null = null
   for (const m of chat) {
     const t = at(m.t)
     if (t === null || !m.text) continue
+    const key = `m${m.id}`
     if (m.who === 'user') {
-      out.push(event(`m${m.id}`, t, '', asked ? 'You wrote:' : 'You sent the request.', asked ? { after: `“${short(m.text)}”` } : {}))
-      asked = true
-    } else if (isJob(m.who)) out.push(event(`m${m.id}`, t, m.who, m.pause ? `The ${JOB[m.who]} asked you:` : `The ${JOB[m.who]} wrote:`, { after: `“${short(m.text)}”` }))
+      if (!request) out.push(event(key, t, '', 'You sent the request.'))
+      else if (m.text === request) out.push(event(key, t, '', 'The run went on with your request.'))
+      else out.push(event(key, t, '', choices ? 'You answered:' : 'You wrote:', { after: `“${short(choices?.[Number(NUMBER.exec(m.text)?.[1]) - 1] ?? m.text)}”` }))
+      request ||= m.text
+      choices = null
+    } else if (isJob(m.who)) {
+      const { to } = addressed(m.text), whom = receiver(to)
+      if (m.pause) choices = questionOptions(m.text).map((o) => decisionOption(o).label)
+      out.push(event(key, t, m.who, `The ${JOB[m.who]} ${m.pause ? 'asked you' : whom ? `wrote to ${whom}` : 'wrote'}:`, { after: `“${short(plainMessage(questionBody(addressed(m.text).text)))}”`, inside: !m.toUser && !m.pause }))
+    } else if (m.who === 'system') {
+      const [, run = '', ranIn = '', bad = ''] = RAN.exec(m.text) ?? []
+      const n = nest?.byId.get(ranIn), lost = nest?.byId.get(GAVE_UP.exec(m.text)?.[1] ?? ''), why = STOPPED.exec(m.text)?.[1]
+      if (n) {
+        const again = calls.some((c) => c.fn === n.id && c.at > t) || state.live.some((l) => l.key === n.id), who = hands.get(n.id)?.builder
+        out.push(event(key, t, 'audit', `The Reviewer ran the ${run} ${run === '1' ? 'check' : 'checks'} of`, { flow: n, after: `: ${Math.max(0, Number(run) - Number(bad))} passed, ${bad} failed.${again && who ? ` Builder ${who} works on it again.` : ''}` }))
+      } else if (lost) out.push(event(key, t, 'adaptation', 'The Planner decides what comes next for', { flow: lost, after: ': its checks failed.' }))
+      else if (why !== undefined) {
+        if (stop && t - stop.at < SAME_STOP) out.splice(out.indexOf(stop), 1)
+        out.push((stop = event(key, t, '', stopWords(why), { sign: 'stop' })))
+      }
+    }
   }
+  return out
+}
+
+/** What the calls of the run tell: the plan, each check of the whole, and every workflow that was finished. */
+function worked({ state, nest, hands }: Facts): RunEvent[] {
+  const calls = dated(state)
   const flows = nest ? flowsIn(nest.root).filter((n) => n.state !== 'off') : []
-  const planned = dated(state).find((c) => c.fn === 'adaptation')
-  if (planned && flows.length) out.push(event('plan', planned.at, 'adaptation', 'The plan was ready.', { note: `${flows.length} ${flows.length === 1 ? 'workflow' : 'workflows'}` }))
+  const out = calls.flatMap((c, i) => (c.fn === 'audit' ? [event(`c${i}`, c.at, 'audit', 'The Reviewer checked the work.')] : []))
+  const first = calls.findIndex((c) => /^W-/.test(c.fn))
+  const planned = calls.slice(0, first < 0 ? undefined : first).filter((c) => c.fn === 'adaptation').pop()
+  const inPlan = flows.filter((n) => (n.flow?.cycle ?? 1) === 1).length
+  if (planned && inPlan) out.push(event('plan', planned.at, 'adaptation', 'The plan is written.', { note: `${inPlan} ${inPlan === 1 ? 'workflow' : 'workflows'}` }))
   for (const n of flows) {
     const h = hands.get(n.id)
     if (!h || h.to === null || n.state !== 'done') continue
-    const checks = n.flow?.checks.passed ?? 0
-    out.push(event(`f${n.id}`, h.to, 'builder', `Builder ${h.builder} finished`, { no: h.builder, flow: n, after: '.', note: [checks ? `${checks} ${checks === 1 ? 'check' : 'checks'} passed` : '', h.calls > 1 ? `at the ${nth(h.calls)} try` : ''].filter(Boolean).join(', ') }))
+    const checks = n.flow?.checks.passed ?? 0, fixes = nest!.byId.get(n.flow?.revises ?? '')
+    out.push(event(`f${n.id}`, h.to, 'builder', `Builder ${h.builder} finished`, { no: h.builder, flow: n, after: fixes ? `, which fixes ${fixes.tag}.` : '.', note: [checks ? `${checks} ${checks === 1 ? 'check' : 'checks'} passed` : '', h.calls > 1 ? `at the ${nth(h.calls)} try` : ''].filter(Boolean).join(', ') }))
   }
-  return out.sort((a, b) => b.at - a.at)
+  return out
 }
 
 const nth = (n: number): string => ['', 'first', 'second', 'third'][n] ?? `${n}th`

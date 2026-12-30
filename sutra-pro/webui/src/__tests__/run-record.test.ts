@@ -1,0 +1,359 @@
+/** What the run page works out from a run's record, without drawing anything: who built what and when, how the run stands, what happened, its plan, its
+ *  files and its address. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { parseRunGraph } from '../api/runGraph'
+import { mapOutbox } from '../api/teamDocs'
+import type { FileList, MainResult, RunRecord } from '../api/teamResult'
+import { mapGroups, mapRunRecord } from '../api/teamResult'
+import type { MapWorkflow } from '../api/runMap'
+import { mapTeamState } from '../api/teamRun'
+import type { TeamState } from '../api/teamRun'
+import { fileKind, parseTable } from '../lib/files'
+import { charterText } from '../screens/team/files/charter'
+import { copiesOf } from '../screens/team/files/copies'
+import { around, diffLines } from '../screens/team/files/diff'
+import { fileTree, filesOf, firstFile, isFolder } from '../screens/team/files/fileTree'
+import { buildNest } from '../screens/team/map/nest'
+import type { Nest } from '../screens/team/map/nest'
+import { countsOf, firstOpen, rowsOf } from '../screens/team/plan/planRows'
+import { sideBySide } from '../screens/team/plan/sideBySide'
+import { changeLine, copyKind, mainFile } from '../screens/team/result/record'
+import { readView, writeView } from '../screens/team/run/address'
+import { eventsOf, lastMoment, workedSeconds } from '../screens/team/run/events'
+import { beganAt, dater, handsOf } from '../screens/team/run/hands'
+import { standingOf } from '../screens/team/run/standing'
+import type { Facts } from '../screens/team/run/standing'
+import { T0, call, file, flow, live, said } from '../test/runKit'
+import fixture from '../test/fixtures/teamState.web-design.json'
+import res from '../test/fixtures/teamResult.web-design.json'
+
+const RUN = 'j2-20261201-090000-cafe'
+const at = (hhmmss: string): number => T0 + (Number(hhmmss.slice(0, 2)) - 9) * 3600 + Number(hhmmss.slice(3, 5)) * 60 + Number(hhmmss.slice(6, 8))
+const st = (over: Record<string, unknown> = {}): TeamState => mapTeamState({ ...fixture, run_id: RUN, chat: [], paused: null, ...over })
+const nestOf = (flows: MapWorkflow[], busy: string[] = [], working = true): Nest =>
+  buildNest({ groups: [], workflows: flows }, 'Studio', { busy: new Set(busy), asks: new Set(), live: working })
+
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date(2026, 11, 1, 12, 0, 0))
+})
+afterEach(() => vi.useRealTimers())
+
+describe('when a run began, and the days of its clock times', () => {
+  it('reads the moment from the id, and nothing from an id of another shape', () => {
+    expect(beganAt(RUN)).toBe(T0)
+    expect(beganAt('r_1')).toBeNull()
+  })
+  it('a clock that goes back is the next day; a few minutes back is not', () => {
+    const t = dater(RUN)
+    expect(t('23:50:00')).toBe(at('23:50:00'))
+    expect(t('23:48:00')).toBe(at('23:48:00'))
+    expect(t('00:10:00')).toBe(at('23:50:00') + 20 * 60)
+    expect(t('soon')).toBeNull()
+  })
+})
+
+describe('the builders', () => {
+  it('a workflow goes to the lowest number that is free when it begins, and its calls are added up', () => {
+    const hands = handsOf(st({ call_log: [call(1, 'W-1', '09:10:00', 300, 1), call(2, 'W-2', '09:12:00', 300, 2), call(3, 'W-1', '09:14:00', 120, 0.5), call(4, 'W-3', '09:30:00', 300, 1)], live_calls: {} }))
+    expect(hands.get('W-1')).toMatchObject({ builder: 1, seconds: 420, usd: 1.5, calls: 2, to: at('09:14:00') })
+    expect(hands.get('W-2')!.builder).toBe(2)
+    expect(hands.get('W-3')!.builder).toBe(1)
+  })
+  it('one at work has no end yet, and a function is no builder', () => {
+    const hands = handsOf(st({ call_log: [call(1, 'adaptation', '09:03:00', 60)], live: live({ 'W-1': at('09:20:00') }) }))
+    expect([...hands.keys()]).toEqual(['W-1'])
+    expect(hands.get('W-1')).toMatchObject({ builder: 1, to: null, from: at('09:20:00') })
+  })
+})
+
+describe('how long the team worked', () => {
+  it('counts from the request to the end, with the waits for a check between two calls', () => {
+    expect(workedSeconds(st({ call_log: [call(1, 'W-1', '09:10:00', 300), call(2, 'W-1', '09:15:00', 60)] }), [], false, at('18:00:00'))).toBe(15 * 60)
+  })
+  it('leaves out the night between a stop and the next go', () => {
+    const state = st({ call_log: [call(1, 'W-1', '09:10:00', 600), call(2, 'W-2', '18:30:00', 300)] })
+    expect(workedSeconds(state, [], false, 0)).toBe(10 * 60 + 5 * 60)
+  })
+  it('a call that is still open counts until now', () => {
+    expect(workedSeconds(st({ call_log: [call(1, 'W-1', '09:05:00', 300)], live: live({ 'W-2': at('09:05:00') }) }), [], true, at('10:05:00'))).toBe(65 * 60)
+  })
+  it('is not known for a run without times', () => {
+    expect(workedSeconds(st({ run_id: 'r_1' }), [], false, 0)).toBeNull()
+  })
+})
+
+describe('what happened', () => {
+  it('the newest first: your request, the plan, each workflow that was finished', () => {
+    const state = st({ call_log: [call(1, 'adaptation', '09:03:00', 60), call(2, 'W-1', '09:10:00', 300), call(3, 'W-1', '09:12:00', 60)] })
+    const nest = nestOf([flow('W-1', { name: 'Fetch', checks: { passed: 2, run: 2 } }), flow('W-2', { status: 'running' })])
+    const events = eventsOf({ state, chat: [said(1, 'user', 'Build it'), said(2, 'user', 'And a map', '09:11:00')], nest, hands: handsOf(state) })
+    expect(events.map((e) => [e.before, e.flow?.name ?? '', e.after, e.note])).toEqual([
+      ['Builder 1 finished', 'Fetch', '.', '2 checks passed, at the second try'],
+      ['You wrote:', '', '“And a map”', ''],
+      ['The plan is written.', '', '', '2 workflows'],
+      ['You sent the request.', '', '', ''],
+    ])
+    expect(lastMoment(state, [])).toBe(at('09:12:00'))
+  })
+
+  it('a failed check and a stop are read from the engine\'s own lines; what the functions write to each other stays inside', () => {
+    const rows = [
+      said(1, 'user', 'Build it'),
+      said(2, 'priority', '@W-1 Builder Envelope check for W-1: within limits.', '09:05:00', false),
+      said(3, 'coordination', '@Priority W-1 is ready.', '09:06:00', false),
+      said(12, 'system', 'Code ran 8 check(s) for W-1 (attempt 1 of 3): 3 failed: a; b (exited 1); c.', '09:06:30', false),
+      said(4, 'system', 'W-1.a1, W-1.a2 failed its checks on all 3 attempts. Code sends the receipts to Adaptation.', '09:07:00', false),
+      said(5, 'identity', '@Requester I have what I need.', '09:08:00'),
+      { ...said(6, 'identity', '@Requester @Adaptation Which colour?\nOption 1: Red\nOption 2: Blue', '09:09:00'), pause: true },
+      said(7, 'user', 'Option 2', '09:10:00'),
+      said(8, 'system', 'Stopped: CallCancelledError: stopped', '09:11:00', false),
+      said(9, 'system', 'Stopped: stopped on request.', '09:11:02', false),
+      said(10, 'user', 'Build it', '09:20:00'),
+      said(11, 'system', 'Stopped: budget reached, $5 of $5.', '09:30:00', false),
+    ]
+    const state = st({ call_log: [call(2, 'W-1', '09:06:00', 30), call(3, 'W-1', '09:06:50', 10), call(1, 'audit', '09:29:00', 30)] })
+    const events = eventsOf({ state, chat: rows, nest: nestOf([flow('W-1', { name: 'Fetch', checks: { passed: 0, run: 1 } })]), hands: handsOf(state) })
+    const words = (inside: boolean): string[] => events.filter((e) => e.inside === inside).map((e) => `${e.before} ${e.flow?.tag ?? ''}${e.after}`.trim())
+    expect(words(false)).toEqual([
+      'The run stopped: its budget is used.',
+      'The Reviewer checked the work.',
+      'The run went on with your request.',
+      'You stopped the run.',
+      'You answered: “Blue”',
+      'The Chief of Staff asked you: “Which colour?”',
+      'The Chief of Staff wrote: “I have what I need.”',
+      'The Planner decides what comes next for W1: its checks failed.',
+      'The Reviewer ran the 8 checks of W1: 5 passed, 3 failed. Builder 1 works on it again.',
+      'You sent the request.',
+    ])
+    expect(words(true)).toEqual(['The Orchestrator wrote to the Budget Manager: “W-1 is ready.”', 'The Budget Manager wrote to W1: “Envelope check for W-1: within limits.”'])
+  })
+  it.each([
+    ['Stopped: the claude CLI is not signed in', 'The run stopped: the account was signed out.'],
+    ['Stopped: ValueError: a path', 'Something went wrong, and the run stopped.'],
+  ])('%s', (line, words) => {
+    expect(eventsOf({ state: st({}), chat: [said(1, 'system', line, '09:05:00', false)], nest: null, hands: new Map() })[0]!.before).toBe(words)
+  })
+})
+
+describe('how a run stands', () => {
+  const facts = (over: Partial<Facts> & { state: TeamState }): Facts => ({ chat: [], asks: [], dept: { last_status: '' } as Facts['dept'], name: 'Studio', nest: null, hands: handsOf(over.state), ...over })
+  const four = (done: number, busy: string[] = []): Nest => nestOf([1, 2, 3, 4].map((n) => flow(`W-${n}`, { status: n <= done ? 'done' : busy.includes(`W-${n}`) ? 'running' : 'registered', checks: { passed: 1, run: 1 } })), busy)
+
+  it.each([
+    ['nothing ran yet', { state: st({ status: '' }) }, 'idle', 'Not started', ''],
+    ['reading the request', { state: st({ status: 'running', step: 1 }) }, 'working', 'Working', 'Reading your request.'],
+    ['planning', { state: st({ status: 'running', step: 3 }), nest: four(0) }, 'working', 'Working', 'The plan has 4 workflows so far.'],
+    ['building', { state: st({ status: 'running', step: 6 }), nest: four(2, ['W-3', 'W-4']) }, 'working', 'Working', '2 builders are at work.'],
+    ['nobody at work for a while', { state: st({ status: 'running', step: 6, quiet: { seconds: 7440 } }), nest: four(2) }, 'working', 'Waiting', 'Nothing moves at the moment.'],
+    ['a question', { state: st({ status: 'waiting', step: 6 }), asks: [{ kind: 'question', text: 'Which colour?' }], nest: four(2) }, 'asks', 'Needs you', 'Which colour?'],
+    ['you stopped it', { state: st({ status: 'waiting', step: 6 }), dept: { last_status: 'stopped' } as Facts['dept'], nest: four(3) }, 'stopped', 'Stopped', 'You stopped it.'],
+    ['the budget is used', { state: st({ status: 'waiting', outcome: 'Stopped: budget reached' }) }, 'budget', 'Stopped', 'The budget is used.'],
+    ['it crashed', { state: st({ status: 'waiting', outcome: 'Crashed: boom' }) }, 'crashed', 'Stopped', 'Something went wrong, and it stopped.'],
+    ['Claude was signed out', { state: st({ status: 'waiting', error: 'Claude is not signed in' }) }, 'signed-out', 'Stopped', 'Claude was signed out.'],
+    ['ready', { state: st({ status: 'waiting', outcome: 'Done' }), nest: four(4) }, 'ready', 'Ready', 'Studio is ready.'],
+    ['ready with something open', { state: st({ status: 'waiting', outcome: 'Done with open items' }) }, 'ready', 'Ready', 'Studio is done, with something left open.'],
+    ['a saved run', { state: st({ status: 'saved', saved: 'j2-x', outcome: '' }), asks: [{ kind: 'question', text: 'Which colour?' }] }, 'idle', 'Earlier run', 'Studio ended here.'],
+  ])('%s', (_name, over, kind, word, h1) => {
+    expect(standingOf(facts(over as { state: TeamState }))).toMatchObject({ kind, word, h1 })
+  })
+
+  it('a stopped run says what is safe and what waits; the counts are those of the circles', () => {
+    expect(standingOf(facts({ state: st({ status: 'waiting', step: 6 }), dept: { last_status: 'stopped' } as Facts['dept'], nest: four(3) })).sub).toBe('3 of 4 workflows are built and safe. The other one waits until you go on.')
+  })
+  it.each([
+    ['checking with work left to build', 8, 3, 'waiting', 2],
+    ['planning again with work built', 4, 3, 'waiting', 2],
+    ['planning again while it runs', 4, 3, 'running', 1],
+    ['everything built, and stopped', 6, 4, 'waiting', 3],
+    ['checking', 7, 4, 'running', 3],
+  ])('the step of a run that is %s', (_name, step, done, status, at) => {
+    expect(standingOf(facts({ state: st({ status, step }), dept: { last_status: 'stopped' } as Facts['dept'], nest: four(done) })).step).toBe(at)
+  })
+  it('failed checks of a workflow that is being mended are the headline, and once it is mended they are not', () => {
+    const flows = [flow('W-1'), flow('W-2', { name: 'Letter', status: 'running', checks: { passed: 5, run: 8 } })]
+    const state = st({ status: 'running', step: 6, live: live({ 'W-2': at('09:20:00') }) })
+    expect(standingOf(facts({ state, nest: nestOf(flows, ['W-2']) }))).toMatchObject({ h1: 'The Reviewer found 3 faults in W2 Letter.', sub: 'Builder 1 is fixing them. 1 of 2 workflows built.' })
+    expect(standingOf(facts({ state, nest: nestOf([flows[0]!, flow('W-2', { status: 'running' })], ['W-2']) })).h1).toBe('1 builder is at work.')
+  })
+})
+
+describe('the plan as rows', () => {
+  const nest = nestOf([flow('W-1'), flow('W-2', { status: 'superseded' }), flow('W-2-1', { revises: 'W-2' }), flow('W-3', { name: 'Send letters', status: 'registered' })], ['W-3'])
+  it('counts by state, and finds by word or state', () => {
+    const counts = countsOf(nest)
+    expect(counts.all).toBe(nest.root.total)
+    expect(rowsOf(nest, { open: new Set(), pick: 'all', find: 'letters' }).map((r) => r.node.name)).toEqual(['Send letters'])
+    expect(rowsOf(nest, { open: new Set(), pick: 'live', find: '' }).map((r) => r.node.id)).toEqual(['W-3'])
+    expect(rowsOf(nest, { open: new Set(), pick: 'all', find: 'no such thing' })).toEqual([])
+  })
+  it('opens the way to the workflow that is shown at the right', () => {
+    expect([...firstOpen(nest, new Map(), 'W-3')]).toContain('W-3')
+    expect(firstOpen(nest, new Map()).size).toBe(0) // the one at work lies in no circle: nothing has to be opened
+  })
+})
+
+describe('what can be built side by side', () => {
+  const graph = (over: object = {}) => parseRunGraph({ schema: 'graph/1', nodes: [{ id: 'W-1' }], edges: [{ type: 'conflict', a: 'W-2', b: 'W-3', why: 'run.py' }, { type: 'mystery' }], cap: 3, waves: [{ wave: 1, members: ['W-1'], saved_seconds: 187 }], ...over })
+  const nest = nestOf([flow('W-1'), flow('W-2', { status: 'registered' }), flow('W-3', { status: 'registered' })])
+  it('says how many at once, who waits for whom, and what it saved', () => {
+    expect(sideBySide(graph(), nest, true)).toEqual(['Up to 3 workflows are built at the same time.', 'W2 and W3 write the same file, so one waits for the other.', 'Building side by side saved 3 min so far.'])
+  })
+  it('says nothing that is over or not recorded', () => {
+    expect(sideBySide(graph({ cap: 1, waves: [] }), nestOf([flow('W-2'), flow('W-3')], [], false), false)).toEqual([])
+    expect(sideBySide(parseRunGraph({ schema: 'other' }), nest, true)).toEqual([])
+  })
+})
+
+describe('the files of a run', () => {
+  const list: FileList = {
+    deliverables: [{ name: 'Site', file: 'site/index.html', form: 'page', type: 'site' }, { name: 'Notes', file: 'notes.md', form: 'doc', type: 'notes', workflows: ['W-1'] }],
+    records: [{ name: 'Requirements', file: 'site/prd.md', form: 'doc', type: 'prd' }, { name: 'Charter', file: 'goal.json', form: 'data', type: 'goal' }, { name: 'Audits', file: 'audits.json', form: 'data', type: 'audits' }],
+  } as unknown as FileList
+  const state = { docsetFiles: [{ kind: 'prd', md: 'site/prd.md', docx: '', label: 'Product requirements' }], folderChanged: { folder: '/p', files: ['site/app.js'] } } as unknown as TeamState
+  const nest = nestOf([flow('W-1', { files: [file('site/index.html'), file('site/app.js')] }), flow('W-2', { status: 'running', files: [file('site/index.html')] })], ['W-2'])
+
+  it('each file once, under the workflow that wrote it last; the papers and the records apart', () => {
+    const tree = fileTree(nest, list, state)
+    expect(filesOf(tree.made).map((f) => [f.path, f.by?.id ?? null, f.yours])).toEqual([['site/app.js', 'W-1', true], ['site/index.html', 'W-2', false], ['notes.md', 'W-1', false]])
+    expect(tree.made.some(isFolder)).toBe(false)
+    expect(tree.papers.map((f) => f.name)).toEqual(['Product requirements', 'Charter'])
+    expect(tree.records.map((f) => f.path)).toEqual(['audits.json'])
+  })
+  it('opens on what is being written, else on the result', () => {
+    expect(firstFile(fileTree(nest, list, state), new Map(), list.deliverables)).toBe('site/index.html')
+    const done = nestOf([flow('W-1', { files: [file('a.py'), file('notes.md')] })], [], false)
+    expect(firstFile(fileTree(done, list, state), new Map(), [list.deliverables[1]!])).toBe('notes.md')
+    expect(firstFile(fileTree(null, null, state), new Map(), [])).toBe('')
+  })
+  it('copies of a document: the newest first, by number, and one copy alone is no history', () => {
+    const doc = (over: object): never => ({ id: 'prd', tag: 'PRD', docFile: 'site/prd.md', latestIsCurrent: true, copies: [{ label: 'v9', file: 'v9.md' }, { label: 'v10', file: 'v10.md' }], ...over }) as never
+    expect(copiesOf(doc({}))).toEqual([{ label: 'Version 10, now', file: 'site/prd.md' }, { label: 'Version 9', file: 'v9.md' }])
+    expect(copiesOf(doc({ latestIsCurrent: false })).map((c) => c.label)).toEqual(['Now', 'Version 10', 'Version 9'])
+    expect(copiesOf(doc({ copies: [{ label: 'v1', file: 'v1.md' }] }))).toEqual([])
+    expect(copiesOf(undefined)).toEqual([])
+  })
+  it('the charter as a page: only what it holds, in reading order; another text is no charter', () => {
+    expect(charterText('{"done_when":["It opens"," "],"statement":"A site.","audience":""}')).toBe('## What it is for\n\nA site.\n\n## Done when\n\n- It opens')
+    expect(charterText('[1]')).toBe('')
+    expect(charterText('no json')).toBe('')
+  })
+})
+
+describe('what changed in a file', () => {
+  const said = (before: string, after: string): string[] => diffLines(before, after)!.map((l) => `${{ same: ' ', add: '+', del: '-' }[l.how]}${l.text}`)
+  it('lines that were added, taken out and kept, numbered as in the newer text', () => {
+    expect(said('a\nb\nc\n', 'a\nx\nc\nd\n')).toEqual([' a', '-b', '+x', ' c', '+d'])
+    expect(diffLines('a\nb', 'b')!.map((l) => l.no)).toEqual([null, 1])
+    expect(said('a\r\nb', 'a\nb')).toEqual([' a', ' b'])
+  })
+  it('gives the newer text back when the added and the kept lines are read', () => {
+    const before = 'one two three four five six'.split(' ').join('\n'), after = 'zero two four three five seven six'.split(' ').join('\n')
+    const lines = diffLines(before, after)!
+    expect(lines.filter((l) => l.how !== 'del').map((l) => l.text).join('\n')).toBe(after)
+    expect(lines.filter((l) => l.how !== 'add').map((l) => l.text).join('\n')).toBe(before)
+  })
+  it('keeps a few lines around a change and marks what it leaves out; two texts with nothing in common are too much', () => {
+    const many = Array.from({ length: 20 }, (_, i) => `line ${i}`)
+    const lines = around(diffLines(many.join('\n'), many.map((l, i) => (i === 10 ? 'new' : l)).join('\n'))!, 1)
+    expect(lines.map((l) => l && l.text)).toEqual([null, 'line 9', 'line 10', 'new', 'line 11', null])
+    const text = (c: string): string => Array.from({ length: 2100 }, (_, i) => c + i).join('\n')
+    expect(diffLines(text('a'), text('b'))).toBeNull()
+  })
+})
+
+describe('the result, from the record', () => {
+  const row = (name: string, type: string) => ({ name, file: name, form: 'doc', type })
+  const files = (...rows: ReturnType<typeof row>[]): FileList => ({ deliverables: rows, records: [] }) as unknown as FileList
+  const main = (path: string, o: Partial<MainResult> = {}): MainResult => ({ path, size: 10, copied: true, text: true, lines: 1, ...o })
+  it('the main file is the one of the run’s own kind, else the only one', () => {
+    expect(mainFile(files(row('a.md', 'a'), row('b.md', 'b')), 'b')?.file).toBe('b.md')
+    expect(mainFile(files(row('a.md', 'a')), '')?.file).toBe('a.md')
+    expect(mainFile(files(row('a.md', 'x'), row('b.md', 'x')), 'x')).toBeNull()
+    expect(mainFile(files(), 'x')).toBeNull()
+  })
+  it('how a copy is shown: a page or a drawing that is too large is text, and what was not copied cannot be shown', () => {
+    expect([main('r.md'), main('i.html'), main('i.html', { size: 2_000_000 }), main('d.svg'), main('p.png', { text: false }), main('b.zip', { text: false }), main('r.md', { copied: false }), main('x.log'), null].map(copyKind)).toEqual(['markdown', 'page', 'text', 'drawing', 'picture', 'none', 'none', 'log', 'none'])
+  })
+  it('what a run changed in the folder, in a sentence', () => {
+    const rec = mapRunRecord(res.record) as RunRecord
+    expect(changeLine(rec)).toBe('1 file created, nothing else changed.')
+    expect(changeLine({ ...rec, created: [] })).toBe('Nothing in the folder changed.')
+    expect(changeLine({ ...rec, changed: ['a', 'b'] })).toBe('1 file created, 2 files changed.')
+  })
+  it('the runs for real come oldest first, and an id that disagrees with its record is never asked for', () => {
+    expect(mapGroups(res.groups).runs.map((r) => r.id)).toEqual(['rr-build-1', 'rr-build-2'])
+    expect(mapGroups({ groups: [{ rows: [{ real_runs: [{ id: 'rr-x-1', run_output: 'run_output/rr-y-1.json' }, { id: '../x', run_output: 'run_output/../x.json' }] }] }] }).runs).toEqual([])
+  })
+})
+
+describe('what a run sends', () => {
+  const lines = (...rows: object[]): string => rows.map((r) => JSON.stringify(r)).join('\n')
+  const PRACTICE = { type: 'real_data_dry_run', id: 'rr-1', workflow: 'W-5', preview: [{ via: 'email', to: 'members', count: 42 }, { via: 'email', to: 'nobody', count: 0 }] }
+  it('the practice run says how many go where; nothing has gone out before your yes', () => {
+    expect(mapOutbox(lines(PRACTICE))).toEqual({ workflow: 'W-5', practice: 'rr-1', lines: [{ via: 'email', to: 'members', count: 42 }], total: 42, answer: '', real: null })
+    expect(mapOutbox(lines(PRACTICE, { type: 'real_run', workflow: 'W-5', id: 'rr-2', t: 'x', exit: 0 }))!.real).toBeNull()
+  })
+  it('after a yes, the run for real; after a no, none; and one that did not run is none', () => {
+    const real = { type: 'real_run', workflow: 'W-5', id: 'rr-2', t: '2026-12-01T10:00:00Z', exit: 0 }
+    expect(mapOutbox(lines(PRACTICE, { type: 'send_approval', workflow: 'W-5', answer: 'yes' }, real))).toMatchObject({ answer: 'yes', real: { id: 'rr-2', ok: true } })
+    expect(mapOutbox(lines(PRACTICE, { type: 'send_approval', workflow: 'W-5', answer: 'yes' }, { ...real, ran: false }))!.real).toBeNull()
+    expect(mapOutbox(lines(PRACTICE, { type: 'send_approval', workflow: 'W-5', answer: 'no' }))).toMatchObject({ answer: 'no', real: null })
+  })
+  it('a run that sends nothing has none', () => {
+    expect(mapOutbox('not json\n{"type":"check","pass":true}')).toBeNull()
+    expect(mapOutbox(lines({ ...PRACTICE, preview: [] }))).toBeNull()
+  })
+})
+
+describe('the address of the page', () => {
+  const facts = { tabs: ['result', 'map', 'plan', 'files'] as const, docs: [{ kind: 'hld', md: 'site/hld.md' }], wide: true }
+  const read = (q: string, over: object = {}) => readView(new URLSearchParams(q), { ...facts, ...over })
+  it('opens on the result when there is one, else on the map, with the chat at the right in a wide window', () => {
+    expect(read('')).toMatchObject({ tab: 'result', side: 'chat' })
+    expect(read('', { tabs: ['map', 'plan', 'files'], wide: false })).toMatchObject({ tab: 'map', side: '' })
+  })
+  it.each([
+    ['tab=how', { tab: 'plan' }],
+    ['tab=digest', { tab: 'result' }],
+    ['tab=doc-hld', { tab: 'files', file: 'site/hld.md' }],
+    ['tab=files&file=digest.py', { tab: 'files', file: 'digest.py' }],
+    ['tab=page', { tab: 'result' }],
+    ['chat=1', { side: 'chat' }],
+    ['agent=audit', { side: 'agent', of: 'audit' }],
+    ['agent=all', { tab: 'plan', side: 'chat' }],
+    ['side=workflow&of=W-4', { side: 'workflow', of: 'W-4' }],
+    ['side=off', { side: '' }],
+    ['agent=../x', { side: 'chat', of: '' }],
+  ])('%s still leads to its place', (q, want) => expect(read(q)).toMatchObject(want))
+  it('one place has one address, which reads back as the same place; a saved run stays named', () => {
+    for (const q of ['tab=map&at=W-3&through=1&side=workflow&of=W-3.1', 'tab=files&side=off&file=a.py', 'tab=plan']) {
+      const view = read(q)
+      const next = writeView(new URLSearchParams(`run=j2-1&chat=1&${q}`), view, true)
+      expect(next.get('run')).toBe('j2-1')
+      expect(next.has('chat')).toBe(false)
+      expect(readView(next, facts)).toEqual(view)
+    }
+  })
+})
+
+describe('what a file is, from its name', () => {
+  it('its kind by its ending: only a page is a frame, and every picture an image', () => {
+    expect(['a.md', 'x/i.HTML', 'p.png', 'logo.svg', 'n.txt', 's.py', 'd.csv', 'd.tsv', 'j.json', 'z.zip', 'noext'].map(fileKind)).toEqual(['markdown', 'frame', 'image', 'image', 'text', 'code', 'table', 'table', 'json', 'download', 'download'])
+  })
+  it('a quoted cell keeps the separator, new lines and doubled quotes; a quote that never ends is no table', () => {
+    expect(parseTable('a,b\n"x,1","he said ""hi""\nthere"\n', ',')).toEqual({ head: ['a', 'b'], rows: [['x,1', 'he said "hi"\nthere']] })
+    expect(parseTable('a,b\n"oops,1\n', ',')).toBeNull()
+  })
+})
+
+describe('files that you changed in the project folder', () => {
+  it('are read from the state, and there are none without a list', () => {
+    const c = { folder: '/p/Orchard Drift', files: ['game.js', 'index.html'] }
+    expect(mapTeamState({ folder_changed: c }).folderChanged).toEqual(c)
+    expect(mapTeamState({}).folderChanged).toBeNull()
+    expect(mapTeamState({ folder_changed: { folder: 'x', files: [] } }).folderChanged).toBeNull()
+  })
+})
+

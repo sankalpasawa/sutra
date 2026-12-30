@@ -3,9 +3,10 @@ import { agentOrgRoute, isPlanId, isTeamId, projectRoute, routeOfRef, teamRoute 
 describe('teamRoute / projectRoute', () => {
   it('builds the exact team and plan routes', () => {
     expect(teamRoute('web-design')).toBe('/team/web-design')
-    expect(teamRoute('web-design', { run: 'j2-1', agent: 'audit' })).toBe('/team/web-design?agent=audit&run=j2-1')
-    expect(teamRoute('web-design', { tab: 'files', chat: true })).toBe('/team/web-design?chat=1&tab=files')
-    expect(teamRoute('web-design', { chat: false, run: '' })).toBe('/team/web-design')
+    expect(teamRoute('web-design', { run: 'j2-1', agent: 'audit' })).toBe('/team/web-design?of=audit&run=j2-1&side=agent')
+    expect(teamRoute('web-design', { tab: 'files', file: 'site/hld.md' })).toBe('/team/web-design?file=site%2Fhld.md&tab=files')
+    expect(teamRoute('web-design', { side: 'workflow', of: 'W-4' })).toBe('/team/web-design?of=W-4&side=workflow')
+    expect(teamRoute('web-design', { agent: '', run: '' })).toBe('/team/web-design')
     expect(projectRoute('prj_0123456789ab')).toBe('/project/prj_0123456789ab')
   })
 

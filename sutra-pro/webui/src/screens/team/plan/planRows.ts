@@ -29,10 +29,10 @@ export function countsOf(nest: Nest): Record<Pick, number> {
   return counts
 }
 
-/** The circles that are open when nothing was pressed yet: the way to `of` (the workflow that is shown at the right), else to the one that a builder has
- *  been at for the longest time. */
+/** The circles that are open when nothing was pressed yet: the way to `of` (the workflow that is shown at the right), else to the one inside
+ *  a circle that a builder has been at for the longest time. */
 export function firstOpen(nest: Nest, hands: ReadonlyMap<string, Hand>, of = ''): ReadonlySet<string> {
-  const live = flowsIn(nest.root).filter((n) => n.state === 'live' || n.state === 'bad' || n.state === 'ask')
+  const live = flowsIn(nest.root).filter((n) => (n.state === 'live' || n.state === 'bad' || n.state === 'ask') && n.parent !== nest.root)
   const began = (n: NestNode): number => hands.get(n.id)?.from ?? Infinity
   const to = nest.byId.get(of) ?? live.sort((a, b) => began(a) - began(b))[0]
   return new Set(to ? pathTo(to).map((n) => n.id) : [])
