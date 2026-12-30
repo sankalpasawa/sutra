@@ -85,6 +85,11 @@ def test_a_merge_counts_the_step_nodes_that_move_and_names_the_children_that_com
     assert "Deep Dive would move under Quotes." in out.lines
 
 
+def test_what_is_added_is_called_as_the_pages_call_it(built):
+    lines = preview(built, dept_op("$new", "Shop window"), div_op("$part", "Prices", "leads")).lines
+    assert "Adds the Shop window project." in lines and "Adds the Prices team." in lines
+
+
 def test_older_chats_of_the_merged_division_are_said_to_follow_it(built):
     for sid in ("cs_aaaaaaaaaaaa", "cs_bbbbbbbbbbbb"):
         built.sql("INSERT INTO chat_sessions(id, node_id, kind, title, writable, status, created_at, updated_at, filed_under) VALUES (?,?,?,?,?,?,?,?,?)",

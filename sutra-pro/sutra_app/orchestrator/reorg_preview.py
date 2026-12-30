@@ -208,7 +208,7 @@ class _Lines:
             elif isinstance(op, MoveOp):
                 out.extend(self.move(op))
             elif isinstance(op, AddOp):
-                out.append(f"Adds the {self.name(self.real(op.node.ref))} {op.node.kind}.")
+                out.append(f"Adds the {self.name(self.real(op.node.ref))} {'project' if op.node.kind == 'department' else 'team'}.")
             elif isinstance(op, RenameOp) and op.name is not None:
                 out.append(f"Renames {self.name(self.real(op.node))} to {op.name}.")
         return out
