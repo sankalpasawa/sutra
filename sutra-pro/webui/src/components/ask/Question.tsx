@@ -31,7 +31,8 @@ export interface Sending {
 /** The one card for every question a team asks: the same in a project's chat and on Attention (`big`: there the numbers choose and Enter
  *  answers). Who waits and for what, the question, why it is asked, the options, a box for the owner's own words, Later and Answer. Nothing is
  *  sent before Answer is pressed; Enter counts only for what was chosen or typed in this card, so a key that is held or pressed twice takes no
- *  suggestion. What is typed stays in its `box` until it is answered. It only draws: whoever holds the question sends the answer. */
+ *  suggestion. What is typed stays in its `box` until it is answered: an option that is pressed after it counts, and a press into the box, a
+ *  letter more or Enter in it makes the words count again. It only draws: whoever holds the question sends the answer. */
 export function Question({
   box,
   who,
@@ -76,16 +77,18 @@ export function Question({
   const [chose, setChose] = useState<number | null>(null)
   const picked = chose ?? (unsure ? -1 : options.findIndex((o) => o.suggested && !o.off))
   const [words, setWords] = useKept(box, 'text', '')
+  const [aside, setAside] = useState(false) // an option was pressed after the words were typed
   const [chosen, setChosen] = useState(false)
   const name = useId()
   const off = disabled || sending.status === 'pending'
-  const reply: Reply | null = words.trim() ? { text: words.trim() } : options[picked] && !options[picked].off ? { index: picked } : null
-  const answer = (): void => {
-    if (reply && !off) onAnswer(reply)
+  const text = aside ? '' : words.trim()
+  const reply: Reply | null = text ? { text } : options[picked] && !options[picked].off ? { index: picked } : null
+  const answer = (say = reply): void => {
+    if (say && !off) onAnswer(say)
   }
   const pick = (i: number): void => {
     setChose(i)
-    setWords('')
+    setAside(true)
     setChosen(true)
   }
 
@@ -145,7 +148,7 @@ export function Question({
         <div className="k-pks" role="radiogroup" aria-label={q}>
           {options.map((o, i) => (
             <label key={i} className="k-pk">
-              <input type="radio" name={name} checked={picked === i && !words.trim()} disabled={off || o.off} onChange={() => pick(i)} />
+              <input type="radio" name={name} checked={picked === i && !text} disabled={off || o.off} onChange={() => pick(i)} />
               <span className="k-gr">
                 <span className="k-b5 k-wrap">{typeof o.label === 'string' ? <MarkedLine text={o.label} /> : o.label}</span>
                 {(o.note || o.suggested) && (
@@ -154,7 +157,7 @@ export function Question({
                     {o.suggested && `${o.note ? '. ' : ''}What the team suggests.`}
                   </span>
                 )}
-                {picked === i && !words.trim() && o.field}
+                {picked === i && !text && o.field}
               </span>
               {big && i < 9 && <Kbd>{i + 1}</Kbd>}
             </label>
@@ -169,14 +172,17 @@ export function Question({
           disabled={off}
           aria-label={own}
           placeholder={own}
+          data-aside={(aside && words.trim() !== '') || undefined}
+          onClick={() => setAside(false)}
           onChange={(e) => {
             setWords(e.target.value)
+            setAside(false)
             setChosen(true)
           }}
           onKeyDown={(e) => {
             if (e.key !== 'Enter' || e.shiftKey) return
             e.preventDefault()
-            if (!e.repeat) answer()
+            if (!e.repeat) answer(words.trim() ? { text: words.trim() } : reply)
           }}
         />
       )}
@@ -192,7 +198,7 @@ export function Question({
             Later
           </Button>
         )}
-        <Button look="primary" disabled={off || !reply} onClick={answer}>
+        <Button look="primary" disabled={off || !reply} onClick={() => answer()}>
           {sending.status === 'pending' ? 'Sending…' : yes}
         </Button>
       </footer>
