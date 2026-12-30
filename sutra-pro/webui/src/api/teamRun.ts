@@ -315,67 +315,6 @@ export function mapArtifacts(raw: unknown): ArtifactList {
   return { deliverables, records: list(r.records).length }
 }
 
-export interface RecordLine {
-  text: string
-  /** true met, false not met, null when the record does not say. */
-  met: boolean | null
-}
-
-/** What one workflow of a part runs on (D558): the model and effort the plan picked, its template and skills, and why. */
-export interface PartHow {
-  workflow: string
-  model: string
-  effort: string
-  template: string
-  skills: string[]
-  reason: string
-  /** D805: the library template this workflow's run decided on (its `templates.json` decision), or null when it asked none. */
-  library: PartLibrary | null
-  /** D805: when `template` names the workflow's own template (D628 "W-6 template v1", kept with the run, not in the library): its files and checks. */
-  workflowTemplate: WorkflowTemplate | null
-}
-
-export interface PartLibrary {
-  template: string
-  version: number | null
-  kind: string
-  action: string
-  reason: string
-  tooFewFacts: { facts: number; least: number } | null
-}
-
-export interface WorkflowTemplate {
-  label: string
-  version: number | null
-  files: Array<{ path: string; format: string; fields: string[]; checks: string[] }>
-}
-
-const whole0 = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.trunc(v) : null)
-const strs = (v: unknown): string[] => list(v).filter((x): x is string => typeof x === 'string' && x.trim() !== '')
-
-function partLibrary(v: unknown): PartLibrary | null {
-  if (!isObj(v) || !str(v.template)) return null
-  const f = v.too_few_facts
-  return {
-    template: str(v.template),
-    version: whole0(v.version),
-    kind: str(v.kind),
-    action: str(v.action),
-    reason: str(v.reason),
-    tooFewFacts: isObj(f) && whole0(f.facts) !== null && whole0(f.least) !== null ? { facts: whole0(f.facts) as number, least: whole0(f.least) as number } : null,
-  }
-}
-
-function workflowTemplate(v: unknown): WorkflowTemplate | null {
-  if (!isObj(v) || !str(v.label)) return null
-  return {
-    label: str(v.label),
-    version: whole0(v.version),
-    files: list(v.files).flatMap((f) => (isObj(f) && str(f.path) ? [{ path: str(f.path), format: str(f.format), fields: strs(f.fields), checks: strs(f.checks) }] : [])),
-  }
-}
-
-/** One part's record (j2_studio.record): goal, method, output and check, what it runs on, and its history. */
 /** One question of the run's board (board/1): who asked whom, and what came back (D890). */
 export interface BoardQuestion {
   id: string
@@ -395,54 +334,6 @@ export const boardQuestions = (raw: unknown): BoardQuestion[] =>
       ? [{ id: str(e.id), askedBy: str(e.asked_by), to: str(e.to), question: str(e.question), answer: str(e.answer), answeredBy: str(e.answered_by), status: str(e.status) }]
       : [],
   )
-
-export interface PartRecord {
-  goal: string
-  method: string
-  output: RecordLine[]
-  check: RecordLine[]
-  checked: boolean
-  /** Empty for a run saved before D558, and for a part whose workflows have no certainty zone. */
-  how: PartHow[]
-  history: Array<{ name: string; fix: boolean; done: boolean }>
-  /** What this part's workflows asked, or were asked (D890); empty when none, and from an older server. */
-  questions: BoardQuestion[]
-}
-
-const recordLines = (raw: unknown): RecordLine[] =>
-  list(raw).flatMap((o): RecordLine[] => (isObj(o) && str(o.text) ? [{ text: str(o.text), met: typeof o.met === 'boolean' ? o.met : null }] : []))
-
-const partHow = (raw: unknown): PartHow[] =>
-  list(raw).flatMap((h): PartHow[] =>
-    isObj(h) && str(h.workflow) && str(h.model)
-      ? [
-          {
-            workflow: str(h.workflow),
-            model: str(h.model),
-            effort: str(h.effort),
-            template: str(h.template),
-            skills: list(h.skills).filter((s): s is string => typeof s === 'string'),
-            reason: str(h.reason),
-            library: partLibrary(h.library),
-            workflowTemplate: workflowTemplate(h.workflow_template),
-          },
-        ]
-      : [],
-  )
-
-export function mapPartRecord(raw: unknown): PartRecord {
-  const r = isObj(raw) ? raw : {}
-  return {
-    goal: str(r.goal),
-    method: str(r.method),
-    output: recordLines(r.output),
-    check: recordLines(r.check),
-    checked: r.checked === true,
-    how: partHow(r.how),
-    history: list(r.history).flatMap((h) => (isObj(h) ? [{ name: str(h.name), fix: h.fix === true, done: typeof h.settled === 'boolean' ? h.settled : h.status === 'done' }] : [])),
-    questions: boardQuestions(r.questions),
-  }
-}
 
 /** A whole deliverable's record (j2_studio.deliverable_record). */
 export interface DeliverableRecord {
@@ -497,18 +388,8 @@ export async function fetchArtifacts(dept: string, run?: string): Promise<Artifa
   return mapArtifacts(await api.get<unknown>(`/api/artifacts?dept=${enc(dept)}${withRun(run)}`))
 }
 
-/** GET /api/record?dept=&sec=[&run=]: one part's record. An ApiError with status 404 means "This part has no record." */
-export async function fetchPartRecord(dept: string, sec: string, run?: string): Promise<PartRecord> {
-  return mapPartRecord(await api.get<unknown>(`/api/record?dept=${enc(dept)}&sec=${enc(sec)}${withRun(run)}`))
-}
-
 /** GET /api/board?dept=[&run=]: every question of the run, in the order asked: the live board while it runs, else its board.json. */
 export async function fetchBoard(dept: string, run?: string): Promise<BoardQuestion[]> {
   const raw = await api.get<unknown>(`/api/board?dept=${enc(dept)}${withRun(run)}`)
   return boardQuestions(isObj(raw) ? raw.entries : null)
-}
-
-/** GET /api/record?dept=&art=[&run=]: one deliverable's record. */
-export async function fetchDeliverableRecord(dept: string, art: string, run?: string): Promise<DeliverableRecord> {
-  return mapDeliverableRecord(await api.get<unknown>(`/api/record?dept=${enc(dept)}&art=${enc(art)}${withRun(run)}`))
 }

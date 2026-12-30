@@ -31,7 +31,7 @@ describe('a project file\'s bar', () => {
     expect(container.querySelector('.doc-prov')!.textContent).toBe('Added 1 Dec 2026, 10:30')
     expect(container.querySelector('.doc-meta')!.textContent).toBe('text · 1.2 KB · 40 characters')
     expect(container.querySelector('.doc-chip')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Markdown' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Markdown' }))
     expect(container.querySelector('pre[data-raw]')!.textContent).toBe('# Brief\n\nBuild an agent.')
     fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(onClose).toHaveBeenCalledTimes(1)

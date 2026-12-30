@@ -35,7 +35,7 @@ describe('routeOfRef decides by id shape', () => {
 describe('the other builders', () => {
   it('agentOrgRoute gives exact strings with sorted keys', () => {
     expect(agentOrgRoute()).toBe('/agent-org')
-    expect(agentOrgRoute({ view: 'chart', node: 'web-design.adaptation' })).toBe('/agent-org?node=web-design.adaptation&view=chart')
+    expect(agentOrgRoute({ view: 'list', node: 'web-design.adaptation' })).toBe('/agent-org?node=web-design.adaptation&view=list')
     expect(agentOrgRoute({ change: 7 })).toBe('/agent-org?change=7')
   })
 })

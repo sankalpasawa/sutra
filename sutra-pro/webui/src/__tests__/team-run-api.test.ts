@@ -4,13 +4,10 @@ import fixture from '../test/fixtures/teamState.web-design.json'
 import { errorEnvelope, routeFetch, type Harness } from '../test/liveHarness'
 import {
   fetchArtifacts,
-  fetchDeliverableRecord,
   fetchDepartment,
-  fetchPartRecord,
   fetchTeamState,
   fileHref,
   mapArtifacts,
-  mapPartRecord,
   mapStateRead,
 } from '../api/teamRun'
 import { COALESCE_MS, HEARTBEAT_IDLE_MS, HEARTBEAT_RUNNING_MS, useTeamDept, useTeamRun } from '../hooks/useTeamRun'
@@ -32,30 +29,24 @@ const urls = (): string[] => h!.calls().map((c) => `${c.method} ${c.url}`)
 const SAVED = { ...fixture, status: 'saved', saved: 'j2-1', run_id: 'j2-1' }
 
 describe('the wire: exact URLs', () => {
-  it('reads the state, the artifacts and one record, always with the team', async () => {
+  it('reads the state and the artifacts, always with the team', async () => {
     h = routeFetch({
       'GET /api/state?dept=web-design&since=0': fixture,
       'GET /api/state?dept=web-design&since=6&run=j2-1': SAVED,
       'GET /api/artifacts?dept=web-design': { deliverables: [], records: [] },
       'GET /api/artifacts?dept=web-design&run=j2-1': { deliverables: [], records: [] },
-      'GET /api/record?dept=web-design&sec=hero%20copy': {},
-      'GET /api/record?dept=web-design&art=site%2Findex.html&run=j2-1': {},
       'GET /api/departments/web-design': { id: 'web-design', name: 'sutra-pulse' },
     })
     await fetchTeamState('web-design', 0)
     await fetchTeamState('web-design', 6, 'j2-1')
     await fetchArtifacts('web-design')
     await fetchArtifacts('web-design', 'j2-1')
-    await fetchPartRecord('web-design', 'hero copy')
-    await fetchDeliverableRecord('web-design', 'site/index.html', 'j2-1')
     await fetchDepartment('web-design')
     expect(urls()).toEqual([
       'GET /api/state?dept=web-design&since=0',
       'GET /api/state?dept=web-design&since=6&run=j2-1',
       'GET /api/artifacts?dept=web-design',
       'GET /api/artifacts?dept=web-design&run=j2-1',
-      'GET /api/record?dept=web-design&sec=hero%20copy',
-      'GET /api/record?dept=web-design&art=site%2Findex.html&run=j2-1',
       'GET /api/departments/web-design',
     ])
   })
@@ -220,47 +211,5 @@ describe('useTeamDept: is there such a team?', () => {
     await flush()
     expect(b.result.current.read.status).toBe('missing')
     expect(urls()).toEqual(['GET /api/departments/ghost'])
-  })
-})
-
-describe('what a part runs on (D558)', () => {
-  it('maps how each workflow of a part runs, and an older record to none', () => {
-    const rec = mapPartRecord({
-      goal: 'g',
-      how: [
-        { workflow: 'W-1', model: 'haiku', effort: 'low', template: 'none', skills: [], reason: 'settings are given' },
-        'junk',
-        { workflow: 'W-2' },
-        { workflow: 'W-3', model: 'opus', effort: 'high', template: 'none', skills: ['a', 7], reason: 'r' },
-      ],
-    })
-    expect(rec.how).toEqual([
-      { workflow: 'W-1', model: 'haiku', effort: 'low', template: 'none', skills: [], reason: 'settings are given', library: null, workflowTemplate: null },
-      { workflow: 'W-3', model: 'opus', effort: 'high', template: 'none', skills: ['a'], reason: 'r', library: null, workflowTemplate: null },
-    ])
-    expect(mapPartRecord({ goal: 'g' }).how).toEqual([])
-    expect(mapPartRecord({ goal: 'g', how: 'x' }).how).toEqual([])
-  })
-
-  it('D805: a workflow carries its library decision and its own (D628) template, each mapped whole or not at all', () => {
-    const [h] = mapPartRecord({
-      goal: 'g',
-      how: [
-        {
-          workflow: 'W-6',
-          model: 'sonnet',
-          effort: 'medium',
-          template: 'W-6 template v1',
-          skills: [],
-          reason: 'r',
-          library: { template: 'Test Pulse', version: 2, kind: 'specialised', action: 'extended', reason: 'adds field sender_count', too_few_facts: { facts: 2, least: 3 } },
-          workflow_template: { label: 'W-6 template v1', workflow: 'W-6', version: 1, files: [{ path: 'digest.py', format: 'python', fields: ['main', 3], checks: ['It defines main.'] }, { format: 'x' }] },
-        },
-      ],
-    }).how
-    expect(h.library).toEqual({ template: 'Test Pulse', version: 2, kind: 'specialised', action: 'extended', reason: 'adds field sender_count', tooFewFacts: { facts: 2, least: 3 } })
-    expect(h.workflowTemplate).toEqual({ label: 'W-6 template v1', version: 1, files: [{ path: 'digest.py', format: 'python', fields: ['main'], checks: ['It defines main.'] }] })
-    const [bare] = mapPartRecord({ how: [{ workflow: 'W-1', model: 'm', library: { version: 2 }, workflow_template: { files: [] } }] }).how
-    expect([bare.library, bare.workflowTemplate]).toEqual([null, null])
   })
 })

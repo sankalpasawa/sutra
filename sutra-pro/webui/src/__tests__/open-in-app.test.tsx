@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OPEN_FAILED, OPEN_LABEL, desktopOpener, filePathUrl } from '../api/openInApp'
-import { FileView } from '../screens/team/FileView'
+import { FilesView } from '../screens/team/files/FilesView'
+import { mountRun } from '../test/runKit'
 import { errorEnvelope, routeFetch } from '../test/liveHarness'
 import type { Harness, RouteTable } from '../test/liveHarness'
 
@@ -30,13 +31,22 @@ const ABSOLUTE = '/data/departments/web-design/runs/j2-20261201-090000-0001/prd.
 const text = (body: string): Response => new Response(body, { status: 200, headers: { 'Content-Type': 'text/plain' } })
 const READ_PRD = `GET /api/artifact?name=prd.md&dept=${DEPT}`
 
-function boot(extra: RouteTable = {}, props: { file?: string; run?: string } = {}): HTMLElement {
-  const file = props.file ?? 'prd.md'
-  h = routeFetch({ [`GET /api/artifact?name=${encodeURIComponent(file)}&dept=${DEPT}${props.run ? `&run=${props.run}` : ''}`]: () => text('# The PRD'), ...extra })
-  return render(<FileView dept={DEPT} run={props.run} file={file} receipts={[]} />).container
+function boot(extra: RouteTable = {}, { file = 'prd.md', run }: { file?: string; run?: string } = {}): void {
+  const q = `dept=${DEPT}${run ? `&run=${run}` : ''}`
+  h = routeFetch({
+    [`GET /api/artifact?name=${encodeURIComponent(file)}&${q}`]: () => text('# The PRD'),
+    [`GET /api/artifacts?${q}`]: { deliverables: [{ name: file, file, form: 'doc' }], records: [] },
+    [`GET /api/artifacts/groups?${q}`]: { schema: 'artifacts-groups/1', main: null, groups: [] },
+    [`GET /api/artifact?name=receipts.jsonl&${q}`]: () => new Response('', { status: 404 }),
+    [`GET /api/board?${q}`]: { entries: [] },
+    [`GET /api/teams/${DEPT}/files`]: { files: [], limits: {} },
+    ...extra,
+  })
+  mountRun(<FilesView />, { state: { status: 'waiting', outcome: 'Done' }, flows: [], run, view: { tab: 'files', file } })
 }
 const action = (): HTMLElement | null => screen.queryByRole('button', { name: OPEN_LABEL })
-const reads = (): string[] => h!.calls().map((c) => `${c.method} ${c.url}`)
+/** What was asked for besides the lists of the tab. */
+const reads = (): string[] => h!.calls().map((c) => `${c.method} ${c.url}`).filter((u) => /name=(prd|site)/.test(u))
 
 describe('the action exists only where the desktop app gives the page a way to open a file', () => {
   it('in a plain browser nothing is drawn, not even a disabled button; the bar keeps Download', async () => {
@@ -60,12 +70,11 @@ describe('the action exists only where the desktop app gives the page a way to o
 
   it('with openPath on the bridge the action is drawn on the bar, beside Download, and asks nothing until it is clicked', async () => {
     setBridge({ openPath: vi.fn() })
-    const view = boot()
+    boot()
     await screen.findByRole('heading', { name: 'The PRD' })
     const button = action() as HTMLElement
     expect(button).toBeInTheDocument()
-    expect(button.parentElement).toBe(view.querySelector('.doc-bar'))
-    expect(button.className).toBe('btn ghost')
+    expect(within(button.parentElement as HTMLElement).getByRole('link', { name: 'Download' })).toBeInTheDocument()
     expect(button).toBeEnabled()
     expect(reads()).toEqual([READ_PRD])
   })
@@ -151,13 +160,12 @@ describe('a click opens the exact file', () => {
     const openPath = vi.fn().mockResolvedValue({ ok: true, error: '' })
     setBridge({ openPath })
     const earlier = '/data/departments/web-design/runs/j2-20261201-090000-0001/site/prd-v1.md'
-    h = routeFetch({
-      [READ_PRD]: () => text('# The PRD'),
+    const copy = (label: string): object => ({ label, file: `site/prd-${label}.md`, workflow: null })
+    boot({
+      [`GET /api/artifacts/groups?dept=${DEPT}`]: { schema: 'artifacts-groups/1', main: 'prd', groups: [{ id: 'documents', label: 'Documents', rows: [{ id: 'prd', kind: 'document', name: 'PRD', file: 'site/prd-v2.md', doc_file: 'prd.md', maker: '', made_in: [], versions: [], docs: [copy('v1'), copy('v2')] }] }] },
       [`GET /api/artifact?name=site%2Fprd-v1.md&dept=${DEPT}`]: () => text('# The first PRD'),
       [`GET /api/teams/${DEPT}/file-path?name=site%2Fprd-v1.md`]: { path: earlier },
     })
-    const doc = { id: 'prd', tag: 'PRD', docFile: 'prd.md', latestIsCurrent: false, copies: [{ label: 'v1', file: 'site/prd-v1.md' }, { label: 'v2', file: 'site/prd-v2.md' }], madeIn: [], files: [] }
-    render(<FileView dept={DEPT} run={undefined} file="prd.md" doc={doc} receipts={[]} />)
     await screen.findByRole('heading', { name: 'The PRD' })
     fireEvent.change(screen.getByRole('combobox', { name: 'Version' }), { target: { value: 'site/prd-v1.md' } })
     await screen.findByRole('heading', { name: 'The first PRD' })
@@ -168,16 +176,15 @@ describe('a click opens the exact file', () => {
   it('the sentence is about the file it was said of: another file of the bar starts clean', async () => {
     const openPath = vi.fn().mockResolvedValue({ ok: false, error: 'Sutra will not open that.' })
     setBridge({ openPath })
-    h = routeFetch({
-      [READ_PRD]: () => text('# The PRD'),
+    boot({
+      [`GET /api/artifacts?dept=${DEPT}`]: { deliverables: ['prd.md', 'hld.md'].map((file) => ({ name: file, file, form: 'doc' })), records: [] },
       [`GET /api/artifact?name=hld.md&dept=${DEPT}`]: () => text('# The HLD'),
       [`GET /api/teams/${DEPT}/file-path?name=prd.md`]: { path: ABSOLUTE },
     })
-    const view = render(<FileView dept={DEPT} run={undefined} file="prd.md" receipts={[]} />)
     await screen.findByRole('heading', { name: 'The PRD' })
     fireEvent.click(action() as HTMLElement)
     expect(await screen.findByRole('alert')).toHaveTextContent('Sutra will not open that.')
-    view.rerender(<FileView dept={DEPT} run={undefined} file="hld.md" receipts={[]} />)
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Files' })).getByRole('button', { name: /hld\.md/ }))
     await screen.findByRole('heading', { name: 'The HLD' })
     expect(screen.queryByRole('alert')).toBeNull()
   })
