@@ -1,7 +1,7 @@
 import '../../../styles/settings-engine.css'
 import { useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
-import { ENGINE_REFUSED, engineBody, engineFile, engineRows, formProblems, formValueOf, saveEngineSettings } from '../../../api/engineSettings'
+import { ENGINE_REFUSED, engineBody, engineFile, engineRows, formProblems, formValueOf, refusedFields, saveEngineSettings } from '../../../api/engineSettings'
 import type { EngineForm, EngineRow, EngineSettings, FormValue } from '../../../api/engineSettings'
 import { failureWords } from '../../../api/settings'
 import { SandboxState } from '../../../components/sandbox/SandboxCard'
@@ -12,17 +12,19 @@ import { Nothing } from '../../../components/ui/States'
 import { useSandbox } from '../../../hooks/useSandbox'
 import { useEngineSettings, useLiveData, useTeams, useWriter } from '../../../hooks/useSettings'
 import { fetchAppInfo } from '../../../api/live'
+import { useKept } from '../../../lib/keptRequest'
 import { CopyIt } from '../CopyIt'
 import { headOf, Ready, Said, SaveBar, Setting } from '../pieces'
 import { SettingsFrame } from '../SettingsFrame'
 import { EngineField } from './EngineField'
-import { belowOf, changeWords, ENGINE_GROUPS, lockedRows, safetyWords, shownIn, storedFrom, strangers } from './engineGroups'
+import { belowOf, changeWords, ENGINE_GROUPS, lockedRows, refusedWords, safetyWords, shownIn, storedFrom, strangers } from './engineGroups'
 import type { EngineGroup, FieldWords } from './engineGroups'
 
 const WORDS = new Map(ENGINE_GROUPS.flatMap((g) => g.fields.map((f) => [f.field, f] as const)))
 const wordsOf = (field: string): FieldWords => WORDS.get(field) ?? { field, label: field }
 const isNumber = (r: EngineRow): boolean => ['int', 'float', 'nullint', 'nullfloat'].includes(r.kind)
 type Show = 'all' | 'mine'
+const NO_CHANGE: EngineForm = {}
 
 /** One group: closed it says how it stands, open it has every setting of it. */
 const Group = ({ title, now, open, onOpen, children }: { title: string; now: string; open: boolean; onOpen: (open: boolean) => void; children: ReactNode }): ReactElement => (
@@ -43,20 +45,21 @@ const Group = ({ title, now, open, onOpen, children }: { title: string; now: str
 
 /** Settings, Engine: how the teams work. For every team, or what one team has of its own; a change holds from the next run on. */
 export function EnginePage(): ReactElement {
-  const [scope, setScope] = useState('')
+  const [scope, setScope] = useKept('settings', 'engine.scope', '')
   const res = useEngineSettings(scope)
   const teams = useTeams()
   const app = useLiveData(fetchAppInfo)
   const sandbox = useSandbox()
   const w = useWriter()
-  const [typed, setTyped] = useState<EngineForm>({}) // what is changed and not saved, as it stands on the page
+  // what is changed and not saved, as it stands on the page: each scope keeps its own until you save it or take it back, also on another page
+  const [typed, setTyped] = useKept<EngineForm>('settings', `engine.${scope}`, NO_CHANGE)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [show, setShow] = useState<Show>('all')
   const [open, setOpen] = useState<Record<string, boolean>>({})
   const settings = res.state.status === 'ready' ? res.state.data : null
 
   const reset = (): void => {
-    setTyped({})
+    setTyped(NO_CHANGE)
     setErrors({})
   }
   const put = (field: string, value: FormValue): void => {
@@ -69,10 +72,14 @@ export function EnginePage(): ReactElement {
   const problems = settings ? formProblems(settings, form) : {}
   const changed = Object.keys(body.set).length + body.unset.length + Object.keys(problems).length > 0
 
+  /** Each wrong value gets its sentence, and its group opens. */
+  const mark = (wrong: Record<string, string>): void => {
+    setErrors(wrong)
+    setOpen((o) => ({ ...o, ...Object.fromEntries(ENGINE_GROUPS.filter((g) => g.fields.some((f) => wrong[f.field])).map((g) => [g.id, true])) }))
+  }
   const save = (): void => {
     if (Object.keys(problems).length > 0) {
-      setErrors(problems)
-      setOpen((o) => ({ ...o, ...Object.fromEntries(ENGINE_GROUPS.filter((g) => g.fields.some((f) => problems[f.field])).map((g) => [g.id, true])) }))
+      mark(problems)
       return w.say('error', 'One of the values cannot be read. It is marked.')
     }
     void w.run(
@@ -82,7 +89,11 @@ export function EnginePage(): ReactElement {
         reset()
         return 'Saved. It holds from the next run on.'
       },
-      (err) => failureWords(err, 'It could not be saved. Try again.', ENGINE_REFUSED),
+      (err) => {
+        const refused = refusedFields(err)
+        mark(Object.fromEntries(refused.map((r) => [r.field, refusedWords(wordsOf(r.field), r)])))
+        return refused.length > 0 ? 'A value was refused, so nothing is saved. It is marked.' : failureWords(err, 'It could not be saved. Try again.', ENGINE_REFUSED)
+      },
     )
   }
 
@@ -146,7 +157,7 @@ export function EnginePage(): ReactElement {
             value={scope}
             onChange={(next) => {
               setScope(next)
-              reset()
+              setErrors({})
             }}
           />
           <span className="k-gr" />

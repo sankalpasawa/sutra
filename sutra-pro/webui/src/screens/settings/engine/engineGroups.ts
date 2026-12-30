@@ -114,6 +114,9 @@ export const shownIn = (w: FieldWords, v: string): string => {
   if (v.trim() === '' || !Number.isFinite(n)) return v
   return (w.factor ? Math.round((n / w.factor) * 1000) / 1000 : n).toLocaleString('en-US', { maximumFractionDigits: 3 })
 }
+/** Pure: why the engine did not take a value, in the unit of the page. */
+export const refusedWords = (w: FieldWords, r: { side?: 'least' | 'most'; limit?: number }): string =>
+  r.limit === undefined ? 'This value is not taken.' : `The ${r.side} is ${w.before ?? ''}${shownIn(w, String(r.limit))}${w.unit ? ` ${w.unit}` : ''}.`
 /** Pure: what was typed as the engine stores it. A text that is no number is handed on, so the check names it. */
 export const storedFrom = (w: FieldWords, v: string): string => {
   const text = v.trim().replace(/,(?=\d{3})/g, '')

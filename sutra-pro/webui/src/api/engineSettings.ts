@@ -6,7 +6,8 @@
  *  Without `dept` the layer is `<data>/engine.json` (every team); with it the team's own file. A change applies to the
  *  NEXT run of that scope. The words, the kinds of control and the body rules are the old page's (settings_view.js
  *  engineHtml / engineBody / parseValue), kept so the two pages never disagree about a field. */
-import { api } from './client'
+import { api, ApiError } from './client'
+import { isObj } from './settings'
 
 const ENGINE_PATH = '/api/engine/settings'
 
@@ -209,8 +210,19 @@ export const fetchEngineSettings = (scope: string): Promise<EngineSettings> => a
 export const saveEngineSettings = (scope: string, body: { set: Record<string, EngineValue>; unset: string[] }): Promise<EngineSettings> =>
   api.put<EngineSettings>(enginePath(scope), body)
 
+/** Pure: the settings the engine refused, each with the least or the most it takes when it said so (engine/api/settings.py: {violations: [{path: "set.<field>", message}]}). */
+export function refusedFields(err: unknown): Array<{ field: string; side?: 'least' | 'most'; limit?: number }> {
+  const details = err instanceof ApiError && err.status === 422 && isObj(err.details) ? err.details.violations : null
+  return (Array.isArray(details) ? details : []).filter(isObj).flatMap((v) => {
+    const field = /^(?:set|unset|file)\.(\w+)/.exec(String(v.path))?.[1]
+    if (!field) return []
+    const [, word, limit] = /(greater|less) than or equal to (\d+(?:\.\d+)?)/.exec(String(v.message)) ?? []
+    return [limit ? { field, side: word === 'greater' ? ('least' as const) : ('most' as const), limit: Number(limit) } : { field }]
+  })
+}
+
 export const ENGINE_REFUSED: Partial<Record<number, string>> = {
-  422: 'A number is too small or too large. Look at what you changed and try again.',
+  422: 'A value was refused, so nothing is saved. Look at what you changed and try again.',
   404: 'That team is not there any more. Choose another one.',
 }
 

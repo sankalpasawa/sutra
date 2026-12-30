@@ -219,9 +219,11 @@ describe('the Notifications group', () => {
   it('builds the PUT body with the server’s own rules', () => {
     expect(noticesBody({ start: '21:00', end: '08:00', nudges: '3' })).toEqual({ ok: true, body: { quiet_hours: { start: '21:00', end: '08:00' }, nudges_per_hour: 3 }, error: '' })
     expect(noticesBody({ start: '', end: '', nudges: '0' }).body).toEqual({ quiet_hours: null, nudges_per_hour: 0 })
-    expect(noticesBody({ start: '21:00', end: '', nudges: '3' }).error).toBe('Choose both times for quiet hours, or neither.')
+    expect(noticesBody({ start: '21:00', end: '', nudges: '3' }).error).toBe('Write both times for the quiet hours, or neither.')
     expect(noticesBody({ start: '09:00', end: '09:00', nudges: '3' }).error).toMatch(/choose different times/)
-    expect(noticesBody({ start: '', end: '', nudges: '11' }).error).toBe('The cap is a whole number from 0 to 10.')
+    expect(noticesBody({ start: '', end: '', nudges: '11' })).toMatchObject({ field: 'nudges', error: 'How much finished work is told in an hour is a whole number from 0 to 10.' })
+    expect(noticesBody({ start: '9:30', end: '9', nudges: '3' }).body?.quiet_hours).toEqual({ start: '09:30', end: '09:00' })
+    expect(noticesBody({ start: '25', end: '9', nudges: '3' })).toMatchObject({ field: 'quiet', error: 'Write the quiet hours like 21:00.' })
     expect(noticesBody({ start: '', end: '', nudges: '2.5' }).ok).toBe(false)
   })
 

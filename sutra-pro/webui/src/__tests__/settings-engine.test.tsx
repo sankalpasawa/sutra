@@ -4,7 +4,7 @@ import { ENGINE_GROUPS } from '../screens/settings/engine/engineGroups'
 import type { EngineSettings, EngineValue } from '../api/engineSettings'
 import { wireEngineSettings } from '../test/fixtures/settings'
 import { settingsRoutes } from '../test/fixtures/settingsRoutes'
-import { errorEnvelope } from '../test/liveHarness'
+import { errorEnvelope, jsonResponse } from '../test/liveHarness'
 import type { Call, Harness, RouteTable } from '../test/liveHarness'
 import { closeSettings, openSettings } from '../test/openSettings'
 
@@ -75,6 +75,32 @@ it('stores minutes as the engine does, and refuses what is no number at its own 
   fireEvent.change(time, { target: { value: '12' } })
   save()
   await waitFor(() => expect(writes(h).map((c) => c.body)).toEqual([{ set: { builder_timeout: 720 }, unset: [] }]))
+})
+
+it('marks the value the engine refused, and says its own least or most in the unit of the page', async () => {
+  const violations = [{ path: 'set.builder_timeout', code: 'less_than_equal', message: 'Input should be less than or equal to 7200' }]
+  await open({ [PUT]: () => jsonResponse({ error: { code: 'validation', message: 'The request was refused', details: { violations } } }, 422) })
+  const time = within(group('Money and time')).getByRole('textbox', { name: 'Time for one builder' })
+  fireEvent.change(time, { target: { value: '500' } })
+  save()
+  expect((await within(bar()).findByRole('alert')).textContent).toBe('A value was refused, so nothing is saved. It is marked.')
+  expect(time.getAttribute('aria-invalid')).toBe('true')
+  expect(within(group('Money and time')).getByRole('alert').textContent).toBe('The most is 120 minutes.')
+})
+
+it('keeps a change that is not saved for its own scope, also when you look at another one or at another page', async () => {
+  await open({ 'GET /api/engine/settings?dept=pulse': wireEngineSettings('pulse') })
+  fireEvent.click(within(group('Memory and reuse')).getByRole('switch', { name: 'Remember lessons' }))
+  const which = screen.getByRole('combobox', { name: 'For which team' })
+  fireEvent.change(which, { target: { value: 'pulse' } })
+  await screen.findByText(/This team works as every team does/)
+  expect(screen.queryByRole('group', { name: 'Not saved yet' })).toBeNull()
+  fireEvent.change(which, { target: { value: '' } })
+  expect(await screen.findByRole('group', { name: 'Not saved yet' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('link', { name: 'Look' }))
+  await screen.findByRole('radiogroup', { name: 'Light or dark' })
+  fireEvent.click(screen.getByRole('link', { name: 'Engine' }))
+  expect((await screen.findByRole('group', { name: 'Not saved yet' })).textContent).toContain('Remember lessons')
 })
 
 it('a save that failed keeps the change, and Undo takes it back', async () => {

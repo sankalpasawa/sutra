@@ -8,6 +8,7 @@ import { Button, IconButton } from '../../components/ui/Button'
 import { Tag } from '../../components/ui/controls'
 import { Toast } from '../../components/ui/Toast'
 import { useNotes, useWriter } from '../../hooks/useSettings'
+import { useKept } from '../../lib/keptRequest'
 import { headOf, Part, problemOf, Ready, Said } from './pieces'
 import { SettingsFrame } from './SettingsFrame'
 import { tellIndex } from './useIndexCounts'
@@ -31,28 +32,38 @@ function headline(d: NotesData, hidden: number | null): { h1: string; sub: strin
   return { h1: 'What every team knows about you.', sub: `Each new run reads ${n === 1 ? 'this note' : `these ${n} notes`}. Never write a key or a password here.` }
 }
 
-/** The line a note is written in, new or changed: its words, for some a last day, and what is wrong with it. */
+interface Written {
+  text: string
+  /** The last day; null when the note has none. */
+  until: string | null
+}
+const NOTHING: Written = { text: '', until: null }
+const NONE: number[] = []
+
+/** The line a note is written in, new or changed: its words, a last day if it has one, and what is wrong with it. What is written stays until it is
+ *  saved or Cancel is pressed, also when you look at another page. */
 function NoteLine({ data, group, note, onSave, onClose }: { data: NotesData; group: NoteGroup; note?: Note; onSave: (form: NoteForm) => Promise<string | null>; onClose?: () => void }): ReactElement {
-  const [text, setText] = useState(note?.text ?? '')
-  const [expires, setExpires] = useState(note?.expires ?? '')
-  const [dated, setDated] = useState(Boolean(note?.expires))
+  const [kept, keep] = useKept<Written | null>('settings', `note.${note?.id ?? group}`, null)
+  const { text, until } = kept ?? (note ? { text: note.text, until: note.expires } : NOTHING)
+  const write = (part: Partial<Written>): void => {
+    keep({ text, until, ...part })
+    setProblem('')
+  }
+  const close = onClose && ((): void => (keep(null), onClose()))
   const [problem, setProblem] = useState('')
   const [busy, setBusy] = useState(false)
   const today = localDay()
   const what = note ? 'Change this note' : `New note: ${NAME[group]}`
   const save = async (): Promise<void> => {
-    const form = { group, text, expires: dated ? expires : '' }
-    const wrong = noteProblem(data, form, today, note?.id ?? 0)
+    const form = { group, text, expires: until ?? '' }
+    const wrong = until === '' ? 'Choose the last day, or take “Until” away.' : noteProblem(data, form, today, note?.id ?? 0)
     if (wrong) return setProblem(wrong)
     setBusy(true)
     const refused = await onSave(form)
     setBusy(false)
     if (refused) return setProblem(refused)
     setProblem('')
-    if (note) return
-    setText('')
-    setExpires('')
-    setDated(false)
+    keep(null)
   }
   return (
     <form
@@ -62,24 +73,25 @@ function NoteLine({ data, group, note, onSave, onClose }: { data: NotesData; gro
         void save()
       }}
       onKeyDown={(e) => {
-        if (e.key !== 'Escape' || !onClose) return
+        if (e.key !== 'Escape' || !close) return
         e.stopPropagation()
-        onClose()
+        close()
       }}
     >
       <div className="st-line">
-        <input className="k-in" type="text" autoComplete="off" autoFocus={note !== undefined} aria-label={what} aria-invalid={problem ? true : undefined} maxLength={data.maxChars + 50} placeholder={EXAMPLE[group]} value={text} onChange={(e) => (setText(e.target.value), setProblem(''))} />
-        {dated ? (
-          <input className="k-in nt-date" type="date" aria-label="It holds until" min={today} value={expires} onChange={(e) => (setExpires(e.target.value), setProblem(''))} />
+        <input className="k-in" type="text" autoComplete="off" autoFocus={note !== undefined && !kept} aria-label={what} aria-invalid={problem ? true : undefined} maxLength={data.maxChars + 50} placeholder={EXAMPLE[group]} value={text} onChange={(e) => write({ text: e.target.value })} />
+        {until !== null ? (
+          <>
+            <input className="k-in nt-date" type="date" aria-label="It holds until" autoFocus={kept !== null} min={today} value={until} onChange={(e) => write({ until: e.target.value })} />
+            <IconButton small icon="x" size={13} label="Take “Until” away" onClick={() => write({ until: null })} />
+          </>
         ) : (
-          group === 'work' && (
-            <Button icon="calendar" title="It holds until a day, and is not read after it" onClick={() => setDated(true)}>
-              Until…
-            </Button>
-          )
+          <Button icon="calendar" title="It holds until a day, and is not read after it" onClick={() => write({ until: '' })}>
+            Until…
+          </Button>
         )}
-        {onClose && (
-          <Button look="ghost" onClick={onClose}>
+        {close && (
+          <Button look="ghost" onClick={close}>
             Cancel
           </Button>
         )}
@@ -100,10 +112,18 @@ function NoteLine({ data, group, note, onSave, onClose }: { data: NotesData; gro
 export function NotesPage(): ReactElement {
   const res = useNotes()
   const w = useWriter()
-  const [editing, setEditing] = useState<number | null>(null)
+  const [open, setOpen] = useKept<number[]>('settings', 'notes.open', NONE)
   const [hidden, setHidden] = useState<Note | null>(null)
   const pending = useRef<{ note: Note; timer: ReturnType<typeof setTimeout> } | null>(null)
   const { state, reload } = res
+  // the keyboard goes on where the line was that is gone: to the note that came back, or the next one
+  const goTo = useRef<number | null>(null)
+  useEffect(() => {
+    const at = goTo.current === null ? null : document.getElementById(`note-${goTo.current}`)
+    if (!at) return
+    goTo.current = null
+    at.querySelector('button')?.focus()
+  })
 
   useEffect(() => {
     if (state.status === 'ready') tellIndex({ notes: state.data.notes.length })
@@ -132,7 +152,9 @@ export function NotesPage(): ReactElement {
     },
     [],
   )
-  const take = (note: Note): void => {
+  const take = (note: Note, line: Element | null): void => {
+    const next = line?.nextElementSibling?.querySelector<HTMLElement>('button, input') ?? line?.previousElementSibling?.querySelector<HTMLElement>('button, input')
+    next?.focus()
     if (pending.current) {
       clearTimeout(pending.current.timer)
       forget(pending.current.note)
@@ -140,12 +162,17 @@ export function NotesPage(): ReactElement {
     setHidden(note)
     pending.current = { note, timer: setTimeout(() => finish.current(note), UNDO_MS) }
   }
+  const close = (id: number): void => {
+    goTo.current = id
+    setOpen((all) => all.filter((n) => n !== id))
+  }
   const undo = (): void => {
+    goTo.current = hidden?.id ?? null
     if (pending.current) clearTimeout(pending.current.timer)
     pending.current = null
     setHidden(null)
   }
-  const store = async (op: () => Promise<void>, said: string): Promise<string | null> => {
+  const store = async (op: () => Promise<void>, said: string, id?: number): Promise<string | null> => {
     let refused: string | null = null
     await w.run(
       op,
@@ -155,7 +182,7 @@ export function NotesPage(): ReactElement {
     )
     if (refused === null) {
       await reload()
-      setEditing(null)
+      if (id !== undefined) close(id)
     }
     return refused
   }
@@ -179,15 +206,15 @@ export function NotesPage(): ReactElement {
                 <Part key={g.id} title={NAME[g.id]} end={<span className="k-num k-t12 k-m">{`${notes.length} of ${d.perGroup}`}</span>}>
                   <div>
                     {notes.map((n) =>
-                      editing === n.id ? (
-                        <NoteLine key={n.id} data={d} group={g.id} note={n} onClose={() => setEditing(null)} onSave={(f) => store(() => editNote(n.id, f), 'Saved. The next run reads it like this.')} />
+                      open.includes(n.id) ? (
+                        <NoteLine key={n.id} data={d} group={g.id} note={n} onClose={() => close(n.id)} onSave={(f) => store(() => editNote(n.id, f), 'Saved. The next run reads it like this.', n.id)} />
                       ) : (
-                        <div key={n.id} className="nt-note" role="group" aria-label={n.text}>
+                        <div key={n.id} id={`note-${n.id}`} className="nt-note" role="group" aria-label={n.text}>
                           <span className={`k-t14 k-gr${n.expired ? ' k-m' : ''}`}>
                             {n.text} {n.expires && <Tag title={n.expired ? 'No run reads it any more. Change its day, or take it away.' : undefined}>{n.expired ? `held until ${dayWords(n.expires, today)}, not read any more` : `until ${dayWords(n.expires, today)}`}</Tag>}
                           </span>
-                          <IconButton small icon="pen" size={13} label="Change this note" onClick={() => setEditing(n.id)} />
-                          <IconButton small icon="x" size={13} label="Take this note away" onClick={() => take(n)} />
+                          <IconButton small icon="pen" size={13} label="Change this note" onClick={() => setOpen((all) => [...all, n.id])} />
+                          <IconButton small icon="x" size={13} label="Take this note away" onClick={(e) => take(n, e.currentTarget.closest('.nt-note'))} />
                         </div>
                       ),
                     )}

@@ -42,6 +42,54 @@ it('adds a note, for some a last day, and says when it counts', async () => {
   expect((within(part).getByRole('textbox', { name: 'New note: Your work' }) as HTMLInputElement).value).toBe('')
 })
 
+it.each(['About you', 'How you like it done'])('a note of %s can have a last day too, and is not kept without the day', async (name) => {
+  const h = await open()
+  const part = await screen.findByRole('region', { name })
+  const box = within(part).getByRole('textbox', { name: `New note: ${name}` })
+  fireEvent.change(box, { target: { value: 'Only this month.' } })
+  fireEvent.click(within(part).getByRole('button', { name: 'Until…' }))
+  fireEvent.submit(box)
+  expect((await within(part).findByRole('alert')).textContent).toBe('Choose the last day, or take “Until” away.')
+  expect(writes(h)).toEqual([])
+  fireEvent.click(within(part).getByRole('button', { name: 'Take “Until” away' }))
+  fireEvent.submit(box)
+  await waitFor(() => expect(writes(h).map((c) => c.body)).toEqual([{ group: name === 'About you' ? 'about-you' : 'preferences', text: 'Only this month.', expires: null }]))
+})
+
+it('gives a note that is there a last day', async () => {
+  const h = await open()
+  fireEvent.click(within(await note()).getByRole('button', { name: 'Change this note' }))
+  const line = screen.getByRole('textbox', { name: 'Change this note' }).closest('form') as HTMLElement
+  fireEvent.click(within(line).getByRole('button', { name: 'Until…' }))
+  fireEvent.change(within(line).getByLabelText('It holds until'), { target: { value: '2099-03-31' } })
+  fireEvent.click(within(line).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(writes(h).map((c) => c.body)).toEqual([{ text: NOTE, expires: '2099-03-31' }]))
+})
+
+it('keeps the words of a note while you change another one or look at another page', async () => {
+  await open()
+  const pen = async (name: string): Promise<void> => void fireEvent.click(within(await note(name)).getByRole('button', { name: 'Change this note' }))
+  const [first, second] = (wireNotes.notes ?? []).map((n) => String(n.text))
+  await pen(first)
+  fireEvent.change(screen.getByRole('textbox', { name: 'Change this note' }), { target: { value: 'New words.' } })
+  await pen(second)
+  const values = (): string[] => screen.getAllByRole('textbox', { name: 'Change this note' }).map((b) => (b as HTMLInputElement).value)
+  expect(values()).toEqual(['New words.', second])
+  fireEvent.click(screen.getByRole('link', { name: 'Look' }))
+  await screen.findByRole('radiogroup', { name: 'Light or dark' })
+  fireEvent.click(screen.getByRole('link', { name: /^Notes about you/ }))
+  await waitFor(() => expect(values()).toEqual(['New words.', second]))
+})
+
+it('the keyboard goes on at the next line after a note is taken away, and back to the note that returned', async () => {
+  await open()
+  fireEvent.click(within(await note()).getByRole('button', { name: 'Take this note away' }))
+  expect(document.activeElement).not.toBe(document.body)
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+  const back = await note()
+  await waitFor(() => expect(back.contains(document.activeElement)).toBe(true))
+})
+
 it('changes a note in its place; Escape leaves it as it was', async () => {
   const h = await open()
   fireEvent.click(within(await note()).getByRole('button', { name: 'Change this note' }))

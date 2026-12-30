@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { ReactElement } from 'react'
 import { noticesBody, saveAttentionPrefs } from '../../api/notices'
 import { failureWords } from '../../api/settings'
@@ -6,6 +6,7 @@ import type { AttentionPrefs } from '../../api/notices'
 import { Button } from '../../components/ui/Button'
 import { Mark, Status } from '../../components/ui/Mark'
 import { useAttentionPrefs, useWriter } from '../../hooks/useSettings'
+import { useKept } from '../../lib/keptRequest'
 import { headOf, Part, Ready, Said, SaveBar, Setting, ShortBox } from './pieces'
 import { SettingsFrame } from './SettingsFrame'
 
@@ -64,21 +65,17 @@ export function NoticesPage(): ReactElement {
   const res = useAttentionPrefs()
   const w = useWriter()
   const stored = res.state.status === 'ready' ? formOf(res.state.data) : null
-  const key = stored ? `${stored.start}|${stored.end}|${stored.nudges}` : ''
-  const [form, setForm] = useState<Form>({ start: '', end: '', nudges: '' })
+  const [kept, keep] = useKept<Form | null>('settings', 'notices', null) // what is changed and not saved is still here when you come back
+  const form = kept ?? stored ?? { start: '', end: '', nudges: '' }
   const [allowed, setAllowed] = useState(permissionNow)
   const [sent, setSent] = useState('')
-  useEffect(() => {
-    if (stored) setForm(stored)
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` is what `stored` says
-  }, [key])
   const max = res.state.status === 'ready' ? res.state.data.maxNudges : 10
   const changed = stored ? changedWords(form, stored) : ''
   const read = noticesBody(form, max)
 
   const change = (part: Partial<Form>): void => {
     if (w.note) w.say('info', '')
-    setForm((f) => ({ ...f, ...part }))
+    keep({ ...form, ...part })
   }
   const ask = (): void => {
     void Notification.requestPermission().then(setAllowed, () => setAllowed(permissionNow()))
@@ -98,13 +95,15 @@ export function NoticesPage(): ReactElement {
       () => saveAttentionPrefs(body),
       (p) => {
         res.replace(p)
+        keep(null)
         return 'Saved. It holds from now on.'
       },
       (err) => failureWords(err, 'That could not be saved, so the old hours hold. Try again.'),
     )
   }
+  const wrong = w.note?.tone === 'error' ? read.field : undefined
   const foot = changed && (
-    <SaveBar busy={w.busy} error={w.note?.tone === 'error' ? w.note.text : undefined} onUndo={() => (stored && setForm(stored), w.say('info', ''))} onSave={save}>
+    <SaveBar busy={w.busy} error={w.note?.tone === 'error' ? w.note.text : undefined} onUndo={() => (keep(null), w.say('info', ''))} onSave={save}>
       {changed}
     </SaveBar>
   )
@@ -119,13 +118,13 @@ export function NoticesPage(): ReactElement {
               </Setting>
               <OnThisComputer allowed={allowed} onAsk={ask} />
               <Setting label="Something is finished" hint={`Never more than this in one hour. The rest stands under Attention. 0 is never, ${max} is the most.`}>
-                <ShortBox label="Finished work, told in an hour" width={56} unit="in an hour" value={form.nudges} onChange={(nudges) => change({ nudges })} />
+                <ShortBox label="Finished work, told in an hour" width={56} unit="in an hour" invalid={wrong === 'nudges'} value={form.nudges} onChange={(nudges) => change({ nudges })} />
               </Setting>
               <Setting label="Quiet from" hint="What needs you still stands under Attention. Leave both empty for no quiet hours.">
                 <span className="st-line">
-                  <ShortBox middle numeric={false} label="Quiet from" width={72} placeholder="22:00" value={form.start} onChange={(start) => change({ start })} />
+                  <ShortBox middle numeric={false} label="Quiet from" width={72} placeholder="22:00" invalid={wrong === 'quiet'} value={form.start} onChange={(start) => change({ start })} />
                   <span className="k-t14 k-m">to</span>
-                  <ShortBox middle numeric={false} label="Quiet until" width={72} placeholder="07:00" value={form.end} onChange={(end) => change({ end })} />
+                  <ShortBox middle numeric={false} label="Quiet until" width={72} placeholder="07:00" invalid={wrong === 'quiet'} value={form.end} onChange={(end) => change({ end })} />
                 </span>
               </Setting>
             </div>

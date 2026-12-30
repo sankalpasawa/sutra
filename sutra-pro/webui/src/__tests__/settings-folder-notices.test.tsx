@@ -94,10 +94,24 @@ describe('Settings, Notices', () => {
     const cap = await box('Finished work, told in an hour')
     fireEvent.change(cap, { target: { value: '11' } })
     fireEvent.click(within(bar()).getByRole('button', { name: 'Save' }))
-    expect((await screen.findByRole('alert')).textContent).toBe('The cap is a whole number from 0 to 10.')
+    expect((await screen.findByRole('alert')).textContent).toBe('How much finished work is told in an hour is a whole number from 0 to 10.')
+    expect(cap.getAttribute('aria-invalid')).toBe('true')
+    expect((await box('Quiet from')).getAttribute('aria-invalid')).toBeNull()
     fireEvent.click(within(bar()).getByRole('button', { name: 'Undo' }))
     expect(cap.value).toBe('3')
     expect(writes(h)).toEqual([])
+  })
+
+  it('keeps what is not saved while you look at another page', async () => {
+    await open(put)
+    fireEvent.change(await box('Quiet until'), { target: { value: '9' } })
+    fireEvent.click(screen.getByRole('link', { name: 'Look' }))
+    await screen.findByRole('radiogroup', { name: 'Light or dark' })
+    fireEvent.click(screen.getByRole('link', { name: 'Notices' }))
+    expect((await box('Quiet until')).value).toBe('9')
+    fireEvent.click(within(bar()).getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText(/From 21:00 to 09:00 it is quiet/)).toBeTruthy()
+    expect((await box('Quiet until')).value).toBe('09:00')
   })
 
   it('a save that failed keeps what you wrote, and says that the old hours hold', async () => {

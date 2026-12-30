@@ -41,27 +41,30 @@ export interface AttentionBody {
   nudges_per_hour?: number
 }
 
+/** Pure: a time as it is typed ("9", "9:30", "21.15") as the server writes it; what is no time stays as it is. */
+export function asTime(raw: string): string {
+  const [, h, m = '00'] = /^(\d{1,2})(?:[:.](\d{2}))?$/.exec(clean(raw)) ?? []
+  return h ? `${h.padStart(2, '0')}:${m}` : clean(raw)
+}
+
 /** Pure: the form → the PUT body, checked by the server's own rules (both times or neither, HH:MM, start ≠ end, a whole
  *  number from 0 to the ceiling). */
 export function noticesBody(
   form: { start: string; end: string; nudges: string },
   max = 10,
-): { ok: boolean; body: AttentionBody | null; error: string } {
-  const start = clean(form.start)
-  const end = clean(form.end)
+): { ok: boolean; body: AttentionBody | null; error: string; field?: 'quiet' | 'nudges' } {
+  const start = asTime(form.start)
+  const end = asTime(form.end)
+  const wrong = (field: 'quiet' | 'nudges', error: string) => ({ ok: false, body: null, error, field })
   const body: AttentionBody = {}
   if (start === '' && end === '') body.quiet_hours = null
-  else if (start === '' || end === '') return { ok: false, body: null, error: 'Choose both times for quiet hours, or neither.' }
-  else if (!HM.test(start) || !HM.test(end)) return { ok: false, body: null, error: 'A time of day is like 21:00.' }
+  else if (start === '' || end === '') return wrong('quiet', 'Write both times for the quiet hours, or neither.')
+  else if (!HM.test(start) || !HM.test(end)) return wrong('quiet', 'Write the quiet hours like 21:00.')
   else if (start === end) {
-    return {
-      ok: false,
-      body: null,
-      error: 'Quiet hours that start and end at the same time could mean all day or no time at all: choose different times.',
-    }
+    return wrong('quiet', 'Quiet hours that start and end at the same time could mean all day or no time at all: choose different times.')
   } else body.quiet_hours = { start, end }
   const n = clean(form.nudges)
-  if (!/^\d{1,3}$/.test(n) || Number(n) > max) return { ok: false, body: null, error: `The cap is a whole number from 0 to ${max}.` }
+  if (!/^\d{1,3}$/.test(n) || Number(n) > max) return wrong('nudges', `How much finished work is told in an hour is a whole number from 0 to ${max}.`)
   body.nudges_per_hour = Number(n)
   return { ok: true, body, error: '' }
 }

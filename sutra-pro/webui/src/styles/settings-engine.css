@@ -7,6 +7,7 @@
 .en-group .ui-disc-title > .k-t13 { font-weight: 400; }
 .en-group.ui-disc-section > .ui-disc-panel { padding: 0; }
 .en-fields { padding: 4px 0 6px 22px; }
+.en-fields .st-short > .k-in + .k-m { width: 56px; } /* the boxes stand under each other, whatever their unit is */
 .en-sandbox { align-items: flex-start; }
 .en-sandbox .sbx { margin-top: 2px; }
 .en-locked { padding: 4px 0 8px; }
