@@ -5,7 +5,7 @@ import { clean, isObj, num } from './settings'
 const NOTES_PATH = '/api/notes'
 
 export type NoteGroup = 'about-you' | 'work' | 'preferences'
-export const NOTE_GROUPS: Array<[NoteGroup, string]> = [
+const NOTE_GROUPS: Array<[NoteGroup, string]> = [
   ['about-you', 'About you'],
   ['work', 'Your work'],
   ['preferences', 'How you like things done'],

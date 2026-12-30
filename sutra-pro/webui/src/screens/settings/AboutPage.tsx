@@ -27,7 +27,7 @@ const loaded = <T,>(s: Loaded<T>): T | null => (s.status === 'ready' ? s.data : 
 const onDay = (at: string | number, now: Date): string => (day(at, now) === 'today' ? `today at ${when(at, now)}` : when(at, now))
 /** Pure: when the last safe copy was made, and where the copies are. */
 const IN_IT = 'Chats, settings and the records of your runs in one file, without your keys.'
-export const copyWords = (c: SafeCopy | null, now: Date = new Date()): string => (c ? `The last one is from ${onDay(c.at, now)} (${bytesText(c.bytes)}). The newest 7 are kept, in the folder backups of the data folder.` : 'There is none yet.')
+const copyWords = (c: SafeCopy | null, now: Date = new Date()): string => (c ? `The last one is from ${onDay(c.at, now)} (${bytesText(c.bytes)}). The newest 7 are kept, in the folder backups of the data folder.` : 'There is none yet.')
 /** Pure: when it last looked for a newer version, in words. */
 export function lookedWords(s: UpdateSetting | null, now: Date = new Date()): string {
   const at = s?.last?.at ?? null

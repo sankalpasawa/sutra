@@ -13,7 +13,7 @@ const ENGINE_PATH = '/api/engine/settings'
 
 export type EngineValue = string | number | boolean | null
 /** One output type of the data (D166): `pin` is true for a type the owner may choose as "What to build". */
-export interface OutputType {
+interface OutputType {
   name: string
   label?: string
   form?: string
@@ -232,8 +232,8 @@ export const ENGINE_REFUSED: Partial<Record<number, string>> = {
  *  (GET /api/engine/settings[?dept=], effective.usd_budget) and offers half / default / double / Custom. A pick rides
  *  with the next request only (`usd_budget` in the request body the start form sends); nothing is sent for the default.
  *  These are the pure twins of the old budget_chip.js (fmt, parse, presets). */
-export const BUDGET_MIN = 1
-export const BUDGET_MAX = 10_000
+const BUDGET_MIN = 1
+const BUDGET_MAX = 10_000
 
 /** "$20", "$12.50" — whole dollars with no decimals, otherwise exactly two. */
 export function fmtUsd(x: number): string {

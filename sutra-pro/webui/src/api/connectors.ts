@@ -160,7 +160,7 @@ export interface TestResult {
   reply: string
 }
 /** `{ok, provider, model, seconds, tokens_in, tokens_out, usd, reply}` (api.py:277). */
-export interface LiveTest {
+interface LiveTest {
   ok?: boolean
   provider?: string
   model?: string
@@ -201,7 +201,7 @@ export const TEST_REFUSED: Partial<Record<number, string>> = {
   429: 'It was asked too often in a short time. Wait a moment, then try again.',
 }
 
-export interface CliPathResult {
+interface CliPathResult {
   provider: string
   path: string
   installed: boolean
@@ -237,7 +237,7 @@ export interface SignInStart {
   /** seconds the one-time code is good for. */
   expiresIn: number
 }
-export interface SignInStatus {
+interface SignInStatus {
   state: SignInState
   reason: string
 }

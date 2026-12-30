@@ -78,7 +78,7 @@ export interface UpdateCheck {
   error: string
 }
 /** `Answer` + `said` (update_check.py:78, update_api.py:112). */
-export interface LiveCheck {
+interface LiveCheck {
   current?: string
   latest?: string | null
   newer?: boolean

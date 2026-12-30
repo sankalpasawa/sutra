@@ -5,11 +5,11 @@ import { clean, isObj, num } from './settings'
 const WORKDIR_PATH = '/api/connectors/workdir'
 
 export type Access = 'read' | 'edit'
-export interface WorkdirEntry {
+interface WorkdirEntry {
   name: string
   dir: boolean
 }
-export interface WorkdirPreview {
+interface WorkdirPreview {
   entries: WorkdirEntry[]
   total: number
   capped: boolean

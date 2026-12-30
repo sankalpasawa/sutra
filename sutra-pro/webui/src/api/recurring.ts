@@ -16,7 +16,7 @@ export const EVERY: Array<[Every, string]> = [
   ['month', 'Every month'],
 ]
 
-export type RunResult = 'skipped' | 'working' | 'held' | 'waiting' | 'done' | 'open_items' | 'crashed' | 'stopped'
+type RunResult = 'skipped' | 'working' | 'held' | 'waiting' | 'done' | 'open_items' | 'crashed' | 'stopped'
 export interface RecurringRun {
   id: number
   dueAt: string
@@ -87,7 +87,7 @@ export interface LiveRecurring {
 const RESULTS: RunResult[] = ['skipped', 'working', 'held', 'waiting', 'done', 'open_items', 'crashed', 'stopped']
 const TRIGGERS = ['schedule', 'catch_up', 'manual'] as const
 
-export function mapRun(r: LiveRun): RecurringRun {
+function mapRun(r: LiveRun): RecurringRun {
   return {
     id: num(r.id) ?? 0,
     dueAt: clean(r.due_at),

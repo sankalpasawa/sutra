@@ -10,7 +10,7 @@ const BASE = '/api/connectors/setup'
 
 export type SetupProvider = 'claude' | 'codex'
 export type StepState = 'pending' | 'running' | 'done' | 'failed' | 'skipped' | 'waiting'
-export type JobState = 'running' | 'done' | 'failed' | 'cancelled'
+type JobState = 'running' | 'done' | 'failed' | 'cancelled'
 
 export interface SetupStep {
   id: string
@@ -49,7 +49,7 @@ const STEP_STATES: readonly string[] = ['pending', 'running', 'done', 'failed', 
 const JOB_STATES: readonly string[] = ['running', 'done', 'failed', 'cancelled']
 const asProvider = (v: unknown): SetupProvider => (v === 'codex' ? 'codex' : 'claude')
 
-export function mapJob(raw: Record<string, unknown>): SetupJob {
+function mapJob(raw: Record<string, unknown>): SetupJob {
   const steps = Array.isArray(raw.steps) ? (raw.steps as Record<string, unknown>[]) : []
   return {
     id: clean(raw.id),

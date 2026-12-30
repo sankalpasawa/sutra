@@ -4,7 +4,7 @@ import { clean, HM, isObj, num } from './settings'
 
 const ATTENTION_PATH = '/api/ops/attention'
 
-export interface QuietHours {
+interface QuietHours {
   start: string
   end: string
 }
@@ -36,13 +36,13 @@ export function mapAttentionPrefs(raw: LiveAttention): AttentionPrefs {
 
 
 /** The PUT body of /api/ops/attention; a key left out is kept and `quiet_hours: null` clears the window. */
-export interface AttentionBody {
+interface AttentionBody {
   quiet_hours?: QuietHours | null
   nudges_per_hour?: number
 }
 
 /** Pure: a time as it is typed ("9", "9:30", "21.15") as the server writes it; what is no time stays as it is. */
-export function asTime(raw: string): string {
+function asTime(raw: string): string {
   const [, h, m = '00'] = /^(\d{1,2})(?:[:.](\d{2}))?$/.exec(clean(raw)) ?? []
   return h ? `${h.padStart(2, '0')}:${m}` : clean(raw)
 }

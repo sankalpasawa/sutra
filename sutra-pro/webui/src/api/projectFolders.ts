@@ -17,7 +17,7 @@ interface LiveFolder {
   usable?: unknown
 }
 
-export function mapFolders(raw: unknown): ProjectFolder[] {
+function mapFolders(raw: unknown): ProjectFolder[] {
   const text = (v: unknown): string => (typeof v === 'string' ? v : '')
   return (Array.isArray(raw) ? (raw as LiveFolder[]) : [])
     .filter((r) => r && typeof r === 'object' && text(r.team_id) !== '' && text(r.path) !== '')

@@ -10,28 +10,28 @@
 import { api } from './client'
 
 /** One model row (welcome.py _model_row): `ready`, the offline `stub`, or a reason + the doctor's fix. */
-export interface WelcomeModel {
+interface WelcomeModel {
   name: string
   state: 'ready' | 'stub' | 'blocked' | 'not_ready'
   why: string
   fix: string
 }
 
-export interface WelcomeData {
+interface WelcomeData {
   dir: string
   db_bytes: number
   free_bytes: number
   backup: string
 }
 
-export interface WelcomeEgress {
+interface WelcomeEgress {
   scrub?: boolean
   api_key_refused?: boolean
   only_your_cli?: boolean
   auto_update?: { on?: boolean; desktop?: boolean } | null
 }
 
-export interface WelcomeAutonomy {
+interface WelcomeAutonomy {
   budget: number | null
   usd_budget: number | null
   send_mode: string | null
@@ -45,13 +45,13 @@ export interface WelcomeFacts {
   autonomy: WelcomeAutonomy
 }
 
-export interface WelcomeState {
+interface WelcomeState {
   seen: boolean
   facts: WelcomeFacts | null
 }
 
 /** Display names (welcome.js NAMES). */
-export const MODEL_NAMES: Record<string, string> = { claude: 'Claude', codex: 'Codex', stub: 'The built-in stub' }
+const MODEL_NAMES: Record<string, string> = { claude: 'Claude', codex: 'Codex', stub: 'The built-in stub' }
 export const modelName = (n: string): string => MODEL_NAMES[n] ?? n
 
 /** Sizes in words (welcome.js humanBytes). A non-number is "unknown". */
