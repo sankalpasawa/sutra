@@ -322,6 +322,9 @@ describe('what comes next', () => {
     const waiting = (id: string, ...reads: string[]): MapWorkflow => flow(id, { status: 'registered', checks: { passed: 0, run: 0 }, reads })
     const nest = nestOf([flow('W-0', { status: 'failed', unbuilt: true, checks: { passed: 0, run: 0 } }), flow('W-1'), flow('W-2', { checks: { passed: 1, run: 3 } }), flow('W-3', { status: 'running' }), waiting('W-4', 'W-1', 'W-2', 'W-3'), waiting('W-5', 'W-4'), waiting('W-6')], ['W-2', 'W-3'])
     expect(upNext(nest).map((n) => n.id)).toEqual(['W-4', 'W-6'])
+    // nothing has moved for a while: what can begin after it is the same
+    const still = nestOf([flow('W-3', { status: 'running' }), waiting('W-4', 'W-3')], ['W-3'], true, true)
+    expect([still.byId.get('W-3')!.state, upNext(still).map((n) => n.id)]).toEqual(['wait', ['W-4']])
     // built is built for the next one, also while it waits for your real data
     expect(upNext(nestOf([flow('W-1', { awaitsRealRun: true }), waiting('W-2', 'W-1')])).map((n) => n.id)).toEqual(['W-2'])
   })

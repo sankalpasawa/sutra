@@ -38,7 +38,9 @@ export interface Facts {
 }
 
 const SEND: readonly string[] = ['send_confirm', 'send_approval']
-const MONEY: readonly string[] = ['ruling_budget', 'limit']
+/** The questions about money, as the engine's code begins them. A pause of the kind "limit" alone does not say it: the same failure twice, or too many rounds, is one too. */
+const MONEY = /^(This run has used \$|The plan needs about \$|Raise budget by \$|The budget can't be raised)/
+const asksMoney = (s: TeamState, question: string): boolean => !!s.usd?.limit && (s.paused?.kind === 'ruling_budget' || (s.paused?.kind === 'limit' && MONEY.test(question)))
 
 export const isSend = (s: TeamState): boolean => s.paused !== null && SEND.includes(s.paused.kind)
 const signedOut = (s: TeamState): boolean => SIGNED_OUT.test(`${s.error} ${s.outcome}`)
@@ -96,7 +98,7 @@ export function standingOf(f: Facts): Standing {
   if (/^Stopped: budget reached/.test(state.outcome)) return at('budget', 'stop', 'Stopped', budgetLine(state), safe)
   const question = questionOf(state, chat, asks)
   if (question) {
-    if (state.paused && MONEY.includes(state.paused.kind) && state.usd?.limit) return at('asks', 'ask', 'Needs you', budgetLine(state, question), `${built || (nest ? 'Nothing is built yet.' : '')} Nothing goes on until you answer.`.trim())
+    if (asksMoney(state, question)) return at('asks', 'ask', 'Needs you', budgetLine(state, question), `${built || (nest ? 'Nothing is built yet.' : '')} Nothing goes on until you answer.`.trim())
     if (isSend(state)) return at('asks', 'ask', 'Needs you', 'The messages are ready to go out.', 'The practice run sent nothing. Nothing goes out until you answer.')
     return at('asks', 'ask', 'Needs you', question.length <= 90 && !question.includes('\n') ? question : 'The team has a question for you.', `${built} It goes on when you have answered.`.trim())
   }
