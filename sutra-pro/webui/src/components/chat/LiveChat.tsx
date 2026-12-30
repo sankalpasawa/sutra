@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import { fetchTeamAgents } from '../../api/chat'
 import type { ChatSessionOut, TeamAgent, ThreadMessage } from '../../api/chat'
@@ -7,14 +7,13 @@ import { useReadTo } from '../../hooks/useUnseenMessages'
 import type { FlowNames } from '../../lib/addressed'
 import { JOB, chatName, faceOf, isJob } from '../../lib/faces'
 import type { AgentKey } from '../../api/types'
-import { AgentSession } from '../session/AgentSession'
-import { AgentSessionPanel } from '../session/AgentSessionPanel'
 import { Button, IconButton } from '../ui/Button'
 import { Face } from '../ui/Face'
 import type { FaceState } from '../ui/Face'
 import { Icon } from '../ui/Icon'
 import { Menu } from '../ui/Menu'
 import type { MenuEntry, MenuItem } from '../ui/Menu'
+import { Waiting } from '../ui/States'
 import { Switch } from '../ui/controls'
 import { ChatRuns } from './ChatRuns'
 import { ChatSearch } from './ChatSearch'
@@ -28,6 +27,10 @@ import { messageKey } from './hitlink'
 import { distance, lastId, newCount, pillLabel } from './scroll'
 import '../../styles/session.css'
 import '../../styles/chat.css'
+
+// every page with a chat has this file, and few open a session: it is loaded when one is first opened
+const AgentSession = lazy(() => import('../session/AgentSession').then((m) => ({ default: m.AgentSession })))
+const AgentSessionPanel = lazy(() => import('../session/AgentSessionPanel').then((m) => ({ default: m.AgentSessionPanel })))
 
 /** What each function is good to talk to about. */
 const ABOUT: Record<AgentKey, string> = {
@@ -256,6 +259,10 @@ function Chat({
     height.current = null
   }, [count])
 
+  // once an answer is written here the newest words stand over the message box, and stay there when it is whole
+  const [talks, setTalks] = useState(false)
+  if (chat.live && !talks) setTalks(true)
+
   const pill = parked ? pillLabel(newCount(chat.messages, seen), { live: chat.replying }) : ''
   const session = chat.session
   // the raw session is read again whenever the chat moves
@@ -330,10 +337,12 @@ function Chat({
       {look === 'search' ? (
         <ChatSearch session={session} deptId={deptId} onOpen={(s, m) => (s === shown ? open(s, m, agent) : open(s, m))} />
       ) : look === 'session' && shown ? (
-        <AgentSession sessionId={shown} variant="column" refreshKey={moved} onClose={() => setLook('chat')} />
+        <Suspense fallback={<Waiting label="Opening the session" />}>
+          <AgentSession sessionId={shown} variant="column" refreshKey={moved} onClose={() => setLook('chat')} />
+        </Suspense>
       ) : (
         <>
-          <div className={`ch-scroll${home && foot ? ' low' : ''}`} ref={scroll} onScroll={onScroll} tabIndex={0}>
+          <div className={`ch-scroll${(home && foot) || talks ? ' low' : ''}`} ref={scroll} onScroll={onScroll} tabIndex={0}>
             <div className="ch-thread">
               {chat.error !== undefined && (
                 <p className="k-t13 k-bad" role="alert" title={chat.error}>
@@ -398,7 +407,11 @@ function Chat({
             ))}
         </>
       )}
-      {wide && agent && <AgentSessionPanel agent={agent} deptId={deptId} onClose={() => setWide(false)} />}
+      {wide && agent && (
+        <Suspense fallback={null}>
+          <AgentSessionPanel agent={agent} deptId={deptId} onClose={() => setWide(false)} />
+        </Suspense>
+      )}
     </aside>
   )
 }
