@@ -2,7 +2,8 @@
 
     workflow(ctx, "W-3")   what it is for, the method, each check with its last result, what it runs on, what it asked and was asked, and how long
                            each file it wrote is; None for a workflow that the run does not have
-    decisions(ctx)         the questions that Decide for me answered, with the answer it took, and what the plan assumed for a fact that nobody gave
+    decisions(ctx)         the questions that Decide for me answered, with the answer it took, and what the plan assumed for a fact that nobody gave; what
+                           an earlier run decided stands with that run, also when this one went on from it
     yours(ctx, "price.ts") the text of a file of the run as it is in the project folder now, when it was changed there after the team saved it
 
 Sutra's own module. It reads the run's records, and of the project folder only a file that the run saved there. What no record says is empty, never a guess.
@@ -13,6 +14,7 @@ from pathlib import Path
 
 from . import j2, map_links, views
 from .map_links import clip
+from .went_on import took_over
 
 MAX_BYTES = 2_000_000        # the lines of a larger file are not counted
 
@@ -64,10 +66,17 @@ def workflow(ctx, wid):
             "asked": asked, "lines": {path: _lines(d, path) for path in made}}
 
 
+def _open_facts(d):
+    plan = (j2._read(d, "realization.json", {}) or {}).get("plan")
+    return [o for o in (plan.get("open_facts") if isinstance(plan, dict) else None) or [] if isinstance(o, dict)]
+
+
 def decisions(ctx):
     d = views._dir(ctx)
+    chat = j2._jsonl(d, "chat.jsonl") if d else []
+    copied, earlier = took_over(d, chat) if d else (0, None)
     out, question = [], None
-    for m in j2._jsonl(d, "chat.jsonl") if d else []:
+    for m in chat[copied:]:
         if m.get("who") == "identity" and m.get("pause"):
             question = m
         elif m.get("who") == "user" and question:      # the mark `auto` stands on lines of other agents too: only the answer in the owner's place counts
@@ -75,10 +84,11 @@ def decisions(ctx):
                 out.append({"id": f"answer-{m.get('id')}", "kind": "answer", "t": str(m.get("t") or ""), "text": clip(m.get("auto_label") or m.get("text")),
                             "about": clip(re.sub(r"^@\w+\s+", "", str(question.get("text") or ""))), "workflow": ""})
             question = None
-    plan = (j2._read(d, "realization.json", {}) or {}).get("plan") if d else None
+    facts = _open_facts(d) if d else []
+    before = _open_facts(earlier) if earlier else []      # the plan of the earlier run is taken over with what it assumed
     names = {w.get("name"): w["id"] for w in reversed(j2._read(d, "workflows.json", []) or []) if isinstance(w, dict) and w.get("id")} if d else {}
-    for n, o in enumerate((plan.get("open_facts") if isinstance(plan, dict) else None) or []):
-        if isinstance(o, dict) and str(o.get("fact") or "").strip() and str(o.get("handling") or "").strip():
+    for n, o in enumerate(facts):
+        if o not in before and str(o.get("fact") or "").strip() and str(o.get("handling") or "").strip():
             out.append({"id": f"fact-{n}", "kind": "fact", "t": "", "text": clip(o["handling"]), "about": clip(o["fact"]), "workflow": names.get(o.get("workflow"), "")})
     return {"decisions": out}
 

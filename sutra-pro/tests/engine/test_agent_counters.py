@@ -6,6 +6,7 @@ here starts a run or calls a model, and the bodies are compared whole. `test_age
 the vendored engine has just written."""
 import json
 import os
+import shutil
 from pathlib import Path
 
 import pytest
@@ -333,3 +334,47 @@ def test_the_route_reads_only_it_starts_no_run_and_calls_no_model(api):
     assert sorted(str(p.relative_to(svc.data_dir)) for p in Path(svc.data_dir).rglob("*")) == before, "no file was created or removed"
     assert svc.deliveries == [] and svc.stops == []
     assert client.post("/api/agent-counters?dept=web").status_code == 405, "GET only"
+
+
+# ---- a run that goes on from an earlier one (finding 615) --------------------------------------------------------------------------------------------
+def goes_on(svc, *, more: dict | None = None):
+    """The earlier run of `full_files`, and a run that took over its files and then added `more`."""
+    before = make(svc, full_files())
+    line = msg(6, "system", f"Continuing from run {before.run_id}: the team keeps its charter, workflows, findings and files and treats your message as a change request.")
+    files = full_files()
+    files["chat.jsonl"] += jsonl(line)
+    for name, rows in (more or {}).items():
+        files[name] = files[name] + (jsonl(*rows) if name.endswith("l") else rows)
+    return before, make(svc, files)
+
+
+def test_a_run_that_goes_on_counts_nothing_that_the_earlier_one_did(api):
+    svc, client = api
+    before, ref = goes_on(svc)
+    was, got = client.get(run_url(before)).json(), client.get(run_url(ref)).json()
+    assert was["identity"] == {"charter_items": 4, "questions": 2, "conflicts_decided": 2} and was["audit"] == {"sent_back": 3}
+    assert got == {"identity": {"charter_items": 4, "questions": 0, "conflicts_decided": 0},
+                   "adaptation": {"workflows_planned": 0, "fixes_proposed": 0, "assumptions": 0}, "audit": {"sent_back": 0}}
+
+
+def test_a_run_that_goes_on_counts_what_it_added(api):
+    svc, client = api
+    _, ref = goes_on(svc, more={"chat.jsonl": [ask(7)], "conflicts.json": [conflict(4, "identity")], "audits.json": [audit(3, 8, result(1, False))],
+                                "workflows.json": [wf("W-6", "Poster"), wf("W-7", "Fix it", fixes=["F-3"])]})
+    assert client.get(run_url(ref)).json() == {"identity": {"charter_items": 4, "questions": 1, "conflicts_decided": 1},
+                                               "adaptation": {"workflows_planned": 1, "fixes_proposed": 1, "assumptions": 0}, "audit": {"sent_back": 1}}
+
+
+def test_when_the_earlier_run_is_gone_only_its_questions_can_still_be_told_apart(api):
+    svc, client = api
+    before, ref = goes_on(svc, more={"chat.jsonl": [ask(7)]})
+    shutil.rmtree(svc.data_dir / "departments" / "web" / "runs" / before.run_id)
+    assert client.get(run_url(ref)).json() == {"identity": {"charter_items": 4, "questions": 1, "conflicts_decided": None},
+                                               "adaptation": {"workflows_planned": None, "fixes_proposed": None, "assumptions": None}, "audit": {"sent_back": None}}
+
+
+def test_words_of_the_owner_do_not_make_a_run_go_on(api):
+    svc, client = api
+    files = full_files()
+    files["chat.jsonl"] += jsonl(msg(6, "user", "Continuing from run j2-20261104-100004-7f3a: do it again"))
+    assert client.get(run_url(make(svc, files))).json()["identity"]["questions"] == 2

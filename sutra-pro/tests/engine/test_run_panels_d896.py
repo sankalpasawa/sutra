@@ -91,6 +91,20 @@ def test_only_a_question_of_identity_is_answered_in_your_place(api):
     assert api(files(**{"chat.jsonl": "".join(json.dumps(x) + "\n" for x in chat)}), "/api/decisions").json() == {"decisions": []}
 
 
+def test_a_run_that_goes_on_shows_only_what_it_decided_itself(api, fake_services):
+    """Finding 615: the records of the earlier run are copied into the new one, and its decisions were shown again after every further request."""
+    asked = lambda n, answer: [{"id": n, "t": "10:00:02", "who": "identity", "text": f"Question {n}?", "pause": "info"},
+                               {"id": n + 1, "t": "10:00:03", "who": "user", "text": "Option 1", "auto": True, "auto_label": answer}]
+    text = lambda rows: "".join(json.dumps(x) + "\n" for x in rows)
+    fact = lambda name: {"fact": name, "workflow": "price", "handling": f"{name} as usual"}
+    old = [{"meta": True}, *asked(2, "Monday")]
+    before = fake_services.add_run("web", files=files(**{"chat.jsonl": text(old), "realization.json": {"plan": {"open_facts": [fact("hours")]}}}))
+    line = {"id": 4, "t": "10:00:04", "who": "system", "text": f"Continuing from run {before.run_id}: the team keeps its charter."}
+    plan = {"plan": {"open_facts": [fact("hours"), fact("paper")]}}
+    got = api(files(**{"chat.jsonl": text([*old, line, *asked(5, "A3")]), "realization.json": plan}), "/api/decisions").json()["decisions"]
+    assert [(d["id"], d["text"]) for d in got] == [("answer-6", "A3"), ("fact-1", "paper as usual")]
+
+
 def test_a_team_without_a_run_decided_nothing(fake_services):
     fake_services.add_department("web")
     app = FastAPI()

@@ -28,6 +28,9 @@ Counted, per function:
                 assumptions         the `open_facts` the plan has a handling for
     audit       sent_back           the done-when rows that did not pass, in every round (an item that fails twice is sent back twice)
 
+A run that goes on from an earlier one begins with a copy of these files (`went_on.py`). Only what this run added is counted; the charter is the one that
+holds now. When the folder of the earlier run is gone, only the chat still says where this run begins, and the other counts are null.
+
 Priority and Coordination have no counter here on purpose: their numbers (the budget and what was spent, the steps running, done and waiting) are
 already drawn by the project page from the plan's own rows (D578). Nothing here raises for a damaged file: that count is null.
 """
@@ -36,6 +39,8 @@ import os
 from typing import Annotated, Any, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
+
+from .went_on import took_over
 
 __all__ = ["AgentCounters", "IdentityCounters", "AdaptationCounters", "AuditCounters", "read", "empty", "MAX_BYTES"]
 
@@ -83,6 +88,8 @@ def empty() -> AgentCounters:
 # ---- reading -----------------------------------------------------------------------------------------------------------------
 def _real(folder: str, name: str) -> Optional[str]:
     """The path of `folder/name` when it is a file of moderate size whose real place (links followed) is inside the run folder; else None."""
+    if not folder:
+        return None
     try:
         base = os.path.realpath(folder)
         real = os.path.realpath(os.path.join(folder, name))
@@ -145,11 +152,11 @@ def _questions(chat: Optional[list[dict]]) -> Optional[int]:
     return sum(1 for m in chat if not m.get("meta") and m.get("who") == "identity" and _text(m.get("pause")))
 
 
-def _conflicts_decided(folder: str, chat: Optional[list[dict]]) -> Optional[int]:
+def _conflicts_decided(folder: str, earlier: str, chat: Optional[list[dict]]) -> Optional[int]:
     """The conflicts Identity ruled on. No file, in a run that has spoken, is none opened: the engine writes the file with the first conflict."""
     if os.path.lexists(os.path.join(folder, "conflicts.json")):
         rows = _json(folder, "conflicts.json")          # None for a damaged or oversized file, or a link out of the run folder
-        return sum(1 for c in _dicts(rows) if c.get("resolved_by") in DECIDED) if isinstance(rows, list) else None
+        return sum(1 for c in _dicts(rows)[len(_dicts(_json(earlier, "conflicts.json"))):] if c.get("resolved_by") in DECIDED) if isinstance(rows, list) else None
     return 0 if chat is not None and any(not m.get("meta") for m in chat) else None
 
 
@@ -159,28 +166,37 @@ def _is_fix(w: dict) -> bool:
     return (isinstance(fixes, list) and len(fixes) > 0) or _text(w.get("revises"))
 
 
-def _planned_and_fixes(folder: str) -> tuple[Optional[int], Optional[int]]:
+def _planned_and_fixes(folder: str, earlier: str) -> tuple[Optional[int], Optional[int]]:
     rows = _json(folder, "workflows.json")
     if not isinstance(rows, list):
         return None, None
-    flows = [w for w in _dicts(rows) if _text(w.get("id"))]
+    there = {w.get("id") for w in _dicts(_json(earlier, "workflows.json"))}
+    flows = [w for w in _dicts(rows) if _text(w.get("id")) and w["id"] not in there]
     fixes = sum(1 for w in flows if _is_fix(w))
     return len(flows) - fixes, fixes
 
 
-def _assumptions(folder: str) -> Optional[int]:
+def _open_facts(folder: str) -> Optional[list[dict]]:
     real = _json(folder, "realization.json")
     plan = real.get("plan") if isinstance(real, dict) else None
-    if not isinstance(plan, dict):
-        return None
-    return sum(1 for o in _dicts(plan.get("open_facts")) if _text(o.get("fact")) and _text(o.get("handling")))
+    return _dicts(plan.get("open_facts")) if isinstance(plan, dict) else None
 
 
-def _sent_back(folder: str) -> Optional[int]:
+def _assumptions(folder: str, earlier: str) -> Optional[int]:
+    facts, there = _open_facts(folder), _open_facts(earlier) or []
+    return None if facts is None else sum(1 for o in facts if o not in there and _text(o.get("fact")) and _text(o.get("handling")))
+
+
+def _rounds(folder: str) -> Optional[list[dict]]:
     rounds = _json(folder, "audits.json")
-    if not isinstance(rounds, list):
+    return [a for a in _dicts(rounds) if a.get("kind") != "recheck"] if isinstance(rounds, list) else None
+
+
+def _sent_back(folder: str, earlier: str) -> Optional[int]:
+    rounds = _rounds(folder)
+    if rounds is None:
         return None
-    return sum(1 for a in _dicts(rounds) if a.get("kind") != "recheck" and a.get("version") != 0
+    return sum(1 for a in rounds[len(_rounds(earlier) or []):] if a.get("version") != 0
                for r in _dicts(a.get("results")) if r.get("pass") is False)
 
 
@@ -189,9 +205,14 @@ def read(folder: Optional[str]) -> AgentCounters:
     if not folder or not os.path.isdir(folder):
         return empty()
     chat = _rows(folder, "chat.jsonl")
-    planned, fixes = _planned_and_fixes(folder)
+    copied, before = took_over(folder, chat or [])
+    questions, charter = _questions(chat[copied:] if chat else chat), _charter_items(folder)
+    if before == "":
+        return empty().model_copy(update={"identity": IdentityCounters(charter_items=charter, questions=questions, conflicts_decided=None)})
+    earlier = before or ""          # no folder, no file: nothing is taken away
+    planned, fixes = _planned_and_fixes(folder, earlier)
     return AgentCounters(
-        identity=IdentityCounters(charter_items=_charter_items(folder), questions=_questions(chat), conflicts_decided=_conflicts_decided(folder, chat)),
-        adaptation=AdaptationCounters(workflows_planned=planned, fixes_proposed=fixes, assumptions=_assumptions(folder)),
-        audit=AuditCounters(sent_back=_sent_back(folder)),
+        identity=IdentityCounters(charter_items=charter, questions=questions, conflicts_decided=_conflicts_decided(folder, earlier, chat)),
+        adaptation=AdaptationCounters(workflows_planned=planned, fixes_proposed=fixes, assumptions=_assumptions(folder, earlier)),
+        audit=AuditCounters(sent_back=_sent_back(folder, earlier)),
     )

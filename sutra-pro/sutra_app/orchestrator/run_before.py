@@ -7,14 +7,14 @@ has a call or a `running` in them), and by comparing with the folder of the earl
 from __future__ import annotations
 
 import json
-import re
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from sutra_app.engine.went_on import GOES_ON
+
 __all__ = ["goes_on_from", "own_record", "taken_over", "made_before"]
 
-GOES_ON = re.compile(r"\bContinuing (?:from )?run ([\w-]+)")       # the line that the engine writes first (engine/rehydrate.py)
 OVER = ("done", "failed", "superseded")
 COPIED = ("timing.json", "report.json", "autofix.json")            # written late in a run: until then the earlier run's lie there
 FILE_SLACK_S = 5                                                   # a file that was copied gets the time of the copy, when the run begins
