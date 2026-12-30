@@ -102,7 +102,7 @@ export function OrgChanges({ org, marked, onPurpose }: OrgChangesProps): ReactEl
     here.current?.scrollIntoView?.({ block: 'center' })
   }, [marked, changes.data === null])
 
-  if (!changes.data) return changes.failed ? <Failed title="The changes could not be read" onRetry={changes.again} /> : <Waiting label="Loading what changed" />
+  if (!changes.data) return changes.failed ? <Failed title="The changes could not be read" error={changes.error} onRetry={changes.again} /> : <Waiting label="Loading what changed" />
   return (
     <div className="org-changes">
       <div className="k-gr k-col">

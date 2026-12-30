@@ -45,7 +45,7 @@ export function TeamKnows(): ReactElement {
         <LinkButton to="/work">All projects</LinkButton>
       </Nothing>
     )
-  if (read.status === 'error') return <Failed title="This project could not be read" text={read.message} onRetry={reload} />
+  if (read.status === 'error') return <Failed title="This project could not be read" error={read.error} onRetry={reload} />
   const name = read.status === 'ready' ? read.dept.name || deptId : ''
   return (
     <KnowsPage
@@ -87,7 +87,7 @@ export function KnowsPage({ deptId, name, crumbs, actions }: { deptId: string; n
       {state.status === 'loading' ? (
         <Waiting rows={5} label="Loading what the team knows" />
       ) : state.status === 'error' ? (
-        <Failed title="What the team knows could not be read" text={state.message} onRetry={reload} />
+        <Failed title="What the team knows could not be read" error={state.error} onRetry={reload} />
       ) : (
         <>
           <div className="kn-cols">

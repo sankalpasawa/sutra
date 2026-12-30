@@ -21,6 +21,8 @@ export interface LibraryItemsState<T> {
   /** loading: nothing answered yet; ready: `page` is the newest answer; error: the newest request failed (nothing is shown). */
   status: 'loading' | 'ready' | 'error'
   page: LibraryPage<T> | null
+  /** Why the newest request failed. */
+  error?: unknown
   /** A request is out; the rows of the last answer stay on screen until it answers. */
   busy: boolean
   /** Ask the same page again (the second request is IDENTICAL to the first). */
@@ -30,7 +32,7 @@ export interface LibraryItemsState<T> {
 /** One page of the Library (GET /api/vault/library), read again whenever the kind, the origins, the search text or the page changes.
  *  An answer to an older request never replaces a newer one. Nothing is invented: a failed read shows `error` and no rows. */
 export function useLibraryItems<K extends LibraryKind>(req: LibraryItemsRequest & { kind: K }): LibraryItemsState<ItemOf<K>> {
-  const [state, setState] = useState<{ status: 'loading' | 'ready' | 'error'; page: LibraryPage<ItemOf<K>> | null }>({ status: 'loading', page: null })
+  const [state, setState] = useState<{ status: 'loading' | 'ready' | 'error'; page: LibraryPage<ItemOf<K>> | null; error?: unknown }>({ status: 'loading', page: null })
   const [busy, setBusy] = useState(true)
   const [tick, setTick] = useState(0)
   const { begin } = useRequestSequence()
@@ -50,9 +52,9 @@ export function useLibraryItems<K extends LibraryKind>(req: LibraryItemsRequest 
         setState({ status: 'ready', page: page as LibraryPage<ItemOf<K>> })
         setBusy(false)
       },
-      () => {
+      (error: unknown) => {
         if (!current()) return
-        setState({ status: 'error', page: null })
+        setState({ status: 'error', page: null, error })
         setBusy(false)
       },
     )

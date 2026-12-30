@@ -3,6 +3,7 @@ import type { ReactElement, ReactNode } from 'react'
 import { fetchAuditScores, resultOf } from '../../../api/auditScores'
 import type { AuditScores } from '../../../api/auditScores'
 import { showArtifactInFolder } from '../../../api/catalog'
+import { ApiError } from '../../../api/client'
 import { fixesOf, testsOf } from '../../../api/teamDocs'
 import type { Receipt } from '../../../api/teamDocs'
 import { fetchFileText, fileFrameSrc, fileSrc } from '../../../api/teamResult'
@@ -145,7 +146,7 @@ export function FileOpen({ file, doc, receipts }: { file: TreeFile; doc: DocRow 
       ) : read.read.status === 'loading' ? (
         <Waiting rows={8} label="Opening" />
       ) : read.read.status === 'failed' ? (
-        <Failed title="This file could not be read" text="It may be larger than 2 MB, or gone from the run." onRetry={read.again} />
+        <Failed title="This file could not be read" text={read.read.error instanceof ApiError && read.read.error.status === 404 ? 'It may be larger than 2 MB, or gone from the run.' : undefined} error={read.read.error} onRetry={read.again} />
       ) : (
         <>
           {yours && <p className="k-t13 k-m rf-said">This is the file as you changed it. The team does not write over it.</p>}

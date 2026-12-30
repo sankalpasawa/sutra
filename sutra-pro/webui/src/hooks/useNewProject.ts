@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
-import { FAILED, addProjectFile, createTeam, readBase64, refusedField, teamBody } from '../api/newProject'
+import { errorWords } from '../api/client'
+import { addProjectFile, createTeam, readBase64, refusedField, teamBody } from '../api/newProject'
 import type { Access } from '../api/newProject'
 import { pinOutput } from '../api/output'
 import { saveDecideDefault } from '../api/startDecide'
@@ -53,8 +54,6 @@ export interface FormError {
 
 export type NewProjectState = { phase: 'editing'; error: FormError | null } | { phase: 'working' } | { phase: 'done'; busy: boolean; made: MadeProject }
 
-const words = (err: unknown): string => (err instanceof Error && err.message ? err.message : FAILED)
-
 /** A request that did not reach the team stands in the project's own box too: the owner may be on another page by now. */
 function hold(made: MadeProject, usd: number | null): MadeProject {
   const files = (arrived: boolean): File[] => made.files.filter((f) => !f.problem === arrived).map((f) => f.file)
@@ -65,11 +64,11 @@ function hold(made: MadeProject, usd: number | null): MadeProject {
 
 async function upload(id: string, file: File): Promise<SentFile> {
   try {
-    if (!id) throw new Error(FAILED)
+    if (!id) throw new Error()
     await addProjectFile(id, file.name, await readBase64(file))
     return { file, problem: '' }
   } catch (err) {
-    return { file, problem: words(err) }
+    return { file, problem: errorWords(err) }
   }
 }
 
@@ -110,7 +109,7 @@ export function useNewProject(): {
       await sendRequest(made, made.brief, [], req.usd)
       return { ...made, start: 'sent', startError: '' }
     } catch (err) {
-      return made.brief ? { ...made, start: 'failed', startError: words(err) } : { ...made, start: 'none' } // the project's own box shows the options as they are
+      return made.brief ? { ...made, start: 'failed', startError: errorWords(err) } : { ...made, start: 'none' } // the project's own box shows the options as they are
     }
   }, [])
 
@@ -130,7 +129,7 @@ export function useNewProject(): {
         const next = missing ? { ...made, start: made.brief ? ('held' as const) : ('none' as const) } : await send(made)
         return put({ phase: 'done', busy: false, made: hold(next, req.usd) })
       } catch (err) {
-        return put({ phase: 'editing', error: { field: refusedField(err) ?? 'form', message: words(err) } })
+        return put({ phase: 'editing', error: { field: refusedField(err) ?? 'form', message: errorWords(err) } })
       } finally {
         busy.current = false
       }

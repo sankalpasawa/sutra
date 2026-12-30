@@ -51,7 +51,7 @@ export function ProgramResult({ runs, onChecked }: { runs: readonly RealRun[]; o
         {rec ? (
           <Ran key={row.id} rec={rec} />
         ) : read.status === 'failed' ? (
-          <Failed title="The run could not be read" onRetry={again} />
+          <Failed title="The run could not be read" error={read.error} onRetry={again} />
         ) : read.status === 'ready' && read.data === null ? (
           <Nothing title="This run left no record that can be read here" text="What it made is in the folder." />
         ) : (

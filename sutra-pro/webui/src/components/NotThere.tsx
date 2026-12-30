@@ -6,7 +6,7 @@ import { Failed, Nothing, Waiting } from './ui/States'
 export const Whole = ({ children }: { children: ReactNode }): ReactElement => <div className="run-whole">{children}</div>
 
 /** The page of a team or a project while it is read, when it could not be, and when there is none (`none` says so). */
-export function NotThere({ read, none = 'There is no such project', onRetry }: { read: { status: 'loading' } | { status: 'missing' } | { status: 'error'; message: string }; none?: string; onRetry: () => void }): ReactElement {
+export function NotThere({ read, none = 'There is no such project', onRetry }: { read: { status: 'loading' } | { status: 'missing' } | { status: 'error'; error: unknown }; none?: string; onRetry: () => void }): ReactElement {
   return (
     <Whole>
       {read.status === 'loading' ? (
@@ -16,7 +16,7 @@ export function NotThere({ read, none = 'There is no such project', onRetry }: {
           <LinkButton to="/work">See all projects</LinkButton>
         </Nothing>
       ) : (
-        <Failed title="This project could not be read" text={read.message} onRetry={onRetry} />
+        <Failed title="This project could not be read" error={read.error} onRetry={onRetry} />
       )}
     </Whole>
   )

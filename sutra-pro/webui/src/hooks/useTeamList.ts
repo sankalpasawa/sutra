@@ -10,6 +10,8 @@ export interface TeamListState {
   /** loading: the first read is out; error: the first read failed. */
   status: TeamListStatus
   teams: TeamRow[]
+  /** Why the first read failed. */
+  error?: unknown
   /** Read both lists again now. */
   reload: () => void
 }
@@ -56,8 +58,8 @@ function createTeamListStore(deps: TeamListDeps): TeamListStore {
     inflight = true
     try {
       set({ status: 'ready', teams: await deps.read() })
-    } catch {
-      if (state.status !== 'ready') set({ status: 'error' })
+    } catch (error) {
+      if (state.status !== 'ready') set({ status: 'error', error })
     } finally {
       inflight = false
     }

@@ -133,7 +133,7 @@ export function WorkLogPage(): ReactElement {
   }
   const body = (): ReactElement => {
     if (log.status === 'loading') return <Waiting rows={8} label="Reading the work log" />
-    if (log.status === 'error') return <Failed left title="The work log could not be read." text="Check that Sutra Pro is still running, then try again." onRetry={log.reload} />
+    if (log.status === 'error') return <Failed left title="The work log could not be read." error={log.error} onRetry={log.reload} />
     if (log.rows.length === 0) return <Nothing left title="No step has ended yet" text="Start a run. Each small piece of its work gets a line here, with the result of its check." />
     if (rows.length === 0 && log.canLoadOlder && !log.error) return <Waiting rows={8} label="Looking further back" />
     if (rows.length === 0)
@@ -190,7 +190,7 @@ export function WorkLogPage(): ReactElement {
       }
       right={step && <StepPanel key={step.seq} row={step} project={nameOf(step.departmentId)} onClose={close} />}
     >
-      {log.status === 'ready' && log.error && (
+      {log.status === 'ready' && log.error !== null && (
         <p className="k-t14 k-bad" role="alert">
           The newest or older steps could not be read. What you see is from before.{' '}
           <button type="button" className="k-lk blue" onClick={log.reload}>

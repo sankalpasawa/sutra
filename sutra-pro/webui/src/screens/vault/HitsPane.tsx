@@ -17,7 +17,7 @@ export function foundWords(search: VaultSearch): string {
 
 /** The notes that have the words, each with the line that has them. */
 export function HitsPane({ search, map, picked, onOpen }: { search: VaultSearch; map: VaultMap | null; picked: string; onOpen: (path: string) => void }): ReactElement {
-  if (search.failed) return <Failed left title="The search did not work" text="Sutra Pro did not answer. Try other words, or the same ones again." onRetry={search.again} />
+  if (search.failed) return <Failed left title="The search did not work" error={search.failed.error} onRetry={search.again} />
   if (!search.answered) return <p className="vt-say" role="status">Looking…</p>
   const words = [search.answered], left = search.total - search.hits.length
   return (

@@ -7,6 +7,8 @@ export interface FeedState<T> {
   rows: readonly T[]
   /** When the rows were read (epoch ms), 0 before. */
   at: number
+  /** Why the first read failed. */
+  error?: unknown
 }
 
 export interface Feed<T> {
@@ -45,8 +47,8 @@ export function createFeed<T>({ read, events }: { read: () => Promise<readonly T
     try {
       const rows = await read()
       if (listeners.size > 0 && mine === version) set({ status: 'ready', rows, at: Date.now() })
-    } catch {
-      if (listeners.size > 0 && state.status === 'loading') set({ ...EMPTY, status: 'error' })
+    } catch (error) {
+      if (listeners.size > 0 && state.status === 'loading') set({ ...EMPTY, status: 'error', error })
     } finally {
       inflight = false
     }

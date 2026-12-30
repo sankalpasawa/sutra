@@ -42,9 +42,9 @@ export async function readRunFiles(deptId: string, run: string | undefined): Pro
 }
 
 /** The files of the run of this page. They are read when the tab opens and whenever the run moves on. */
-export function useRunFiles(): { files: RunFiles | null; failed: boolean; again: () => void } {
+export function useRunFiles(): { files: RunFiles | null; failed: { error: unknown } | null; again: () => void } {
   const { deptId, run, state, nest } = useRun()
   const { read, again } = useRead(() => readRunFiles(deptId, run), `${deptId}|${run ?? ''}|${stampOf(state)}`)
   const files = useMemo(() => (read.status === 'ready' ? { ...read.data, tree: fileTree(nest, read.data.list, state) } : null), [read, nest, state])
-  return { files, failed: read.status === 'failed', again }
+  return { files, failed: read.status === 'failed' ? read : null, again }
 }

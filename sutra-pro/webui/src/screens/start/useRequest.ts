@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
+import { errorWords } from '../../api/client'
 import { emptyBox, useKept } from '../../lib/keptRequest'
 import type { Put } from '../../lib/keptRequest'
 import { useGate } from './useGate'
@@ -47,7 +48,7 @@ export function useRequest(project: string, most?: number): {
     try {
       await out()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'That did not work. Try again.')
+      setError(errorWords(err))
       setGoing(false)
       return false
     }

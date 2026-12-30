@@ -1,4 +1,4 @@
-import { ApiError, NO_ANSWER, api } from '../api/client'
+import { ApiError, NO_ANSWER, api, whatHappened } from '../api/client'
 
 const reply = (status: number, body: string, type = 'application/json'): Response =>
   new Response(body, { status, headers: { 'Content-Type': type } })
@@ -12,6 +12,17 @@ async function caught(p: Promise<unknown>): Promise<ApiError> {
   }
   throw new Error('the call did not fail')
 }
+
+describe('why something could not be read', () => {
+  it.each([
+    ['a busy database', new ApiError(503, 'Try again in a moment.', 'store_busy'), 'The database is busy. Your work is safe.', '503 store_busy: Try again in a moment.'],
+    ['the same in the words of the program', new ApiError(500, 'database is locked', 'internal'), 'The database is busy. Your work is safe.', '500 internal: database is locked'],
+    ['a fault of the server', new ApiError(500, "KeyError: 'atom'"), 'Something went wrong in Sutra Pro. Your work is safe.', "500: KeyError: 'atom'"],
+    ['a refusal', new ApiError(403, 'This project was deleted.', 'gone'), 'This project was deleted.', '403 gone: This project was deleted.'],
+    ['no answer', new TypeError(NO_ANSWER, { cause: new TypeError('Failed to fetch') }), NO_ANSWER, 'TypeError: Failed to fetch'],
+    ['an answer the page cannot read', new TypeError("Cannot read properties of null (reading 'rows')"), 'Sutra Pro answered, but this page could not read the answer.', "TypeError: Cannot read properties of null (reading 'rows')"],
+  ])('%s', (_what, err, text, detail) => expect(whatHappened(err)).toEqual({ text, detail }))
+})
 
 describe('api client errors', () => {
   afterEach(() => {
@@ -68,6 +79,11 @@ describe('api client errors', () => {
     const code = import.meta.glob(['../**/*.{ts,tsx}', '!../{__tests__,e2e,test}/**'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>
     const asks = Object.keys(code).filter((file) => /^(?!\s*(?:\*|\/[/*])).*\bfetch\(/m.test(code[file]))
     expect(asks.sort()).toEqual(['../api/client.ts', '../api/reach.ts'])
+  })
+
+  it('no page writes by hand that the server did not answer: a failed read says what holds', () => {
+    const code = import.meta.glob('../{screens,components}/**/*.tsx', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+    expect(Object.keys(code).filter((file) => /<Failed[^>]*(did not answer|still running)/.test(code[file]))).toEqual([])
   })
 
   it('says that nobody answered in plain words, and lets a read that was given up pass as it is', async () => {

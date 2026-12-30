@@ -26,8 +26,9 @@ export function ProjectFiles(): ReactElement {
   // each team is read on its own: one that does not answer leaves out its own files, and the page says so
   const { read, again } = useRead(
     async () => {
-      const got = await Promise.all(runs.map(async ({ step, run }) => [step, await readRunFiles(run.deptId, run.run).catch(() => null)] as const))
-      if (got.every(([, files]) => files === null)) throw new Error('no team answered')
+      let why: unknown
+      const got = await Promise.all(runs.map(async ({ step, run }) => [step, await readRunFiles(run.deptId, run.run).catch((err: unknown) => ((why = err), null))] as const))
+      if (got.every(([, files]) => files === null)) throw why
       return new Map(got)
     },
     runs.map(({ step, run }) => `${step}|${stampOf(run.state)}`).join(),
@@ -41,7 +42,7 @@ export function ProjectFiles(): ReactElement {
     [read, teams],
   )
   if (runs.length === 0) return <div className="rf-one"><Nothing title="No files yet" text="Each file stands here as soon as a team saves it." /></div>
-  if (read.status === 'failed') return <div className="rf-one"><Failed title="The files could not be read" text="The app did not answer." onRetry={again} /></div>
+  if (read.status === 'failed') return <div className="rf-one"><Failed title="The files could not be read" error={read.error} onRetry={again} /></div>
   if (read.status === 'loading') return <div className="rf-one"><Waiting rows={8} label="Loading the files" /></div>
 
   const at = split(view.at).key

@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import type { ReactElement } from 'react'
+import { errorWords } from '../../../api/client'
 import { addFile, fileToBase64, patchFile, removeAllFiles, removeFile } from '../../../api/projectContext'
 import type { CtxFile, FilesView } from '../../../api/projectContext'
 import { Button } from '../../../components/ui/Button'
@@ -9,8 +10,6 @@ import { Title } from '../../../components/ui/lists'
 import { day } from '../../../lib/when'
 import { KnownRow } from './KnownRow'
 import type { TakeOut } from './useTakeOut'
-
-const failed = (err: unknown): string => (err instanceof Error && err.message ? err.message : 'That did not work. Try again.')
 
 /** 12,400 bytes as "12 KB". */
 export function sizeWords(bytes: number): string {
@@ -38,7 +37,7 @@ export function KnowsFiles({ deptId, files, out, reload, onShow, shown }: { dept
       reload()
       return true
     } catch (err) {
-      setError(failed(err))
+      setError(errorWords(err))
       return false
     } finally {
       setBusy(false)
@@ -57,7 +56,7 @@ export function KnowsFiles({ deptId, files, out, reload, onShow, shown }: { dept
       try {
         await addFile(deptId, { name: f.name, contentB64: await fileToBase64(f) })
       } catch (err) {
-        wrong.push(`${f.name}: ${failed(err)}`)
+        wrong.push(`${f.name}: ${errorWords(err)}`)
       }
     }
     setBusy(false)

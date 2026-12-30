@@ -20,7 +20,7 @@ export interface ProjectContextData {
 export type ProjectContextState =
   | { status: 'loading' }
   | { status: 'ready'; data: ProjectContextData }
-  | { status: 'error'; message: string }
+  | { status: 'error'; error: unknown }
 
 export interface UseProjectContext {
   state: ProjectContextState
@@ -40,8 +40,8 @@ export function useProjectContext(dept: string): UseProjectContext {
     let alive = true
     Promise.all([fetchFiles(dept), fetchInstructions(dept), fetchMemory(dept), fetchContext(dept)]).then(
       ([files, instructions, memory, context]) => alive && setState({ status: 'ready', data: { files, instructions, memory, context } }),
-      (err: unknown) => {
-        if (alive) setState((prev) => (prev.status === 'ready' ? prev : { status: 'error', message: err instanceof Error ? err.message : 'What the team knows could not be read.' }))
+      (error: unknown) => {
+        if (alive) setState((prev) => (prev.status === 'ready' ? prev : { status: 'error', error }))
       },
     )
     return () => {

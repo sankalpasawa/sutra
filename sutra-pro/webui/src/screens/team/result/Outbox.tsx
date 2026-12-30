@@ -110,7 +110,7 @@ function Words({ dept, run, file }: { dept: string; run: string | undefined; fil
   const { read, again } = useRead(() => (kind === 'frame' ? Promise.resolve('') : fetchFileText(dept, file, run)), file)
   if (kind === 'frame') return <iframe className="rr-letter" sandbox="" title={baseName(file)} src={fileFrameSrc(dept, file, run)} />
   if (read.status === 'loading') return <Waiting rows={6} label="Opening the message" />
-  if (read.status === 'failed') return <Failed title="The message could not be read" onRetry={again} />
+  if (read.status === 'failed') return <Failed title="The message could not be read" error={read.error} onRetry={again} />
   return (
     <div className="k-cd rr-letter">
       <TextBody kind={kind === 'markdown' ? 'markdown' : 'text'} text={read.data} file={file} />
@@ -121,7 +121,7 @@ function Words({ dept, run, file }: { dept: string; run: string | undefined; fil
 function Said({ dept, run, id }: { dept: string; run: string | undefined; id: string }): ReactElement {
   const { read, again } = useRead(() => fetchRunOutput(dept, id, run), id)
   if (read.status === 'loading') return <Waiting rows={6} label="Loading what it printed" />
-  if (read.status === 'failed' || !read.data) return <Failed title="What it printed could not be read" onRetry={again} />
+  if (read.status === 'failed' || !read.data) return <Failed title="What it printed could not be read" error={read.status === 'failed' ? read.error : undefined} onRetry={again} />
   return (
     <div className="rr-ran">
       <Printed rec={read.data} />

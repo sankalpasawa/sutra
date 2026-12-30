@@ -16,7 +16,7 @@ it('says that the page could not be shown, with a way on; the words of the progr
   )
   expect(screen.getByRole('alert')).toHaveTextContent('This page could not be shown')
   expect(screen.queryByText(/x is not a function/)).not.toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'What the program said' }))
+  fireEvent.click(screen.getByRole('button', { name: 'What happened' }))
   expect(screen.getByText('TypeError: x is not a function')).toBeInTheDocument()
   broken = false
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))

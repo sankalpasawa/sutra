@@ -30,9 +30,8 @@ export function ReadSkill({ entry }: { entry: LibraryEntry }): ReactElement {
   const now = versions[0]
   const shown = versions.find((v) => v.version === entry.version) ?? (entry.version === null ? now : undefined)
   const path = shown?.path ?? null
-  const { read: got, again: textAgain } = useRead(async () => ({ path, text: path ? await fetchSkillText(path).catch(() => null) : '' }), path ?? '')
-  /** Undefined while the text of this version is on its way, null when it could not be read. */
-  const text = got.status === 'ready' && got.data.path === path ? got.data.text : undefined
+  const { read: got, again: textAgain } = useRead(async () => (path ? await fetchSkillText(path) : ''), path ?? '', path ?? '')
+  const text = got.status === 'ready' ? got.data : ''
   const title = skillTitle(entry.name)
 
   const article = useRef<HTMLElement>(null)
@@ -57,9 +56,9 @@ export function ReadSkill({ entry }: { entry: LibraryEntry }): ReactElement {
   }
 
   const inside = (): ReactElement => {
-    if (read.status === 'loading' || text === undefined) return <Waiting label="Loading the skill" />
-    if (read.status === 'failed') return <Failed title="This skill could not be read" text="Sutra Pro did not answer. Nothing is lost." onRetry={again} />
-    if (text === null) return <Failed title="The text could not be read" text="Sutra Pro did not answer. Nothing is lost." onRetry={textAgain} />
+    if (read.status === 'loading' || got.status === 'loading') return <Waiting label="Loading the skill" />
+    if (read.status === 'failed') return <Failed title="This skill could not be read" error={read.error} onRetry={again} />
+    if (got.status === 'failed') return <Failed title="The text could not be read" error={got.error} onRetry={textAgain} />
     if (!path) return <Nothing title={read.data ? 'This version has no text any more' : 'The Library does not list it'} text={read.data ? 'Choose another version at the top.' : 'A skill is listed only when a run made it.'} />
     return (
       <div className="lb-read md-note">

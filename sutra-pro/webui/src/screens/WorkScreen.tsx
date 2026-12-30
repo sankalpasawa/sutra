@@ -36,7 +36,7 @@ function useWhole(filtered: boolean, totals: WorkTotals | null): WorkTotals | nu
 
 /** Work: everything you asked for, by day, newest first. One opens beside the list with how it went and the ways on. */
 export function WorkScreen(): ReactElement {
-  const { load, items, totals, stale, filter, tags, pager, open, setOpen, filterBy, reload, saveTags } = useWork()
+  const { load, error, items, totals, stale, filter, tags, pager, open, setOpen, filterBy, reload, saveTags } = useWork()
   const { said, say } = useSaid()
   const box = useRef<HTMLDivElement>(null)
   const { q, tag, state } = filter
@@ -113,7 +113,7 @@ export function WorkScreen(): ReactElement {
           </p>
         )}
         {load === 'loading' && <Waiting rows={8} label="Loading your work" />}
-        {load === 'error' && <Failed title="Your work could not be read" text="Sutra Pro did not answer. Nothing is lost." onRetry={reload} />}
+        {load === 'error' && <Failed title="Your work could not be read" error={error} onRetry={reload} />}
         {load === 'off' && <Nothing title="The work list is switched off" text="This copy of Sutra Pro was started without it (the setting SUTRA_WORK_V1). Your projects stand at the left as always." />}
         {fresh && (
           <Nothing title="Nothing yet" text="Everything you ask for stands here with what it took and what it cost.">

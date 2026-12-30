@@ -9,7 +9,7 @@ export interface AttentionData {
   heads: readonly HeadsUpRow[]
 }
 
-export type AttentionState = { status: 'loading' } | { status: 'ready'; data: AttentionData } | { status: 'error' }
+export type AttentionState = { status: 'loading' } | { status: 'ready'; data: AttentionData } | { status: 'error'; error: unknown }
 
 export interface UseAttention {
   state: AttentionState
@@ -53,7 +53,7 @@ export function useAttention(): UseAttention {
     return () => clearInterval(id)
   }, [])
   const state = useMemo<AttentionState>(() => {
-    if (needs.status === 'error') return { status: 'error' }
+    if (needs.status === 'error') return { status: 'error', error: needs.error }
     if (needs.status === 'loading' || heads.status === 'loading') return { status: 'loading' }
     return { status: 'ready', data: { needs: needs.rows, heads: heads.rows } }
   }, [needs, heads])

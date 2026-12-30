@@ -65,7 +65,7 @@ export function SkillsShelf({ entry }: { entry: LibraryEntry | null }): ReactEle
       }
     >
       {items.status === 'loading' && <Waiting rows={8} label="Loading the skills" />}
-      {items.status === 'error' && <Failed title="The skills could not be read" text="Sutra Pro did not answer. Nothing is lost." onRetry={items.reload} />}
+      {items.status === 'error' && <Failed title="The skills could not be read" error={items.error} onRetry={items.reload} />}
       {page &&
         (page.items.length > 0 ? (
           <div className={`lb-rows${entry ? '' : ' lb-skills'}`} aria-busy={items.busy || undefined}>

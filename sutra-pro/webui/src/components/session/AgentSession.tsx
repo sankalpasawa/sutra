@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
+import { whatHappened } from '../../api/client'
 import { PAGE_LIMIT, fetchTranscript, reasonCopy, transcriptDownloadHref } from '../../api/sessionFeed'
 import { useCallSessions } from '../../hooks/useCallSessions'
 import { RING_EVENTS, useSessionFeed } from '../../hooks/useSessionFeed'
@@ -239,7 +240,7 @@ export function AgentSession({ sessionId, nodeId, deptId, agent, runId, mode: mo
 
   let body: ReactElement
   if (status === 'resolving' || status === 'loading') body = <Waiting rows={6} label="Loading the session" />
-  else if (status === 'error') body = <Failed title="The session could not be read" text={feed.error ?? undefined} onRetry={feed.refresh} />
+  else if (status === 'error') body = <Failed title="The session could not be read" error={feed.error} onRetry={feed.refresh} />
   else if (status === 'empty') body = <Nothing left title={reasonCopy(feed.reason)} />
   else
     body = (
@@ -304,7 +305,7 @@ export function AgentSession({ sessionId, nodeId, deptId, agent, runId, mode: mo
       {feed.q !== '' && mode === 'raw' && <p className="as-note">Only the lines of the whole session with “{feed.q}” are shown.</p>}
       {ready && feed.error !== null && (
         <p className="as-note k-ask" role="alert">
-          The session could not be read again: {beforeAgain(feed.error)}{' '}
+          The session could not be read again: {beforeAgain(whatHappened(feed.error).text)}{' '}
           <button type="button" className="k-lk blue" onClick={feed.refresh}>
             Try again
           </button>

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
+import { errorWords } from '../../api/client'
 import { draftFromText } from '../../api/recipeDraft'
 import { LIMITS } from '../../api/recipes'
 import type { RecipeForm } from '../../api/recipes'
@@ -33,8 +34,6 @@ interface Sorted {
 }
 
 const same = (a: RecipeForm, b: RecipeForm): boolean => (Object.keys(a) as Array<keyof RecipeForm>).every((k) => a[k].trim() === b[k].trim())
-const why = (err: unknown): string => (err instanceof Error && err.message ? err.message : 'That did not work. Try again.')
-
 /** A recipe that is being written: a new one, a draft from a run, or a change to one of yours. `onKeep` keeps the words, and the text that is
  *  pasted and not sorted in (`pasted`), while you look at another page. */
 export function RecipeEditor({ says, start, first, pasted, version, paste, onKeep, onSave, onLeave }: { says: EditorSays; start: RecipeForm; first: RecipeForm; pasted: string; version: number | null; paste: boolean; onKeep: (form: RecipeForm, text: string, changed: boolean) => void; onSave: (form: RecipeForm) => Promise<void>; onLeave: () => void }): ReactElement {
@@ -74,7 +73,7 @@ export function RecipeEditor({ says, start, first, pasted, version, paste, onKee
     try {
       await onSave(form)
     } catch (err) {
-      setError(why(err))
+      setError(errorWords(err))
       setBusy(false)
     }
   }
@@ -90,7 +89,7 @@ export function RecipeEditor({ says, start, first, pasted, version, paste, onKee
       setSorted((s) => ({ n: (s?.n ?? 0) + 1, put: filled, stays, text }))
       if (stays.length === 0) setText('')
     } catch (err) {
-      setError(why(err))
+      setError(errorWords(err))
     }
   }
 

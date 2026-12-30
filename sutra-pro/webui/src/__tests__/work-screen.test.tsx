@@ -317,6 +317,15 @@ describe('what the page says before there is a list', () => {
     expect(await screen.findByRole('heading', { name: 'The work list is switched off' })).toBeInTheDocument()
   })
 
+  it('a fault that the server told of and a server that is gone do not say the same, and what the program said is one press away', async () => {
+    await openWork({ ...six(), 'GET /api/work?limit=25': () => errorEnvelope(500, 'internal', 'database is locked') })
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('The database is busy. Your work is safe.')
+    expect(alert).not.toHaveTextContent(/did not answer|database is locked/)
+    fireEvent.click(within(alert).getByRole('button', { name: 'What happened' }))
+    expect(alert).toHaveTextContent('500 internal: database is locked')
+  })
+
   it('a failed read says so, and is tried again', async () => {
     let broken = true
     await openWork({ ...six(), 'GET /api/work?limit=25': () => (broken ? errorEnvelope(500, 'boom', 'it broke') : SIX) })

@@ -181,7 +181,7 @@ export function HealthPage(): ReactElement {
   useEffect(() => {
     if (doctor) tellIndex({ health: doctor.checks.some((c) => c.status === 'fail') ? 'bad' : doctor.checks.some((c) => c.status === 'warn') ? 'ask' : 'done' })
   }, [doctor])
-  const head = doctor ? healthHead(doctor) : { h1: doctorError ? 'The checks could not be read.' : 'One moment.', sub: undefined }
+  const head = doctor ? healthHead(doctor) : { h1: doctorError !== null ? 'The checks could not be read.' : 'One moment.', sub: undefined }
   const checks = doctor ? sortChecks(doctor.checks) : []
   return (
     <SettingsFrame
@@ -194,8 +194,8 @@ export function HealthPage(): ReactElement {
         </Button>
       }
     >
-      {!doctor && (doctorError ? <Failed left title="The checks could not be read." text="Check that Sutra Pro is still running, then try again." onRetry={recheck} /> : <Waiting label="Checking" />)}
-      {doctor && doctorError && (
+      {!doctor && (doctorError !== null ? <Failed left title="The checks could not be read." error={doctorError} onRetry={recheck} /> : <Waiting label="Checking" />)}
+      {doctor && doctorError !== null && (
         <p className="k-t14 k-bad" role="alert">
           The new check did not go through. What you see is from before.
         </p>

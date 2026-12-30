@@ -20,7 +20,7 @@ export function FilesView(): ReactElement {
   // the file that opened by itself stays open while the work goes on
   const kept = useRef({ run: '', file: '' })
   const { files, failed, again } = useRunFiles()
-  if (failed) return <div className="rf-one"><Failed title="The files could not be read" text="The app did not answer." onRetry={again} /></div>
+  if (failed) return <div className="rf-one"><Failed title="The files could not be read" error={failed.error} onRetry={again} /></div>
   if (!files || (!map && !mapError)) return <div className="rf-one"><Waiting rows={8} label="Loading the files" /></div>
   if (kept.current.run !== state.runId || !allOf(files.tree).some((f) => f.path === kept.current.file)) kept.current = { run: state.runId, file: firstFile(files.tree, hands, files.list.deliverables, isReady(state)) }
   const open = view.file || kept.current.file

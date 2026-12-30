@@ -108,9 +108,6 @@ export function filesOf(transfer: unknown): File[] | null {
   }
   return list.length ? list : null
 }
-/** What the old box says when a call fails without a sentence of its own (create_project.js:25). */
-export const FAILED = 'That did not work. Try again.'
-
 export type Access = 'edit' | 'read'
 /** What each answer means for the owner's own folder (connectors/workdir.py:57). */
 export const ACCESS_SAYS: Record<Access, string> = { edit: 'The team may read and change it', read: 'The team may only read it' }

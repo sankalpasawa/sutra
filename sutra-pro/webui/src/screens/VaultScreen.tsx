@@ -29,7 +29,7 @@ const FIND = 'Find in every note'
 export function VaultScreen(): ReactElement {
   const [params, setParams] = useSearchParams()
   const path = params.get('note') ?? '', q = params.get('q') ?? '', whole = params.get('view') === 'links'
-  const { status, map, again } = useVault()
+  const { status, map, error, again } = useVault()
   const go = useCallback(
     (to: Partial<Record<'note' | 'q' | 'view', string>>, replace = false) =>
       setParams((was) => {
@@ -41,18 +41,21 @@ export function VaultScreen(): ReactElement {
     [setParams],
   )
   const open = useCallback((note: string) => go({ note }), [go])
-  if (whole) return <WholeVault map={map} status={status} again={again} picked={path} onPick={open} onRead={(note) => go({ note, view: '' })} />
-  return <Notes path={path} q={q} map={map} status={status} again={again} go={go} />
+  if (whole) return <WholeVault map={map} status={status} error={error} again={again} picked={path} onPick={open} onRead={(note) => go({ note, view: '' })} />
+  return <Notes path={path} q={q} map={map} status={status} error={error} again={again} go={go} />
 }
 
 type Vault = ReturnType<typeof useVault>
-function Notes({ path, q, map, status, again, go }: { path: string; q: string; go: (to: Partial<Record<'note' | 'q', string>>, replace?: boolean) => void } & Vault): ReactElement {
+function Notes({ path, q, map, status, error, again, go }: { path: string; q: string; go: (to: Partial<Record<'note' | 'q', string>>, replace?: boolean) => void } & Vault): ReactElement {
   const { said, say } = useSaid(), [notice, setNotice] = useState('')
   const search = useSearch(q), words = useMemo(() => (search.answered ? [search.answered] : []), [search.answered])
   // what an older address gave is never shown under a newer one
-  const { read, again: noteAgain } = useRead(async () => ({ path, note: path ? await fetchNote(path).catch((e: unknown) => (e instanceof ApiError && e.status === 404 ? 'gone' as const : null)) : null }), path)
+  const { read, again: noteAgain } = useRead(async () => (path ? await fetchNote(path).catch((e: unknown) => {
+    if (e instanceof ApiError && e.status === 404) return 'gone' as const
+    throw e
+  }) : null), path, path)
   const { read: linked, again: linksAgain } = useRead(async () => ({ path, links: path ? await fetchLinks(path).catch(() => null) : null }), path)
-  const got = read.status === 'ready' && read.data.path === path ? read.data.note : undefined, gone = got === 'gone', note = got === 'gone' ? null : got
+  const got = read.status === 'ready' ? read.data : undefined, gone = got === 'gone', note = got === 'gone' ? null : got
   const links = linked.status === 'ready' && linked.data.path === path ? linked.data.links : undefined
   const article = useRef<HTMLElement>(null), heads = useHeads(article, note?.text)
 
@@ -81,7 +84,7 @@ function Notes({ path, q, map, status, again, go }: { path: string; q: string; g
   const everyNote = useMemo(() => (map ? map.places.reduce((n, p) => n + p.notes.filter((x) => !x.gone).length, 0) : 0), [map])
   const wholeTo = vaultRoute({ note: path, view: 'links' })
   const middle = (): ReactElement => {
-    if (path) return <NoteView note={note} gone={gone} article={article} words={words} notice={notice} onLink={follow} onRetry={noteAgain} />
+    if (path) return <NoteView note={note} failed={read.status === 'failed' ? read : null} gone={gone} article={article} words={words} notice={notice} onLink={follow} onRetry={noteAgain} />
     return (
       <div className="vt-note">
         {map ? (
@@ -109,7 +112,7 @@ function Notes({ path, q, map, status, again, go }: { path: string; q: string; g
       }
     >
       {status === 'failed' ? (
-        <Failed title="The Vault could not be read" text="Sutra Pro did not answer. Nothing is lost." onRetry={again} />
+        <Failed title="The Vault could not be read" error={error} onRetry={again} />
       ) : empty ? (
         <Nothing title="Nothing is written down yet" text="Every plan, report and rule that a team writes while it works is kept here, and the notes link to each other." />
       ) : (

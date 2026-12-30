@@ -11,7 +11,8 @@ export interface VaultSearch {
   hits: VaultHit[]
   total: number
   busy: boolean
-  failed: boolean
+  /** Why the last question had no answer; null when it had one. */
+  failed: { error: unknown } | null
   more: () => void
   again: () => void
 }
@@ -21,12 +22,12 @@ const NONE: Answer = { q: '', hits: [], total: 0 }
 /** The notes that have the words `text`, a page at a time. It asks when the hand rests, and a late answer never replaces a newer one. */
 export function useSearch(text: string): VaultSearch {
   const q = text.slice(0, SEARCH_MAX).trim()
-  const [answer, setAnswer] = useState<Answer>(NONE), [busy, setBusy] = useState(false), [failed, setFailed] = useState(false), [tick, setTick] = useState(0)
+  const [answer, setAnswer] = useState<Answer>(NONE), [busy, setBusy] = useState(false), [failed, setFailed] = useState<{ error: unknown } | null>(null), [tick, setTick] = useState(0)
   const turn = useRef(0)
   const ask = useCallback((words: string, had: VaultHit[]): void => {
     const mine = ++turn.current
     setBusy(true)
-    setFailed(false)
+    setFailed(null)
     fetchVaultSearch(words, had.length, SEARCH_PAGE).then(
       (page) => {
         if (mine !== turn.current) return
@@ -34,9 +35,9 @@ export function useSearch(text: string): VaultSearch {
         setAnswer({ q: words, hits: [...had, ...page.hits.filter((h) => !known.has(h.id))], total: page.total })
         setBusy(false)
       },
-      () => {
+      (error: unknown) => {
         if (mine !== turn.current) return
-        setFailed(true)
+        setFailed({ error })
         setBusy(false)
       },
     )
@@ -46,7 +47,7 @@ export function useSearch(text: string): VaultSearch {
       turn.current++
       setAnswer(NONE)
       setBusy(false)
-      setFailed(false)
+      setFailed(null)
       return
     }
     setBusy(true)

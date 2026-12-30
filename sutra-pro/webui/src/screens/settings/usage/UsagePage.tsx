@@ -43,13 +43,13 @@ function Dearest({ report }: { report: UsageReport }): ReactElement | null {
 function Report({ usage }: { usage: Usage }): ReactElement {
   const [by, setBy] = useState<By>('project')
   const { report } = usage
-  if (!report) return usage.status === 'error' ? <Failed left title="The usage could not be read." text="Check that Sutra Pro is still running, then try again." onRetry={readFailed} /> : <Waiting label="Reading the usage" />
+  if (!report) return usage.status === 'error' ? <Failed left title="The usage could not be read." error={usage.error} onRetry={readFailed} /> : <Waiting label="Reading the usage" />
   const shares = sharesOf(report, by)
   const { totals } = report
   return (
     <>
       <Part title="Each day" end={<Seg small label="Which days" options={PERIODS} value={usage.period} onChange={usage.setPeriod} />}>
-        {usage.error && (
+        {usage.error !== null && (
           <p className="k-t13 k-bad" role="alert">
             The newest numbers could not be read. These are from before.
           </p>

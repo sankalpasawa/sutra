@@ -23,7 +23,7 @@ export function YoursOpen({ file }: { file: CtxFile }): ReactElement {
       ) : read.status === 'loading' ? (
         <Waiting rows={8} label="Opening" />
       ) : read.status === 'failed' || !read.data ? (
-        <Failed title="This file could not be read" onRetry={again} />
+        <Failed title="This file could not be read" error={read.status === 'failed' ? read.error : undefined} onRetry={again} />
       ) : (
         <>
           {read.data.truncated && <p className="k-t13 k-m rf-said">This is only its beginning: the file is too long to show whole.</p>}

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
 
+import { whatHappened } from '../api/client'
 import { EMPTY_WALK_PAGES, RING_EVENTS, useSessionFeed } from '../hooks/useSessionFeed'
 import { reasonCopy } from '../api/sessionFeed'
 import type { SessionTarget, TranscriptEvent } from '../api/sessionFeed'
@@ -390,7 +391,7 @@ describe('useSessionFeed: refresh, search, errors', () => {
     const { result } = mount()
     await tick()
     expect(result.current.status).toBe('error')
-    expect(result.current.error).toBe('the session file could not be read')
+    expect(result.current.error).toMatchObject({ message: 'the session file could not be read' })
     act(() => result.current.refresh())
     await tick()
     expect(calls).toEqual([`${T()}?limit=100`, `${T()}?limit=100`])
@@ -410,7 +411,7 @@ describe('useSessionFeed: refresh, search, errors', () => {
     await tick()
     await tick(1000)
     expect(result.current.status).toBe('ready')
-    expect(result.current.error).toBe('busy')
+    expect(result.current.error).toMatchObject({ message: 'busy' })
     expect(result.current.events).toHaveLength(1)
     await tick(1000)
     expect(calls).toHaveLength(3)
@@ -577,7 +578,7 @@ describe('useSessionFeed: finding the session', () => {
     const { result } = mount({ nodeId: 'n_1' })
     await tick()
     expect(result.current.status).toBe('error')
-    expect(result.current.error).toBe('that node was not found')
+    expect(whatHappened(result.current.error).text).toBe('that node was not found')
     act(() => result.current.refresh())
     await tick()
     expect(result.current.status).toBe('ready')

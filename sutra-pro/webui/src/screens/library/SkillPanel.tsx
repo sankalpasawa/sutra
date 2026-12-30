@@ -50,7 +50,7 @@ export function SkillPanel({ entry, listed, onClose }: { entry: LibraryEntry; li
     </SidePanel>
   )
   if (read.status === 'loading') return frame(<Waiting label="Loading the skill" />)
-  if (read.status === 'failed') return frame(<Failed left title="This skill could not be read" text="Sutra Pro did not answer. Nothing is lost." onRetry={again} />)
+  if (read.status === 'failed') return frame(<Failed left title="This skill could not be read" error={read.error} onRetry={again} />)
   if (found && !('skill' in found)) return frame(<Rules s={found} />)
   if (!found?.skill.trial) return frame(<Nothing left title="The Library does not list it" text="A skill is listed only when a run made it." />)
   return frame(<Body d={found} t={found.skill.trial} asked={entry.version} />)

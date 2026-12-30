@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { errorWords } from '../../../api/client'
 
 /** One row that leaves the list. `key` is its own for good: the server gives no number twice. */
 export interface Out {
@@ -42,7 +43,7 @@ export function useTakeOut(reload: () => void): TakeOut {
       await row.send()
     } catch (err) {
       back(row.key)
-      setRefused({ key: row.key, why: err instanceof Error && err.message ? err.message : 'That did not work. Try again.' })
+      setRefused({ key: row.key, why: errorWords(err) })
     }
     reload()
   }, [back, reload, wait])

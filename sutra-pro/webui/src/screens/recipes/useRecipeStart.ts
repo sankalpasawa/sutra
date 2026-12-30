@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { errorWords } from '../../api/client'
 import { useHere } from '../../hooks/useHere'
 import { useNewProject } from '../../hooks/useNewProject'
 import type { MadeProject } from '../../hooks/useNewProject'
@@ -62,7 +63,7 @@ export function useRecipeStart(): { busy: boolean; error: string; gate: ReactEle
         emptyBox(answersOf(order.recipe))
         if (here.current) navigate(teamRoute(order.project.id))
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'That did not work. Try again.')
+        setError(errorWords(err))
         setBusy(false)
       }
     },

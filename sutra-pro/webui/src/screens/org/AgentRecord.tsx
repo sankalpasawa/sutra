@@ -49,7 +49,7 @@ export function AgentRecord({ team, name, job, onBack, onClose }: { team: string
         </div>
         {state.status === 'loading' && <Coming label="Loading the record" />}
         {state.status === 'missing' && <Nothing left title="It has no record yet" text="The record begins with the first run of the team." />}
-        {state.status === 'error' && <Failed left title="The record could not be read" onRetry={state.reload} />}
+        {state.status === 'error' && <Failed left title="The record could not be read" error={state.error} onRetry={state.reload} />}
         {n && (
           <>
             {last && <p className="k-t14 k-f2 k-wrap">{last}</p>}

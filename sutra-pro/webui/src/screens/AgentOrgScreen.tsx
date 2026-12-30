@@ -82,7 +82,7 @@ export function AgentOrgScreen(): ReactElement {
     : { h1: org.status === 'loading' ? 'Your teams' : headline(org.teams), sub: 'Everyone who works for you, and what they are busy with.' }
 
   const body = (): ReactElement => {
-    if (org.status === 'error') return <Failed title="Your teams could not be read" onRetry={org.reload} />
+    if (org.status === 'error') return <Failed title="Your teams could not be read" error={org.error} onRetry={org.reload} />
     if (view === 'changes') return <OrgChanges org={org} marked={change} onPurpose={(id) => (go({ node: id }), setEditing('purpose'))} />
     if (org.status === 'loading') return <Waiting label="Loading your teams" />
     if (empty)

@@ -8,7 +8,7 @@ export type NodeState =
   | { status: 'loading' }
   | { status: 'ready'; node: NodeView }
   | { status: 'missing' }
-  | { status: 'error'; message: string }
+  | { status: 'error'; error: unknown }
 
 /** Events that change what a node's drawer shows. */
 const REFRESH_ON = new Set(['node.updated', 'atom.updated', 'usage.recorded', 'task.updated'])
@@ -43,7 +43,7 @@ export function useNode(nodeId: string | null | undefined): NodeState & { reload
           setState((prev) =>
             prev.status === 'ready'
               ? prev
-              : { status: 'error', message: err instanceof Error ? err.message : 'Could not load this node' },
+              : { status: 'error', error: err },
           )
         })
     }

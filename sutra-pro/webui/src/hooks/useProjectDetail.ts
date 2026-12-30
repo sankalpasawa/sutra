@@ -10,7 +10,7 @@ export interface ProjectData {
   messages: NodeMessage[]
 }
 
-export type ProjectDetailState = { status: 'loading' } | { status: 'ready'; data: ProjectData } | { status: 'missing' } | { status: 'error'; message: string }
+export type ProjectDetailState = { status: 'loading' } | { status: 'ready'; data: ProjectData } | { status: 'missing' } | { status: 'error'; error: unknown }
 
 export interface UseProjectDetail {
   state: ProjectDetailState
@@ -86,7 +86,7 @@ export function useProjectDetail(id: string | undefined): UseProjectDetail {
           if (!alive) return
           if (err instanceof ApiError && err.status === 404) setState({ status: 'missing' })
           // only a first read turns into an error
-          else setState((prev) => (prev.status === 'ready' ? prev : { status: 'error', message: err instanceof Error ? err.message : 'This project could not be read.' }))
+          else setState((prev) => (prev.status === 'ready' ? prev : { status: 'error', error: err }))
         },
       )
     }

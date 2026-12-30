@@ -313,7 +313,8 @@ describe('when there is nothing to show, it says why', () => {
       },
     })
     mount({ sessionId: 'cs_x' })
-    await screen.findByText(/The disk is busy\./)
+    fireEvent.click(await screen.findByRole('button', { name: 'What happened' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('The disk is busy.')
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     await screen.findByText('Back again')
     expect(h.calls().map((c) => c.url)).toEqual(['/api/chats/cs_x/transcript?limit=100', '/api/chats/cs_x/transcript?limit=100'])

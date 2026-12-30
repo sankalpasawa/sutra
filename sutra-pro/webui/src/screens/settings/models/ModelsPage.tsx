@@ -50,7 +50,7 @@ export function ModelsPage(): ReactElement {
   return (
     <SettingsFrame on="Models" h1={head.h1} sub={head.sub}>
       {!known && !lost && <Waiting rows={3} label="Looking for Claude Code and Codex" />}
-      {lost && <Failed left title="Claude Code and Codex did not say how they are." text="Check that Sutra Pro is still running, then try again." onRetry={readFailed} />}
+      {lost && connectors.state.status === 'error' && <Failed left title="Claude Code and Codex did not say how they are." error={connectors.state.error} onRetry={readFailed} />}
       {known && (
         <div className="mk-cards">
           {makers.map((m) => (

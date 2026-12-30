@@ -2,6 +2,7 @@ import '../styles/recipes.css'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { errorWords } from '../api/client'
 import { draftFromText, recipeDraftFrom } from '../api/recipeDraft'
 import { LIMITS, archiveRecipe, copyRecipe, revertRecipe } from '../api/recipes'
 import type { RecipeCard, RecipeForm } from '../api/recipes'
@@ -22,8 +23,6 @@ import { StartRecipe } from './recipes/StartRecipe'
 import { Writing } from './recipes/Writing'
 import { BLANK, dropWords, freeNumber, keepRun, keepWords, newKey, useKeptWords } from './recipes/keptWords'
 import { useRecipeStart } from './recipes/useRecipeStart'
-
-const why = (err: unknown): string => (err instanceof Error && err.message ? err.message : 'That did not work. Try again.')
 
 /** Recipes: work you can start again. The address says what is open: `?recipe=<id>[&version=<n>]`, `?edit=<id>`, `?new=<n>`. A finished run that is
  *  saved as a recipe arrives as a draft in the router state and opens in the editor. */
@@ -78,7 +77,7 @@ export function RecipesScreen(): ReactElement {
     try {
       await write()
     } catch (err) {
-      setError(why(err))
+      setError(errorWords(err))
     } finally {
       setBusy(false)
     }
@@ -142,7 +141,7 @@ export function RecipesScreen(): ReactElement {
   const home = mine.find((t) => t.id === from?.id) ?? null
   const body = (): ReactElement => {
     if (list.status === 'loading') return <Waiting label="Loading the recipes" />
-    if (list.status === 'error') return <Failed title="Your recipes could not be read" text="Sutra Pro did not answer. Nothing is lost." onRetry={list.reload} />
+    if (list.status === 'error') return <Failed title="Your recipes could not be read" error={list.error} onRetry={list.reload} />
     if (list.status === 'off' || !ready)
       return (
         <Nothing title="Recipes are switched off" text="This copy of Sutra Pro was started without them. They come on with the switch SUTRA_RECIPES_V1=1 when it starts." />
@@ -178,7 +177,7 @@ export function RecipesScreen(): ReactElement {
             {detail.status === 'missing' ? (
               <Nothing title="That recipe is not here" text="It may be gone, or it never had this version. Pick another one from the list." />
             ) : detail.status === 'error' ? (
-              <Failed title="This recipe could not be read" text="Sutra Pro did not answer. Nothing is lost." onRetry={detail.reload} />
+              <Failed title="This recipe could not be read" error={detail.error} onRetry={detail.reload} />
             ) : (
               chosen && <Waiting label="Loading the recipe" />
             )}

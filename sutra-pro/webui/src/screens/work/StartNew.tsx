@@ -1,11 +1,11 @@
 import type { ReactElement } from 'react'
 import { useState } from 'react'
 import { retryTask } from '../../api/attention'
+import { errorWords } from '../../api/client'
 import { newRun } from '../../api/startFrom'
 import { REQUEST_MAX } from '../../api/work'
 import type { WorkItem } from '../../api/work'
 import { Button } from '../../components/ui/Button'
-import { errorWords } from '../../hooks/useNeedsAnswers'
 import { emptyBox, useKept } from '../../lib/keptRequest'
 import { useGate } from '../start/useGate'
 

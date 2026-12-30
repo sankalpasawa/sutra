@@ -60,17 +60,17 @@ function useFlowName(note: NoteText | null | undefined): string {
   return found.of === of ? found.name : ''
 }
 
-/** One note, whole. `note` is undefined while it is on its way and null when it could not be read; `gone`: because it is not there any more. */
-export function NoteView({ note, gone, article, words, notice, onLink, onRetry }: { note: NoteText | null | undefined; gone: boolean; article: RefObject<HTMLElement>; words: readonly string[]; notice: string; onLink: (name: string) => void; onRetry: () => void }): ReactElement {
+/** One note, whole. `note` is undefined while it is on its way; `failed`: it could not be read; `gone`: it is not there any more. */
+export function NoteView({ note, failed, gone, article, words, notice, onLink, onRetry }: { note: NoteText | null | undefined; failed: { error: unknown } | null; gone: boolean; article: RefObject<HTMLElement>; words: readonly string[]; notice: string; onLink: (name: string) => void; onRetry: () => void }): ReactElement {
   const body = useMemo(() => (note ? bodyOf(note.text, note.name) : ''), [note])
   const draw = useCallback((s: string) => noteText(s, words, onLink), [words, onLink])
   const top = useRef<HTMLDivElement>(null), flow = useFlowName(note)
   useEffect(() => {
     if (top.current) top.current.scrollTop = 0
   }, [note?.path])
-  if (note === undefined) return <div className="vt-note"><Waiting label="Opening the note" /></div>
-  if (gone) return <div className="vt-note"><Failed title="This note is not here any more" text="Its file was moved or deleted after it was written." /></div>
-  if (note === null) return <div className="vt-note"><Failed title="This note could not be opened" text="Sutra Pro did not answer. Nothing is lost." onRetry={onRetry} /></div>
+  if (failed) return <div className="vt-note"><Failed title="This note could not be opened" error={failed.error} onRetry={onRetry} /></div>
+  if (!note && !gone) return <div className="vt-note"><Waiting label="Opening the note" /></div>
+  if (!note) return <div className="vt-note"><Failed title="This note is not here any more" text="Its file was moved or deleted after it was written." /></div>
   const line = writtenWords(note, flow)
   return (
     <div className="vt-note md-note" ref={top}>

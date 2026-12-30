@@ -8,7 +8,7 @@ export type RecipeListState =
   | { status: 'ready'; archived: boolean; own: RecipeCard[]; starters: RecipeCard[] }
   /** The server has no Recipes routes: it was started without SUTRA_RECIPES_V1 (404 before anything else). */
   | { status: 'off' }
-  | { status: 'error' }
+  | { status: 'error'; error: unknown }
 
 /** The recipe list: the owner's (in use, or put away), then the starters. GET /api/recipes
  *  (`?archived=1` for the put-away ones) — loading, then ready; a 404 is 'off' (the switch is off),
@@ -27,7 +27,7 @@ export function useRecipeList(archived: boolean): RecipeListState & { reload: ()
       })
       .catch((err: unknown) => {
         if (!alive) return
-        setState(err instanceof ApiError && err.status === 404 ? { status: 'off' } : { status: 'error' })
+        setState(err instanceof ApiError && err.status === 404 ? { status: 'off' } : { status: 'error', error: err })
       })
     return () => {
       alive = false
@@ -43,7 +43,7 @@ export type RecipeDetailState =
   | { status: 'loading' }
   | { status: 'ready'; recipe: RecipeDetail }
   | { status: 'missing' }
-  | { status: 'error' }
+  | { status: 'error'; error: unknown }
 
 /** One recipe with its words and its versions (`version` reads an earlier one). GET
  *  /api/recipes/{id}[?version=n] — a 404 is 'missing', never a sample recipe; a reload of the same
@@ -69,7 +69,7 @@ export function useRecipeDetail(id: string | null, version: number | null): Reci
       })
       .catch((err: unknown) => {
         if (!alive) return
-        setState(err instanceof ApiError && err.status === 404 ? { status: 'missing' } : { status: 'error' })
+        setState(err instanceof ApiError && err.status === 404 ? { status: 'missing' } : { status: 'error', error: err })
       })
     return () => {
       alive = false

@@ -61,7 +61,7 @@ export function ResultsShelf({ entry }: { entry: LibraryEntry | null }): ReactEl
       }
     >
       {read.status === 'loading' && <Waiting rows={8} label="Loading the results" />}
-      {read.status === 'failed' && <Failed title="The results could not be read" text="Sutra Pro did not answer. Nothing is lost." onRetry={again} />}
+      {read.status === 'failed' && <Failed title="The results could not be read" error={read.error} onRetry={again} />}
       {read.status === 'ready' &&
         (found.length > 0 ? (
           <div className={`lb-rows${entry ? '' : ' lb-results-list'}`}>

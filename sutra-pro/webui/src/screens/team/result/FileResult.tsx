@@ -1,5 +1,6 @@
 import type { ReactElement, ReactNode } from 'react'
 import { showArtifactInFolder } from '../../../api/catalog'
+import { ApiError } from '../../../api/client'
 import { fetchFileText, fileFrameSrc, fileSrc } from '../../../api/teamResult'
 import type { FileList, RunFile } from '../../../api/teamResult'
 import { fileHref } from '../../../api/teamRun'
@@ -96,7 +97,7 @@ export function FileResult({ file, files, others, onChecked }: { file: RunFile; 
         ) : read.status === 'loading' ? (
           <Waiting rows={8} label="Opening the result" />
         ) : read.status === 'failed' ? (
-          <Failed left title="The result could not be read" text="It may be larger than 2 MB. You find it in the folder." onRetry={again} />
+          <Failed left title="The result could not be read" text={read.error instanceof ApiError && read.error.status === 404 ? 'It may be larger than 2 MB. You find it in the folder.' : undefined} error={read.error} onRetry={again} />
         ) : (
           <TextBody kind={kind as 'text'} text={text} file={file.file} />
         )}

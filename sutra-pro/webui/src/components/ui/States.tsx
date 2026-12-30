@@ -1,4 +1,6 @@
+import { useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
+import { whatHappened } from '../../api/client'
 import { beforeAgain } from '../../lib/again'
 import { Button } from './Button'
 import { Mark } from './Mark'
@@ -28,16 +30,28 @@ export const Nothing = ({ title, text, sign, left, children }: { title: string; 
   </div>
 )
 
-/** The one way to fail: what could not be done, and a way to try it again. It is read out when it appears. */
-export const Failed = ({ title, text, onRetry, left, children }: { title: string; text?: ReactNode; onRetry?: () => void; left?: boolean; children?: ReactNode }): ReactElement => (
-  <div role="alert">
-    <Nothing title={title} text={onRetry && typeof text === 'string' ? beforeAgain(text) : text} left={left} sign={<Mark state="bad" size={24} />}>
-      {onRetry && (
-        <Button icon="refresh" onClick={onRetry}>
-          Try again
-        </Button>
-      )}
-      {children}
-    </Nothing>
-  </div>
-)
+/** The one way to fail: what could not be done, why (`error`, unless `text` says it better), a way to try it again, and what the program said, one press away.
+ *  It is read out when it appears. */
+export function Failed({ title, text, error, onRetry, left, children }: { title: string; text?: ReactNode; error?: unknown; onRetry?: () => void; left?: boolean; children?: ReactNode }): ReactElement {
+  const [open, setOpen] = useState(false)
+  const why = error === undefined ? null : whatHappened(error)
+  const words = text ?? why?.text
+  return (
+    <div role="alert">
+      <Nothing title={title} text={onRetry && typeof words === 'string' ? beforeAgain(words) : words} left={left} sign={<Mark state="bad" size={24} />}>
+        {onRetry && (
+          <Button icon="refresh" onClick={onRetry}>
+            Try again
+          </Button>
+        )}
+        {children}
+        {why && (
+          <Button look="ghost" aria-expanded={open} onClick={() => setOpen(!open)}>
+            What happened
+          </Button>
+        )}
+        {why && open && <p className="k-t13 k-wrap">{why.detail}</p>}
+      </Nothing>
+    </div>
+  )
+}

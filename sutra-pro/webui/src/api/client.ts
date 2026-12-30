@@ -26,6 +26,20 @@ export const refusalText = (status: number): string =>
   status === 404 ? 'It is not there any more.' : status === 503 ? 'Sutra Pro is busy. Try again in a moment.' : `Sutra Pro could not do that (fault ${status}). Try again.`
 /** No answer at all. The browser's own words for it ("Failed to fetch") say nothing to a person. */
 export const NO_ANSWER = 'Sutra Pro did not answer. Check that it is still open, then try again.'
+/** What a call that did not go through says: the words of the refusal, or that nobody answered. */
+export const errorWords = (err: unknown): string => (err instanceof Error && err.message ? err.message : 'That did not work. Try again.')
+
+/** Why something could not be read, for a person, and what the program said about it, for whoever is asked for help. */
+export function whatHappened(err: unknown): { text: string; detail: string } {
+  if (err instanceof ApiError) {
+    const busy = err.code === 'store_busy' || /database is (locked|busy)/i.test(err.message)
+    // a fault inside of the server brings the words of the program, a refusal brings a sentence
+    const text = busy ? 'The database is busy. Your work is safe.' : err.status === 500 ? 'Something went wrong in Sutra Pro. Your work is safe.' : err.message
+    return { text, detail: `${err.status}${err.code ? ` ${err.code}` : ''}: ${err.message}` }
+  }
+  if (err instanceof TypeError && err.message === NO_ANSWER) return { text: NO_ANSWER, detail: String(err.cause ?? 'No answer came.') }
+  return { text: 'Sutra Pro answered, but this page could not read the answer.', detail: String(err) }
+}
 /** The token of this window is not the server's, and the page brought no new one. */
 const NO_TOKEN = 'This window was opened without its access token. Reload it from the app.'
 
@@ -68,7 +82,7 @@ async function answer(path: string, init: RequestInit = {}): Promise<Response> {
       (err: unknown) => {
         if (!(err instanceof TypeError)) throw err // the page itself gave the request up
         unanswered()
-        throw new TypeError(NO_ANSWER)
+        throw new TypeError(NO_ANSWER, { cause: err })
       },
     )
   }

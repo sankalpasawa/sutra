@@ -32,7 +32,7 @@ export type TeamRunRead =
   | { status: 'loading' }
   /** The team exists but has no run (or, with `run`, no such saved run): the engine answered 404 "no such run". */
   | { status: 'empty' }
-  | { status: 'error'; message: string }
+  | { status: 'error'; error: unknown }
   | { status: 'ready'; state: TeamState; chat: ChatRow[] }
 
 export interface UseTeamRun {
@@ -127,7 +127,7 @@ export function useTeamRun(deptId: string, runId?: string, open = false): UseTea
           }
         } else {
           // a failed refresh keeps what is shown; only a first read turns into an error
-          setRead((prev) => (prev.status === 'ready' ? prev : { status: 'error', message: err instanceof Error ? err.message : 'This team could not be read.' }))
+          setRead((prev) => (prev.status === 'ready' ? prev : { status: 'error', error: err }))
         }
       } finally {
         inflight = false
@@ -169,7 +169,7 @@ export type TeamDeptRead =
   | { status: 'loading' }
   /** The id is not a team id, or the server has no such team (404): "No team called ...". */
   | { status: 'missing' }
-  | { status: 'error'; message: string }
+  | { status: 'error'; error: unknown }
   | { status: 'ready'; dept: DepartmentWire }
 
 /** The team itself, read from `GET /api/departments/<d>`: its name, its chat session, its live task. An id that cannot be a team id
@@ -193,7 +193,7 @@ export function useTeamDept(deptId: string | undefined): { read: TeamDeptRead; r
         if (!alive) return
         if (err instanceof ApiError && err.status === 404) setRead({ status: 'missing' })
         // a failed second read keeps the team that is shown
-        else setRead((prev) => (prev.status === 'ready' ? prev : { status: 'error', message: err instanceof Error ? err.message : 'This team could not be read.' }))
+        else setRead((prev) => (prev.status === 'ready' ? prev : { status: 'error', error: err }))
       })
     return () => {
       alive = false

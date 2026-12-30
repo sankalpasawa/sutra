@@ -14,7 +14,7 @@ const SIGN = { same: ' ', add: '+', del: '-' } as const
 /** What changed in a file, line by line, with a few lines around each change. `against` says what it is compared with. */
 export function Changes({ read, again, against }: { read: Read<Pair>; again: () => void; against: string }): ReactElement {
   if (read.status === 'loading') return <Waiting rows={6} label="Comparing" />
-  if (read.status === 'failed') return <Failed title="The two versions could not be read" onRetry={again} />
+  if (read.status === 'failed') return <Failed title="The two versions could not be read" error={read.error} onRetry={again} />
   const lines = diffLines(read.data.before, read.data.after)
   if (lines === null) return <Nothing title="Too much changed to show it line by line" text="Read the file as it is now." />
   const added = lines.filter((l) => l.how === 'add').length, gone = lines.filter((l) => l.how === 'del').length

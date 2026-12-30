@@ -10,6 +10,7 @@ vi.mock('../hooks/useSessionFeed', async (importOriginal) => {
 })
 
 import type { SessionFeed } from '../hooks/useSessionFeed'
+import { ApiError } from '../api/client'
 import { AgentSession } from '../components/session/AgentSession'
 import { userPrompt } from '../test/sessionKit'
 
@@ -85,7 +86,7 @@ describe('a windowed session (paging back past the cap dropped the newest end)',
   })
 
   it('an error while following keeps what is on screen and offers Try again', () => {
-    feedBox.feed = feed({ error: 'The server went away.' })
+    feedBox.feed = feed({ error: new ApiError(409, 'busy', 'The server went away.') })
     render(<AgentSession sessionId="cs_w" />)
     expect(screen.getByText('The prompt in view')).toBeInTheDocument()
     expect(screen.getByRole('alert')).toHaveTextContent('The session could not be read again: The server went away.')

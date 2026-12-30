@@ -19,7 +19,7 @@ export function ResultView(): ReactElement {
   const { result, failed, again } = useResult()
   const [checked, setChecked] = useState(false)
   const onChecked = (): void => setChecked(true)
-  if (failed) return <div className="run-one"><Failed title="The result could not be read" text="The app did not answer." onRetry={again} /></div>
+  if (failed) return <div className="run-one"><Failed title="The result could not be read" error={failed.error} onRetry={again} /></div>
   if (!result) return <div className="run-one"><Waiting rows={8} label="Loading the result" /></div>
   if (checked) return <Checked back={result.kind === 'file' && fileKind(result.file.file) === 'frame' ? 'Back to the page' : 'Back to the result'} onBack={() => setChecked(false)} />
   if (result.kind === 'send') return <Outbox box={result.box} />

@@ -31,6 +31,8 @@ interface ListState {
   stale: boolean
   /** The server knows no such project or run. */
   unknown: boolean
+  /** Why the first read failed. */
+  error?: unknown
 }
 const AT_WORK = 'live:'
 const pickOf = (raw: string | null): Pick => (!raw ? null : raw.startsWith(AT_WORK) ? { live: raw.slice(AT_WORK.length) } : /^u?\d+$/.test(raw) ? { call: raw } : null)
@@ -108,7 +110,7 @@ export function useRawChat(): RawChat {
         (err: unknown) => {
           if (!current()) return
           const unknown = err instanceof ApiError && err.status === 404
-          setHad((was) => (was.key === key && was.list ? { ...was, stale: true } : { key, status: 'failed', list: null, stale: false, unknown }))
+          setHad((was) => (was.key === key && was.list ? { ...was, stale: true } : { key, status: 'failed', list: null, stale: false, unknown, error: err }))
           if (live) timer = setTimeout(follow, POLL_MS) // a run at work is read on after one lost answer
         },
       )

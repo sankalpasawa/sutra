@@ -57,7 +57,7 @@ export function RawChatScreen(): ReactElement {
         </Quiet>
       ) : teams.status === 'failed' ? (
         <Quiet>
-          <Failed title="The projects could not be read" text="Sutra Pro did not answer. Nothing is lost." onRetry={teams.again} />
+          <Failed title="The projects could not be read" error={teams.error} onRetry={teams.again} />
         </Quiet>
       ) : nobody ? (
         <Quiet>
@@ -77,7 +77,7 @@ export function RawChatScreen(): ReactElement {
         </Quiet>
       ) : !answer ? (
         <Quiet>
-          <Failed title="The calls could not be read" text={asked.run ? 'Sutra Pro did not answer, or this run is not here any more.' : 'Sutra Pro did not answer. Nothing is lost.'} onRetry={rc.reload} />
+          <Failed title="The calls could not be read" error={list.error} onRetry={rc.reload} />
         </Quiet>
       ) : answer.matched === 0 && rc.writing.length === 0 ? (
         <Quiet>
@@ -163,7 +163,7 @@ function Body({ rc, names }: { rc: RawChat; names: Names }): ReactElement {
         </Nothing>
       )
     if (!live && !unkept && call.status === 'loading') return <div className="rc-quiet"><Waiting rows={6} label="Loading the call" /></div>
-    if (!live && !unkept && call.status === 'failed') return <Failed title="This call could not be read" text="Sutra Pro did not answer." onRetry={call.again} />
+    if (!live && !unkept && call.status === 'failed') return <Failed title="This call could not be read" error={call.error} onRetry={call.again} />
     if (!live && !unkept && !call.data)
       return (
         <Nothing title="This call is not in this run">

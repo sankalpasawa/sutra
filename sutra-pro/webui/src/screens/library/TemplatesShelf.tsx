@@ -69,7 +69,7 @@ export function TemplatesShelf({ entry }: { entry: LibraryEntry | null }): React
       }
     >
       {items.status === 'loading' && <Waiting rows={8} label="Loading the templates" />}
-      {items.status === 'error' && <Failed title="The templates could not be read" text="Sutra Pro did not answer. Nothing is lost." onRetry={items.reload} />}
+      {items.status === 'error' && <Failed title="The templates could not be read" error={items.error} onRetry={items.reload} />}
       {page &&
         (page.items.length > 0 ? (
           <div className={`lb-rows${entry ? '' : ' lb-templates'}`} aria-busy={items.busy || undefined}>

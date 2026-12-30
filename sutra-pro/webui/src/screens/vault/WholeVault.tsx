@@ -62,7 +62,7 @@ function Instead({ onShown, children }: { onShown: (shown: boolean) => void; chi
 const NO_LINKS: Array<readonly [string, string]> = []
 
 /** Every note as a point and every link as a line: a circle for each project, and beside them what you picked and what nobody links to. */
-export function WholeVault({ map, status, again, picked, onPick, onRead }: { picked: string; onPick: (path: string) => void; onRead: (path: string) => void } & ReturnType<typeof useVault>): ReactElement {
+export function WholeVault({ map, status, error, again, picked, onPick, onRead }: { picked: string; onPick: (path: string) => void; onRead: (path: string) => void } & ReturnType<typeof useVault>): ReactElement {
   const { read, again: linksAgain } = useRead(fetchAllLinks, 'links')
   const [text, setText] = useState(''), [listed, setListed] = useState(false)
   // with very many notes the server does not send the links one by one: then nothing is said about them
@@ -82,7 +82,7 @@ export function WholeVault({ map, status, again, picked, onPick, onRead }: { pic
       sub={listed ? 'Every note, by the project it was written in.' : known || !links ? 'A dot is a note. A line inside a circle links two notes of one project; a stronger line crosses between projects.' : 'A dot is a note. There are too many of them to draw the links between them.'}
     >
       {failed ? (
-        <Failed title="The links could not be read" text="Sutra Pro did not answer. Nothing is lost." onRetry={retry} />
+        <Failed title="The links could not be read" error={read.status === 'failed' ? read.error : error} onRetry={retry} />
       ) : !map || !links ? (
         <Waiting label="Loading the notes and their links" />
       ) : sets.length === 0 ? (

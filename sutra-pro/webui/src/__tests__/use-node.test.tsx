@@ -50,7 +50,7 @@ describe('useNode', () => {
     await waitFor(() => expect(gone.result.current.status).toBe('missing'))
     const sick = renderHook(() => useNode('sick'))
     await waitFor(() => expect(sick.result.current.status).toBe('error'))
-    expect(sick.result.current.status === 'error' && sick.result.current.message).toBe('The graph could not be read.')
+    expect(sick.result.current.status === 'error' && sick.result.current.error).toMatchObject({ message: 'The graph could not be read.' })
   })
 
   it('re-reads the same node when the stream says it changed, and keeps what is shown when that read fails', async () => {

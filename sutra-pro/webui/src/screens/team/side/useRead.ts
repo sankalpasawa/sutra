@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 
-export type Read<T> = { status: 'loading' } | { status: 'ready'; data: T } | { status: 'failed' }
+export type Read<T> = { status: 'loading' } | { status: 'ready'; data: T } | { status: 'failed'; error: unknown }
 
 const LOADING = { status: 'loading' } as const
 
@@ -14,7 +14,7 @@ export function useRead<T>(fetcher: () => Promise<T>, key: string, of = ''): { r
     let alive = true
     fetcher().then(
       (data) => alive && setHad({ of, read: { status: 'ready', data } }),
-      () => alive && setHad((was) => (was.of === of && was.read.status === 'ready' ? was : { of, read: { status: 'failed' } })),
+      (error: unknown) => alive && setHad((was) => (was.of === of && was.read.status === 'ready' ? was : { of, read: { status: 'failed', error } })),
     )
     return () => {
       alive = false

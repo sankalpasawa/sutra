@@ -151,7 +151,7 @@ export const problemOf = (note: WriteNote | null, target?: string): string | und
 /** One read of a page: the shape of what comes, the failure with a way to try again (every failed read of the page at once), or the thing itself. */
 export function Ready<T>({ state, what, rows, children }: { state: Loaded<T>; what: string; rows?: number; children: (data: T) => ReactNode }): ReactElement {
   if (state.status === 'loading') return <Waiting rows={rows} label={`Reading ${what}`} />
-  if (state.status === 'error') return <Failed left title={`${what[0].toUpperCase()}${what.slice(1)} could not be read.`} text="Check that Sutra Pro is still running, then try again." onRetry={readFailed} />
+  if (state.status === 'error') return <Failed left title={`${what[0].toUpperCase()}${what.slice(1)} could not be read.`} error={state.error} onRetry={readFailed} />
   return <>{children(state.data)}</>
 }
 

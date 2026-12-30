@@ -12,6 +12,8 @@ import type { OrgGroup, OrgTeam } from './teams'
 interface Answer<T> {
   data: T | null
   failed: boolean
+  /** Why the last read failed. */
+  error?: unknown
   again: () => void
 }
 
@@ -20,7 +22,7 @@ const TOPICS = ['chart', 'node', 'task', 'needs_you', 'usage', 'server']
 const REST = 1200
 
 function useAnswer<T>(read: () => Promise<T>, on: RegExp): Answer<T> {
-  const [state, setState] = useState<{ data: T | null; failed: boolean }>({ data: null, failed: false })
+  const [state, setState] = useState<{ data: T | null; failed: boolean; error?: unknown }>({ data: null, failed: false })
   const [tick, setTick] = useState(0)
   useEffect(() => {
     let alive = true, wait = 0
@@ -28,7 +30,7 @@ function useAnswer<T>(read: () => Promise<T>, on: RegExp): Answer<T> {
       wait = 0
       read().then(
         (data) => alive && setState({ data, failed: false }),
-        () => alive && setState((was) => ({ ...was, failed: true })),
+        (error: unknown) => alive && setState((was) => ({ ...was, failed: true, error })),
       )
     }
     load()
@@ -52,6 +54,8 @@ const monthCosts = (): Promise<ReadonlyMap<string, number>> => fetchTeamCosts('m
 
 export interface Org {
   status: 'loading' | 'ready' | 'error'
+  /** Why the teams could not be read. */
+  error?: unknown
   /** Every team, the archived ones too. */
   teams: OrgTeam[]
   /** The teams that are not archived, as they stand together. */
@@ -74,5 +78,5 @@ export function useOrg(): Org {
   const again = [list.reload, standing.again, chart.again, changes.again, notes.again]
   // what is read first has to stand before the picture: a circle that jumps from one place to another is worse than a short wait
   const ready = list.status === 'ready' && (standing.data !== null || standing.failed)
-  return { status: list.status === 'error' ? 'error' : ready ? 'ready' : 'loading', teams, groups, chart: chart.data, costs: costs.data, changes, notes, reload: () => again.forEach((f) => f()) }
+  return { status: list.status === 'error' ? 'error' : ready ? 'ready' : 'loading', error: list.error, teams, groups, chart: chart.data, costs: costs.data, changes, notes, reload: () => again.forEach((f) => f()) }
 }

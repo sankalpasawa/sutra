@@ -23,6 +23,8 @@ interface ListState {
   totals: WorkTotals | null
   /** A refresh failed: what is shown is the last list that loaded. */
   stale: boolean
+  /** Why the first read failed. */
+  error?: unknown
 }
 
 export interface WorkView extends ListState {
@@ -84,7 +86,7 @@ export function useWork(): WorkView {
       (err: unknown) => {
         if (!current()) return
         if (err instanceof ApiError && err.status === 404) setList({ ...EMPTY, load: 'off' })
-        else setList((was) => (was.load === 'ready' ? { ...was, stale: true } : { ...EMPTY, load: 'error' }))
+        else setList((was) => (was.load === 'ready' ? { ...was, stale: true } : { ...EMPTY, load: 'error', error: err }))
       },
     )
   }, [begin, filter.q, filter.tag, filter.state, page, limit, tick])

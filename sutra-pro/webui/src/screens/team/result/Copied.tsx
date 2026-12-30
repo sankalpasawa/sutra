@@ -34,6 +34,7 @@ interface PartRead {
   text: string
   loading: boolean
   failed: boolean
+  error?: unknown
 }
 
 const NO_PART: PartRead = { text: '', loading: true, failed: false }
@@ -54,8 +55,8 @@ function usePart(dept: string, id: string, run: string | undefined, span: { from
         setRead({ text: cutAt(got.text, got.next, to), loading: false, failed: false })
         if (got.size > 0) onSize(got.size)
       },
-      () => {
-        if (current()) setRead((r) => ({ ...r, loading: false, failed: true }))
+      (error: unknown) => {
+        if (current()) setRead((r) => ({ ...r, loading: false, failed: true, error }))
       },
     )
   }, [dept, id, run, from, to, begin, onSize, again])
@@ -73,7 +74,7 @@ function CopiedText({ dept, run, rec, kind }: { dept: string; run: string | unde
   const [again, setAgain] = useState(0)
   const onSize = useCallback((n: number) => setSize((was) => (was === n ? was : n)), [])
   const read = usePart(dept, rec.receipt, run, span, onSize, again)
-  if (read.failed && !read.text) return <Failed title="The result could not be read" text="The file itself is in the folder." onRetry={() => setAgain((n) => n + 1)} />
+  if (read.failed && !read.text) return <Failed title="The result could not be read" text="The file itself is in the folder." error={read.error} onRetry={() => setAgain((n) => n + 1)} />
   if (read.loading && !read.text) return <Waiting rows={8} label="Opening the result" />
   // the count is of this part's bytes: the parts of a log are laid out from its end
   const shown = { ...list, first: span.from + 1, last: span.to }
@@ -103,6 +104,7 @@ interface TableRead {
   /** The whole file has been read. */
   done: boolean
   failed: boolean
+  error?: unknown
 }
 
 /** A CSV / TSV is read part after part, from where each ended (`next`), into one text, so its header and every row are whole; the rows are then paged by the table's
@@ -119,8 +121,8 @@ function useTable(dept: string, id: string, run: string | undefined): TableRead 
         let got
         try {
           got = await fetchRunOutputResult(dept, id, offset, RESULT_CHUNK, run)
-        } catch {
-          if (alive) setRead({ text, done: false, failed: true })
+        } catch (error) {
+          if (alive) setRead({ text, done: false, failed: true, error })
           return
         }
         if (!alive) return
@@ -144,7 +146,7 @@ function useTable(dept: string, id: string, run: string | undefined): TableRead 
 
 function CopiedTable({ dept, run, rec }: { dept: string; run: string | undefined; rec: RunRecord }): ReactElement {
   const read = useTable(dept, rec.receipt, run)
-  if (read.failed && !read.text) return <Failed title="The table could not be read" text="The file itself is in the folder." />
+  if (read.failed && !read.text) return <Failed title="The table could not be read" text="The file itself is in the folder." error={read.error} />
   if (!read.text && !read.done) return <Waiting rows={8} label="Opening the table" />
   return (
     <>

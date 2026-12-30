@@ -1,7 +1,6 @@
 import { Component } from 'react'
 import type { ErrorInfo, ReactNode } from 'react'
 import { Button } from './ui/Button'
-import { Disclosure } from './ui/Disclosure'
 import { Failed } from './ui/States'
 
 /** The file of a page (each is loaded when it is opened) did not arrive: the browser keeps that answer, so only a new start of the app asks for it again. */
@@ -26,14 +25,11 @@ export class RouteErrorBoundary extends Component<{ children: ReactNode }, { err
     return (
       <section className="k-pg" aria-label="This page could not be shown">
         <div className="k-bd">
-          <Failed title="This page could not be shown" text={`${noFile ? 'Its file did not arrive.' : 'Something in it went wrong.'} Nothing of your work is lost.`} onRetry={noFile ? undefined : () => this.setState({ error: null })}>
+          <Failed title="This page could not be shown" text={`${noFile ? 'Its file did not arrive.' : 'Something in it went wrong.'} Nothing of your work is lost.`} error={this.state.error} onRetry={noFile ? undefined : () => this.setState({ error: null })}>
             <Button look={noFile ? undefined : 'ghost'} onClick={() => window.location.reload()}>
               Load the app again
             </Button>
           </Failed>
-          <Disclosure title="What the program said">
-            <p className="k-t13 k-m k-wrap">{String(this.state.error)}</p>
-          </Disclosure>
         </div>
       </section>
     )

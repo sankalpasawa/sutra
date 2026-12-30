@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { answerQuestion, decide, optionText } from '../api/attention'
 import type { NeedsYouItem } from '../api/attention'
-import { ApiError } from '../api/client'
+import { ApiError, errorWords } from '../api/client'
 import { emptyBox, questionBox } from '../lib/keptRequest'
 
 /** How far an answer is: on its way, sent, or refused with the words to show. */
@@ -9,7 +9,6 @@ export interface Answer {
   status: 'pending' | 'done' | 'failed'
   error?: string
 }
-export const errorWords = (err: unknown): string => (err instanceof Error && err.message ? err.message : 'That did not go through')
 
 /** The server took no answer to this question because it is not open any more. */
 export const cameLate = (err: unknown): boolean => err instanceof ApiError && err.status === 409

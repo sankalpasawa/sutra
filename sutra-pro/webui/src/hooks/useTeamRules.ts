@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { errorWords } from '../api/client'
 import { fetchRules, putRules } from '../api/teamRules'
 import type { RuleOut, TeamRulesView } from '../api/teamRules'
-
-const words = (err: unknown): string => (err instanceof Error && err.message ? err.message : 'That did not work. Try again.')
 
 export interface TeamRulesState {
   /** What the team keeps; null until it was read. */
@@ -25,7 +24,7 @@ export function useTeamRules(deptId: string): TeamRulesState {
   held.current = rules
   const reload = useCallback((): void => {
     setProblem('')
-    fetchRules(deptId).then(setRules, (err: unknown) => setProblem(words(err)))
+    fetchRules(deptId).then(setRules, (err: unknown) => setProblem(errorWords(err)))
   }, [deptId])
   useEffect(reload, [reload])
 
@@ -46,7 +45,7 @@ export function useTeamRules(deptId: string): TeamRulesState {
         }
         return true
       } catch (err) {
-        setProblem(words(err))
+        setProblem(errorWords(err))
         return false
       } finally {
         setSaving(false)

@@ -63,7 +63,7 @@ export function TemplatePanel({ entry, family, onClose }: { entry: LibraryEntry;
     </SidePanel>
   )
   if (read.status === 'loading') return frame(<Waiting label="Loading the template" />)
-  if (read.status === 'failed') return frame(<Failed left title="This template could not be read" text="Sutra Pro did not answer. Nothing is lost." onRetry={again} />)
+  if (read.status === 'failed') return frame(<Failed left title="This template could not be read" error={read.error} onRetry={again} />)
   if (!read.data) return frame(<Nothing left title="The Library does not list it" text="A template that a test run made, or whose maker is not recorded, is never listed." />)
   return frame(<Body d={read.data} />)
 }

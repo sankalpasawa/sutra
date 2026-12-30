@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 
-export type Answer<T> = { status: 'loading'; data: null } | { status: 'ready'; data: T } | { status: 'failed'; data: null }
+export type Answer<T> = { status: 'loading'; data: null } | { status: 'ready'; data: T } | { status: 'failed'; data: null; error: unknown }
 const LOADING = { status: 'loading', data: null } as const
 
 /** The answer to the question that `key` names. Another key has no answer yet, so what belongs to one team or run is never shown for another; '' asks nothing. */
@@ -12,7 +12,7 @@ export function useAnswer<T>(key: string, read: () => Promise<T>): Answer<T> & {
     let alive = true
     read().then(
       (data) => alive && setHad({ key, answer: { status: 'ready', data } }),
-      () => alive && setHad({ key, answer: { status: 'failed', data: null } }),
+      (error: unknown) => alive && setHad({ key, answer: { status: 'failed', data: null, error } }),
     )
     return () => {
       alive = false

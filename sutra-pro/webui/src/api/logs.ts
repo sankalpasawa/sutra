@@ -3,7 +3,7 @@
  *
  *    GET /api/ops/info                sutra_app/ops/api.py (collect_info)
  *    GET /api/ops/doctor[?refresh=1]  sutra_app/ops/api.py (doctor_answer; Check and Report.to_dict in ops/doctor.py), cached 30 s server-side */
-import { api, ApiError } from './client'
+import { api } from './client'
 import { agentOrgRoute, isTeamId, teamRoute } from '../lib/routes'
 import type { TeamAgent } from '../lib/routes'
 
@@ -199,17 +199,6 @@ export function bytesText(n: number | null): string {
     i += 1
   }
   return `${i === 0 ? String(Math.round(v)) : v.toFixed(v >= 100 ? 0 : 1)} ${units[i]}`
-}
-
-/** A failed read in words, for the panel that asked. */
-export function errorText(err: unknown, what: string): string {
-  if (err instanceof ApiError) {
-    return err.status === 503
-      ? `${what} could not load: the app is busy. Try again in a moment.`
-      : `${what} could not load (the app answered ${err.status}).`
-  }
-  if (err instanceof TypeError) return `${what} could not load: the Sutra Pro server did not answer.`
-  return `${what} could not load.`
 }
 
 // ================================================================ usage & cost (the owner console)

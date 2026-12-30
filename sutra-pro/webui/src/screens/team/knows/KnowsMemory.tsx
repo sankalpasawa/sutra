@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent, ReactElement } from 'react'
-import { ApiError } from '../../../api/client'
+import { ApiError, errorWords } from '../../../api/client'
 import { addMemoryLine, deleteMemoryLine, putMemory, setMemoryEnabled } from '../../../api/projectContext'
 import type { Memory, MemoryEntry } from '../../../api/projectContext'
 import { Button } from '../../../components/ui/Button'
@@ -32,7 +32,7 @@ export function KnowsMemory({ deptId, memory, out, reload }: { deptId: string; m
       await act()
       return true
     } catch (err) {
-      setError(err instanceof ApiError && err.status === 409 ? 'The list was changed in another window. Here it is as it is now.' : err instanceof Error && err.message ? err.message : 'That did not work. Try again.')
+      setError(err instanceof ApiError && err.status === 409 ? 'The list was changed in another window. Here it is as it is now.' : errorWords(err))
       return false
     } finally {
       setBusy(false)

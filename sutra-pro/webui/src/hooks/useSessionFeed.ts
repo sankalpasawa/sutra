@@ -51,8 +51,8 @@ export interface SessionFeed {
   agent: TranscriptAgent | null
   /** Withheld records by type, summed over the pages loaded. */
   skipped: Record<string, number>
-  /** The server's words when the last read failed (status is 'error' only while nothing has loaded). */
-  error: string | null
+  /** Why the last read failed (status is 'error' only while nothing has loaded); null when it did not. */
+  error: unknown
   hasEarlier: boolean
   loadingEarlier: boolean
   /** How many older events the ring cut off the front while following (0 = nothing was cut). Loading earlier events brings them back. */
@@ -82,7 +82,7 @@ type Resolution =
   | { kind: 'pending' }
   | { kind: 'session'; sid: string; agent?: TeamAgent }
   | { kind: 'none'; reason: string }
-  | { kind: 'error'; message: string }
+  | { kind: 'error'; error: unknown }
 
 const PENDING: Resolution = { kind: 'pending' }
 const NO_MESSAGES: TranscriptMessage[] = []
@@ -91,8 +91,6 @@ interface Active {
   loadEarlier: () => void
   refresh: () => void
 }
-
-const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 function freshFeed(sid: string, q: string): Feed {
   return {
@@ -127,7 +125,7 @@ export function useSessionFeed(target: SessionTarget, opts: { refreshKey?: strin
       try {
         next = await resolveSessionTarget({ sessionId, nodeId, deptId, agent, runId })
       } catch (e) {
-        if (first) next = { kind: 'error', message: errorText(e) }
+        if (first) next = { kind: 'error', error: e }
       }
       if (dead) return
       if (next) {
@@ -242,7 +240,7 @@ export function useSessionFeed(target: SessionTarget, opts: { refreshKey?: strin
         settle(false)
       } catch (e) {
         if (dead) return
-        f.error = errorText(e)
+        f.error = e
         commit()
       } finally {
         fetching = false
@@ -286,7 +284,7 @@ export function useSessionFeed(target: SessionTarget, opts: { refreshKey?: strin
         commit()
       } catch (e) {
         if (dead) return
-        f.error = errorText(e)
+        f.error = e
         commit()
       } finally {
         fetching = false
@@ -321,7 +319,7 @@ export function useSessionFeed(target: SessionTarget, opts: { refreshKey?: strin
         f.error = null
       } catch (e) {
         if (dead) return
-        f.error = errorText(e)
+        f.error = e
       } finally {
         loadingEarlier = false
         f.loadingEarlier = false
@@ -396,7 +394,7 @@ export function useSessionFeed(target: SessionTarget, opts: { refreshKey?: strin
     reason,
     agent: cur?.agent ?? null,
     skipped: cur?.skipped ?? {},
-    error: res.kind === 'error' ? res.message : (cur?.error ?? null),
+    error: res.kind === 'error' ? res.error : (cur?.error ?? null),
     hasEarlier: cur?.prevBefore != null,
     droppedOldest: cur?.droppedOldest ?? 0,
     loadingEarlier: cur?.loadingEarlier ?? false,

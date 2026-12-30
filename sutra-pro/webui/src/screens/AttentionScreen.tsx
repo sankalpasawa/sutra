@@ -174,7 +174,7 @@ export function AttentionScreen(): ReactElement {
         </div>
       ) : state.status === 'error' ? (
         <div className="at-alone">
-          <Failed title="What needs you could not be read" text="Sutra Pro did not answer. Nothing is lost." onRetry={reload} />
+          <Failed title="What needs you could not be read" error={state.error} onRetry={reload} />
         </div>
       ) : entries.length === 0 ? (
         <div className="at-alone">{settled || calm}</div>

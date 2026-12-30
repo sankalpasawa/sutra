@@ -3,7 +3,7 @@ import { subscribeEvents } from '../api/events'
 import { loadAtomLog, loadNewerAtomLog, loadOlderAtomLog, mergeRows } from '../api/atomLog'
 import type { AtomLogEntry } from '../api/atomLog'
 import { fetchDiagnostics } from '../api/download'
-import { DEFAULT_PERIOD, errorText, fetchDoctor, fetchOpsInfo, fetchUsage } from '../api/logs'
+import { DEFAULT_PERIOD, fetchDoctor, fetchOpsInfo, fetchUsage } from '../api/logs'
 import type { DoctorReport, OpsInfo, UsagePeriod, UsageReport } from '../api/logs'
 import { saveFile } from '../lib/saveFile'
 import { useHere } from './useHere'
@@ -21,7 +21,7 @@ export interface AtomLogState {
   /** older rows of a node that were not kept (more than LOG_KEEP) */
   dropped: number
   /** the last failed read; a failed refresh or "load older" keeps the rows that are shown */
-  error: string | null
+  error: unknown
 }
 
 export interface AtomLog extends AtomLogState {
@@ -60,7 +60,7 @@ export function useAtomLog(nodeId: string): AtomLog {
         setState({ status: 'ready', rows: w.rows, total: w.total, canLoadOlder: w.canLoadOlder, loadingOlder: false, dropped: w.dropped, error: null })
       })
       .catch((err: unknown) => {
-        if (current()) setState({ ...LOADING, status: 'error', error: errorText(err, 'The Atom log') })
+        if (current()) setState({ ...LOADING, status: 'error', error: err })
       })
 
     let timer: ReturnType<typeof setTimeout> | null = null
@@ -80,7 +80,7 @@ export function useAtomLog(nodeId: string): AtomLog {
           })
         })
         .catch((err: unknown) => {
-          if (current()) setState((prev) => ({ ...prev, error: errorText(err, 'New log rows') }))
+          if (current()) setState((prev) => ({ ...prev, error: err }))
         })
         .finally(() => {
           busy = false
@@ -117,7 +117,7 @@ export function useAtomLog(nodeId: string): AtomLog {
         setState((prev) => ({ ...prev, rows: mergeRows(w.rows, prev.rows), canLoadOlder: w.canLoadOlder, loadingOlder: false, error: null }))
       })
       .catch((err: unknown) => {
-        if (current()) setState((prev) => ({ ...prev, loadingOlder: false, error: errorText(err, 'Older rows') }))
+        if (current()) setState((prev) => ({ ...prev, loadingOlder: false, error: err }))
       })
   }, [])
 
@@ -130,9 +130,8 @@ export function useAtomLog(nodeId: string): AtomLog {
 
 export interface HealthState {
   info: OpsInfo | null
-  infoError: string | null
   doctor: DoctorReport | null
-  doctorError: string | null
+  doctorError: unknown
   /** the doctor is running */
   checking: boolean
 }
@@ -143,29 +142,28 @@ export interface Health extends HealthState {
 }
 
 /** The doctor's checks and the app's facts. Served app: GET /api/ops/doctor and /api/ops/info,
- *  each with its own error (a failed read never shows sample checks). */
+ *  each on its own (a failed read never shows sample checks). */
 export function useHealth(): Health {
-  const [state, setState] = useState<HealthState>({ info: null, infoError: null, doctor: null, doctorError: null, checking: true })
+  const [state, setState] = useState<HealthState>({ info: null, doctor: null, doctorError: null, checking: true })
   const mounted = useHere()
   const asked = useRef(0) // the newest doctor read: an older answer that lands later is dropped
 
   const load = useCallback((refresh: boolean): void => {
     const my = ++asked.current
     setState((prev) => ({ ...prev, checking: true }))
-    fetchOpsInfo()
-      .then((info) => {
-        if (mounted.current) setState((prev) => ({ ...prev, info, infoError: null }))
-      })
-      .catch((err: unknown) => {
-        if (mounted.current) setState((prev) => ({ ...prev, infoError: errorText(err, 'The app facts') }))
-      })
+    fetchOpsInfo().then(
+      (info) => {
+        if (mounted.current) setState((prev) => ({ ...prev, info }))
+      },
+      () => undefined, // the page stands without the facts
+    )
     fetchDoctor(refresh)
       .then((doctor) => {
         if (mounted.current && my === asked.current) setState((prev) => ({ ...prev, doctor, doctorError: null, checking: false }))
       })
       .catch((err: unknown) => {
         if (mounted.current && my === asked.current)
-          setState((prev) => ({ ...prev, doctorError: errorText(err, 'The health checks'), checking: false }))
+          setState((prev) => ({ ...prev, doctorError: err, checking: false }))
       })
   }, [])
 
@@ -216,7 +214,7 @@ export interface UsageState {
   status: 'loading' | 'ready' | 'error'
   report: UsageReport | null
   /** a failed refresh keeps the report shown and sets this; a failed first read is the error state */
-  error: string | null
+  error: unknown
 }
 
 export interface Usage extends UsageState {
@@ -251,9 +249,7 @@ export function useUsage(initialPeriod: UsagePeriod = DEFAULT_PERIOD): Usage {
         })
         .catch((err: unknown) => {
           if (!current()) return
-          setState((prev) =>
-            prev.report ? { ...prev, error: errorText(err, 'Usage') } : { status: 'error', report: null, error: errorText(err, 'Usage') },
-          )
+          setState((prev) => (prev.report ? { ...prev, error: err } : { status: 'error', report: null, error: err }))
         })
     }
     read()

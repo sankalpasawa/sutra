@@ -40,7 +40,7 @@ export const readFailed = (): void => [...failed].forEach((again) => again())
 
 /* ------------------------------------------------------------------ one live read */
 
-export type Loaded<T> = { status: 'loading' } | { status: 'ready'; data: T } | { status: 'error' }
+export type Loaded<T> = { status: 'loading' } | { status: 'ready'; data: T } | { status: 'error'; error: unknown }
 
 export interface LiveData<T> {
   state: Loaded<T>
@@ -74,8 +74,8 @@ export function useLiveData<T>(load: () => Promise<T>, key = ''): LiveData<T> {
       .then((data) => {
         if (current) setState({ status: 'ready', data })
       })
-      .catch(() => {
-        if (current) setState({ status: 'error' })
+      .catch((error: unknown) => {
+        if (current) setState({ status: 'error', error })
       })
     return () => {
       current = false
@@ -91,8 +91,8 @@ export function useLiveData<T>(load: () => Promise<T>, key = ''): LiveData<T> {
     try {
       const data = await loadRef.current()
       if (alive.current && my === turn.current) setState({ status: 'ready', data })
-    } catch {
-      if (alive.current) setState((prev) => (prev.status === 'ready' ? prev : { status: 'error' }))
+    } catch (error) {
+      if (alive.current) setState((prev) => (prev.status === 'ready' ? prev : { status: 'error', error }))
     }
   }, [])
 
@@ -171,10 +171,10 @@ export const useRecurring = (): LiveData<RecurringTask[]> => useLiveData(fetchRe
 /** The teams a standing task or a team's engine settings can belong to: id and name from the one shared team list
  *  (hooks/useTeamList.ts: GET /api/departments), so the page does not read it a second time. */
 export function useTeams(): { state: Loaded<Team[]> } {
-  const { status, teams, reload, nameOf } = useOwnProjects()
+  const { status, error, teams, reload, nameOf } = useOwnProjects()
   useFailed(status === 'error', reload)
   const rows = useMemo(() => teams.map((t) => ({ id: t.id, name: nameOf(t) })), [teams, nameOf])
-  return { state: status === 'ready' ? { status: 'ready', data: rows } : status === 'error' ? { status: 'error' } : { status: 'loading' } }
+  return { state: status === 'ready' ? { status: 'ready', data: rows } : status === 'error' ? { status: 'error', error } : { status: 'loading' } }
 }
 
 /** GET /api/notes. */
