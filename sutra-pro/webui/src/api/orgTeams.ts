@@ -31,16 +31,22 @@ export interface DepartmentWire {
   /** D699: the newest task, the one "Continue from where it stopped" continues. */
   last_task_id?: string | null
   session_id?: string | null
+  /** The newest project that it is one of several teams of. */
+  project_id?: string | null
   functions?: FunctionChipWire[]
 }
 export interface NeedsYouWire {
   dept_id?: string | null
+  /** A permission of a project: the teams that go on with the answer. */
+  approval?: { depts?: readonly string[] } | null
 }
 
 /* ---------------- the view ---------------- */
 
 /** What a team whose boxes are done but whose checks did not pass says (the map's own words, `done · checks did not pass`, D598): never plain "Done". */
 const UNCHECKED_WORDS = 'Done, checks did not pass'
+/** One that ended although not everything you asked for is met: never plain "Done" either. */
+const OPEN_WORDS = 'Done, with something left open'
 const ID = /^[A-Za-z0-9_.:-]{1,120}$/
 
 const clean = (v: unknown): string => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim() : '')
@@ -90,6 +96,10 @@ export interface TeamRow {
   sessionId: string | null
   /** What the team is for, in its own words ('' when it has none). */
   purpose: string
+  /** Its last run ended with something left open. */
+  open?: boolean
+  /** The project that it is one of several teams of. */
+  project?: string
   /** Its last run was stopped before it ended. */
   stopped?: boolean
   /** Its run stands in line: another one has to end first. */
@@ -102,7 +112,7 @@ export interface TeamRow {
 export const whyNoStart = (t: Pick<TeamRow, 'tone' | 'queued'>): string => (t.tone === 'needs' ? 'waits for your answer' : t.queued ? 'waits for its turn' : t.tone === 'making' ? 'is at work' : '')
 
 const askedTeams = (needs: NeedsYouWire[]): Set<string> =>
-  new Set((Array.isArray(needs) ? needs : []).map((n) => n?.dept_id).filter((x): x is string => typeof x === 'string'))
+  new Set((Array.isArray(needs) ? needs : []).flatMap((n) => [n?.dept_id, ...(n?.approval?.depts ?? [])]).filter((x): x is string => typeof x === 'string'))
 
 const validTeams = (departments: DepartmentWire[]): DepartmentWire[] =>
   (Array.isArray(departments) ? departments : []).filter((d) => d && ID.test(clean(d.id)))
@@ -115,13 +125,16 @@ export function mapTeamRows(departments: DepartmentWire[], needs: NeedsYouWire[]
     const tone = teamTone(d, asked.has(id)), last = clean(d.last_status)
     const stopped = tone === 'idle' && STOPPED.includes(last)
     const queued = tone !== 'needs' && clean(d.node_status) !== 'running' && QUEUED.includes(last)
+    const open = tone === 'done' && !queued && (last === 'done_with_open_items' || clean(d.node_status) === 'left_open')
     return {
       id,
       name: clean(d.name) || id,
       tone,
-      word: queued ? 'Waits for its turn' : stopped ? 'Stopped' : tone === 'done' && clean(d.node_status) === 'done_unchecked' ? UNCHECKED_WORDS : TEAM_WORDS[tone],
+      word: queued ? 'Waits for its turn' : stopped ? 'Stopped' : tone === 'done' && clean(d.node_status) === 'done_unchecked' ? UNCHECKED_WORDS : open ? OPEN_WORDS : TEAM_WORDS[tone],
       sessionId: clean(d.session_id) || null,
       purpose: clean(d.purpose),
+      ...(clean(d.project_id) ? { project: clean(d.project_id) } : {}),
+      ...(open ? { open } : {}),
       ...(stopped ? { stopped } : {}),
       ...(queued ? { queued } : {}),
     }

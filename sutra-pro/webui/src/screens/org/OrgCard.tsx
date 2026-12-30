@@ -6,9 +6,17 @@ import { GroupHead } from '../../components/ui/lists'
 import { Mark } from '../../components/ui/Mark'
 import { foundIn } from './useOrgFind'
 import type { OrgFind } from './useOrgFind'
-import type { OrgGroup } from './teams'
+import type { OrgGroup, OrgTeam } from './teams'
 
 export const FIND = 'Find a team or its work'
+
+/** The name of a team, with a dot while its chat has something you have not read. */
+export const TeamName = ({ t, strong }: { t: OrgTeam; strong?: boolean }): ReactElement => (
+  <span className="k-row org-name">
+    <span className={strong ? 'k-b5 k-ell' : 'k-ell'} title={strong ? t.name : undefined}>{t.name}</span>
+    {t.news && <i className="org-dot" role="img" aria-label="has a message you have not read" title="A message you have not read" />}
+  </span>
+)
 
 /** What was said in chats about the words you look for. */
 export function FoundChats({ find }: { find: OrgFind }): ReactElement | null {
@@ -41,13 +49,13 @@ export function OrgCard({ groups, find, onOpen, onLight }: { groups: readonly Or
             {g.teams.map((t) => {
               const why = find.hits?.get(t.id)
               return (
-                <button key={t.id} type="button" className={`org-row${why ? ' two' : ''}`} title={t.purpose || undefined} onClick={() => onOpen(t.id)} onPointerEnter={() => onLight(t.id)} onPointerLeave={() => onLight('')} onFocus={() => onLight(t.id)} onBlur={() => onLight('')}>
+                <button key={t.id} type="button" className={`org-row${why ? ' two' : ''}`} title={`${t.name}, ${t.says}${t.purpose ? `. ${t.purpose}` : ''}`} onClick={() => onOpen(t.id)} onPointerEnter={() => onLight(t.id)} onPointerLeave={() => onLight('')} onFocus={() => onLight(t.id)} onBlur={() => onLight('')}>
                   <Mark state={t.state} size={14} />
                   <span className="k-gr">
-                    <span className="k-ell">{t.name}</span>
+                    <TeamName t={t} />
                     {why && <small className="k-ell">{why}</small>}
                   </span>
-                  <span className="e k-num">{t.word}</span>
+                  <span className={`e k-num${t.open ? ' k-ask' : ''}`}>{t.word}</span>
                 </button>
               )
             })}

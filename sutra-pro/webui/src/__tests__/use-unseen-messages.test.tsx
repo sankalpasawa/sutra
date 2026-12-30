@@ -6,10 +6,11 @@ import { errorEnvelope, routeFetch } from '../test/liveHarness'
 import type { Harness } from '../test/liveHarness'
 import { sessionWire } from '../test/fixtures/chatWire'
 
-import { useUnseenMessages } from '../hooks/useUnseenMessages'
+import { SEEN_KEY, useUnseenMessages } from '../hooks/useUnseenMessages'
 
 let h: Harness
 afterEach(() => {
+  localStorage.clear()
   h?.restore()
   expect(h?.unmatched() ?? []).toEqual([])
 })
@@ -20,12 +21,11 @@ const CHATS = [
 ]
 
 describe('useUnseenMessages', () => {
-  it('starts empty, seeds from GET /api/chats, and marks the session and its node', async () => {
+  it('starts empty, and seeds from GET /api/chats', async () => {
     h = routeFetch({ 'GET /api/chats?own=true': CHATS })
     const { result } = renderHook(() => useUnseenMessages())
-    expect(result.current.sessions.size).toBe(0)
-    await waitFor(() => expect(Array.from(result.current.sessions)).toEqual(['cs_web']))
-    expect(Array.from(result.current.nodes)).toEqual(['web'])
+    expect(result.current.size).toBe(0)
+    await waitFor(() => expect([...result.current]).toEqual(['cs_web']))
     expect(h.calls().map((c) => `${c.method} ${c.url}`)).toEqual(['GET /api/chats?own=true'])
     expect(h.streams()).toEqual(['/api/events'])
   })
@@ -35,23 +35,23 @@ describe('useUnseenMessages', () => {
     const { result } = renderHook(() => useUnseenMessages())
     await waitFor(() => expect(h.calls()).toHaveLength(1))
     await act(async () => {})
-    expect(result.current.sessions.size).toBe(0)
-    expect(result.current.nodes.size).toBe(0)
+    expect(result.current.size).toBe(0)
   })
 
-  it('a chat.message from an agent adds a dot, the owner’s own line does not, and markSeen clears it', async () => {
+  it('a chat.message from an agent adds a dot, the owner’s own line does not; reading it in another window clears it', async () => {
     h = routeFetch({ 'GET /api/chats?own=true': CHATS })
     const { result } = renderHook(() => useUnseenMessages())
-    await waitFor(() => expect(result.current.sessions.has('cs_web')).toBe(true))
+    await waitFor(() => expect(result.current.has('cs_web')).toBe(true))
 
     act(() => h.emit('chat.message', { session_id: 'cs_quiet', message: { id: 2, who: 'user' } }))
-    expect(result.current.sessions.has('cs_quiet')).toBe(false)
+    expect(result.current.has('cs_quiet')).toBe(false)
     act(() => h.emit('chat.message', { session_id: 'cs_quiet', message: { id: 3, who: 'web' } }))
-    expect(result.current.sessions.has('cs_quiet')).toBe(true)
+    expect(result.current.has('cs_quiet')).toBe(true)
 
-    act(() => result.current.markSeen('cs_quiet'))
-    expect(result.current.sessions.has('cs_quiet')).toBe(false)
-    expect(result.current.sessions.has('cs_web')).toBe(true)
+    localStorage.setItem(`${SEEN_KEY}cs_quiet`, '3')
+    act(() => void window.dispatchEvent(new StorageEvent('storage', { key: `${SEEN_KEY}cs_quiet` })))
+    expect(result.current.has('cs_quiet')).toBe(false)
+    expect(result.current.has('cs_web')).toBe(true)
   })
 
   it('a resync re-reads GET /api/chats', async () => {

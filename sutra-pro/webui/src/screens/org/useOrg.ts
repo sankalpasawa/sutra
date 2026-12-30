@@ -4,6 +4,7 @@ import { fetchChanges, fetchChart, fetchChartNotes, fetchStanding, fetchTeamCost
 import type { Change, Chart, ChartNote } from '../../api/org'
 import { useSectionsStore } from '../../hooks/useSections'
 import { useTeamList } from '../../hooks/useTeamList'
+import { useUnseenMessages } from '../../hooks/useUnseenMessages'
 import { orgGroups, orgTeams } from './teams'
 import type { OrgGroup, OrgTeam } from './teams'
 
@@ -65,10 +66,10 @@ export interface Org {
 
 /** Everything the Agent Org shows, from one list of teams, so that its map, its list and its card can never disagree. */
 export function useOrg(): Org {
-  const list = useTeamList(), { doc } = useSectionsStore()
+  const list = useTeamList(), { doc } = useSectionsStore(), unread = useUnseenMessages()
   const standing = useAnswer(fetchStanding, RUNS), chart = useAnswer(fetchChart, CHART), costs = useAnswer(monthCosts, MONEY)
   const changes = useAnswer(fetchChanges, CHART), notes = useAnswer(fetchChartNotes, CHART)
-  const teams = useMemo(() => orgTeams(list.teams, standing.data, doc), [list.teams, standing.data, doc])
+  const teams = useMemo(() => orgTeams(list.teams, standing.data, doc, unread), [list.teams, standing.data, doc, unread])
   const groups = useMemo(() => orgGroups(teams, doc), [teams, doc])
   const again = [list.reload, standing.again, chart.again, changes.again, notes.again]
   // what is read first has to stand before the picture: a circle that jumps from one place to another is worse than a short wait

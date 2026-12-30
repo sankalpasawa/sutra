@@ -8,7 +8,6 @@ import { Tabs } from '../components/ui/controls'
 import { Page } from '../components/ui/Page'
 import { Failed, Nothing, Waiting } from '../components/ui/States'
 import { useTeamList } from '../hooks/useTeamList'
-import { useUnseenMessages } from '../hooks/useUnseenMessages'
 import { isJob } from '../lib/faces'
 import type { OrgView } from '../lib/routes'
 import { AgentRecord } from './org/AgentRecord'
@@ -35,7 +34,7 @@ function readAddress(params: URLSearchParams): { view: OrgView; node: string; fo
 export function AgentOrgScreen(): ReactElement {
   const [params, setParams] = useSearchParams()
   const { view, node, focus, change } = readAddress(params)
-  const org = useOrg(), list = useTeamList(), find = useOrgFind(org.groups), unseen = useUnseenMessages()
+  const org = useOrg(), list = useTeamList(), find = useOrgFind(org.groups)
   const [show, setShow] = useState<Show>('all'), [editing, setEditing] = useState<Editing>(null)
 
   const go = useCallback(
@@ -92,7 +91,7 @@ export function AgentOrgScreen(): ReactElement {
           <LinkButton look="primary" icon="plus" to="/new">New project</LinkButton>
         </Nothing>
       )
-    if (view === 'list') return <OrgList teams={org.teams} groups={org.groups} costs={org.costs} show={show} find={find} picked={open} unseen={unseen.nodes} onOpen={openTeam} />
+    if (view === 'list') return <OrgList teams={org.teams} groups={org.groups} costs={org.costs} show={show} find={find} picked={open} onOpen={openTeam} />
     return <OrgMap groups={org.groups} find={find} at={focus.startsWith('group:') ? focus : focus && focus !== wanted ? groupCircle(focus) : ''} picked={open} onStep={(id) => go({ focus: id })} onOpen={openTeam} />
   }
 
@@ -110,7 +109,6 @@ export function AgentOrgScreen(): ReactElement {
           onEdit={setEditing}
           onAgent={(fn) => go({ node: `${team.id}.${fn}` })}
           onTeam={openTeam}
-          onSeen={() => unseen.markNodeSeen(team.id)}
           onChanged={() => (list.reload(), org.reload())}
           onClose={close}
         />

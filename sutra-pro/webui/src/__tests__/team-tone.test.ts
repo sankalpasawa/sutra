@@ -39,6 +39,12 @@ describe('teamTone', () => {
     expect(filed.word).toBe('Done')
   })
 
+  it('a team whose last run left something open is done in tone but never says plain "Done"', () => {
+    for (const over of [{ last_status: 'done_with_open_items' }, { node_status: 'left_open' }] as DepartmentWire[]) expect(mapTeamRows([dept(over)], [])[0]).toMatchObject({ tone: 'done', word: 'Done, with something left open', open: true })
+    // a new run of it is what counts now
+    expect(mapTeamRows([dept({ node_status: 'running', last_status: 'done_with_open_items' })], [])[0]).toMatchObject({ tone: 'making', word: 'Being made' })
+  })
+
   it('a malformed live_task_id is not a live task', () => {
     expect(teamTone(dept({ node_status: 'idle', live_task_id: 'not an id!' }), false)).toBe('idle')
   })
@@ -51,7 +57,7 @@ describe('the rows every list of teams reads', () => {
   it('every team gets the tone and the words of its table row, and the same ones on every read', () => {
     const rows = mapTeamRows(departments, needs)
     expect(rows.map((r) => r.tone)).toEqual(['needs', 'needs', 'problem', 'making', 'making', 'making', 'problem', 'done', 'done', 'done', 'idle', 'idle', 'idle'])
-    expect(rows.slice(0, -1).map((r) => r.word)).toEqual(rows.slice(0, -1).map((r) => TEAM_WORDS[r.tone]))
+    expect(rows.slice(0, -1).map((r) => r.word)).toEqual(rows.slice(0, -1).map((r) => (r.open ? 'Done, with something left open' : TEAM_WORDS[r.tone])))
     // a team that was stopped has started once: it says so
     expect(rows.at(-1)).toMatchObject({ word: 'Stopped', stopped: true })
   })

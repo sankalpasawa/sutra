@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CHART, chat, companyReads } from '../test/fixtures/org/company'
+import { CHART, DEPARTMENTS, chat, companyReads } from '../test/fixtures/org/company'
 import { teamRulesFixture } from '../test/fixtures/org/rules'
 import { errorEnvelope, routeFetch } from '../test/liveHarness'
 import type { Harness, RouteTable } from '../test/liveHarness'
@@ -179,18 +179,32 @@ describe('the list', () => {
     expect(names()).toEqual(['No section1', 'Menu'])
     expect(screen.getByRole('link', { name: /Shop chat/ })).toHaveAttribute('href', '/chat/cs_dept_shop?m=3')
   })
-  it('a message that was not read has its dot, until the owner goes to that chat; a new one brings it', async () => {
-    await mount('/agent-org?view=list', teamReads('menu'))
+  it('a message that was not read has its dot in the list, on the card and on the circle; a chat that was read has none', async () => {
+    localStorage.setItem('sutra:seen:cs_dept_card', '6')
+    await mount('/agent-org?view=list', { 'GET /api/chats?own=true': [chat('menu', 4), chat('shop', 0), chat('card', 6)] })
     await ready()
     const dot = (team: RegExp): HTMLElement | null => within(screen.getByRole('row', { name: team })).queryByRole('img', { name: 'has a message you have not read' })
     await waitFor(() => expect(dot(/Menu/)).not.toBeNull())
     expect(dot(/Shop/)).toBeNull()
+    expect(dot(/Card/)).toBeNull()
     act(() => h.emit('chat.message', { session_id: 'cs_dept_shop', message: { id: 9, who: 'shop', ask: '' } }))
     await waitFor(() => expect(dot(/Shop/)).not.toBeNull())
-    fireEvent.click(screen.getByRole('row', { name: /Menu/ }))
-    fireEvent.click(within(await panel('Menu')).getByRole('link', { name: 'Talk to it' }))
-    expect(where()).toBe('/team/menu?side=chat')
-    expect(Object.keys(localStorage).some((k) => k.endsWith('cs_dept_menu'))).toBe(true)
+    fireEvent.click(screen.getByRole('tab', { name: 'Map' }))
+    const card = await screen.findByRole('region', { name: 'Every team' })
+    expect(within(card).getAllByRole('img', { name: 'has a message you have not read' })).toHaveLength(2)
+    expect(await screen.findByRole('button', { name: 'Menu: ready, a message you have not read' })).toBeInTheDocument()
+  })
+  it('a team whose last run left something open never reads "ready"', async () => {
+    const left = DEPARTMENTS.map((d) => (d.id === 'menu' ? { ...d, last_status: 'done_with_open_items' } : d))
+    await mount('/agent-org?node=menu', teamReads('menu', { 'GET /api/departments': left }))
+    expect(await within(await panel('Menu')).findByText('Its last work is done, with something left open.')).toBeInTheDocument()
+    fireEvent.click(button('Close', await panel('Menu')))
+    expect(await screen.findByRole('button', { name: /^Menu: left open/ })).toBeInTheDocument()
+    expect(button(/^Menu/, screen.getByRole('region', { name: 'Every team' }))).toHaveTextContent('Menuleft open')
+    fireEvent.click(screen.getByRole('tab', { name: 'List' }))
+    const row = await screen.findByRole('row', { name: /Menu/ })
+    expect(within(row).getByText('something left open')).toBeInTheDocument()
+    expect(row).not.toHaveTextContent('ready')
   })
 })
 
@@ -230,13 +244,13 @@ describe('one team', () => {
     expect(await within(side).findByRole('alert')).toHaveTextContent('It could not be kept. Try again.')
     expect(box).toHaveValue('Paints the door')
   })
-  it('its menu: rename, archive, and the ways to its work and its words', async () => {
+  it('its menu: rename, archive, and the way to its words; Work knows no single team, so it is not offered', async () => {
     let doc: unknown
     await mount('/agent-org?node=menu', teamReads('menu', { 'PUT /api/sections': ({ body }) => (doc = JSON.parse(String(body))) as object }))
     const side = await panel('Menu')
     fireEvent.click(button('More for Menu', side))
     expect(screen.getByRole('menuitem', { name: /Raw chat/ })).toHaveAttribute('href', '/raw?team=menu')
-    expect(screen.getByRole('menuitem', { name: /Its work/ })).toHaveAttribute('href', '/work')
+    expect(screen.queryByRole('menuitem', { name: /Its work/ })).toBeNull()
     fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }))
     const box = await within(side).findByRole('textbox', { name: 'Name of the team' })
     fireEvent.keyDown(box, { key: 'Escape' })
@@ -245,10 +259,28 @@ describe('one team', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Archive' }))
     await waitFor(() => expect(doc).toMatchObject({ archived_teams: ['old', 'menu'] }))
   })
-  it('an archived team can be opened and brought back', async () => {
+  it('a name that could not be kept says why under the head of the panel, whole; the X gives the old one back', async () => {
+    await mount('/agent-org?node=menu', teamReads('menu', { 'PATCH /api/teams/menu': () => errorEnvelope(500, 'internal', 'down') }))
+    const side = await panel('Menu')
+    fireEvent.click(button('More for Menu', side))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename' }))
+    const box = await within(side).findByRole('textbox', { name: 'Name of the team' })
+    fireEvent.change(box, { target: { value: 'Kitchen' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    const why = await within(side).findByRole('alert')
+    expect(why).toHaveTextContent('It is still called “Menu”.')
+    expect(why.closest('.k-ell')).toBeNull()
+    expect(box).toHaveAccessibleDescription(why.textContent!)
+    expect(box).toHaveValue('Kitchen')
+    const before = writes().length
+    fireEvent.blur(box, { relatedTarget: button('Close', side) })
+    expect(writes()).toHaveLength(before)
+    expect(within(side).queryByRole('alert')).toBeNull()
+  })
+  it('an archived team says so, can be opened and brought back', async () => {
     let doc: unknown
     await mount('/agent-org?node=old', teamReads('old', { 'PUT /api/sections': ({ body }) => (doc = JSON.parse(String(body))) as object }))
-    await panel('Old')
+    expect(within(await panel('Old')).getByText('It is in the archive.')).toBeInTheDocument()
     fireEvent.click(button('More for Old'))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Bring back from the archive' }))
     await waitFor(() => expect(doc).toMatchObject({ archived_teams: [] }))

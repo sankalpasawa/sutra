@@ -5,7 +5,7 @@ import { Icon } from '../../components/ui/Icon'
 import { GroupHead, Row, Table } from '../../components/ui/lists'
 import { Mark } from '../../components/ui/Mark'
 import { Nothing } from '../../components/ui/States'
-import { FIND, FoundChats } from './OrgCard'
+import { FIND, FoundChats, TeamName } from './OrgCard'
 import { isAtWork, isStopped, lastUsed, needsYou } from './teams'
 import type { OrgGroup, OrgTeam } from './teams'
 import { foundIn } from './useOrgFind'
@@ -54,12 +54,11 @@ export interface OrgListProps {
   show: Show
   find: OrgFind
   picked: string
-  unseen: ReadonlySet<string>
   onOpen: (id: string) => void
 }
 
 /** Every team in a table, in the same groups as the circles. Sorted by a column they stand in one list; a third press brings the groups back. */
-export function OrgList({ teams, groups, costs, show, find, picked, unseen, onOpen }: OrgListProps): ReactElement {
+export function OrgList({ teams, groups, costs, show, find, picked, onOpen }: OrgListProps): ReactElement {
   const [sort, setSort] = useState<Sort | null>(null), now = new Date()
   const bands = useMemo(() => {
     const all = show === 'away' ? [{ id: 'away', name: 'Archived', teams: teams.filter(PICK.away) }] : groups.map((g) => ({ ...g, teams: g.teams.filter(PICK[show]) }))
@@ -99,11 +98,10 @@ export function OrgList({ teams, groups, costs, show, find, picked, unseen, onOp
                 cells={[
                   <span key="n" className="k-row org-name">
                     <Mark state={t.state} size={16} />
-                    <span className="k-b5 k-ell" title={t.name}>{t.name}</span>
-                    {unseen.has(t.id) && <i className="org-dot" role="img" aria-label="has a message you have not read" title="A message you have not read" />}
+                    <TeamName t={t} strong />
                   </span>,
                   <span key="p" className={`k-ell${t.purpose && !why ? ' k-f2' : ' k-m'}`} style={{ display: 'block' }} title={t.purpose || undefined}>{why || t.purpose || 'It has no purpose yet'}</span>,
-                  <span key="s" className={`k-t13 ${t.state === 'ask' ? 'k-ask' : t.state === 'bad' ? 'k-bad' : 'k-m'}`}>{t.says}</span>,
+                  <span key="s" className={`k-t13 ${t.state === 'ask' || t.open ? 'k-ask' : t.state === 'bad' ? 'k-bad' : 'k-m'}`}>{t.says}</span>,
                   <span key="u" className="k-t13 k-m">{lastUsed(t, now)}</span>,
                   <span key="c" className="k-m">{costs ? dollars(costs.get(t.id) ?? 0) : ''}</span>,
                 ]}

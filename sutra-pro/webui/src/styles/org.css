@@ -2,6 +2,8 @@
 
 /* ---- the circles and the card beside them ---- */
 .k-bd.fix > .org-map { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+/* without WebGL the list ends where the card begins */
+.org-map:has(> .org-card) .gl-off { margin-right: 344px; }
 .org-card { position: absolute; top: 18px; right: 32px; width: 288px; max-height: calc(100% - 82px); padding: 12px 8px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card); display: flex; flex-direction: column; gap: 8px; }
 .org-card > .k-find { flex: none; width: auto; margin: 0 8px; }
 .org-rows { min-height: 0; overflow-y: auto; scrollbar-width: thin; }
@@ -63,9 +65,8 @@
 .org-nopurpose { gap: 10px; }
 .org-purpose { gap: 8px; }
 .org-purpose textarea { resize: vertical; }
-.org-rename { position: relative; display: block; font-weight: 400; }
+.org-rename { display: block; font-weight: 400; }
 .org-rename .k-in { min-height: 32px; padding: 5px 10px; font-weight: 600; }
-.org-rename > [role='alert'] { position: absolute; z-index: 1; left: 0; top: 38px; max-width: 260px; padding: 6px 10px; border: 1px solid var(--border2); border-radius: var(--radius-sm); background: var(--pop); white-space: normal; }
 
 /* ---- the record of one of the five ---- */
 .org-lines { list-style: none; margin: 0; padding: 0; font-size: 14px; line-height: 20px; color: var(--fg2); }

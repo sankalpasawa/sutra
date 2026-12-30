@@ -38,7 +38,6 @@ export interface TeamPanelProps {
   onEdit: (what: Editing) => void
   onAgent: (job: AgentKey) => void
   onTeam: (id: string) => void
-  onSeen: () => void
   onChanged: () => void
   onClose: () => void
 }
@@ -61,14 +60,14 @@ function doing(job: AgentKey, run: TeamState | null, checks: number | null, asks
 }
 
 /** One team beside the circles or the list: what it is for, who is in it, its rules, whom it works with, and what it did and cost. */
-export function TeamPanel({ team, teams, parts, editing, onEdit, onAgent, onTeam, onSeen, onChanged, onClose }: TeamPanelProps): ReactElement {
+export function TeamPanel({ team, teams, parts, editing, onEdit, onAgent, onTeam, onChanged, onClose }: TeamPanelProps): ReactElement {
   const stamp = `${team.state}|${team.word}|${team.standing?.lastAt ?? ''}`, project = team.standing?.project ?? null
   const state = useRead(() => fetchTeamState(team.id, 0), stamp)
   const map = useRead(() => fetchRunMap(team.id), stamp)
   const made = useRead(() => fetchArtifacts(team.id), stamp)
   const costs = useRead(() => fetchTeamCosts('all'), stamp)
   const plan = useRead(() => (project ? fetchProjectSnapshot(project.id) : Promise.resolve(null)), project?.id ?? '')
-  const [renamed, setRenamed] = useState('')
+  const [renamed, setRenamed] = useState(''), [refused, setRefused] = useState('')
   const run = state.read.status === 'ready' ? (state.read.data.state ?? null) : null
   const checks = map.read.status === 'ready' ? (map.read.data?.checks.run ?? null) : null
   const files = made.read.status === 'ready' ? made.read.data.deliverables.length : 0
@@ -81,24 +80,24 @@ export function TeamPanel({ team, teams, parts, editing, onEdit, onAgent, onTeam
     <SidePanel
       label={name}
       sign={<Mark state={team.state} size={18} />}
-      title={editing === 'name' ? <RenameTeam id={team.id} name={name} onDone={(next) => (setRenamed(next), onEdit(null), onChanged())} /> : name}
+      title={editing === 'name' ? <RenameTeam id={team.id} name={name} refused={refused !== ''} onRefused={setRefused} onDone={(next) => (setRenamed(next), onEdit(null), onChanged())} /> : name}
       actions={<TeamMenu team={team} onEdit={onEdit} />}
       onClose={onClose}
     >
+      {editing === 'name' && refused && <p id="org-rename-says" role="alert" className="k-t13 k-bad k-wrap">{refused} It is still called “{name}”.</p>}
       <Purpose key={team.id} team={team} open={editing === 'purpose'} onOpen={(open) => onEdit(open ? 'purpose' : null)} onKept={onChanged} />
       <div className="k-row org-acts">
         <LinkButton look="primary" to={teamRoute(team.id)}>
           Open it
         </LinkButton>
-        <span onClick={onSeen}>
-          <LinkButton icon="msg" to={teamRoute(team.id, { side: 'chat' })}>
-            Talk to it
-          </LinkButton>
-        </span>
+        <LinkButton icon="msg" to={teamRoute(team.id, { side: 'chat' })}>
+          Talk to it
+        </LinkButton>
       </div>
 
       <Part title="Now">
-        <p className={`k-t14 ${team.state === 'ask' ? 'k-ask' : team.state === 'bad' ? 'k-bad' : 'k-f2'}`}>{nowOf(team, run)}</p>
+        <p className={`k-t14 ${team.state === 'ask' || team.open ? 'k-ask' : team.state === 'bad' ? 'k-bad' : 'k-f2'}`}>{nowOf(team, run)}</p>
+        {team.archived && <p className="k-t13 k-m">It is in the archive.</p>}
         {state.read.status === 'failed' && <NotRead what="What it does now" onRetry={state.again} />}
       </Part>
 
@@ -163,6 +162,7 @@ function nowOf(team: OrgTeam, run: TeamState | null): string {
     return live?.tool ? `${built} ${live.tool}.`.replace(/\.\.$/, '.') : built
   }
   if (team.state === 'ask') return 'It waits for your answer.'
+  if (team.open) return 'Its last work is done, with something left open.'
   if (team.state === 'done') return team.says === 'ready' ? 'Its last work is ready.' : 'Its last work is ready, but not all of its checks passed.'
   if (team.state === 'bad') return 'Its last run did not finish.'
   if (team.state === 'stop') return 'Its last run was stopped. It can go on from there.'

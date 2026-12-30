@@ -122,7 +122,7 @@ describe('the company as circles', () => {
     expect(tree.kids[0]!.kids[0]).toMatchObject({ word: '2 of 8', part: 0.25 })
   })
   it('too many loose teams for one ring share a circle, unless nothing else stands in the company', () => {
-    const many = Array.from({ length: 40 }, (_, i): OrgTeam => ({ id: `t${i}`, name: `T ${i}`, purpose: '', state: 'done', word: 'ready', says: 'ready', part: 1, standing: null, archived: false, sessionId: null }))
+    const many = Array.from({ length: 40 }, (_, i): OrgTeam => ({ id: `t${i}`, name: `T ${i}`, purpose: '', state: 'done', word: 'ready', says: 'ready', part: 1, standing: null, archived: false, open: false, news: false, sessionId: null }))
     const loose = { id: '', name: 'No section', teams: many.slice(1) }
     expect(companyCircles([{ id: 's', name: 'S', teams: many.slice(0, 1) }, loose]).kids.map((k) => k.kids.length)).toEqual([1, 39])
     expect(companyCircles([loose]).kids).toHaveLength(39)

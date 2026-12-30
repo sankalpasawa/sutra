@@ -46,6 +46,7 @@ describe('the seen marker', () => {
 
   it('writes the old UI’s own key and never goes backwards', () => {
     const { store } = fakeStore()
+    rememberSeen('cs_0000000000aa', 3)
     rememberSeen('cs_0000000000aa', 7)
     expect(store[`${SEEN_KEY}cs_0000000000aa`]).toBe('7')
     expect(seenOf('cs_0000000000aa')).toBe(7)
@@ -53,9 +54,10 @@ describe('the seen marker', () => {
     expect(seenOf('cs_0000000000aa')).toBe(7)
   })
 
-  it('reads 0, and never throws, when there is no usable store', () => {
+  it('without a usable store it is kept until the page is closed', () => {
     vi.stubGlobal('localStorage', {})
-    expect(seenOf('cs_0000000000aa')).toBe(0)
-    expect(() => rememberSeen('cs_0000000000aa', 4)).not.toThrow()
+    expect(seenOf('cs_0000000000bb')).toBe(0)
+    rememberSeen('cs_0000000000bb', 4)
+    expect(seenOf('cs_0000000000bb')).toBe(4)
   })
 })

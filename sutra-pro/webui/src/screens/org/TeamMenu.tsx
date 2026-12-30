@@ -19,7 +19,6 @@ export function TeamMenu({ team, onEdit }: { team: OrgTeam; onEdit: (what: Editi
     { label: 'Move to a section', icon: 'folder', off: unread, itemsLabel: 'Move to a section', items: [...doc.sections.map((s) => ({ label: s.name, on: at === s.id, onPick: () => move(s.id, s.name) })), { label: 'No section', on: at === null, onPick: () => move(null, '') }] },
     '-',
     { label: 'What the team knows', sub: 'Your files, rules and what it remembers', icon: 'library', to: knowsRoute(team.id) },
-    { label: 'Its work', icon: 'work', to: '/work' },
     { label: 'Raw chat', sub: 'Every word that was said', icon: 'code', to: rawRoute({ team: team.id }) },
     '-',
     away

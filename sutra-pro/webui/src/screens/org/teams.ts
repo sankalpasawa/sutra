@@ -17,6 +17,10 @@ export interface OrgTeam {
   word: string
   /** The same where there is room: "21 of 50 built". */
   says: string
+  /** It is done, but its last run left something open. */
+  open: boolean
+  /** Its chat has a message that you have not read. */
+  news: boolean
   /** How much of its newest run is built, 0 to 1. */
   part: number
   /** Its runs; null while the server has not said. */
@@ -34,13 +38,13 @@ export const NO_SECTION = 'No section'
 
 const QUIET: Partial<Record<State, string>> = { ask: 'needs you', bad: 'did not finish', stop: 'stopped', wait: 'waiting', next: 'not started', live: 'at work' }
 
-export function orgTeam(t: TeamRow, standing: Standing | null, archived: boolean): OrgTeam {
+export function orgTeam(t: TeamRow, standing: Standing | null, archived: boolean, news: boolean): OrgTeam {
   const state = teamState(t), total = standing?.total ?? 0, done = standing?.done ?? 0
   const built = state === 'live' && total > 0 ? `${done} of ${total}` : ''
-  const unchecked = state === 'done' && /did not pass/.test(t.word)
-  const word = built || (t.queued ? 'waits' : state === 'done' ? (unchecked ? 'not all passed' : 'ready') : (QUIET[state] ?? ''))
-  const says = built ? `${built} built` : t.queued ? 'waits for its turn' : unchecked ? 'ready, not all checks passed' : word
-  return { id: t.id, name: t.name, purpose: t.purpose, state, word, says, part: total > 0 ? done / total : 0, standing, archived, sessionId: t.sessionId }
+  const unchecked = state === 'done' && /did not pass/.test(t.word), open = state === 'done' && Boolean(t.open)
+  const word = built || (t.queued ? 'waits' : state === 'done' ? (unchecked ? 'not all passed' : open ? 'left open' : 'ready') : (QUIET[state] ?? ''))
+  const says = built ? `${built} built` : t.queued ? 'waits for its turn' : unchecked ? 'ready, not all checks passed' : open ? 'something left open' : word
+  return { id: t.id, name: t.name, purpose: t.purpose, state, word, says, open, news, part: total > 0 ? done / total : 0, standing, archived, sessionId: t.sessionId }
 }
 
 /** The teams as they stand together: your sections in their order, then the teams that share a project, then the rest. Archived teams are not among them. */
@@ -62,7 +66,9 @@ export function orgGroups(teams: readonly OrgTeam[], doc: SectionsDoc): OrgGroup
   return out
 }
 
-export const orgTeams = (list: readonly TeamRow[], standing: ReadonlyMap<string, Standing> | null, doc: SectionsDoc): OrgTeam[] => list.map((t) => orgTeam(t, standing?.get(t.id) ?? null, isArchivedTeam(doc, t.id)))
+/** `unread`: the chats that have a message you have not read. */
+export const orgTeams = (list: readonly TeamRow[], standing: ReadonlyMap<string, Standing> | null, doc: SectionsDoc, unread: ReadonlySet<string> = new Set()): OrgTeam[] =>
+  list.map((t) => orgTeam(t, standing?.get(t.id) ?? null, isArchivedTeam(doc, t.id), t.sessionId !== null && unread.has(t.sessionId)))
 
 export const isAtWork = (t: OrgTeam): boolean => t.state === 'live' || t.state === 'wait'
 export const needsYou = (t: OrgTeam): boolean => t.state === 'ask'
