@@ -16,9 +16,9 @@ import { useDiagnostics, useHealth } from '../../hooks/useLogs'
 import { useLiveData } from '../../hooks/useSettings'
 import { howLong, when } from '../../lib/when'
 import { CopyIt } from '../settings/CopyIt'
-import { Part } from '../settings/pieces'
-import { SettingsFrame } from '../settings/SettingsFrame'
-import { tellIndex } from '../settings/useIndexCounts'
+import { Part } from '../../components/ui/settings'
+import { SettingsFrame } from '../../components/ui/SettingsFrame'
+import { tellIndex } from '../../hooks/useIndexCounts'
 import { checkAbout, checkFound, checkLink, checkMark, checkName, checkPlace, checkTodo, healthHead, needsLook } from './healthWords'
 
 /** Words with a command in them. */

@@ -5,8 +5,8 @@ import { Seg, Switch } from '../../components/ui/controls'
 import { Face } from '../../components/ui/Face'
 import { setMotion, setNarrow, setTextSize, setTheme, useMotion, useMotionPick, useNarrow, useTextSize, useTheme } from '../../lib/theme'
 import type { Motion, TextSize, Theme } from '../../lib/theme'
-import { Setting } from './pieces'
-import { SettingsFrame } from './SettingsFrame'
+import { Setting } from '../../components/ui/settings'
+import { SettingsFrame } from '../../components/ui/SettingsFrame'
 
 const MOTIONS: ReadonlyArray<{ value: Motion | 'system'; label: string }> = [
   { value: 'system', label: 'As the computer' },

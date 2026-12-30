@@ -1,8 +1,8 @@
 import { useEffect } from 'react'
-import { fetchDoctor } from '../../api/logs'
-import { fetchNotes } from '../../api/notes'
-import { fetchRecurring } from '../../api/recurring'
-import { createStore } from '../../lib/store'
+import { fetchDoctor } from '../api/logs'
+import { fetchNotes } from '../api/notes'
+import { fetchRecurring } from '../api/recurring'
+import { createStore } from '../lib/store'
 
 /** What the index says beside a page: how many tasks recur, how many notes there are, and whether the health check found something. null is not known yet. */
 export interface IndexCounts {

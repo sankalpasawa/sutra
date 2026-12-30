@@ -7,8 +7,8 @@ import { Button } from '../../components/ui/Button'
 import { Mark, Status } from '../../components/ui/Mark'
 import { useAttentionPrefs, useWriter } from '../../hooks/useSettings'
 import { useKept } from '../../lib/keptRequest'
-import { headOf, Part, Ready, Said, SaveBar, Setting, ShortBox } from './pieces'
-import { SettingsFrame } from './SettingsFrame'
+import { headOf, Part, Ready, Said, SaveBar, Setting, ShortBox } from '../../components/ui/settings'
+import { SettingsFrame } from '../../components/ui/SettingsFrame'
 
 interface Form {
   start: string

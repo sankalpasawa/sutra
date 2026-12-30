@@ -5,7 +5,7 @@ import type { Effort, ModelRow, ModelsData, PolicyEdits } from '../../../api/mod
 import { Button } from '../../../components/ui/Button'
 import { Seg, Select, Switch } from '../../../components/ui/controls'
 import { useWriter } from '../../../hooks/useSettings'
-import { Part, problemOf, Said, Setting } from '../pieces'
+import { Part, problemOf, Said, Setting } from '../../../components/ui/settings'
 import type { Maker } from './modelWords'
 
 const EFFORT_WORDS: ReadonlyArray<{ value: Effort; label: string }> = [

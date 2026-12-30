@@ -11,7 +11,7 @@ import { Row, Table } from '../../components/ui/lists'
 import { useLiveData, useWriter } from '../../hooks/useSettings'
 import { teamRoute } from '../../lib/routes'
 import { CopyIt } from './CopyIt'
-import { Part, problemOf, Ready, Said } from './pieces'
+import { Part, problemOf, Ready, Said } from '../../components/ui/settings'
 
 const FOLDER_COLS = [{ name: 'Folder', width: 'minmax(0,1.6fr)' }, { name: 'Project', width: 'minmax(0,1fr)' }, { name: 'The team may', width: '160px' }]
 const MAY: ReadonlyArray<{ value: Access; label: string }> = [

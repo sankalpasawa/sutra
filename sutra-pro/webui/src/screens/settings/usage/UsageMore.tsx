@@ -9,7 +9,7 @@ import { useLiveData, useTeams } from '../../../hooks/useSettings'
 import { modelName } from '../../../lib/modelNames'
 import { moneyCell, tokens } from '../../../lib/money'
 import { howLong, when } from '../../../lib/when'
-import { Ready } from '../pieces'
+import { Ready } from '../../../components/ui/settings'
 import { agentName } from './usageWords'
 
 const STEPS = [

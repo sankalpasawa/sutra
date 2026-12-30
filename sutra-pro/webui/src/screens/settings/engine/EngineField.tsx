@@ -2,7 +2,7 @@ import type { ReactElement } from 'react'
 import type { EngineRow, FormValue } from '../../../api/engineSettings'
 import { Button } from '../../../components/ui/Button'
 import { Seg, Select, Switch } from '../../../components/ui/controls'
-import { Setting, ShortBox, Yours } from '../pieces'
+import { Setting, ShortBox, Yours } from '../../../components/ui/settings'
 import type { FieldWords } from '../../../lib/engineGroups'
 
 const BUILDERS = ['1', '2', '3', '4'].map((value) => ({ value, label: value }))

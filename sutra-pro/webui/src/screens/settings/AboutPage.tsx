@@ -17,8 +17,8 @@ import { useLiveData, useUpdateSetting, useWriter } from '../../hooks/useSetting
 import type { Loaded } from '../../hooks/useSettings'
 import { day, when } from '../../lib/when'
 import { CopyIt } from './CopyIt'
-import { Part, problemOf, Ready, Said, Setting } from './pieces'
-import { SettingsFrame } from './SettingsFrame'
+import { Part, problemOf, Ready, Said, Setting } from '../../components/ui/settings'
+import { SettingsFrame } from '../../components/ui/SettingsFrame'
 
 /** The states of the last look that say a newer version is there (sutra_app/ops/update_state.py). */
 const NEWER = ['available', 'downloading', 'ready', 'tell_only', 'installing']

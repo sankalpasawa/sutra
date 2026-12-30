@@ -11,8 +11,8 @@ import { Mark } from '../../components/ui/Mark'
 import { useWorkdir, useWriter } from '../../hooks/useSettings'
 import { useKept } from '../../lib/keptRequest'
 import { exampleFolder } from '../../lib/paths'
-import { headOf, Part, problemOf, Ready, Said } from './pieces'
-import { SettingsFrame } from './SettingsFrame'
+import { headOf, Part, problemOf, Ready, Said } from '../../components/ui/settings'
+import { SettingsFrame } from '../../components/ui/SettingsFrame'
 import { Inside, ProjectFolders } from './WorkdirFolders'
 
 /** The folder dialog of the desktop app (desktop/src/preload.js). In a browser there is none, and the path is written by hand. */

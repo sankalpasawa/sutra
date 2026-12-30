@@ -10,9 +10,9 @@ import { UndoToast } from '../../components/ui/Toast'
 import { useNotes, useWriter } from '../../hooks/useSettings'
 import { useKept } from '../../lib/keptRequest'
 import { longDate } from '../../lib/when'
-import { headOf, Part, problemOf, Ready, Said } from './pieces'
-import { SettingsFrame } from './SettingsFrame'
-import { tellIndex } from './useIndexCounts'
+import { headOf, Part, problemOf, Ready, Said } from '../../components/ui/settings'
+import { SettingsFrame } from '../../components/ui/SettingsFrame'
+import { tellIndex } from '../../hooks/useIndexCounts'
 
 const EXAMPLE: Record<NoteGroup, string> = { 'about-you': 'Who you are, in one line', work: 'Something that is true for a while', preferences: 'Add how you like it' }
 const NAME: Record<NoteGroup, string> = { 'about-you': 'About you', work: 'Your work', preferences: 'How you like it done' }
