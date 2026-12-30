@@ -28,6 +28,7 @@ FEED_IMPORTS = {
     "sutra_app.orchestrator.runs",                   # `LIVE_FILE` and `LIVE_SCHEMA`: two names, read inside the function that needs them
     "sutra_app.orchestrator.direct_running",         # `answering`: whether a turn is in flight
     "sutra_app.orchestrator.api.chat",               # `ID_PATTERN`: the pattern of every id in a URL
+    "sutra_app.orchestrator.session_feed.own_calls",   # reads one file of the run folder; it is scanned here as well
     "sutra_app.orchestrator.api.deps",               # the response class and `services_of`
     "sutra_app.orchestrator.session_feed",
     "sutra_app.orchestrator.session_feed.claude",
@@ -80,7 +81,7 @@ def feed_scanner(monkeypatch):
 
 
 def test_no_source_of_the_session_feed_can_write(feed_scanner, monkeypatch):
-    assert [p.name for p in SOURCES] == ["__init__.py", "claude.py", "clean.py", "cursor.py", "engine.py", "session_feed.py"]
+    assert [p.name for p in SOURCES] == ["__init__.py", "claude.py", "clean.py", "cursor.py", "engine.py", "own_calls.py", "session_feed.py"]
     for path in SOURCES:
         assert feed_scanner(path.read_text(encoding="utf-8"), routes=path.parent.name == "api") == [], path.name
     monkeypatch.undo()

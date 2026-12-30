@@ -8,7 +8,7 @@ the same for a builder and a function agent. The planner's and the judge's calls
 
 This module finds the run folder of an agent's chat session and serves those rows by the SAME byte
 cursor as a Claude file (`cursor._backward` / `cursor._forward`, so tailing, paging back, the page budget and a torn last line behave identically), keeping
-only the rows whose `fn` is this agent, each cleaned like a Claude record (`clean.clean_event`: secrets, credential shapes, the 20,000-character cut).
+only the rows whose `fn` is this agent and that this run made itself (`own_calls`: a run that goes on from an earlier one starts with a copy of its rows), each cleaned like a Claude record (`clean.clean_event`: secrets, credential shapes, the 20,000-character cut).
 
 Guards (read only throughout; the client names only the chat session id):
 
@@ -43,6 +43,7 @@ from sutra_app.orchestrator.session_feed.claude import Resolved, locate
 from sutra_app.orchestrator.session_feed.clean import (SURROGATE, TOO_LONG, UNREADABLE, STRING_CAP, Parsed, clean_event, scrub_value, texts_of, unencodable,
                                                        unreadable_event)
 from sutra_app.orchestrator.session_feed.cursor import FileSource, Line, Page, iter_lines
+from sutra_app.orchestrator.session_feed.own_calls import EVENTS_FILE, own_calls
 from sutra_app.orchestrator.vault.guards import inside, safe_child
 from sutra_app.orchestrator.vault.transcripts import SESSION_ID, default_projects_dir, encode_cwd
 
@@ -242,6 +243,18 @@ def iso_of_row(row: dict, mtime: float | None) -> str | None:
         return None
 
 
+def _first_own(run_real: str) -> int:
+    """The number of the first call that this run made itself; the rows before it are copies of the run it went on from."""
+    path, _ = _file(run_real, EVENTS_FILE)
+    try:
+        if path is None:
+            return 0
+        st = os.stat(path)
+        return own_calls(path, st.st_mtime_ns, st.st_size).first
+    except OSError:
+        return 0
+
+
 class _AgentRows:
     """The reader `cursor._backward` and `cursor._forward` drive, for `calls.jsonl`: a line that is not a row of this agent is `blank` (not a record of this
     feed at all: not served, not counted, but the cursor moves past it), a row of the agent is a `call` event. Each line is parsed and cleaned once. `mtime` is
@@ -249,8 +262,9 @@ class _AgentRows:
 
     oversize_visible = False       # a line too long for a window may be any agent's row: only a forward read, which can see its front, says whose it is
 
-    def __init__(self, agent: str, scrub: Callable[[Any], Any] | None, q: str, mtime: float | None = None) -> None:
+    def __init__(self, agent: str, scrub: Callable[[Any], Any] | None, q: str, mtime: float | None = None, first: int = 0) -> None:
         self.agent = agent
+        self.first = first
         self.mtime = mtime
         self.scrub = scrub
         self.needle = q.casefold()
@@ -271,7 +285,7 @@ class _AgentRows:
                 row = json.loads(line.data.decode("utf-8", errors="replace"))
             except (ValueError, RecursionError):
                 row = None
-            if isinstance(row, dict) and row.get("fn") == self.agent:
+            if isinstance(row, dict) and row.get("fn") == self.agent and not (isinstance(row.get("id"), int) and row["id"] < self.first):
                 if unencodable(row):
                     found = (Parsed(UNREADABLE, None, "", False, SURROGATE), unreadable_event(line.off, line.end, SURROGATE))
                 else:
@@ -362,7 +376,7 @@ def page_of_engine(db: Database, store: Any, session_id: str, *, scrub: Callable
         if not live:
             out["source"] = "none"                      # nothing was ever written and nothing is being written: there is nothing to show
         return out
-    rows = _AgentRows(name, scrub, q or "", source.mtime)
+    rows = _AgentRows(name, scrub, q or "", source.mtime, _first_own(found.run_real))
     page = _read(source, rows, after=after, before=before, limit=limit)
     out.update(events=page.events, next_after=page.next_after, prev_before=page.prev_before, size=source.size, reset=page.reset, truncated=page.truncated)
     if page.window is not None:                          # the first page (no cursor, or a reset): the figures of the agent
@@ -384,7 +398,7 @@ def jsonl_of_engine(db: Database, store: Any, session_id: str, *, scrub: Callabl
         source, why = None, "file_missing"
     if source is None:
         return session_feed.Jsonl("none", why, b"", False)
-    rows = _AgentRows(found.agent["name"], scrub, "", source.mtime)
+    rows = _AgentRows(found.agent["name"], scrub, "", source.mtime, _first_own(found.run_real))
     out: list[bytes] = []
     total = 0
     for line in iter_lines(source):

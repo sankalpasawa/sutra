@@ -1,25 +1,33 @@
-"""The Raw AI chat of a run: Sutra's own reader of `calls.jsonl` and `agent_live.json` for the debugger view (not a J2 file).
+"""The Raw AI chat of a run: Sutra's own reader of `calls.jsonl`, `events.jsonl` and `agent_live.json` for the debugger view (not a J2 file).
 
-    call_list(run_dir, offset=0, limit=DEFAULT_LIMIT, q="", fn="", newest=False)   {total, matched, offset, limit, usd, fns, calls: [row]}:
-                                 every AI call of the run in file order (`newest`: the last one first), each row the call's metadata and a short preview of its prompt and reply, never the full text
-                                 (the full call is `/api/call?id=`). `q` keeps the calls whose function, model, system prompt, prompt or
-                                 raw reply hold it (case-insensitive), `fn` those of one function; `matched` counts them, `total` counts
-                                 every call, `usd` is what every call of the run cost and `fns` who made them, with how many each.
-    live_tail(run_dir)           {at, agents: {name: {call, since, text, tool, tools}}}: what each working agent has written so far
+    call_list(run_dir, offset=0, limit=DEFAULT_LIMIT, q="", fn="", newest=False, scrub=None)
+                                 {total, unkept, matched, offset, limit, usd, fns, after, calls: [row]}: every AI call that the run made itself, in the order
+                                 they ended (`newest`: the last one first). Each row is the call's metadata and a short preview of its prompt and reply, never
+                                 the full text (the full call is `/api/call?id=`). The engine keeps no words of some calls (those that plan, judge and sum up)
+                                 nor of one that broke off: they are rows too, with `kept` false, no `id`, and a `ref` that names them; `unkept` counts them.
+                                 A run that went on from an earlier one (`after` names that one, else None) has copies of its calls in the same file: they are
+                                 left out.
+                                 `q` keeps the calls whose function, model, system prompt, prompt or raw reply hold it (case-insensitive), `fn` those of one
+                                 function; `matched` counts them, `total` counts every call, `usd` is what every call of the run cost and `fns` who made them,
+                                 with how many each.
+    live_tail(run_dir, scrub=None)   {at, agents: {name: {call, since, text, tool, tools}}}: what each working agent has written so far
                                  (`agent_live.json`, D133), the text capped to LIVE_TEXT_CHARS; {} agents when there is no live file.
 
-Both read the folder only; a missing folder, a torn line or a file that is not ours reads as empty. The route adapter
-(`api/rawchat.py`) redacts what these return, as every engine route does.
+Both read the folder only; a missing folder, a torn line or a file that is not ours reads as empty. `scrub` takes the secrets out of a text and works before
+anything is cut, so that no half of one is left.
 """
 import json
 import os
-from collections import Counter, deque
+from collections import Counter
+from collections.abc import Callable
+from datetime import datetime
 from typing import Any, Optional
 
 __all__ = ["call_list", "live_tail", "row_of", "DEFAULT_LIMIT", "MAX_LIMIT", "PREVIEW_CHARS", "LIVE_TEXT_CHARS", "Q_CHARS"]
 
 DEFAULT_LIMIT = 200       # rows per page when the client does not ask
 MAX_LIMIT = 500           # the most rows one answer carries
+PREVIEW_FROM = 4000       # the beginning of a text that its preview is made of
 PREVIEW_CHARS = 160       # the prompt and reply previews of a row
 REASON_CHARS = 240        # the call's own reason line, cut
 LIVE_TEXT_CHARS = 20000   # the most of one agent's live text sent
@@ -29,23 +37,26 @@ LIVE_FILE = "agent_live.json"
 LIVE_SCHEMA = "agent-live/1"
 
 
-def _short(value: Any, n: int) -> str:
+def _short(value: Any, n: int, scrub: Callable[[Any], Any]) -> str:
     text = value if isinstance(value, str) else ""
-    text = " ".join(text.split())
-    return text if len(text) <= n else text[: n - 1].rstrip() + "…"
+    front = " ".join(scrub(text[:PREVIEW_FROM]).split())
+    if len(front) <= n < len(text):              # it began with much white space: only the whole text says what comes next
+        front = " ".join(scrub(text).split())
+    return front if len(front) <= n else front[: n - 1].rstrip() + "…"
 
 
 def _num(value: Any) -> Optional[float]:
     return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
 
 
-def row_of(rec: dict) -> dict:
+def row_of(rec: dict, scrub: Callable[[Any], Any] = lambda text: text) -> dict:
     """One call as a list row: metadata and previews, no full text."""
     tokens = rec.get("tokens") if isinstance(rec.get("tokens"), dict) else None
     chars = rec.get("chars") if isinstance(rec.get("chars"), dict) else {}
     system, prompt, raw = (rec.get(k) if isinstance(rec.get(k), str) else "" for k in ("system", "prompt", "raw"))
     return {
         "id": rec.get("id"),
+        "kept": True,
         "t": rec.get("t") if isinstance(rec.get("t"), str) else None,
         "seconds": _num(rec.get("seconds")),
         "fn": rec.get("fn") if isinstance(rec.get("fn"), str) else "",
@@ -58,9 +69,9 @@ def row_of(rec: dict) -> dict:
         "tokens": {"input": _num(tokens.get("input")), "output": _num(tokens.get("output"))} if tokens else None,
         "chars": {"system": len(system), "prompt": len(prompt), "reply": len(raw),
                   "total": _num(chars.get("prompt")) or len(system) + len(prompt)},
-        "reason": _short(rec.get("reason"), REASON_CHARS) or None,
-        "prompt_preview": _short(prompt, PREVIEW_CHARS),
-        "reply_preview": _short(raw, PREVIEW_CHARS),
+        "reason": _short(rec.get("reason"), REASON_CHARS, scrub) or None,
+        "prompt_preview": _short(prompt, PREVIEW_CHARS, scrub),
+        "reply_preview": _short(raw, PREVIEW_CHARS, scrub),
     }
 
 
@@ -80,40 +91,112 @@ def _clamp(value: Any, default: int, low: int, high: int) -> int:
     return max(low, min(high, n))
 
 
-def call_list(run_dir: Optional[str], offset: Any = 0, limit: Any = DEFAULT_LIMIT, q: Any = "", fn: Any = "", newest: bool = False) -> dict:
+def _clock(at: Any) -> Optional[str]:
+    """The moment of an event as `calls.jsonl` writes the time: the clock of this computer."""
+    try:
+        return datetime.fromisoformat(at.replace("Z", "+00:00")).astimezone().strftime("%H:%M:%S")
+    except (AttributeError, ValueError, OSError, OverflowError):
+        return None
+
+
+def _unkept_row(request: dict, n: int) -> dict:
+    """A call of which only the usage is known."""
+    text = {k: request.get(k) if isinstance(request.get(k), str) else None for k in ("fn", "model", "provider")}
+    read, wrote = _num(request.get("tokens_in")), _num(request.get("tokens_out"))
+    return {"id": None, "ref": f"u{n}", "kept": False, "ok": request.get("ok") is not False, "t": _clock(request.get("at")), "seconds": _num(request.get("seconds")),
+            **text, "fn": text["fn"] or "", "usd": _num(request.get("usd")), "tokens": {"input": read, "output": wrote} if read or wrote else None}
+
+
+def _own_calls(run_dir: str):
+    from sutra_app.orchestrator.session_feed.own_calls import EVENTS_FILE, NOTHING, own_calls
+    path = os.path.join(run_dir, EVENTS_FILE)
+    try:
+        st = os.stat(path)
+        return own_calls(path, st.st_mtime_ns, st.st_size)
+    except OSError:
+        return NOTHING
+
+
+def call_list(run_dir: Optional[str], offset: Any = 0, limit: Any = DEFAULT_LIMIT, q: Any = "", fn: Any = "", newest: bool = False,
+              scrub: Callable[[Any], Any] = lambda text: text) -> dict:
+    from sutra_app.orchestrator.session_feed.own_calls import number_of
     offset = _clamp(offset, 0, 0, 10 ** 9)
     limit = _clamp(limit, DEFAULT_LIMIT, 1, MAX_LIMIT)
     needle = (q if isinstance(q, str) else "").strip().lower()[:Q_CHARS]
-    total = matched = 0
+    own = _own_calls(run_dir) if run_dir else None
+    requests = own.requests if own else ()
+    place: dict = {}                             # the number of a call: its request, the last one when it was tried again
+    for i, request in enumerate(requests):
+        if (number := number_of(request)) is not None:
+            place[number] = i
+    total = 0
     usd = 0.0
     fns: Counter = Counter()
-    rows: deque = deque(maxlen=offset + limit if newest else None)      # the newest ones are known only at the end of the file
+    found: list = []                             # (its place, where its line begins in the file or None)
+    kept = set()
     path = os.path.join(run_dir, CALLS_FILE) if run_dir else None
+
+    def count(who: str, cost: Any) -> None:
+        nonlocal total, usd
+        total += 1
+        usd += _num(cost) or 0
+        fns[who] += 1
+
     if path and os.path.isfile(path):
-        with open(path, encoding="utf-8", errors="replace") as f:
+        with open(path, "rb") as f:
+            start = 0
             for line in f:
-                try:
-                    rec = json.loads(line)
-                except ValueError:
+                at, start = start, start + len(line)
+                rec = _record(line)
+                if rec is None or (isinstance(rec.get("id"), int) and rec["id"] < own.first):
                     continue
-                if not isinstance(rec, dict):
-                    continue
-                total += 1
-                usd += _num(rec.get("usd")) or 0
+                i = place.get(rec.get("id"))
+                kept.add(i)
                 who = rec.get("fn") if isinstance(rec.get("fn"), str) else ""
-                fns[who] += 1
-                if fn and who != fn:
-                    continue
-                if needle and not _matches(rec, needle):
-                    continue
-                if newest or offset <= matched < offset + limit:
-                    rows.append(row_of(rec))
-                matched += 1
-    return {"total": total, "matched": matched, "offset": offset, "limit": limit, "q": needle, "usd": round(usd, 6),
-            "fns": [{"fn": name, "calls": n} for name, n in fns.items()], "calls": list(reversed(rows))[offset:] if newest else list(rows)}
+                count(who, rec.get("usd") if i is None else requests[i].get("usd"))
+                if (not fn or who == fn) and (not needle or _matches(rec, needle)):
+                    found.append((len(requests) if i is None else i, at))
+    for i, request in enumerate(requests):
+        if i in kept:
+            continue
+        who = request.get("fn") if isinstance(request.get("fn"), str) else ""
+        count(who, request.get("usd"))
+        if (not fn or who == fn) and not needle:
+            found.append((i, None))
+    found.sort(key=lambda x: x[0])               # it keeps the order of the file where the places are the same
+    if newest:
+        found.reverse()
+    rows = [_unkept_row(requests[i], i) if at is None else row_of(_record_at(path, at), scrub) for i, at in found[offset:offset + limit]]
+    return {"total": total, "unkept": len(requests) - len(kept - {None}), "matched": len(found), "offset": offset, "limit": limit, "q": needle, "usd": round(usd, 6),
+            "fns": [{"fn": name, "calls": n} for name, n in fns.items()], "after": _before(run_dir) if own and own.went_on else None, "calls": rows}
 
 
-def live_tail(run_dir: Optional[str]) -> dict:
+def _record(line: bytes) -> Optional[dict]:
+    try:
+        rec = json.loads(line.decode("utf-8", errors="replace"))
+    except ValueError:
+        return None
+    return rec if isinstance(rec, dict) else None
+
+
+def _record_at(path: str, at: int) -> dict:
+    with open(path, "rb") as f:
+        f.seek(at)
+        return _record(f.readline()) or {}
+
+
+def _before(run_dir: str) -> str:
+    """The run that this one went on from; "" when its record does not name it."""
+    try:
+        with open(os.path.join(run_dir, "task.json"), encoding="utf-8") as f:
+            task = json.load(f)
+    except (OSError, ValueError):
+        return ""
+    seed = task.get("seed_from") if isinstance(task, dict) else None
+    return seed if isinstance(seed, str) else ""
+
+
+def live_tail(run_dir: Optional[str], scrub: Callable[[Any], Any] = lambda text: text) -> dict:
     empty = {"at": None, "agents": {}}
     if not run_dir:
         return empty
@@ -128,8 +211,8 @@ def live_tail(run_dir: Optional[str]) -> dict:
     for name, entry in list(doc["agents"].items())[:64]:
         if not isinstance(name, str) or not isinstance(entry, dict):
             continue
-        text = entry.get("text") if isinstance(entry.get("text"), str) else ""
+        text = scrub(entry["text"]) if isinstance(entry.get("text"), str) else ""
         agents[name] = {"call": entry.get("call"), "since": _num(entry.get("since")), "step": _num(entry.get("step")),
-                        "text": text[-LIVE_TEXT_CHARS:], "tool": entry.get("tool") if isinstance(entry.get("tool"), str) else "",
+                        "text": text[-LIVE_TEXT_CHARS:], "tool": scrub(entry["tool"]) if isinstance(entry.get("tool"), str) else "",
                         "tools": _num(entry.get("tools")) or 0}
     return {"at": _num(doc.get("at")), "agents": agents}

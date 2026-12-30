@@ -132,6 +132,19 @@ def test_a_function_session_of_an_older_run_reads_that_runs_folder(rig):
     assert rig.page(old_identity)["agent"]["run_id"] == rig.t.row(rig.task).run_id
 
 
+def test_a_run_that_went_on_from_another_does_not_show_the_calls_of_that_one(rig):
+    """`_AgentRows._look`: the row's number against `_first_own`. The copies would stand there with the date of this run."""
+    rig.write(call(3) + call(7) + call(8) + call(9, "W-4"))
+    used = lambda n: ev("usage", fn="W-3", call_ref=f"{rig.run_dir.name}:{n}")                 # noqa: E731
+    write = lambda *events: (rig.run_dir / "events.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events), encoding="utf-8")       # noqa: E731
+    write(ev("run.started", seed="rehydrated"), used(8), used(7))
+    assert ids(rig.page(rig.w3)) == [7, 8]
+    data = engine.jsonl_of_engine(rig.t.db, rig.t.store, rig.w3, scrub=rig.scrub).data
+    assert [json.loads(line)["id"] for line in data.splitlines()] == [7, 8]
+    write(ev("run.started", seed="fresh"), used(8), used(7))
+    assert ids(rig.page(rig.w3)) == [3, 7, 8]
+
+
 def test_no_run_and_no_calls_are_pages_with_a_reason_not_errors(rig, tenv):  # noqa: F811
     waiting = tenv.new(text="queued only", title="Not started").id           # a step node of a task that has no run folder yet
     node = tenv.one("SELECT id FROM graph_nodes WHERE task_id = ?", waiting)

@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from sutra_app.engine import rawchat
 from sutra_app.engine.api import mount
+from sutra_app.orchestrator.redact import Redactor
 
 
 def call(n, fn="identity", **more):
@@ -78,6 +79,83 @@ def test_scope_rules_are_the_engine_routes_own(api):
     idle = client.get("/api/calls?dept=web").json()                                       # no run yet: an empty list
     assert idle["calls"] == [] and idle["total"] == 0 and idle["mode"] == "idle"
     assert client.get("/api/agent-live?dept=web").json()["agents"] == {}
+
+
+def asked(run, n=None, fn="adaptation", **more):
+    """One request of a run as `events.jsonl` holds it: `n` is the number of its row in `calls.jsonl`."""
+    return json.dumps({"t": "usage", "at": "2026-12-20T10:00:00Z", "fn": fn, "provider": "claude", "model": "sonnet", "purpose": "agent_turn", "usd": 1.0, "tokens_in": 5,
+                       "tokens_out": 2, "seconds": 3.0, "ok": True, "call_ref": f"{run}:{n}" if n else "r:12", **more})
+
+
+def test_a_call_whose_words_were_not_kept_is_a_row_and_counts(api):
+    svc, client = api
+    run = "j2-20261220-100000-0001"
+    events = [asked(run, 1, "identity", usd=0.01), asked(run, purpose="plan", usd=2.0), asked(run, 2, "W-1", ok=False, usd=0.5), asked(run, 2, "W-1", usd=0.02)]
+    svc.add_run("web", run, files={"calls.jsonl": call(1) + "\n" + call(2, "W-1") + "\n" + call(3) + "\n", "events.jsonl": "\n".join(["{torn", *events]) + "\n"})
+    read = lambda more="": client.get(f"/api/calls?dept=web&run={run}{more}").json()                 # noqa: E731
+    body = read()
+    assert (body["total"], body["unkept"], body["matched"], body["after"]) == (5, 2, 5, None)
+    assert body["usd"] == round(0.01 + 2.0 + 0.5 + 0.02 + 0.03, 6), "a call without its event yet costs what its own row says"
+    assert [(c["id"], c.get("ref"), c["kept"], c["fn"]) for c in body["calls"]] == [
+        (1, None, True, "identity"), (None, "u1", False, "adaptation"), (None, "u2", False, "W-1"), (2, None, True, "W-1"), (3, None, True, "identity")]
+    plan, broken = body["calls"][1:3]
+    assert plan["ok"] is True and broken["ok"] is False and plan["usd"] == 2.0 and plan["tokens"] == {"input": 5, "output": 2} and len(plan["t"]) == 8
+    assert [c.get("ref") or c["id"] for c in read("&order=new&limit=2&offset=1")["calls"]] == [2, "u2"]
+    assert [c["ref"] for c in read("&fn=adaptation")["calls"]] == ["u1"] and {f["fn"]: f["calls"] for f in body["fns"]} == {"identity": 2, "W-1": 2, "adaptation": 1}
+    assert [c["id"] for c in read("&q=prompt")["calls"]] == [1, 2, 3], "a word is found only where words were kept"
+
+
+def test_a_run_whose_only_call_broke_off_has_that_call(api):
+    svc, client = api
+    run = "j2-20261220-100000-0002"
+    svc.add_run("web", run, files={"events.jsonl": asked(run, 1, "identity", ok=False, usd=0.08, tokens_in=None, tokens_out=None) + "\n"})
+    body = client.get(f"/api/calls?dept=web&run={run}").json()
+    assert (body["total"], body["unkept"], body["usd"]) == (1, 1, 0.08) and body["calls"][0]["ok"] is False and body["calls"][0]["tokens"] is None
+
+
+def test_the_calls_of_the_run_before_it_are_not_calls_of_this_run(api):
+    svc, client = api
+    run, before = "j2-20261220-110000-0003", "j2-20261220-100000-0001"
+    started = json.dumps({"t": "run.started", "seed": "rehydrated"})
+    svc.add_run("web", run, files={"calls.jsonl": "\n".join([call(1), call(2, "W-1"), call(5, "W-2"), call(6)]) + "\n", "task.json": {"seed_from": before},
+                                   "events.jsonl": "\n".join([started, asked(run, 5, "W-2", usd=0.05), asked(run, 6, "identity", usd=0.06)]) + "\n"})
+    body = client.get(f"/api/calls?dept=web&run={run}").json()
+    assert [c["id"] for c in body["calls"]] == [5, 6] and body["total"] == 2 and body["usd"] == 0.11 and body["after"] == before
+    assert client.get(f"/api/call?dept=web&run={run}&id=1").status_code == 200, "a call that a link names is still read"
+    fresh = "j2-20261220-120000-0004"
+    svc.add_run("web", fresh, files={"calls.jsonl": call(1) + "\n", "events.jsonl": started + "\n"})
+    body = client.get(f"/api/calls?dept=web&run={fresh}").json()
+    assert body["total"] == 0 and body["after"] == "", "it has made no call yet, and its record does not name the run before it"
+
+
+def test_the_calls_of_a_deleted_team_are_read_and_say_that_it_is_deleted(api):
+    svc, client = api
+    svc.add_department("old", "Old site", archived=True)
+    ref = svc.add_run("old", files={"calls.jsonl": call(1) + "\n"})
+    body = client.get(f"/api/calls?dept=old&run={ref.run_id}").json()
+    assert body["project"] == {"name": "Old site", "deleted": True} and body["total"] == 1
+    assert client.get("/api/calls?dept=web").json()["project"] == {"name": "Web", "deleted": False}
+
+
+KNOWN = 'a"known\\secret-0001'
+LONG = "long-known-secret-" + "z" * 106
+TYPED = "sk-ant-api03-" + "a" * 48
+TOKEN = "ghp_" + "b" * 36
+
+
+@pytest.mark.parametrize("secret", [KNOWN, LONG, TYPED, TOKEN])
+def test_a_secret_is_in_no_view_of_a_call(api, secret):
+    svc, client = api
+    svc.redact = Redactor(environ={"MY_API_KEY": KNOWN, "OTHER_TOKEN": LONG})
+    said = "x" * 100 + " " + secret + " and more " + "y" * 200                          # the preview of 160 characters ends inside the long one
+    padded = " " * 3950 + "key " + secret + " end"
+    live = {"schema": "agent-live/1", "agents": {"W-1": {"text": said + "t" * (rawchat.LIVE_TEXT_CHARS - 220), "tool": secret}}}
+    ref = svc.add_run("web", files={"calls.jsonl": call(1, raw=said, prompt=padded, system=said, reason=said, reply={"say": said}) + "\n", "agent_live.json": live})
+    for path in ("/api/calls?", "/api/call?id=1&", "/api/agent-live?"):
+        got = client.get(f"{path}dept=web&run={ref.run_id}")
+        text = json.dumps(got.json(), ensure_ascii=False).replace('\\"', '"').replace("\\\\", "\\")
+        assert got.status_code == 200 and "[redacted]" in text
+        assert not [i for i in range(len(secret) - 11) if secret[i:i + 12] in text], (path, "a part of it is left")
 
 
 def test_answers_are_redacted(api):
