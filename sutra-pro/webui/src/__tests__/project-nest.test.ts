@@ -71,6 +71,8 @@ describe('buildProjectNest', () => {
     [{ state: 'cancelled', failure_reason: 'stopped by you', run_id: null }, {}, ['next', 'not started']],
     [{ state: 'cancelled', failure_reason: 'cancelled: a step it needed did not finish', run_id: null }, {}, ['stop', 'left out']],
     [{ state: 'cancelled', failure_reason: 'waiting task tsk_1 did not finish', run_id: null }, {}, ['stop', 'left out']],
+    [{ state: 'cancelled', failure_reason: 'not approved: you said no', run_id: null }, {}, ['stop', 'left out']],
+    [{ state: 'cancelled', failure_reason: 'a step it needed was not approved', run_id: null }, {}, ['stop', 'left out']],
   ] as Array<[Partial<ProjectNode>, Partial<TeamPart>, string[]]>)('a team without workflows says how it stands: %o %o', (over, more, said) => {
     expect(alone(over, more)).toEqual(said)
   })

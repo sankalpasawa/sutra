@@ -40,8 +40,8 @@ const STATE: Record<NodeStateWire, State> = {
 /** The server holds every step of a plan while one thing of it waits for a yes. Only the step that a question names needs you. */
 const HELD: readonly NodeStateWire[] = ['awaiting_approval', 'awaiting_system']
 
-/** A team that you stopped before it began can still begin: "Go on" lets it. One whose team before it did not finish is left out. */
-const ownState = (n: ProjectNode): State => (n.state === 'cancelled' && !n.run_id && !/step it needed|^(stopped: )?waiting task/i.test(clean(n.failure_reason)) ? 'next' : STATE[n.state])
+/** A team that you stopped before it began can still begin: "Go on" lets it. One whose team before it did not finish, or that you said no to, is left out. */
+const ownState = (n: ProjectNode): State => (n.state === 'cancelled' && !n.run_id && !/step it needed|you said no|^(stopped: )?waiting task/i.test(clean(n.failure_reason)) ? 'next' : STATE[n.state])
 
 const listed = (names: readonly string[]): string => (names.length <= 2 ? names.join(' and ') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`)
 
