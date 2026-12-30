@@ -1,16 +1,20 @@
-/** System overview and Agent diagnostics (Settings -> "System overview · Agent diagnostics").
+/** The run reports (Settings and logs, Run reports).
  *
- *    GET /api/diagnostics/overview?limit=     how every project's recent runs went, and the top issues across them
+ *    GET /api/diagnostics/overview?limit=     how every project's recent runs went, and what went wrong in more than one of them
  *    GET /api/diagnostics/runs/{taskId}       one run's diagnostic record
  *
  *  Both are reads of the runs recorded on this machine (sutra_app/orchestrator/api/diagnostics.py): the server writes nothing for them.
- *  A value the run did not record is `null`; the page says "Not recorded", never 0. */
+ *  A value the run did not record is `null`: the page leaves it out and never says 0. A field with a `?` is missing in the answer of a server
+ *  that is older than this page. */
 import { api } from './client'
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'miss'
 export type FindingKind = 'confirmed' | 'recovered' | 'unknown' | 'info'
 export type FindingStatus = 'Needs attention' | 'Resolved' | 'Not verified' | 'Run stopped'
 export type Severity = 'high' | 'medium' | 'low' | 'info'
+
+/** Why a run ended before its end. */
+export type StoppedBy = 'budget' | 'you' | 'closed' | 'signed_out' | 'offline' | 'fault'
 
 export interface RunIssue {
   fingerprint: string
@@ -41,6 +45,14 @@ export interface RunCard {
   serious: number
   points: string[]
   issues: RunIssue[]
+  stopped_by?: StoppedBy | null
+  /** How long the run waited for you. */
+  waited_seconds?: number | null
+  /** The workflows that were right at once, of those a builder had. */
+  first_try?: { passed: number; of: number } | null
+  workflows?: number
+  /** The tests of the workflows that still did not pass at the end. */
+  failed_checks?: number
 }
 
 export interface IssueGroup {
@@ -116,6 +128,25 @@ export interface WorkflowRow {
   outputs: string[]
   dependencies: string[]
   completion_check: string | null
+  tries?: number | null
+  tests?: { passed: number; failed: number; not_run: number } | null
+  /** The tests that sent the work back to its builder. */
+  sent_back?: { check: string; evidence: string | null; attempt: number }[]
+  /** The template that it began from. */
+  template?: string | null
+}
+
+/** One test of a workflow, each time it ran. */
+export interface CheckRun {
+  /** The clock of this computer, without a zone. */
+  at: string | null
+  workflow: string
+  check: string
+  pass: boolean | null
+  evidence: string | null
+  attempt: number | null
+  /** The test itself was put right, and ran again on the same try. */
+  corrected: boolean
 }
 
 export interface StageRow {
@@ -174,6 +205,9 @@ export interface RunDiagnostic {
     model: string | null
     provider: string | null
     request: string | null
+    stopped_by?: StoppedBy | null
+    /** How many questions it asked you. */
+    questions?: number | null
     settings: Partial<Record<'artifact_library' | 'template_library' | 'run_templates' | 'auto_reuse' | 'memory', boolean>>
   }
   budget: { credits_used: number | null; credits_granted: number | null; usd_used: number | null; usd_limit: number | null; raises: number }
@@ -233,6 +267,9 @@ export interface RunDiagnostic {
   }[]
   workflows: WorkflowRow[]
   checks: CheckRow[]
+  check_runs?: CheckRun[]
+  /** The last thing the Reviewer wrote about the result. */
+  review_note?: string | null
   audit: { cycle: number | null; version: number | null; all_pass: boolean | null } | null
   done_when: { item: unknown; criterion: string; pass: boolean | null }[]
   verification: Record<string, unknown> | null
@@ -256,7 +293,9 @@ export interface RunDiagnostic {
   }
 }
 
+/** How many runs the list reads at first, and at most. */
 export const OVERVIEW_LIMIT = 50
+export const OVERVIEW_MOST = 200
 
 export const fetchOverview = (limit: number = OVERVIEW_LIMIT): Promise<Overview> => api.get<Overview>(`/api/diagnostics/overview?limit=${limit}`)
 

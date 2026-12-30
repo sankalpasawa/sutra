@@ -1,0 +1,171 @@
+import { useState } from 'react'
+import type { ReactElement } from 'react'
+import type { Finding } from '../../api/diagnostics'
+import { ClampText } from '../../components/ui/ClampText'
+import { Disclosure } from '../../components/ui/Disclosure'
+import { Wf } from '../../components/ui/lists'
+import { Mark } from '../../components/ui/Mark'
+import type { State } from '../../components/ui/Mark'
+import { plainMessage } from '../../lib/addressed'
+import { clock } from '../../lib/when'
+import { Part } from '../settings/pieces'
+import { adviceOf } from './advice'
+import { Item } from './pieces'
+import { flowNames } from './recordRows'
+import { firstTry, openItems, stepTimes, testsOf } from './runModel'
+import type { Run, StepKey } from './runModel'
+import { capital, count, findingTitle, FOUND, inWords, isLive, minutes, tag, took, usd, whySentBack } from './words'
+import type { Open } from './panels'
+
+/** The five steps of the run page, how each ended and how long it took. */
+function Steps({ run }: { run: Run }): ReactElement {
+  const { d, flows } = run
+  const { status } = d.run
+  const live = isLive(status)
+  const time = stepTimes(run)
+  const done = status === 'done' || status === 'done_with_open_items'
+  const tests = testsOf(run)
+  const builders = new Set(run.builders.values()).size
+  const later: State = live ? 'next' : 'stop'
+  const built = flows.some((w) => w.status === 'failed') ? 'bad' : flows.length > 0 && flows.every((w) => w.status === 'done') ? 'done' : time.built === null ? 'next' : later
+  const ready = flows.filter((w) => w.status === 'done').length
+  const asked = d.run.questions ?? null
+  const steps: Array<{ key: StepKey; name: string; mark: State; says: string }> = [
+    { key: 'understood', name: 'Understood', mark: time.understood === null && !flows.length && time.planned === null ? 'next' : 'done', says: asked === null ? '' : asked ? count(asked, 'question') : 'no questions' },
+    { key: 'planned', name: 'Planned', mark: flows.length ? 'done' : time.planned === null ? 'next' : later, says: flows.length ? count(flows.length, 'workflow') : '' },
+    { key: 'built', name: 'Built', mark: built, says: done && ready < flows.length ? `${ready} of ${count(flows.length, 'workflow')}` : builders ? count(builders, 'builder') : '' },
+    { key: 'checked', name: 'Checked', mark: d.audit?.all_pass === true ? 'done' : d.audit?.all_pass === false ? 'bad' : done ? 'done' : 'next', says: tests && time.checked !== null ? `${tests.passed} of ${count(tests.ran, 'test')}` : '' },
+    { key: 'handed', name: 'Handed over', mark: done ? 'done' : 'next', says: done ? `at ${clock(run.to)}` : '' },
+  ]
+  return (
+    <ol className="rr-steps" aria-label="The steps of the run">
+      {steps.map((s) => (
+        <li key={s.key}>
+          <span className="rr-step-mark">
+            <Mark state={s.mark} size={18} label={s.mark === 'done' ? 'done' : s.mark === 'bad' ? 'something did not pass' : s.mark === 'stop' ? (done ? 'not all of it' : 'stopped here') : 'not reached'} />
+            <i />
+          </span>
+          <span className="k-t14 k-b6">{s.name}</span>
+          <span className="k-t13 k-m">{s.mark === 'next' ? 'not reached' : [time[s.key] !== null ? minutes(time[s.key]!) : '', s.says].filter(Boolean).join(', ')}</span>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+function Figures({ run }: { run: Run }): ReactElement {
+  const { totals, budget, run: r } = run.d
+  const first = firstTry(run)
+  const tests = testsOf(run)
+  const done = r.status === 'done' || r.status === 'done_with_open_items'
+  const figures: Array<[string, string] | false> = [
+    run.wall !== null && [minutes(run.wall), done ? 'from your words to the result' : isLive(r.status) ? 'so far' : 'until it ended'],
+    totals.usd !== null && [usd(totals.usd), budget.usd_limit !== null ? `of ${usd(budget.usd_limit).replace(/\.00$/, '')}, at API prices` : 'at API prices'],
+    first !== null && [`${first.passed} of ${first.of}`, 'workflows passed at the first try'],
+    tests !== null && [`${tests.passed} of ${tests.ran}`, 'tests passed at the end'],
+    typeof r.questions === 'number' && [String(r.questions), r.questions === 1 ? 'question to you' : 'questions to you'],
+  ]
+  return (
+    <dl className="rr-figs">
+      {figures.map(
+        (f) =>
+          f && (
+            <div key={f[1]}>
+              <dd className="k-num">{f[0]}</dd>
+              <dt className="k-t13 k-m">{f[1]}</dt>
+            </div>
+          ),
+      )}
+    </dl>
+  )
+}
+
+const SHOWN = 6
+interface Said {
+  key: string
+  mark: State
+  title: ReactElement | string
+  text?: string
+  open?: Open
+}
+/** What went well and what did not, in the order that matters: the good news, what was sent back, then what the record found. */
+function saidOf(run: Run): Said[] {
+  const { d } = run
+  const out: Said[] = []
+  const first = firstTry(run)
+  const from = run.flows.filter((w) => w.template && w.tries).length
+  if (first && first.passed > 0) out.push({ key: 'first', mark: 'done', title: first.passed === first.of ? (first.of === 1 ? 'The one workflow passed at once' : `All ${inWords(first.of)} workflows passed at once`) : `${capital(inWords(first.passed))} of ${inWords(first.of)} workflows passed at once`, text: from ? `${capital(inWords(from))} ${from === 1 ? 'workflow' : 'workflows'} began from a template.` : undefined })
+  const asked = d.run.questions
+  const waited = d.totals.requester_wait_seconds ?? 0
+  if (asked === 0) out.push({ key: 'asked', mark: 'done', title: 'It asked you nothing' })
+  else if (asked) out.push({ key: 'asked', mark: 'ask', title: `It asked you ${count(asked, 'question')}`, text: waited >= 60 ? `It waited ${took(waited)} for your ${asked === 1 ? 'answer' : 'answers'}.` : undefined })
+  const open = openItems(d)
+  if (open) out.push({ key: 'open', mark: 'bad', title: `${capital(count(open, 'point'))} of what you asked for did not pass`, text: 'The last check says which. They are on the page Work.' })
+  for (const w of run.flows) {
+    const back = w.sent_back?.[0]
+    if (!back) continue
+    const fix = run.repairs.get(w.id)
+    const no = run.builders.get(w.id)
+    const right = w.status === 'done' ? `${no ? `Builder ${no}` : 'Its builder'} put it right${fix ? ` in ${took(fix.seconds)}${fix.usd !== null ? `, for ${usd(fix.usd)}` : ''}` : ''}.` : 'It was not put right.'
+    out.push({ key: w.id, mark: 'bad', title: <Wf tag={tag(w.id)} name={`${w.name} was sent back`} />, text: `${whySentBack({ ...back, evidence: null })} ${right}`, open: { kind: 'flow', id: w.id } })
+  }
+  const order: Record<Finding['status'], number> = { 'Needs attention': 0, 'Not verified': 1, Resolved: 2, 'Run stopped': 3 }
+  for (const f of [...d.findings].sort((a, b) => order[a.status] - order[b.status])) if (f.status !== 'Run stopped') out.push({ key: `${f.fingerprint}${f.kind}`, mark: FOUND[f.status].mark, title: findingTitle(f), text: f.impact, open: { kind: 'finding', finding: f } })
+  return out
+}
+
+export function SummaryTab({ run, onOpen, recipe }: { run: Run; onOpen: (o: Open) => void; recipe?: ReactElement }): ReactElement {
+  const [all, setAll] = useState(false)
+  const said = saidOf(run)
+  const advice = adviceOf(run)
+  const note = run.d.review_note ? plainMessage(run.d.review_note, flowNames(run.d)).trim() : ''
+  return (
+    <>
+      <Steps run={run} />
+      <Figures run={run} />
+      <div className="rr-two">
+        <Part title="What went well, and what did not">
+          {said.length === 0 && <p className="k-t14 k-m">It ended before there was anything to say about it.</p>}
+          <ul className="rr-items">
+            {(all ? said : said.slice(0, SHOWN)).map((s) => (
+              <Item key={s.key} mark={s.mark} title={s.title} onOpen={s.open && (() => onOpen(s.open!))}>
+                {s.text}
+              </Item>
+            ))}
+          </ul>
+          {said.length > SHOWN && (
+            <button type="button" className="k-lk blue k-t13 rr-more" aria-expanded={all} onClick={() => setAll(!all)}>
+              {all ? 'Show fewer' : `Show all ${said.length}`}
+            </button>
+          )}
+        </Part>
+        <div className="rr-col">
+          {note && (
+            <Part title="The Reviewer’s note">
+              <div className="k-t14 k-f2 rr-note">
+                <ClampText text={note} />
+              </div>
+            </Part>
+          )}
+          {(advice.length > 0 || recipe) && (
+            <Part title="For the next time">
+              <ul className="rr-items">
+                {advice.map((a) => (
+                  <Item key={a.key} mark="next" title={a.title} to={a.to} go={a.go}>
+                    {a.why}
+                  </Item>
+                ))}
+                {recipe}
+              </ul>
+            </Part>
+          )}
+        </div>
+      </div>
+      {run.d.run.request && (
+        <Disclosure title="What you asked for" className="rr-fold">
+          <p className="k-t14 k-f2 rr-pre">{run.d.run.request}</p>
+        </Disclosure>
+      )}
+    </>
+  )
+}

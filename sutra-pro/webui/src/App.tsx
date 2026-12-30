@@ -14,7 +14,7 @@ const NewProjectScreen = lazy(() => import('./screens/NewProjectScreen').then((m
 const AgentOrgScreen = lazy(() => import('./screens/AgentOrgScreen').then((m) => ({ default: m.AgentOrgScreen })))
 const AttentionScreen = lazy(() => import('./screens/AttentionScreen').then((m) => ({ default: m.AttentionScreen })))
 const SettingsScreen = lazy(() => import('./screens/SettingsScreen').then((m) => ({ default: m.SettingsScreen })))
-const DiagnosticsScreen = lazy(() => import('./screens/settings/diagnostics/DiagnosticsScreen').then((m) => ({ default: m.DiagnosticsScreen })))
+const ReportsScreen = lazy(() => import('./screens/ReportsScreen').then((m) => ({ default: m.ReportsScreen })))
 const LogsScreen = lazy(() => import('./screens/LogsScreen').then((m) => ({ default: m.LogsScreen })))
 const WorkScreen = lazy(() => import('./screens/WorkScreen').then((m) => ({ default: m.WorkScreen })))
 const RecipesScreen = lazy(() => import('./screens/RecipesScreen').then((m) => ({ default: m.RecipesScreen })))
@@ -42,7 +42,7 @@ export default function App(): ReactElement {
         <Route path="team/:deptId" element={guard(<TeamScreen />)} />
         <Route path="team/:deptId/knows" element={guard(<TeamKnows />)} />
         <Route path="settings" element={guard(<SettingsScreen />)} />
-        <Route path="settings/diagnostics" element={guard(<DiagnosticsScreen />)} />
+        <Route path="settings/diagnostics" element={guard(<ReportsScreen />)} />
         <Route path="logs" element={guard(<LogsScreen />)} />
         <Route path="work" element={guard(<WorkScreen />)} />
         <Route path="recipes" element={guard(<RecipesScreen />)} />

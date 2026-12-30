@@ -1,0 +1,151 @@
+/* The run reports (D896): what the kit has no shape for. Every run is a page of Settings and logs (st-, settings.css); the report of one run is
+   a page of its own (rr-). */
+.rr { display: flex; flex-direction: column; gap: 28px; max-width: 1128px; }
+.rr-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px 48px; align-items: start; }
+.rr-col { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.rr-folds { display: flex; flex-direction: column; gap: 4px; }
+.rr-folds:empty { display: none; }
+.rr-fold > .ui-disc-head { padding: 0; color: var(--fg2); font-size: 14px; }
+.rr-fold > .ui-disc-panel { padding-left: 22px; }
+.rr-fold > .ui-disc-panel > div > * + * { margin-top: 12px; }
+.rr-block { display: block; }
+.rr-pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.rr-more { align-self: flex-start; margin-top: 8px; }
+.rr-below { margin-top: 10px; text-wrap: pretty; }
+.st-table > .rr-below { padding: 0 12px; }
+/* the button stands on the line of the page's sentence */
+.k-pg:has(.rr) > .k-hl > .k-meta { padding-top: 0; }
+
+/* ---- a thing that is said, with its mark ---- */
+.rr-items { list-style: none; }
+.rr-item { display: flex; align-items: flex-start; gap: 12px; padding: 8px 0; border-top: 1px solid var(--border); font-size: 14px; line-height: 20px; }
+.rr-sign { display: inline-flex; flex: none; padding-top: 2px; }
+.rr-item .k-t13 { text-wrap: pretty; }
+.rr-note { white-space: pre-wrap; overflow-wrap: anywhere; text-wrap: pretty; }
+.rr-files { list-style: none; font-size: 14px; line-height: 20px; }
+.rr-files > li { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 6px 0; border-top: 1px solid var(--border); }
+.rr-files > li > :last-child { flex: none; max-width: 45%; }
+
+/* ---- the summary ---- */
+.rr-steps { list-style: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.rr-steps > li { display: flex; flex-direction: column; min-width: 0; padding-right: 8px; }
+.rr-step-mark { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
+.rr-step-mark > i { flex: 1; height: 1px; background: var(--border2); }
+.rr-steps > li:last-child .rr-step-mark > i { background: transparent; }
+.rr-figs { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 16px 32px; }
+.rr-figs > div { display: flex; flex-direction: column; }
+.rr-figs dd { font-size: 24px; line-height: 30px; font-weight: 600; letter-spacing: -0.02em; }
+
+/* ---- tables ---- */
+.rr-person { display: flex; align-items: center; gap: 12px; min-width: 0; max-width: 100%; }
+.rr-person > .k-mark { flex: none; }
+.rr-noface { flex: none; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; color: var(--fg2); background: var(--sel); box-shadow: inset 0 0 0 1px var(--border2); }
+.rr-again { margin: 8px -12px 10px; }
+.rr-again .k-tr:not(.th) { min-height: 48px; }
+.rr-again .k-lk:not(.blue) { color: var(--muted); }
+.rr-runs .k-tr:not(.th), .rr-record .k-tr:not(.th) { min-height: 40px; }
+.rr-runs .rr-person, .rr-record .rr-person { gap: 8px; }
+.rr-runs .r, .rr-times .r { white-space: nowrap; }
+.rr-runs:focus, .rr-record:focus { outline: 0; }
+.rr-again > .rr-more { margin-left: 12px; }
+.rr-filters { display: flex; flex-wrap: wrap; gap: 10px; }
+.rr-check { width: 16px; height: 16px; flex: none; margin: 0; accent-color: var(--primary); }
+.rr-choose { display: flex; align-items: center; gap: 8px; }
+.rr-work .k-tr:not(.th) { min-height: 42px; }
+.rr-work .rr-person { gap: 8px; }
+.rr-why { padding: 0 12px 12px 36px; }
+.rr-why > div { max-width: 720px; }
+.rr-sum .k-tr { min-height: 40px; font-weight: 600; }
+.rr-sides .k-tr:not(.th) { min-height: 38px; }
+.rr-kind { display: flex; align-items: center; gap: 8px; }
+.rr-makers { display: flex; align-items: center; gap: 14px; }
+.rr-makers > .k-mark { flex: none; }
+
+/* ---- who worked when ---- */
+.rr-lanes { display: flex; flex-direction: column; }
+.rr-lane { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 0 16px; height: 41px; font-size: 14px; }
+.rr-lane > .rr-person { gap: 10px; }
+.rr-lane > ul { position: relative; list-style: none; border-top: 1px solid var(--border); }
+.rr-grid { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--border); }
+.rr-cut { position: absolute; top: 0; bottom: 0; background: repeating-linear-gradient(135deg, var(--border2) 0 1px, transparent 1px 6px); }
+.rr-bar { position: absolute; top: 9px; height: 22px; padding: 0 8px; border-radius: 4px; overflow: hidden; background: var(--fg2); color: var(--bg); font-size: 12px; line-height: 22px; font-weight: 500; display: flex; }
+.rr-bar:not(:has(.k-ell)) { padding: 0; }
+.rr-bar.repair { background: color-mix(in srgb, var(--bad) 22%, var(--bg)); border: 1px solid var(--bad); color: var(--fg); line-height: 20px; }
+.rr-bar.you { background: color-mix(in srgb, var(--warn) 22%, var(--bg)); border: 1px solid var(--warn); color: var(--fg); line-height: 20px; }
+.rr-idle { position: absolute; top: 9px; height: 22px; padding: 0 8px; font-size: 12px; line-height: 22px; color: var(--muted); }
+.rr-axis { position: relative; height: 22px; margin-left: 166px; border-top: 1px solid var(--border); font-size: 12px; line-height: 26px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rr-axis > span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.rr-axis > .first { transform: none; }
+
+/* ---- bars ---- */
+.rr-bars { list-style: none; display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.rr-bars > li { display: grid; grid-template-columns: 124px minmax(0, 1fr) 72px; align-items: center; gap: 12px; height: 28px; }
+.rr-bars.wide > li { grid-template-columns: 168px minmax(0, 1fr) 72px; }
+.rr-bars .r { text-align: right; white-space: nowrap; }
+.rr-track { display: block; }
+.rr-track > i { display: block; height: 10px; border-radius: 0 4px 4px 0; background: var(--fg2); }
+.rr-pairs { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.rr-pairs > li { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 12px; align-items: center; }
+.rr-pair-bar { display: flex; align-items: center; gap: 8px; height: 13px; line-height: 13px; }
+.rr-pair-bar > i { flex: none; width: var(--w); height: 8px; border-radius: 0 4px 4px 0; background: var(--fg2); }
+.rr-pair-bar.other { color: var(--muted); }
+.rr-pair-bar.other > i { background: transparent; border: 1px solid var(--muted); border-left: 0; }
+.rr-key, .rr-key > span { display: flex; align-items: center; gap: 8px; }
+.rr-key { gap: 18px; }
+.rr-key i { width: 18px; height: 8px; border-radius: 0 4px 4px 0; background: var(--fg2); }
+.rr-key i.other { background: transparent; border: 1px solid var(--muted); border-left: 0; }
+
+/* ---- the panel at the right ---- */
+.rr-panel-part { display: flex; flex-direction: column; gap: 8px; }
+.rr-panel-part > h3 { font-weight: 600; }
+.rr-acts { gap: 8px; flex-wrap: wrap; }
+.rr-draft { padding: 12px 14px; max-height: 320px; overflow: auto; font-family: var(--font-mono); font-size: 12px; line-height: 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rr-draft:focus-visible { outline: var(--ring); }
+.rr-pick { list-style: none; display: flex; flex-direction: column; gap: 1px; }
+.rr-pick .btn { max-width: 100%; }
+.rr-tests, .rr-calls { list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 14px; line-height: 20px; }
+.rr-tests > li, .rr-calls > li { display: flex; align-items: flex-start; gap: 10px; }
+.rr-tests > li > .k-mark { flex: none; margin-top: 2px; }
+
+@media (max-width: 1240px) {
+  /* the page keeps its width, and the column at the right lies over it */
+  .k-screen:has(.rr) > .k-side { position: absolute; inset: 0 0 0 auto; z-index: 10; max-width: 100%; box-shadow: var(--shadow); }
+}
+@media (max-width: 1100px) {
+  .rr-two { gap: 28px 32px; }
+  /* what a table leaves out here stands in the panel of the line, or on the report itself */
+  .rr-runs .k-tr { grid-template-columns: minmax(0, 1fr) 110px 68px 56px 56px; }
+  .rr-runs .k-tr > :nth-child(n + 6) { display: none; }
+  .rr-again .k-tr { grid-template-columns: minmax(0, 1fr) 64px 84px 214px; }
+}
+@media (max-width: 900px) {
+  .rr-two { grid-template-columns: minmax(0, 1fr); }
+  .rr-agents .k-tr { grid-template-columns: minmax(0, 1fr) 48px 60px 84px; }
+  .rr-agents .k-tr > :is(:nth-child(2), :nth-child(4), :nth-child(5), :nth-child(8)) { display: none; }
+  .rr-lane { grid-template-columns: 120px minmax(0, 1fr); gap: 0 10px; }
+  .rr-axis { margin-left: 130px; }
+}
+@media (max-width: 760px) {
+  .rr-steps { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .rr-steps > li { display: grid; grid-template-columns: 18px 110px minmax(0, 1fr); align-items: center; gap: 12px; }
+  .rr-step-mark { margin: 0; }
+  .rr-step-mark > i { display: none; }
+  .rr-figs { display: grid; grid-template-columns: 1fr 1fr; }
+  .rr-runs .k-tr { grid-template-columns: minmax(0, 1fr) 68px 56px; }
+  .rr-runs .k-tr > :is(:nth-child(2), :nth-child(4)) { display: none; }
+  .rr-again .k-tr { grid-template-columns: minmax(0, 1fr) 60px; padding-block: 8px; }
+  .rr-again .k-tr > :nth-child(3) { display: none; }
+  .rr-again .k-tr > :nth-child(4) { grid-column: 1 / -1; justify-self: start; }
+  .rr-again .k-tr.th > :nth-child(4) { display: none; }
+  .rr-work .k-tr { grid-template-columns: minmax(0, 1fr) 56px 60px 40px; }
+  .rr-work .k-tr > :is(:nth-child(2), :nth-child(4), :nth-child(7)) { display: none; }
+  .rr-record .k-tr { grid-template-columns: 68px minmax(0, 1fr) 20px; }
+  .rr-record .k-tr > :is(:nth-child(1), :nth-child(3)) { display: none; }
+  .rr-times .k-tr { grid-template-columns: minmax(0, 1fr) 76px 84px; }
+  .rr-times .k-tr > :is(:nth-child(3), :nth-child(5)) { display: none; }
+  .rr-lane { grid-template-columns: 22px minmax(0, 1fr); }
+  .rr-lane > .rr-person > .k-ell { display: none; }
+  .rr-axis { margin-left: 32px; }
+  .rr-makers { flex-wrap: wrap; }
+  .rr-kind { font-size: 0; gap: 0; }
+}

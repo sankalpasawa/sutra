@@ -115,8 +115,11 @@ export function rawRoute(o: { team: string; run?: string | null; fn?: string | n
 /** `/team/:deptId/knows`: what every request of a project begins with: its files, its rules, what it remembers. */
 export const knowsRoute = (id: string): string => `/team/${encodeURIComponent(id)}/knows`
 
-/** The report of one run, by its task (`tsk_...`): time, money and faults. Without a task, all reports. */
-export const reportRoute = (task?: string | null): string => `/settings/diagnostics${query({ run: task, view: task ? 'summary' : undefined })}`
+/** The views of a run's report. */
+export const REPORT_TABS = ['summary', 'work', 'time', 'agents', 'compare', 'record'] as const
+export type ReportTab = (typeof REPORT_TABS)[number]
+/** The report of one run, by its task (`tsk_...`): time, money and faults. `beside` is the run it is compared with. Without a task, all reports. */
+export const reportRoute = (task?: string | null, tab: ReportTab = 'summary', beside?: string): string => `/settings/diagnostics${query({ run: task, tab: tab === 'summary' ? undefined : tab, with: beside })}`
 
 /** Where to open a thing that can be a plan, a team, or both: a plan id wins (it is the more specific page), then a
  *  team id; '/' when neither is a valid id. */

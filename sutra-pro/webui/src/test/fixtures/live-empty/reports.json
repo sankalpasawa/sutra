@@ -1,0 +1,15 @@
+{
+ "/api/diagnostics/overview?limit=50": {
+  "schema": "sutra.system-diagnostics/1",
+  "metrics": {
+   "projects": 0,
+   "runs": 0,
+   "completed": 0,
+   "need_attention": 0,
+   "running": 0
+  },
+  "top_issues": [],
+  "issue_groups": 0,
+  "projects": []
+ }
+}
