@@ -4,7 +4,7 @@
  *  the 30 newest, and that the box really writes, shows again and clears it, also after the window was closed.
  */
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import type { AttachmentRef } from '../api/chat'
+import type { AttachmentRef } from '../api/attachments'
 import { Composer } from '../components/chat/Composer'
 import { clearDraft, loadDraft, saveDraft } from '../lib/draft'
 
@@ -148,10 +148,10 @@ describe('the message box', () => {
     uploads()
     composer()
     type('compare these')
-    choose(file('prices.csv'), file('bad.exe'), file('old prices.csv'))
+    choose(file('prices.csv'), file('bad.csv'), file('old prices.csv'))
     // one that is refused does not take the others with it
-    expect(await screen.findByRole('alert')).toHaveTextContent('bad.exe cannot be read.')
-    expect(names()).toEqual(['prices.csv', 'old prices.csv'])
+    expect(await screen.findByRole('alert')).toHaveTextContent('bad.csv cannot be read.')
+    await waitFor(() => expect(names()).toEqual(['prices.csv', 'old prices.csv', 'bad.csvnot stored']))
     cleanup()
     vi.resetModules()
     const onSend = composer('cs_x', (await import('../components/chat/Composer')).Composer)
@@ -176,6 +176,48 @@ describe('the message box', () => {
     composer()
     expect(names()).toEqual(['prices.csv'])
     expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
+  })
+
+  it('takes the files that can go; each other one stays in red with its reason, and nothing of it is sent', async () => {
+    uploads()
+    const onSend = composer()
+    type('compare these')
+    choose(file('prices.csv'), file('plan.xlsx'), new File([], 'nothing.md'), file('run.exe'))
+    await waitFor(() => expect(names()).toEqual(['prices.csv', 'plan.xlsxsave it as CSV or PDF', 'nothing.mdempty', 'run.exenot a kind it can read']))
+    expect(screen.getByRole('alert')).toHaveTextContent('The 3 files in red are not taken along. The team can read images, PDFs, Word and text files.')
+    for (const name of ['plan.xlsx', 'nothing.md']) fireEvent.click(screen.getByRole('button', { name: `Remove ${name}` }))
+    expect(screen.getByRole('alert')).toHaveTextContent('The file in red is not taken along.')
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    expect(onSend).toHaveBeenCalledWith('compare these', [expect.objectContaining({ name: 'prices.csv' })])
+    expect(names()).toEqual([])
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('takes ten files, those that are there already counted, and says at the eleventh why it stays', async () => {
+    uploads()
+    composer()
+    choose(file('0.csv'))
+    await waitFor(() => expect(names()).toEqual(['0.csv']))
+    choose(...Array.from({ length: 10 }, (_, i) => file(`${i + 1}.csv`)))
+    await waitFor(() => expect(names()).toHaveLength(11))
+    expect(names().at(-1)).toBe('10.csvonly 10 go along')
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Add files' })).toBeEnabled())
+    expect(loadDraft('cs_x').files).toHaveLength(10)
+  })
+
+  it('adds a pasted picture; a table that brings a picture of itself along is words, and a note takes no files', async () => {
+    uploads()
+    composer()
+    fireEvent.paste(area(), { clipboardData: { files: [new File(['x'], 'image.png', { type: 'image/png' })] } })
+    await waitFor(() => expect(names()).toEqual(['image.png']))
+    fireEvent.paste(area(), { clipboardData: { files: [new File(['x'], 'cells.png', { type: 'image/png' })], getData: () => 'a cell' } })
+    await act(async () => {})
+    expect(names()).toEqual(['image.png'])
+    cleanup()
+    render(<Composer sid="cs_note" who="Pulse" placeholder="Say something" known note replying={false} onSend={vi.fn()} onStop={vi.fn()} />)
+    fireEvent.paste(area(), { clipboardData: { files: [file('prices.csv')] } })
+    await act(async () => {})
+    expect(names()).toEqual([])
   })
 
   it('never cuts a long text: the box has no maxLength, and 8,289 characters go out whole (D638)', () => {

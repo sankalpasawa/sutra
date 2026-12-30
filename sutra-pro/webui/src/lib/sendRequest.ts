@@ -2,7 +2,6 @@ import { ApiError } from '../api/client'
 import { uploadAttachment } from '../api/attachments'
 import type { FileCarry } from '../api/attachments'
 import { startInProject } from '../api/compose'
-import { readBase64 } from '../api/newProject'
 
 const why = (err: unknown): string => (err instanceof Error ? err.message : '')
 
@@ -15,7 +14,7 @@ export async function sendRequest(project: { id: string; name: string }, text: s
       continue
     }
     try {
-      const ref = await uploadAttachment(project.id, file.name, await readBase64(file))
+      const ref = await uploadAttachment(`/api/teams/${encodeURIComponent(project.id)}/attachments`, file)
       refs.push({ id: ref.id, name: ref.name || file.name })
     } catch (err) {
       throw new Error(`${file.name} did not arrive. ${why(err)}`)

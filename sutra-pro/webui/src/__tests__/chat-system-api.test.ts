@@ -3,7 +3,6 @@ import {
   fetchChats,
   fetchProviders,
   fetchTeamAgents,
-  fileToContentB64,
   postDirect,
   postSteer,
   putChoice,
@@ -11,7 +10,6 @@ import {
   searchChats,
   searchScopeOf,
   stopDirect,
-  uploadAttachment,
 } from '../api/chat'
 import type { ProviderPill } from '../api/chat'
 
@@ -55,13 +53,6 @@ describe('chat system api — exact wire shapes', () => {
     const out = await putChoice('cs_a', { provider: 'claude', model: 'opus' })
     expect(calls[0]).toEqual({ method: 'PUT', url: '/api/chats/cs_a/choice', body: { provider: 'claude', model: 'opus' } })
     expect(out.effective.source).toBe('own')
-  })
-
-  it('uploadAttachment POSTs {name, content_b64} -> AttachmentRef (chat_v2.py:226-238)', async () => {
-    next = json(200, { id: 'a'.repeat(64), name: 'notes.txt', kind: 'text', size: 12 })
-    const ref = await uploadAttachment('cs_a', 'notes.txt', 'Zm9v')
-    expect(calls[0]).toEqual({ method: 'POST', url: '/api/chats/cs_a/attachments', body: { name: 'notes.txt', content_b64: 'Zm9v' } })
-    expect(ref.kind).toBe('text')
   })
 
   it('postDirect POSTs /direct, the mode in the body, where the server reads it (chat_v2.py, AskRoute)', async () => {
@@ -132,11 +123,5 @@ describe('pure helpers', () => {
     expect(searchScopeOf({ kind: 'department', node_id: 'dpt_x' }, 'dpt_x')).toBe('dept:dpt_x')
     expect(searchScopeOf({ kind: 'function', node_id: 'fn_a' })).toBe('node:fn_a')
     expect(searchScopeOf({ kind: 'org', node_id: 'org' })).toBe('all')
-  })
-
-  it('fileToContentB64 strips the data: URL prefix', async () => {
-    const blob = new Blob(['foo'], { type: 'text/plain' })
-    const b64 = await fileToContentB64(blob)
-    expect(b64).toBe('Zm9v')
   })
 })

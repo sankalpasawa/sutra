@@ -1,6 +1,6 @@
 /** What was written and is not sent outlives the window: one draft for each chat and each request box, in this browser only (GAP-chat-comfort).
  *  A private window, or a store that is blocked or full, keeps no draft, and nothing ever throws to the page. */
-import type { AttachmentRef } from '../api/chat'
+import type { AttachmentRef } from '../api/attachments'
 
 /** The words, and the files that the server already holds. A file of the computer itself cannot be kept. */
 export interface Draft {

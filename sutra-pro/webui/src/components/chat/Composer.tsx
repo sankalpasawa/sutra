@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react'
-import type { ChangeEvent, ReactElement } from 'react'
-import { ATTACHMENT_DEFAULTS, MAX_MESSAGE_CHARS, fileToContentB64, uploadAttachment } from '../../api/chat'
-import type { AttachmentRef } from '../../api/chat'
+import type { ReactElement } from 'react'
+import { notTaken, pastedFiles, uploadAttachment } from '../../api/attachments'
+import type { AttachmentRef } from '../../api/attachments'
+import { MAX_MESSAGE_CHARS } from '../../api/chat'
+import { MAX_REQUEST_FILES, checkFiles } from '../../api/newProject'
 import { emptyBox, useKept } from '../../lib/keptRequest'
 import { Button, IconButton } from '../ui/Button'
 import { Icon } from '../ui/Icon'
@@ -18,11 +20,17 @@ export const isNew = (seed: DraftSeed): boolean => !applied.has(seed)
 
 /** The longest note an agent's chat takes (agent_sessions.py NOTE_CHARS). */
 const MAX_NOTE = 2000
-const NONE: readonly AttachmentRef[] = []
+const NONE: readonly never[] = []
+/** A file that does not go along: why, in a few words, and the server's sentence when it was the server that refused it. */
+interface Refused {
+  name: string
+  why: string
+  says?: string
+}
 /** The box is as high as its words, also the grey ones, by its style (chat.css). A browser that cannot do this gets its height from here. */
 const GROWS = typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content')
 
-/** The message box: it grows with the words, keeps them and their files per chat until they are sent, takes files (up to the server's limits) and
+/** The message box: it grows with the words, keeps them and their files per chat until they are sent, takes files (chosen or pasted) and
  *  sends with Enter. While an answer is being written and the box is empty its button stops the answer. Where the words go is the chat's to say. */
 export function Composer({
   sid,
@@ -54,9 +62,10 @@ export function Composer({
   onWriting?: (on: boolean) => void
 }): ReactElement {
   const [text, setText] = useKept(sid, 'text', '')
-  const [files, setFiles] = useKept(sid, 'refs', NONE)
-  const [error, setError] = useKept(sid, 'error', '')
-  const [uploading, setUploading] = useKept(sid, 'uploading', false)
+  const [files, setFiles] = useKept<readonly AttachmentRef[]>(sid, 'refs', NONE)
+  /** On their way to the server. */
+  const [coming, setComing] = useKept<readonly File[]>(sid, 'coming', NONE)
+  const [refused, setRefused] = useKept<readonly Refused[]>(sid, 'refused', NONE)
   const area = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
 
@@ -83,34 +92,33 @@ export function Composer({
     }
   }, [text, seed, placeholder])
 
+  const uploading = coming.length > 0
   const most = note ? MAX_NOTE : MAX_MESSAGE_CHARS
   const tooLong = text.length > most
   const ready = known && text.trim() !== '' && !tooLong && !uploading
+  const said = refused.flatMap((f) => f.says ?? []).join(' ') || notTaken(refused.map((f) => f.name))
   const send = (to = onSend): void => {
     if (!ready) return
     to(text.trim(), files)
     emptyBox(sid)
   }
 
-  async function add(e: ChangeEvent<HTMLInputElement>): Promise<void> {
-    const chosen = Array.from(e.target.files ?? [])
-    e.target.value = ''
+  /** Those that can go are stored at once, the others stay in the list in red with the reason. */
+  async function add(chosen: File[]): Promise<void> {
     if (chosen.length === 0) return
-    setError('')
-    if (files.length + chosen.length > ATTACHMENT_DEFAULTS.max_files) return setError(`Up to ${ATTACHMENT_DEFAULTS.max_files} files.`)
-    setUploading(true)
-    const refused: string[] = []
-    for (const file of chosen) {
+    const problems = checkFiles([...files, ...coming, ...chosen], MAX_REQUEST_FILES).slice(files.length + coming.length)
+    const good = chosen.filter((_, i) => !problems[i])
+    setRefused((now) => [...now, ...chosen.flatMap((f, i) => (problems[i] ? [{ name: f.name, why: problems[i] }] : []))])
+    setComing((now) => [...now, ...good])
+    for (const file of good) {
       try {
-        if (file.size > ATTACHMENT_DEFAULTS.max_bytes) throw new Error(`${file.name} is over ${ATTACHMENT_DEFAULTS.max_bytes / (1024 * 1024)} MB.`)
-        const ref = await uploadAttachment(sid, file.name, await fileToContentB64(file))
-        setFiles((now) => [...now, ref])
+        const ref = await uploadAttachment(`/api/chats/${encodeURIComponent(sid)}/attachments`, file)
+        setFiles((now) => (now.some((f) => f.id === ref.id) ? now : [...now, ref])) // the same file chosen twice goes once
       } catch (err) {
-        refused.push(err instanceof Error ? err.message : `${file.name} could not be added.`)
+        setRefused((now) => [...now, { name: file.name, why: 'not stored', says: err instanceof Error ? err.message : undefined }])
       }
+      setComing((now) => now.filter((f) => f !== file))
     }
-    setError(refused.join(' '))
-    setUploading(false)
   }
 
   return (
@@ -120,14 +128,28 @@ export function Composer({
         e.preventDefault()
         send()
       }}
+      onPaste={(e) => {
+        const pasted = note ? [] : pastedFiles(e.clipboardData)
+        if (pasted.length === 0) return
+        e.preventDefault()
+        void add(pasted)
+      }}
     >
-      {files.length > 0 && (
+      {files.length + refused.length > 0 && (
         <ul className="ch-files" aria-label="Files that go with it">
           {files.map((f) => (
             <li key={f.id} title={f.name}>
               <Icon name="file" size={13} />
               <span className="k-ell">{f.name}</span>
               <IconButton icon="x" small size={12} label={`Remove ${f.name}`} onClick={() => setFiles((prev) => prev.filter((x) => x.id !== f.id))} />
+            </li>
+          ))}
+          {refused.map((f, i) => (
+            <li key={`${f.name}-${i}`} className="bad" title={f.name}>
+              <Icon name="file" size={13} />
+              <span className="k-ell">{f.name}</span>
+              <span className="k-m">{f.why}</span>
+              <IconButton icon="x" small size={12} label={`Remove ${f.name}`} onClick={() => setRefused((prev) => prev.filter((x) => x !== f))} />
             </li>
           ))}
         </ul>
@@ -152,7 +174,17 @@ export function Composer({
         {!note && (
           <>
             <IconButton icon="clip" size={15} label="Add files" disabled={uploading} onClick={() => picker.current?.click()} />
-            <input ref={picker} type="file" multiple hidden aria-hidden="true" onChange={(e) => void add(e)} />
+            <input
+              ref={picker}
+              type="file"
+              multiple
+              hidden
+              aria-hidden="true"
+              onChange={(e) => {
+                void add(Array.from(e.target.files ?? []))
+                e.target.value = '' // the same file can be chosen again
+              }}
+            />
           </>
         )}
         {replying && text.trim() === '' ? (
@@ -173,9 +205,9 @@ export function Composer({
           </Button>
         </div>
       )}
-      {(error || tooLong) && (
+      {(said || tooLong) && (
         <p className="k-t12 k-bad" role="alert">
-          {error || `Up to ${most.toLocaleString('en-US')} characters. This one has ${text.length.toLocaleString('en-US')}.`}
+          {said || `Up to ${most.toLocaleString('en-US')} characters. This one has ${text.length.toLocaleString('en-US')}.`}
         </p>
       )}
     </form>

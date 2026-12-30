@@ -319,44 +319,6 @@ export async function searchChats(q: string, scope = 'all', includeArchived = fa
   return out.results ?? []
 }
 
-/* ---------------- attachments (chat_search.js checkFile, chat_v2.py:226-238) ---------------- */
-
-/** GET /api/chats/{sid}/attachments response (chat_v2.py:226-238; chat_models.py:27-33 AttachmentRef). */
-export interface AttachmentRef {
-  id: string
-  name: string
-  kind: 'image' | 'pdf' | 'text'
-  size: number
-}
-
-/** The attachment limits the owner sees (connectors/attachments.py `limits()`, GET
- *  /api/chats/attachment-limits, chat_v2.py:137-139). Shipped defaults match the server (D440). */
-export interface AttachmentLimits {
-  max_files: number
-  max_bytes: number
-}
-export const ATTACHMENT_DEFAULTS: AttachmentLimits = { max_files: 10, max_bytes: 20 * 1024 * 1024 }
-
-/** POST /api/chats/{sid}/attachments {name, content_b64} -> AttachmentRef (chat_v2.py:226-238).
- *  The file is base64'd client-side; the store keys it by its sha256 content hash. */
-export function uploadAttachment(sid: string, name: string, contentB64: string): Promise<AttachmentRef> {
-  return api.post<AttachmentRef>(`/api/chats/${enc(sid)}/attachments`, { name, content_b64: contentB64 })
-}
-
-/** Read a File into the base64 body the upload route wants (strips the data: URL prefix). */
-export function fileToContentB64(file: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const r = new FileReader()
-    r.onerror = () => reject(new Error('that file could not be read'))
-    r.onload = () => {
-      const res = String(r.result ?? '')
-      const comma = res.indexOf(',')
-      resolve(comma >= 0 ? res.slice(comma + 1) : res)
-    }
-    r.readAsDataURL(file)
-  })
-}
-
 /* ---------------- direct 'ask the model' + stop + retry (chat_v2.py:240-326) ---------------- */
 
 /** POST /api/chats/{sid}/direct body (DirectIn, chat_v2.py:90-98). `names` are the owner's file

@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react'
 import type { CSSProperties, ReactElement, ReactNode } from 'react'
 import { IconButton } from '../../components/ui/Button'
 import { Icon } from '../../components/ui/Icon'
-import { BRIEF_CHARS, checkFileType, fileSize } from '../../api/newProject'
+import { notTaken, pastedFiles } from '../../api/attachments'
+import { BRIEF_CHARS, fileSize } from '../../api/newProject'
 import type { RequestFiles } from './useRequestFiles'
 
 const size = (bytes: number): string => fileSize(bytes).replace('.0 ', ' ')
@@ -59,9 +60,7 @@ export function RequestBox({
     if (was.current && !busy && (document.activeElement === document.body || document.activeElement === null)) area.current?.focus({ preventScroll: true })
     was.current = busy
   }, [busy])
-  const refused = files.list.filter((f) => f.problem)
-  const kinds = refused.some((f) => checkFileType(f.file.name)) ? ' The team can read images, PDFs, Word and text files.' : ''
-  const said = error || (refused.length > 0 && `${refused.length === 1 ? 'The file in red is' : `The ${refused.length} files in red are`} not taken along.${kinds}`)
+  const said = error || notTaken(files.list.filter((f) => f.problem).map((f) => f.file.name))
   const ready = text.trim() !== '' && !busy && !held
 
   return (
@@ -73,7 +72,7 @@ export function RequestBox({
         if (ready) onSend?.()
       }}
       onPaste={(e) => {
-        const pasted = Array.from(e.clipboardData?.files ?? [])
+        const pasted = pastedFiles(e.clipboardData)
         if (pasted.length === 0) return
         e.preventDefault()
         files.add(pasted)
