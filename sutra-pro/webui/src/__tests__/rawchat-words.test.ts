@@ -1,7 +1,7 @@
 /** The words of Raw chat: what a call is called, whose it is, and its figures. */
 import { mapCallList, mapCallRow } from '../api/rawchat'
 import type { RawCall } from '../api/rawchat'
-import { callerOf, callerText, facts, figures, headOf, made, runOptions, shortClock, tally } from '../screens/raw/words'
+import { callerOf, callerText, facts, figures, headOf, made, runOptions, share, shortClock, tally } from '../screens/raw/words'
 import type { Names } from '../screens/raw/useNames'
 
 const NONE: Names = { flows: {}, builders: new Map() }
@@ -67,6 +67,11 @@ describe('a call whose words were not kept', () => {
     expect(says(93, 0)).toBe('93 calls in this run, $15.11 at API prices.')
     expect(says(2, 1)).toBe('2 calls in this run, $15.11 at API prices. 1 of them was not kept word for word.')
     expect(says(1, 1)).toBe('1 call in this run, $15.11 at API prices. It was not kept word for word.')
+  })
+  it('the same for the calls of one agent', () => {
+    expect(share({ calls: 23, usd: 0.74, unkept: 2 })).toBe('23 calls, $0.74. 2 of them were not kept word for word')
+    expect(share({ calls: 1, usd: 0.2, unkept: 1 })).toBe('1 call, $0.20. It was not kept word for word')
+    expect(share({ calls: 3, usd: 0, unkept: 0 })).toBe('3 calls')
   })
 })
 

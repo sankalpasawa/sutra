@@ -19,7 +19,7 @@ import { callerOf, facts, headOf, made, shortClock } from './words'
 import type { Caller } from './words'
 
 /** The head of what is open: whose it is, what it is, and whether the one call or the whole session is shown. */
-export function PaneHead({ who, title, sub, whole, onWhole, onBack, live }: { who: Caller; title: string; sub: ReactNode; whole: boolean; onWhole: (on: boolean) => void; onBack: () => void; live?: boolean }): ReactElement {
+export function PaneHead({ who, title, sub, whole, unread, onWhole, onBack, live }: { who: Caller; title: string; sub: ReactNode; whole: boolean; /** No call of this agent was kept: there is no session to read. */ unread: boolean; onWhole: (on: boolean) => void; onBack: () => void; live?: boolean }): ReactElement {
   return (
     <header className="rc-head">
       <IconButton icon="back" label="All calls" className="rc-back" onClick={onBack} />
@@ -30,7 +30,7 @@ export function PaneHead({ who, title, sub, whole, onWhole, onBack, live }: { wh
         </h2>
         <p className="k-t13 k-m k-ell">{sub}</p>
       </div>
-      <Seg small label="What to show" value={whole ? 'session' : 'call'} onChange={(v) => onWhole(v === 'session')} options={[{ value: 'call', label: 'This call' }, { value: 'session', label: 'Whole session' }]} />
+      <Seg small label="What to show" value={whole ? 'session' : 'call'} onChange={(v) => onWhole(v === 'session')} options={[{ value: 'call', label: 'This call' }, { value: 'session', label: 'Whole session', disabled: unread }]} />
     </header>
   )
 }

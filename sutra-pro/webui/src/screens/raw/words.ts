@@ -66,16 +66,17 @@ export function runOptions(runs: readonly RunRow[]): Array<{ value: string; labe
   return runs.map((r) => ({ value: r.id, label: [r.status === 'running' ? 'Now' : capital(names.get(r.id)!.when), names.get(r.id)!.name].filter(Boolean).join(', ') }))
 }
 
-/** How many calls the run made, what they cost, and how many of them have no words here. */
-export function tally(a: CallListResult): string {
-  const made = `${count(a.total, 'call')} in this run${a.usd > 0 ? `, ${usd(a.usd)} at API prices` : ''}.`
-  if (!a.unkept) return made
-  if (a.unkept < a.total) return `${made} ${a.unkept.toLocaleString('en-US')} of them ${a.unkept === 1 ? 'was' : 'were'} not kept word for word.`
-  return `${made} ${a.total === 1 ? 'It was' : 'They were'} not kept word for word.`
+/** How many of `all` calls have no words here: "2 of them were not kept word for word". Nothing when all have. */
+function lost(unkept: number, all: number): string {
+  const who = unkept < all ? `${unkept.toLocaleString('en-US')} of them ${unkept === 1 ? 'was' : 'were'}` : all === 1 ? 'It was' : 'They were'
+  return unkept > 0 ? `${who} not kept word for word` : ''
 }
+/** How many calls the run made, what they cost, and how many of them have no words here. */
+export const tally = (a: CallListResult): string =>
+  [`${count(a.total, 'call')} in this run${a.usd > 0 ? `, ${usd(a.usd)} at API prices` : ''}`, lost(a.unkept, a.total)].filter(Boolean).map((s) => `${s}.`).join(' ')
 /** What an agent did in the run: "23 calls, $0.74", and how many of those have no words here. */
 export const share = (c: { calls: number; usd: number; unkept: number }): string =>
-  `${[count(c.calls, 'call'), c.usd > 0 && usd(c.usd)].filter(Boolean).join(', ')}${c.unkept > 0 ? `. ${c.unkept.toLocaleString('en-US')} of them ${c.unkept === 1 ? 'was' : 'were'} not kept word for word` : ''}`
+  [[count(c.calls, 'call'), c.usd > 0 && usd(c.usd)].filter(Boolean).join(', '), lost(c.unkept, c.calls)].filter(Boolean).join('. ')
 
 /** When the run began that this one went on from: "23 Dec", or the clock when that was today. */
 export const began = (at: string): string => (day(at) === 'today' ? clock(at) : date(at))

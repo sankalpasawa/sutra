@@ -143,13 +143,15 @@ function Tools({ rc, names }: { rc: RawChat; names: Names }): ReactElement {
 }
 
 function Body({ rc, names }: { rc: RawChat; names: Names }): ReactElement {
-  const { asked, list, pick, call, unkept, whole } = rc
+  const { asked, list, pick, call, unkept } = rc
   const live = pick && 'live' in pick ? pick.live : ''
   const agent = live || (unkept ? unkept.row?.fn : call.data?.fn) || ''
   const writing = rc.writing.find((a) => a.name === live)
-  const head = { whole, onWhole: rc.setWhole, onBack: () => rc.open(null) }
   const who = callerOf(agent, names)
   const made = list.list?.fns.find((f) => f.fn === agent)
+  const unread = !live && made !== undefined && made.unkept >= made.calls
+  const whole = rc.whole && !unread
+  const head = { whole, unread, onWhole: rc.setWhole, onBack: () => rc.open(null) }
   const people = useMemo<People>(() => ({ me: callerOf(agent, names), of: (key) => callerOf(key, names), flows: names.flows }), [agent, names])
   const pane = (): ReactElement => {
     if (unkept && !unkept.row)

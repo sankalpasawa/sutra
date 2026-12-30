@@ -189,6 +189,16 @@ describe('the calls whose words were not kept', () => {
     expect(asked(h, '/api/call?')).toEqual(['GET /api/call?dept=web&run=r1&id=2'])
   })
 
+  it('an agent of which no call was kept has no whole session to show, also when the address asks for one', async () => {
+    const NONE = { ...WEB, [callsUrl()]: callsPage([callRow(2, { fn: 'identity' }), unkeptRow(0, { fn: 'audit' })], { unkept: 1, fns: [{ fn: 'identity', calls: 1, usd: 0.1, unkept: 0 }, { fn: 'audit', calls: 1, usd: 0.2, unkept: 1 }] }) }
+    const h = await openRaw(NONE, `${ENTRY}&call=u0&show=session`)
+    await waitFor(() => expect(heads()).toHaveLength(2))
+    expect(await within(pane()).findByRole('heading', { name: 'Its words were not kept' })).toBeInTheDocument()
+    expect(within(pane()).getByRole('radio', { name: 'Whole session' })).toBeDisabled()
+    expect(within(pane()).getByRole('radio', { name: 'This call' })).toBeChecked()
+    expect(asked(h, '/agents')).toEqual([])
+  })
+
   it('a run whose only call broke off is not a run that asked nothing', async () => {
     await openRaw({ ...WEB, [callsUrl()]: callsPage([unkeptRow(0, { ok: false })], { unkept: 1 }) }, ENTRY)
     expect(await screen.findByText(/This call broke off before its answer was whole/)).toBeInTheDocument()
