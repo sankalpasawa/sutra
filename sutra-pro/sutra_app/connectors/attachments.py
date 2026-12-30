@@ -30,7 +30,7 @@ MAX_BYTES = 20 * 1024 * 1024
 MAX_PER_MESSAGE = 10
 INLINE_CHARS = 40_000
 _BINARY = {"image/png": ".png", "image/jpeg": ".jpg", "image/gif": ".gif", "image/webp": ".webp", "application/pdf": ".pdf"}
-TEXT_EXT = (".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".jsonl", ".log", ".yaml", ".yml", ".toml", ".ini", ".xml", ".html", ".htm", ".css",
+TEXT_EXT = (".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".jsonl", ".log", ".yaml", ".yml", ".toml", ".ini", ".xml", ".svg", ".html", ".htm", ".css",
             ".js", ".jsx", ".ts", ".tsx", ".py", ".sql", ".sh", ".rb", ".go", ".java", ".rs",
             ".c", ".h", ".cc", ".cpp", ".hpp", ".cs", ".php", ".swift", ".kt", ".scala", ".lua", ".r", ".tex", ".ipynb", ".tf", ".gradle", ".properties",
             ".conf", ".cfg", ".bat", ".ps1")                       # `.env` and secret-bearing names are not listed (see `_blocked`)

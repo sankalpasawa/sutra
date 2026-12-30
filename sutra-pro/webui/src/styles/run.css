@@ -52,6 +52,7 @@
 /* ---- nothing runs yet ---- */
 .run-idle { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 24px; padding: 24px 24px 90px; }
 .run-folder { gap: 8px; max-width: 100%; }
+.run-may { flex: none; }
 
 @media (max-width: 900px) {
   .run-steps li + li::before { width: 20px; }

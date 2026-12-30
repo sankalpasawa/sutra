@@ -34,14 +34,17 @@ it('asks what to do first and sends it to this project', async () => {
 })
 
 it('still holds the request that waited, sends its file again, and forgets it once it is sent', async () => {
-  keepRequest('p1', 'A price list', null, [csv()])
+  keepRequest('p1', 'A price list', null, [csv()], [csv('rooms.csv')])
   let no = true
   await open({ 'POST /api/teams/p1/attachments': { id: 'at1', name: 'prices.csv' }, 'POST /api/say?dept=p1': () => (no ? errorEnvelope(409, 'busy', 'x') : new Response('{}', { headers: { 'Content-Type': 'application/json' } })) })
   expect(screen.getByRole('heading', { level: 1, name: 'Your request is still here.' })).toBeInTheDocument()
   expect(words()).toHaveValue('A price list')
   expect(screen.getByText(/^One file could not be read\./)).toBeInTheDocument()
+  // the one that is in the project already is there to be seen, the other one is red
+  expect(screen.getAllByRole('listitem').map((l) => [l.textContent, l.className])).toEqual([['rooms.csv3 B', ''], ['prices.csvnot read', 'bad']])
+  expect(screen.queryByRole('button', { name: 'Take rooms.csv out' })).not.toBeInTheDocument()
   fireEvent.click(sendButton())
-  expect(await screen.findByRole('alert')).toHaveTextContent('Landing page is working. Wait for it or stop it.')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Landing page is working. Wait for it, or stop it.')
   expect(inBox('p1')).toEqual({ text: 'A price list', files: ['prices.csv'] })
   no = false
   fireEvent.click(sendButton())

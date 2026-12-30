@@ -8,7 +8,7 @@ import type { RunOptions } from './useRunOptions'
 /** The quieter choices of a request: what to make, where the project stands in the sidebar, and who decides the small things. */
 export function OptionsPick({ options, sections, section, onSection }: { options: RunOptions; sections: ReadonlyArray<Section>; section: string | null; onSection: (id: string | null) => void }): ReactElement {
   return (
-    <Popover label="Options" width={368} align="start" className="pad" trigger={(p) => <Chip icon="sliders" {...p}>Options</Chip>}>
+    <Popover label="Options" width={368} align="start" within=".rq" className="pad" trigger={(p) => <Chip icon="sliders" {...p}>Options</Chip>}>
       {() => (
         <>
           <Field label="What to make" error={options.note || undefined}>

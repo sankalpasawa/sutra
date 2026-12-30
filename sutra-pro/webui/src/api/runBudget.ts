@@ -32,7 +32,7 @@ export function usdBudgetBody(usd: number | null): { usd_budget?: number } {
 /** POST /api/say?dept {text, files?, usd_budget?} — the picked-project send, carrying the chip's
  *  dollars. With no amount chosen it is the plain send (api/compose.ts sendToProject), so the body
  *  of an ordinary request is untouched. A 409 means the project is working, a 403 that it was
- *  deleted (ApiError.status), as projectSendRefusal words them. */
+ *  deleted (ApiError.status). */
 export async function sendToProjectWithBudget(
   dept: string,
   text: string,

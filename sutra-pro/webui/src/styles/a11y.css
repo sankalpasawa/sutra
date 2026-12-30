@@ -18,7 +18,6 @@ select:focus-visible,
 [role='menuitemradio']:focus-visible {
   outline: var(--ring);
   outline-offset: var(--ring-offset);
-  border-radius: 5px;
 }
 
 /* A screen-reader-only utility for labels that must exist but not show. */

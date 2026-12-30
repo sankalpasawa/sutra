@@ -189,7 +189,7 @@ describe('a request that waits', () => {
     call('Menu')
     say('A summer menu')
     fireEvent.click(button('Create and start'))
-    expect(await screen.findByText('Menu is working. Wait for it or stop it.')).toBeInTheDocument()
+    expect(await screen.findByText('Menu is working. Wait for it, or stop it.')).toBeInTheDocument()
   })
 
   it('that was refused can be sent again, the same words to the same project', async () => {

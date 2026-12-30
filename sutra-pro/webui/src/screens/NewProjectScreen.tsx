@@ -26,7 +26,7 @@ import '../styles/start-page.css'
  *  was dropped on Start arrives in the address (`?folder=&name=&files=`); the box is the one of Start, with all that stands in it. */
 export function NewProjectScreen(): ReactElement {
   const navigate = useNavigate()
-  const { search } = useLocation()
+  const { search, state: given } = useLocation()
   const [seed] = useState(() => folderSeed(search))
   const [name, setName] = useState(seed?.name ?? '')
   const [own, setOwn] = useState(seed !== null)
@@ -49,7 +49,7 @@ export function NewProjectScreen(): ReactElement {
     setName((now) => now || folderBasename(path))
     dismissError()
   }
-  const drop = useDrop(files.add, take)
+  const drop = useDrop(files.add, take, 'A folder becomes the one it works in.', (given as { left?: string } | null)?.left)
   useEffect(() => nameBox.current?.focus(), [])
   useEffect(() => {
     if (state.phase === 'editing' && state.error?.field === 'name') nameBox.current?.focus()
@@ -110,7 +110,7 @@ export function NewProjectScreen(): ReactElement {
             }}
           />
         </Field>
-        <Field label="Where its files live" error={error?.field === 'folder' ? error.message : drop.note || undefined}>
+        <Field label="Where its files live" error={error?.field === 'folder' ? error.message : undefined} hint={drop.note && <span role="status">{drop.note}</span>}>
           <Picks
             cols
             label="Where its files live"
@@ -189,12 +189,7 @@ export function NewProjectScreen(): ReactElement {
             {state.phase === 'working' ? 'Making it…' : brief.trim() ? 'Create and start' : 'Create'}
           </Button>
         </div>
-        {drop.over && (
-          <div className="st-drop" role="status">
-            <b>{drop.over === 'folder' ? 'Drop it to use this folder' : 'Drop them to take them along'}</b>
-            <span className="k-m">Your own files stay where they are.</span>
-          </div>
-        )}
+        {drop.sign}
       </div>
       {gate}
     </Page>

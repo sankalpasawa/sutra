@@ -6,6 +6,7 @@ import { NewProjectScreen } from '../screens/NewProjectScreen'
 import { StartScreen } from '../screens/StartScreen'
 import { emptyBox } from '../lib/keptRequest'
 import { errorEnvelope } from '../test/liveHarness'
+import { dept } from '../test/sidebarKit'
 import type { RouteTable } from '../test/liveHarness'
 import { CSV_B64, SETUP, addFiles, csv, engine, here, inBox, openPage, say, sendButton, words } from '../test/startKit'
 import type { Page } from '../test/startKit'
@@ -108,15 +109,19 @@ describe('the box', () => {
     expect(p.writes()).toEqual([])
   })
 
-  it('shows a file that cannot go, says why, and lets it be taken out', async () => {
+  it('says beside each file that cannot go why, and in one line what the team can read; a file chosen twice stands there once', async () => {
     await open()
-    addFiles(csv(), new File(['x'], 'plan.xlsx'))
-    const list = screen.getByRole('list', { name: 'Files that go with it' })
-    expect(within(list).getAllByRole('listitem')).toHaveLength(2)
-    expect(screen.getByRole('alert')).toHaveTextContent('plan.xlsx is not taken along. Excel and PowerPoint files cannot be attached.')
+    const list = (): Array<string | null> => within(screen.getByRole('list', { name: 'Files that go with it' })).getAllByRole('listitem').map((l) => l.textContent)
+    const prices = csv()
+    addFiles(prices, new File(['x'], 'plan.xlsx'), new File([], 'empty.md'))
+    addFiles(prices, new File(['<svg/>'], 'logo.svg'))
+    expect(list()).toEqual(['prices.csv3 B', 'plan.xlsxsave it as CSV or PDF', 'empty.mdempty', 'logo.svg6 B'])
+    expect(screen.getByRole('alert')).toHaveTextContent('The 2 files in red are not taken along. The team can read images, PDFs, Word and text files.')
     fireEvent.click(screen.getByRole('button', { name: 'Take plan.xlsx out' }))
+    expect(screen.getByRole('alert')).toHaveTextContent('The file in red is not taken along.')
+    fireEvent.click(screen.getByRole('button', { name: 'Take empty.md out' }))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(within(list).getAllByRole('listitem')).toHaveLength(1)
+    expect(list()).toHaveLength(2)
   })
 })
 
@@ -235,11 +240,11 @@ describe('a request to a project of yours', () => {
   })
 
   it.each([
-    [409, 'Landing page is working. Wait for it or stop it.'],
+    [409, 'Landing page is working. Wait for it, or stop it.'],
     [403, 'This project was deleted.'],
-    [500, 'That did not work. Try again.'],
+    [429, 'Too many requests at once. Wait a minute.'], // the words of the server
   ])('refused with %s it stays in the box and says why', async (status, why) => {
-    await open({ 'POST /api/say?dept=p1': () => errorEnvelope(status, 'no', 'x') })
+    await open({ 'POST /api/say?dept=p1': () => errorEnvelope(status, 'no', 'Too many requests at once. Wait a minute.') })
     await pick('Landing page')
     say('Add a price list')
     fireEvent.click(sendButton())
@@ -247,9 +252,51 @@ describe('a request to a project of yours', () => {
     expect(words()).toHaveValue('Add a price list')
     expect(here()).toBe('/')
   })
+
+  it('takes ten files along, the eleventh says so, and one that the server refuses says why', async () => {
+    await open({ 'POST /api/teams/p1/attachments': ({ body }) => ((JSON.parse(String(body)) as { name: string }).name === 'f0.csv' ? errorEnvelope(415, 'unsupported', 'f0.csv: only images, PDFs, Word and text files can be attached.') : { id: 'at', name: 'x' }) })
+    addFiles(...Array.from({ length: 11 }, (_, i) => csv(`f${i}.csv`)))
+    expect(screen.queryByText('only 10 go along')).not.toBeInTheDocument() // a new project takes them all
+    await pick('Landing page')
+    expect(screen.getByText('only 10 go along')).toBeInTheDocument()
+    say('Add these')
+    fireEvent.click(sendButton())
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('f0.csv did not arrive. f0.csv: only images, PDFs, Word and text files can be attached.'))
+    expect(p.writes()).toHaveLength(1)
+  })
+
+  it('a refusal that was read is gone on the next visit; the words are not', async () => {
+    function Pages(): JSX.Element {
+      const [on, set] = useState(true)
+      return (
+        <>
+          <button onClick={() => set(!on)}>turn</button>
+          {on && <StartScreen />}
+        </>
+      )
+    }
+    p = openPage(<Pages />, { 'POST /api/say?dept=p1': () => errorEnvelope(409, 'busy', 'x') })
+    await pick('Landing page')
+    say('Add a price list')
+    fireEvent.click(sendButton())
+    expect(await screen.findByRole('alert')).toHaveTextContent('Landing page is working.')
+    fireEvent.click(screen.getByRole('button', { name: 'turn' }))
+    fireEvent.click(screen.getByRole('button', { name: 'turn' }))
+    expect(words()).toHaveValue('Add a price list')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
 })
 
 describe('which project', () => {
+  it('says how many more have the word that was typed', async () => {
+    await open({ 'GET /api/departments': Array.from({ length: 80 }, (_, i) => dept(`q${i}`, `Shop ${i}`)) })
+    fireEvent.click(await screen.findByRole('button', { name: 'New project' }))
+    const menu = screen.getByRole('menu', { name: 'Which project' })
+    fireEvent.change(within(menu).getByRole('searchbox', { name: 'Find a project' }), { target: { value: 'shop' } })
+    await waitFor(() => expect(within(menu).getAllByRole('menuitemradio')).toHaveLength(8))
+    expect(within(menu).getByText('72 more: type one more word.')).toBeInTheDocument()
+  })
+
   it('finds one by name, walks the list with the arrows, and gives the focus back on Escape', async () => {
     await open()
     const chip = await screen.findByRole('button', { name: 'New project' })
@@ -336,7 +383,9 @@ describe('the options', () => {
     fireEvent.change(make(), { target: { value: 'website' } })
     say('Add a price list')
     await waitFor(() => expect(answer).toBeDefined())
-    fireEvent.click(sendButton())
+    expect(sendButton()).toBeDisabled()
+    expect(words()).not.toHaveAttribute('readonly') // the words can still be changed
+    fireEvent.keyDown(words(), { key: 'Enter', ctrlKey: true })
     await act(async () => {})
     expect(p.writes().map(([call]) => call)).toEqual(['POST /api/output?dept=p1'])
     await act(async () => answer?.())

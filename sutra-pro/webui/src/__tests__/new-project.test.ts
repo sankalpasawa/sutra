@@ -1,6 +1,7 @@
 import {
   FAILED,
   MAX_FILE_BYTES,
+  MAX_REQUEST_FILES,
   RefusedError,
   addProjectFile,
   canCreate,
@@ -95,7 +96,7 @@ describe('checkFiles (the server limits, before anything is read)', () => {
         { name: 'c.md', size: MAX_FILE_BYTES },
         { name: 'd.md', size: MAX_FILE_BYTES + 1 },
       ]),
-    ).toEqual(['', 'That file is empty', '', 'Files can be up to 20 MB'])
+    ).toEqual(['', 'empty', '', 'over 20 MB'])
   })
 
   it('stops at 50 files a project, counting only the ones that can go', () => {
@@ -104,7 +105,12 @@ describe('checkFiles (the server limits, before anything is read)', () => {
       ...Array.from({ length: 51 }, (_, i) => ({ name: `f${i}.md`, size: 1 })),
     ])
     expect(problems.filter((p) => p === '').length).toBe(50)
-    expect(problems[51]).toBe('A project can hold 50 files.')
+    expect(problems[51]).toBe('only 50 go along')
+  })
+
+  it('or at the ten that one request to a project of yours can carry', () => {
+    const problems = checkFiles(Array.from({ length: 11 }, (_, i) => ({ name: `f${i}.md`, size: 1 })), MAX_REQUEST_FILES)
+    expect(problems.map((p, i) => (p ? `${i}: ${p}` : '')).filter(Boolean)).toEqual(['10: only 10 go along'])
   })
 
   /* The kind is checked here, before POST /api/teams makes anything (gap b): the store would refuse
@@ -120,15 +126,7 @@ describe('checkFiles (the server limits, before anything is read)', () => {
         { name: 'notes.docx', size: 10 },
         { name: 'brief.md', size: 10 },
       ]),
-    ).toEqual([
-      'Excel and PowerPoint files cannot be attached. Save it as CSV or PDF, or paste the text.',
-      'Excel and PowerPoint files cannot be attached. Save it as CSV or PDF, or paste the text.',
-      'Save it as a .docx Word file to attach it.',
-      'Only images, PDFs, Word and text files can be attached.',
-      '',
-      '',
-      '',
-    ])
+    ).toEqual(['save it as CSV or PDF', 'save it as CSV or PDF', 'save it as .docx', 'not a kind it can read', '', '', ''])
   })
 
   it('counts a refused kind against nothing: the 50 are the files that can go', () => {
@@ -136,31 +134,30 @@ describe('checkFiles (the server limits, before anything is read)', () => {
       { name: 'sheet.xlsx', size: 1 },
       ...Array.from({ length: 50 }, (_, i) => ({ name: `f${i}.md`, size: 1 })),
     ])
-    expect(problems[0]).toMatch(/^Excel and PowerPoint/)
+    expect(problems[0]).toBe('save it as CSV or PDF')
     expect(problems.filter((p) => p === '').length).toBe(50)
   })
 })
 
 describe('checkFileType (the store’s own lists, connectors/attachments.py:30-38)', () => {
   it('takes images, PDFs, Word and the text extensions', () => {
-    for (const name of ['a.png', 'a.JPG', 'a.jpeg', 'a.gif', 'a.webp', 'a.pdf', 'a.docx', 'a.md', 'a.csv', 'a.py', 'a.ps1'])
+    for (const name of ['a.png', 'a.JPG', 'a.jpeg', 'a.gif', 'a.webp', 'a.pdf', 'a.docx', 'a.md', 'a.csv', 'a.py', 'a.ps1', 'logo.svg'])
       expect(checkFileType(name)).toBe('')
   })
 
   it('takes the four names that are text with no extension at all', () => {
     for (const name of ['Makefile', 'dockerfile', 'README', 'LICENSE']) expect(checkFileType(name)).toBe('')
-    expect(checkFileType('notes')).toBe('Only images, PDFs, Word and text files can be attached.')
+    expect(checkFileType('notes')).toBe('not a kind it can read')
   })
 
-  it('refuses Excel and PowerPoint in their own words, and .doc in its own', () => {
-    for (const name of ['a.xlsx', 'a.xls', 'a.pptx', 'a.ppt'])
-      expect(checkFileType(name)).toBe('Excel and PowerPoint files cannot be attached. Save it as CSV or PDF, or paste the text.')
-    expect(checkFileType('a.doc')).toBe('Save it as a .docx Word file to attach it.')
+  it('says what to save Excel, PowerPoint and .doc as', () => {
+    for (const name of ['a.xlsx', 'a.xls', 'a.pptx', 'a.ppt']) expect(checkFileType(name)).toBe('save it as CSV or PDF')
+    expect(checkFileType('a.doc')).toBe('save it as .docx')
   })
 
   it('refuses a name that usually holds a secret, and anything unknown', () => {
     for (const name of ['.env', '.env.local', 'id_rsa', 'server.pem', 'app.key', 'credentials.json', 'a.exe', 'a.zip', 'a'])
-      expect(checkFileType(name)).toBe('Only images, PDFs, Word and text files can be attached.')
+      expect(checkFileType(name)).toBe('not a kind it can read')
   })
 })
 

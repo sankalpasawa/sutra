@@ -34,7 +34,8 @@ export function ProjectPick({ teams, pick, onPick, onName }: { teams: ReadonlyAr
     const opened = ids.flatMap((id) => teams.filter((t) => t.id === id))
     return [...opened, ...teams.filter((t) => !ids.includes(t.id)).reverse()].slice(0, LATELY)
   }, [teams])
-  const shown = words.length ? teams.filter((t) => nameMatches(t.name, words)).slice(0, FOUND) : lately
+  const found = words.length ? teams.filter((t) => nameMatches(t.name, words)) : lately
+  const shown = found.slice(0, FOUND)
   const name = teams.find((t) => t.id === pick)?.name ?? 'New project'
 
   const act = (icon: IconName, label: string, sub: string, on: boolean | undefined, go: () => void): ReactElement => (
@@ -75,6 +76,7 @@ export function ProjectPick({ teams, pick, onPick, onName }: { teams: ReadonlyAr
               </button>
             ))}
             {words.length > 0 && shown.length === 0 && <p className="sb-note">No project has this in its name.</p>}
+            {found.length > shown.length && <p className="sb-note">{found.length - shown.length} more: type one more word.</p>}
             {teams.length > shown.length && words.length === 0 && (
               <>
                 <hr />

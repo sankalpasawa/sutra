@@ -40,7 +40,7 @@ export function Held({ made, busy, onRetry, onStart }: { made: MadeProject; busy
           {refused
             ? 'Your request is kept. Send it again, or open the project.'
             : made.brief
-              ? 'Your request waits until you say what to do. When every file arrives, you never see this page: the team starts at once.'
+              ? 'Your request waits until you say what to do.'
               : 'Try it again, or open the project without it.'}
         </p>
         <ul className="k-cd nw-list" aria-live="polite">

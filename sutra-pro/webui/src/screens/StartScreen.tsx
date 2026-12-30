@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { ReactElement } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { MAX_REQUEST_FILES } from '../api/newProject'
 import { isArchivedTeam, sectionOfTeam, toSections } from '../api/sections'
 import { Button } from '../components/ui/Button'
 import { BudgetChip } from '../components/ui/BudgetChip'
@@ -34,22 +35,22 @@ export function StartScreen(): ReactElement {
   const navigate = useNavigate()
   const { state: given, key } = useLocation()
   const [params, setParams] = useSearchParams()
-  const { text, setText, usd, setUsd, files, busy, error, setError, send, gate } = useRequest('')
   const [pick, setPick] = useKept('', 'pick', '')
+  const { text, setText, usd, setUsd, files, busy, error, setError, send, gate } = useRequest('', pick ? MAX_REQUEST_FILES : undefined)
   const [section, setSection] = useKept<string | null>('', 'section', null)
   const { teams, status } = useTeamList()
   const { doc } = useSectionsStore()
   const options = useRunOptions(pick)
   const project = useNewProject()
   const here = useHere()
-  const drop = useDrop(files.add, (path, count) => navigate(newFolderRoute(path, count)))
+  const drop = useDrop(files.add, (path, count, left) => navigate(newFolderRoute(path, count), { state: { left } }), 'A folder starts a project of its own.')
 
   // what another page gave along (Find its words, the sidebar a section) goes into the box once, and out of the address: on the way back the box is as it was left
   const said = saidOf(given)
   const wanted = params.get('section')
   useEffect(() => {
     if (!said && wanted === null) return
-    if (said) setText(said)
+    if (said) setText((now) => (now.trim() ? `${now.trimEnd()}\n\n${said}` : said)) // what stands there already stays
     if (wanted !== null) {
       setSection(wanted)
       setPick('')
@@ -90,7 +91,6 @@ export function StartScreen(): ReactElement {
   }
 
   async function go(): Promise<void> {
-    if (options.busy) return
     const brief = text.trim()
     if (pick) {
       const sent = await send(() => sendRequest({ id: pick, name: teams.find((t) => t.id === pick)?.name ?? pick }, brief, files.good, usd))
@@ -129,7 +129,7 @@ export function StartScreen(): ReactElement {
         )}
         <div className="st-in">
           <h1 className="st-h1">What should we make next?</h1>
-          <RequestBox text={text} onText={setText} files={files} focus={!chat} busy={busy} error={error} onSend={() => void go()} placeholder={pick ? 'Say what this project should do next' : undefined}>
+          <RequestBox text={text} onText={setText} files={files} focus={!chat} busy={busy} held={options.busy} error={error} onSend={() => void go()} placeholder={pick ? 'Say what this project should do next' : undefined}>
             <ProjectPick teams={mine} pick={pick} onPick={choose} onName={() => navigate('/new')} />
             <BudgetChip key={pick} scope={pick} usd={usd} onChange={setUsd} />
             <OptionsPick options={options} sections={sections} section={inSection} onSection={(id) => (pick ? void sectionsStore.move(pick, id) : setSection(id))} />
@@ -141,12 +141,7 @@ export function StartScreen(): ReactElement {
             </Link>
           </p>
         </div>
-        {drop.over && (
-          <div className="st-drop" role="status">
-            <b>{drop.over === 'folder' ? 'Drop it to start a project from this folder' : 'Drop them to take them along'}</b>
-            <span className="k-m">Your own files stay where they are.</span>
-          </div>
-        )}
+        {drop.sign}
       </section>
       {chat && <CompanyChat onClose={() => showChat(false)} />}
       <Welcome />

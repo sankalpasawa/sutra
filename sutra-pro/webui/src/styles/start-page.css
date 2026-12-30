@@ -26,7 +26,7 @@
 .rq-files li > .icon { flex: none; color: var(--muted); }
 .rq-files li.bad { box-shadow: inset 0 0 0 1px var(--bad); }
 .rq-files .iconbtn { width: 20px; height: 20px; }
-.rq-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.rq-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 form .rq-send.btn { width: 36px; height: 36px; margin-left: auto; padding: 0; border-radius: 50%; justify-content: center; }
 .chip { display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 260px; height: 32px; padding: 0 11px; border: 1px solid var(--border2); border-radius: var(--radius-sm); background: transparent; color: var(--fg2); font: inherit; font-size: 14px; line-height: 20px; white-space: nowrap; }
 .chip > .icon { flex: none; color: var(--muted); }

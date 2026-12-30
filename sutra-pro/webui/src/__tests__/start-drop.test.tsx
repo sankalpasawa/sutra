@@ -53,11 +53,13 @@ afterEach(async () => {
 })
 
 describe('while something is dragged over the page', () => {
-  it('names a folder in the desktop app, files in a browser, and goes when the drag leaves', async () => {
+  it('says what a folder and what a file will do, because only the drop tells them apart; in a browser it is files; it goes when the drag leaves', async () => {
     desktop(() => '/x')
     await start()
     fireEvent.dragOver(area(), drag(folder('cafe-site')))
-    expect(overlay()).toContain('Drop it to start a project from this folder')
+    expect(overlay()).toBe('Drop it hereA folder starts a project of its own. A file goes along with your request.')
+    fireEvent.dragOver(area(), drag(plain(csv())))
+    expect(overlay()).toContain('Drop them to take them along')
     const inside = createEvent.dragLeave(area())
     Object.defineProperty(inside, 'relatedTarget', { value: words() })
     fireEvent(area(), inside)
@@ -87,13 +89,22 @@ describe('a dropped folder', () => {
     await start()
     say('a booking page')
     fireEvent.drop(words(), drag(folder('cafe-site', { 'index.html': null, img: { 'a.png': null, 'b.png': null } })))
-    await waitFor(() => expect(here()).toBe('/new?folder=%2FUsers%2Fme%2Fcafe-site&name=cafe-site&files=3'))
+    expect(screen.getByText(/Counting the files in cafe-site…/)).toBeInTheDocument()
+    await waitFor(() => expect(here()).toBe('/new?folder=%2FUsers%2Fme%2Fcafe-site&name=cafe-site&files=3 {"left":""}'))
   })
-  it('that cannot be counted still starts the project, and of several the first counts', async () => {
+  it('that cannot be counted still starts the project; of several the first counts, and the form says which were left out; a file beside it goes along', async () => {
     desktop((f: File) => `C:\\work\\${f.name}`)
+    const left = 'two and three were left out: a project has one folder.'
     await start()
-    fireEvent.drop(area(), drag(folder('one', {}, true), folder('two')))
-    await waitFor(() => expect(here()).toMatch(/^\/new\?folder=C%3A%5Cwork%5Cone&name=one( |$)/))
+    fireEvent.drop(area(), drag(folder('one', {}, true), plain(csv()), folder('two'), folder('three')))
+    expect(screen.getByRole('button', { name: 'Take prices.csv out' })).toBeInTheDocument()
+    await waitFor(() => expect(here()).toBe(`/new?folder=C%3A%5Cwork%5Cone&name=one {"left":"${left}"}`))
+    cleanup()
+    p.net.restore()
+    p = openPage(<NewProjectScreen />, {}, { pathname: '/new', search: '?folder=C%3A%5Cwork%5Cone&name=one', state: { left } })
+    expect(screen.getByText(left)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Take prices.csv out' })).toBeInTheDocument()
+    await screen.findByRole('button', { name: '$20 budget' })
   })
   it('says why it cannot be used: no desktop app, or no place on the disk', async () => {
     await start()

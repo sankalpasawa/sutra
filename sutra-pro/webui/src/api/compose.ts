@@ -20,10 +20,3 @@ export async function sendToProject(dept: string, text: string, files: FileCarry
   if (files.length > 0) body.files = files
   await api.post(`/api/say?dept=${enc(dept)}`, body)
 }
-
-/** Pure: the sentence for a refusal of a picked-project send (project_pick.js refusal). */
-export function projectSendRefusal(status: number | undefined, name: string): string {
-  if (status === 409) return `${name} is working. Wait for it or stop it.`
-  if (status === 403) return 'This project was deleted.'
-  return 'That did not work. Try again.'
-}

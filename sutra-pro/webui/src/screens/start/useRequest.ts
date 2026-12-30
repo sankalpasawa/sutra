@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { emptyBox, useKept } from '../../lib/keptRequest'
 import type { Put } from '../../lib/keptRequest'
@@ -6,8 +6,9 @@ import { useGate } from './useGate'
 import { useRequestFiles } from './useRequestFiles'
 import type { RequestFiles } from './useRequestFiles'
 
-/** The box of `project` ('' for none) and the way its request goes out. All of it outlives the page (lib/keptRequest). */
-export function useRequest(project: string): {
+/** The box of `project` ('' for none) and the way its request goes out, with at most `most` files. All of it outlives the page (lib/keptRequest), but not a
+ *  refusal that was read: it may not be true any more on the next visit. */
+export function useRequest(project: string, most?: number): {
   text: string
   setText: Put<string>
   usd: number | null
@@ -29,7 +30,10 @@ export function useRequest(project: string): {
   const [going, setGoing] = useKept(project, 'going', false)
   const [error, setError] = useKept(project, 'error', '')
   const [asking, setAsking] = useState(false) // only as long as the page: its window goes with it
-  const files = useRequestFiles(project)
+  const files = useRequestFiles(project, most)
+  const read = useRef('')
+  useEffect(() => void (read.current = error), [error])
+  useEffect(() => () => setError((now) => (now === read.current ? '' : now)), [setError])
   const { pass, gate } = useGate()
 
   async function send(out: () => Promise<void>, asks = true): Promise<boolean> {

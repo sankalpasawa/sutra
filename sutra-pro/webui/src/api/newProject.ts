@@ -24,8 +24,10 @@ export const BRIEF_CHARS = 200000 // D638: as long as a message (was 8000)
 export const FOLDER_CHARS = 1024
 /** One file (connectors/attachments.py:29, its sentence at :117). */
 export const MAX_FILE_BYTES = 20 * 1024 * 1024
-/** Files of one project (orchestrator/project_context.py:29; the old box's sentence, create_project.js:105). */
+/** Files of one project (orchestrator/project_context.py:29). */
 export const MAX_PROJECT_FILES = 50
+/** Files that go with one request to a project that is there (SAY_FILES_MAX, engine/views.py). */
+export const MAX_REQUEST_FILES = 10
 
 /* ---------------- the kinds of file the store takes ----------------
  *
@@ -37,7 +39,7 @@ export const MAX_PROJECT_FILES = 50
 
 /** TEXT_EXT (connectors/attachments.py:30-34), without the dot. */
 export const TEXT_EXT: readonly string[] = [
-  'txt', 'md', 'markdown', 'csv', 'tsv', 'json', 'jsonl', 'log', 'yaml', 'yml', 'toml', 'ini', 'xml', 'html', 'htm',
+  'txt', 'md', 'markdown', 'csv', 'tsv', 'json', 'jsonl', 'log', 'yaml', 'yml', 'toml', 'ini', 'xml', 'svg', 'html', 'htm',
   'css', 'js', 'jsx', 'ts', 'tsx', 'py', 'sql', 'sh', 'rb', 'go', 'java', 'rs', 'c', 'h', 'cc', 'cpp', 'hpp', 'cs',
   'php', 'swift', 'kt', 'scala', 'lua', 'r', 'tex', 'ipynb', 'tf', 'gradle', 'properties', 'conf', 'cfg', 'bat', 'ps1',
 ]
@@ -51,9 +53,6 @@ export const WORD_EXT: readonly string[] = ['docx']
 export const OFFICE_REFUSED: readonly string[] = ['xls', 'xlsx', 'ppt', 'pptx']
 /** _BLOCKED (connectors/attachments.py:38): names that usually hold a secret are never stored as text. */
 const SECRET_NAME = /^(\.env.*|id_rsa.*|credentials.*|.*\.pem|.*\.key)$/i
-/** _KINDS (connectors/attachments.py:41), the words in the server's own refusal. */
-export const KINDS = 'images, PDFs, Word and text files'
-
 /** The extension, lower case and without the dot; '' for a name that has none (a leading dot is part
  *  of the name, not an extension: `.env` -> '', as in chat_search.js:33 and os.path.splitext). */
 export function extOf(name: string): string {
@@ -61,19 +60,17 @@ export function extOf(name: string): string {
   return i > 0 ? name.slice(i + 1).toLowerCase() : ''
 }
 
-/** Why a file of this name would be refused, '' when the store takes it. The server's own sentences,
- *  without the name in front of them (the page writes the name once; see `fileLine`):
- *  connectors/attachments.py:128-146, the old box's check chat_search.js:87-97. */
+/** Why a file of this name would be refused, in the few words that stand beside it, '' when the store takes it (connectors/attachments.py, `save`). */
 export function checkFileType(rawName: string): string {
   const name = rawName.trim()
   const ext = extOf(name)
-  if (OFFICE_REFUSED.includes(ext)) return 'Excel and PowerPoint files cannot be attached. Save it as CSV or PDF, or paste the text.'
-  if (ext === 'doc') return 'Save it as a .docx Word file to attach it.'
+  if (OFFICE_REFUSED.includes(ext)) return 'save it as CSV or PDF'
+  if (ext === 'doc') return 'save it as .docx'
   const takes =
     BINARY_EXT.includes(ext) ||
     WORD_EXT.includes(ext) ||
     (!SECRET_NAME.test(name) && (TEXT_EXT.includes(ext) || (ext === '' && TEXT_NAMES.includes(name.toLowerCase()))))
-  return takes ? '' : `Only ${KINDS} can be attached.`
+  return takes ? '' : 'not a kind it can read'
 }
 
 /* ---------------- files dropped on the box (create_project.js:266-273) ---------------- */
@@ -177,18 +174,16 @@ export function sutraFolder(name: string, win: boolean): string {
   return win ? ['Documents', 'Sutra Pro', clean].join('\\') : ['~', 'Documents', 'Sutra Pro', clean].join('/')
 }
 
-/** Why each chosen file would be refused, '' when it can go: the server's own sentences, checked before
- *  anything is read, created or sent (connectors/attachments.py:115-146; create_project.js:105). Size
- *  first, then the kind, then the project's ceiling — the order the old box checked in (a refused kind
- *  is a failed chip whatever else is waiting, chat_search.js:87-97 before the count). */
-export function checkFiles(files: ReadonlyArray<{ name: string; size: number }>): string[] {
+/** Why each chosen file would be refused, '' when it can go: the server's own rules, checked before anything is read, created or sent. Its size
+ *  first, then its kind, then how many go along (`most`). */
+export function checkFiles(files: ReadonlyArray<{ name: string; size: number }>, most = MAX_PROJECT_FILES): string[] {
   let ready = 0
   return files.map((f) => {
     let problem = ''
-    if (!(f.size > 0)) problem = 'That file is empty'
-    else if (f.size > MAX_FILE_BYTES) problem = 'Files can be up to 20 MB'
+    if (!(f.size > 0)) problem = 'empty'
+    else if (f.size > MAX_FILE_BYTES) problem = `over ${MAX_FILE_BYTES / (1024 * 1024)} MB`
     else if (checkFileType(f.name)) problem = checkFileType(f.name)
-    else if (ready >= MAX_PROJECT_FILES) problem = `A project can hold ${MAX_PROJECT_FILES} files.`
+    else if (ready >= most) problem = `only ${most} go along`
     if (!problem) ready += 1
     return problem
   })

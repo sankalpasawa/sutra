@@ -9,7 +9,8 @@ export const FOLDER_NEEDS_DESKTOP = 'Folders can be started from the desktop app
 /** When the desktop app could not say where a dropped folder is (the drop was not a folder on disk). */
 export const FOLDER_NOT_READ = 'That folder could not be read. Choose it on the New project page instead.'
 
-export type DragKind = 'files' | 'folder'
+/** Files for certain, or something that may be a folder. */
+export type DragKind = 'files' | 'unsure'
 
 /** The desktop app's way from a dropped File to its absolute path (desktop/src/preload.js: window.sutraDesktop.pathForFile, which is
  *  Electron's webUtils.getPathForFile). null in a browser: the page cannot learn where a dropped file lives, so it cannot start a folder. */
@@ -28,12 +29,12 @@ export function desktopPathReader(host: unknown = typeof window === 'undefined' 
   }
 }
 
-/** What an ongoing drag will be, before it lands. A page may not look inside a drag until the drop, but a folder is the one file item with
- *  no type (a file of a kind the system does not know has none either, which is why the drop decides for good). null: not files at all. */
+/** What an ongoing drag will be, before it lands. A page may not look inside a drag until the drop: a folder has no type there, and neither has a file of
+ *  a kind that the system does not know. null: not files at all. */
 export function dragKind(transfer: unknown): DragKind | null {
   if (!hasFiles(transfer)) return null
   const items = Array.from((transfer as DataTransfer).items ?? [])
-  return items.some((i) => i.kind === 'file' && i.type === '') ? 'folder' : 'files'
+  return items.some((i) => i.kind === 'file' && i.type === '') ? 'unsure' : 'files'
 }
 
 export interface DroppedFolder {

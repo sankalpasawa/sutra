@@ -85,9 +85,9 @@ describe('dragKind', () => {
     expect(dragKind({ types: ['text/plain'], items: [item('text/plain', 'string')] })).toBeNull()
     expect(dragKind(null)).toBeNull()
   })
-  it('is folder for a file item with no type, files for typed ones', () => {
-    expect(dragKind({ types: ['Files'], items: [item('')] })).toBe('folder')
-    expect(dragKind({ types: ['Files'], items: [item('image/png'), item('')] })).toBe('folder')
+  it('is files for typed ones; what has no type may be a folder', () => {
+    expect(dragKind({ types: ['Files'], items: [item('')] })).toBe('unsure')
+    expect(dragKind({ types: ['Files'], items: [item('image/png'), item('')] })).toBe('unsure')
     expect(dragKind({ types: ['Files'], items: [item('image/png'), item('application/pdf')] })).toBe('files')
   })
   it('is files when the drag lists no items', () => {

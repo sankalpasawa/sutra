@@ -250,7 +250,7 @@ def test_a_zip_that_would_expand_beyond_the_bound_is_refused(store, monkeypatch)
 
 
 @pytest.mark.parametrize("name", ["main.c", "x.hpp", "a.cs", "a.php", "a.swift", "a.kt", "a.scala", "a.lua", "a.r", "a.tex", "a.jsonl", "a.ipynb", "a.tf", "a.gradle",
-                                  "a.properties", "a.conf", "a.cfg", "a.bat", "a.ps1", "Makefile", "Dockerfile", "README", "LICENSE"])
+                                  "a.properties", "a.conf", "a.cfg", "a.bat", "a.ps1", "logo.svg", "Makefile", "Dockerfile", "README", "LICENSE"])
 def test_more_text_types_and_named_files_are_accepted(store, name):
     """FR-7."""
     assert store.save(name, b"hello").kind == "text"
