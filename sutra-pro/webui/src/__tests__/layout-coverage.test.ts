@@ -8,6 +8,10 @@ import { pagesOf } from '../../scripts/layout/steps.mjs'
 
 const REQUIRED_ROUTES = [
   '/team/web-design',
+  '/team/web-design?tab=plan&side=workflow&of=W-3',
+  '/team/web-design?tab=plan&side=agent&of=identity',
+  '/team/web-design?tab=plan&side=decisions',
+  '/team/web-design/knows',
   '/team/studio-docs',
   '/team/bean-there?tab=page',
   '/team/quarterly-report?tab=result',
@@ -15,7 +19,10 @@ const REQUIRED_ROUTES = [
   '/vault?note=departments%2Fweb%2Fruns%2Fr1%2Freport.md',
   '/library?tab=skills',
   '/library?tab=artifacts',
-  '/agent-org?view=chart',
+  '/vault?view=links&note=departments%2Fweb%2Fruns%2Fr1%2Freport.md',
+  '/agent-org?view=list',
+  '/agent-org?view=changes',
+  '/agent-org?node=web-design',
 ]
 
 /** `route [name]`: the interactions the briefs name (the screens' own "the layout audit does not cover X" lists). */
@@ -31,29 +38,28 @@ const REQUIRED_INTERACTIONS = [
   '/?chat=1 [company chat session, raw]',
   // Attention (WS-3), Agent Org, Library, Vault
   '/attention [finished row with a long title, start-from form open]',
-  '/agent-org [workflow list]',
-  '/agent-org [org chart list]',
-  '/agent-org [map]',
-  // R6-AUDIT-COVERAGE / SNODE-f: the Agent Org node drawer, on each of its tabs
-  '/agent-org [node drawer, an agent: details]',
-  '/agent-org [node drawer, a team: chat]',
-  '/agent-org [node drawer, a team: session]',
+  '/agent-org?view=list [a team opened from the list]',
+  '/agent-org?node=web-design [the menu of a team]',
+  '/agent-org?node=web-design [the record of an agent]',
   '/library?tab=skills [a skill with many rules opened]',
-  '/vault [a run with an agent group open]',
-  '/vault [a long group open with its pager]',
+  '/vault [a run open]',
+  '/vault [a long shelf open]',
+  '/vault [a search with a match]',
   // New project
   '/new?folder=%2Fwork%2FPilates%20studio&name=Pilates%20studio&files=24 [a folder the owner has]',
   // Sidebar
-  '/vault [collapsed rail with the hover peek open]',
+  '/team/web-design [collapsed rail with the hover peek open]',
   '/attention [archived projects open]',
   '/attention [the find window with a match]',
   '/attention [a section being renamed]',
   // Team and project pages
-  '/team/web-design [header menu open]',
-  '/team/web-design [live line decisions popover open]',
-  '/team/web-design [chat with Asha open]',
-  '/team/web-design [Asha session, conversation]',
-  '/team/web-design [Asha session, raw]',
+  '/team/web-design [menu of a run open]',
+  '/team/web-design?side=chat [menu of the chat of a run open]',
+  '/team/web-design?side=chat [session of the chat of a run, conversation]',
+  '/team/web-design?side=chat [session of the chat of a run, raw]',
+  '/team/web-design?tab=plan&side=workflow&of=W-3 [what a workflow asked, unfolded]',
+  '/team/web-design?tab=plan&side=agent&of=identity [terminal of an agent]',
+  '/team/web-design/knows [what goes to the model, unfolded]',
   '/team/studio-docs [document tab, Markdown source and outline]',
   '/team/studio-docs [digest tab]',
   '/team/studio-docs [files tab, the tests view]',
@@ -99,7 +105,7 @@ describe('the layout audit visits the screens the owner complained about', () =>
 
   it('audits the Session view at the 340px column (a team page chat) and at the panel width (an agent record), in conversation and in raw', () => {
     const names = config.interactions.map((i) => `${i.route} [${i.name}]`)
-    for (const l of ['/team/web-design [Asha session, conversation]', '/team/web-design [Asha session, raw]', '/project/prj_0a1b2c3d4e5f [agent record dialog open]', '/project/prj_0a1b2c3d4e5f [agent record, raw]']) expect(names).toContain(l)
+    for (const l of ['/team/web-design?side=chat [session of the chat of a run, conversation]', '/team/web-design?side=chat [session of the chat of a run, raw]', '/project/prj_0a1b2c3d4e5f [agent record dialog open]', '/project/prj_0a1b2c3d4e5f [agent record, raw]']) expect(names).toContain(l)
   })
 
   it('checks the first paint of the built app: the Vault opens closed, the rows of the skills are one height, a team link is #/team/<id> under /webui/', () => {

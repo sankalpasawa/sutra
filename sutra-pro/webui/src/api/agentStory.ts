@@ -178,23 +178,6 @@ export function mapLibraryUses(raw: unknown): LibraryUse[] {
   })
 }
 
-/** A run's template decisions and whether the template library was on for it at all (D805: a run without `templates.json` never asked it). */
-export interface RunTemplates {
-  libraryOn: boolean
-  uses: LibraryUse[]
-}
-
-export const mapRunTemplates = (raw: unknown): RunTemplates => {
-  const uses = mapLibraryUses(raw)
-  // an older server sends no `library_on`: a run with decisions had the library on, one without says nothing it cannot know
-  return { libraryOn: isObj(raw) && typeof raw.library_on === 'boolean' ? raw.library_on : uses.length > 0, uses }
-}
-
-/** GET /api/run-templates?dept=[&run=]: the run's decisions and `library_on`; the live run when `run` is not given. */
-export async function fetchRunTemplates(dept: string, run: string | undefined): Promise<RunTemplates> {
-  return mapRunTemplates(await api.get<unknown>(`/api/run-templates?dept=${enc(dept)}${run ? `&run=${enc(run)}` : ''}`))
-}
-
 /** GET /api/run-templates?dept=&run=: the library entries a run used. */
 export async function fetchLibraryUses(dept: string, run: string): Promise<LibraryUse[]> {
   return mapLibraryUses(await api.get<unknown>(`/api/run-templates?dept=${enc(dept)}&run=${enc(run)}`))

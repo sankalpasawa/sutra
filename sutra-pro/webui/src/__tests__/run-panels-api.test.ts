@@ -72,10 +72,10 @@ describe('the other reads', () => {
   it('the task of a run, and the plan that ran in a team', async () => {
     net({
       'GET /api/departments/web/runs': [{ run_id: 'j2-1', task_id: 'tsk_1' }, { run_id: 'j2-2', task_id: null }],
-      'GET /api/projects': [{ id: 'prj_a', caps: { plan: [{ ref: 'a', dept: 'other' }] } }, { id: 'prj_b', caps: { plan: [{ ref: 'a', dept: 'web' }] } }, { id: 'prj_c' }],
+      'GET /api/chart/standing': [{ id: 'other', project_id: 'prj_a', project_title: 'A' }, { id: 'web', project_id: 'prj_b', project_title: 'B' }, { id: 'alone', project_id: null }],
     })
     expect([await taskOfRun('web', 'j2-1'), await taskOfRun('web', 'j2-2'), await taskOfRun('web', 'j2-3')]).toEqual(['tsk_1', null, null])
-    expect([await planOf('web'), await planOf('nobody')]).toEqual(['prj_b', null])
+    expect([await planOf('web'), await planOf('alone'), await planOf('nobody')]).toEqual(['prj_b', null, null])
   })
   it('the earlier runs: how each ended comes from its task; without the tasks the list still stands, and the id says when it began', async () => {
     const runlist = { runs: [{ id: 'j2-20260512-140200', title: 'Second' }, { id: 'j2-20260510-090000', brief: 'First', when: '2026-05-10T09:00:03Z' }, { title: 'no id' }] }

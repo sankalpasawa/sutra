@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { fetchActivity, fetchLibraryUses, fetchMade, fetchRunTemplates, fetchStory, madeGroup, mapActivity, mapLibraryUses, mapMade, mapRunTemplates, mapStory } from '../api/agentStory'
+import { fetchActivity, fetchLibraryUses, fetchMade, fetchStory, madeGroup, mapActivity, mapLibraryUses, mapMade, mapStory } from '../api/agentStory'
 import { bootServed, routeFetch, type Harness } from '../test/liveHarness'
 
 /* The reads the project page's agent cards, step stories, agent logs and file list draw from. Each fetcher is matched by its EXACT method + URL;
@@ -155,17 +155,6 @@ describe('the library entries a run used: GET /api/run-templates', () => {
       { field: 'x', by: 'fact word', words: [], fact: '' },
     ]])
     expect([v.chosenBy, v.pickRejected, v.shapeFit]).toEqual([null, [], []])
-  })
-
-  it('D805: says whether the library was on for the run; an older server that sends no flag is on only when the run has decisions', async () => {
-    expect(mapRunTemplates({ decisions: [], library_on: false })).toEqual({ libraryOn: false, uses: [] })
-    expect(mapRunTemplates({ decisions: [], library_on: true })).toEqual({ libraryOn: true, uses: [] })
-    expect(mapRunTemplates({ decisions: [] }).libraryOn).toBe(false)
-    expect(mapRunTemplates({ decisions: [{ workflow: 'W-1', template: 't', action: 'created' }] }).libraryOn).toBe(true)
-    const h = net({ 'GET /api/run-templates?dept=web-design': { decisions: [], library_on: false }, 'GET /api/run-templates?dept=web-design&run=j2-1': { decisions: [], library_on: true } })
-    expect((await fetchRunTemplates('web-design', undefined)).libraryOn).toBe(false)
-    expect((await fetchRunTemplates('web-design', 'j2-1')).libraryOn).toBe(true)
-    expect(h.calls().map((c) => c.url)).toEqual(['/api/run-templates?dept=web-design', '/api/run-templates?dept=web-design&run=j2-1'])
   })
 
   it('asks for the run by its exact URL', async () => {

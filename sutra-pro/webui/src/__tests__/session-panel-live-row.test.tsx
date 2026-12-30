@@ -6,7 +6,7 @@ import type { ReactElement } from 'react'
 import type { TeamAgent } from '../api/chat'
 import { bootServed, routeFetch } from '../test/liveHarness'
 import type { Harness, RouteTable } from '../test/liveHarness'
-import { sessionWire } from '../test/liveFixtures'
+import { sessionWire } from '../test/fixtures/chatWire'
 import { GOLDEN, GOLDEN_SID, tailUrl } from '../test/sessionKit'
 
 const ROW: TeamAgent = {
@@ -185,7 +185,8 @@ describe('the chat opens the dialog with its own team and run', () => {
     const { LiveChat } = await import('../components/chat/LiveChat')
     render(<LiveChat sid={main} deptId="pulse" who="Chief of Staff" />)
     fireEvent.click(await screen.findByRole('button', { name: /^Chief of Staff/ }))
-    fireEvent.click(await screen.findByRole('menuitem', { name: /Write the page/ }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'A builder' }))
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /Write the page/ }))
     fireEvent.click(await screen.findByRole('button', { name: /Builder.*Write the page/ }))
     fireEvent.click(await screen.findByRole('menuitem', { name: /^Every word of it/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Open wide' }))

@@ -2,25 +2,6 @@
 // page-audit.mjs reads the selectors, rules.mjs reads the thresholds. A new screen adds a route here, a new component
 // class adds a selector here — never a rule.
 
-/** An assertion of the Agent Org node drawer (the right-hand sheet over a dim layer, NodeDrawer.tsx). `body` is the rest of a function body that reads `panel` (the drawer), `text(selector)`
- *  and `tab` (the name of the open tab); it returns true, or the sentence that says what is wrong. */
-const drawer = (body) => `(() => {
-  const panel = document.querySelector('aside.nodedrawer[role="dialog"]')
-  if (!panel) return 'the node drawer is not on the page: the click in the list did not open it'
-  const text = (sel) => (panel.querySelector(sel)?.textContent ?? '').replace(/\\s+/g, ' ').trim()
-  const tab = (panel.querySelector('[role="tab"][aria-selected="true"]')?.textContent ?? '').trim()
-  ${body}
-})()`
-
-/** The steps that open the Agent Org list down to the team and its agents: the list, the root (closed at first), the team. A branch row opens and closes on a click. */
-const OPEN_LIST_TO_TEAM = [
-  { click: { role: 'button', name: 'List' } },
-  { click: { role: 'treeitem', name: 'Sutra Pro', contains: true } },
-]
-/** ... and the drawer of the team (the "Open <team>" button beside its row), and of its Identity agent (a leaf row under the open team). */
-const OPEN_TEAM_NODE = [...OPEN_LIST_TO_TEAM, { click: { role: 'button', name: 'Open sutra-pulse' } }]
-const OPEN_AGENT_NODE = [...OPEN_LIST_TO_TEAM, { click: { role: 'treeitem', name: 'sutra-pulse', contains: true } }, { click: { role: 'treeitem', name: 'Identity', contains: true } }]
-
 /** The steps that open the raw session of the chat on the page, from the menu under the name of who answers. */
 const OPEN_CHAT_SESSION = [{ click: '.ch-who' }, { click: { role: 'menuitem', name: 'Every word of it', contains: true } }]
 
@@ -33,7 +14,9 @@ export default {
     '/',
     '/attention',
     '/agent-org',
-    '/agent-org?view=chart',
+    '/agent-org?view=list',
+    '/agent-org?view=changes',
+    '/agent-org?node=web-design',
     '/work',
     '/recipes',
     '/recipes?new=1',
@@ -49,6 +32,7 @@ export default {
     '/library?entry=Missing%20template%404&tab=templates',
     '/vault',
     '/vault?note=departments%2Fweb%2Fruns%2Fr1%2Freport.md',
+    '/vault?view=links&note=departments%2Fweb%2Fruns%2Fr1%2Freport.md',
     '/raw',
     '/settings',
     '/settings?group=usage',
@@ -115,64 +99,24 @@ export default {
       steps: [{ click: { role: 'button', name: 'Finished lately (1)' } }, { click: { role: 'button', name: 'Start from this' } }],
     },
     { name: 'question expanded', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'Show more' } }] },
-    // ---- Agent Org: the three views, each as a graph and as a list
-    { name: 'workflow list', route: '/agent-org', steps: [{ click: { role: 'button', name: 'List' } }] },
-    { name: 'org chart list', route: '/agent-org', steps: [{ click: { role: 'button', name: 'Org chart' } }, { click: { role: 'button', name: 'List' } }] },
-    { name: 'map', route: '/agent-org', steps: [{ click: { role: 'button', name: 'Map' } }] },
-    { name: 'detail view', route: '/agent-org', steps: [{ click: { role: 'button', name: 'Detail' } }] },
-    // R6-AUDIT-COVERAGE / SNODE-f: the node drawer, opened from the workflow list (the root, then the team, then its agent), on each of its three tabs. Full state only: the empty
-    // server has no graph. The reads the drawer makes are recorded in live/agent-org.json (GET /api/graph/nodes/<id>) and, for the team's chat and session, in live/plan.json and live/team.json.
+    // ---- Agent Org: a team opened from the list, its menu, and the record of one of its five
+    { name: 'a team opened from the list', route: '/agent-org?view=list', states: ['full'], steps: [{ click: { text: 'sutra-pulse', within: '.org-list' } }] },
+    { name: 'the menu of a team', route: '/agent-org?node=web-design', states: ['full'], steps: [{ click: { role: 'button', name: 'More for sutra-pulse', within: '.rs' } }] },
     {
-      name: 'node drawer, an agent: details',
-      route: '/agent-org',
+      name: 'the record of an agent',
+      route: '/agent-org?node=web-design',
       states: ['full'],
-      steps: [...OPEN_AGENT_NODE],
+      steps: [{ click: { role: 'button', name: 'Chief of Staff', contains: true, within: '.rs' } }],
       assertions: [
         {
-          name: 'the drawer of the Identity agent is open on its Details tab with its goal, its work and its usage, over a page dimmed by the scrim token',
-          expr: drawer(`
-            if (tab !== 'Details') return 'the open tab is ' + JSON.stringify(tab)
-            if (text('.nd-title') !== 'Identity · Client Lead') return 'the title says ' + JSON.stringify(text('.nd-title'))
-            if (!text('.nd-sub').includes('idle')) return 'the status beside the title says ' + JSON.stringify(text('.nd-sub'))
-            if (!text('.nd-details').includes('Keep every decision true to what the client asked for')) return 'the goal of the agent is not in the Details tab: ' + JSON.stringify(text('.nd-details').slice(0, 120))
-            if (!text('.nd-usage').includes('12 calls')) return 'the usage line says ' + JSON.stringify(text('.nd-usage'))
-            if (panel.querySelectorAll('.nd-atom').length !== 2) return panel.querySelectorAll('.nd-atom').length + ' work atom(s) listed, the fixture holds 2'
-            const dim = getComputedStyle(panel.parentElement).backgroundColor
-            if (dim !== 'rgba(31, 36, 33, 0.38)') return 'the layer behind the drawer paints ' + dim + ', not the --scrim token'
-            return true`),
-        },
-      ],
-    },
-    {
-      name: 'node drawer, a team: chat',
-      route: '/agent-org',
-      states: ['full'],
-      steps: [...OPEN_TEAM_NODE, { click: { role: 'tab', name: 'Chat' } }],
-      assertions: [
-        {
-          name: 'the drawer of the team is open on its Chat tab: the two messages of the team chat are drawn, with a composer to write in',
-          expr: drawer(`
-            if (tab !== 'Chat') return 'the open tab is ' + JSON.stringify(tab)
-            const said = Array.from(panel.querySelectorAll('.ch-bubble, .ch-said')).map((b) => b.textContent.replace(/\\s+/g, ' ').trim())
-            if (said.length !== 2) return said.length + ' message bubble(s) in the drawer chat, the fixture holds 2'
-            if (!said[0].includes('Take the decisions for me.') || !said[1].includes('I will read what you asked for')) return 'the messages say ' + JSON.stringify(said)
-            if (!panel.querySelector('.ch-write textarea')) return 'the team chat has no composer in the drawer'
-            return true`),
-        },
-      ],
-    },
-    {
-      name: 'node drawer, a team: session',
-      route: '/agent-org',
-      states: ['full'],
-      steps: [...OPEN_TEAM_NODE, { click: { role: 'tab', name: 'Session' } }],
-      assertions: [
-        {
-          name: 'the drawer of the team is open on its Session tab: the Claude session of the team chat is drawn inside it',
-          expr: drawer(`
-            if (tab !== 'Session') return 'the open tab is ' + JSON.stringify(tab)
-            if (!panel.querySelector('.as-turn, .as-msg')) return 'no turn and no sentence of the Claude session is drawn in the drawer'
-            return true`),
+          name: 'the record of the Chief of Staff is open with what they are for and their two pieces of work',
+          expr: `(() => {
+            const panel = document.querySelector('.rs .k-side')
+            if (!panel || !panel.getAttribute('aria-label').startsWith('Chief of Staff')) return 'the record is not on the page'
+            if (!panel.textContent.includes('Keep every decision true to what the client asked for')) return 'what they are for is not in the record'
+            const did = panel.querySelectorAll('.org-did > li').length
+            return did === 2 ? true : did + ' piece(s) of work listed, the fixture holds 2'
+          })()`,
         },
       ],
     },
@@ -182,26 +126,25 @@ export default {
     // ---- Library: a skill of rules, which has no record of its own, and the menu of a file
     { name: 'a skill with many rules opened', route: '/library?tab=skills', states: ['full'], steps: [{ click: { role: 'button', name: 'Money movement', contains: true } }] },
     { name: 'the menu of a file open', route: '/library?tab=artifacts&entry=j2-20261105-032237-632e', states: ['full'], steps: [{ click: { role: 'button', name: 'More for index.html' } }] },
-    // ---- Vault: an agent group (a run two agents wrote notes in), and the pager of a group of more than 50 rows
-    { name: 'a run with an agent group open', route: '/vault', states: ['full'], steps: [{ click: { role: 'treeitem', name: 'Web Design3' } }, { click: { role: 'treeitem', name: 'Take the decisions for me', contains: true } }] },
+    // ---- Vault: a run and its notes, a shelf of more than 50 notes, and a search
+    { name: 'a run open', route: '/vault', states: ['full'], steps: [{ click: { role: 'treeitem', name: 'Web Design', contains: true } }, { click: { role: 'treeitem', name: 'Take the decisions for me', contains: true } }] },
     {
-      name: 'a long group open with its pager',
+      name: 'a long shelf open',
       route: '/vault',
       states: ['full'],
-      steps: [{ click: { role: 'treeitem', name: 'Library60' } }, { click: { role: 'treeitem', name: 'Templates60' } }],
-      // ACC-1: the pager of a group of more than 50 rows sits in the row under the tree, inside the window (the audit window is 800px tall)
+      steps: [{ click: { role: 'treeitem', name: 'Library', contains: true } }, { click: { role: 'treeitem', name: 'Templates', contains: true } }],
       assertions: [
         {
-          name: 'the pager of a group of more than 50 rows is inside the viewport',
+          name: 'a shelf of 60 notes draws 50 of them, and a row that brings the others',
           expr: `(() => {
-            const p = document.querySelector('.vpager')
-            if (!p || p.hidden) return 'no pager is shown for the open group of 60 rows'
-            const r = p.getBoundingClientRect()
-            return r.top >= 0 && r.bottom <= window.innerHeight ? true : 'the pager is at ' + Math.round(r.top) + '..' + Math.round(r.bottom) + ' in a window ' + window.innerHeight + 'px tall'
+            const notes = document.querySelectorAll('.vt-tree .vt-row.note').length
+            if (notes !== 50) return notes + ' notes are drawn, not 50'
+            return document.querySelector('.vt-tree [role="treeitem"].more') ? true : 'no row brings the other 10'
           })()`,
         },
       ],
     },
+    { name: 'a search with a match', route: '/vault', states: ['full'], steps: [{ type: { into: { role: 'textbox', name: 'Find in every note' }, text: 'site' } }, { wait: 600 }] },
     // XA-1a: a click on a team in the sidebar lands on #/team/<id> inside /webui/, in the chosen theme, with the team's header on the page
     {
       name: 'sidebar click on a team',
@@ -222,7 +165,7 @@ export default {
       ],
     },
     // ---- Sidebar: the strip with its hover peek, the archived projects, a section being renamed, a project's menu, the Find window
-    { name: 'collapsed rail with the hover peek open', route: '/vault', steps: [{ hover: { role: 'navigation', name: 'Projects and sections', at: { x: 2, y: 300 } } }, { wait: 700 }] },
+    { name: 'collapsed rail with the hover peek open', route: '/team/web-design', states: ['full'], steps: [{ hover: { role: 'navigation', name: 'Projects and sections', at: { x: 2, y: 300 } } }, { wait: 700 }] },
     { name: 'archived projects open', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'Archived', contains: true } }] },
     { name: 'section menu open', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'More for section Clients' } }] },
     { name: 'project menu open', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'More for sutra-pulse' } }] },
@@ -284,7 +227,8 @@ export default {
     // ---- The right column of a run: the menu, the chat, a workflow, somebody of the team and their terminal, and what the team knows
     { name: 'menu of a run open', route: '/team/web-design', states: ['full'], steps: [{ click: { role: 'button', name: 'More for', contains: true } }] },
     { name: 'menu of the chat of a run open', route: '/team/web-design?side=chat', states: ['full'], steps: [{ click: '.ch-who' }] },
-    { name: 'raw session of the chat of a run', route: '/team/web-design?side=chat', states: ['full'], steps: OPEN_CHAT_SESSION },
+    { name: 'session of the chat of a run, conversation', route: '/team/web-design?side=chat', states: ['full'], steps: OPEN_CHAT_SESSION },
+    { name: 'session of the chat of a run, raw', route: '/team/web-design?side=chat', states: ['full'], steps: [...OPEN_CHAT_SESSION, { click: { role: 'button', name: 'Raw' } }] },
     { name: 'what a workflow asked, unfolded', route: '/team/web-design?tab=plan&side=workflow&of=W-3', states: ['full'], steps: [{ click: { role: 'button', name: 'What it asked, and told', contains: true } }] },
     {
       name: 'terminal of an agent',
@@ -463,14 +407,14 @@ export default {
           if (!tree) return true
           const shown = (e) => e.getClientRects().length > 0
           const open = Array.from(tree.querySelectorAll('[aria-expanded="true"]')).filter(shown).length
-          const notes = Array.from(tree.querySelectorAll('.vrow:not(.vgroup)')).filter(shown).length
-          const groups = tree.querySelectorAll('.vgroup').length
+          const notes = Array.from(tree.querySelectorAll('.vt-row.note')).filter(shown).length
+          const groups = tree.querySelectorAll('[aria-expanded]').length
           if (ctx.state === 'full' && groups === 0) return 'the tree holds no group, so the check proves nothing'
           return open === 0 && notes === 0 ? true : open + ' open group(s) and ' + notes + ' note row(s) at first paint'
         })()`,
       },
     ],
-    // ACC-1: a deep link of the BUILT app. `?note=` opens exactly the ancestors of its note (the department, the run, the agent's group: depth less one of them) and nothing else,
+    // ACC-1: a deep link of the BUILT app. `?note=` opens exactly the lines above its note (the project and the run) and nothing else,
     // and marks the note as the current row. Read from the rendered tree: the rows' aria-level says who is whose ancestor, aria-expanded says what is open.
     '/vault?note=departments%2Fweb%2Fruns%2Fr1%2Freport.md': [
       {
@@ -488,11 +432,11 @@ export default {
           const ancestors = []
           for (let i = at - 1, want = level - 1; i >= 0 && want >= 1; i--) {
             if (Number(items[i].getAttribute('aria-level')) === want) {
-              ancestors.push(items[i].getAttribute('data-node'))
+              ancestors.push(items[i].textContent)
               want--
             }
           }
-          const open = items.filter((e) => e.getAttribute('aria-expanded') === 'true').map((e) => e.getAttribute('data-node'))
+          const open = items.filter((e) => e.getAttribute('aria-expanded') === 'true').map((e) => e.textContent)
           const extra = open.filter((n) => !ancestors.includes(n))
           const missing = ancestors.filter((n) => !open.includes(n))
           if (ancestors.length !== level - 1) return 'found ' + ancestors.length + ' ancestor row(s) for a note at level ' + level
@@ -536,7 +480,7 @@ export default {
   height: 800,
 
   /** Boxes that are not on screen for a sighted user: exempt from every rule. */
-  srOnly: '.sr-only, .visually-hidden, .wgsr',
+  srOnly: '.sr-only, .visually-hidden',
   /** Text that may legitimately contain markdown markers, `null`, `undefined` (raw JSON, code, inputs). */
   rawExempt: 'pre, code, textarea, input, [data-raw], script, style, noscript',
 
@@ -545,7 +489,7 @@ export default {
   /** R8: a declared toolbar and its controls; any other flex row with >= 3 controls is a warning. */
   toolbar: { container: '.tb', control: '.ctl', genericControl: 'button, select, input, a, label', minGenericControls: 3 },
   /** R9: elements that must never collapse to nothing. */
-  stages: ['canvas', '.vglobal-stage'],
+  stages: ['canvas'],
   /** R10: grids of cards whose rows must line up. */
   cardGrids: [
   ],
@@ -569,7 +513,6 @@ export default {
     { selector: 'pre, .md-pre, .msg-code, .as-pre, .rc-pre, .pcx-pre, .tr-text, .tr-code', reason: 'code and plain-text blocks (the Files tab code view included) keep their line breaks and scroll sideways rather than wrap' },
     { selector: '.md-tw, .tr-table-wrap, .tpl-table-wrap', reason: 'a table keeps its columns and scrolls sideways inside its own wrapper (a markdown table, a CSV, a template page’s tables)' },
     { selector: '.agent-strip', reason: 'the project page agent strip is one row of agent cards that scrolls sideways (min-width 158px each)' },
-    { selector: '.orgcards', reason: 'the Agent Org team strip is ONE horizontal row of team cards by design (workflow-graph.css)' },
     { selector: '.pw-graph', reason: 'the step graph is wider than a narrow pane and scrolls inside its own box' },
     { selector: '.st-index', reason: 'the settings index becomes one sideways row of links under 900px' },
   ],

@@ -93,7 +93,7 @@ describe('where the items lead', () => {
     const runs = 'GET /api/departments/web-design/runs'
     const { menu, page } = await open({ ...FINISHED, run: SAVED }, { [runs]: [{ run_id: 'j2-other', task_id: 'tsk_1' }, { run_id: SAVED, task_id: 'tsk_2' }] })
     fireEvent.click(item(menu, /^Run report/))
-    await waitFor(() => expect(page.path()).toBe('/settings/diagnostics?run=tsk_2&view=summary'))
+    await waitFor(() => expect(page.path()).toBe('/settings/diagnostics?run=tsk_2'))
     cleanup()
     h!.restore()
     const other = await open(FINISHED, { [runs]: () => errorEnvelope(500, 'boom', 'boom') })
@@ -144,17 +144,17 @@ describe('the files', () => {
 })
 
 describe('a recipe of a finished run', () => {
-  const row = (id: string, dept: string) => ({ id, status: 'done', caps: { plan: [{ ref: 'a1', dept }] } })
+  const row = (project_id: string, id: string) => ({ id, project_id, project_title: 'A plan' })
 
   it('is made from the plan that ran in this project', async () => {
-    const { menu, page } = await open(FINISHED, { 'GET /api/projects': [row('prj_a', 'other'), row('prj_b', TEAM)], 'POST /api/projects/prj_b/save-as-recipe': { name: 'Pulse', steps: [] } })
+    const { menu, page } = await open(FINISHED, { 'GET /api/chart/standing': [row('prj_a', 'other'), row('prj_b', TEAM)], 'POST /api/projects/prj_b/save-as-recipe': { name: 'Pulse', steps: [] } })
     fireEvent.click(item(menu, 'Save as a recipe'))
     await waitFor(() => expect(page.path()).toBe('/recipes'))
     expect(writes()).toEqual([{ method: 'POST', url: '/api/projects/prj_b/save-as-recipe', body: {} }])
   })
 
   it('work that was asked for in its own chat has no list of steps, and it says so', async () => {
-    const { menu, page } = await open(FINISHED, { 'GET /api/projects': [row('prj_a', 'other')] })
+    const { menu, page } = await open(FINISHED, { 'GET /api/chart/standing': [row('prj_a', 'other')] })
     fireEvent.click(item(menu, 'Save as a recipe'))
     expect(await screen.findByText('This work was asked for in its own chat, so there is no list of steps to make a recipe of.')).toBeInTheDocument()
     expect(page.path()).toBe(`/team/${TEAM}`)
