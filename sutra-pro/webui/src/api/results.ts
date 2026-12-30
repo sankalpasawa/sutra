@@ -1,8 +1,9 @@
 /** What the teams made, all projects together: one row per ended run that left something (GET /api/results, sutra_app/orchestrator/results.py), the
  *  newest first. A count that a run did not record is null, never zero. A read needs no token. */
-import { extOf, fileKind } from '../lib/files'
+import { baseName, extOf, fileKind } from '../lib/files'
 import type { FileKind } from '../lib/files'
 import { api } from './client'
+import { nameMatches } from './sections'
 
 export interface ResultFile {
   /** Its name in the run, as `/api/artifact` takes it. */
@@ -86,6 +87,17 @@ export function mapResults(raw: unknown): Result[] {
 }
 
 export const fetchResults = async (): Promise<Result[]> => mapResults(await api.get<unknown>('/api/results'))
+
+/** The files whose name has every one of these words (`findWords`), of the newest run first; of a file that several runs of a team left, the newest. */
+export function filesNamed(all: readonly Result[], words: string[]): Array<{ of: Result; path: string }> {
+  const taken = new Set<string>()
+  return all.flatMap((r) =>
+    r.parts
+      .flatMap((p) => p.files)
+      .filter(({ path }) => nameMatches(baseName(path), words) && !taken.has(`${r.team}/${path}`) && taken.add(`${r.team}/${path}`))
+      .map(({ path }) => ({ of: r, path })),
+  )
+}
 
 /** The kinds a result is of, each once. */
 export const kindsOf = (r: Result): string[] => [...new Set(r.parts.map((p) => p.label))]

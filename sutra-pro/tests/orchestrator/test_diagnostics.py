@@ -234,6 +234,7 @@ def test_the_reports_of_the_runs_that_ended_are_read_ahead_once_and_a_broken_one
     monkeypatch.setattr(diagnostics_api, "READ_AHEAD_PAUSE_S", 0)
     client = _client(env, settings, clock)
     asyncio.run(diagnostics_api.read_ahead(client.app))
+    assert len(client.app.state.results._read) == 2                                                                        # the shelf of results is read too, for Find and the Library
     assert read == ["3", "1"]                                                                                              # the newest first, and the one that is at work is left alone
     assert client.get("/api/diagnostics/runs/tsk_000000000001").status_code == 200 and read == ["3", "1"]
 

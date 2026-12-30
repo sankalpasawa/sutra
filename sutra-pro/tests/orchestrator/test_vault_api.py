@@ -32,7 +32,7 @@ def vault(tmp_path, monkeypatch):
         make_run(data, "web", RUN, {"prd.md": PRD, "hld.md": HLD, "lld.md": LLD}, artifacts=rows)
         make_run(data, "sales", RUN2, {"quote.md": "# Quote\n\nA quote for the order.\n"})
         body(get(client, "tree"))                                                           # the first request makes the service; then every request derives afresh
-        app.state.vault.cache_ttl = 0.0
+        app.state.vault.cache_ttl = -1.0
         yield client, services, tmp_path
 
 
@@ -209,6 +209,17 @@ def test_a_record_ref_is_never_taken_for_a_path_and_a_path_never_for_a_ref(vault
     err(get(client, "doc?path=web"))
     assert body(get(client, "resolve?ref=web"))["target"]["type"] == "department", "resolve is the translator"
     err(get(client, "graph?scope=local&path=run:web/" + RUN))
+
+
+def test_what_a_team_wrote_into_a_folder_of_its_own_opens_is_searched_and_counts(vault):
+    client, services, _ = vault
+    make_run(services.settings.data_dir, "sales", RUN2, {}, files={"product/item-1.md": "# The first item\n\nLittle Fig opens at eight.\n"},
+             artifacts=[{"file": "product/item-1.md", "kind": "type", "type": "notes", "form": "file"}])
+    path = f"departments/sales/runs/{RUN2}/product/item-1.md"
+    team = next(d for d in body(get(client, "tree"))["departments"] if d["ref"] == "sales")
+    assert team["count"] == 2 and {d["path"]: d["missing"] for d in team["runs"][0]["docs"]} == {path: False, f"departments/sales/runs/{RUN2}/quote.md": False}
+    assert "opens at eight" in body(get(client, "doc?path=" + path))["content"]
+    assert [d["path"] for d in body(get(client, "search?q=little%20fig"))["documents"]] == [path]
 
 
 def test_a_row_the_engine_listed_and_the_disk_lacks_is_a_mismatch_not_a_plain_miss(vault):

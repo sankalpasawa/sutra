@@ -186,7 +186,6 @@ describe('the list', () => {
   it('finds by name at once, and by work and chats when the server has answered', async () => {
     await mount('/agent-org?view=list', {
       'GET /api/find?q=bread': { teams: [{ team_id: 'menu', team_name: 'Menu', node_id: 'menu', kind: 'department', address: 'Menu', matched_on: ['task'], snippet: 'Bake the bread' }], counts: {}, truncated: false, messages: [{ session_id: 'cs_dept_shop', message_id: 3, title: 'Shop chat', snippet: 'more bread', at: '', archived: true }] },
-      'GET /api/vault/search?q=bread&offset=0&limit=6': { documents: [], counts: { documents: 0 } },
     })
     await ready()
     const box = screen.getByRole('searchbox', { name: 'Find a team or its work' })

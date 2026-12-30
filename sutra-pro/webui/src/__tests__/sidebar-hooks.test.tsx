@@ -7,6 +7,7 @@ import { readArchivedBoot } from '../hooks/useArchivedBanner'
 /** useFind reads GET /api/find?q= and the Vault (debounced) and says what the server answered, through the live harness (exact URLs). */
 
 const VAULT = 'GET /api/vault/search?q=bakery&offset=0&limit=6'
+const MADE = { 'GET /api/results': [] }
 const NOTES = { query: 'bakery', documents: [{ path: 'bakery-site/r1/menu.md', label: 'The menu', kind: 'artifact', filing: { department: 'Bakery site', run: 'A menu' }, snippet: '' }], counts: { documents: 1 } }
 
 const FOUND = {
@@ -25,7 +26,7 @@ describe('useFind', () => {
   })
 
   it('asks nothing for a query too short to search, and looks from the first letter of a real one until both have answered', async () => {
-    net = routeFetch({ 'GET /api/find?q=bakery': FOUND, [VAULT]: NOTES })
+    net = routeFetch({ 'GET /api/find?q=bakery': FOUND, [VAULT]: NOTES, ...MADE })
     const { result } = renderHook(() => useFind())
     act(() => result.current.setQuery('a'))
     expect(result.current.searching).toBe(false)
@@ -34,7 +35,7 @@ describe('useFind', () => {
     act(() => result.current.setQuery('bakery'))
     expect(result.current.searching).toBe(true)
     await waitFor(() => expect(result.current.searching).toBe(false))
-    expect(net.calls().map((c) => `${c.method} ${c.url}`)).toEqual(['GET /api/find?q=bakery', VAULT])
+    expect(net.calls().map((c) => `${c.method} ${c.url}`)).toEqual(['GET /api/results', 'GET /api/find?q=bakery', VAULT])
     expect(result.current.missed).toBe('')
     expect(result.current.notes).toMatchObject([{ id: 'bakery-site/r1/menu.md', title: 'The menu', where: 'Bakery site', kind: 'artifact' }])
     expect(result.current.result?.teams.map((t) => t.teamId)).toEqual(['bakery-site'])
@@ -42,7 +43,7 @@ describe('useFind', () => {
   })
 
   it('says it could not search, and shows no sample row, when GET /api/find fails', async () => {
-    net = routeFetch({ 'GET /api/find?q=bakery': () => errorEnvelope(500, 'internal', 'find is down'), [VAULT]: NOTES })
+    net = routeFetch({ 'GET /api/find?q=bakery': () => errorEnvelope(500, 'internal', 'find is down'), [VAULT]: NOTES, ...MADE })
     const { result } = renderHook(() => useFind())
     act(() => result.current.setQuery('bakery'))
     await waitFor(() => expect(result.current.searching).toBe(false))
@@ -52,7 +53,7 @@ describe('useFind', () => {
   })
 
   it('still shows what else was found when the Vault cannot be searched', async () => {
-    net = routeFetch({ 'GET /api/find?q=bakery': FOUND, [VAULT]: () => errorEnvelope(500, 'internal', 'no index') })
+    net = routeFetch({ 'GET /api/find?q=bakery': FOUND, [VAULT]: () => errorEnvelope(500, 'internal', 'no index'), ...MADE })
     const { result } = renderHook(() => useFind())
     act(() => result.current.setQuery('bakery'))
     await waitFor(() => expect(result.current.searching).toBe(false))
@@ -62,7 +63,7 @@ describe('useFind', () => {
   })
 
   it('an empty box has found nothing', async () => {
-    net = routeFetch({ 'GET /api/find?q=bakery': FOUND, [VAULT]: NOTES })
+    net = routeFetch({ 'GET /api/find?q=bakery': FOUND, [VAULT]: NOTES, ...MADE })
     const { result } = renderHook(() => useFind())
     act(() => result.current.setQuery('bakery'))
     await waitFor(() => expect(result.current.notes).toHaveLength(1))

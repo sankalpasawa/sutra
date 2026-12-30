@@ -89,6 +89,31 @@ def test_a_document_the_engine_listed_and_the_disk_lacks_stays_as_a_struck_row_b
     assert sources.read_note(c.note(f"departments/web/runs/{RUN}/prd.md"))[0] == PRD
 
 
+def test_a_listed_document_is_a_note_in_whatever_folder_a_builder_put_it_and_only_one_that_is_gone_is_struck(world):
+    db, settings = world
+    made = {"product/item-1.md": "# Item one\n\nLittle Fig, 24 hours.\n", "site/texts/de/home/start/hero.md": "# Hero\n", "product/not-listed.md": "# Scratch\n",
+            "product/secrets.md": "# keys\n", "product/.draft/a.md": "# a\n", "artifacts/1/2/3/4/5/deep.md": "# Deep\n"}
+    make_run(settings.data_dir, "web", RUN, {"prd.md": PRD}, files=made,
+             artifacts=[{"file": f, "type": "notes", "kind": "type", "form": "file", "workflow": "W-1", "workflows": ["W-1"], "version": 2}
+                        for f in ("product/item-1.md", "product/gone.md", "site/texts/de/home/start/hero.md", "product/secrets.md", "product/.draft/a.md", "artifacts/1/2/3/4/5/deep.md")])
+    c = corpus(db, settings)
+    docs = {n.rel: n for n in c.run("web", RUN).docs}
+    assert {rel: n.missing for rel, n in docs.items()} == {"prd.md": False, "product/item-1.md": False, "site/texts/de/home/start/hero.md": False, "artifacts/1/2/3/4/5/deep.md": False,
+                                                           "product/gone.md": True}, "what nobody listed, a credential and a dot folder are no notes, and none of them is called gone"
+    item = docs["product/item-1.md"]
+    assert item.title == "Item one" and item.agents == ("W-1",) and item.version == 2 and "Little Fig, 24 hours." in sources.read_note(item)[0]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symbolic links need a privilege on Windows")
+def test_a_listed_document_behind_a_link_is_neither_followed_nor_called_gone(world, tmp_path):
+    db, settings = world
+    (tmp_path / "outside").mkdir()
+    (tmp_path / "outside" / "stolen.md").write_text("# private\n")
+    run = make_run(settings.data_dir, "web", RUN, {"prd.md": PRD}, artifacts=[{"file": "product/stolen.md", "type": "notes", "kind": "type", "form": "file"}])
+    os.symlink(tmp_path / "outside", run / "product")
+    assert [n.rel for n in corpus(db, settings).run("web", RUN).docs] == ["prd.md"]
+
+
 def test_documents_that_open_with_the_same_heading_are_told_apart_by_their_file_name(world):
     """The old engine's PRD, HLD and LLD all opened with `# <the product's name>`: three rows that read alike are useless, so each is shown as `title · file name`. (D591 deleted
     that chain: these rows are what a run of an old install holds. They keep the type their row recorded and have no label, which came from the deleted types.json entries.)"""
@@ -410,7 +435,7 @@ def test_the_one_key_rule_holds_whatever_the_disk_when_a_listing_names_two_spell
     run = make_run(settings.data_dir, "web", RUN, {"prd.md": PRD})
     real = str(run / "prd.md")
     st = os.stat(real)
-    monkeypatch.setattr(sources._Builder, "_run_files", lambda self, d: [("artifacts/Plan.md", real, int(st.st_mtime), st.st_size), ("artifacts/plan.md", real, int(st.st_mtime), st.st_size)])
+    monkeypatch.setattr(sources._Builder, "_run_files", lambda self, d, named: [("artifacts/Plan.md", real, int(st.st_mtime), st.st_size), ("artifacts/plan.md", real, int(st.st_mtime), st.st_size)])
     c = corpus(db, settings)
     assert [n.rel for n in c.run("web", RUN).docs] == ["artifacts/Plan.md"] and c.note(f"departments/web/runs/{RUN}/ARTIFACTS/PLAN.MD").rel == "artifacts/Plan.md"
 

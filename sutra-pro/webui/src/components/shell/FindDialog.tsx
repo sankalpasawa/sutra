@@ -19,7 +19,8 @@ import type { VaultHit } from '../../api/vault'
 import { Marked } from '../ui/Marked'
 import { moneyCell, moneyLimit } from '../../lib/money'
 import { RECENT_KEY, readIds } from '../../lib/recent'
-import { vaultRoute } from '../../lib/routes'
+import { baseName } from '../../lib/files'
+import { teamRoute, vaultRoute } from '../../lib/routes'
 import { clock, day } from '../../lib/when'
 import { ENGINE_GROUPS } from '../../lib/engineGroups'
 
@@ -55,7 +56,7 @@ const note = (h: VaultHit): Hit => {
 }
 
 /** One window that finds anything (Ctrl K on every page): the owner's projects at once, then what the server finds in the whole company, in its
- *  chats (GET /api/find) and in the Vault (GET /api/vault/search), the pages of the app, and a new project with the words that were typed. What the
+ *  chats (GET /api/find), in the Vault (GET /api/vault/search) and among the files of finished work, the pages of the app, and a new project with the words that were typed. What the
  *  owner chose stays chosen wherever its row moves, and Enter opens nothing that a row found a moment later would stand above: it waits for it. */
 export function FindDialog({ teams, plans = [], waiting, onClose }: { teams: TeamRow[]; plans?: ReadonlyArray<ProjectRow>; waiting: number; onClose: () => void }): ReactElement {
   const find = useFind()
@@ -103,12 +104,18 @@ export function FindDialog({ teams, plans = [], waiting, onClose }: { teams: Tea
     return [
       { name: 'Projects', hits: [...mine.map(project), ...more.map((t) => ({ key: t.nodeId, sign: sign('users'), head: t.label, sub: t.why, to: t.route ?? '/', old }))] },
       { name: 'Workflows', hits: find.notes.filter((h) => h.kind === 'template').map((h) => ({ ...note(h), old })) },
-      { name: 'Notes and files', hits: find.notes.filter((h) => h.kind !== 'template').map((h) => ({ ...note(h), old })) },
+      {
+        name: 'Notes and files',
+        hits: [
+          ...find.notes.filter((h) => h.kind !== 'template').map((h) => ({ ...note(h), old })),
+          ...find.files.map(({ of, path }) => ({ key: `${of.run} ${path}`, sign: sign('file'), head: baseName(path), sub: [of.teamName, day(of.endedAt) && `work of ${day(of.endedAt)}`].filter(Boolean).join(', '), to: teamRoute(of.team, { file: path, run: of.run, tab: 'files' }), old })),
+        ],
+      },
       { name: 'In chats', hits: (found?.chats ?? []).map((c) => ({ key: `${c.sessionId}:${c.messageId}`, sign: sign('msg'), head: c.snippet ? `“${c.snippet}”` : c.title, sub: `${c.mine ? 'you, ' : ''}${c.title}${c.older ? ', an older chat' : ''}${said(c.at)}`, to: chatHitHref(c.sessionId, c.messageId), old })) },
       { name: 'Go to', hits: [...pages.filter((p) => nameMatches(extra.get(p.key) ?? p.head, words)), ...LINES.filter((l) => nameMatches(l.head, words))] },
       { name: 'Do', hits: [{ key: 'new', sign: sign('plus'), head: `Start a new project with “${text}”`, sub: `opens Start with ${words.length === 1 ? 'this word' : 'these words'} in the box`, to: '/', state: { say: text } }] },
     ]
-  }, [teams, plans, doc, waiting, spent, words, text, find.result, find.notes, find.searching])
+  }, [teams, plans, doc, waiting, spent, words, text, find.result, find.notes, find.files, find.searching])
 
   const shown = groups.filter((g) => g.hits.length > 0)
   const hits = shown.flatMap((g) => g.hits).filter((h) => !h.old)
@@ -143,7 +150,7 @@ export function FindDialog({ teams, plans = [], waiting, onClose }: { teams: Tea
     if (n > 0) open(hits[0])
   })
 
-  const count = n === 0 ? 'Nothing found' : `${n} found${find.result?.truncated ? ', and more: add a word' : ''}`
+  const count = n === 0 ? 'Nothing found' : `${n} found${find.more ? ', and more: add a word' : ''}`
   return (
     <Dialog title="Find" bare width={640} onClose={onClose}>
       <div className="fd-box">

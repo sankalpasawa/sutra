@@ -41,7 +41,7 @@ def make_run(data_dir, dept: str, run_id: str, docs: dict[str, str] | None = Non
     for rel, text in {**(docs or {}), **(files or {})}.items():
         target = run / rel
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(text, encoding="utf-8")
+        target.write_text(text, encoding="utf-8", newline="\n")
         if mtime is not None:
             os.utime(target, (mtime, mtime))
     if artifacts is not None:

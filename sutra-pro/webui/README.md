@@ -124,6 +124,7 @@ The design shows a little more than the record and the routes of the server hold
 | Vault | The links between more than 6,000 notes | The server then says only how the teams are linked |
 | Run report | The time lost to a spent budget or a sign-out; why a workflow was given up; why a call was cut off | Not recorded |
 | Find | A workflow of a run, "21 of 50 built" | The search answers with saved workflows and the state alone |
+| Find | A file of work that still goes on; who made a file, and at what time | `GET /api/results` has the work that has ended, and its day |
 | Library | Copy a template to a team, take out a template or a result, change a skill or pass it on, compare with and without a skill, start its test | No route |
 | Library, "Pass on" | "Say what it is good for", "Clean it and pass it on" | The check only finds; nothing writes the template again |
 | Library | What each file of a result is for ("the report"); the steps and the inputs of a template that a run made | The record holds the files and the rules alone |

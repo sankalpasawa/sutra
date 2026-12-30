@@ -13,7 +13,7 @@ export interface OrgFind {
 
 /** Finds a team by its name, its purpose or its group at once, and by its work and its chats a moment later. */
 export function useOrgFind(groups: readonly OrgGroup[]): OrgFind {
-  const { query, setQuery, result: last, searching } = useFind()
+  const { query, setQuery, result: last, searching } = useFind(true)
   const result = searching ? null : last
   return useMemo(() => {
     const words = query.trim().toLowerCase()

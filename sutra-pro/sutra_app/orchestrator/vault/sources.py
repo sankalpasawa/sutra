@@ -2,9 +2,10 @@
 
 Sources, each a view of something that already exists (nothing is authored for the Vault):
 
-    run documents   the `.md` files of a run folder `<data>/<home>/runs/<run id>/`: the top level (prd.md, hld.md, lld.md, report.md ...) and `artifacts/**`.
-                    The run's own internals (task.json, inbox.jsonl, events.jsonl, the other records) are never notes. A file the engine listed in the run's
-                    `artifacts.json` and that is gone from disk stays as a struck row (`missing`), as the old module kept a placed document that vanished.
+    run documents   the `.md` files of a run folder `<data>/<home>/runs/<run id>/`: the top level (prd.md, hld.md, lld.md, report.md ...), `artifacts/**`, and
+                    every other one that the run's `artifacts.json` lists, wherever a builder put it (`product/notes.md`, `site/texts/home.md`).
+                    The run's own internals (task.json, inbox.jsonl, events.jsonl, the other records) are never notes. A listed file that is gone from disk
+                    stays as a struck row (`missing`), as the old module kept a placed document that vanished.
     templates       `<data>/library/<artifact>/<section>/<slug>/v<N>/{spec,meta}.json` as a readable card, and the packaged generic template of each artifact type
     skills          the practice packs of `library/specs/practice_packs.json` (the design's "skill (practice pack)")
                     Every template and skill carries an `origin` (`library.py`): what the server can prove about who made it. The corpus holds them all; the lists leave out the unproven.
@@ -400,21 +401,26 @@ class _Builder:
                                      source="file", root=home_real, handle=e.path))
         dept.unfiled.sort(key=lambda n: (-(n.mtime or 0), n.id))
 
-    def _run_files(self, run_real: str) -> list[tuple[str, str, int, int]]:
-        """`(rel, absolute, mtime, size)` of the run's `.md` documents: the top level, then `artifacts/**`. No link is followed and no dot-name or credential name
-        is listed (the old module's prune: machine state is not a document). A run is never cut silently: it is listed up to `RUN_WALK_FACTOR` times the corpus cap (a stat
-        each, nothing read), then the newest `self.cap` are kept, as the whole corpus keeps them, and `corpus.truncated` says so whenever either step left a file out."""
+    def _run_files(self, run_real: str, named: list[str]) -> list[tuple[str, str, int, int]]:
+        """`(rel, absolute, mtime, size)` of the run's `.md` documents: the top level, those of `named` (what its record lists) in any folder, then `artifacts/**`. No link
+        is followed and no dot-name or credential name is listed (the old module's prune: machine state is not a document). A run is never cut silently: it is listed up to
+        `RUN_WALK_FACTOR` times the corpus cap (a stat each, nothing read), then the newest `self.cap` are kept, as the whole corpus keeps them, and `corpus.truncated` says
+        so whenever either step left a file out."""
         out: list[tuple[str, str, int, int]] = []
+        seen: set[str] = set()
         limit = self.cap * RUN_WALK_FACTOR
 
         def add(rel: str, full: str) -> bool:
             """False once the walk must stop: the limit is reached and one more file exists (`newest` then says it, for `limit` is more than `cap`)."""
+            if rel in seen:
+                return True
             if len(out) >= limit:
                 return False
             try:
                 st = os.stat(full, follow_symlinks=False)
             except OSError:
                 return True
+            seen.add(rel)
             out.append((rel, full, int(st.st_mtime), st.st_size))
             return True
 
@@ -434,6 +440,12 @@ class _Builder:
             if e.is_file(follow_symlinks=False) and not e.name.startswith(".") and not is_secret_name(e.name) and e.name.lower().endswith(".md"):
                 if not add(e.name, e.path):
                     return newest()
+        for rel in named:
+            full = os.path.join(run_real, *rel.split("/"))
+            if any(seg.startswith(".") for seg in rel.split("/")) or not os.path.isfile(full) or os.path.normcase(os.path.realpath(full)) != os.path.normcase(full):
+                continue                                                # a link anywhere on its way
+            if not add(rel, full):
+                return newest()
         art = os.path.join(run_real, "artifacts")
         if os.path.isdir(art) and not os.path.islink(art):
             for dirpath, dirnames, filenames in os.walk(art, followlinks=False):
@@ -454,7 +466,8 @@ class _Builder:
             if isinstance(r, dict) and isinstance(r.get("file"), str):
                 rows[r["file"].replace("\\", "/")] = r
         listed: set[str] = set()
-        for rel, full, mtime, size in self._run_files(run.dir):
+        named = [rel for rel in rows if _rel_ok(rel) and valid_note_id(f"{run_rel}/{rel}")]
+        for rel, full, mtime, size in self._run_files(run.dir, named):
             if not valid_note_id(f"{run_rel}/{rel}") or f"{run_rel}/{rel}".lower() in self.keys:      # a name no path could open (`a:b.md`) is not listed either, nor a second spelling of one
                 continue
             self.keys.add(f"{run_rel}/{rel}".lower())
@@ -473,8 +486,9 @@ class _Builder:
                         version=_int(row.get("version")), source="file", root=run.dir, handle=full)
             run.docs.append(note)
             listed.add(rel)
-        for rel, row in rows.items():                                   # the engine listed it, the disk lacks it: a struck row, never readable
-            if rel not in listed and valid_note_id(f"{run_rel}/{rel}") and f"{run_rel}/{rel}".lower() not in self.keys and _rel_ok(rel):
+        for rel in named:                                               # the engine listed it, the disk lacks it: a struck row, never readable
+            row = rows[rel]
+            if rel not in listed and f"{run_rel}/{rel}".lower() not in self.keys and not os.path.lexists(os.path.join(run.dir, rel)):
                 if len(run.docs) >= self.cap:
                     self.corpus.truncated = True
                     break

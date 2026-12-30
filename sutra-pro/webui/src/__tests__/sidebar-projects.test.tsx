@@ -118,7 +118,7 @@ describe('the list', () => {
     })
 
     it('are found by their name in Find, which lists the project and not them before you type', async () => {
-      await mount({ ready: false, rows, plans: [site()], over: { 'GET /api/limits': refuse(500, 'no'), 'GET /api/find?q=Landing': { teams: [], messages: [] }, 'GET /api/vault/search?q=Landing&offset=0&limit=6': { documents: [] } } })
+      await mount({ ready: false, rows, plans: [site()], over: { 'GET /api/limits': refuse(500, 'no'), 'GET /api/results': [], 'GET /api/find?q=Landing': { teams: [], messages: [] }, 'GET /api/vault/search?q=Landing&offset=0&limit=6': { documents: [] } } })
       await screen.findByText('Website')
       fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
       const list = within(screen.getByRole('dialog', { name: 'Find' })).getByRole('group', { name: 'Projects' })

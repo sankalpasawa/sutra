@@ -12,7 +12,9 @@ import type { TeamRow } from '../api/orgTeams'
 
 const team = (id: string, name: string): TeamRow => ({ id, name, tone: 'idle', word: 'Not started yet', sessionId: null, purpose: '' })
 const TEAMS = [team('p1', 'Landing page'), team('p2', 'Inbox agent')]
-const BASE: RouteTable = { 'GET /api/limits': { spend: { limit: 50, spent: 12.4, level: 'none' }, guard: {} }, 'GET /api/sections': { version: 2, sections: [], archived_teams: [] } }
+const BASE: RouteTable = { 'GET /api/limits': { spend: { limit: 50, spent: 12.4, level: 'none' }, guard: {} }, 'GET /api/sections': { version: 2, sections: [], archived_teams: [] }, 'GET /api/results': [] }
+/** A finished run of the Shop that left these files. */
+const left = (run: string, ...paths: string[]): object => ({ team: 'shop', team_name: 'Shop', task: `tsk_${run}`, run, status: 'done', ended_at: new Date().toISOString(), title: 'Rules', parts: [{ type: 'site', label: 'Website', file_count: paths.length, files: paths.map((path) => ({ path, bytes: 5 })) }], checks: {} })
 const found = (q: string, over: RouteTable = {}): RouteTable => ({
   ...BASE,
   [`GET /api/find?q=${q}`]: {
@@ -82,6 +84,34 @@ describe('before a word is typed', () => {
   it('offers all projects when none was opened yet', () => {
     open()
     expect(lines('Projects')).toEqual(['Landing page', 'Inbox agent'])
+  })
+})
+
+describe('the files of finished work', () => {
+  it('are found by their names, of the newest run once, and open on Files of their project', async () => {
+    const none = { 'GET /api/find?q=refund': { teams: [], messages: [], truncated: false }, 'GET /api/vault/search?q=refund&offset=0&limit=6': { documents: [{ path: 'departments/shop/runs/r2/product/refund.md', label: 'Refund rules', kind: 'artifact', filing: { department: 'Shop' } }], counts: { documents: 1 } } }
+    const box = open({ ...BASE, ...none, 'GET /api/results': [left('r2', 'product/refund-rules.ts', 'product/refund.md', 'refund/other.ts'), left('r1', 'product/refund-rules.ts')] })
+    type(box, 'refund')
+    await waitFor(() => expect(lines('Notes and files')).toEqual(['Refund rules', 'refund-rules.ts']))
+    expect(foot()).toBe('2 found')
+    const row = within(screen.getByRole('group', { name: 'Notes and files' })).getAllByRole('option')[1]
+    expect(row).toHaveTextContent('Shop, work of today')
+    fireEvent.click(row)
+    expect(here()).toContain('/team/shop?file=product%2Frefund-rules.ts&run=r2&tab=files')
+  })
+  it('that are too many are cut, and the foot says that there is more', async () => {
+    const none = { 'GET /api/find?q=item': { teams: [], messages: [], truncated: false }, 'GET /api/vault/search?q=item&offset=0&limit=6': { documents: [], counts: { documents: 0 } } }
+    type(open({ ...BASE, ...none, 'GET /api/results': [left('r1', ...Array.from({ length: 9 }, (_, i) => `item-${i}.ts`))] }), 'item')
+    await waitFor(() => expect(foot()).toBe('6 found, and more: add a word'))
+  })
+  it('that cannot be read are named, and the next words ask for them again', async () => {
+    const none = { 'GET /api/find?q=zebr': { teams: [], messages: [] }, 'GET /api/vault/search?q=zebr&offset=0&limit=6': { documents: [] }, 'GET /api/find?q=zebra': { teams: [], messages: [] }, 'GET /api/vault/search?q=zebra&offset=0&limit=6': { documents: [] } }
+    let asked = 0
+    const box = open({ ...BASE, ...none, 'GET /api/results': () => (asked++ ? [left('r1', 'zebra.ts')] : errorEnvelope(500, 'internal', 'x')) })
+    type(box, 'zebr')
+    await waitFor(() => expect(foot()).toBe('Nothing found. It could not look in notes and files.'))
+    type(box, 'zebra')
+    await waitFor(() => expect(lines('Notes and files')).toEqual(['zebra.ts']))
   })
 })
 

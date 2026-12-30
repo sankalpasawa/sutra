@@ -14,6 +14,7 @@ from fastapi import APIRouter, FastAPI, Path, Query, Request
 
 from sutra_app.orchestrator.api.chat import ID_PATTERN
 from sutra_app.orchestrator.api.deps import RedactedJSONResponse, services_of
+from sutra_app.orchestrator.api.results import shelf_of
 from sutra_app.orchestrator.db import run_blocking
 from sutra_app.orchestrator.diagnostics import ENDED, DiagnosticsReader
 from sutra_app.orchestrator.errors import NotFound
@@ -38,9 +39,11 @@ def _reader(app: FastAPI) -> DiagnosticsReader:
 
 
 async def read_ahead(app: FastAPI) -> None:
-    """Work out the reports of the newest runs that ended, one after the other, once the app is open. The first reading of a run opens a dozen files, which a virus scanner
-    can hold up for a second and more; after it the reader keeps the report, so the page does not wait a minute after each start."""
+    """Read the shelf of results (Find and the Library ask for it), then work out the reports of the newest runs that ended, one after the other, once the app is open. The first
+    reading of a run opens a dozen files, which a virus scanner can hold up for a second and more; after it the reader keeps the report, so the page does not wait a minute after
+    each start."""
     await asyncio.sleep(READ_AHEAD_AFTER_S)
+    await run_blocking(shelf_of(app).list)
     reader = _reader(app)
     for row in await run_blocking(lambda: reader.rows(OVERVIEW_RUNS)):
         if row["status"] not in ENDED:
