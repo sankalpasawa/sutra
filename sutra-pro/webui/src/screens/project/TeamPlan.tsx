@@ -33,7 +33,7 @@ export function TeamPlan({ step }: { step: string }): ReactElement {
   return (
     <div className="pj-team">
       <header>
-        <Button look="ghost" icon="back" onClick={() => go({ at: '' })}>
+        <Button look="ghost" small icon="back" onClick={() => go({ at: '' })}>
           All teams
         </Button>
         {circle && <Mark state={circle.state} label={SAYS[circle.state]} />}

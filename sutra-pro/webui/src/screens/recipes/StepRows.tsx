@@ -66,7 +66,7 @@ export function StepRows({ steps, onChange }: { steps: readonly string[]; onChan
               add(i + 1)
             }}
           />
-          <IconButton icon="x" size={13} label={`Take step ${i + 1} out`} disabled={steps.length === 1} onClick={() => onChange(steps.filter((_, k) => k !== i))} />
+          <IconButton small icon="x" size={13} label={`Take step ${i + 1} out`} disabled={steps.length === 1} onClick={() => onChange(steps.filter((_, k) => k !== i))} />
         </div>
       ))}
       <div>
