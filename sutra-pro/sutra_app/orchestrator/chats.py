@@ -40,7 +40,7 @@ from sutra_app.orchestrator.models import (
 from sutra_app.orchestrator.records import ChatMessage, ChatSession
 from sutra_app.orchestrator.waiting import ask_state
 
-__all__ = ["ChatStore", "ChatTranscripts", "RESUME_MESSAGES", "TURN_PHASES", "PROVIDERS", "STEER_REF", "ASK_REF", "STILL_ASKED", "parse_options"]
+__all__ = ["ChatStore", "ChatTranscripts", "RESUME_MESSAGES", "TURN_PHASES", "PROVIDERS", "STEER_REF", "ASK_REF", "STILL_ASKED", "UNPLANNED", "parse_options"]
 
 log = logging.getLogger(__name__)
 RESUME_MESSAGES = 20
@@ -54,6 +54,10 @@ _NOT_DELETED = " AND m.session_id NOT IN (SELECT id FROM chat_sessions WHERE nod
 # a yes or no to a change of the chart that waits for its turn in the company's chat is an answer; when that turn fails the question is there again (D896)
 _NO_ANSWER_WAITS = " AND NOT EXISTS (SELECT 1 FROM chat_messages c WHERE c.session_id = m.session_id AND c.src_ref = 'choice:' || m.id AND c.state = 'pending')"
 STILL_ASKED = " AND (m.task_id IS NULL OR m.task_id IN (SELECT id FROM tasks WHERE status IN ('starting','running','waiting_user')))"
+# The changes that a yes made and whose request got no work: the call that plans it failed, or the app closed in the middle of it. They wait for the owner again (D896).
+UNPLANNED = ("SELECT x.id FROM chart_changes x WHERE x.status = 'applied' AND json_extract(x.plan_json, '$.work') = 'failed' AND NOT EXISTS"
+             " (SELECT 1 FROM json_each(x.result_json, '$.added') a JOIN departments d ON d.id = a.value WHERE d.hidden_at IS NOT NULL)")
+_OPEN_CHANGES = "(SELECT id FROM chart_changes WHERE status = 'pending_approval' UNION ALL " + UNPLANNED + ")"
 ASK_REF = "ask:"                # the src_ref prefix of the owner's question to a function and of its answer (agent_ask.py); the tail says which: `ask:<id>`, `ask:<id>:records`, `ask:<id>:model`
 # A question is answered by the owner line stored in its `answered_by`. An approval or choice card has no stored value: pressing one of its buttons
 # stores the owner's line as `choice:<card id>` (TurnRunner._store_user_line), and that line answered the card. Both are read here, from the rows,
@@ -421,7 +425,7 @@ class ChatStore:
 
     def needs_you(self, *, now: int | None = None) -> list[NeedsYouOut]:
         """What waits for the owner, oldest first: every unanswered question in a department session whose run is not over (Identity's
-        text, verbatim, with its `Option N:` lines as options) and every approval card whose chart change is still pending. With `now`
+        text, verbatim, with its `Option N:` lines as options) and every approval card whose chart change is still pending, or is made and got no work (`UNPLANNED`). With `now`
         (epoch seconds, the server's clock) each item also says how long it has waited and whether that is past 24 h (`stale`)."""
         conn = self.db.conn()
         out: list[NeedsYouOut] = []
@@ -440,10 +444,15 @@ class ChatStore:
                 message_id=r["id"], session_id=r["session_id"], kind="question", dept_id=r["node_id"], dept_name=r["name"] or r["node_id"],
                 text=r["text"], options=parse_options(r["text"]), asked_at=iso_z(r["at"]), **age(r["at"])))
         for r in conn.execute(
-                "SELECT m.id, m.session_id, m.card_json, m.at FROM chat_messages m WHERE m.kind = 'card'"
-                " AND json_extract(m.card_json, '$.type') = 'approval' AND json_extract(m.card_json, '$.change_id') IN"
-                " (SELECT id FROM chart_changes WHERE status = 'pending_approval')" + _NO_ANSWER_WAITS + " ORDER BY m.id"):
+                "SELECT m.id, m.session_id, m.card_json, m.at, c.status, (SELECT group_concat(o.name, ', ') FROM json_each(c.result_json, '$.added') a JOIN org_nodes o ON o.id = a.value"
+                " WHERE o.kind = 'department') AS made FROM chat_messages m JOIN chart_changes c ON c.id = json_extract(m.card_json, '$.change_id') WHERE m.kind = 'card'"
+                " AND json_extract(m.card_json, '$.type') = 'approval' AND c.id IN " + _OPEN_CHANGES + _NO_ANSWER_WAITS + " ORDER BY m.id"):
             card = json.loads(r["card_json"])
+            if r["status"] == "applied":            # what the card asked is done: what is left to say yes to is the work, and no change is behind it
+                out.append(NeedsYouOut(
+                    message_id=r["id"], session_id=r["session_id"], kind="approval", options=[o["label"] for o in card["options"]], asked_at=iso_z(r["at"]),
+                    text=(f"{r['made']} is made, but no work has begun there yet." if r["made"] else "The change is made, but no work has begun yet.") + " Plan your request now?", **age(r["at"])))
+                continue
             out.append(NeedsYouOut(
                 message_id=r["id"], session_id=r["session_id"], kind="approval", text=card["question"],
                 options=[o["label"] for o in card["options"]], asked_at=iso_z(r["at"]), change_id=card["change_id"],
@@ -475,7 +484,7 @@ class ChatStore:
             " WHERE m.kind = 'question' AND m.answered_by IS NULL AND s.kind = 'department'" + STILL_ASKED + _NOT_DELETED).fetchone()[0]
         approvals = conn.execute(
             "SELECT count(*) FROM chat_messages m WHERE m.kind = 'card' AND json_extract(m.card_json, '$.type') = 'approval'"
-            " AND json_extract(m.card_json, '$.change_id') IN (SELECT id FROM chart_changes WHERE status = 'pending_approval')" + _NO_ANSWER_WAITS).fetchone()[0]
+            " AND json_extract(m.card_json, '$.change_id') IN " + _OPEN_CHANGES + _NO_ANSWER_WAITS).fetchone()[0]
         projects = conn.execute("SELECT count(*) FROM chat_messages m WHERE m.kind = 'card' AND json_extract(m.card_json, '$.type') = 'node_approval' AND m.answered_by IS NULL"
                                 + _NOT_DELETED).fetchone()[0]
         return int(questions + approvals + projects)

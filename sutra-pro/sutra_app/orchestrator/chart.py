@@ -22,6 +22,7 @@ nothing behind, is logged as a `failed` row in a second small transaction, and r
 import json
 import logging
 import os
+import re
 import sqlite3
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -37,7 +38,7 @@ from sutra_app.library.org_chart import (
 )
 from sutra_app.library.types import FUNCTIONS, Violation, violation
 from sutra_app.orchestrator.chart_rules import ChartRules, classify as classify_change, hidden_ids, without_hidden
-from sutra_app.orchestrator.chats import ChatStore
+from sutra_app.orchestrator.chats import UNPLANNED, ChatStore
 from sutra_app.orchestrator.db import Database, Tx
 from sutra_app.orchestrator.departments import DepartmentStore
 from sutra_app.orchestrator.errors import AlreadyDecided, AppError, NotFound, rules_error
@@ -57,6 +58,7 @@ BOOTSTRAP_REASON = "The chart starts with the root"
 GREETING = "Hello. Tell me what you need and I will give it to the right team."
 TITLE_CHARS = 60
 MAX_LIMIT = 500
+_NEW_NAME = re.compile(r"ops\.([0-9]+)\.node\.name")          # where the rules name a new node whose name is in use
 _COLUMNS = ("seq, id, task_id, task_title, kind, actor, base_revision, result_revision, status, summary, reason, session_id, message_id,"
             " body, result_json, plan_json, ops_json, violations, before_sha, after_sha, ts")
 _EMPTY_LISTS = {"added": [], "moved": [], "archived": [], "reused": []}
@@ -270,8 +272,9 @@ class ChartStore:
         """Answer a pending approval. No: the row becomes `rejected`. Yes: the stored change is checked again against the live
         chart (`on_head`); if it does not fit that one the row becomes `rejected` with the reasons, else it is applied.
         A change that was decided already raises `AlreadyDecided` carrying the first result, so a double click is harmless.
-        `names` (D427) maps an added team's ref to the name the owner gave it: the stored change is applied under those names, and judged as
-        the owner's (no similar-name rule)."""
+        `names` (D427) maps an added team's ref to the name the owner gave it: the stored change is applied under those names. A yes is the owner's
+        own word, so a name that is only similar is no reason to refuse it; a name that is in use is 409 `name_taken`, and the question stays open (D896).
+        A change that the chat agent planned is marked `work: planning` until `settle_work` says how the work of its request went."""
         outcome = _Outcome()
         existing: sqlite3.Row | None = None
         try:
@@ -285,18 +288,22 @@ class ChartStore:
                 lists = json.loads(existing["result_json"])
                 if not approve:
                     return self._reject(tx, existing, [violation("", "declined", "You said no, so nothing was changed.")], lists)
-                rules_actor = existing["actor"]
                 if names:
                     change = _renamed(change, names)
-                    rules_actor = "user"
                 head = self._head_in(tx.conn)
                 change = on_head(change, head.model)
-                found, _ = self._violations(tx.conn, change.model, head.model, actor=rules_actor)
+                found, _ = self._violations(tx.conn, change.model, head.model, actor="user")
+                taken = _taken(change.model, found)
+                if taken:
+                    raise AppError("name_taken", f"A project called {', '.join(taken.values())} already exists", {"field": "name", "names": list(taken.values())})
                 if found:
                     return self._reject(tx, existing, found, lists)
                 ctx = ChangeContext(session_id=existing["session_id"] or "cs_org", message_id=existing["message_id"],
                                     request_id=existing["task_id"], request_title=existing["task_title"])
-                self._apply_in(tx, change, outcome, actor=existing["actor"], ctx=ctx, plan=None, approved=True, existing=existing, rules_actor=rules_actor)
+                self._apply_in(tx, change, outcome, actor=existing["actor"], ctx=ctx, plan=None, approved=True, existing=existing, rules_actor="user")
+                if existing["plan_json"] and outcome.result is not None:
+                    tx.conn.execute("UPDATE chart_changes SET plan_json = json_set(plan_json, '$.work', 'planning', '$.ids', json(?)) WHERE id = ?",
+                                    (json.dumps(outcome.result.ids_by_ref), change_id))
                 self.chats.emit_needs_you(tx)
         except (sqlite3.Error, OSError) as exc:
             self._cleanup(outcome.created_dirs)
@@ -305,6 +312,41 @@ class ChartStore:
             failed = self._log_failed(GATE.check("chart_change", existing["body"]), actor=existing["actor"], ctx=None, plan=None, existing=existing, why=exc)
             raise ChangeFailed(failed, f"{type(exc).__name__}: {exc}") from exc
         return self._finish(outcome)
+
+    def taken_names(self, change_id: str) -> dict[str, str]:
+        """The projects a waiting change would make whose names are in use now: ref -> name. Empty when a yes can make them, and for a change that does not fit for another reason."""
+        change = self.record(change_id).change
+        if change is None:
+            return {}
+        conn = self.db.conn()
+        head = self._head_in(conn).model
+        change = on_head(change, head)
+        return _taken(change.model, self._violations(conn, change.model, head, actor="user")[0])
+
+    def unplanned(self) -> list[str]:
+        """The changes that a yes made and whose request has no work yet (D896), oldest first."""
+        return [r["id"] for r in self.db.conn().execute(UNPLANNED + " ORDER BY x.seq")]
+
+    def replan_work(self, change_id: str) -> None:
+        """The request of an `unplanned` change is planned once more."""
+        with self.db.tx() as tx:
+            tx.conn.execute("UPDATE chart_changes SET plan_json = json_set(plan_json, '$.work', 'planning') WHERE id = ?", (change_id,))
+            self.chats.emit_needs_you(tx)
+
+    def settle_work(self, change_id: str, done: bool) -> None:
+        """How the work of an approved change's request went: `done`, or it got no task and waits for the owner again. One that has a task is done, whatever failed after it."""
+        with self.db.tx() as tx:
+            tx.conn.execute("UPDATE chart_changes SET plan_json = CASE WHEN ? OR EXISTS (SELECT 1 FROM tasks WHERE change_id = chart_changes.id)"
+                            " THEN json_remove(plan_json, '$.work') ELSE json_set(plan_json, '$.work', 'failed') END WHERE id = ? AND plan_json IS NOT NULL", (done, change_id))
+            self.chats.emit_needs_you(tx)
+
+    def settle_lost_work(self) -> list[str]:
+        """At start: what was being planned when the app closed. Returns the changes that wait for the owner because of it."""
+        lost = [r["id"] for r in self.db.conn().execute("SELECT id FROM chart_changes WHERE json_extract(plan_json, '$.work') = 'planning' ORDER BY seq")]
+        for change_id in lost:
+            self.settle_work(change_id, False)
+        waiting = self.unplanned()
+        return [change_id for change_id in lost if change_id in waiting]
 
     def _finish(self, outcome: _Outcome) -> ChangeResult:
         if outcome.violations:
@@ -723,6 +765,18 @@ def on_head(change: Checked, chart: OrgChart) -> Checked:
     fits is for the rules, which judge it on this chart."""
     model = change.model
     return change if model.base_revision == chart.revision else GATE.check("chart_change", model.evolve(base_revision=chart.revision))
+
+
+def _taken(change: ChartChange, found: Sequence[Violation]) -> dict[str, str]:
+    """ref -> name of the new projects whose names are in use, when that is all that stands against the change."""
+    out: dict[str, str] = {}
+    for v in found:
+        at = _NEW_NAME.fullmatch(v.path or "")
+        op = change.ops[int(at.group(1))] if at else None
+        if v.code != "duplicate_name" or not isinstance(op, AddOp):
+            return {}
+        out[op.node.ref] = op.node.name
+    return out
 
 
 def _renamed(change: Checked, names: dict[str, str]) -> Checked:

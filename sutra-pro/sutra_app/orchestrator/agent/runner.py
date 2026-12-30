@@ -72,6 +72,7 @@ PHASE_DETAIL = {
 }
 _BUILDING = ("applying", "handing_off")
 _CHOICE_REF = re.compile(r"req:([0-9]+):choice")
+_CALL_IT = re.compile(r"(?:yes[,.]?\s+)?(?:please\s+)?call it\s+[\"\u201c]?(.+?)[\"\u201d]?[.!]?", re.I)      # the answer to "that name is in use"
 
 
 @dataclass
@@ -173,11 +174,12 @@ class TurnRunner:
         found = await run_blocking(self._last_user_line)
         if found is None or found["state"] != "error":
             raise NotFound("a request to retry")
+        pick = await run_blocking(self._pick_of, found)
         self._preflight()
         self._room()
         await run_blocking(self._set_state_tx, found["id"], "pending")
         turn = "queued" if (self._active is not None or self._waiting) else "started"
-        self._enqueue(_Item(found["id"]))
+        self._enqueue(_Item(found["id"], pick))
         return Accepted(message_id=found["id"], turn=turn)
 
     async def decide(self, change_id: str, approve: bool, *, names: dict[str, str] | None = None, folder: str | None = None,
@@ -219,14 +221,16 @@ class TurnRunner:
         """At start, before any turn runs: every owner line of the org chat still `pending` was accepted by an app that then stopped (closed in the
         middle of a turn, killed, or lost power), and nothing will ever answer it. Each becomes `error`, with one template line saying so, and the
         newest is what `retry` runs again. Returns how many lines it closed. (A turn that had already changed the chart is not undone: Retry plans
-        again from the chart as it is.)"""
+        again from the chart as it is: a yes that made its project and lost its work waits for the owner again, `settle_lost_work`.)"""
+        lost = self.chart.settle_lost_work()
         with self.db.tx() as tx:
             open_lines = [r["id"] for r in tx.conn.execute(
                 "SELECT id FROM chat_messages WHERE session_id = ? AND role = 'user' AND state = 'pending' ORDER BY id", (ORG,)).fetchall()]
             for mid in open_lines:
                 self._set_state(tx, mid, "error")
-            if open_lines:
-                self._post(tx, kind="error", text=line("interrupted"))
+            said = [line("interrupted")] if open_lines else []
+            if said or lost:
+                self._post(tx, kind="error", text=" ".join(said + [self._no_work(change_id, "the app was closed in the middle of it") for change_id in lost]))
         return len(open_lines)
 
     # ---- accept helpers ---------------------------------------------------------------------------------------------------
@@ -264,9 +268,13 @@ class TurnRunner:
             raise AppError("validation", f"{choice.option!r} is not one of the buttons: {', '.join(o['label'] for o in card['options'])}")
         if card["type"] == "approval":
             change = self.chart.record(card["change_id"])
-            if change.out.status != "pending_approval":
+            approve = option["id"] == YES
+            if change.out.status != "pending_approval" and change.out.id not in self.chart.unplanned():
                 raise AlreadyDecided(_result_of_out(change.out))
-            return _Resolved(_Pick("approval", change_id=card["change_id"], approve=option["id"] == YES), option["label"])
+            taken = self.chart.taken_names(change.out.id) if approve and change.out.status == "pending_approval" else {}
+            if taken:                                                    # said at once, where the button is; the question stays open (D896)
+                raise AppError("name_taken", line("name_taken", name=names_phrase(list(taken.values()))), {"field": "name"})
+            return _Resolved(_Pick("approval", change_id=card["change_id"], approve=approve), option["label"])
         if conn.execute("SELECT 1 FROM chat_messages WHERE session_id = ? AND src_ref = ? AND state != 'error'", (ORG, f"choice:{choice.message_id}")).fetchone():
             raise AlreadyDecided(None)
         offered = suggest.parse_ref(row["src_ref"])
@@ -363,7 +371,28 @@ class TurnRunner:
 
     def _last_user_line(self) -> sqlite3.Row | None:
         return self.db.conn().execute(
-            "SELECT id, state FROM chat_messages WHERE session_id = ? AND role = 'user' ORDER BY id DESC LIMIT 1", (ORG,)).fetchone()
+            "SELECT id, state, text, src_ref, json_extract(meta_json, '$.change_id') AS change_id FROM chat_messages WHERE session_id = ? AND role = 'user' ORDER BY id DESC LIMIT 1",
+            (ORG,)).fetchone()
+
+    def _pick_of(self, row: sqlite3.Row) -> _Pick | None:
+        """What a line that is run again answers: the card whose button it was, or the change whose work its yes lost. None: it is a request, or it is read as it was the first time."""
+        if (row["src_ref"] or "").startswith("choice:"):
+            return self._resolve_choice(ChatChoice(message_id=int(row["src_ref"][7:]), option=row["text"])).pick
+        return _Pick("approval", change_id=row["change_id"], approve=True) if row["change_id"] in self.chart.unplanned() else None
+
+    def _answers(self, mid: int, change_id: str) -> None:
+        """Keep with a typed answer which change it is for (a sibling key of meta_json, as `budget` is)."""
+        with self.db.tx() as tx:
+            tx.conn.execute("UPDATE chat_messages SET meta_json = json_set(meta_json, '$.change_id', ?) WHERE id = ?", (change_id, mid))
+
+    def _other_name(self, text: str) -> tuple[str, dict[str, str]] | None:
+        """"Call it Bakery" while one proposed project waits whose name is in use: that change, with the name it gets."""
+        found = _CALL_IT.fullmatch(text.strip())
+        if found is None:
+            return None
+        waiting = [(c.id, self.chart.taken_names(c.id)) for c in self.chart.pending()]
+        taken = [(change_id, names) for change_id, names in waiting if names]
+        return (taken[0][0], {ref: found.group(1) for ref in taken[0][1]}) if len(taken) == 1 and len(taken[0][1]) == 1 else None
 
     # =================================================================================================================
     # the queue
@@ -435,8 +464,15 @@ class TurnRunner:
             return
         pending = await run_blocking(self.chart.pending)
         answer = parse_yes_no(msg.text)
-        if answer is not None and len(pending) == 1:                               # T1
-            await self._decide_flow(pending[0].id, answer, mid, raise_already=False)
+        waiting = [c.id for c in pending] + (await run_blocking(self.chart.unplanned) if answer is not None else [])
+        if answer is not None and len(waiting) == 1:                               # T1
+            await run_blocking(self._answers, mid, waiting[0])
+            await self._decide_flow(waiting[0], answer, mid, raise_already=False)
+            return
+        named = await run_blocking(self._other_name, msg.text)
+        if named is not None:
+            await run_blocking(self._answers, mid, named[0])
+            await self._decide_flow(named[0], True, mid, raise_already=False, names=named[1])
             return
         request = await run_blocking(self._request_of, mid, msg.text)
         request = self._as_planner(request)
@@ -572,7 +608,8 @@ class TurnRunner:
         await self._hand_off(mid, request, plan, applied)
         return True
 
-    async def _hand_off(self, mid: int, request: PlanRequest, plan: Plan, applied: _Applied | None) -> None:
+    async def _hand_off(self, mid: int, request: PlanRequest, plan: Plan, applied: _Applied | None) -> bool:
+        """The tasks of a plan and what is said about them. False when the work could not be made (the owner is told why)."""
         drafts = dependency_order(plan.drafts)
         task_ids: list[str] = []
         failure: str | None = None
@@ -619,6 +656,7 @@ class TurnRunner:
         await run_blocking(self._write_outcome, mid, plan, applied, drafts, task_ids, failure, waits, project_id)
         self._phase(mid, "done")
         await self._call_hook(self.hooks.on_done, mid)
+        return failure is None
 
     # ---- approvals -----------------------------------------------------------------------------------------------------
 
@@ -663,11 +701,21 @@ class TurnRunner:
     async def _decide_flow(self, change_id: str, approve: bool, mid: int | None, *, raise_already: bool, names: dict[str, str] | None = None,
                            folder: str | None = None, access: str = "edit") -> ChangeResult:
         """Answer a pending change. For a change the chat agent planned, finish its request (stage C if it is still missing, tasks,
-        lines and cards). `mid` is the owner's yes/no line to mark done, or None when the answer came from a route."""
+        lines and cards). A change that is made and whose request got no work is answered here once more (D896): a yes plans the request again, a no
+        leaves it. `mid` is the owner's yes/no line to mark done, or None when the answer came from a route."""
         self.chats.set_turn_phase("building")
         stored = await run_blocking(self.chart.record, change_id)
+        again = change_id in await run_blocking(self.chart.unplanned)
         try:
-            result = await run_blocking(lambda: self.chart.decide(change_id, approve, names=names))
+            if again:
+                result = _result_of_out(stored.out).model_copy(update={"ids_by_ref": (stored.plan or {}).get("ids") or {}})
+                if not approve:
+                    await run_blocking(self.chart.settle_work, change_id, True)
+                    await self._reply(mid, [line("left")])
+                    return result
+                await run_blocking(self.chart.replan_work, change_id)
+            else:
+                result = await run_blocking(lambda: self.chart.decide(change_id, approve, names=names))
         except AlreadyDecided as exc:
             if raise_already:
                 raise
@@ -676,6 +724,11 @@ class TurnRunner:
         except ChangeFailed:
             await self._finish_error(mid, line("save_failed"))
             raise
+        except AppError as exc:                                            # the name is in use, or cannot be one: nothing is decided, and the question stays (D896)
+            if mid is None or exc.code not in ("name_taken", "validation"):
+                raise
+            await self._finish_error(mid, line("name_taken", name=names_phrase(exc.details["names"])) if exc.code == "name_taken" else exc.message)
+            return _result_of_out(stored.out)
         note = stored.plan if stored.out.actor == "chat_agent" else None
         if mid is not None:
             self._phase(mid, "applying")
@@ -685,30 +738,44 @@ class TurnRunner:
             sentence = line("declined") if not approve else line("rejected", reason=reason)
             await self._reply(mid, [sentence] if note is not None or mid is not None else [])
             return result
-        await run_blocking(self._start_folders, stored.change, result, names or {}, folder, access)
+        if not again:
+            await run_blocking(self._start_folders, stored.change, result, names or {}, folder, access)
         if note is None or stored.change is None:
             await self._reply(mid, [])
             return result
         request = self._as_planner(PlanRequest(text=note["text"], message_id=int(note["message_id"]), files_note=self._files_note_of(int(note["message_id"]))))     # a resumed request has its planner node and stop token too (G5, D301)
-        decision = ChatDecision.model_validate(note["decision"]) if note.get("decision") else None
+        why = ""
+        done = False
         try:
-            try:
-                plan = await self.agent.resume(request, decision)
-            except CallCancelledError:                                    # the owner's Stop ended the planner's running call: no plan is adopted (D301)
-                await self._finish_error(mid, line("stopped"))
-                return result
-            except ConnectorFailure as exc:
-                await self._connector_down(mid, exc)
-                return result
-            plan = _with_change(plan, stored.change)
+            decision = ChatDecision.model_validate(note["decision"]) if note.get("decision") else None
+            plan = _with_change(await self.agent.resume(request, decision), stored.change)
             applied = await run_blocking(self._applied_of, stored.change, result)
             shown = mid if mid is not None else request.message_id
-            await self._hand_off(shown, request, plan, applied)
+            done = await self._hand_off(shown, request, plan, applied)
             if plan.outcome in ("none", "clarify"):                       # the keywords found no team for the work: ask the owner
                 await self._offer(shown, request, plan)
-            return result
+        except CallCancelledError:                                        # the owner's Stop ended the planner's running call: no plan is adopted (D301)
+            why = "you stopped it"
+        except ConnectorFailure as exc:
+            why = f"I can't reach Claude or Codex right now ({self._down(exc)})"
+        except Exception:                                                 # noqa: BLE001  (what the yes made is made: that is said, and the request is kept)
+            log.exception("the request of change %s got no work", change_id)
+            why = "something went wrong on my side"
         finally:
             self._release_planner(request)
+        await run_blocking(self.chart.settle_work, change_id, done)
+        if why and change_id in await run_blocking(self.chart.unplanned):
+            await self._finish_error(mid, await run_blocking(self._no_work, change_id, why))
+        elif why and mid is not None:                                     # its work has begun, or the project was deleted since: nothing waits for the owner
+            await run_blocking(self._set_state_tx, mid, "ok")
+        return result
+
+    def _no_work(self, change_id: str, why: str) -> str:
+        """The change that a yes made, as it is now, and that its request has no work yet."""
+        chart = self.chart.head().model
+        nodes = [chart.node(i) for i in self.chart.record(change_id).out.added]
+        made = [n.name for n in nodes if n is not None and n.kind == "department"]
+        return line("made_no_work", name=names_phrase(made), why=why) if made else line("changed_no_work", why=why)
 
     # =================================================================================================================
     # the database work (each runs in one worker thread)
@@ -874,6 +941,8 @@ class TurnRunner:
         tx.conn.execute("UPDATE chat_messages SET state = ? WHERE id = ? AND session_id = ?", (state, mid, ORG))
         out = ChatStore.message_in(tx.conn, mid)
         tx.emit("chat.message", {"session_id": ORG, "message": out.model_dump(mode="json")})
+        if state == "error":                                              # an answer that failed did not count: its question waits again
+            self.chats.emit_needs_you(tx)
 
     def _set_state_tx(self, mid: int, state: str) -> None:
         with self.db.tx() as tx:
@@ -926,7 +995,7 @@ class TurnRunner:
             if isinstance(op, AddOp):
                 new_id = ids.get(op.node.ref, op.node.ref)
                 said.add(new_id)
-                what = planner.added(op.node.name, op.node.kind)
+                what = planner.added(name(op.node.ref), op.node.kind)      # the name it has, which the owner may have given it with the yes
                 out.append(line("add", what=what) if new_id in receiving else line("add_only", what=what))
             elif isinstance(op, MoveOp):
                 out.append(line("move", x=name(op.node), y=name(op.to_parent)))
@@ -995,9 +1064,10 @@ class TurnRunner:
     # ---- errors and events ----------------------------------------------------------------------------------------------
 
     async def _connector_down(self, mid: int | None, exc: ConnectorFailure) -> None:
-        status = self.connector.status()
-        why = hint(status) or str(exc)[:120]
-        await self._finish_error(mid, line("no_connector", hint=why))
+        await self._finish_error(mid, line("no_connector", hint=self._down(exc)))
+
+    def _down(self, exc: ConnectorFailure) -> str:
+        return hint(self.connector.status()) or str(exc)[:120]
 
     async def _finish_error(self, mid: int | None, sentence: str) -> None:
         await run_blocking(lambda: self._write_cards(mid, [sentence], [], error=True))

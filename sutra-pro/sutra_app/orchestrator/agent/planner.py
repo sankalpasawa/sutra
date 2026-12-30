@@ -48,6 +48,7 @@ LINES: dict[str, str] = {
     "approve_merge": "Merge {a} into {b}? Their chats and history stay available.",
     "approve_split": "Split {a} into {a} and {b}? Their chats and history stay available.",
     "approve_add": "I'd start a new project for this: {name}. Create it?",
+    "name_taken": "The name {name} is in use, so I made nothing yet. Write \u201cCall it\u201d and another name here, or say No and give the work to the project that has the name.",
     "declined": "Okay, I left the chart as it was.",
     "already": "That was already decided.",
     "rejected": "I did not change anything: {reason}",
@@ -58,6 +59,9 @@ LINES: dict[str, str] = {
     "task_failed": "I could not start that work: {reason}",
     "failed": "Something went wrong on my side. Nothing was changed. Please try again.",
     "interrupted": "The app stopped before I finished your request. Please try again.",                 # a line left open by a stop or a crash (TurnRunner.recover)
+    "made_no_work": "I made {name}, but no work has begun there yet: {why}. Answer Yes once more and I plan your request.",       # the yes was done, and what comes after it was not (D896)
+    "changed_no_work": "I made the change, but no work has begun yet: {why}. Answer Yes once more and I plan your request.",
+    "left": "Okay, I left it as it is.",
     "suggest": "The {name} team looks like it {fits}. Run it with the {pack} practice?",                 # GAP2 rules-notes: the card after an add
     "pack_yes": "The {name} team now runs the {pack} practice.",
     "pack_no": "Okay, the {name} team stays on the defaults.",
