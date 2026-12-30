@@ -14,7 +14,7 @@ import { knowsRoute, reportRoute, teamRoute } from '../../lib/routes'
 import { flowsIn } from '../team/map/nest'
 import { useProject } from './ProjectContext'
 import { ProjectOver } from './ProjectOver'
-import { FINAL } from './projectText'
+import { FINAL } from '../../lib/projectText'
 
 /** The "…" of the bar: everything else that can be done with the project. What belongs to one team (what it knows, its folder, its files) asks which one. */
 export function ProjectMenu(): ReactElement {

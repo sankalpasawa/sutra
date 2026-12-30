@@ -4,7 +4,7 @@ import { Marked } from '../../components/ui/Marked'
 import { Failed } from '../../components/ui/States'
 import { day } from '../../lib/when'
 import { several } from '../../lib/words'
-import type { VaultMap } from './tree'
+import type { VaultMap } from '../../lib/vaultMap'
 import type { VaultSearch } from './useSearch'
 
 /** What the search came to, in one line. Of how many projects can only be said when all the notes are here. */

@@ -10,7 +10,6 @@
  *  (`isPlanId` / `isTeamId`). Query keys are alphabetical and empty or undefined params are left out, so one target is
  *  always one string. */
 import { DEPT_ID_RE } from '../api/teams'
-import type { LibraryTab } from '../screens/library/libraryParams'
 
 /** `prj_` plus 12 lowercase hex digits: an orchestrator project (a multi-team plan). */
 const PLAN_ID_RE = /^prj_[0-9a-f]{12}$/
@@ -65,6 +64,12 @@ export interface ProjectRouteOpts {
 export function projectRoute(prj: string, o: ProjectRouteOpts = {}): string {
   return `/project/${encodeURIComponent(prj)}${query({ tab: o.tab, team: o.team })}`
 }
+
+/** A line of Attention in its address (`/attention?open=<key>`): a question by its message, a run by its task. */
+export const askKey = (messageId: number): string => `q${messageId}`
+export const taskKey = (taskId: string): string => `t${taskId}`
+
+export type LibraryTab = 'templates' | 'skills' | 'artifacts'
 
 export interface LibraryRouteOpts {
   /** The tab the Library opens on; none is the Templates tab. */

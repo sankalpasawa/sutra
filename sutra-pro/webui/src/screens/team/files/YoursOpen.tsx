@@ -6,7 +6,7 @@ import { Failed, Nothing, Waiting } from '../../../components/ui/States'
 import { fileKind } from '../../../lib/files'
 import { when } from '../../../lib/when'
 import { useRun } from '../RunContext'
-import { useRead } from '../side/useRead'
+import { useRead } from '../../../hooks/useRead'
 import { Viewer } from './FileOpen'
 
 /** A file that came from you, as the team reads it. */

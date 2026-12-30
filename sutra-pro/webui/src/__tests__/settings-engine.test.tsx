@@ -1,6 +1,6 @@
 /** Settings, Engine: every setting in its group, for every team or for one, kept at the foot until it is saved. */
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { ENGINE_GROUPS } from '../screens/settings/engine/engineGroups'
+import { ENGINE_GROUPS } from '../lib/engineGroups'
 import type { EngineSettings, EngineValue } from '../api/engineSettings'
 import { wireEngineSettings } from '../test/fixtures/settings'
 import { settingsRoutes } from '../test/fixtures/settingsRoutes'

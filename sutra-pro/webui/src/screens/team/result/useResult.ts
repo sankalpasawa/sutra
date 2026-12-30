@@ -5,7 +5,7 @@ import type { FileList, RealRun, RunFile } from '../../../api/teamResult'
 import { resultsOf } from '../files/fileTree'
 import { useRun } from '../RunContext'
 import { isSend } from '../run/standing'
-import { useRead } from '../side/useRead'
+import { useRead } from '../../../hooks/useRead'
 import { stampOf } from '../side/words'
 import { mainFile } from './record'
 

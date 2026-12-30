@@ -3,8 +3,8 @@ import type { HeadsUpRow, NeedsYouItem } from '../../api/attention'
 import type { LimitNews } from '../../api/limits'
 import type { Result } from '../../api/results'
 import { splitQuestion } from '../../components/ask/splitQuestion'
+import { SIGNED_OUT } from '../../lib/projectText'
 import { agentOrgRoute, routeOfRef } from '../../lib/routes'
-import { SIGNED_OUT } from '../team/run/events'
 
 /** Work that came to its end: a row of the last day, or an older result. */
 export interface Finished {
@@ -27,8 +27,6 @@ export type Entry =
   | { key: string; kind: 'stopped' | 'quiet'; row: HeadsUpRow }
   | { key: string; kind: 'finished'; done: Finished }
 
-export const askKey = (messageId: number): string => `q${messageId}`
-export const taskKey = (taskId: string): string => `t${taskId}`
 export const LIMIT_KEY = 'limit'
 
 /** Who asks: the project, the plan that wants a permission, or the company for a change of its teams. */

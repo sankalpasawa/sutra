@@ -13,7 +13,7 @@ import { Wf } from '../../components/ui/lists'
 import { Mark } from '../../components/ui/Mark'
 import type { CardHandlers } from '../../hooks/useNeedsAnswers'
 import { money } from '../../lib/money'
-import { useRead } from '../team/side/useRead'
+import { useRead } from '../../hooks/useRead'
 import { askedAt, askedBy, asksMoney, receivers, sendsOut } from './entries'
 import { useRunFacts } from './useRunFacts'
 

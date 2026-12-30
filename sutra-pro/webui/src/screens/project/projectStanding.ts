@@ -8,7 +8,7 @@ import type { Kind, Standing } from '../team/run/standing'
 import { isHeld } from './projectAsks'
 import type { ProjectAsk } from './projectAsks'
 import { isActive } from './projectNest'
-import { small, stopWords } from './projectText'
+import { small, stopWords } from '../../lib/projectText'
 import { listed, sentence, several } from '../../lib/words'
 import type { TeamRead } from './useTeams'
 

@@ -7,7 +7,7 @@ import { REQUEST_MAX } from '../../api/work'
 import type { WorkItem } from '../../api/work'
 import { Button } from '../../components/ui/Button'
 import { emptyBox, useKept } from '../../lib/keptRequest'
-import { useGate } from '../start/useGate'
+import { useGate } from '../../hooks/useGate'
 
 /** Work that stopped, asked for once more from the first step. Your request stands here to be changed, and what you change is kept until it is sent; as it was, it goes with its
  *  budget and its files. The list has only the beginning of a long one, and half a request is never sent: that one goes as it was. */

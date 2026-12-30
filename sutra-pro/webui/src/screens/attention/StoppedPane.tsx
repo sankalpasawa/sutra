@@ -14,7 +14,7 @@ import { routeOfRef } from '../../lib/routes'
 import { day, clock, howLong } from '../../lib/when'
 import { ProjectOver } from '../project/ProjectOver'
 
-import { useGate } from '../start/useGate'
+import { useGate } from '../../hooks/useGate'
 import { knownStop, unanswered, whyStopped } from './entries'
 import { useRunFacts } from './useRunFacts'
 

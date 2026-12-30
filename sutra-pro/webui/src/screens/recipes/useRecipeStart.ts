@@ -10,7 +10,7 @@ import { teamRoute } from '../../lib/routes'
 import { emptyBox } from '../../lib/keptRequest'
 import { nameFromRequest } from '../new/words'
 import { sendRequest } from '../../lib/sendRequest'
-import { useGate } from '../start/useGate'
+import { useGate } from '../../hooks/useGate'
 
 /** The box that keeps what was filled in for a start of this recipe (lib/keptRequest). */
 export const answersOf = (recipe: string): string => `recipe-${recipe}`

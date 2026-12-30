@@ -4,7 +4,7 @@ import { errorWords } from '../../api/client'
 import { newRun, startFromRun } from '../../api/startFrom'
 import type { TaskOut } from '../../api/startFrom'
 import { Button } from '../../components/ui/Button'
-import { useGate } from '../start/useGate'
+import { useGate } from '../../hooks/useGate'
 
 /** A new run of the same project: from this result with a change, or without looking back. */
 export function Again({ deptId, deptName, taskId, onStarted }: { deptId: string; deptName: string; taskId: string; onStarted: (words: string) => void }): ReactElement {

@@ -10,7 +10,7 @@ import { faceOf, isJob, JOB } from '../../lib/faces'
 import { isTeamId, rawRoute, teamRoute } from '../../lib/routes'
 import { money } from '../../lib/money'
 import { howLong, when } from '../../lib/when'
-import { modelName } from '../settings/usage/usageWords'
+import { modelName } from '../../lib/modelNames'
 import { byOf, checkSays, checksOf, checkWords, placeOf, resultOf, stepWords, timeOf } from './workLog'
 
 const ORDER = ['', 'the first try', 'the second try', 'the third try']

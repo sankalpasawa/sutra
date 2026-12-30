@@ -2,10 +2,9 @@
  * Pure: strings in, strings out, no DOM. Every label is the owner's: no "node", "lease" or
  * "tier" leaks through. React components render these (escaping is React's job, so these
  * never HTML-escape). */
-import { ownBudget } from '../../api/project'
-import type { AuditRow, DecidedRow, ProjectRow } from '../../api/project'
-import { brokeOff } from '../team/run/events'
-import { capital, sentence, several } from '../../lib/words'
+import { ownBudget } from '../api/project'
+import type { AuditRow, DecidedRow, ProjectRow } from '../api/project'
+import { capital, sentence, several } from './words'
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -200,6 +199,10 @@ const REASONS: ReadonlyArray<[RegExp, string]> = [
 ]
 /** The server's other reasons are whole sentences for you, and begin like this. What begins in any other way is the text of a program: it stays in the run report. */
 const SENTENCE = /^(its results|its verdict|it changed|it had|this step |this project|the project|the question|the request|the review|the app was|the computer|your |sutra was|not approved|following)/
+
+export const SIGNED_OUT = /not signed in|signed out|sign in again/i
+/** What broke a run off, when it has a reason that means something to you; '' for all that only the program can read. */
+export const brokeOff = (why: string): string => (/\bbudget reached/i.test(why) ? 'its budget was reached' : SIGNED_OUT.test(why) ? 'the account was signed out' : /can't reach the api|ENOTFOUND|ECONNREFUSED/i.test(why) ? 'the internet did not answer' : '')
 
 /** Why a team or a project stopped, in your words, without the full stop; '' when no reason was written down. */
 export function stopWords(reason: unknown, project: ProjectRow | null): string {

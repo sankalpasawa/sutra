@@ -22,12 +22,12 @@ import { useRun } from '../team/RunContext'
 import { tagOf } from '../team/map/nest'
 import { PlanView } from '../team/plan/PlanView'
 import { Coming, NotRead, Part } from '../team/side/parts'
-import { useRead } from '../team/side/useRead'
+import { useRead } from '../../hooks/useRead'
 import { stampOf } from '../team/side/words'
 import { capital, sentence, several } from '../../lib/words'
 import { OfTeam, useProject } from './ProjectContext'
 import { whyEnded } from './projectStanding'
-import { clean } from './projectText'
+import { clean } from '../../lib/projectText'
 
 /** One team's part of the plan: how it stands and what it took, its workflows as on its own page, and how the work was judged. */
 export function TeamPlan({ step }: { step: string }): ReactElement {

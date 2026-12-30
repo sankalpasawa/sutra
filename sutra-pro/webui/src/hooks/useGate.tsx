@@ -1,9 +1,9 @@
 import { useCallback, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import { fetchSetup } from '../../api/cliSetup'
-import { fetchSandbox, shouldAsk } from '../../api/sandbox'
-import { GateModel } from './GateModel'
-import { GateRoom } from './GateRoom'
+import { fetchSetup } from '../api/cliSetup'
+import { fetchSandbox, shouldAsk } from '../api/sandbox'
+import { GateModel } from '../components/setup/GateModel'
+import { GateRoom } from '../components/setup/GateRoom'
 
 /** True when Claude (or another model) can answer. The quick answer is enough when it is yes; else the program itself is asked, so one that was
  *  installed a minute ago counts. A read that fails never holds a request back: the run itself says what is wrong. */

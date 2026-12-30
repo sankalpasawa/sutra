@@ -8,7 +8,7 @@ import { money, moneyCell, tokens } from '../../lib/money'
 import { clock, date, day, howLong } from '../../lib/when'
 import { tag, whose } from '../reports/words'
 import { capital, several } from '../../lib/words'
-import { modelName } from '../settings/usage/usageWords'
+import { modelName } from '../../lib/modelNames'
 import type { Names } from './useNames'
 
 /** A line of a list has no code marks. */

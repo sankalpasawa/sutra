@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { Row, Table } from '../../components/ui/lists'
-import { modelName } from '../settings/usage/usageWords'
+import { modelName } from '../../lib/modelNames'
 import { agentsOf } from './agents'
 import type { Open } from './panels'
 import { Person } from './pieces'

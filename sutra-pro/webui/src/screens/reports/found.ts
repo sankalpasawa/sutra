@@ -1,7 +1,7 @@
 import type { Finding, RunDiagnostic } from '../../api/diagnostics'
 import type { State } from '../../components/ui/Mark'
 import { addressed, plainMessage } from '../../lib/addressed'
-import { modelName } from '../settings/usage/usageWords'
+import { modelName } from '../../lib/modelNames'
 import { flowCalled, flowNames, missingWords } from './recordRows'
 import type { Run } from './runModel'
 import { capital, clip, fileName, findingTitle, inWords, isFlow, listed, tag, whoIs, whose } from './words'

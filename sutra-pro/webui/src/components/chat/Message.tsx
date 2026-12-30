@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { api } from '../../api/client'
-import { stopWords } from '../../screens/project/projectText'
+import { stopWords } from '../../lib/projectText'
 import type { FullMessage, LiveTurnView, Via } from '../../hooks/useLiveChat'
 import { faceOf } from '../../lib/faces'
 import type { FaceKind } from '../../lib/faces'

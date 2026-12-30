@@ -3,8 +3,8 @@
 import { questionBody, questionOptions } from '../../api/attention'
 import type { ChatRow } from '../../api/teamRun'
 import type { FullMessage } from '../../hooks/useLiveChat'
-import { decisionOption } from '../../screens/project/decisionOptions'
-import type { DecisionOption } from '../../screens/project/decisionOptions'
+import { decisionOption } from '../../lib/decisionOptions'
+import type { DecisionOption } from '../../lib/decisionOptions'
 
 export interface Asked {
   /** The question without its choices. */

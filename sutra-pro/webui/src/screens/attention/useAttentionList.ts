@@ -5,9 +5,10 @@ import { limitNews } from '../../api/limits'
 import { useAttention } from '../../hooks/useAttention'
 import type { AttentionState } from '../../hooks/useAttention'
 import { useLimits } from '../../hooks/useSettings'
-import { LIMIT_KEY, askKey, finishedWork, taskKey } from './entries'
+import { keepLetBe, readLetBe } from '../../lib/letBe'
+import { askKey, taskKey } from '../../lib/routes'
+import { LIMIT_KEY, finishedWork } from './entries'
 import type { Entry } from './entries'
-import { keepLetBe, readLetBe } from './letBe'
 
 const NONE: readonly never[] = []
 

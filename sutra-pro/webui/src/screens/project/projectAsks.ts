@@ -2,7 +2,7 @@ import type { NeedsYouItem } from '../../api/attention'
 import type { ProjectSnapshot, SystemPermissionCardWire } from '../../api/project'
 import type { Limit } from '../../components/ask/Deadline'
 import { under } from './projectNest'
-import { FINAL, clean } from './projectText'
+import { FINAL, clean } from '../../lib/projectText'
 import type { TeamRead } from './useTeams'
 
 /** One thing of a project that waits for you: a team's question, a permission of a step, or something that only you can allow on this computer. */

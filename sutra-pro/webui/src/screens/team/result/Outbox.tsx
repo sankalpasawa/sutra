@@ -10,7 +10,7 @@ import { baseName, fileKind } from '../../../lib/files'
 import { clock, day } from '../../../lib/when'
 import { useRun } from '../RunContext'
 import type { Nest } from '../map/nest'
-import { useRead } from '../side/useRead'
+import { useRead } from '../../../hooks/useRead'
 import { several } from '../../../lib/words'
 import { Printed } from './ProgramResult'
 

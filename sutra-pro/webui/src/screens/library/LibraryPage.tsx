@@ -6,10 +6,10 @@ import type { SharedStatus } from '../../api/sharedLibrary'
 import { Button } from '../../components/ui/Button'
 import { Page } from '../../components/ui/Page'
 import { Tabs } from '../../components/ui/controls'
-import type { Read } from '../team/side/useRead'
+import type { Read } from '../../hooks/useRead'
+import type { LibraryTab } from '../../lib/routes'
 import { SharedPanel, lookedWords } from './SharedPanel'
 import { LIBRARY_TABS } from './libraryParams'
-import type { LibraryTab } from './libraryParams'
 import { useLibraryAddress } from './pieces'
 
 const ICONS = { templates: 'tree', skills: 'library', artifacts: 'box' } as const

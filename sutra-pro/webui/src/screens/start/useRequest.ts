@@ -3,7 +3,7 @@ import type { ReactElement } from 'react'
 import { errorWords } from '../../api/client'
 import { emptyBox, useKept } from '../../lib/keptRequest'
 import type { Put } from '../../lib/keptRequest'
-import { useGate } from './useGate'
+import { useGate } from '../../hooks/useGate'
 import { useRequestFiles } from './useRequestFiles'
 import type { RequestFiles } from './useRequestFiles'
 

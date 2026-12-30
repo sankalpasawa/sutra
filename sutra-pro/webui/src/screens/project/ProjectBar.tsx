@@ -10,14 +10,14 @@ import { TopBar } from '../../components/ui/Page'
 import { Note } from '../../components/ui/Toast'
 import { Tabs } from '../../components/ui/controls'
 import { teamRoute } from '../../lib/routes'
-import { useGate } from '../start/useGate'
+import { useGate } from '../../hooks/useGate'
 import type { RunTab } from '../team/RunContext'
 import { several } from '../../lib/words'
 import { useProject } from './ProjectContext'
 import { ProjectMenu } from './ProjectMenu'
 import { isHeld } from './projectAsks'
 import { leftOpen } from './projectStanding'
-import { FINAL } from './projectText'
+import { FINAL } from '../../lib/projectText'
 
 const TABS: ReadonlyArray<{ key: RunTab; label: string; icon: IconName }> = [
   { key: 'map', label: 'Map', icon: 'map' },

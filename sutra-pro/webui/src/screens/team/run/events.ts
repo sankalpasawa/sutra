@@ -5,7 +5,8 @@ import { addressed, plainMessage, receiver } from '../../../lib/addressed'
 import { JOB, isJob } from '../../../lib/faces'
 import type { FaceKind } from '../../../lib/faces'
 import type { IconName } from '../../../components/ui/Icon'
-import { decisionOption } from '../../project/decisionOptions'
+import { decisionOption } from '../../../lib/decisionOptions'
+import { brokeOff } from '../../../lib/projectText'
 import { beganAt } from '../../../lib/when'
 import type { Nest, NestNode } from '../map/nest'
 import { awaits, flowsIn } from '../map/nest'
@@ -51,15 +52,11 @@ const CHARTER = /^(?:@\w+ )*Charter valid\b/
 const REGISTERED = /^(?:@\w+ )*Registered (W-.*?)\. Workflow agents:/s
 /** What the Reviewer hands in at the end of a check of the whole: one row for each check. A row that begins with a number asks about one workflow. */
 const REPORT = /^(?:@\w+ )*@Identity (?!A-\d)/
-export const SIGNED_OUT = /not signed in|signed out|sign in again/i
 /** An answer that is only the number of a choice. */
 const NUMBER = /^\s*Option\s+(\d+)\s*\.?\s*$/i
 export const APP_CLOSED = 'The app was closed while it ran.'
 /** Two lines about one stop are written within this many seconds. */
 const SAME_STOP = 60
-
-/** What broke a run off, when it has a reason that means something to you; '' for all that only the program can read. */
-export const brokeOff = (why: string): string => (/\bbudget reached/i.test(why) ? 'its budget was reached' : SIGNED_OUT.test(why) ? 'the account was signed out' : /can't reach the api|ENOTFOUND|ECONNREFUSED/i.test(why) ? 'the internet did not answer' : '')
 
 function stopWords(why: string): string {
   const known = brokeOff(why)

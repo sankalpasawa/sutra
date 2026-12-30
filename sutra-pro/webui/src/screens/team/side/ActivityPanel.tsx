@@ -19,7 +19,7 @@ import { EventWords, toolIcon, useMinute } from '../run/Strip'
 import { eventsOf, nth } from '../run/events'
 import type { RunEvent } from '../run/events'
 import { Coming, Did, NotRead } from './parts'
-import { useRead } from './useRead'
+import { useRead } from '../../../hooks/useRead'
 import { nameOf, stampOf } from './words'
 import { capital, sentence } from '../../../lib/words'
 

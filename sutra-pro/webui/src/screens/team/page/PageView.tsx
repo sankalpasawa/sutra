@@ -16,7 +16,7 @@ import { awaits, flowsIn, isMade } from '../map/nest'
 import type { Nest, NestNode } from '../map/nest'
 import { fullName, wordOf } from '../map/words'
 import type { Hand } from '../run/hands'
-import { useRead } from '../side/useRead'
+import { useRead } from '../../../hooks/useRead'
 import { WHOLE_PAGE_DRAFT, changeDraft, parsePageParts } from './pageParts'
 import { usePageReload } from './usePageReload'
 

@@ -13,11 +13,14 @@
  *    three-place    `three` or `@react-three/*` imported by a file that is no `three/**\/<Name>Canvas.tsx`
  *    canvas-static  a `<Name>Canvas` that is imported with the page: it is 800 kB, and is loaded when a picture is opened
  *    canvas-bare    a `<Name>Canvas` that is loaded without `lazy`, or in a file without <WebGLBoundary> (the list, where there is no WebGL)
+ *    screen-below   an import from `screens/` in components/, hooks/, lib/ or api/: a page is made of these, they know no page
+ *    own-money      dollars written by hand, and
+ *    own-date       a date in the language of the browser: lib/money.ts and lib/when.ts have the words for both
  *  and on any .html/.js/.jsx/.mjs file under src/ (the UI is TypeScript only).
  *
  *  Break the scanner (loosen a regex) and the scanner tests below go red, so the gate itself is proven. */
 
-type RuleId = 'dom-string' | 'legacy-route' | 'leave-the-app' | 'plain-anchor' | 'srcdoc' | 'html-string' | 'md-frame' | 'three-place' | 'canvas-static' | 'canvas-bare'
+type RuleId = 'dom-string' | 'legacy-route' | 'leave-the-app' | 'plain-anchor' | 'srcdoc' | 'html-string' | 'md-frame' | 'three-place' | 'canvas-static' | 'canvas-bare' | 'screen-below' | 'own-money' | 'own-date'
 
 const RULES: { id: RuleId; test: { test: (code: string, file: string) => boolean }; fix: string }[] = [
   { id: 'dom-string', test: /\b(innerHTML|outerHTML|insertAdjacentHTML|dangerouslySetInnerHTML)\b|\bdocument\.write\(/, fix: 'render it as JSX; markdown goes through components/chat/markdown.tsx' },
@@ -44,6 +47,13 @@ const RULES: { id: RuleId; test: { test: (code: string, file: string) => boolean
     },
     fix: 'load it with lazy(), inside of <WebGLBoundary fallback={the list}>',
   },
+  {
+    id: 'screen-below',
+    test: { test: (code, file) => /^(components|hooks|lib|api)\//.test(file) && /(?:from|import)\s*\(?\s*['"][^'"]*\/screens\//.test(code) },
+    fix: 'what a page shares moves down: words into lib/, a hook into hooks/, a part into components/',
+  },
+  { id: 'own-money', test: { test: (code, file) => file !== 'lib/money.ts' && /\$\$\{[^}]*toFixed/.test(code) }, fix: 'money, moneyCell and moneyLimit of lib/money.ts' },
+  { id: 'own-date', test: /\.toLocale(Date|Time)String\(/, fix: 'clock, day, when and the others of lib/when.ts' },
 ]
 
 /** Code with comments blanked (a comment may quote a legacy route to explain it; that is not an offence). */
@@ -157,6 +167,24 @@ describe('the scanner sees a picture that breaks the rule of Three.js', () => {
     expect(hit('three/X.tsx', lazily)).toEqual(['canvas-bare'])
     expect(hit('three/X.tsx', "void import('./nest/NestCanvas')\n<WebGLBoundary fallback={list}>")).toEqual(['canvas-bare'])
     expect(hit('three/X.tsx', `${lazily}<WebGLBoundary fallback={list}>`)).toEqual([])
+  })
+})
+
+describe('the scanner sees what belongs in a shared place', () => {
+  const hit = (file: string, code: string): RuleId[] => [...(scan({ [file]: code }).get(file) ?? [])].sort()
+
+  it('screen-below: catches a page in the four folders under it, leaves a page alone', () => {
+    const line = "import { word } from '../../screens/org/words'"
+    for (const folder of ['components/ui', 'hooks', 'lib', 'api']) expect(hit(`${folder}/x.ts`, line), folder).toEqual(['screen-below'])
+    expect(hit('lib/x.ts', "const X = lazy(() => import('../screens/X'))")).toEqual(['screen-below'])
+    expect(hit('screens/work/x.ts', line)).toEqual([])
+  })
+
+  it('own-money and own-date: catch what is written by hand, and leave the shared words alone', () => {
+    expect(hit('screens/x.ts', 'const a = `$${usd.toFixed(2)}`')).toEqual(['own-money'])
+    expect(hit('lib/money.ts', 'const a = `$${usd.toFixed(2)}`')).toEqual([])
+    expect(hit('screens/x.ts', 'const a = new Date(at).toLocaleDateString()')).toEqual(['own-date'])
+    expect(hit('screens/x.ts', "const a = n.toLocaleString('en-US')")).toEqual([])
   })
 })
 

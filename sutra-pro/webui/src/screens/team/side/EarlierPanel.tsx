@@ -17,7 +17,7 @@ import { awaits, flowsIn } from '../map/nest'
 import type { Nest, NestNode } from '../map/nest'
 import type { Hand } from '../run/hands'
 import { Coming, FlowLine, NotRead } from './parts'
-import { useRead } from './useRead'
+import { useRead } from '../../../hooks/useRead'
 import { stampOf } from './words'
 import { sentence, several } from '../../../lib/words'
 

@@ -17,8 +17,8 @@ import { CopyIt } from '../CopyIt'
 import { headOf, Ready, Said, SaveBar, Setting } from '../pieces'
 import { SettingsFrame } from '../SettingsFrame'
 import { EngineField } from './EngineField'
-import { belowOf, changeWords, ENGINE_GROUPS, lockedRows, refusedWords, safetyWords, shownIn, storedFrom, strangers } from './engineGroups'
-import type { EngineGroup, FieldWords } from './engineGroups'
+import { belowOf, changeWords, ENGINE_GROUPS, lockedRows, refusedWords, safetyWords, shownIn, storedFrom, strangers } from '../../../lib/engineGroups'
+import type { EngineGroup, FieldWords } from '../../../lib/engineGroups'
 
 const WORDS = new Map(ENGINE_GROUPS.flatMap((g) => g.fields.map((f) => [f.field, f] as const)))
 const wordsOf = (field: string): FieldWords => WORDS.get(field) ?? { field, label: field }

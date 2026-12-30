@@ -8,7 +8,7 @@ import { Dialog } from '../../components/ui/Dialog'
 import { moneyLimit } from '../../lib/money'
 import { agentOrgRoute } from '../../lib/routes'
 import { StartOverWindow } from '../start/StartOverWindow'
-import { useGate } from '../start/useGate'
+import { useGate } from '../../hooks/useGate'
 
 const newId = (): string => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('')
 

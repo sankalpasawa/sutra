@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
 import { fetchStanding } from '../api/org'
 import { fetchVaultTree } from '../api/vault'
-import { useRead } from '../screens/team/side/useRead'
-import { vaultMap } from '../screens/vault/tree'
-import type { VaultMap } from '../screens/vault/tree'
+import { vaultMap } from '../lib/vaultMap'
+import type { VaultMap } from '../lib/vaultMap'
+import { useRead } from './useRead'
 
 /** Every note of the Vault in its place. Which teams are one project comes from another answer; without it each team stands for itself. */
 export function useVault(): { status: 'loading' | 'ready' | 'failed'; map: VaultMap | null; error?: unknown; again: () => void } {

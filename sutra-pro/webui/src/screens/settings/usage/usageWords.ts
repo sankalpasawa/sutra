@@ -2,6 +2,7 @@ import { purposeName } from '../../../api/logs'
 import type { UsageReport, UsageSums } from '../../../api/logs'
 import type { LimitsState, Spend } from '../../../api/limits'
 import { faceOf, JOB } from '../../../lib/faces'
+import { versionName } from '../../../lib/modelNames'
 import { money, moneyLimit } from '../../../lib/money'
 import { MONTHS } from '../../../lib/when'
 import { capital } from '../../../lib/words'
@@ -85,14 +86,6 @@ export interface Share {
   /** The names behind "4 others". */
   also?: string
 }
-const MODEL_WORDS: Record<string, string> = { opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku', fable: 'Fable' }
-/** Pure: a model id in short: "claude-opus-5-6" is "Opus 5.6". An id of another shape is shown as it is. */
-export function modelName(id: string): string {
-  const m = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{6,})?$/.exec(id)
-  return m && MODEL_WORDS[m[1]] ? `${MODEL_WORDS[m[1]]} ${m[2]}${m[3] ? `.${m[3]}` : ''}` : (MODEL_WORDS[id] ?? (id || 'not said'))
-}
-/** Pure: a model among others: one that is only known by its family ("opus") says so, for it stands beside "Opus 5.6". */
-export const versionName = (id: string): string => (MODEL_WORDS[id] ? `${MODEL_WORDS[id]}, version not known` : id ? modelName(id) : 'Model not known')
 /** Pure: the agent of a call by the name the app gives it. A builder's call carries the number of its workflow. */
 export function agentName(fn: string | null): string {
   if (!fn || fn === '(none)') return 'No agent of a team'

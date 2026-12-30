@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Note, NoteKind, Shelves } from '../api/vault'
-import { vaultMap } from '../screens/vault/tree'
-import type { Branch } from '../screens/vault/tree'
+import { vaultMap } from '../lib/vaultMap'
+import type { Branch } from '../lib/vaultMap'
 import { degree, drawn, lit, wholeWords } from '../screens/vault/whole'
 
 const now = new Date(2026, 4, 12, 15, 37), at = (d: number, h = 10): number => new Date(2026, 4, d, h, 2).getTime() / 1000

@@ -10,7 +10,7 @@ import { Mark } from '../../components/ui/Mark'
 import { useSandbox } from '../../hooks/useSandbox'
 import { useHeld } from '../../hooks/useSettings'
 import { teamRoute } from '../../lib/routes'
-import { GateRoom } from './GateRoom'
+import { GateRoom } from '../../components/setup/GateRoom'
 
 /** What holds new work back, said where it is asked for: builders that cannot run a command because the closed room is not there, and a limit that is
  *  used up. So does the chosen `project` while it is at work or waits for you. Nothing is drawn while none is so. Above the box (`children`) stands that

@@ -3,8 +3,7 @@
  *  `?tab=catalog` is the Artifacts tab's old name (D879): it is still read, and the screen rewrites the address.
  *  Pure helpers; the page and the size belong to `usePagedList` (mode 'url'), which keeps the keys here in front of its own. */
 import type { OriginFilter, SkillStatus } from '../../api/libraryItems'
-
-export type LibraryTab = 'templates' | 'skills' | 'artifacts'
+import type { LibraryTab } from '../../lib/routes'
 
 export const LIBRARY_TABS: ReadonlyArray<{ key: LibraryTab; label: string }> = [
   { key: 'templates', label: 'Templates' },

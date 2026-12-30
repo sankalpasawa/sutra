@@ -3,7 +3,7 @@ import type { SystemPermissionCardWire } from '../../api/project'
 import type { Sending } from '../../components/ask/Question'
 import { Button } from '../../components/ui/Button'
 import { Mark } from '../../components/ui/Mark'
-import { clean } from './projectText'
+import { clean } from '../../lib/projectText'
 import { capital, sentence } from '../../lib/words'
 import '../../styles/ask.css'
 

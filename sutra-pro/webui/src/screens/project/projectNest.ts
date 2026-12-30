@@ -5,7 +5,7 @@ import type { State } from '../../components/ui/Mark'
 import { stateOfKids } from '../team/map/nest'
 import type { Nest, NestNode } from '../team/map/nest'
 import type { Hand } from '../team/run/hands'
-import { ACTIVE, clean } from './projectText'
+import { ACTIVE, clean } from '../../lib/projectText'
 
 /** The project as circles: one for each step, and in it the tree of the team that has the step, exactly as the team's own page draws it. The id of a
  *  step stands in front of every id and path of its team ("nd_1/W-4"), because each team counts its workflows from W1 and names its files itself. */

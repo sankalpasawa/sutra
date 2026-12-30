@@ -21,7 +21,7 @@ import { moneyCell, moneyLimit } from '../../lib/money'
 import { RECENT_KEY, readIds } from '../../lib/recent'
 import { vaultRoute } from '../../lib/routes'
 import { clock, day } from '../../lib/when'
-import { ENGINE_GROUPS } from '../../screens/settings/engine/engineGroups'
+import { ENGINE_GROUPS } from '../../lib/engineGroups'
 
 interface Hit {
   key: string

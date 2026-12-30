@@ -1,5 +1,5 @@
-import type { Note, Shelves, VaultRun, VaultTeam } from '../../api/vault'
-import { clock, day } from '../../lib/when'
+import type { Note, Shelves, VaultRun, VaultTeam } from '../api/vault'
+import { clock, day } from './when'
 
 /** Which project a team works for, when it is one of several of the same project. */
 export type ProjectOf = ReadonlyMap<string, { id: string; name: string } | null>

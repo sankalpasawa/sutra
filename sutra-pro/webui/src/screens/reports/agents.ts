@@ -1,6 +1,6 @@
 import type { ModelCall } from '../../api/diagnostics'
 import { JOBS } from '../../lib/faces'
-import { modelName } from '../settings/usage/usageWords'
+import { modelName } from '../../lib/modelNames'
 import { idleBuilders } from './lanes'
 import { total } from './runModel'
 import type { Run } from './runModel'

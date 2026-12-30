@@ -10,7 +10,7 @@ import { JOB } from '../../../lib/faces'
 import { useRun } from '../RunContext'
 import { promisesOf } from '../run/promises'
 import { checksIn } from '../run/standing'
-import { useRead } from '../side/useRead'
+import { useRead } from '../../../hooks/useRead'
 import { stampOf } from '../side/words'
 import { capital, sentence, several } from '../../../lib/words'
 

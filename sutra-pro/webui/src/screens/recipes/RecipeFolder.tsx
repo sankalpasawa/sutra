@@ -6,7 +6,7 @@ import { fetchWorkdir } from '../../api/workdir'
 import { Button, LinkButton } from '../../components/ui/Button'
 import { Field, Seg } from '../../components/ui/controls'
 import { exampleFolder } from '../../lib/paths'
-import { useRead } from '../team/side/useRead'
+import { useRead } from '../../hooks/useRead'
 
 /** Which folder a recipe about "your folder" will read, before it starts: the project's own, or the working folder of all teams. When there is neither it says so,
  *  and a new project can be given one here. Nothing is said while that is read, or when it could not be. */

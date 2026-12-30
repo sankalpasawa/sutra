@@ -6,9 +6,9 @@ import { splitQuestion } from './splitQuestion'
 import { cardOptions, questionBody, raiseAnswer, raiseFromText, raiseStopped } from '../../api/attention'
 import type { NeedsYouItem } from '../../api/attention'
 import { parseBudget } from '../../api/engineSettings'
+import { decisionOption } from '../../lib/decisionOptions'
 import { questionBox, useKept } from '../../lib/keptRequest'
-import { decisionOption } from '../../screens/project/decisionOptions'
-import { ANSWERS, ANSWERS_OF } from '../../screens/project/projectText'
+import { ANSWERS, ANSWERS_OF } from '../../lib/projectText'
 
 /** An open question or approval of a team (one row of `GET /api/needs-you`) as the one question card. It reads the marks the engine writes in
  *  the options (the one it recommends, the dollars a yes adds) and offers another amount where money is asked for. `onOption` gets the index of

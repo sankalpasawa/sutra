@@ -1,7 +1,7 @@
 import type { NoteKind } from '../../api/vault'
 import type { NoteSet } from '../../three/notes/noteMap'
 import { several } from '../../lib/words'
-import type { VaultMap } from './tree'
+import type { VaultMap } from '../../lib/vaultMap'
 
 /** What is drawn: the notes of every project. The Library and what is about you come with them once one of their notes is linked with another;
  *  a chat links to nothing. */

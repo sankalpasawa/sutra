@@ -1,6 +1,6 @@
-import { choiceLabel } from '../../../api/engineSettings'
-import type { SandboxInfo } from '../../../api/sandbox'
-import type { EngineForm, EngineRow, EngineSettings, EngineValue } from '../../../api/engineSettings'
+import { choiceLabel } from '../api/engineSettings'
+import type { SandboxInfo } from '../api/sandbox'
+import type { EngineForm, EngineRow, EngineSettings, EngineValue } from '../api/engineSettings'
 
 /** How one engine setting is said on this page: its name, what it does, its unit, and how wide its number is. */
 export interface FieldWords {

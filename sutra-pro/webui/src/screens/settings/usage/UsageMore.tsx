@@ -6,10 +6,11 @@ import type { UsageReport } from '../../../api/logs'
 import { Disclosure } from '../../../components/ui/Disclosure'
 import { Row, Table } from '../../../components/ui/lists'
 import { useLiveData, useTeams } from '../../../hooks/useSettings'
+import { modelName } from '../../../lib/modelNames'
 import { moneyCell, tokens } from '../../../lib/money'
 import { howLong, when } from '../../../lib/when'
 import { Ready } from '../pieces'
-import { agentName, modelName } from './usageWords'
+import { agentName } from './usageWords'
 
 const STEPS = [
   { name: 'Step of', width: 'minmax(0,1fr)' },

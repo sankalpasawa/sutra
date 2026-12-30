@@ -1,5 +1,5 @@
 import type { ProjectRow } from '../api/project'
-import { answeredWords, reasonWords, stopWords, textOf, toolWords } from '../screens/project/projectText'
+import { answeredWords, reasonWords, stopWords, textOf, toolWords } from '../lib/projectText'
 
 describe('projectText — the owner’s words', () => {
   it('stopWords turns engine phrasing into the owner’s words', () => {

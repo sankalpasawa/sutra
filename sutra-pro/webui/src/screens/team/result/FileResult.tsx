@@ -13,7 +13,7 @@ import { Failed, Nothing, Waiting } from '../../../components/ui/States'
 import { useSaid } from '../../../components/ui/useSaid'
 import { baseName, extOf, fileKind, hasScripts } from '../../../lib/files'
 import { useRun } from '../RunContext'
-import { useRead } from '../side/useRead'
+import { useRead } from '../../../hooks/useRead'
 import { Beside } from './Asked'
 
 /** The result is one file: a page in its frame, a paper to read, a table, a picture. What can be done with it stands beside it, and under it the `others`

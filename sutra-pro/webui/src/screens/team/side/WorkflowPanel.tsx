@@ -20,7 +20,7 @@ import { isMade, through } from '../map/nest'
 import type { Nest, NestNode } from '../map/nest'
 import { atIt } from '../run/hands'
 import { CheckRow, Coming, Diamond, FlowLine, Foot, Group, Line, NotRead, Part } from './parts'
-import { useRead } from './useRead'
+import { useRead } from '../../../hooks/useRead'
 import { doesOf, nameOf, runsOn, stampOf, standsNow } from './words'
 import { sentence, several } from '../../../lib/words'
 

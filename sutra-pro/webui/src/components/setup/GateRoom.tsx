@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { useSandbox } from '../../hooks/useSandbox'
-import { Button } from '../../components/ui/Button'
-import { Dialog } from '../../components/ui/Dialog'
-import { Fold } from '../../components/ui/Fold'
-import { Icon } from '../../components/ui/Icon'
-import { Mark } from '../../components/ui/Mark'
+import { Button } from '../ui/Button'
+import { Dialog } from '../ui/Dialog'
+import { Fold } from '../ui/Fold'
+import { Icon } from '../ui/Icon'
+import { Mark } from '../ui/Mark'
 import '../../styles/start-page.css'
 
 /** The closed room of the builders is not set up on this Windows PC (D571): the one press that does it, with one question of Windows. "Not now" is

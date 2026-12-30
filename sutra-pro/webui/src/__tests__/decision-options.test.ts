@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decisionOption } from '../screens/project/decisionOptions'
+import { decisionOption } from '../lib/decisionOptions'
 
 describe('decisionOption: what the engine marks inside an option', () => {
   it('a plain option has its words and nothing else', () => {

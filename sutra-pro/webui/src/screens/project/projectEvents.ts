@@ -3,7 +3,7 @@ import type { AuditRow, NodeMessage, ProjectRow } from '../../api/project'
 import type { IconName } from '../../components/ui/Icon'
 import { event } from '../team/run/events'
 import type { RunEvent } from '../team/run/events'
-import { ACTION_WORDS, MOMENTS, answeredWords, clean, reasonWords, small, textOf, toolWords, verdictPrefix, word } from './projectText'
+import { ACTION_WORDS, MOMENTS, answeredWords, clean, reasonWords, small, textOf, toolWords, verdictPrefix, word } from '../../lib/projectText'
 
 const seconds = (iso: string | undefined): number | null => {
   const t = Date.parse(iso ?? '')

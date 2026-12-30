@@ -5,7 +5,7 @@ import { Icon } from '../../components/ui/Icon'
 import { GroupHead } from '../../components/ui/lists'
 import { useDisclosureSet, useTreeNav } from '../../hooks/useDisclosure'
 import type { DisclosureSet } from '../../hooks/useDisclosure'
-import type { Branch, VaultMap } from './tree'
+import type { Branch, VaultMap } from '../../lib/vaultMap'
 
 /** A long shelf shows this many of its notes, and as many more with each press. */
 export const AT_ONCE = 50

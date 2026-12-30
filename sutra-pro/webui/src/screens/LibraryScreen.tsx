@@ -13,7 +13,7 @@ import { ResultsShelf } from './library/ResultsShelf'
 import { SkillsShelf } from './library/SkillsShelf'
 import { TemplatesShelf } from './library/TemplatesShelf'
 import { OLD_ARTIFACTS_TAB, addressOf, entryOf, isLibraryTab, libraryParams } from './library/libraryParams'
-import { useRead } from './team/side/useRead'
+import { useRead } from '../hooks/useRead'
 
 /** Opening the Library looks once by itself when the last look failed or is old; one that fails again is not tried in a loop, nor again on every visit. */
 let looked = 0

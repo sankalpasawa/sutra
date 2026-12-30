@@ -9,10 +9,10 @@ import { clock } from '../../lib/when'
 import { RunContext } from '../team/RunContext'
 import { Decisions, Everything } from '../team/side/ActivityPanel'
 import { Coming, Did, NotRead, Part } from '../team/side/parts'
-import { useRead } from '../team/side/useRead'
+import { useRead } from '../../hooks/useRead'
 import { stampOf } from '../team/side/words'
 import { OfTeam, useProject } from './ProjectContext'
-import { answeredWords } from './projectText'
+import { answeredWords } from '../../lib/projectText'
 import { listed } from '../../lib/words'
 
 /** Everything that happened in the project, all teams together, or only what was decided without asking you: by a team, or by Sutra Pro on a question

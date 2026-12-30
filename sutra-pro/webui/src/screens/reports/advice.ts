@@ -1,5 +1,5 @@
 import type { RunDiagnostic, StoppedBy } from '../../api/diagnostics'
-import { modelName } from '../settings/usage/usageWords'
+import { modelName } from '../../lib/modelNames'
 import { together, waitedFor } from './lanes'
 import { total } from './runModel'
 import type { Run } from './runModel'

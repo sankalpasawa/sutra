@@ -25,7 +25,7 @@ import { useProject } from './ProjectContext'
 import { SystemCard } from './SystemCard'
 import type { ProjectAsk } from './projectAsks'
 import { isActive } from './projectNest'
-import { FINAL, whyNoWords } from './projectText'
+import { FINAL, whyNoWords } from '../../lib/projectText'
 import { listed } from '../../lib/words'
 import { whoDecides } from './wholeRun'
 

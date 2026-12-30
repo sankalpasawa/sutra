@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ReactElement } from 'react'
 import { actionRefusal, continuableTask, continueTask } from '../../../api/teamActions'
-import { useGate } from '../../start/useGate'
+import { useGate } from '../../../hooks/useGate'
 import { useRun } from '../RunContext'
 
 export interface GoOn {

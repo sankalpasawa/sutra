@@ -13,10 +13,10 @@ import { vaultRoute } from '../../lib/routes'
 import { NoteScene } from '../../three/notes/NoteScene'
 import type { NoteControls } from '../../three/notes/NoteScene'
 import { wholeMap } from '../../three/notes/noteMap'
-import { useRead } from '../team/side/useRead'
+import { useRead } from '../../hooks/useRead'
 import { several } from '../../lib/words'
 import { degree, drawn, lit, wholeWords } from './whole'
-import type { VaultMap } from './tree'
+import type { VaultMap } from '../../lib/vaultMap'
 import { KIND_WORD } from './words'
 
 /** The cards at the right need this much of the page; on a narrower one they stand under the picture. */

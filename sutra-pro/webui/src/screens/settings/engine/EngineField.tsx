@@ -3,7 +3,7 @@ import type { EngineRow, FormValue } from '../../../api/engineSettings'
 import { Button } from '../../../components/ui/Button'
 import { Seg, Select, Switch } from '../../../components/ui/controls'
 import { Setting, ShortBox, Yours } from '../pieces'
-import type { FieldWords } from './engineGroups'
+import type { FieldWords } from '../../../lib/engineGroups'
 
 const BUILDERS = ['1', '2', '3', '4'].map((value) => ({ value, label: value }))
 const FROM: Record<EngineRow['source'], string> = { team: 'yours, for this team', all: 'yours', default: '' }

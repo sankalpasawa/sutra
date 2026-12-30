@@ -1,6 +1,6 @@
 /** The one hook that the panels read with: what is shown is never replaced by something older, by a failure, or by the words of another subject. */
 import { act, renderHook } from '@testing-library/react'
-import { useRead } from '../screens/team/side/useRead'
+import { useRead } from '../hooks/useRead'
 
 /** One answer that comes when the test says so. */
 const asked: Array<{ yes: (data: string) => Promise<void>; no: () => Promise<void> }> = []
