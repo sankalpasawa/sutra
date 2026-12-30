@@ -37,20 +37,6 @@ export function workRow(n: number, over: Record<string, unknown> = {}): Record<s
   }
 }
 
-/** A task row: its team is `dept` (the id), shown as `team` (the name). The server's `link` is the old page and is never followed. */
-export function taskRow(n: number, over: Record<string, unknown> = {}): Record<string, unknown> {
-  return workRow(n, {
-    kind: 'task',
-    id: `tsk_${String(n).padStart(12, '0')}`,
-    title: `Task ${n}`,
-    team: 'Web design',
-    dept: 'web-design',
-    archived: false,
-    link: '/d/web-design/',
-    ...over,
-  })
-}
-
 /** An answer of GET /api/work/count: how many rows the filters list, and how many stand in each state. */
 export function counted(total: number, states: Partial<Record<'live' | 'ask' | 'done' | 'stopped', number>> = {}, over: Record<string, unknown> = {}): Record<string, unknown> {
   return { total, states: { live: 0, ask: 0, done: total, stopped: 0, ...states }, usd: 0, since: total ? '2026-05-01T06:30:00Z' : null, ...over }

@@ -34,7 +34,6 @@ beforeEach(() => {
         '/api/ops/attention',
         '/api/recurring',
         '/api/notes',
-        '/api/appearance',
         '/api/ops/update-setting',
         '/api/usage?include_stub=0&newest=true&limit=50',
         '/api/health',

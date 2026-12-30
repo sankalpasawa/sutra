@@ -145,10 +145,6 @@
     "per_group": 10,
     "max_chars": 300
   },
-  "/api/appearance": {
-    "version": 1,
-    "avatars": "classic"
-  },
   "/api/ops/update-setting": {
     "auto": true,
     "chosen": false,
