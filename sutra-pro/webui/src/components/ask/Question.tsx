@@ -32,7 +32,7 @@ export interface Sending {
  *  answers). Who waits and for what, the question, why it is asked, the options, a box for the owner's own words, Later and Answer. Nothing is
  *  sent before Answer is pressed; Enter counts only for what was chosen or typed in this card, so a key that is held or pressed twice takes no
  *  suggestion. What is typed stays in its `box` until it is answered: an option that is pressed after it counts, and a press into the box, a
- *  letter more or Enter in it makes the words count again. It only draws: whoever holds the question sends the answer. */
+ *  letter more or Enter in it makes the words count again. That Enter sends nothing: what is sent is always what is marked. It only draws: whoever holds the question sends the answer. */
 export function Question({
   box,
   who,
@@ -182,7 +182,9 @@ export function Question({
           onKeyDown={(e) => {
             if (e.key !== 'Enter' || e.shiftKey) return
             e.preventDefault()
-            if (!e.repeat) answer(words.trim() ? { text: words.trim() } : reply)
+            if (e.repeat) return
+            if (aside && words.trim()) setAside(false)
+            else answer()
           }}
         />
       )}

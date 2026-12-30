@@ -46,11 +46,15 @@ it.each([
   expect(onAnswer.mock.calls).toEqual([[{ text: words().value }]])
 })
 
-it('Enter in the box answers with the words; on the way past it the pressed option goes on counting', () => {
+it('Enter in a box that does not count makes the words count again and sends nothing; the next Enter sends them', () => {
   type(MINE)
   fireEvent.click(option(/Warm/))
   words().focus()
   expect(option(/Warm/)).toBeChecked()
+  fireEvent.keyDown(words(), { key: 'Enter' })
+  expect(onAnswer).not.toHaveBeenCalled()
+  expect(option(/Warm/)).not.toBeChecked()
+  expect(words()).not.toHaveAttribute('data-aside')
   fireEvent.keyDown(words(), { key: 'Enter' })
   expect(onAnswer.mock.calls).toEqual([[{ text: MINE }]])
 })

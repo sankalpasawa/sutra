@@ -119,6 +119,21 @@ describe('the dollar raise on a needs-you card (served app)', () => {
     expect(posts()[0]).toEqual({ method: 'POST', url: '/api/chats/cs_dept_sorting/messages', body: { text: 'Add $25 and keep going', answers: 48 } })
   })
 
+  it('Enter in the box of the amount sends it, or says why it is none, as the button does', async () => {
+    stub([budgetQuestion(OVER)])
+    renderScreen()
+    const box = await other()
+    fireEvent.change(box, { target: { value: 'lots' } })
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(screen.getByText('An amount from $1 to $10,000.')).toBeInTheDocument()
+    fireEvent.change(box, { target: { value: '25' } })
+    fireEvent.keyDown(box, { key: 'Enter', repeat: true })
+    expect(posts()).toHaveLength(0)
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => expect(posts()).toHaveLength(1))
+    expect(posts()[0].body).toEqual({ text: 'Add $25 and keep going', answers: 48 })
+  })
+
   it('takes the suggested amount as one of the options', async () => {
     stub([budgetQuestion(OVER)])
     renderScreen()
