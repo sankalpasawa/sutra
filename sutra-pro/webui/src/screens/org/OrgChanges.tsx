@@ -35,8 +35,11 @@ const names = (list: readonly string[]): ReactElement => (
     ))}
   </>
 )
+/** The first line of every company, which the app writes about its own chart (BOOTSTRAP_SUMMARY in orchestrator/chart.py). */
+const began = (c: Change): boolean => c.by === 'app' && c.summary === 'Started the org chart'
 /** "Newsletter was added", with the names the teams have now; anything else in the words that were written down with it. */
 function what(c: Change, teams: ReadonlyMap<string, OrgTeam>): ReactElement {
+  if (began(c)) return <>Your company began</>
   const added = c.status === 'applied' && c.moved.length + c.archived.length === 0 ? c.added.flatMap((id) => teams.get(id)?.name ?? []) : []
   return added.length ? <>{names(added)} {added.length === 1 ? 'was' : 'were'} added</> : <>{c.summary || 'The company changed'}</>
 }
@@ -117,10 +120,10 @@ export function OrgChanges({ org, marked, onPurpose }: OrgChangesProps): ReactEl
                 <Icon name={iconOf(c)} size={15} />
                 <div className="k-gr">
                   <p className="k-wrap">{what(c, teams)}</p>
-                  <p className="k-t13 k-m k-wrap">
+                  {!began(c) && <p className="k-t13 k-m k-wrap">
                     {[BY[c.by], c.task && !OWN.test(c.task) && `for “${c.task}”`].filter(Boolean).join(', ')}
                     {END[c.status] ? `. ${END[c.status]}` : c.reason && !OWN.test(c.reason) && `. ${c.reason}`}
-                  </p>
+                  </p>}
                 </div>
               </li>
             )

@@ -6,7 +6,7 @@ import type { OrgGroup, OrgTeam } from './teams'
 export interface OrgFind {
   query: string
   setQuery: (text: string) => void
-  /** Why a team is among the hits when its name does not say it: "matched on a task, ...". Null while nothing is looked for. */
+  /** Why a team is among the hits when its name does not say it: "found in its work: ...". Null while nothing is looked for. */
   hits: ReadonlyMap<string, string> | null
   chats: readonly FindChat[]
 }

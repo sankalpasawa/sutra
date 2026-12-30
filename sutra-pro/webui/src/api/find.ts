@@ -33,7 +33,7 @@ export interface FindTeam {
   nodeId: string
   /** The team's address, "Bakery site › Menu", else its name (team_find.py:42). */
   label: string
-  /** Plain words: "matched on purpose, the snippet". */
+  /** Plain words: "found in its purpose: the snippet". */
   why: string
   /** The React route that opens it, or null when the id is not one. */
   route: string | null
@@ -69,8 +69,8 @@ export const FIND_MIN_CHARS = 2
 /** team_find.py:53 MAX_WORDS — only the first five words count. */
 export const FIND_MAX_WORDS = 5
 
-/** The reason words the old box shows for each matched field (team_find.js:30). */
-const FIELD_WORDS: Readonly<Record<string, string>> = { name: 'name', purpose: 'purpose', task: 'a task', outcome: "a task's result" }
+/** Where the words were found, for each field the server names. */
+const FIELD_WORDS: Readonly<Record<string, string>> = { name: 'its name', purpose: 'its purpose', task: 'its work', outcome: 'what its work came to' }
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
 
@@ -91,15 +91,15 @@ export const isFindable = (query: string): boolean => findWordsFor(query).length
 
 /* ---------------- mappers ---------------- */
 
-/** Why one team matched, in the owner's words: the fields it matched, then its snippet (team_find.js:33-37). */
+/** Why one team is among the hits, in the owner's words: where the words were found, then the line that has them. */
 export function whyWords(row: FoundOut): string {
   const fields = (Array.isArray(row.matched_on) ? row.matched_on : [])
     .map(line)
     .filter((f) => Object.prototype.hasOwnProperty.call(FIELD_WORDS, f))
     .map((f) => FIELD_WORDS[f])
   const snippet = line(row.snippet)
-  const lead = fields.length ? `matched on ${fields.join(', ')}` : ''
-  return [lead, snippet].filter(Boolean).join(', ')
+  const lead = fields.length ? `found in ${fields.join(' and ')}` : ''
+  return [lead, snippet].filter(Boolean).join(': ')
 }
 
 export function mapFindResult(raw: unknown): FindResult {

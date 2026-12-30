@@ -80,7 +80,7 @@ const ROUTE_URLS: RouteCase[] = [
   {
     path: '/agent-org',
     heading: '1 team: 1 waits for you.',
-    shows: 'The bright edge is the part that is built',
+    shows: 'The strong edge is the part that is built',
     urls: ORG,
   },
   { path: '/agent-org?view=list', heading: '1 team: 1 waits for you.', shows: /Design and build the marketing site/, urls: ORG },

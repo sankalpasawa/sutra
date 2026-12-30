@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { CHART, DEPARTMENTS, chat, companyReads } from '../test/fixtures/org/company'
+import { CHANGES, CHART, DEPARTMENTS, chat, companyReads } from '../test/fixtures/org/company'
 import { teamRulesFixture } from '../test/fixtures/org/rules'
 import { errorEnvelope, routeFetch } from '../test/liveHarness'
 import type { Harness, RouteTable } from '../test/liveHarness'
@@ -194,6 +194,11 @@ describe('the list', () => {
     expect(within(card).getAllByRole('img', { name: 'has a message you have not read' })).toHaveLength(2)
     expect(await screen.findByRole('button', { name: 'Menu: ready, a message you have not read' })).toBeInTheDocument()
   })
+  it('a team whose step waits for a permission needs you, as on the page of its project', async () => {
+    await mount('/agent-org?node=shop', teamReads('shop', { 'GET /api/needs-you': [{ message_id: 5, session_id: 'cs_org', kind: 'node_approval', dept_id: null, approval: { depts: ['shop'] } }] }))
+    expect(await screen.findByRole('heading', { level: 1, name: '7 teams: 2 wait for you.' })).toBeInTheDocument()
+    expect(within(await panel('Shop')).getByText('It waits for your answer.')).toBeInTheDocument()
+  })
   it('a team whose last run left something open never reads "ready"', async () => {
     const left = DEPARTMENTS.map((d) => (d.id === 'menu' ? { ...d, last_status: 'done_with_open_items' } : d))
     await mount('/agent-org?node=menu', teamReads('menu', { 'GET /api/departments': left }))
@@ -350,6 +355,11 @@ describe('what changed', () => {
   it('a project that you made says so once', async () => {
     await open()
     expect(screen.getByText('Moved Letters under Shop').closest('li')).not.toHaveTextContent('The owner made')
+  })
+  it('the first line of a new company is in plain words', async () => {
+    await mount('/agent-org?view=changes', { 'GET /api/chart/changes?limit=500&newest=true': [{ ...CHANGES[4], seq: 1, id: 'chg-0001', actor: 'system', status: 'applied', summary: 'Started the org chart', reason: 'The chart starts with the root' }] })
+    const row = (await screen.findByText('Your company began')).closest('li')
+    expect(row).not.toHaveTextContent(/chart|root|Sutra Pro/)
   })
   it('of many points that are worth a look the first ones stand open', async () => {
     const many = Array.from({ length: 9 }, (_, i) => ({ kind: 'quiet', nodes: [{ id: 'data', label: 'Data' }], words: `Point ${i}`, say: '' }))

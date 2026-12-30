@@ -51,7 +51,7 @@ export function OrgMap({ groups, find, at, picked, onStep, onOpen }: OrgMapProps
           <circle cx={8} cy={8} r={7} />
           <path d="M8 1a7 7 0 0 1 0 14" />
         </svg>
-        The bright edge is the part that is built
+        The strong edge is the part that is built
       </p>
     </div>
   )
