@@ -8,7 +8,7 @@ const seconds = (iso: string | undefined): number | null => {
   const t = Date.parse(iso ?? '')
   return Number.isNaN(t) ? null : t / 1000
 }
-const SIGNS: ReadonlyArray<[RegExp, IconName]> = [[/^plan\./, 'users'], [/stopped|^kill|cancelled/, 'stop'], [/paused/, 'pause'], [/resumed|created/, 'play'], [/asked/, 'msg'], [/^(verdict|review|scope)\./, 'shield'], [/^tool\./, 'work'], [/failed|error|expired|refused|denied|^trigger\./, 'alert'], [/done|accepted|ended|decided|cleared/, 'check']]
+const SIGNS: ReadonlyArray<[RegExp, IconName]> = [[/^plan\./, 'users'], [/stopped|^kill|cancelled/, 'stop'], [/paused/, 'pause'], [/resumed|continued|created/, 'play'], [/asked/, 'msg'], [/^(verdict|review|scope)\./, 'shield'], [/^tool\./, 'work'], [/failed|error|expired|refused|denied|^trigger\./, 'alert'], [/done|accepted|ended|decided|cleared/, 'check']]
 const signOf = (action: string): IconName => SIGNS.find(([re]) => re.test(action))?.[1] ?? 'pulse'
 /** A line about one team begins with its name. The words of the record say "A team" where it stands. */
 function named(text: string, name: string | undefined): string {

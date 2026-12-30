@@ -72,6 +72,7 @@ export const ACTION_WORDS: Record<string, string> = {
   'project.stopped': 'Project stopped',
   'project.paused': 'Project paused',
   'project.resumed': 'Project continued',
+  'project.continued': 'You let the project go on',
   'project.ended': 'Project ended',
   'project.decide_for_me': 'Decide for me turned on',
   'project.slept': 'Your computer was asleep or closed',
@@ -93,6 +94,7 @@ export const ACTION_WORDS: Record<string, string> = {
   'node.spawned': 'A team started',
   'node.leased': 'A team is about to start',
   'node.restarted': 'A team started again',
+  'node.continued': 'A team goes on from where it stopped',
   'node.retry': 'A team was tried again',
   'node.expired': 'A team went quiet and was stopped',
   'node.error': 'A team had a problem',
@@ -132,7 +134,7 @@ export const ACTION_WORDS: Record<string, string> = {
 
 /** The moments that changed the project itself. Everything else in its record is how it was made. */
 export const MOMENTS: readonly string[] = [
-  'project.created', 'plan.accepted', 'plan.refused', 'gate.asked', 'system.asked', 'gate.decided', 'approval.denied', 'project.paused', 'project.resumed',
+  'project.created', 'plan.accepted', 'plan.refused', 'gate.asked', 'system.asked', 'gate.decided', 'approval.denied', 'project.paused', 'project.resumed', 'project.continued',
   'project.stopped', 'project.ended', 'project.decide_for_me', 'node.rework', 'verdict.received', 'review.loop_cap', 'trigger.project_usd',
   'trigger.project_month', 'trigger.project_wall', 'scope.violation',
 ]
@@ -141,6 +143,8 @@ const NO_REASON = [
   'tool.pending',
   'tool.logged',
   'grant.issued',
+  'project.continued',
+  'node.continued',
   'node.spawned',
   'node.leased',
   'node.heartbeat_lost',

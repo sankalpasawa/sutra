@@ -97,7 +97,7 @@ export function projectStanding(f: Facts): Standing {
   const { broke, stopped, then: late } = lossOf(f), loss = [broke, stopped, late].filter(Boolean).map((t) => `${t} `).join('')
   if (asks.length > 0) {
     const others = working.some((n) => !asks.some((a) => a.step === n.id)) || crew > 0
-    const then = isHeld(snapshot) ? 'It is held until you have answered.' : others ? 'Everything that does not wait for your answer goes on.' : 'It goes on when you have answered.'
+    const then = isHeld(snapshot) ? 'It is held until you have answered.' : project.paused ? 'It is paused: no other team begins until you go on.' : others ? 'Everything that does not wait for your answer goes on.' : 'It goes on when you have answered.'
     return say('asks', 'ask', 'Needs you', needs(f), `${loss}${done ? `${done} ${done === 1 ? 'is' : 'are'} built. ` : ''}${then}`)
   }
   if (project.paused) return say(working.length ? 'working' : 'stopped', 'stop', 'Paused', 'It is paused.', `${loss}${working.length ? `${listed(working.map((n) => names.get(n.id) as string))} ${working.length === 1 ? 'finishes' : 'finish'} what ${working.length === 1 ? 'it has' : 'they have'} in hand. ` : ''}No other team begins until you go on. ${built}`)

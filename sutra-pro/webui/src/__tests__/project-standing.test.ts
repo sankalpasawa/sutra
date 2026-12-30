@@ -71,6 +71,10 @@ describe('one word and one sentence', () => {
   it('paused by you: the team at work finishes what it has', () => {
     expect(says({ project: { paused: true } })).toEqual(['Paused', 'It is paused.', 'Pages finishes what it has in hand. No other team begins until you go on. 3 of 4 workflows built.'])
   })
+  it('paused by you while a question is open: both are said', () => {
+    const [word, h1, sub] = says({ project: { paused: true }, over: { questions: [QUESTION] } })
+    expect([word, h1, sub]).toEqual(['Needs you', 'Pages needs you.', '3 are built. It is paused: no other team begins until you go on.'])
+  })
   it('nobody at work for a long time is Waiting, never Working', () => {
     const pages = teamState({ ...TEAM.pages, state: { status: 'running', quiet: { seconds: 7380 } } })
     expect(quietOf(facts({ pages }))).toBe(7380)
@@ -137,6 +141,11 @@ describe('what happened', () => {
   it('a tool row says which team used what; a row without a time, or of a tool nobody knows, is not told', () => {
     const rows = told([row({ seq: 5, action: 'tool.used', actor: 'worker', node_id: PAGES, reason: 'read notes.md, 2 times' }), row({ seq: 6, at: '' }), row({ seq: 7, action: 'tool.used', reason: 'other, 3 times' })])
     expect(rows.map((r) => r.before)).toEqual(['Pages read notes.md, 2 times.'])
+  })
+  it('that you let it go on is a moment of the project, and each team that goes on is named', () => {
+    const [all, one] = told([row({ seq: 5, action: 'project.continued', actor: 'owner', node_id: null, reason: '2 step(s)' }), row({ seq: 6, action: 'node.continued', actor: 'conductor', node_id: PAGES, reason: 'continued by you' })])
+    expect(all).toMatchObject({ before: 'You let the project go on.', note: '', inside: false, sign: 'user' })
+    expect(one).toMatchObject({ before: 'Pages goes on from where it stopped.', note: '', inside: true, sign: 'play' })
   })
   it('a project that broke off is never told as finished', () => {
     const [failed, done] = told([row({ seq: 8, action: 'project.ended', reason: 'failed' }), row({ seq: 9, action: 'project.ended', reason: 'done' })])
