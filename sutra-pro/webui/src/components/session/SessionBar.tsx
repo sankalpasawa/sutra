@@ -25,21 +25,22 @@ export function SessionBar({ mode, onMode, text, download, resume, narrow }: { m
   return (
     <div className="as-tools">
       <Seg small label="How to show it" value={mode} onChange={onMode} options={LOOKS} />
-      <span className="k-gr" />
-      <IconButton icon="copy" label="Copy" disabled={!download} onClick={() => void copyText(text()).then((ok) => say(ok ? COPIED[mode] : NOT_COPIED))} />
-      {download && (
-        <a className="iconbtn" href={download} download="session.jsonl" aria-label="Download" title="Download">
-          <Icon name="download" size={16} />
-        </a>
-      )}
-      {resume &&
-        (narrow ? (
-          <IconButton icon="term" label="Open in Claude Code" title={`Open in Claude Code. ${what}`} onClick={open} />
-        ) : (
-          <Button look="ghost" icon="term" title={what} onClick={open}>
-            Open in Claude Code
-          </Button>
-        ))}
+      <span className="as-acts">
+        <IconButton icon="copy" label="Copy" disabled={!download} onClick={() => void copyText(text()).then((ok) => say(ok ? COPIED[mode] : NOT_COPIED))} />
+        {download && (
+          <a className="iconbtn" href={download} download="session.jsonl" aria-label="Download" title="Download">
+            <Icon name="download" size={16} />
+          </a>
+        )}
+        {resume &&
+          (narrow ? (
+            <IconButton icon="term" label="Open in Claude Code" title={`Open in Claude Code. ${what}`} onClick={open} />
+          ) : (
+            <Button look="ghost" icon="term" title={what} onClick={open}>
+              Open in Claude Code
+            </Button>
+          ))}
+      </span>
       {said}
     </div>
   )

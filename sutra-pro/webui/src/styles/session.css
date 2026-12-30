@@ -11,6 +11,8 @@
 
 /* ---- its three looks, and what can be done with it ---- */
 .as-tools { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 10px 8px 10px var(--side); }
+/* they stay together when there is no room beside the looks */
+.as-acts { display: inline-flex; align-items: center; gap: inherit; margin-left: auto; }
 .as-rawtools { gap: 8px; padding-top: 0; }
 .as-page { --side: 24px; }
 .as-page > .as-tools { gap: 8px; padding: 12px 32px 0 var(--side); }
@@ -88,6 +90,8 @@ button.as-line:focus-visible,
 .as-raw-n,
 .as-raw-time { color: var(--muted); }
 .as-raw-json { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg2); }
+/* the browser draws no text in a cut line that is scrolled to a place in its middle */
+.as-raw-json:has(.as-mark-active) { text-overflow: clip; }
 .as-wrap .as-raw-json { white-space: pre-wrap; overflow-wrap: anywhere; }
 .as-wrap .as-raw-head { align-items: start; }
 .as-end { grid-column: 3; display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; padding-right: 4px; white-space: nowrap; }

@@ -210,7 +210,7 @@ export function AgentSession({ sessionId, nodeId, deptId, agent, runId, mode: mo
   useEffect(() => {
     if (mode !== 'raw' || matches === 0) return
     const mark = scrollRef.current?.querySelector(`[data-match="${active}"]`)
-    if (mark && typeof mark.scrollIntoView === 'function') mark.scrollIntoView({ block: 'nearest' })
+    if (mark && typeof mark.scrollIntoView === 'function') mark.scrollIntoView({ block: 'nearest', inline: 'center' })
   }, [active, matches, needle, mode])
 
   const step = useCallback(

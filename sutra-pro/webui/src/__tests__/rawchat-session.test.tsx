@@ -2,6 +2,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { callRow, calls, callsPage, callsUrl, closeRaw, ENTRY, fullCall, openRaw, pane, WEB, where } from '../test/openRaw'
 import { GOLDEN, engineCall, page, tailUrl } from '../test/sessionKit'
+import type { RouteTable } from '../test/liveHarness'
 
 afterEach(closeRaw)
 
@@ -54,7 +55,7 @@ describe('the head of the whole session', () => {
   const SID = 'cs_w3'
   const builder = [callRow(2, { fn: 'W-3' }), callRow(1)]
   const says = (n: number) => engineCall(n, 'W-3', { t: '10:00:01' })
-  const table = (session: Record<string, unknown>) => ({
+  const table = (session: RouteTable): RouteTable => ({
     ...WEB,
     [callsUrl()]: callsPage(builder, { fns: [{ fn: 'W-3', calls: 23, usd: 0.74, unkept: 2 }, { fn: 'identity', calls: 1, usd: 0.1, unkept: 0 }] }),
     'GET /api/call?dept=web&run=r1&id=2': fullCall(2, { fn: 'W-3' }),

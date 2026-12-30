@@ -107,6 +107,9 @@ The design shows a little more than the record and the routes of the server hold
 | Work | A word about what should be different with "Go on" | The route that continues a stopped run takes no words: "Start it new" is the place for a changed request |
 | Recipes | The starts of a recipe under a name it had before D896 | A version kept no name until then |
 | Raw chat | The calls of the company's chat | They belong to no run |
+| Raw chat | The words of a call that was "not kept word for word" | The engine counts such a call, with who made it, when and what it cost, and writes no record of its words |
+| Raw chat, a whole session | What the tools answered and what the model thought, for a call without a session of its own; the beginning of a very long one | Only a call that kept its session has them; a page holds the newest 500 records of it |
+| Raw chat, a whole session | What a thing amounts to ("5 tests"), and colours in code | The record has the text of a file, not what is in it: the lines are counted |
 | Agent Org | Which team another one waits for; a move between sections or an archived team in "Changes" | The chart does not log them |
 | Run report | The time lost to a spent budget or a sign-out; why a workflow was given up; why a call was cut off | Not recorded |
 | Find | A workflow of a run, "21 of 50 built" | The search answers with saved workflows and the state alone |
