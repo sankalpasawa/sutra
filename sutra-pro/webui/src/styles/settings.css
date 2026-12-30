@@ -54,7 +54,7 @@
 }
 @media (max-width: 1100px) {
   .st-two { grid-template-columns: 1fr; }
-  .st-index { width: 188px; padding-left: 12px; }
+  .st-index { width: 198px; padding-left: 12px; }
   .st-body { padding: 20px 24px 24px; }
   .st-save { padding: 8px 24px; }
 }

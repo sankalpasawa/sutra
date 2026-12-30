@@ -24,11 +24,11 @@ import type { Again } from './again'
 import { ENDING, heldUpBy, markOf, minutes } from './words'
 
 const AGAIN = [{ name: 'What came up again', width: 'minmax(0,1fr)' }, { name: 'In', width: '80px' }, { name: 'Time lost', width: '100px', right: true }, { name: '', width: '226px', right: true }]
-/** With `clock` a day has a time beside it, and takes the room for it from the names; the `whens` of another year have that as well. */
-const runCols = (whens: readonly string[], clock = whens.some((w) => w.includes(':'))): ComponentProps<typeof Table>['cols'] => [
-  { name: 'Run', width: 'minmax(0,1fr)' },
-  { name: 'Project', width: clock ? '110px' : '122px' },
-  { name: 'When', width: `${(clock ? 106 : 62) + (whens.some((w) => / \d{4}/.test(w)) ? 38 : 0)}px` },
+/** With `clock` a day has a time beside it, and takes the room for it from the names; the `whens` of another year have that as well, and both names give room for it. */
+const runCols = (whens: readonly string[], clock = whens.some((w) => w.includes(':')), year = whens.some((w) => / \d{4}/.test(w))): ComponentProps<typeof Table>['cols'] => [
+  { name: 'Run', width: `minmax(0,${year ? 3 : 1}fr)` },
+  { name: 'Project', width: year ? 'minmax(0,2fr)' : clock ? '110px' : '122px' },
+  { name: 'When', width: `${(clock ? 106 : 62) + (year ? 38 : 0)}px` },
   { name: 'Took', width: '70px', right: true },
   { name: 'Cost', width: '56px', right: true },
   { name: 'First try', width: '56px', right: true },
