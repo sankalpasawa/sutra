@@ -4080,5 +4080,10 @@
   "id": "D895",
   "label": "Go on without running is asked once (D895)",
   "anchor": "band:DEPARTMENT RUNTIME"
+ },
+ {
+  "id": "D896",
+  "label": "The final design: a run is circles in a circle (D896)",
+  "anchor": "band:EXPERIENCE"
  }
 ]
