@@ -266,6 +266,18 @@ def test_a_queued_task_waits_at_the_hold_line_and_one_continue_lets_it_go(tenv, 
     assert tenv.run(tenv.service.start_ready()) == [task.id]
 
 
+def test_the_owner_says_at_which_part_of_the_window_new_work_waits(tenv, tmp_path):
+    limits = Limits(tmp_path / "limits.json", tenv.db, quotas=quotas_of(claude=quota(window(used=0.55))), clock=tenv.clock)
+    tenv.service.start_gate = limits.gate
+    assert limits.update(guard_enabled=True)["guard"]["holding"] is False                       # 80 % until another number is written
+    held = limits.update(guard_hold=0.5)["guard"]
+    assert held["hold"] == 0.5 and held["enabled"] is True and held["holding"] is True
+    task = tenv.new()
+    assert tenv.run(tenv.service.start_ready()) == [] and tenv.status(task.id) == "queued"
+    assert limits.continue_now()["guard"]["holding"] is False                                   # Continue works at the same mark, and keeps it
+    assert limits.update(guard_enabled=False)["guard"]["hold"] == 0.5
+
+
 def test_with_the_guard_off_a_task_starts_even_at_ninety_percent(tenv, tmp_path):
     limits = Limits(tmp_path / "limits.json", tenv.db, quotas=quotas_of(claude=quota(window(used=0.9))), clock=tenv.clock)
     tenv.service.start_gate = limits.gate

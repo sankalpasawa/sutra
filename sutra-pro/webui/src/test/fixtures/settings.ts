@@ -80,8 +80,10 @@ export const wireLimits: LiveLimits = {
     unpriced_calls: 3,
     month: '2026-12',
     month_ends_at: '2027-01-01T00:00:00Z',
+    day: 4,
+    days: 31,
   },
-  guard: { enabled: false, level: 'ok', holding: false, top: null, line: '', windows: [] },
+  guard: { enabled: false, hold: 0.8, level: 'ok', holding: false, top: null, line: '', windows: [] },
 }
 
 export const wireAttention: LiveAttention = {

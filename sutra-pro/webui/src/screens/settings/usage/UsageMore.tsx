@@ -1,12 +1,12 @@
 import type { ReactElement } from 'react'
 import { Link } from 'react-router-dom'
 import { fetchUsage } from '../../../api/live'
-import { money, tokensText, usageLinks } from '../../../api/logs'
+import { money, purposeName, tokensText, usageLinks } from '../../../api/logs'
 import type { UsageReport } from '../../../api/logs'
 import { Disclosure } from '../../../components/ui/Disclosure'
 import { Row, Table } from '../../../components/ui/lists'
-import { useLiveData } from '../../../hooks/useSettings'
-import { howLong } from '../../../lib/when'
+import { useLiveData, useTeams } from '../../../hooks/useSettings'
+import { howLong, when } from '../../../lib/when'
 import { Ready } from '../pieces'
 import { agentName, modelName } from './usageWords'
 
@@ -17,16 +17,21 @@ const STEPS = [
   { name: '', width: '96px', right: true },
 ]
 const CALLS = [
-  { name: 'Model', width: 'minmax(0,1fr)' },
-  { name: 'Tokens', width: '110px', right: true },
-  { name: 'Time', width: '88px', right: true },
+  { name: 'When', width: '128px' },
+  { name: 'For', width: 'minmax(0,1fr)' },
+  { name: 'Model', width: '120px' },
+  { name: 'Tokens', width: '88px', right: true },
+  { name: 'Took', width: '80px', right: true },
   { name: 'Cost', width: '88px', right: true },
 ]
 
-function Newest(): ReactElement {
-  const { state, reload } = useLiveData(fetchUsage)
+/** The newest calls. A call for no project says what it was for instead. */
+function Newest({ names }: { names: ReadonlyMap<string, string> }): ReactElement {
+  const { state } = useLiveData(fetchUsage)
+  const teams = useTeams().state
+  const nameOf = (id: string): string => names.get(id) ?? (teams.status === 'ready' ? teams.data.find((t) => t.id === id)?.name : undefined) ?? id
   return (
-    <Ready state={state} what="the newest calls" onRetry={() => void reload()}>
+    <Ready state={state} what="the newest calls">
       {(u) =>
         u.rows.length === 0 ? (
           <p className="k-t14 k-m">No call yet.</p>
@@ -34,7 +39,7 @@ function Newest(): ReactElement {
           <>
             <Table label="The newest calls" cols={CALLS}>
               {u.rows.map((r, i) => (
-                <Row key={i} cells={[modelName(r.model ?? ''), tokensText((r.tokensIn ?? 0) + (r.tokensOut ?? 0)), r.seconds === undefined ? '' : howLong(r.seconds), r.usd == null ? 'no price' : money(r.usd)]} />
+                <Row key={i} cells={[when(r.at), r.dept ? nameOf(r.dept) : purposeName(r.purpose ?? ''), modelName(r.model ?? ''), tokensText((r.tokensIn ?? 0) + (r.tokensOut ?? 0)), r.seconds === undefined ? '' : howLong(r.seconds), r.usd == null ? 'no price' : money(r.usd)]} />
               ))}
             </Table>
             {u.totals.calls > u.rows.length && (
@@ -86,7 +91,7 @@ export function UsageMore({ report }: { report: UsageReport }): ReactElement {
         </Disclosure>
       )}
       <Disclosure title="The newest calls">
-        <Newest />
+        <Newest names={names} />
       </Disclosure>
     </div>
   )

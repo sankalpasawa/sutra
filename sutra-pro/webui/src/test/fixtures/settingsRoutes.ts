@@ -20,8 +20,8 @@ import { usageWire } from './usage'
 
 export const USAGE_WIRE = {
   rows: [
-    { provider: 'claude', model: 'sonnet', usd: 0.21, tokens_in: 12400, tokens_out: 3200, seconds: 8.4, how: 'live', ok: true },
-    { provider: 'codex', model: 'gpt-5.6-luna', usd: 0, tokens_in: 2100, tokens_out: 540, seconds: 3.2, how: 'live', ok: true },
+    { at: '2026-12-04T09:12:00Z', dept_id: 'growth', purpose: 'agent_turn', provider: 'claude', model: 'sonnet', usd: 0.21, tokens_in: 12400, tokens_out: 3200, seconds: 8.4, how: 'live', ok: true },
+    { at: '2026-12-04T09:15:00Z', dept_id: null, purpose: 'chat_plan', provider: 'codex', model: 'gpt-5.6-luna', usd: 0, tokens_in: 2100, tokens_out: 540, seconds: 3.2, how: 'live', ok: true },
   ],
   totals: { calls: 140, usd: 2.14, tokens_in: 150200, tokens_out: 42800 },
 }

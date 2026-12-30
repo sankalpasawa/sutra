@@ -1,7 +1,7 @@
 import { money, purposeName } from '../../../api/logs'
 import type { UsageReport, UsageSums } from '../../../api/logs'
-import type { LimitsState } from '../../../api/limits'
-import { isJob, JOB } from '../../../lib/faces'
+import type { LimitsState, Spend } from '../../../api/limits'
+import { faceOf, JOB } from '../../../lib/faces'
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const two = (n: number): string => String(n).padStart(2, '0')
@@ -31,9 +31,7 @@ export function usageHead({ spend, guard }: LimitsState): { h1: string; sub: str
 }
 
 /** Pure: where the month stands, and where it ends at this pace. A pace is said from the second day on. */
-export function paceWords(spent: number, now: Date = new Date()): string {
-  const day = now.getDate()
-  const days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+export function paceWords({ spent, day, days }: Pick<Spend, 'spent' | 'day' | 'days'>): string {
   const end = spent > 0 && day > 1 && day < days ? ` At this pace the month ends at about $${Math.round((spent / day) * days).toLocaleString('en-US')}.` : ''
   return `Today is day ${day} of ${days}.${end}`
 }
@@ -52,11 +50,11 @@ const dateOf = (key: string): Date => new Date(`${key}T12:00:00`)
 const dayName = (d: Date): string => `${d.getDate()} ${MONTHS[d.getMonth()]}`
 
 /** Pure: one column for each day of the period, also for a day with nothing. More than 31 days are drawn as months. */
-export function columnsOf(report: Pick<UsageReport, 'period' | 'days'>, now: Date = new Date()): Column[] {
+export function columnsOf(report: Pick<UsageReport, 'fromDay' | 'toDay' | 'days'>): Column[] {
   const byDay = new Map(report.days.map((d) => [d.key, d]))
-  const today = dateOf(keyOf(now))
-  const back = report.period === 'today' ? 0 : report.period === '7d' ? 6 : report.period === 'month' ? now.getDate() - 1 : report.days.length === 0 ? 0 : Math.round((today.getTime() - dateOf(report.days.map((d) => d.key).sort()[0]).getTime()) / DAY_MS)
-  const days = Array.from({ length: Math.max(0, back) + 1 }, (_, i) => new Date(today.getFullYear(), today.getMonth(), today.getDate() - (back - i), 12))
+  const first = dateOf(report.fromDay)
+  const length = Math.round((dateOf(report.toDay).getTime() - first.getTime()) / DAY_MS) + 1
+  const days = Array.from({ length }, (_, i) => new Date(first.getFullYear(), first.getMonth(), first.getDate() + i, 12))
   const cols = days.map((d) => {
     const at = byDay.get(keyOf(d))
     return { d, usd: at?.usd ?? null, calls: at?.calls ?? 0 }
@@ -101,10 +99,13 @@ export function modelName(id: string): string {
   const m = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{6,})?$/.exec(id)
   return m && MODEL_WORDS[m[1]] ? `${MODEL_WORDS[m[1]]} ${m[2]}${m[3] ? `.${m[3]}` : ''}` : (MODEL_WORDS[id] ?? (id || 'not said'))
 }
-/** Pure: the agent of a call by the name the app gives it. */
+/** Pure: a model among others: one that is only known by its family ("opus") says so, for it stands beside "Opus 5.6". */
+export const versionName = (id: string): string => (MODEL_WORDS[id] ? `${MODEL_WORDS[id]}, version not known` : id ? modelName(id) : 'Model not known')
+/** Pure: the agent of a call by the name the app gives it. A builder's call carries the number of its workflow. */
 export function agentName(fn: string | null): string {
   if (!fn || fn === '(none)') return 'No agent of a team'
-  return isJob(fn) ? JOB[fn] : fn === 'builder' ? 'Builders' : fn.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())
+  const face = fn === 'reviewer' ? 'audit' : faceOf(fn)
+  return face === 'builder' ? 'Builders' : face ? JOB[face] : fn.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())
 }
 
 const SHOWN = 5
@@ -115,10 +116,10 @@ export function sharesOf(report: UsageReport, by: By): Share[] {
     const was = all.get(key)
     all.set(key, { key, name, usd: s.usd === null ? (was?.usd ?? null) : (was?.usd ?? 0) + s.usd, calls: (was?.calls ?? 0) + s.calls })
   }
-  if (by === 'project') report.teams.forEach((t) => add(t.key, t.name || 'No project', t))
-  if (by === 'agent') report.functions.forEach((f) => add(f.fn, agentName(f.fn), f))
+  if (by === 'project') report.teams.forEach((t) => add(t.key, t.key === '(none)' ? 'No project' : t.name, t))
+  if (by === 'agent') report.functions.forEach((f) => add(agentName(f.fn), agentName(f.fn), f))
   if (by === 'work') report.purposes.forEach((p) => add(p.key, purposeName(p.key), p))
-  if (by === 'model') report.models.forEach((m) => add(`${m.provider}/${m.key}`, modelName(m.key), m))
+  if (by === 'model') report.models.forEach((m) => add(`${m.provider}/${m.key}`, versionName(m.key), m))
   const rows = [...all.values()].filter((r) => r.calls > 0).sort((a, b) => (b.usd ?? -1) - (a.usd ?? -1) || b.calls - a.calls)
   if (rows.length <= SHOWN + 1) return rows
   const rest = rows.slice(SHOWN)

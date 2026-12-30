@@ -1,10 +1,10 @@
 import '../../../styles/settings-usage.css'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { Link } from 'react-router-dom'
 import { money, USAGE_PERIODS, usageLinks } from '../../../api/logs'
 import type { UsagePeriod, UsageReport } from '../../../api/logs'
-import { continueGuard, guardWords, parseLimit, saveGuard, saveMonthlyLimit } from '../../../api/limits'
+import { continueGuard, guardWords, parseHold, parseLimit, saveGuard, saveHold, saveMonthlyLimit } from '../../../api/limits'
 import { failureWords } from '../../../api/settings'
 import type { LimitsState } from '../../../api/limits'
 import { Button } from '../../../components/ui/Button'
@@ -13,7 +13,7 @@ import { KeyValue } from '../../../components/ui/lists'
 import { Failed, Waiting } from '../../../components/ui/States'
 import { useUsage } from '../../../hooks/useLogs'
 import type { Usage } from '../../../hooks/useLogs'
-import { useLimits, useWriter } from '../../../hooks/useSettings'
+import { readFailed, useFailed, useLimits, useWriter } from '../../../hooks/useSettings'
 import type { LiveData } from '../../../hooks/useSettings'
 import { headOf, Part, problemOf, Ready, Said, Setting, ShortBox } from '../pieces'
 import { SettingsFrame } from '../SettingsFrame'
@@ -43,7 +43,7 @@ function Dearest({ report }: { report: UsageReport }): ReactElement | null {
 function Report({ usage }: { usage: Usage }): ReactElement {
   const [by, setBy] = useState<By>('project')
   const { report } = usage
-  if (!report) return usage.status === 'error' ? <Failed left title="The usage could not be read." text="Check that Sutra Pro is still running, then try again." onRetry={usage.reload} /> : <Waiting label="Reading the usage" />
+  if (!report) return usage.status === 'error' ? <Failed left title="The usage could not be read." text="Check that Sutra Pro is still running, then try again." onRetry={readFailed} /> : <Waiting label="Reading the usage" />
   const shares = sharesOf(report, by)
   const { totals } = report
   return (
@@ -110,21 +110,34 @@ function Limits({ limits, usage }: { limits: LiveData<LimitsState>; usage: Usage
       'guard',
     )
   }
+  const saveMark = (raw: string): void => {
+    const percent = parseHold(raw)
+    if (percent === null) return w.say('error', 'Write a whole number from 1 to 100.', 'guard')
+    guard(() => saveHold(percent), `Saved. New runs wait at ${percent}% of a plan window.`)
+  }
   return (
     <Part title="Limits">
-      <Ready state={limits.state} what="the limits" rows={3} onRetry={() => void limits.reload()}>
+      <Ready state={limits.state} what="the limits" rows={3}>
         {(l) => (
           <div className="st-rows">
             <Setting label="Stop new work at" hint={`Work that has begun may finish. Leave it empty for no limit.${l.spend.unpricedCalls > 0 ? ' Calls without a price are not counted.' : ''}`} error={problemOf(w.note, 'limit')}>
-              <ShortBox key={bad} label="Dollars a month" before="$" unit="dollars a month" width={84} placeholder="none" invalid={problemOf(w.note, 'limit') !== undefined} disabled={w.busy} value={l.spend.limit === null ? '' : l.spend.limit.toLocaleString('en-US')} onCommit={(v) => void saveLimit(v)} />
+              <span className="st-end">
+                {l.spend.limit !== null && (
+                  <Button look="ghost" disabled={w.busy} onClick={() => void saveLimit('')}>
+                    No limit
+                  </Button>
+                )}
+                <ShortBox key={bad} label="Dollars a month" before="$" unit="dollars a month" width={84} placeholder="none" invalid={problemOf(w.note, 'limit') !== undefined} disabled={w.busy} value={l.spend.limit === null ? '' : l.spend.limit.toLocaleString('en-US')} onCommit={(v) => void saveLimit(v)} />
+              </span>
             </Setting>
-            <Setting label="Keep some of the plan for you" hint={`New runs wait when a plan window is used up to 80%. You hear about it from 70% on. ${guardWords(l.guard)}`} error={problemOf(w.note, 'guard')}>
+            <Setting label="Keep some of the plan for you" hint={`New runs wait when a plan window is used up to this point.${l.guard.hold > 70 ? ' You hear about it from 70% on.' : ''} ${guardWords(l.guard)}`} error={problemOf(w.note, 'guard')}>
               <span className="st-end">
                 {l.guard.holding && (
                   <Button look="primary" disabled={w.busy} onClick={() => guard(continueGuard, 'New runs go on until the plan starts again.')}>
                     Continue
                   </Button>
                 )}
+                {l.guard.enabled && <ShortBox label="Percent of a plan window" unit="%" width={56} invalid={problemOf(w.note, 'guard') !== undefined} disabled={w.busy} value={String(l.guard.hold)} onCommit={saveMark} />}
                 <Switch quiet label="Keep some of the plan for you" checked={l.guard.enabled} disabled={w.busy} onChange={(on) => guard(() => saveGuard(on), on ? 'Saved. New runs wait when the plan is nearly used up.' : 'Saved. Nothing waits for the plan.')} />
               </span>
             </Setting>
@@ -143,7 +156,13 @@ function Limits({ limits, usage }: { limits: LiveData<LimitsState>; usage: Usage
 export function UsagePage(): ReactElement {
   const usage = useUsage()
   const limits = useLimits()
+  useFailed(usage.error !== null, usage.reload)
   const spend = limits.state.status === 'ready' ? limits.state.data.spend : null
+  const { report } = usage
+  const { reload } = limits
+  useEffect(() => {
+    if (report) void reload() // the month above and the numbers below it are of the same moment
+  }, [report, reload])
   return (
     <SettingsFrame
       on="Usage and limits"
@@ -155,7 +174,7 @@ export function UsagePage(): ReactElement {
           icon="refresh"
           onClick={() => {
             usage.reload()
-            void limits.reload()
+            void reload()
           }}
         >
           Refresh
@@ -165,7 +184,7 @@ export function UsagePage(): ReactElement {
       {spend && (
         <div className="us-month">
           {spend.limit !== null && <Meter value={spend.spent} total={spend.limit} tone={spend.level === 'over' ? 'bad' : spend.level === 'warn' ? 'warn' : undefined} label={`${Math.round((spend.pct ?? 0) * 100)}% of the limit of the month`} />}
-          <p className="k-t13 k-m">{paceWords(spend.spent)}</p>
+          <p className="k-t13 k-m">{paceWords(spend)}</p>
         </div>
       )}
       <Report usage={usage} />

@@ -94,6 +94,9 @@ export async function fetchUsage(): Promise<Usage> {
         tokensOut: r.tokens_out ?? null,
         seconds: typeof r.seconds === 'number' ? r.seconds : undefined,
         how: r.how,
+        at: r.at,
+        dept: r.dept_id ?? null,
+        purpose: r.purpose,
         ok: r.ok,
       })),
   }

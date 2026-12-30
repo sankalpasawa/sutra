@@ -75,8 +75,8 @@ describe('testWords', () => {
 
 describe('needsYouLimitLine', () => {
   const base: LimitsState = {
-    spend: { limit: null, spent: 0, pct: null, level: 'none', line: '', unpricedCalls: 0, month: '' },
-    guard: { enabled: true, level: 'ok', holding: false, line: '', continued: false },
+    spend: { limit: null, spent: 0, pct: null, level: 'none', line: '', unpricedCalls: 0, month: '', day: 4, days: 31 },
+    guard: { enabled: true, hold: 80, level: 'ok', holding: false, line: '', continued: false },
   }
   it('leads with the holding window and points at Settings when runs are waiting', () => {
     const l = needsYouLimitLine({ ...base, guard: { ...base.guard, level: 'hold', holding: true, line: 'Claude 5-hour window is at 82%, resets in 40 min' } })

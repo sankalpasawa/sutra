@@ -110,7 +110,7 @@ export function NoticesPage(): ReactElement {
   )
   return (
     <SettingsFrame on="Notices" foot={foot} {...headOf(res.state, 'The notices could not be read.', headline)}>
-      <Ready state={res.state} what="the notices" onRetry={() => void res.reload()}>
+      <Ready state={res.state} what="the notices">
         {() => (
           <>
             <div className="st-rows">

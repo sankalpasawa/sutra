@@ -172,9 +172,9 @@ describe('the Limits group', () => {
     expect(mapLimits({}).spend).toMatchObject({ limit: null, level: 'none', spent: 0 })
   })
 
-  it('reads a typed limit like the old page: empty or 0 is none, dollars with cents, never past $100,000', () => {
+  it('reads a typed limit like the old page: empty is none, dollars with cents, never 0 or past $100,000', () => {
     expect(parseLimit('')).toEqual({ ok: true, value: null, error: '' })
-    expect(parseLimit('0')).toEqual({ ok: true, value: null, error: '' })
+    expect(parseLimit('0').ok).toBe(false)
     expect(parseLimit('$1,250')).toEqual({ ok: true, value: 1250, error: '' })
     expect(parseLimit('12.50').value).toBe(12.5)
     expect(parseLimit('12.505').ok).toBe(false)
@@ -183,7 +183,7 @@ describe('the Limits group', () => {
   })
 
   it('tells the guard in words', () => {
-    const g = { enabled: true, level: 'hold' as const, holding: true, line: 'Codex weekly window is at 91%', continued: false }
+    const g = { enabled: true, hold: 80, level: 'hold' as const, holding: true, line: 'Codex weekly window is at 91%', continued: false }
     expect(guardWords(g)).toBe('Codex weekly window is at 91%. New team runs wait. Press Continue to let them proceed until it resets.')
     expect(guardWords({ ...g, holding: false, continued: true })).toMatch(/Continuing/)
     expect(guardWords({ ...g, holding: false, enabled: false })).toMatch(/The guard is off/)

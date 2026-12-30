@@ -105,7 +105,7 @@ export function AboutPage(): ReactElement {
   const rows = i ? facts(i) : []
   return (
     <SettingsFrame on="About" {...headline(i, s, found)} actions={i && <CopyIt text={rows.map(([k, v]) => `${k}: ${v}`).join('\n')}>Copy all of this</CopyIt>}>
-      <Ready state={setting.state} what="the settings of the updates" rows={3} onRetry={() => void setting.reload()}>
+      <Ready state={setting.state} what="the settings of the updates" rows={3}>
         {(d) => (
           <div className="st-rows">
             {d.desktop && !d.offline && (
@@ -135,7 +135,7 @@ export function AboutPage(): ReactElement {
         )}
       </Ready>
       <Part title="This computer" end={i?.dataDir && <CopyIt text={i.dataDir}>Copy the path of the data folder</CopyIt>}>
-        <Ready state={info.state} what="the facts of the app" onRetry={() => void info.reload()}>
+        <Ready state={info.state} what="the facts of the app">
           {() => <KeyValue width={150} rows={rows.slice(1).map(([k, v]) => [k, v] as const)} />}
         </Ready>
       </Part>

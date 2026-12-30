@@ -108,6 +108,11 @@ export interface UsageRow {
   seconds?: number
   how?: string
   ok?: boolean
+  at?: string
+  /** The project the call was for; null when it was for none. */
+  dept?: string | null
+  /** What the call was for: a key of PURPOSE_WORDS (api/logs.ts). */
+  purpose?: string
 }
 export interface Usage {
   rows: UsageRow[]

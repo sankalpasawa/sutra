@@ -19,6 +19,25 @@ import type { EngineSettings } from '../api/engineSettings'
 import { fetchUpdateSetting } from '../api/updates'
 import type { UpdateSetting } from '../api/updates'
 
+/* ------------------------------------------------------------------ one "Try again" for a page */
+
+const failed = new Set<() => void>()
+
+/** A read of this page that failed, as long as `on`: `again` reads it once more when any "Try again" of the page is pressed. */
+export function useFailed(on: boolean, again: () => void): void {
+  const ref = useRef(again)
+  ref.current = again
+  useEffect(() => {
+    if (!on) return
+    const read = (): void => ref.current()
+    failed.add(read)
+    return () => void failed.delete(read)
+  }, [on])
+}
+
+/** Read again everything on the page that could not be read. */
+export const readFailed = (): void => [...failed].forEach((again) => again())
+
 /* ------------------------------------------------------------------ one live read */
 
 export type Loaded<T> = { status: 'loading' } | { status: 'ready'; data: T } | { status: 'error' }
@@ -38,6 +57,7 @@ export function useLiveData<T>(load: () => Promise<T>, key = ''): LiveData<T> {
   const loadRef = useRef(load)
   loadRef.current = load
   const alive = useRef(true)
+  const turn = useRef(0) // what a write answered is newer than a read that was still out
 
   useEffect(() => {
     alive.current = true
@@ -62,16 +82,21 @@ export function useLiveData<T>(load: () => Promise<T>, key = ''): LiveData<T> {
     }
   }, [key])
 
-  const replace = useCallback((data: T) => setState({ status: 'ready', data }), [])
+  const replace = useCallback((data: T) => {
+    turn.current++
+    setState({ status: 'ready', data })
+  }, [])
   const reload = useCallback(async () => {
+    const my = ++turn.current
     try {
       const data = await loadRef.current()
-      if (alive.current) setState({ status: 'ready', data })
+      if (alive.current && my === turn.current) setState({ status: 'ready', data })
     } catch {
       if (alive.current) setState((prev) => (prev.status === 'ready' ? prev : { status: 'error' }))
     }
   }, [])
 
+  useFailed(state.status === 'error', () => void reload())
   return { state, replace, reload }
 }
 
@@ -146,7 +171,8 @@ export const useRecurring = (): LiveData<RecurringTask[]> => useLiveData(fetchRe
 /** The teams a standing task or a team's engine settings can belong to: id and name from the one shared team list
  *  (hooks/useTeamList.ts: GET /api/departments), so the page does not read it a second time. */
 export function useTeams(): { state: Loaded<Team[]> } {
-  const { status, teams } = useTeamList()
+  const { status, teams, reload } = useTeamList()
+  useFailed(status === 'error', reload)
   const rows = useMemo(() => teams.map((t) => ({ id: t.id, name: t.name })), [teams])
   return { state: status === 'ready' ? { status: 'ready', data: rows } : status === 'error' ? { status: 'error' } : { status: 'loading' } }
 }

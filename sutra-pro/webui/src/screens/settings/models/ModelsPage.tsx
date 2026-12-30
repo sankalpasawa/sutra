@@ -5,7 +5,7 @@ import { useSearchParams } from 'react-router-dom'
 import { policyOrder } from '../../../api/models'
 import { Failed, Waiting } from '../../../components/ui/States'
 import { useCliSetup } from '../../../hooks/useCliSetup'
-import { useConnectors, useModels } from '../../../hooks/useSettings'
+import { readFailed, useConnectors, useFailed, useModels } from '../../../hooks/useSettings'
 import { SettingsFrame } from '../SettingsFrame'
 import { Ready } from '../pieces'
 import { MakerCard } from './MakerCard'
@@ -18,6 +18,7 @@ export function ModelsPage(): ReactElement {
   const setup = useCliSetup()
   const connectors = useConnectors()
   const models = useModels()
+  useFailed(setup.failed && !setup.status, setup.recheck)
   const [params, setParams] = useSearchParams()
   const asked = params.get('install')
   const started = useRef(false)
@@ -46,14 +47,10 @@ export function ModelsPage(): ReactElement {
   const lost = setup.failed && !setup.status && connectors.state.status === 'error'
   const head = known ? modelsHead(makers, policy ? policyOrder(policy.policy)[0] : 'claude') : { h1: lost ? 'The models could not be read.' : 'Looking for your models.', sub: undefined }
   const none = known && !makers.some((m) => m.installed && m.signedIn)
-  const again = (): void => {
-    setup.recheck()
-    void reload()
-  }
   return (
     <SettingsFrame on="Models" h1={head.h1} sub={head.sub}>
       {!known && !lost && <Waiting rows={3} label="Looking for Claude Code and Codex" />}
-      {lost && <Failed left title="Claude Code and Codex did not say how they are." text="Check that Sutra Pro is still running, then try again." onRetry={again} />}
+      {lost && <Failed left title="Claude Code and Codex did not say how they are." text="Check that Sutra Pro is still running, then try again." onRetry={readFailed} />}
       {known && (
         <div className="mk-cards">
           {makers.map((m) => (
@@ -66,7 +63,7 @@ export function ModelsPage(): ReactElement {
           )}
         </div>
       )}
-      <Ready state={models.state} what="the order of the models" rows={2} onRetry={() => void models.reload()}>
+      <Ready state={models.state} what="the order of the models" rows={2}>
         {(data) => <WorkOrder data={data} makers={makers} onSaved={models.replace} />}
       </Ready>
     </SettingsFrame>

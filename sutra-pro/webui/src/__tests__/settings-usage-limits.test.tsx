@@ -1,5 +1,5 @@
 /** Settings, Usage and limits: what the month cost, where it went, and what holds new work back. */
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { wireLimits } from '../test/fixtures/settings'
 import { settingsRoutes } from '../test/fixtures/settingsRoutes'
 import { usageWire } from '../test/fixtures/usage'
@@ -47,7 +47,9 @@ describe('what it cost', () => {
     const newest = '/api/usage?include_stub=0&newest=true&limit=50'
     expect(h.calls().map((c) => c.url)).not.toContain(newest)
     fireEvent.click(screen.getByRole('button', { name: 'The newest calls' }))
-    expect(within(await screen.findByRole('table', { name: 'The newest calls' })).getByText('15,600')).toBeTruthy()
+    const rows = within(await screen.findByRole('table', { name: 'The newest calls' })).getAllByRole('row')
+    expect(rows.map((r) => within(r).queryAllByRole('cell').map((c) => c.textContent)).filter((r) => r.length).map((r) => r.slice(1, 4))).toEqual([['Chat with Sutra', 'gpt-5.6-luna', '2,640'], ['Growth', 'Sonnet', '15,600']])
+    expect(rows[rows.length - 1].textContent).toMatch(/4 Dec|today|yesterday|\d\d:\d\d/)
     expect(h.calls().map((c) => c.url)).toContain(newest)
   })
 
@@ -76,13 +78,50 @@ describe('the limits', () => {
   it('refuses what is no amount before asking, Escape brings the old number back, and so does a failed save', async () => {
     const h = await open({ 'PUT /api/limits': () => errorEnvelope(500, 'internal', 'disk I/O error') })
     type(await box(), 'ten')
-    expect((await screen.findByRole('alert')).textContent).toMatch(/dollar amount/)
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Write the dollars of a month, or leave it empty for no limit/)
+    type(await box(), '0') // who writes 0 wants nothing spent: it must not become "no limit"
+    expect((await screen.findByRole('alert')).textContent).toMatch(/Write the dollars of a month/)
     expect(writes(h)).toEqual([])
     fireEvent.keyDown(await box(), { key: 'Escape' })
     expect((await box()).value).toBe('50')
     type(await box(), '80')
     await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/could not be saved, so the old limit holds/))
     expect((await box()).value).toBe('50')
+  })
+
+  it('sends a limit once, also when the field is left after Enter, and has a way to no limit', async () => {
+    let answer: (r: Response) => void = () => {}
+    const h = await open({ 'PUT /api/limits': () => new Promise<Response>((r) => (answer = r)) })
+    const el = await box()
+    type(el, '80')
+    fireEvent.blur(el)
+    fireEvent.keyDown(el, { key: 'Enter' })
+    expect(writes(h).map((c) => c.body)).toEqual([{ monthly_usd: 80 }])
+    expect(el.disabled).toBe(false) // it keeps the focus while it saves
+    answer(new Response(JSON.stringify(limits({ limit: 80 }))))
+    fireEvent.click(await screen.findByRole('button', { name: 'No limit' }))
+    await waitFor(() => expect(writes(h).map((c) => c.body)).toEqual([{ monthly_usd: 80 }, { monthly_usd: null }]))
+  })
+
+  it('reads the month again whenever the numbers under it are read again', async () => {
+    let spent = 12.4
+    const h = await open({ 'GET /api/limits': () => limits({ spent }) })
+    await screen.findByRole('heading', { level: 1, name: '$12.40 of $50 this month.' })
+    await screen.findByRole('region', { name: 'Where it went' })
+    spent = 44
+    act(() => h.emit('usage.recorded', {}))
+    expect(await screen.findByRole('heading', { level: 1, name: '$44.00 of $50 this month.' }, { timeout: 3000 })).toBeTruthy()
+  })
+
+  it('says at which part of the plan new runs wait', async () => {
+    const h = await open({ 'GET /api/limits': limits({}, { enabled: true }), 'PUT /api/limits': (init) => limits({}, { enabled: true, hold: JSON.parse(String(init.body)).guard_hold }) })
+    const mark = await screen.findByRole<HTMLInputElement>('textbox', { name: 'Percent of a plan window' })
+    expect(mark.value).toBe('80')
+    type(mark, '120')
+    expect((await screen.findByRole('alert')).textContent).toBe('Write a whole number from 1 to 100.')
+    type(mark, '50')
+    expect(await screen.findByText('Saved. New runs wait at 50% of a plan window.')).toBeTruthy()
+    expect(writes(h).map((c) => c.body)).toEqual([{ guard_hold: 0.5 }])
   })
 
   it('keeps some of the plan for you, and lets held work go on once', async () => {

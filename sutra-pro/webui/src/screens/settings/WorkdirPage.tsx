@@ -103,11 +103,11 @@ const FOLDER_COLS = [{ name: 'Project', width: 'minmax(0,1fr)' }, { name: 'Folde
 
 /** Every project works in a folder of its own; what its team may do there was chosen when the project was made. */
 function Projects(): ReactElement | null {
-  const { state, reload } = useLiveData(fetchProjectFolders)
+  const { state } = useLiveData(fetchProjectFolders)
   if (state.status === 'ready' && state.data.length === 0) return null
   return (
     <Part title="The folders of your projects">
-      <Ready state={state} what="the folders of your projects" rows={3} onRetry={() => void reload()}>
+      <Ready state={state} what="the folders of your projects" rows={3}>
         {(rows: ProjectFolder[]) => (
           <div className="st-table">
             <Table label="The folders of your projects" cols={FOLDER_COLS}>
@@ -170,7 +170,7 @@ export function WorkdirPage(): ReactElement {
   const problem = problemOf(w.note)
   return (
     <SettingsFrame on="Working folder" {...headOf(res.state, 'The working folder could not be read.', headline)}>
-      <Ready state={res.state} what="the working folder" onRetry={() => void res.reload()}>
+      <Ready state={res.state} what="the working folder">
         {(d) => (
           <>
             <Part title="The folder">

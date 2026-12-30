@@ -170,7 +170,7 @@ export function EnginePage(): ReactElement {
         ) : undefined
       }
     >
-      <Ready state={res.state} what="the engine settings" onRetry={() => void res.reload()}>
+      <Ready state={res.state} what="the engine settings">
         {(s) =>
           show === 'mine' && n === 0 ? (
             <Nothing left title="You changed nothing here" text="Every setting is as it came. Press Everything to see them all." />

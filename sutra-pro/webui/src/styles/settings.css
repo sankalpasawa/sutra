@@ -68,6 +68,8 @@
 @media (max-width: 760px) {
   .st-row { flex-wrap: wrap; gap: 8px 16px; }
   .st-row > .k-gr { flex-basis: 260px; }
+  .st-part-head { flex-wrap: wrap; }
+  .st-part-head > .k-gr { flex-basis: 140px; }
 }
 
 /* the example of a notice */

@@ -20,6 +20,8 @@ export function usageWire(period: UsagePeriod, includeStub: boolean) {
   return {
     period,
     since: period === 'all' ? null : `${DAYS[DAYS.length - Math.min(span, DAYS.length)]}T00:00:00Z`,
+    from_day: period === 'all' ? DAYS[0] : DAYS[DAYS.length - Math.min(span, DAYS.length)],
+    to_day: DAYS[DAYS.length - 1],
     include_stub: includeStub,
     totals: {
       calls: totalCalls,

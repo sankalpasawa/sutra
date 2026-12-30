@@ -5,6 +5,7 @@ import { Tag } from '../../components/ui/controls'
 import { Mark } from '../../components/ui/Mark'
 import { Failed, Waiting } from '../../components/ui/States'
 import { Toast } from '../../components/ui/Toast'
+import { readFailed } from '../../hooks/useSettings'
 import type { Loaded, WriteNote } from '../../hooks/useSettings'
 
 /** One thing to set: what it is, what it does, and the control at the right. */
@@ -30,7 +31,8 @@ export function Setting({ label, hint, error, tag, children }: { label: ReactNod
 
 export const Yours = ({ children = 'yours', title }: { children?: ReactNode; title?: string }): ReactElement => <Tag title={title}>{children}</Tag>
 
-/** A box for a short value (a number, a time) with its unit. With `onCommit` it is kept when you press Enter or leave it, and Escape brings the old value back. */
+/** A box for a short value (a number, a time) with its unit. With `onCommit` it is kept when you press Enter or leave it, and Escape brings
+ *  the old value back. While `disabled` it can be read and keeps its place, but takes nothing: a field that is switched off is left, and would be kept twice. */
 export function ShortBox({
   label,
   value,
@@ -62,7 +64,7 @@ export function ShortBox({
   const [text, setText] = useState(value)
   useEffect(() => setText(value), [value])
   const commit = (): void => {
-    if (onCommit && text.trim() !== value.trim()) onCommit(text)
+    if (onCommit && !disabled && text.trim() !== value.trim()) onCommit(text)
   }
   const keys = (e: KeyboardEvent<HTMLInputElement>): void => {
     if (e.key === 'Enter') commit()
@@ -83,7 +85,7 @@ export function ShortBox({
         aria-label={label}
         aria-invalid={invalid || undefined}
         placeholder={placeholder}
-        disabled={disabled}
+        readOnly={disabled}
         value={text}
         onChange={(e) => {
           setText(e.target.value)
@@ -146,10 +148,10 @@ export function Said({ note }: { note: WriteNote | null }): ReactElement | null 
 /** The sentence of a change that failed, for the setting it belongs to. */
 export const problemOf = (note: WriteNote | null, target?: string): string | undefined => (note?.tone === 'error' && note.target === target ? note.text : undefined)
 
-/** One read of a page: the shape of what comes, the failure with a way to try again, or the thing itself. */
-export function Ready<T>({ state, what, rows, onRetry, children }: { state: Loaded<T>; what: string; rows?: number; onRetry: () => void; children: (data: T) => ReactNode }): ReactElement {
+/** One read of a page: the shape of what comes, the failure with a way to try again (every failed read of the page at once), or the thing itself. */
+export function Ready<T>({ state, what, rows, children }: { state: Loaded<T>; what: string; rows?: number; children: (data: T) => ReactNode }): ReactElement {
   if (state.status === 'loading') return <Waiting rows={rows} label={`Reading ${what}`} />
-  if (state.status === 'error') return <Failed left title={`${what[0].toUpperCase()}${what.slice(1)} could not be read.`} text="Check that Sutra Pro is still running, then try again." onRetry={onRetry} />
+  if (state.status === 'error') return <Failed left title={`${what[0].toUpperCase()}${what.slice(1)} could not be read.`} text="Check that Sutra Pro is still running, then try again." onRetry={readFailed} />
   return <>{children(state.data)}</>
 }
 

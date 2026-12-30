@@ -51,7 +51,7 @@ def test_the_answer_has_both_readings_and_needs_no_token(client):
     body = client.get("/api/limits").json()
     assert set(body) == {"spend", "guard"}
     assert body["spend"]["level"] == "none" and body["spend"]["limit"] is None and body["spend"]["spent"] == 0
-    assert body["guard"] == {"enabled": False, "level": "none", "holding": False, "top": None, "line": "", "windows": []}
+    assert body["guard"] == {"enabled": False, "hold": 0.8, "level": "none", "holding": False, "top": None, "line": "", "windows": []}
 
 
 @pytest.mark.parametrize("resets_at", [(NOW + 86400) * 1000, 1.0e12])
@@ -83,7 +83,7 @@ def test_put_sets_the_limit_and_the_switch_and_keeps_what_it_is_not_given(client
 
 
 @pytest.mark.parametrize("body", [{"monthly_usd": -1}, {"monthly_usd": 100001}, {"monthly_usd": "ten"}, {"monthly_usd": True},
-                                  {"guard_enabled": "yes"}, {"guard_enabled": None}, {}, {"other": 1}])
+                                  {"guard_enabled": "yes"}, {"guard_enabled": None}, {"guard_hold": None}, {"guard_hold": 0}, {"guard_hold": 1.1}, {}, {"other": 1}])
 def test_a_negative_or_absurd_or_unknown_value_is_a_422_and_changes_nothing(client, auth, body):
     client.put("/api/limits", json={"monthly_usd": 7}, headers=auth)
     error_of(client.put("/api/limits", json=body, headers=auth), 422, "validation")

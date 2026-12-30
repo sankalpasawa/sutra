@@ -5,6 +5,7 @@ import { Route, Routes, useLocation } from 'react-router-dom'
 import { DOCTOR_OK } from '../test/fixtures/atomLog'
 import { settingsRoutes } from '../test/fixtures/settingsRoutes'
 import { errorEnvelope } from '../test/liveHarness'
+import type { FetchInit } from '../test/liveHarness'
 import { closeSettings, openServed, openSettings } from '../test/openSettings'
 
 afterEach(closeSettings)
@@ -28,6 +29,32 @@ describe('the index', () => {
     await openSettings(settingsRoutes({ 'GET /api/recurring': () => errorEnvelope(500, 'internal', 'boom') }), '/settings?group=look')
     expect(await screen.findByRole('radiogroup', { name: 'Light or dark' })).toBeTruthy()
     expect(within(index()).getByRole('link', { name: /^Recurring work/ }).textContent).toBe('Recurring work')
+  })
+})
+
+describe('one press of Try again', () => {
+  // The server was gone and is back: whatever could not be read is read again, not only the part the button stands in.
+  it.each([
+    ['usage', 'Where it went', 'The month could not be read.'],
+    ['models', 'Who does the work', 'The models could not be read.'],
+    ['about', 'This computer', undefined],
+  ])('brings back all of %s', async (group, part, lost) => {
+    let gone = true
+    const table = Object.fromEntries(
+      Object.entries(settingsRoutes()).map(([key, answer]) => [key, (init: FetchInit) => (gone ? errorEnvelope(503, 'internal', 'gone') : typeof answer === 'function' ? answer(init) : answer)]),
+    )
+    await openSettings(table, `/settings?group=${group}`)
+    const again = await waitFor(() => {
+      const all = screen.getAllByRole('button', { name: 'Try again' })
+      expect(all.length).toBeGreaterThan(1)
+      return all
+    })
+    if (lost) expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(lost)
+    gone = false
+    fireEvent.click(again[again.length - 1])
+    expect(await screen.findByRole('region', { name: part })).toBeTruthy()
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull())
+    if (lost) expect(screen.getByRole('heading', { level: 1 }).textContent).not.toBe(lost)
   })
 })
 

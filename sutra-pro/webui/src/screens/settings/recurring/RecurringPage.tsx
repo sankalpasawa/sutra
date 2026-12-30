@@ -30,11 +30,11 @@ const EARLIER = 20
 
 function Earlier({ task, onClose }: { task: RecurringTask; onClose: () => void }): ReactElement {
   const load = useCallback(() => fetchRecurringRuns(task.id, EARLIER), [task.id])
-  const { state, reload } = useLiveData(load, task.id)
+  const { state } = useLiveData(load, task.id)
   return (
     <Dialog title="Earlier runs" width={540} onClose={onClose}>
       <p className="k-t14 k-m k-wrap">{task.text}</p>
-      <Ready state={state} what="the earlier runs" rows={3} onRetry={() => void reload()}>
+      <Ready state={state} what="the earlier runs" rows={3}>
         {(runs) =>
           runs.length === 0 ? (
             <p className="k-t14">It has not started yet.</p>
@@ -169,7 +169,7 @@ export function RecurringPage(): ReactElement {
           {w.note.text}
         </p>
       )}
-      <Ready state={state} what="recurring work" onRetry={() => void reload()}>
+      <Ready state={state} what="recurring work">
         {(list) =>
           list.length === 0 ? (
             <Nothing left title="No work comes back yet" text={noTeam ? why : 'For example: every Monday at 08:00, one page about the bookings of the week.'}>

@@ -3,8 +3,8 @@
     GET  /api/limits            -> {spend, guard}
                                    spend {limit, spent, pct, level none|ok|warn|over, line, unpriced_calls, month, month_ends_at, day, days}
                                    (the month of this computer's clock; day 12 of 31)
-                                   guard {enabled, level none|ok|warn|hold, holding, line, top, windows}
-    PUT  /api/limits            {monthly_usd?: number|null, guard_enabled?: bool} -> {spend, guard}
+                                   guard {enabled, hold (0.01 to 1), level none|ok|warn|hold, holding, line, top, windows}
+    PUT  /api/limits            {monthly_usd?: number|null, guard_enabled?: bool, guard_hold?: number} -> {spend, guard}
                                 (0 or null clears the limit; a negative or non-finite number, or more than 100000, is a 422; raising a limit
                                 or switching the guard off starts the tasks that waited for it)
     POST /api/limits/continue   -> {spend, guard}   (one Continue: work proceeds until the windows that hold it reset; nothing to continue is not an error)
@@ -31,13 +31,16 @@ class LimitsPatch(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     monthly_usd: float | None = Field(None, ge=0, le=MAX_LIMIT_USD, allow_inf_nan=False)
     guard_enabled: bool | None = None
+    guard_hold: float | None = Field(None, ge=0.01, le=1, allow_inf_nan=False)
 
     @model_validator(mode="after")
     def _something_changes(self) -> "LimitsPatch":
-        if not self.model_fields_set & {"monthly_usd", "guard_enabled"}:
-            raise ValueError("send monthly_usd or guard_enabled")
+        if not self.model_fields_set & {"monthly_usd", "guard_enabled", "guard_hold"}:
+            raise ValueError("send monthly_usd, guard_enabled or guard_hold")
         if self.guard_enabled is None and "guard_enabled" in self.model_fields_set:
             raise ValueError("guard_enabled is true or false")
+        if self.guard_hold is None and "guard_hold" in self.model_fields_set:
+            raise ValueError("guard_hold is a part of the window, like 0.8")
         return self
 
 
@@ -72,7 +75,8 @@ def build_router() -> APIRouter:
         service = _service(request)
         sent = body.model_fields_set
         state = await run_blocking(lambda: service.update(
-            monthly_usd=body.monthly_usd if "monthly_usd" in sent else "keep", guard_enabled=body.guard_enabled if "guard_enabled" in sent else None))
+            monthly_usd=body.monthly_usd if "monthly_usd" in sent else "keep", guard_enabled=body.guard_enabled,
+            guard_hold=body.guard_hold))
         await _start_waiting(request)
         return _json(request, state)
 

@@ -16,9 +16,14 @@ export interface Spend {
   line: string
   unpricedCalls: number
   month: string
+  /** Day 12 of 31, on the clock the month is counted by. */
+  day: number
+  days: number
 }
 export interface Guard {
   enabled: boolean
+  /** The part of a plan window that may be used before new runs wait, in percent. */
+  hold: number
   level: GuardLevel
   holding: boolean
   line: string
@@ -41,8 +46,10 @@ export interface LiveLimits {
     unpriced_calls?: number
     month?: string
     month_ends_at?: string
+    day?: number
+    days?: number
   }
-  guard?: { enabled?: boolean; level?: string; holding?: boolean; top?: { continued?: boolean } | null; line?: string; windows?: unknown[] }
+  guard?: { enabled?: boolean; hold?: number; level?: string; holding?: boolean; top?: { continued?: boolean } | null; line?: string; windows?: unknown[] }
 }
 
 const SPEND_LEVELS: SpendLevel[] = ['none', 'ok', 'warn', 'over']
@@ -61,9 +68,12 @@ export function mapLimits(raw: LiveLimits): LimitsState {
       line: clean(s.line),
       unpricedCalls: Math.max(0, Math.floor(num(s.unpriced_calls) ?? 0)),
       month: clean(s.month),
+      day: num(s.day) ?? 0,
+      days: num(s.days) ?? 0,
     },
     guard: {
       enabled: g.enabled === true,
+      hold: Math.round((num(g.hold) ?? 0) * 100),
       level: (GUARD_LEVELS as string[]).includes(String(g.level)) ? (g.level as GuardLevel) : 'none',
       holding: g.holding === true,
       line: clean(g.line),
@@ -72,17 +82,24 @@ export function mapLimits(raw: LiveLimits): LimitsState {
   }
 }
 
-const BAD_AMOUNT = 'Type a dollar amount like 10 or 12.50, or leave it empty for no limit.'
+const BAD_AMOUNT = 'Write the dollars of a month, or leave it empty for no limit.'
 
-/** Pure: what was typed → the monthly limit. "" or 0 clears it (null); "10", "12.50" and "$1,250" are dollars. */
+/** Pure: what was typed → the monthly limit. "" clears it (null); "10", "12.50" and "$1,250" are dollars. 0 is refused: who writes it wants
+ *  nothing spent, and the server takes a 0 as no limit. */
 export function parseLimit(raw: string): { ok: boolean; value: number | null; error: string } {
   const t = clean(raw).replace(/^\$/, '').replace(/,/g, '')
   if (t === '') return { ok: true, value: null, error: '' }
   if (!/^\d+(\.\d{1,2})?$/.test(t)) return { ok: false, value: null, error: BAD_AMOUNT }
   const n = Number(t)
-  if (n === 0) return { ok: true, value: null, error: '' }
+  if (n === 0) return { ok: false, value: null, error: BAD_AMOUNT }
   if (n > MAX_LIMIT_USD) return { ok: false, value: null, error: 'The most is $100,000.' }
   return { ok: true, value: n, error: '' }
+}
+
+/** Pure: what was typed → the part of a plan window in percent, null when it is none. */
+export function parseHold(raw: string): number | null {
+  const n = Number(clean(raw).replace(/%$/, '') || NaN)
+  return Number.isInteger(n) && n >= 1 && n <= 100 ? n : null
 }
 
 /** Pure: the plan-window guard in words (the server's own `line` carries the window and its reset). */
@@ -103,6 +120,9 @@ export const saveMonthlyLimit = async (value: number | null): Promise<LimitsStat
 
 export const saveGuard = async (enabled: boolean): Promise<LimitsState> =>
   mapLimits(await api.put<LiveLimits>(LIMITS_PATH, { guard_enabled: enabled }))
+
+export const saveHold = async (percent: number): Promise<LimitsState> =>
+  mapLimits(await api.put<LiveLimits>(LIMITS_PATH, { guard_hold: percent / 100 }))
 
 /** POST /api/limits/continue: one Continue; work held by a plan window proceeds until that window resets. */
 export const continueGuard = async (): Promise<LimitsState> => mapLimits(await api.post<LiveLimits>(`${LIMITS_PATH}/continue`))

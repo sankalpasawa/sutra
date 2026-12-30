@@ -169,7 +169,7 @@ export function NotesPage(): ReactElement {
           {failed}
         </p>
       )}
-      <Ready state={state} what="your notes" onRetry={() => void reload()}>
+      <Ready state={state} what="your notes">
         {(d) => (
           <>
             {d.groups.map((g) => {

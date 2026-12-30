@@ -10,13 +10,13 @@ import type { Maker } from '../screens/settings/models/modelWords'
 import { changedWords } from '../screens/settings/NoticesPage'
 import { dayWords } from '../screens/settings/NotesPage'
 import { comingWords, firstTime, oftenWords, recurringHead, runLine, taskWords } from '../screens/settings/recurring/recurringWords'
-import { agentName, columnsOf, dollars, modelName, paceWords, scaleOf, sharesOf, tokenWords, usageHead } from '../screens/settings/usage/usageWords'
+import { agentName, columnsOf, dollars, modelName, paceWords, scaleOf, sharesOf, tokenWords, usageHead, versionName } from '../screens/settings/usage/usageWords'
 import { wireEngineSettings } from '../test/fixtures/settings'
 
 const NOW = new Date(2026, 11, 4, 10, 0) // a Friday
 
 describe('Usage and limits in words', () => {
-  const limits = (spend: Partial<LimitsState['spend']>, holding = false): LimitsState => ({ spend: { limit: 400, spent: 131.7, pct: 0.33, level: 'ok', line: '', unpricedCalls: 0, month: '2026-12', ...spend }, guard: { enabled: true, level: 'ok', holding, line: '', continued: false } })
+  const limits = (spend: Partial<LimitsState['spend']>, holding = false): LimitsState => ({ spend: { limit: 400, spent: 131.7, pct: 0.33, level: 'ok', line: '', unpricedCalls: 0, month: '2026-12', day: 4, days: 31, ...spend }, guard: { enabled: true, hold: 80, level: 'ok', holding, line: '', continued: false } })
 
   it('says the month against its limit, and what waits', () => {
     expect(usageHead(limits({})).h1).toBe('$131.70 of $400 this month.')
@@ -26,10 +26,11 @@ describe('Usage and limits in words', () => {
   })
 
   it('says a pace from the second day on, and none on the last day', () => {
-    expect(paceWords(40, NOW)).toBe('Today is day 4 of 31. At this pace the month ends at about $310.')
-    expect(paceWords(40, new Date(2026, 11, 1))).toBe('Today is day 1 of 31.')
-    expect(paceWords(0, NOW)).toBe('Today is day 4 of 31.')
-    expect(paceWords(40, new Date(2026, 11, 31))).toBe('Today is day 31 of 31.')
+    const at = (spent: number, day: number): string => paceWords({ spent, day, days: 31 })
+    expect(at(40, 4)).toBe('Today is day 4 of 31. At this pace the month ends at about $310.')
+    expect(at(40, 1)).toBe('Today is day 1 of 31.')
+    expect(at(0, 4)).toBe('Today is day 4 of 31.')
+    expect(at(40, 31)).toBe('Today is day 31 of 31.')
   })
 
   it('writes money and tokens the way a sentence does', () => {
@@ -39,14 +40,14 @@ describe('Usage and limits in words', () => {
 
   const sums = (usd: number | null, calls = 1) => ({ usd, calls, tokensIn: 0, tokensOut: 0 })
   it('draws a column for each day of the period, also for a day with nothing', () => {
-    const cols = columnsOf({ period: 'month', days: [{ key: '2026-12-02', ...sums(1.5, 3) }] }, NOW)
+    const cols = columnsOf({ fromDay: '2026-12-01', toDay: '2026-12-04', days: [{ key: '2026-12-02', ...sums(1.5, 3) }] })
     expect(cols.map((c) => [c.label, c.usd, c.calls])).toEqual([['1', null, 0], ['2', 1.5, 3], ['3', null, 0], ['4', null, 0]])
     expect(cols[1].name).toBe('2 December')
-    expect(columnsOf({ period: '7d', days: [] }, NOW)).toHaveLength(7)
-    expect(columnsOf({ period: 'today', days: [] }, NOW)).toHaveLength(1)
+    expect(columnsOf({ fromDay: '2026-11-28', toDay: '2026-12-04', days: [] })).toHaveLength(7)
+    expect(columnsOf({ fromDay: '2026-12-04', toDay: '2026-12-04', days: [] })).toHaveLength(1)
   })
   it('draws months when there are more than 31 days', () => {
-    const cols = columnsOf({ period: 'all', days: [{ key: '2026-10-05', ...sums(1) }, { key: '2026-12-01', ...sums(2) }, { key: '2026-12-02', ...sums(null, 4) }] }, NOW)
+    const cols = columnsOf({ fromDay: '2026-10-05', toDay: '2026-12-04', days: [{ key: '2026-10-05', ...sums(1) }, { key: '2026-12-01', ...sums(2) }, { key: '2026-12-02', ...sums(null, 4) }] })
     expect(cols.map((c) => [c.label, c.name, c.usd, c.calls])).toEqual([['Oct', 'October 2026', 1, 1], ['Nov', 'November 2026', null, 0], ['Dec', 'December 2026', 2, 5]])
   })
   it('has lines in equal steps, the last one not below the highest column', () => {
@@ -65,6 +66,16 @@ describe('Usage and limits in words', () => {
   it('names a model and an agent, and keeps an id it does not know', () => {
     expect(['claude-opus-5-6', 'claude-haiku-4-5-20251001', 'haiku', 'gpt-5.6-luna', ''].map(modelName)).toEqual(['Opus 5.6', 'Haiku 4.5', 'Haiku', 'gpt-5.6-luna', 'not said'])
     expect(['audit', 'builder', null, '(none)', 'odd_one'].map(agentName)).toEqual(['Reviewer', 'Builders', 'No agent of a team', 'No agent of a team', 'Odd one'])
+  })
+  it('counts every builder to one row and the two words of the server for the Reviewer to another', () => {
+    const fn = (name: string, usd: number) => ({ fn: name, dept: 'a', name: 'A', ...sums(usd) })
+    const report = { teams: [], purposes: [], models: [], functions: [fn('W-1', 3), fn('W-12', 4), fn('adaptation', 5), fn('audit', 1), fn('reviewer', 1)] } as unknown as UsageReport
+    expect(sharesOf(report, 'agent').map((r) => [r.name, r.usd, r.calls])).toEqual([['Builders', 7, 2], ['Planner', 5, 1], ['Reviewer', 2, 2]])
+  })
+  it('has no word of the engine in its groups', () => {
+    expect(['opus', 'claude-opus-5-6', ''].map(versionName)).toEqual(['Opus, version not known', 'Opus 5.6', 'Model not known'])
+    const report = { functions: [], models: [], teams: [{ key: '(none)', name: '(none)', ...sums(1) }], purposes: [{ key: 'aside', ...sums(1) }] } as unknown as UsageReport
+    expect([...sharesOf(report, 'project'), ...sharesOf(report, 'work')].map((r) => r.name)).toEqual(['No project', 'Questions on the side'])
   })
 })
 

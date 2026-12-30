@@ -14,8 +14,8 @@ scheduler's tick and every route that changes a limit call `start_ready`.
   spend   the owner's monthly limit in dollars. Level none (no limit), ok, warn from 80 %, over from 100 %. Spent = the month's known dollars
           in the usage ledger (the month of this computer's own clock, `month_start`; stub rows left out). Dollars are Claude's list-price estimate (D37) and Codex rows
           carry none, so the number is "about" and a subscription's real limit is its quota. A limit of 0 or none is no limit.
-  guard   plan windows (the 5-hour and weekly windows the CLIs report, GAP-providers). Warn from 70 % always; hold from 80 % only when the owner
-          switched the guard on (default off). One Continue lets work proceed until the holding window resets (stored with its reset time, so a
+  guard   plan windows (the 5-hour and weekly windows the CLIs report, GAP-providers). Warn from 70 % always; hold from the owner's own mark (80 % at
+          first) only when the owner switched the guard on (default off). One Continue lets work proceed until the holding window resets (stored with its reset time, so a
           restart does not undo it). It fails open: no snapshot, a window that has reset, a snapshot too old to trust, or a window whose reset time no
           clock can show (a CLI that sent milliseconds) holds nothing, and so does any error in here.
 
@@ -53,7 +53,7 @@ log = logging.getLogger(__name__)
 LIMITS_FILE = "limits.json"
 WARN_AT = 0.8                    # the old app's WARN_AT: one line at 80 % of the monthly limit
 GUARD_WARN = 0.70                # the old plugin guard: warn at 70, hold at 80
-GUARD_HOLD = 0.80
+GUARD_HOLD = 0.80                # until the owner writes another number
 MAX_LIMIT_USD = 100_000          # the old app's ceiling for a limit
 STALE_S = 6 * 3600               # a window with no reset time is trusted this long after it was seen
 _LATEST_RESET = 4_102_444_800    # 2100-01-01 UTC: a reset time later than this is a unit slip (milliseconds) or noise, not a time
@@ -67,6 +67,7 @@ WAIT_GUARD = "waiting: {line} (press Continue to run anyway)"
 
 class GuardSetting(Value):
     enabled: bool = False
+    hold: float = Field(GUARD_HOLD, ge=0.01, le=1)                      # the part of a window that may be used before new work waits
     continued: dict[str, int] = Field(default_factory=dict)             # "claude:seven_day" -> epoch seconds the Continue lasts until
 
 
@@ -228,8 +229,8 @@ def _windows_of(quotas: Mapping[str, Any], now: float, providers: tuple[str, ...
     return found
 
 
-def _no_reading(enabled: bool) -> dict[str, Any]:
-    return {"enabled": enabled, "level": "none", "holding": False, "top": None, "line": "", "windows": []}
+def _no_reading(enabled: bool, hold: float) -> dict[str, Any]:
+    return {"enabled": enabled, "hold": hold, "level": "none", "holding": False, "top": None, "line": "", "windows": []}
 
 
 def guard_reading(quotas: Mapping[str, Any], now: float, *, enabled: bool, continued: Mapping[str, int] | None = None,
@@ -245,7 +246,7 @@ def guard_reading(quotas: Mapping[str, Any], now: float, *, enabled: bool, conti
         level = "hold" if w.used >= hold else ("warn" if w.used >= warn else "ok")
         rows.append({"provider": w.provider, "key": w.key, "label": w.label, "used": round(w.used, 4), "resets_at": iso_z(w.resets_at) if w.resets_at else None,
                      "level": level, "continued": level == "hold" and marks.get(key, 0) > now, "_w": w})
-    out = _no_reading(enabled)
+    out = _no_reading(enabled, hold)
     if not rows:
         return out
     rank = {"ok": 0, "warn": 1, "hold": 2}
@@ -291,18 +292,20 @@ class Limits:
         found = self.store.load()
         spend = spend_status(self.db.conn(), found.monthly_usd, moment)
         try:
-            guard = guard_reading(self._quotas(), moment, enabled=found.guard.enabled, continued=found.guard.continued)
+            guard = guard_reading(self._quotas(), moment, enabled=found.guard.enabled, continued=found.guard.continued, hold=found.guard.hold)
         except Exception:                                                  # noqa: BLE001  (fails open like the gate: the page still gets its answer)
             log.exception("the plan windows could not be read")
-            guard = _no_reading(found.guard.enabled)
+            guard = _no_reading(found.guard.enabled, found.guard.hold)
         return {"spend": spend, "guard": guard}
 
-    def update(self, *, monthly_usd: float | None | Literal["keep"] = "keep", guard_enabled: bool | None = None, now: float | None = None) -> dict[str, Any]:
-        """Set the monthly limit (None or 0 clears it) and/or the guard switch. Switching the guard off forgets its Continue marks."""
+    def update(self, *, monthly_usd: float | None | Literal["keep"] = "keep", guard_enabled: bool | None = None, guard_hold: float | None = None,
+               now: float | None = None) -> dict[str, Any]:
+        """Set the monthly limit (None or 0 clears it), the guard switch and/or its mark. Switching the guard off forgets its Continue marks."""
         with self._changes:                                # two requests at once must not each save from the file as it was before the other
             found = self.store.load()
             limit = found.monthly_usd if monthly_usd == "keep" else (float(monthly_usd) if monthly_usd else None)
-            guard = found.guard if guard_enabled is None else GuardSetting(enabled=guard_enabled, continued=found.guard.continued if guard_enabled else {})
+            enabled = found.guard.enabled if guard_enabled is None else guard_enabled
+            guard = GuardSetting(enabled=enabled, hold=guard_hold or found.guard.hold, continued=found.guard.continued if enabled else {})
             self.store.save(LimitsFile(monthly_usd=limit, guard=guard))
         return self.state(now)
 
@@ -312,13 +315,13 @@ class Limits:
         quotas = self._quotas()                             # read before the lock: the plan windows are not the file's business
         with self._changes:
             found = self.store.load()
-            reading = guard_reading(quotas, moment, enabled=True, continued=found.guard.continued)
+            reading = guard_reading(quotas, moment, enabled=True, continued=found.guard.continued, hold=found.guard.hold)
             marks = {k: v for k, v in found.guard.continued.items() if v > moment}
             for row in reading["windows"]:
                 if row["level"] == "hold":
                     until = int(datetime.fromisoformat(row["resets_at"].replace("Z", "+00:00")).timestamp()) if row["resets_at"] else int(moment) + 3600
                     marks[f"{row['provider']}:{row['key']}"] = until
-            self.store.save(LimitsFile(monthly_usd=found.monthly_usd, guard=GuardSetting(enabled=found.guard.enabled, continued=marks)))
+            self.store.save(LimitsFile(monthly_usd=found.monthly_usd, guard=GuardSetting(enabled=found.guard.enabled, hold=found.guard.hold, continued=marks)))
         return self.state(moment)
 
     def monthly_limit(self) -> float | None:
@@ -343,7 +346,8 @@ class Limits:
                 if spend["level"] == "over":
                     return f"{WAIT_SPEND} (about {money(spend['spent'])} of {money(found.monthly_usd)})"
             if found.guard.enabled and not self.offline:
-                reading = guard_reading(self._quotas(), now, enabled=True, continued=found.guard.continued, providers=self.pinned_of(conn, dept_id))
+                reading = guard_reading(self._quotas(), now, enabled=True, continued=found.guard.continued,
+                                        providers=self.pinned_of(conn, dept_id), hold=found.guard.hold)
                 if reading["holding"]:
                     return WAIT_GUARD.format(line=reading["line"])
         except Exception:                                                  # noqa: BLE001  (fail open: a broken guard must not stop the work)
