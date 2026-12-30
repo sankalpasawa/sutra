@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { ReactElement } from 'react'
-import { siteHref } from '../../../api/teamResult'
+import { fileFrameSrc } from '../../../api/teamResult'
 import { Button, LinkButton } from '../../../components/ui/Button'
 import { Icon } from '../../../components/ui/Icon'
 import type { IconName } from '../../../components/ui/Icon'
@@ -10,6 +10,7 @@ import { Tabs } from '../../../components/ui/controls'
 import { teamRoute } from '../../../lib/routes'
 import { useRun } from '../RunContext'
 import type { RunTab } from '../RunContext'
+import { pageAmong, resultsOf } from '../files/fileTree'
 import { RenameProject } from '../side/RenameProject'
 import { RunMenu } from '../side/RunMenu'
 import { StopRun } from '../side/StopRun'
@@ -25,7 +26,7 @@ const TABS: Record<RunTab, { label: string; icon: IconName }> = {
 
 /** The one thing to do with the run as it stands: stop it, let it go on, open what it made, or leave an earlier run. */
 function MainAction(): ReactElement | null {
-  const { deptId, run, state, standing, view, archived, go } = useRun()
+  const { deptId, run, state, standing, view, archived, made, go } = useRun()
   const on = useGoOn()
   if (run)
     return (
@@ -50,9 +51,10 @@ function MainAction(): ReactElement | null {
       </>
     )
   if (standing.kind === 'ready') {
+    const page = pageAmong(resultsOf(made?.deliverables ?? [], state.docsetFiles))
     // on the result its own buttons stand beside it
-    const open = view.tab === 'result' ? null : state.page ? (
-      <a className="btn primary" href={siteHref(deptId)} target="_blank" rel="noopener noreferrer">
+    const open = view.tab === 'result' ? null : page ? (
+      <a className="btn primary" href={fileFrameSrc(deptId, page.file)} target="_blank" rel="noopener noreferrer">
         <Icon name="open" size={14} />
         Open it
       </a>
