@@ -105,7 +105,10 @@ def test_the_chat_of_a_team_from_before_keeps_the_notes_the_other_teams_and_the_
 
 def test_the_old_projects_own_chat_still_holds_its_own_record(w):
     text = grounding(w, session_of(w, w.old), w.folders)
-    assert OLD_PURPOSE in text and "Swim timetable" in text and OLD_QUESTION in text                       # the control: the record is there for the project it belongs to
+    assert OLD_PURPOSE in text and "Swim timetable" in text                                                 # the control: the record is there for the project it belongs to
+    assert OLD_QUESTION not in text                                                                         # its run has ended: it asks nothing any more (D896)
+    w.sql("UPDATE tasks SET status = 'waiting_user' WHERE id = 'tsk_000000000002'")
+    assert OLD_QUESTION in grounding(w, session_of(w, w.old), w.folders)
     assert OLD_NOTE not in text and "Other teams in the org" not in text                                   # it was made by the owner too: its own world as well
 
 
