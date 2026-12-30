@@ -60,3 +60,15 @@ it('the Enter that takes a word of an input method sends nothing; the next one d
   fireEvent.keyDown(box, { key: 'Enter' })
   expect(sent()).toEqual(['にほん'])
 })
+
+it('the first stop of the keyboard leads past the sidebar into the page', async () => {
+  await open()
+  const skip = screen.getByRole('button', { name: 'Go to the page' })
+  expect(document.querySelector('a, button, input, textarea')).toBe(skip)
+  const page = screen.getByRole('main')
+  expect(page).not.toHaveAttribute('tabindex') // else a click takes the focus there, and the keys that scroll do nothing
+  fireEvent.click(skip)
+  expect(page).toHaveFocus()
+  act(() => skip.focus())
+  expect(page).not.toHaveAttribute('tabindex')
+})

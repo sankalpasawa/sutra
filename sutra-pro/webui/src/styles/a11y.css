@@ -31,6 +31,11 @@ select:focus-visible,
   outline-offset: -2px;
 }
 
+/* The first stop of the keyboard: past the sidebar and into the page. It shows only while the keyboard is on it. */
+.skip { position: absolute; top: 8px; left: 8px; z-index: 60; background: var(--bg); }
+.skip:not(:focus-visible) { clip-path: inset(50%); pointer-events: none; }
+.gone-to.gone-to:focus-visible { outline: none; }
+
 /* A screen-reader-only utility for labels that must exist but not show. */
 .sr-only {
   position: absolute;

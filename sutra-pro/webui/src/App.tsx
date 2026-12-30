@@ -1,6 +1,7 @@
 import { lazy, Suspense, type ReactElement } from 'react'
 import { Routes, Route, Navigate } from 'react-router-dom'
 import { StandardLayout } from './components/shell/StandardLayout'
+import { Waiting } from './components/ui/States'
 import { RouteErrorBoundary } from './components/RouteErrorBoundary'
 import { StartScreen } from './screens/StartScreen'
 
@@ -22,10 +23,11 @@ const RawChatScreen = lazy(() => import('./screens/RawChatScreen').then((m) => (
 const ChatPage = lazy(() => import('./components/chat/ChatPage').then((m) => ({ default: m.ChatPage })))
 
 /** Each screen is wrapped so one render error shows a recoverable message instead
- *  of black-screening the whole app — the shell (the sidebar) stays usable. */
+ *  of black-screening the whole app — the shell (the sidebar) stays usable. A page
+ *  that is still being fetched after a moment shows its grey bars. */
 const guard = (el: ReactElement): ReactElement => (
   <RouteErrorBoundary>
-    <Suspense fallback={null}>{el}</Suspense>
+    <Suspense fallback={<div className="k-coming"><Waiting label="The page is being opened" /></div>}>{el}</Suspense>
   </RouteErrorBoundary>
 )
 
