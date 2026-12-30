@@ -58,7 +58,7 @@ const NUMBER = /^\s*Option\s+(\d+)\s*\.?\s*$/i
 const SAME_STOP = 60
 
 /** What broke a run off, when it has a reason that means something to you; '' for all that only the program can read. */
-export const brokeOff = (why: string): string => (/\bbudget reached/i.test(why) ? 'its budget is used' : SIGNED_OUT.test(why) ? 'the account was signed out' : /can't reach the api|ENOTFOUND|ECONNREFUSED/i.test(why) ? 'the internet did not answer' : '')
+export const brokeOff = (why: string): string => (/\bbudget reached/i.test(why) ? 'its budget was reached' : SIGNED_OUT.test(why) ? 'the account was signed out' : /can't reach the api|ENOTFOUND|ECONNREFUSED/i.test(why) ? 'the internet did not answer' : '')
 
 function stopWords(why: string): string {
   if (/^stopped on request/.test(why)) return 'You stopped the run.'

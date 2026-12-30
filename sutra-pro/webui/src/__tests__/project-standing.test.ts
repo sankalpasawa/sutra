@@ -102,11 +102,11 @@ describe('one word and one sentence', () => {
 describe('a team that is lost while the project goes on', () => {
   const lost = { [WORDS]: { state: 'failed', failure_reason: 'Stopped: budget reached (120 of 120)' }, [LAUNCH]: { state: 'cancelled', failure_reason: 'cancelled: a step it needed did not finish', depends_on: [WORDS] } } satisfies Record<string, Partial<ProjectNode>>
   it('is named with its reason, and so is who will not begin for it and who goes on', () => {
-    expect(says({ nodes: lost })).toEqual(['Working', 'Words broke off: its budget is used.', 'Launch will not begin. Pages goes on. 3 of 4 workflows built.'])
+    expect(says({ nodes: lost })).toEqual(['Working', 'Words broke off: its budget was reached.', 'Launch will not begin. Pages goes on. 3 of 4 workflows built.'])
   })
   it('stands under your question while one waits', () => {
     const [, h1, sub] = says({ nodes: lost, over: { questions: [QUESTION] }, pages: teamState({ ...TEAM.pages, state: { status: 'waiting' } }) })
-    expect([h1, sub]).toEqual(['Pages needs you.', 'Words broke off: its budget is used. Launch will not begin. 3 are built. It goes on when you have answered.'])
+    expect([h1, sub]).toEqual(['Pages needs you.', 'Words broke off: its budget was reached. Launch will not begin. 3 are built. It goes on when you have answered.'])
   })
   it('that you stopped yourself takes no headline', () => {
     expect(says({ nodes: { ...lost, [WORDS]: { state: 'cancelled', failure_reason: 'stopped by you' } } }).slice(1)).toEqual(['2 builders are at work.', 'You stopped Words. Launch will not begin. 3 of 4 workflows built. Nothing needs you.'])

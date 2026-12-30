@@ -264,6 +264,10 @@ describe('a request that was taken', () => {
     expect(screen.queryByText('What should sutra-pulse do first?')).toBeNull()
     expect(screen.getByRole('button', { name: 'Stop' })).toBeEnabled()
     expect(await screen.findByRole('switch', { name: 'Decide for me' })).toBeInTheDocument() // its chat, which holds the words
+    // nobody plans yet, and nothing has happened that a list could show
+    expect(screen.queryByText('Plans the work: splits your request into workflows')).toBeNull()
+    expect(screen.getByText('What the team does stands here.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'All activity' })).toBeNull()
   })
 
   it('what holds it back stands under the sentence', async () => {
@@ -298,6 +302,8 @@ describe('a request that was taken', () => {
     expect(await screen.findByRole('button', { name: /W1 Part$/ })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Stop' })).toBeEnabled()
     expect(screen.queryByRole('button', { name: 'Go on' })).toBeNull()
+    expect(await screen.findByText('Nothing needs you')).toBeInTheDocument() // the word under the Chief of Staff is of now
+    expect(screen.queryByText('The work is done')).toBeNull()
   })
 
   it('one that broke off before it wrote anything leaves its chat beside the box', async () => {

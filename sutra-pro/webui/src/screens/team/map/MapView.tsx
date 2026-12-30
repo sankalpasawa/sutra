@@ -125,7 +125,7 @@ function Picture({ nest, frame }: { nest: Nest; frame: Frame }): ReactElement {
   const say = words ? `${words.h1} ${words.sub}` : ''
   const parts = laid && { node, laid, frame, picked, say, onHot: files.setHot, onPick: files.pick, onOpen: (file: string) => go({ tab: 'files', file }), onWalk: files.walk, onFar: () => files.setFar(true) }
   const before = files.before && nest.byId.get(files.before.id)
-  const planner = plan && whole, doing = state.live.find((l) => l.key === 'adaptation')?.tool
+  const planner = plan && whole, reads = state.step <= 1, doing = state.live.find((l) => l.key === 'adaptation')?.tool
   const mended = whole && live ? mending(nest, hands) : null
   const faulty = mended && !teamOf(mended) ? mended : null // a project of several teams says how each team stands
 
@@ -209,7 +209,7 @@ function Picture({ nest, frame }: { nest: Nest; frame: Frame }): ReactElement {
           </>
         )}
         {!open &&
-          (planner ? (
+          (planner && reads ? null : planner ? ( // the Chief of Staff reads the request first, as the headline says
             <Card label="The Planner" folded={frame.folded} title="Planner" sub="Plans the work: splits your request into workflows" sign={<Face kind="adaptation" size={40} state={busy.has('adaptation') ? 'work' : 'idle'} move="thread" />}>
               {doing && <p className="rm-now">Now: {doing}</p>}
               <div className="rm-feet">

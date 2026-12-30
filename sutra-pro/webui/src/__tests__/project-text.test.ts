@@ -8,7 +8,7 @@ describe('projectText — the owner’s words', () => {
     expect(stopWords('cancelled: a step it needed did not finish', null)).toBe('A team before it did not finish')
     expect(stopWords('no step finished', null)).toBe('No team finished')
     expect(stopWords('stopped: this step ran out of time (limit: 5 hours of working time)', null)).toBe('This team ran out of time (limit: 5 hours of working time)')
-    expect(stopWords('Stopped: budget reached (120 of 120)', null)).toBe('Its budget is used')
+    expect(stopWords('Stopped: budget reached (120 of 120)', null)).toBe('Its budget was reached')
     expect(stopWords('Not signed in to Claude. Please run /login', null)).toBe('The account was signed out')
     expect(stopWords('the kill switch file was written', null)).toBe('The kill switch was used')
     expect(stopWords('', null)).toBe('')

@@ -61,10 +61,13 @@ export function Strip({ live }: { live: boolean }): ReactElement {
       <header>
         <span className="k-b5">{title}</span>
         <span className="k-gr k-ell run-next">{next.length > 0 && `Next: ${next.map((n) => n.name).join(', then ')}`}</span>
-        <Button look="ghost" small end="right" onClick={() => go({ side: 'activity', of: '' })}>
-          All activity
-        </Button>
+        {(shown.length > 0 || events.length > 0) && (
+          <Button look="ghost" small end="right" onClick={() => go({ side: 'activity', of: '' })}>
+            All activity
+          </Button>
+        )}
       </header>
+      {shown.length === 0 && events.length === 0 && <p className="k-m">What the team does stands here.</p>}
       {shown.map(({ l, n }) => (
         <div key={l.key} className="run-line">
           <Face kind="builder" size={18} state="work" no={hands.get(l.key)?.builder} />

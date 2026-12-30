@@ -137,7 +137,7 @@ describe('what happened', () => {
     const events = eventsOf({ state, chat: rows, nest: nestOf([flow('W-1', { name: 'Fetch', checks: { passed: 0, run: 1 } })]), hands: handsOf(state) })
     const words = (inside: boolean): string[] => events.filter((e) => e.inside === inside).map((e) => `${e.before} ${e.flow?.tag ?? ''}${e.after}`.trim())
     expect(words(false)).toEqual([
-      'The run stopped: its budget is used.',
+      'The run stopped: its budget was reached.',
       'The Reviewer checked the work.',
       'The run went on with your request.',
       'You stopped the run.',
@@ -160,7 +160,7 @@ describe('what happened', () => {
     const stops = (last: string, chat = [said(1, 'system', 'Stopped: ValueError: cut off', '09:05:00', false), said(2, 'user', 'Go on', '09:08:00'), said(3, 'system', last, '09:20:00', false)]): string[] =>
       eventsOf({ state: st({ status: 'waiting' }), chat, nest: null, hands: new Map(), dept: { last_status: 'stopped' } }).filter((e) => e.sign === 'stop').map((e) => e.before)
     expect(stops('Stopped: CallCancelledError: gone')).toEqual(['You stopped the run.', 'Something went wrong, and the run stopped.'])
-    expect(stops('Stopped: budget reached, $5 of $5.')[0]).toBe('The run stopped: its budget is used.')
+    expect(stops('Stopped: budget reached, $5 of $5.')[0]).toBe('The run stopped: its budget was reached.')
   })
   it.each([
     [T0 + 3600 * 3 - 60, 'Just now'], [T0, 'This morning'], [T0 - 86_400, 'Yesterday'], [T0 - 2 * 86_400, 'On Sunday'], [T0 - 7 * 86_400, 'On 24 Nov'],

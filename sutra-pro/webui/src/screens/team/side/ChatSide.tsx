@@ -27,7 +27,7 @@ import { chatStatus } from './chatStatus'
 /** The chat of a project, at the right of its page: with the Chief of Staff, on the project's own chat. The open question stands at its foot, in the
  *  place of the message box, until it is answered or put off with Later. A saved run shows what was said in it, and takes no words. */
 export function ChatSide({ seed, folded, onFold }: { seed: DraftSeed | null; folded: boolean; onFold: (folded: boolean) => void }): ReactElement {
-  const { deptId, dept, run, state, chat, asks, archived, map, nest, hands, go, expect } = useRun()
+  const { deptId, dept, run, state, chat, asks, archived, map, nest, hands, standing, go, expect } = useRun()
   const sessionId = typeof dept.session_id === 'string' && dept.session_id ? dept.session_id : undefined
   const again = (): void => {
     asks.reload()
@@ -46,7 +46,8 @@ export function ChatSide({ seed, folded, onFold }: { seed: DraftSeed | null; fol
   useEffect(() => {
     if (seed && isNew(seed)) setOld(null)
   }, [seed])
-  const { words, face } = chatStatus(state, chat, open)
+  // new work that was taken stands over the record of the last one, which has ended
+  const { words, face } = standing.kind === 'working' && !isRunning(state) ? { words: 'Nothing needs you', face: 'idle' as const } : chatStatus(state, chat, open)
   const card = now && answers.cardProps(now)
   // the record names the workflow of the one question that holds the run
   const flow = now?.kind === 'question' && open.length === 1 ? nest?.byId.get(state.paused?.workflow ?? '') : undefined
