@@ -145,15 +145,8 @@ export class Stage {
       f.at += dt
       const t = f.ms ? Math.min(1, f.at / f.ms) : 1
       this.cam = f.way.at(ease(t))
-      if (!f.free) this.turn = t
-      if (t >= 1) {
-        this.flight = null
-        if (f.free) this.refocus(this.box.cx, this.box.cy)
-        if (this.open && !this.there) {
-          this.there = true
-          this.host.onThere(true)
-        }
-      }
+      if (!f.free) this.turn = Math.max(this.turn, t)
+      if (t >= 1) this.land(f)
     } else if (this.turn < 1) this.turn = Math.min(1, this.turn + dt / 240)
     const want = this.open ? 1 : 0
     if (this.openT !== want) this.openT = clamp(this.openT + (want ? dt : -dt) / 300, 0, 1)
@@ -163,6 +156,16 @@ export class Stage {
     return moves || this.still < 1 || this.turn < 1 || this.openT !== want || (this.there && this.lineT < 1)
   }
 
+  private land(f: Flight): void {
+    this.flight = null
+    if (f.free) this.refocus(this.box.cx, this.box.cy)
+    if (this.open && !this.there) {
+      this.there = true
+      this.host.onThere(true)
+      this.redraw()
+    }
+  }
+
   /* ---------- what is given from outside ---------- */
   resize(W: number, H: number, inset: Inset): void {
     const fit = Math.max(40, Math.min(W - inset.left - inset.right, H - inset.top - inset.bottom) / 2)
@@ -170,11 +173,13 @@ export class Stage {
     const cx = inset.left + (W - inset.left - inset.right) / 2, cy = inset.top + (H - inset.top - inset.bottom) / 2
     const b = this.box
     if (b.W === W && b.H === H && b.cx === cx && b.cy === cy && b.fit === fit && b.edge === edge) return
-    this.cam = { ...this.cam, k: (this.cam.k * fit) / b.fit }
+    const f = this.flight, cam = f?.free ? f.way.at(1) : this.cam
+    this.cam = { ...cam, k: (cam.k * fit) / b.fit }
     this.box = { W, H, cx, cy, fit, edge }
-    this.flight = null
-    if (this.open) this.cam = this.spot(this.open)
+    // a flight has ended where it was going
+    if (this.open || (f && !f.free)) this.cam = this.goal()
     this.turn = 1
+    if (f) this.land(f)
     this.paint()
   }
   /** New circles, or the same ones in a new state. What was there goes to its new place; what is new comes out of the circle it is part of. */
@@ -204,8 +209,10 @@ export class Stage {
       for (const [id, [X, Y, R, seen]] of from) Object.assign(next.byId.get(id) as Placed, { X, Y, R, seen })
       this.grow = { at: 0, from }
     } else this.grow = null
+    // a circle that the camera is on its way to can have a new place, or none any more
+    if (this.flight && !this.flight.free && from.size) this.launch(this.flight.ms - this.flight.at)
     // a single circle that now holds others is looked at as one that holds others
-    if (held !== this.focus.kids.length > 0 && this.focus.depth > 0 && !this.open) this.fly(this.focus)
+    else if (held !== this.focus.kids.length > 0 && this.focus.depth > 0 && !this.open) this.fly(this.focus)
     this.redraw()
   }
   setPlan(plan: boolean): void {
@@ -238,10 +245,8 @@ export class Stage {
     this.lineT = 0
     this.host.onThere(false)
     if (!open) return this.fly(n)
-    const way = wayBetween(this.cam, this.spot(open), this.box.H)
     this.stand(n)
-    this.flight = { way, ms: this.calm ? 0 : flightMs(way, 260, 1700), at: 0, free: false }
-    this.redraw()
+    this.launch(0, 260, 1700)
   }
 
   /* ---------- the camera ---------- */
@@ -254,6 +259,14 @@ export class Stage {
     if (far) return this.home(this.at.root)
     const k = spot.r / n.r
     return { x: n.x - (spot.x - this.box.cx) / k, y: n.y - (spot.y - this.box.cy) / k, k }
+  }
+  /** Where the camera belongs: on the files that lie open, else on the circle you stand in. */
+  private goal = (): Cam => (this.open ? this.spot(this.open) : this.home(this.focus))
+  /** To its goal, in no less than `least` ms and not before the circles are in their places: until then the goal still moves. */
+  private launch(least = 0, ...range: [number, number] | []): void {
+    const way = wayBetween(this.cam, this.goal(), this.box.H)
+    this.flight = { way, ms: this.calm ? 0 : Math.max(flightMs(way, ...range), least, this.grow ? GROW - this.grow.at : 0), at: 0, free: false }
+    this.redraw()
   }
   private look(): Look {
     const still = this.flight !== null
@@ -268,9 +281,7 @@ export class Stage {
   }
   private fly(n: Placed): void {
     this.stand(n)
-    const way = wayBetween(this.cam, this.home(n), this.box.H)
-    this.flight = { way, ms: this.calm ? 0 : flightMs(way), at: 0, free: false }
-    this.redraw()
+    this.launch()
   }
   private single(n: Placed): boolean {
     return this.host.onOpen !== undefined && n.kids.length === 0 && n.depth > 0

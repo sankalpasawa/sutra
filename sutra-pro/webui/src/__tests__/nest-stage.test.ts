@@ -197,6 +197,35 @@ describe('the picture of circles in circles', () => {
     expect(host.onShut).toHaveBeenCalledOnce()
   })
 
+  it('a flight that a new size of the picture cuts short has ended: the camera is where it was going, and the files are there', () => {
+    const open: OpenFiles = { id: 'a1', far: false, spot: { x: 495, y: 266, r: 126 }, lines: [], diamonds: [], links: [], glow: new Set() }
+    stage.setOpen(open)
+    for (let i = 0; i < 6; i++) frame()
+    stage.resize(1024, 519, { left: 164, right: 356, top: 19, bottom: 18 })
+    expect(host.onThere.mock.calls).toEqual([[false], [true]])
+    expect(spot('a1').F).toBeCloseTo(126, 3)
+    stage.setOpen(null)
+    rest()
+    stage.setAt('b')
+    for (let i = 0; i < 6; i++) frame()
+    stage.resize(1024, 541, { left: 164, right: 356, top: 19, bottom: 18 })
+    expect(stage.away()).toBe(false)
+    expect(host.onThere).toHaveBeenLastCalledWith(false)
+  })
+
+  it.each([
+    ['new circles come while the camera is on its way', () => { stage.setAt('a'); for (let i = 0; i < 9; i++) frame() }, () => undefined],
+    ['the step is made while they come', () => undefined, () => { for (let i = 0; i < 9; i++) frame(); stage.setAt('a') }],
+  ])('%s: it ends in the middle of the circle, where that is now', (_, before, after) => {
+    before()
+    stage.setTree(tree(['d', 'e', 'f', 'g', 'h', 'i'].map((id) => circle(id))))
+    after()
+    rest()
+    expect(spot('a').x).toBeCloseTo(416, 3)
+    expect(spot('a').y).toBeCloseTo(271, 3)
+    expect(spot('a').F).toBeCloseTo(252, 3)
+  })
+
   it('names stand in the circles that have room; the others show a mark', () => {
     expect(stage.picture.inside.map((n) => n.id)).toEqual(expect.arrayContaining(['b', 'c']))
     const crowd = circle('all', Array.from({ length: 300 }, (_, i) => circle(`w${i}`, [], i === 7 ? { state: 'ask' } : {})))
