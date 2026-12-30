@@ -5,7 +5,8 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import type { ReactElement } from 'react'
 import type { TeamAgent } from '../api/chat'
 import { bootServed, routeFetch } from '../test/liveHarness'
-import type { Harness, RouteTable } from '../test/liveHarness'
+import type { Harness, Json, RouteTable } from '../test/liveHarness'
+import { LIVE_FIXTURES } from '../test/liveFixtures'
 import { sessionWire } from '../test/fixtures/chatWire'
 import { GOLDEN, GOLDEN_SID, tailUrl } from '../test/sessionKit'
 
@@ -178,6 +179,7 @@ describe('the chat opens the dialog with its own team and run', () => {
       ...Object.fromEntries([main, GOLDEN_SID].flatMap((id) => [
         [`GET /api/chats/${id}`, sessionWire({ id, title: 'Pulse' })],
         [`GET /api/chats/${id}/messages?after=0&limit=200`, { messages: [], next_after: 0 }],
+        [`GET /api/chats/${id}/providers`, LIVE_FIXTURES['/api/chats/cs_org/providers'] as Json],
       ])),
     })
     unboot = bootServed()

@@ -134,6 +134,16 @@ describe('a workflow', () => {
     expect(within(p).getAllByRole('heading')[0]).toHaveTextContent('What went wrong')
   })
 
+  it('the sentence agrees with the checks that the record names, and a plan without a template says nothing of one', async () => {
+    const old = flow('W-3', { name: 'Read the mail', status: 'failed', atoms: 'verify_failed', checks: { passed: 1, run: 2 } })
+    open({ flows: [old], state: { live: {}, call_log: [] }, view: { side: 'workflow', of: 'W-3' } }, { [URL]: { id: 'W-3', checks: [{ text: 'It reads', met: true }, { text: 'It is quick', met: true }], how: { model: 'haiku', template: 'none' } } })
+    const p = await panel('W3 Read the mail')
+    await within(p).findByText('It is quick')
+    expect(p).toHaveTextContent('It failed, although the checks that ran had passed.')
+    expect(part(p, 'How it is made')).toHaveTextContent('Runs onHaiku')
+    expect(within(p).queryByText('Template')).toBeNull()
+  })
+
   it('a run from before the record kept it: only what is known, no empty heading', async () => {
     const old = flow('W-3', { name: 'Read the mail', checks: { passed: 4, run: 4 } })
     open({ flows: [old], state: { live: {}, call_log: [] }, view: { side: 'workflow', of: 'W-3' } }, { [URL]: () => errorEnvelope(404, 'not_found', 'none') })
