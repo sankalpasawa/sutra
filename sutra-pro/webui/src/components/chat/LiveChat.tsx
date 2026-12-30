@@ -220,16 +220,29 @@ function Chat({
   useReadTo(shown, seen)
   const before = useRef(chat.messages.length)
   const above = useRef(0)
+  const follows = useRef(true)
   useLayoutEffect(() => {
     const el = scroll.current
     if (!el) return
     const grew = chat.messages.length > before.current
     before.current = chat.messages.length
+    if (grew) follows.current = true
     if (!parked && (grew || distance(el) <= 24)) {
       el.scrollTop = el.scrollHeight
       setSeen(lastId(chat.messages))
     }
   }, [chat.messages, chat.live, parked, look])
+  // a card grows after it came, when its question is read: the end stays in sight until the reader moves up, or opens something in the chat
+  useEffect(() => {
+    const el = scroll.current
+    if (!el?.firstElementChild || parked || typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(() => {
+      if (follows.current) el.scrollTop = el.scrollHeight
+    })
+    watch.observe(el.firstElementChild)
+    return () => watch.disconnect()
+  }, [parked, look])
+  const touched = (): void => void (follows.current = false)
   const onScroll = (): void => {
     const el = scroll.current
     if (!el) return
@@ -351,7 +364,7 @@ function Chat({
         </Suspense>
       ) : (
         <>
-          <div className={`ch-scroll${(home && foot) || talks ? ' low' : ''}`} ref={scroll} onScroll={onScroll} tabIndex={0}>
+          <div className={`ch-scroll${(home && foot) || talks ? ' low' : ''}`} ref={scroll} onScroll={onScroll} onPointerDown={touched} onKeyDown={touched} tabIndex={0}>
             <div className="ch-thread">
               {chat.error !== undefined && (
                 <p className="k-t13 k-bad" role="alert" title={chat.error}>

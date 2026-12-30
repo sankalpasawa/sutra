@@ -136,6 +136,33 @@ describe('<LiveChat> scroll pinning', () => {
     expect(pill()).toBeNull()
   })
 
+  it('stays at the end when a card that came grows, and where it is once the reader moved up or pressed something in it', async () => {
+    const grown: Array<() => void> = []
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private seen: () => void) {}
+      observe = (): void => void grown.push(this.seen)
+      disconnect = (): void => void grown.splice(grown.indexOf(this.seen), 1)
+    })
+    const grows = (to: number): void => {
+      contentH = to
+      grown.forEach((seen) => seen())
+    }
+    const box = await mountChat()
+    await arrives(4, 'fourth', 1300)
+    grows(1455) // its question and its choices are read
+    expect(box.scrollTop).toBe(1455)
+    fireEvent.pointerDown(screen.getByText('fourth'))
+    grows(1900) // what the reader opened grows under their hand
+    expect(box.scrollTop).toBe(1455)
+    await arrives(5, 'fifth', 2000)
+    grows(2100)
+    expect(box.scrollTop).toBe(2100)
+    readerScrollsTo(box, 2100 - VIEW_H)
+    readerScrollsTo(box, 300)
+    grows(2400)
+    expect(box.scrollTop).toBe(300)
+  })
+
   it('scrolling back down to the bottom un-parks it without the pill being pressed', async () => {
     const box = await mountChat()
     await waitFor(() => expect(box.scrollTop).toBe(1000))
