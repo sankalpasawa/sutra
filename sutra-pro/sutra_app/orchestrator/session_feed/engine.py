@@ -425,7 +425,7 @@ def _plain_id(value: Any) -> bool:
 
 def _locate_call(found: Engine, call: int, projects_dir: str | os.PathLike | None, running: dict | None = None) -> Resolved:
     """The Claude file of call `call` of the engine agent `found`, as a `Resolved` (`path` None with a `reason` when there is none). Raises NotFound for a call
-    the agent never made. The call's folder (a builder's, or a function agent's `agent-sessions/<agent>`) is the row's `tools.cwd` under the run folder, and the CLI keys its session folder by that real path.
+    the agent never made. The call's folder (a builder's, or a function agent's `agent-sessions/<agent>`) is the row's `tools.cwd` under the run folder, and the CLI keys its session folder by that real path: a session that is there can be opened again from that folder (`resume`).
     `running` is the same two facts of a call that has no row yet (`_live_as`): they pass the same checks, and `calls.jsonl` is not looked through."""
     assert found.run_real is not None and found.agent is not None
     session_id = found.session_id
@@ -457,7 +457,7 @@ def _locate_call(found: Engine, call: int, projects_dir: str | os.PathLike | Non
         return Resolved(session_id, uuid, None, None, "file_missing")
     where = default_projects_dir() if projects_dir is None else projects_dir
     hit = locate(where, uuid, encode_cwd(cwd_real))
-    return Resolved(session_id, uuid, None, hit, "" if hit else "file_missing")
+    return Resolved(session_id, uuid, {"cwd": cwd_real, "session_id": uuid} if hit else None, hit, "" if hit else "file_missing")
 
 
 def page_of_call(db: Database, store: Any, session_id: str, call: int, *, projects_dir: str | os.PathLike | None = None,

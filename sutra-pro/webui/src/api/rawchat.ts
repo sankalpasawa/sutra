@@ -1,111 +1,44 @@
-/** Raw AI chat debugger — every AI call a team's run made, read from the engine's own
- *  calls.jsonl, plus the live tail of the agents writing right now. This is Sutra's own
- *  debugger (the old server UI's ui/static/js/raw_chat.js), not a J2 row.
+/** Raw chat: every call that a run of a team made to a model, word for word. All reads; the server takes keys and passwords out of them.
  *
- *  Routes (all reads; no token needed, like every engine GET — the engine redacts the bodies):
- *    GET /api/departments            sutra_app/orchestrator/api/departments.py:43-45 -> DepartmentOut[]
- *        (orchestrator/models.py:635-643) {id, name, purpose, node_status, live_task_id, ...}: the team picker.
- *    GET /api/runlist?dept=          sutra_app/engine/api/state.py:11 (view "runlist") -> runlist.run_list
- *        (engine/runlist.py:47-54): {live, runs: run_row[]} where run_row (engine/runlist.py:19-43) is
- *        {id, title, status(running|done|stopped), output, label, form, when(ISO), brief}: the run picker.
- *    GET /api/calls?dept=&run=&q=&offset=&limit=   sutra_app/engine/api/rawchat.py:29-34 -> rawchat.call_list
- *        (engine/rawchat.py:82-104): {total, matched, offset, limit, q, calls: row_of[]} + {run, mode, live}.
- *        row_of (engine/rawchat.py:38-65) is one call's metadata and previews, never the full text.
- *    GET /api/call?dept=&run=&id=    sutra_app/engine/api/state.py:11 (view "call") -> views.call
- *        (engine/views.py:376-378) = j2.call_record (engine/j2.py:4404-4406): the WHOLE call record
- *        (system, prompt, raw, reply, reason, ...); {error} 404 for an unknown id.
- *    GET /api/agent-live?dept=&run=  sutra_app/engine/api/rawchat.py:36-40 -> rawchat.live_tail
- *        (engine/rawchat.py:107-126): {at, agents: {name: {call, since, step, text, tool, tools}}} + {run, live}.
- *
- *  Every read shows an honest empty/error state on failure — never sample data. */
-import { api, ApiError } from './client'
-
-// ---------------------------------------------------------------- small helpers
+ *    GET /api/departments                         the teams
+ *    GET /api/runlist?dept=                       {live, runs}: a team's runs, newest first
+ *    GET /api/calls?dept=&run=&fn=&q=&offset=&limit=&order=new
+ *                                                 {total, matched, usd, fns, calls, run, live}: one page of the calls, newest first, each with the
+ *                                                 beginning of what was asked and answered; `usd` and `fns` are about the whole run
+ *    GET /api/call?dept=&run=&id=                 one call in full
+ *    GET /api/chats/{sid}/transcript?call=         where the Claude session of a call can be opened again
+ *    GET /api/agent-live?dept=&run=               what each agent has written so far of the answer it is on
+ */
+import { ApiError, api } from './client'
+import { fetchTranscript, resolveSessionTarget } from './sessionFeed'
+import type { TranscriptResume } from './sessionFeed'
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
 const str = (v: unknown): string => (typeof v === 'string' ? v : v === null || v === undefined ? '' : String(v))
 const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null)
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
-/** The longest search text the server takes (Q_CHARS, engine/rawchat.py:26). */
+/** The longest search text the server takes. */
 export const Q_CHARS = 200
-/** Calls on one page of the call list unless the reader picks another size; the sizes they may pick (the server
- *  answers up to MAX_LIMIT = 500 rows, engine/rawchat.py:23). */
+/** Calls on one page of the list. */
 export const PAGE_SIZE = 50
-export const PAGE_SIZES = [25, 50, 100] as const
-
-// ---------------------------------------------------------------- who made a call (faces)
-
-export interface Person {
-  name: string
-  role: string
-  /** a CSS custom-property name for the face colour, e.g. "--s-asha" */
-  color: string
-}
-
-/** The studio people behind the functions, as the old debugger named them (raw_chat.js:18-19). */
-const PEOPLE: Record<string, [string, string]> = {
-  identity: ['Asha', '--s-asha'],
-  audit: ['Nora', '--s-nora'],
-  adaptation: ['Planner', '--s-kabir'],
-  priority: ['Budget lead', '--s-mira'],
-  coordination: ['Scheduler', '--s-mira'],
-  validator: ['Gatekeeper', '--s-kabir'],
-}
-
-/** Who made a call: a studio person for a function that has one, "Builder W-n" for a workflow
- *  builder, else the function's own name (raw_chat.js:22-27). */
-export function personOf(fn: unknown): Person {
-  const k = str(fn)
-  if (PEOPLE[k]) return { name: PEOPLE[k][0], role: k, color: PEOPLE[k][1] }
-  if (/^W-\d+$/.test(k)) return { name: `Builder ${k}`, role: 'builder', color: '--s-dev' }
-  return { name: k || 'call', role: '', color: '--s-muted' }
-}
-
-/** The two letters shown on a face (raw_chat.js:30-33). */
-export function faceInitials(name: string): string {
-  return name.replace(/^Builder /, '').replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || '?'
-}
-
-// ---------------------------------------------------------------- numbers in words (raw_chat.js:35-44)
-
-export function fmtTokens(tokens: { input: number | null; output: number | null } | null): string {
-  if (!tokens) return ''
-  const n = (v: number | null): string => (v === null ? '?' : v >= 10000 ? `${Math.round(v / 1000)}k` : String(v))
-  return `${n(tokens.input)} in / ${n(tokens.output)} out`
-}
-
-export function fmtUsd(usd: number | null): string {
-  if (usd === null) return ''
-  return `$${usd < 0.01 ? usd.toFixed(4) : usd.toFixed(3)}`
-}
-
-export function fmtChars(n: number | null): string {
-  if (n === null) return ''
-  return `${n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n)} chars`
-}
-
-// ---------------------------------------------------------------- mapped shapes
 
 export interface RawCall {
-  /** the call's id (an integer in calls.jsonl); the key used to read the full record */
-  id: number | null
-  /** the id as the server sent it, for display when it is not a number */
-  idText: string
-  t: string | null
+  /** Its number in the run: the key of the whole record. */
+  id: number
+  /** The clock time it ended ("15:35:12"). */
+  t: string
   seconds: number | null
   fn: string
-  person: Person
   step: number | null
   cycle: number | null
+  /** The part of its workflow that it was for. */
   atom: string | null
   model: string | null
-  provider: string | null
   usd: number | null
   tokens: { input: number | null; output: number | null } | null
-  chars: { system: number; prompt: number; reply: number; total: number | null } | null
+  /** Why it answered so, in its own words. */
   reason: string | null
-  promptPreview: string
   replyPreview: string
 }
 
@@ -113,46 +46,41 @@ export interface RawCallFull extends RawCall {
   system: string
   prompt: string
   raw: string
-  /** the parsed reply pretty-printed, '' when the engine stored none */
+  /** What the app read out of the reply, as JSON in order; '' when the reply is only text to it. */
   parsed: string
+  /** The call kept its Claude session, so it can be opened again. */
+  session: boolean
 }
 
 export interface CallListResult {
+  /** Every call of the run. */
   total: number
   matched: number
-  offset: number
-  limit: number
-  q: string
+  /** What every call of the run cost together, at API prices. */
+  usd: number
+  /** Who made the calls of the run, and how many each. */
+  fns: Array<{ fn: string; calls: number }>
   calls: RawCall[]
+  /** The run they are of, also when none was asked for. */
   run: string
-  mode: string
   live: boolean
 }
 
+/** An agent that writes now. */
 export interface LiveAgent {
+  /** A function's key or a workflow's id. */
   name: string
-  person: Person
-  call: string
-  since: number | null
-  step: number | null
   text: string
   tool: string
-  tools: number
-}
-
-export interface LiveTail {
-  at: number | null
-  agents: LiveAgent[]
-  run: string
-  live: boolean
 }
 
 export interface RunRow {
   id: string
   title: string
-  status: 'running' | 'done' | 'stopped' | string
+  /** running, done or stopped. */
+  status: string
+  /** When it began; '' when its id does not say. */
   when: string
-  brief: string
 }
 
 export interface Department {
@@ -160,87 +88,50 @@ export interface Department {
   name: string
 }
 
-// ---------------------------------------------------------------- mappers (pure, unit-tested)
-
-function idOf(v: unknown): { id: number | null; idText: string } {
-  if (typeof v === 'number' && Number.isInteger(v)) return { id: v, idText: String(v) }
-  const asNum = typeof v === 'string' && /^\d+$/.test(v.trim()) ? Number(v.trim()) : null
-  return { id: asNum, idText: str(v) }
-}
-
 function tokensOf(v: unknown): { input: number | null; output: number | null } | null {
   if (!isObj(v)) return null
   return { input: num(v.input), output: num(v.output) }
 }
 
-function charsOf(v: unknown): RawCall['chars'] {
-  if (!isObj(v)) return null
-  return {
-    system: num(v.system) ?? 0,
-    prompt: num(v.prompt) ?? 0,
-    reply: num(v.reply) ?? 0,
-    total: num(v.total),
-  }
-}
-
-/** One call-list row (rawchat.row_of). Every field is the row's own; a missing one stays null. */
-export function mapCallRow(raw: unknown): RawCall {
+/** One row of the list; null for one without a number, which cannot be opened. */
+export function mapCallRow(raw: unknown): RawCall | null {
   const o = isObj(raw) ? raw : {}
-  const { id, idText } = idOf(o.id)
-  const fn = str(o.fn)
+  const id = num(o.id)
+  if (id === null) return null
   return {
     id,
-    idText,
-    t: text(o.t),
+    t: str(o.t),
     seconds: num(o.seconds),
-    fn,
-    person: personOf(fn),
+    fn: str(o.fn),
     step: num(o.step),
     cycle: num(o.cycle),
     atom: text(o.atom),
     model: text(o.model),
-    provider: text(o.provider),
     usd: num(o.usd),
     tokens: tokensOf(o.tokens),
-    chars: charsOf(o.chars),
     reason: text(o.reason),
-    promptPreview: str(o.prompt_preview),
     replyPreview: str(o.reply_preview),
   }
 }
 
-/** The whole call record (j2.call_record): the row's fields plus the full text and parsed reply. */
-export function mapCallFull(raw: unknown): RawCallFull {
+export function mapCallFull(raw: unknown): RawCallFull | null {
   const base = mapCallRow(raw)
+  if (!base) return null
   const o = isObj(raw) ? raw : {}
+  const tools = isObj(o.tools) ? o.tools : {}
   return {
     ...base,
     system: str(o.system),
     prompt: str(o.prompt),
     raw: str(o.raw),
     parsed: isObj(o.reply) || Array.isArray(o.reply) ? JSON.stringify(o.reply, null, 2) : '',
+    session: text(tools.session) !== null,
   }
 }
 
-export function mapLiveAgent(name: string, raw: unknown): LiveAgent {
-  const o = isObj(raw) ? raw : {}
-  return {
-    name,
-    person: personOf(name),
-    call: str(o.call),
-    since: num(o.since),
-    step: num(o.step),
-    text: str(o.text),
-    tool: str(o.tool),
-    tools: num(o.tools) ?? 0,
-  }
-}
-
-export function mapLiveTail(raw: unknown): LiveTail {
-  const o = isObj(raw) ? raw : {}
-  const agentsObj = isObj(o.agents) ? o.agents : {}
-  const agents = Object.keys(agentsObj).map((name) => mapLiveAgent(name, agentsObj[name]))
-  return { at: num(o.at), agents, run: str(o.run), live: o.live === true }
+export function mapLiveAgents(raw: unknown): LiveAgent[] {
+  const agents = isObj(raw) && isObj(raw.agents) ? raw.agents : {}
+  return Object.entries(agents).filter((e): e is [string, Record<string, unknown>] => isObj(e[1])).map(([name, a]) => ({ name, text: str(a.text), tool: str(a.tool) }))
 }
 
 export function mapCallList(raw: unknown): CallListResult {
@@ -249,12 +140,10 @@ export function mapCallList(raw: unknown): CallListResult {
   return {
     total: num(o.total) ?? 0,
     matched: num(o.matched) ?? 0,
-    offset: num(o.offset) ?? 0,
-    limit: num(o.limit) ?? PAGE_SIZE,
-    q: str(o.q),
-    calls: rows.map(mapCallRow),
+    usd: num(o.usd) ?? 0,
+    fns: (Array.isArray(o.fns) ? o.fns : []).filter(isObj).map((f) => ({ fn: str(f.fn), calls: num(f.calls) ?? 0 })),
+    calls: rows.map(mapCallRow).filter((c): c is RawCall => c !== null),
     run: str(o.run),
-    mode: str(o.mode),
     live: o.live === true,
   }
 }
@@ -268,7 +157,6 @@ export function mapRunRow(raw: unknown): RunRow | null {
     title: text(o.title) ?? id,
     status: text(o.status) ?? 'stopped',
     when: str(o.when),
-    brief: str(o.brief),
   }
 }
 
@@ -278,8 +166,6 @@ export function mapDepartment(raw: unknown): Department | null {
   if (id === null) return null
   return { id, name: text(o.name) ?? id }
 }
-
-// ---------------------------------------------------------------- search highlight (raw_chat.js:81-110)
 
 export interface MarkPart {
   mark: boolean
@@ -304,7 +190,7 @@ export function markParts(textValue: string, needle: string): MarkPart[] {
   return parts
 }
 
-/** How many times `needle` (case-insensitive) is in `text` (raw_chat.js:112-119). */
+/** How many times `needle` (case-insensitive) is in `text`. */
 export function countMatches(textValue: string, needle: string): number {
   const n = str(needle).trim().toLowerCase()
   if (!n) return 0
@@ -313,21 +199,6 @@ export function countMatches(textValue: string, needle: string): number {
   for (let i = low.indexOf(n); i >= 0; i = low.indexOf(n, i + n.length)) k += 1
   return k
 }
-
-/** The meta bits of a call row/head: step.cycle, model, tokens (or chars), cost (raw_chat.js:52-62). */
-export function metaBits(c: RawCall): string[] {
-  const bits: string[] = []
-  if (c.step !== null) bits.push(`step ${c.step}${c.cycle ? `.${c.cycle}` : ''}`)
-  if (c.model) bits.push(c.model)
-  const tk = fmtTokens(c.tokens)
-  if (tk) bits.push(tk)
-  else if (c.chars && c.chars.total !== null) bits.push(fmtChars(c.chars.total))
-  const usd = fmtUsd(c.usd)
-  if (usd) bits.push(usd)
-  return bits
-}
-
-// ---------------------------------------------------------------- the reads
 
 function qs(params: Record<string, string | number | undefined>): string {
   const q = new URLSearchParams()
@@ -338,57 +209,56 @@ function qs(params: Record<string, string | number | undefined>): string {
   return s ? `?${s}` : ''
 }
 
-/** Every team (DepartmentOut[]), for the picker. */
+/** Every team. */
 export async function fetchDepartments(): Promise<Department[]> {
   const raw = await api.get<unknown>('/api/departments')
   return (Array.isArray(raw) ? raw : []).map(mapDepartment).filter((d): d is Department => d !== null)
 }
 
-/** A team's saved runs, newest first, with the live run's id (engine/runlist.py). */
-export async function fetchRunList(dept: string): Promise<{ live: string; runs: RunRow[] }> {
+/** A team's runs, newest first. */
+export async function fetchRunList(dept: string): Promise<RunRow[]> {
   const raw = await api.get<unknown>(`/api/runlist${qs({ dept })}`)
   const o = isObj(raw) ? raw : {}
-  const runs = (Array.isArray(o.runs) ? o.runs : []).map(mapRunRow).filter((r): r is RunRow => r !== null)
-  return { live: str(o.live), runs }
+  return (Array.isArray(o.runs) ? o.runs : []).map(mapRunRow).filter((r): r is RunRow => r !== null)
 }
 
 export interface CallsQuery {
   dept: string
   /** a saved run id; '' for the team's current run */
   run?: string
+  /** Only the calls of one agent: a function's key or a workflow's id. */
+  fn?: string
   q?: string
   offset?: number
   limit?: number
 }
 
-/** A run's list of AI calls (metadata + previews), paged and searchable. */
+/** One page of a run's calls, the newest first. */
 export async function fetchCalls(o: CallsQuery): Promise<CallListResult> {
   const raw = await api.get<unknown>(
-    `/api/calls${qs({ dept: o.dept, run: o.run, q: (o.q ?? '').slice(0, Q_CHARS) || undefined, offset: o.offset, limit: o.limit })}`,
+    `/api/calls${qs({ dept: o.dept, run: o.run, fn: o.fn, q: (o.q ?? '').slice(0, Q_CHARS), offset: o.offset, limit: o.limit, order: 'new' })}`,
   )
   return mapCallList(raw)
 }
 
-/** One call in full, read as a chat. Returns null when the id is unknown (the engine's 404 body is
- *  `{error}`, which the client turns into a 404 ApiError). */
-export async function fetchCall(dept: string, run: string, id: number): Promise<RawCallFull> {
-  const raw = await api.get<unknown>(`/api/call${qs({ dept, run: run || undefined, id })}`)
-  return mapCallFull(raw)
+/** One call in full; null when the run has no call of that number. */
+export async function fetchCall(dept: string, run: string, id: number): Promise<RawCallFull | null> {
+  try {
+    return mapCallFull(await api.get<unknown>(`/api/call${qs({ dept, run, id })}`))
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null
+    throw err
+  }
+}
+
+/** Where the Claude session of a call can be opened again; null when it is not on this computer any more. The record names the folder only from inside its run,
+ *  so the whole path comes from the session's own page. */
+export async function fetchResume(dept: string, run: string, call: Pick<RawCall, 'id' | 'fn'>): Promise<TranscriptResume | null> {
+  const found = await resolveSessionTarget({ deptId: dept, runId: run, agent: call.fn })
+  return found.kind === 'session' ? (await fetchTranscript(found.sid, { call: call.id, limit: 1 })).resume : null
 }
 
 /** What each working agent has written so far, while a run is live. */
-export async function fetchAgentLive(dept: string, run: string): Promise<LiveTail> {
-  const raw = await api.get<unknown>(`/api/agent-live${qs({ dept, run: run || undefined })}`)
-  return mapLiveTail(raw)
-}
-
-/** A failed read in words, for the panel that asked (mirrors logs.ts errorText). */
-export function errorText(err: unknown, what: string): string {
-  if (err instanceof ApiError) {
-    return err.status === 503
-      ? `${what} could not load: the app is busy. Try again in a moment.`
-      : `${what} could not load (the app answered ${err.status}).`
-  }
-  if (err instanceof TypeError) return `${what} could not load: the Sutra Pro server did not answer.`
-  return `${what} could not load.`
+export async function fetchAgentLive(dept: string, run: string): Promise<LiveAgent[]> {
+  return mapLiveAgents(await api.get<unknown>(`/api/agent-live${qs({ dept, run })}`))
 }

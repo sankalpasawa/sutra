@@ -38,6 +38,7 @@ def test_a_call_reads_the_claude_session_it_kept(env):
     page = feed(env, env.w3, f"call={CALL}&limit=200").json()
     assert page["source"] == "claude" and page["reason"] == "" and page["provider_session_id"] == SESSION
     assert page["agent"]["name"] == "W-3" and page["agent"]["kind"] == "step"
+    assert page["resume"] == {"cwd": os.path.realpath(env.run_dir / "out"), "session_id": SESSION}, "the whole path: the row names the folder only from inside the run"
     kinds = [e["kind"] for e in page["events"]]
     assert "user" in kinds and "assistant" in kinds, kinds
     assert all(e["raw"].get("sessionId") == "u-0001" for e in page["events"] if e["kind"] == "user"), "the records of the file, not the rows of calls.jsonl"

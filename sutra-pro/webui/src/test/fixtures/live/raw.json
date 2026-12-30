@@ -5,52 +5,109 @@
       {
         "id": "j2-20261201-090000-0001",
         "title": "Take the decisions for me",
-        "status": "done"
+        "status": "done",
+        "when": "2026-12-01T09:00:00"
       }
     ]
   },
-  "/api/calls?dept=web-design&offset=0&limit=50": {
+  "/api/calls?dept=web-design&offset=0&limit=50&order=new": {
     "total": 2,
     "matched": 2,
     "offset": 0,
     "limit": 50,
     "q": "",
+    "usd": 0.04,
+    "fns": [
+      {
+        "fn": "identity",
+        "calls": 2
+      }
+    ],
     "calls": [
       {
-        "id": 1,
-        "t": "10:14",
+        "id": 2,
+        "t": "10:14:02",
         "seconds": 2,
         "fn": "identity",
-        "step": 1,
+        "step": 2,
         "cycle": 0,
-        "model": "claude-sonnet",
+        "atom": null,
+        "model": "claude-sonnet-5-6",
+        "provider": "claude",
         "usd": 0.02,
         "tokens": {
           "input": 1200,
           "output": 90
         },
-        "prompt_preview": "Ask asha for the next step 1",
-        "reply_preview": "Asha says: done 1"
+        "chars": {
+          "system": 27,
+          "prompt": 21,
+          "reply": 60,
+          "total": 108
+        },
+        "reason": null,
+        "prompt_preview": "Say what comes next.",
+        "reply_preview": "{\"say\": \"The menu page comes first.\"}"
       },
       {
-        "id": 2,
-        "t": "10:14",
+        "id": 1,
+        "t": "10:14:01",
         "seconds": 2,
         "fn": "identity",
         "step": 1,
         "cycle": 0,
-        "model": "claude-sonnet",
+        "atom": null,
+        "model": "claude-sonnet-5-6",
+        "provider": "claude",
         "usd": 0.02,
         "tokens": {
           "input": 1200,
           "output": 90
         },
-        "prompt_preview": "Ask asha for the next step 2",
-        "reply_preview": "Asha says: done 2"
+        "chars": {
+          "system": 27,
+          "prompt": 21,
+          "reply": 60,
+          "total": 108
+        },
+        "reason": null,
+        "prompt_preview": "Say what comes next.",
+        "reply_preview": "{\"say\": \"The brief is clear.\"}"
       }
     ],
     "run": "j2-20261201-090000-0001",
-    "mode": "live",
+    "mode": "saved",
     "live": false
+  },
+  "/api/call?dept=web-design&id=2": {
+    "id": 2,
+    "t": "10:14:02",
+    "seconds": 2,
+    "fn": "identity",
+    "step": 2,
+    "cycle": 0,
+    "atom": null,
+    "model": "claude-sonnet-5-6",
+    "provider": "claude",
+    "usd": 0.02,
+    "tokens": {
+      "input": 1200,
+      "output": 90
+    },
+    "chars": {
+      "system": 27,
+      "prompt": 21,
+      "reply": 60,
+      "total": 108
+    },
+    "reason": null,
+    "prompt_preview": "Say what comes next.",
+    "reply_preview": "{\"say\": \"The menu page comes first.\"}",
+    "system": "You are the chief of staff.",
+    "prompt": "Say what comes next.",
+    "raw": "{\"say\": \"The menu page comes first.\"}",
+    "reply": {
+      "say": "The menu page comes first."
+    }
   }
 }

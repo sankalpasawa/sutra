@@ -1,71 +1,178 @@
-/** Raw AI chat, served: the controls, the call list with the writing agents on top, one call opened as a chat, a live agent's reply so far.
- *  Every request is an EXACT `METHOD path?query` in a harness table (src/test/liveHarness.ts); there is no sample data to fall back on. */
-import { afterEach, describe, expect, it } from 'vitest'
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { callRow, callsPage, closeRaw, fullCall, openRaw } from '../test/openRaw'
-import type { RouteTable } from '../test/liveHarness'
+/** Raw chat as served: the list of calls, one call word for word, an agent that writes now, and every state before there is a list. */
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { ENTRY, WEB, asked, callRow, calls, callsPage, callsUrl, closeRaw, fullCall, heads, openRaw, pane, where } from '../test/openRaw'
+import { errorEnvelope } from '../test/liveHarness'
+import { page } from '../test/sessionKit'
 
-afterEach(() => {
-  cleanup()
-  closeRaw()
+afterEach(closeRaw)
+const tab = (name: RegExp): HTMLElement => within(pane()).getByRole('tab', { name })
+const opened = async (n: number): Promise<void> => void (await screen.findByRole('heading', { level: 2, name: `Answer ${n}` }))
+
+describe('the list', () => {
+  it('says how many calls there are and what they cost, and gives each one its caller, its model and its price', async () => {
+    await openRaw(WEB, ENTRY)
+    expect(await screen.findByText('2 calls in this run, $1.50 at API prices.')).toBeInTheDocument()
+    const row = within(within(calls()).getByTitle('Answer 2'))
+    expect(row.getByText('Reviewer')).toBeInTheDocument()
+    expect(row.getByText('10:14')).toBeInTheDocument()
+    expect(row.getByText('Sonnet 5.6 1k $0.02')).toBeInTheDocument()
+    expect(document.body.textContent).not.toMatch(/\bidentity\b|\baudit\b/)
+  })
 })
 
-const LIST = 'GET /api/calls?dept=web&run=r1&offset=0&limit=50'
-const TABLE: RouteTable = {
-  'GET /api/departments': [{ id: 'web', name: 'Web' }],
-  'GET /api/runlist?dept=web': { live: 'r1', runs: [{ id: 'r1', title: 'Launch', status: 'running' }] },
-  [LIST]: callsPage([callRow(1), callRow(2, { fn: 'audit' })], { live: true }),
-  'GET /api/call?dept=web&run=r1&id=1': fullCall(1),
-  'GET /api/agent-live?dept=web&run=r1': { at: 1, run: 'r1', live: true, agents: { 'W-2': { call: 7, text: 'drafting the brief', tool: 'write_file', tools: 1 } } },
-}
-const ENTRY = '/raw?team=web&run=r1'
-const list = (): HTMLElement => screen.getByRole('navigation', { name: 'AI calls' })
-
-describe('RawChatScreen (served)', () => {
-  it('shows the team, run and search controls and says the run is live', async () => {
-    await openRaw(TABLE, ENTRY)
-    expect(screen.getByRole('heading', { name: 'Raw AI chat' })).toBeInTheDocument()
-    expect(screen.getByLabelText('Team')).toBeInTheDocument()
-    expect(screen.getByLabelText('Run')).toBeInTheDocument()
-    expect(screen.getByLabelText('Search prompts and replies')).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByText('live')).toBeInTheDocument())
+describe('one call', () => {
+  it('shows the reply first, and the prompt, the standing instructions and what the app read each behind its name', async () => {
+    const h = await openRaw({ ...WEB, 'GET /api/call?dept=web&run=r1&id=1': fullCall(1, { reason: 'The brief was clear.', step: 6, cycle: 2 }) }, ENTRY)
+    fireEvent.click(await within(await screen.findByRole('navigation', { name: 'The calls' })).findByTitle('Answer 1'))
+    await opened(1)
+    expect(screen.getByRole('region', { name: 'Reply' })).toHaveTextContent('{"say": "Answer 1", "next": "Adaptation"}')
+    expect(within(pane()).getByText(/1,200 tokens read, 90 written, 2 s/)).toBeInTheDocument()
+    expect(within(pane()).getByText('Sonnet 5.6, $0.02, Call 1, step 6.2')).toBeInTheDocument()
+    expect(within(pane()).getByText('The app could read this reply.')).toBeInTheDocument()
+    fireEvent.click(tab(/^Prompt/))
+    expect(screen.getByRole('region', { name: 'Prompt' })).toHaveTextContent('Ask for the next step')
+    fireEvent.click(tab(/^Standing instructions/))
+    expect(screen.getByRole('region', { name: 'Standing instructions' })).toHaveTextContent('You are the chief of staff.')
+    fireEvent.click(tab(/^What the app read/))
+    expect(screen.getByRole('region', { name: 'What the app read' })).toHaveTextContent('"next": "Adaptation"')
+    expect(within(pane()).getByText('The brief was clear.')).toBeInTheDocument()
+    expect(asked(h, '/api/call?').at(-1)).toBe('GET /api/call?dept=web&run=r1&id=1')
   })
 
-  it('lists the run\'s AI calls, the writing agents on top', async () => {
-    await openRaw(TABLE, ENTRY)
-    await screen.findByText('#2')
-    expect(within(list()).getAllByText(/^#\d+$/).map((e) => e.textContent)).toEqual(['#1', '#2'])
-    await screen.findByText('writing now', {}, { timeout: 4000 })
-    expect(within(list()).getAllByRole('button')[0]).toHaveTextContent('writing now') // the live row is first
-  }, 10000)
-
-  it('opens the picked call as a chat, with SYSTEM / PROMPT / RAW REPLY and a Copy button each', async () => {
-    const h = await openRaw(TABLE, ENTRY)
-    fireEvent.click((await screen.findByText('#1')).closest('button') as HTMLButtonElement)
-    await screen.findByText('SYSTEM PROMPT')
-    expect(screen.getByText('PROMPT')).toBeInTheDocument()
-    expect(screen.getByText('RAW REPLY')).toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: /Copy the/ })).toHaveLength(3)
-    expect(h.calls().filter((c) => c.url.startsWith('/api/call?')).map((c) => c.url)).toEqual(['/api/call?dept=web&run=r1&id=1'])
+  it('copies the part that is open exactly as it was sent, and the command that opens its session in the folder it really is in', async () => {
+    const writeText = vi.fn(async () => undefined)
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator) as Navigator, { clipboard: { writeText } }))
+    try {
+      let kept: unknown = { cwd: '/runs/r1/agents/audit', session_id: 'abc' }
+      const session = 'GET /api/chats/cs_audit/transcript?call=2&limit=1'
+      await openRaw(
+        {
+          ...WEB,
+          'GET /api/call?dept=web&run=r1&id=2': fullCall(2, { fn: 'audit', prompt: 'one\n  two\n', tools: { session: 'abc', cwd: 'agents/audit' } }),
+          'GET /api/teams/web/agents?run=r1': [{ agent: 'audit', session_id: 'cs_audit' }],
+          [session]: () => page({ session_id: 'cs_audit', resume: kept as never }),
+        },
+        ENTRY,
+      )
+      await opened(2)
+      fireEvent.click(tab(/^Prompt/))
+      fireEvent.click(within(pane()).getByRole('button', { name: 'Copy' }))
+      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith('one\n  two\n'))
+      fireEvent.click(within(pane()).getByRole('button', { name: 'Open in Claude Code' }))
+      await waitFor(() => expect(writeText).toHaveBeenLastCalledWith('cd /runs/r1/agents/audit && claude --resume abc'))
+      expect(await screen.findByText('The command is copied. Paste it in a terminal.')).toBeInTheDocument()
+      kept = null
+      fireEvent.click(within(pane()).getByRole('button', { name: 'Open in Claude Code' }))
+      expect(await screen.findByText('This session is not on this computer any more.')).toBeInTheDocument()
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
-  it('shows the live agent\'s text so far when its row is picked', async () => {
-    await openRaw(TABLE, ENTRY)
-    fireEvent.click((await screen.findByText('writing now', {}, { timeout: 4000 })).closest('button') as HTMLButtonElement)
-    expect(screen.getByText('REPLY SO FAR')).toBeInTheDocument()
-  }, 10000)
-
-  it('a run with no calls says so (no sample rows)', async () => {
-    await openRaw({ ...TABLE, [LIST]: callsPage([]) }, ENTRY)
-    await screen.findByText('No AI calls in this run yet.')
+  it('marks the words that were looked for, opens the part that has them, and counts them', async () => {
+    await openRaw({ ...WEB, [callsUrl('&q=chief')]: callsPage([callRow(1)], { total: 2, matched: 1 }) }, `${ENTRY}&q=chief`)
+    await opened(1)
+    const text = screen.getByRole('region', { name: 'Standing instructions' })
+    expect(within(text).getByText('chief').tagName).toBe('MARK')
+    expect(within(pane()).getByRole('status')).toHaveTextContent('“chief” once')
   })
 
-  it('a failed calls read shows an error with Try again, not rows', async () => {
-    await openRaw(
-      { ...TABLE, [LIST]: () => new Response(JSON.stringify({ error: { code: 'x', message: 'down' } }), { status: 500 }) },
-      ENTRY,
-    )
-    await screen.findByRole('button', { name: 'Try again' })
-    expect(screen.queryByText('#1')).toBeNull()
+  it('a reply that is only text, and a call without a reply, say so', async () => {
+    await openRaw({ ...WEB, 'GET /api/call?dept=web&run=r1&id=2': fullCall(2, { raw: 'Plain words.', reply: null }), 'GET /api/call?dept=web&run=r1&id=1': fullCall(1, { raw: '', reply: null }) }, ENTRY)
+    await screen.findByText('The app took this reply as plain text.')
+    fireEvent.click(tab(/^What the app read/))
+    expect(within(pane()).getByRole('heading', { name: /read no fields out of it/ })).toBeInTheDocument()
+    fireEvent.click(within(calls()).getByTitle('Answer 1'))
+    expect(await screen.findByText('No reply came back.')).toBeInTheDocument()
+  })
+
+  it('a call that the run does not have says so, and a failed read is tried again', async () => {
+    let broken = true
+    await openRaw({ ...WEB, 'GET /api/call?dept=web&run=r1&id=99': () => errorEnvelope(404, 'not_found', 'no'), 'GET /api/call?dept=web&run=r1&id=2': () => (broken ? errorEnvelope(500, 'boom', 'no') : fullCall(2)) }, `${ENTRY}&call=99`)
+    expect(await screen.findByRole('heading', { name: 'This call is not in this run' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show the newest one' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('This call could not be read')
+    broken = false
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await opened(2)
+  })
+
+  it('leads back to the list, which takes the whole window when it is narrow', async () => {
+    await openRaw(WEB, `${ENTRY}&call=1`)
+    await opened(1)
+    fireEvent.click(within(pane()).getByLabelText('All calls'))
+    expect(where()).toBe(ENTRY)
+  })
+})
+
+describe('an agent that writes now', () => {
+  const live = { ...WEB, [callsUrl()]: callsPage([callRow(1)], { live: true }), 'GET /api/agent-live?dept=web&run=r1': { at: 1, agents: { audit: { call: 7, text: 'First line\nI look at the second page', tool: 'Read', tools: 1 } } } }
+
+  it('stands on top of the list, and opens with what it has written so far', async () => {
+    await openRaw(live, ENTRY)
+    await waitFor(() => expect(heads()).toEqual(['I look at the second page', 'Answer 1']), { timeout: 4000 })
+    fireEvent.click(within(calls()).getByTitle('I look at the second page'))
+    expect(await screen.findByRole('heading', { name: 'Reviewer writes' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'The reply so far' })).toHaveTextContent('First line')
+    expect(within(pane()).getByText('It writes, and uses Read now.')).toBeInTheDocument()
+    expect(where()).toBe(`${ENTRY}&call=live%3Aaudit`)
+  }, 10_000)
+
+  it('that has finished since says where its answer is', async () => {
+    await openRaw(WEB, `${ENTRY}&call=live:audit`)
+    expect(await screen.findByRole('heading', { name: 'Reviewer has finished this answer' })).toBeInTheDocument()
+  })
+})
+
+it('one lost answer of a run at work says so, keeps the list, and is made good by itself', async () => {
+  let n = 0
+  const table = { ...WEB, [callsUrl()]: () => (++n === 2 ? errorEnvelope(500, 'boom', 'no') : callsPage([callRow(n), callRow(1)].slice(n === 1 ? 1 : 0), { live: n < 3 })), 'GET /api/agent-live?dept=web&run=r1': { at: 1, agents: {} }, 'GET /api/call?dept=web&run=r1&id=3': fullCall(3) }
+  await openRaw(table, ENTRY)
+  expect(await screen.findByText(/The list could not be read again/, {}, { timeout: 4000 })).toBeInTheDocument()
+  expect(heads()).toEqual(['Answer 1'])
+  await waitFor(() => expect(heads()).toEqual(['Answer 3', 'Answer 1']), { timeout: 4000 })
+  expect(screen.queryByText(/could not be read again/)).toBeNull()
+}, 12_000)
+
+describe('before there is a list', () => {
+  const wait = (): Promise<never> => new Promise(() => undefined)
+
+  it('while the projects load it does not say that there are none', async () => {
+    await openRaw({ ...WEB, 'GET /api/departments': wait }, ENTRY)
+    expect(screen.getByRole('status', { name: 'Loading the projects' })).toBeInTheDocument()
+    expect(screen.queryByText(/Nothing was said/)).toBeNull()
+  })
+
+  it('no team yet: one thing to do', async () => {
+    await openRaw({ 'GET /api/departments': [] }, '/raw')
+    expect(await screen.findByRole('heading', { name: 'Nothing was said yet' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Ask for something' })).toHaveAttribute('href', '/')
+    expect(screen.queryByRole('combobox')).toBeNull()
+  })
+
+  it('a team that has not run says so', async () => {
+    await openRaw({ ...WEB, 'GET /api/runlist?dept=web': { live: '', runs: [] }, [callsUrl('', { run: '' })]: callsPage([], { run: '', usd: 0, fns: [] }) }, '/raw?team=web')
+    expect(await screen.findByText('This project has not run.')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Run' })).toBeDisabled()
+  })
+
+  it('projects or calls that cannot be read say so, and are read again', async () => {
+    let broken = true
+    await openRaw({ ...WEB, [callsUrl()]: () => (broken ? errorEnvelope(500, 'boom', 'no') : callsPage([callRow(1)])) }, ENTRY)
+    expect(await screen.findByRole('alert')).toHaveTextContent('The calls could not be read')
+    broken = false
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(heads()).toEqual(['Answer 1']))
+  })
+
+  it('the runs that cannot be read say so, and the calls stay', async () => {
+    let broken = true
+    await openRaw({ ...WEB, 'GET /api/runlist?dept=web': () => (broken ? errorEnvelope(500, 'boom', 'no') : { live: '', runs: [{ id: 'r1', title: 'Launch', status: 'done', when: '' }] }) }, ENTRY)
+    expect(await screen.findByText(/The other runs could not be read/)).toBeInTheDocument()
+    expect(heads()).toHaveLength(2)
+    broken = false
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    await waitFor(() => expect(screen.queryByText(/could not be read/)).toBeNull())
+    expect(within(screen.getByRole('combobox', { name: 'Run' })).getByRole('option', { name: 'Launch' })).toBeInTheDocument()
   })
 })
