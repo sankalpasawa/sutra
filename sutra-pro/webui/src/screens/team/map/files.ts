@@ -1,6 +1,6 @@
 import type { Line, Link, OpenFiles } from '../../../three/nest/picture'
 import type { Frame } from './frame'
-import { flowsIn, tagOf } from './nest'
+import { awaits, flowsIn, isMade, tagOf } from './nest'
 import type { NestNode, Through } from './nest'
 import { fileName, filesIn, filesSaid, readersOf, willMake } from './words'
 
@@ -91,7 +91,7 @@ export function fold(items: Item[], me: NestNode): Group[] {
 }
 
 const NOT_SAID = 'which file is not recorded'
-const waits = (n: NestNode): boolean => n.state === 'next'
+const waits = (n: NestNode): boolean => n.state === 'next' && !awaits(n)
 const has = (list: readonly string[], x: string): boolean => list.includes(x)
 
 /** Everything that comes in and goes out, one item for each file or workflow at the other end. */
@@ -141,7 +141,7 @@ export function layOpen(a: Asked): Laid {
   const heights = new Map(flowsIn(node).flatMap((n) => (n.flow?.files ?? []).map((f) => [f.path, a.yOf(n.id)] as const)))
   const leaving = one ? [] : [...new Set(outs.flatMap((i) => i.paths))].sort((p, q) => (heights.get(p) ?? 0) - (heights.get(q) ?? 0))
   const perRow = leaving.length > PORTS
-  const open = new Set(flowsIn(node).filter((n) => n.state !== 'done' && n.state !== 'off').flatMap((n) => (n.flow?.files ?? []).map((f) => f.path)))
+  const open = new Set(flowsIn(node).filter((n) => !isMade(n)).flatMap((n) => (n.flow?.files ?? []).map((f) => f.path)))
   const ports = perRow ? R.map((g) => g.key) : leaving
   const portY = (j: number): number => y0 + (j - (ports.length - 1) / 2) * 18
 
@@ -153,7 +153,7 @@ export function layOpen(a: Asked): Laid {
   const left = L.map((g, i): Row => {
     const y = spread(i, L.length), first = g.items[0]!, path = first.paths[0] ?? '', lit = sideLit(g)
     link(at.from + 9, y, at.x - rim - 3, y0, lit !== 'off', waits(node))
-    if (g.items.some((x) => x.paths.length)) diamonds.push({ x: at.from, y, made: g.items.every((x) => x.node.state === 'done' || x.node.state === 'off') })
+    if (g.items.some((x) => x.paths.length)) diamonds.push({ x: at.from, y, made: g.items.every((x) => isMade(x.node)) })
     if (hot === g.key && !one) g.items.forEach((x) => x.ends.forEach((id) => glow.add(id)))
     if (!g.node) return more(g, y)
     const many = g.items.length > 1, n = g.node, row = { key: g.key, y, node: n, path: many ? '' : path, lit }
@@ -165,7 +165,7 @@ export function layOpen(a: Asked): Laid {
     link(at.from + 9, y0, at.x - rim - 3, y0, true, waits(node))
     diamonds.push({ x: at.from, y: y0, made: true })
   }
-  for (const o of own) diamonds.push({ x: at.x + o.edge, y: o.y, made: !will && (node.state === 'done' || node.state === 'off') })
+  for (const o of own) diamonds.push({ x: at.x + o.edge, y: o.y, made: !will && isMade(node) })
   if (!one) ports.forEach((p, j) => diamonds.push({ x: at.x + edgeAt(portY(j)), y: portY(j), made: !(perRow ? (R[j]?.items.flatMap((i) => i.paths) ?? []) : [p]).some((f) => open.has(f)) }))
 
   const right = R.map((g, i): Row => {

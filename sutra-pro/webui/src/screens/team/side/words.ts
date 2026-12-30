@@ -1,7 +1,7 @@
 import type { MapWorkflow } from '../../../api/runMap'
 import type { TeamState } from '../../../api/teamRun'
 import { JOB, faceOf, isJob } from '../../../lib/faces'
-import { tagOf } from '../map/nest'
+import { awaits, tagOf } from '../map/nest'
 import type { NestNode } from '../map/nest'
 import type { Hand } from '../run/hands'
 
@@ -46,6 +46,7 @@ export function standsNow(n: NestNode, hand: Hand | undefined, waitsFor: readonl
   // nobody began it: the engine gave it up when something that it needs could not be built
   if (n.flow?.status === 'failed' && !['bad', 'done'].includes(n.state) && n.flow.later === '')
     return waitsFor.length === 0 ? 'Not built. What it needs is not built.' : `Not built. It needs ${needs}, which ${waitsFor.length === 1 ? 'is' : 'are'} not built.`
+  if (awaits(n)) return sentence(capital(n.says!))
   switch (n.state) {
     case 'live':
       if (faults) return `${who} is fixing ${several(faults, 'fault')} now.`

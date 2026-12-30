@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MapGroup, MapWorkflow } from '../api/runMap'
-import { CROWD, around, buildNest, enter, flowsIn, leave, pathTo, stateOfKids, through } from '../screens/team/map/nest'
+import { CROWD, around, buildNest, enter, flowsIn, isMade, leave, pathTo, stateOfKids, through } from '../screens/team/map/nest'
 import type { Nest, NestNode, Now } from '../screens/team/map/nest'
 
 const flow = (id: string, o: Partial<MapWorkflow> = {}): MapWorkflow => ({
@@ -29,7 +29,7 @@ function randomRun(seed: number): { workflows: MapWorkflow[]; groups: MapGroup[]
     const run = rnd(9)
     return flow(id(i), {
       status: status[rnd(status.length)], atoms: ['closed', 'closed', 'verify_failed', 'open', 'abandoned', ''][rnd(6)], checks: { run, passed: rnd(3) ? run : rnd(run + 1) },
-      unbuilt: rnd(9) === 0, stage: ['build', 'build', 'design', 'security', ''][rnd(5)], later: rnd(8) ? '' : any(), revises: rnd(8) ? '' : any(),
+      unbuilt: rnd(9) === 0, awaitsRealRun: rnd(6) === 0, stage: ['build', 'build', 'design', 'security', ''][rnd(5)], later: rnd(8) ? '' : any(), revises: rnd(8) ? '' : any(),
       files: pick(3, () => `f${rnd(30)}.py`).map(file), given: pick(3, () => `f${rnd(30)}.py`), reads: pick(4, any),
     })
   })
@@ -68,7 +68,7 @@ describe('the circles tell the truth about the run', () => {
         for (const n of everyNode(root)) {
           const w = n.flow
           if (n.kind === 'flow' && w) {
-            if (n.state === 'done' && !(w.status === 'done' && w.checks.passed === w.checks.run && w.atoms !== 'verify_failed')) wrong(`${w.id} is green`)
+            if (n.state === 'done' && !(w.status === 'done' && w.checks.passed === w.checks.run && w.atoms !== 'verify_failed' && !w.awaitsRealRun)) wrong(`${w.id} is green`)
             const failed = (w.status === 'failed' && !w.unbuilt) || w.atoms === 'verify_failed' || w.checks.passed < w.checks.run
             // it stays red while a builder fixes it
             if (failed && !w.unbuilt && !w.later && w.status !== 'superseded' && !r.now.asks.has(w.id) && n.state !== 'bad') wrong(`${w.id} failed and says ${n.state}`)
@@ -205,6 +205,23 @@ describe('what lies in what', () => {
     const as = (state: string): string[] => buildNest({ workflows: flows, groups: [], state }, 'The run', quiet).root.kids.map((n) => n.state)
     expect(as('Stopped')).toEqual(['done', 'bad', 'bad'])
     expect(as('Done with open items')).toEqual(['done', 'done', 'bad'])
+  })
+
+  it('a workflow that is built and waits for its run with your real data is not finished: no green, not counted, and nobody has to build at it', () => {
+    const words = 'built, waits for its run with your real data'
+    const waits = { awaitsRealRun: true }
+    const nest = nestOf([flow('W-1'), flow('W-2', waits), flow('W-3', waits), flow('W-4', { ...waits, revises: 'W-3' }), flow('W-5', { ...waits, checks: { passed: 1, run: 2 } }), flow('W-6', { ...waits, status: 'registered' })])
+    expect(['W-1', 'W-2', 'versions:W-4', 'W-5', 'W-6'].map((id) => nest.byId.get(id)!).map((n) => [n.state, n.says, isMade(n)])).toEqual([
+      ['done', undefined, true], ['next', words, true], ['next', words, true], ['bad', undefined, false], ['next', undefined, false],
+    ])
+    expect([nest.root.done, nest.root.total]).toEqual([1, 5])
+    // a fix that is built does not make the run of what it fixes with real data happen; one that took its place does
+    const fixed = nestOf([flow('W-1', waits), flow('W-2', { revises: 'W-1' }), flow('W-3', { ...waits, status: 'superseded', later: 'W-4' }), flow('W-4')])
+    expect(['versions:W-2', 'versions:W-4'].map((id) => fixed.byId.get(id)!.state)).toEqual(['next', 'done'])
+    expect([fixed.root.done, fixed.root.total]).toEqual([1, 2])
+    // a run that is finished keeps it open too
+    const over = buildNest({ workflows: [flow('W-1'), flow('W-2', waits)], groups: [], state: 'Done with open items' }, 'The run', quiet)
+    expect([over.root.state, over.root.done, over.byId.get('W-2')!.says]).toEqual(['next', 1, words])
   })
 
   it('a workflow that nobody could begin did not fail: it is not built, and says whose failure is in the way', () => {

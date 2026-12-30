@@ -8,7 +8,7 @@ import type { IconName } from '../../../components/ui/Icon'
 import { decisionOption } from '../../project/decisionOptions'
 import { beganAt } from '../../../lib/when'
 import type { Nest, NestNode } from '../map/nest'
-import { flowsIn } from '../map/nest'
+import { awaits, flowsIn } from '../map/nest'
 import { PAUSE, endsOf, momentsOf } from './hands'
 import type { Hand } from './hands'
 import type { RunTab } from '../RunContext'
@@ -161,7 +161,7 @@ function worked({ nest, hands }: Facts): RunEvent[] {
   const out: RunEvent[] = []
   for (const n of flows) {
     const h = hands.get(n.id)
-    if (!h || h.to === null || n.state !== 'done') continue
+    if (!h || h.to === null || (n.state !== 'done' && !awaits(n))) continue
     const checks = n.flow?.checks.passed ?? 0, fixes = nest!.byId.get(n.flow?.revises ?? '')
     out.push(event(`f${n.id}`, h.to, 'builder', `Builder ${h.builder} finished`, { no: h.builder, flow: n, after: fixes ? `, which fixes ${fixes.tag}.` : '.', note: [checks ? `${checks} ${checks === 1 ? 'check' : 'checks'} passed` : '', h.calls > 1 ? `at the ${nth(h.calls)} try` : ''].filter(Boolean).join(', ') }))
   }

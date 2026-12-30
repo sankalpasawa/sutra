@@ -2,7 +2,7 @@ import type { NestCircle } from '../../../three/nest/circle'
 import { atIt } from '../run/hands'
 import type { Hand } from '../run/hands'
 import { several } from '../side/words'
-import { flowsIn, tagOf } from './nest'
+import { awaits, flowsIn, isMade, tagOf } from './nest'
 import type { NestNode, Through } from './nest'
 
 /** What a run says about its circles, in words. The map, its card and its files view read them here, so they say the same. */
@@ -45,7 +45,7 @@ export const noteOf = (n: NestNode, hands: ReadonlyMap<string, Hand>): string =>
 export const filesIn = (n: NestNode): string[] => [...new Set(flowsIn(n).flatMap((f) => (f.flow?.files ?? []).map((x) => x.path)))]
 
 /** The files that a workflow will make, as its plan names them, as long as it has made none. */
-export const willMake = (n: NestNode): string[] => (n.kind === 'flow' && n.flow?.files.length === 0 && n.state !== 'done' && n.state !== 'off' ? n.flow.plans : [])
+export const willMake = (n: NestNode): string[] => (n.kind === 'flow' && n.flow?.files.length === 0 && !isMade(n) ? n.flow.plans : [])
 /** One file by its name, several by their number. */
 export const filesSaid = (paths: readonly string[]): string => (paths.length === 1 ? fileName(paths[0] as string) : several(paths.length, 'file'))
 
@@ -61,6 +61,7 @@ export function circlesOf(root: NestNode, hands: ReadonlyMap<string, Hand>, plan
       name: n.name,
       tag: n.tag,
       state: n.state,
+      ...(awaits(n) ? { made: true } : {}),
       ...(no ? { builder: no } : {}),
       word: n.kind === 'run' || plan ? '' : noteOf(n, hands),
       done: n.done,

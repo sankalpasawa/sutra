@@ -190,6 +190,15 @@ describe('a workflow', () => {
     expect(p.querySelector('.k-bad')).toBeNull()
   })
 
+  it('one that is built and waits for its run with your real data says that, and its files are made', async () => {
+    const flows = [flow('W-3', { name: 'Read the mail', awaitsRealRun: true, plans: ['app/read.py', 'app/more.py'], files: [file('app/read.py')] }), flow('W-4', { name: 'Send it', status: 'registered', reads: ['W-3'], checks: { passed: 0, run: 0 } })]
+    open({ flows, state: { live: {}, status: 'waiting', outcome: 'Stopped' }, view: { side: 'workflow', of: 'W-3' } }, { [URL]: FLOW })
+    const p = await panel('W3 Read the mail')
+    await within(p).findByText('It reads')
+    expect(p).toHaveTextContent('Built, waits for its run with your real data.')
+    expect(part(p, 'Its files')).not.toHaveTextContent('Will make')
+  })
+
   it('one that is being made again says how many faults are fixed now, and which', async () => {
     const flows = GIVEN.flows!.map((f) => (f.id === 'W-3' ? { ...f, checks: { passed: 1, run: 2 } } : f))
     open({ flows, view: { side: 'workflow', of: 'W-3' } }, { [URL]: { ...FLOW, checks: [FLOW.checks[0], { text: 'It retries', met: false, note: 'It gave up' }] } })

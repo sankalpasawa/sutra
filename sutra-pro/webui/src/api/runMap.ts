@@ -68,6 +68,8 @@ export interface MapWorkflow {
   later: string
   /** The workflow whose work it fixes, '' for a workflow of the plan. */
   revises: string
+  /** It is built, and its program has not run with your real data yet. */
+  awaitsRealRun?: boolean
   /** Nobody ever began it, because something that it needs was not built. */
   unbuilt?: boolean
   /** The files that the plan says it makes. */
@@ -169,6 +171,7 @@ export function parseRunMap(raw: unknown): RunMap | null {
       cycle: numOr(w.cycle, null),
       later: str(w.later),
       revises: str(w.revises),
+      awaitsRealRun: w.awaiting_real_run === true,
       unbuilt: w.unbuilt === true,
       plans: strs(w.plans),
       files: list(w.files)

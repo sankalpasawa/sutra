@@ -12,7 +12,7 @@ import { hasScripts } from '../../../lib/files'
 import { day, clock } from '../../../lib/when'
 import { useRun } from '../RunContext'
 import { isKept, pageAmong } from '../files/fileTree'
-import { flowsIn } from '../map/nest'
+import { awaits, flowsIn, isMade } from '../map/nest'
 import type { Nest, NestNode } from '../map/nest'
 import { fullName, wordOf } from '../map/words'
 import type { Hand } from '../run/hands'
@@ -63,11 +63,11 @@ function Live({ page }: { page: Deliverable }): ReactElement {
 
 /** The workflows that are not built yet, each with who has it or what it waits for: what the page has not got so far. */
 function missing(nest: Nest, hands: ReadonlyMap<string, Hand>): string[] {
-  const open = flowsIn(nest.root).filter((n) => n.state !== 'done' && n.state !== 'off')
+  const open = flowsIn(nest.root).filter((n) => !isMade(n))
   const note = (n: NestNode): string => {
     if (n.state === 'live') return hands.has(n.id) ? `Builder ${hands.get(n.id)!.builder}` : 'at work'
     if (n.state !== 'next') return wordOf(n, hands)
-    const before = (n.flow?.reads ?? []).map((id) => nest.byId.get(id)).filter((x) => x && x.state !== 'done' && x.state !== 'off').map((x) => x!.tag)
+    const before = (n.flow?.reads ?? []).map((id) => nest.byId.get(id)).filter((x) => x && !isMade(x)).map((x) => x!.tag)
     return before.length ? `waits for ${before.join(' and ')}` : 'not started'
   }
   return open.map((n) => `${fullName(n)} (${note(n)})`)
@@ -76,7 +76,7 @@ function missing(nest: Nest, hands: ReadonlyMap<string, Hand>): string[] {
 /** Where the page lives, how much of it is still missing (the plan has all of it), and which workflow was finished last. */
 function Newest(): ReactElement {
   const { nest, hands, go } = useRun()
-  const done = nest ? flowsIn(nest.root).filter((n) => n.state === 'done' && hands.get(n.id)?.to) : []
+  const done = nest ? flowsIn(nest.root).filter((n) => (n.state === 'done' || awaits(n)) && hands.get(n.id)?.to) : []
   const last = done.sort((a, b) => hands.get(b.id)!.to! - hands.get(a.id)!.to!)[0]
   const at = last && hands.get(last.id)!.to!, left = nest ? missing(nest, hands) : []
   return (

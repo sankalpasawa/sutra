@@ -1,5 +1,6 @@
 import type { RunGraph } from '../../../api/runGraph'
 import { howLong } from '../../../lib/when'
+import { isMade } from '../map/nest'
 import type { Nest } from '../map/nest'
 
 /** Two workflows that write one file are named up to this many times: the rest of them says nothing new. */
@@ -9,7 +10,10 @@ const NAMED = 3
  *  how much time that has saved. */
 export function sideBySide(graph: RunGraph | null, nest: Nest, working: boolean): string[] {
   if (!graph) return []
-  const waits = (id: string): boolean => ['next', 'live', 'bad', 'stop'].includes(nest.byId.get(id)?.state ?? '')
+  const waits = (id: string): boolean => {
+    const n = nest.byId.get(id)
+    return n !== undefined && !isMade(n) && n.state !== 'ask'
+  }
   const tag = (id: string): string => nest.byId.get(id)?.tag ?? ''
   const saved = graph.waves.reduce((sum, w) => sum + w.savedSeconds, 0)
   return [

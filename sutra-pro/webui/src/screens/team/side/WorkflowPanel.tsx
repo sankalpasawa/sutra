@@ -15,7 +15,7 @@ import { libraryRoute, rawRoute } from '../../../lib/routes'
 import { STANDING, skillTitle } from '../../library/words'
 import { useRun } from '../RunContext'
 import { unanswered } from '../files/QuestionsOpen'
-import { through } from '../map/nest'
+import { isMade, through } from '../map/nest'
 import type { Nest, NestNode } from '../map/nest'
 import { atIt } from '../run/hands'
 import { CheckRow, Coming, Diamond, FlowLine, Foot, Group, Line, NotRead, Part } from './parts'
@@ -48,7 +48,7 @@ export function WorkflowPanel({ onClose, onAsk }: { onClose: () => void; onAsk: 
 }
 
 const base = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
-const waitsFor = (n: NestNode, nest: Nest): NestNode[] => (n.flow?.reads ?? []).map((id) => nest.byId.get(id)).filter((x): x is NestNode => x !== undefined && x.state !== 'done' && x.state !== 'off')
+const waitsFor = (n: NestNode, nest: Nest): NestNode[] => (n.flow?.reads ?? []).map((id) => nest.byId.get(id)).filter((x): x is NestNode => x !== undefined && !isMade(x))
 
 function Flow({ n, nest, onClose, onAsk }: { n: NestNode; nest: Nest; onClose: () => void; onAsk: (draft: string) => void }): ReactElement {
   const { deptId, run, state, hands, archived, go } = useRun()
@@ -57,7 +57,7 @@ function Flow({ n, nest, onClose, onAsk }: { n: NestNode; nest: Nest; onClose: (
   const hand = hands.get(n.id)
   const busy = atIt(hands, n.id)
   const { made, from, readers } = through(nest, n)
-  const finished = n.state === 'done' || n.state === 'off'
+  const finished = isMade(n)
   const plans = finished || n.state === 'bad' ? [] : (n.flow?.plans ?? []).filter((p) => !made.some((f) => f.path === p))
   const open = (to: NestNode): void => go({ side: 'workflow', of: to.id })
   const others = n.parent?.kind === 'versions' ? n.parent.kids.filter((k) => k !== n) : []
@@ -152,7 +152,7 @@ function Flow({ n, nest, onClose, onAsk }: { n: NestNode; nest: Nest; onClose: (
             {from.map(({ path, by }) => (
               <Line
                 key={`${by.id} ${path}`}
-                sign={<Diamond made={by.state === 'done' || by.state === 'off'} />}
+                sign={<Diamond made={isMade(by)} />}
                 words={path ? base(path) : <Wf tag={by.tag} name={by.name} />}
                 title={path || `${by.tag} ${by.name}`}
                 end={path ? <Wf tag={by.tag} name={by.name} /> : 'which file is not recorded'}

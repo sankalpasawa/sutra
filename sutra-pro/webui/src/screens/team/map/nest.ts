@@ -56,16 +56,24 @@ export const tagOf = (id: string): string => id.replace(/^(?:.*\/)?W-/, 'W')
 /** A later workflow took its place: it is kept in the picture, and counts no more. */
 const replaced = (w: MapWorkflow): boolean => w.later !== '' || w.status === 'superseded'
 
-/** The state of one workflow. Green needs both: it is built, and no check of it failed. One whose check failed stays red while a builder fixes it; when the
+/** What a workflow says that is built while its program has not run with your real data. */
+const REAL_RUN = 'built, waits for its run with your real data'
+/** Such a one does not count as built, as the server counts it, and is not finished; but nobody has to build at it any more. */
+export const awaits = (n: Pick<NestNode, 'says'>): boolean => n.says === REAL_RUN
+/** Nothing is left to build at it: what reads it can begin. */
+export const isMade = (n: Pick<NestNode, 'says' | 'state'>): boolean => n.state === 'done' || n.state === 'off' || awaits(n)
+
+/** The state of one workflow. Green needs all three: it is built, no check of it failed, and it waits for no run with your real data. One whose check failed stays red while a builder fixes it; when the
  *  run is `finished`, the engine has taken what is built as it is. One that nobody could begin did not fail: it is not built. */
 export function stateOfFlow(w: MapWorkflow, now: Now, finished = false): State {
   if (replaced(w)) return 'off'
   if (now.asks.has(w.id)) return 'ask'
   if (w.unbuilt) return 'next'
-  if (finished && w.status === 'done') return 'done'
+  const built = w.awaitsRealRun ? 'next' : 'done'
+  if (finished && w.status === 'done') return built
   if (w.checks.run > w.checks.passed || w.atoms === 'verify_failed' || w.status === 'failed') return 'bad'
   if (now.live && (now.busy.has(w.id) || w.status === 'running')) return 'live'
-  if (w.status === 'done') return 'done'
+  if (w.status === 'done') return built
   return w.status === 'running' ? 'stop' : 'next'
 }
 
@@ -129,6 +137,7 @@ export function buildNest(map: Pick<RunMap, 'workflows' | 'groups'> & Partial<Pi
     return before.find((x) => stateOfFlow(x, now, finished) === 'bad') ?? before.filter((x) => x.unbuilt).map((x) => needs(x, seen)).find(Boolean)
   }
   const said = (w: MapWorkflow, state: State): { state: State; says?: string } => {
+    if (state === 'next' && w.status === 'done') return { state, says: REAL_RUN }
     if (state !== 'next' || !w.unbuilt) return { state }
     const on = needs(w, new Set([w.id]))
     return { state, says: on ? `needs ${tagOf(on.id)}` : 'not built' }
@@ -138,8 +147,10 @@ export function buildNest(map: Pick<RunMap, 'workflows' | 'groups'> & Partial<Pi
   // 1. A workflow with the ones that took its place and the ones that fixed it. The newest took over from all of them.
   const pieceOf = new Map<string, NestNode>()
   const pieces = chains.map((chain) => {
-    const last = newest.get(chain[0]!.id)!
-    const kids = chain.map((w) => leaf(w === last ? w : { ...w, later: w.later || last.id }))
+    const newer = newest.get(chain[0]!.id)!
+    // a fix takes over the checks of what it fixes, not its run with your real data: that is still to come
+    const last = { ...newer, awaitsRealRun: chain.some((w) => w.awaitsRealRun && w.status === 'done' && !replaced(w)) }
+    const kids = chain.map((w) => leaf(w.id === last.id ? last : { ...w, later: w.later || last.id }))
     const node = chain.length === 1 ? kids[0]! : make({ id: `versions:${last.id}`, kind: 'versions', flow: last, name: last.name, kids, ...said(last, stateOfFlow(last, now, finished)) })
     for (const w of chain) pieceOf.set(w.id, node)
     return node

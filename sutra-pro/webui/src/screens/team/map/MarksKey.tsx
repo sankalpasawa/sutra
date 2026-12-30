@@ -12,7 +12,7 @@ export const Diamond = ({ made = true }: { made?: boolean }): ReactElement => (
 const MARKS: ReadonlyArray<readonly [State, string]> = [
   ['live', 'a builder is at work'],
   ['done', 'built, and every check passed'],
-  ['next', 'not started'],
+  ['next', 'not started, or waits for its run with your real data'],
   ['ask', 'needs you'],
   ['bad', 'a check failed'],
   ['stop', 'stopped on the way'],

@@ -9,6 +9,7 @@ import { FindBox, Meter, Seg } from '../../../components/ui/controls'
 import { Wf } from '../../../components/ui/lists'
 import { howLong } from '../../../lib/when'
 import { useRun } from '../RunContext'
+import { awaits, flowsIn } from '../map/nest'
 import type { Nest } from '../map/nest'
 import { count, wordOf } from '../map/words'
 import type { Hand } from '../run/hands'
@@ -90,6 +91,8 @@ function Plan({ nest }: { nest: Nest }): ReactElement {
 function Line({ row: { node, level, open }, nest, hands, on, onPress }: { row: PlanRow; nest: Nest; hands: ReadonlyMap<string, Hand>; on: boolean; onPress: () => void }): ReactElement {
   const checks = checksIn(nest, node), failed = checks.run - checks.passed, bad = failed > 0 && node.state === 'bad'
   const one = open === null, hand = hands.get(node.flow?.id ?? '')
+  // a circle that waits says so by its newest version; one of which a part is built has begun
+  const word = one || node.kind === 'versions' ? wordOf(node, hands) : node.state === 'next' && flowsIn(node).some((n) => n.state === 'done' || awaits(n)) ? 'not finished' : SAYS[node.state]
   const press = (e: MouseEvent<HTMLElement>): void => {
     if (!(e.target as HTMLElement).closest('button')) onPress()
   }
@@ -98,10 +101,11 @@ function Line({ row: { node, level, open }, nest, hands, on, onPress }: { row: P
       <div role="cell">
         <button type="button" className="k-lk run-plan-name" style={{ paddingLeft: level * 26 }} aria-expanded={open ?? undefined} onClick={onPress}>
           <span className="run-turn">{!one && <Icon name={open ? 'down' : 'right'} size={14} />}</span>
-          <Mark state={node.state} size={15} label={one ? wordOf(node, hands) : SAYS[node.state]} />
+          <Mark state={node.state} size={15} {...(awaits(node) ? {} : { label: word })} />
           <span className="k-ell k-b5">
             <Wf tag={node.tag} name={node.name} />
           </span>
+          {awaits(node) && <span className="k-t13 k-m k-ell">{word}</span>}
         </button>
       </div>
       <div role="cell" className="k-t13 k-f2">{one && hand ? `Builder ${hand.builder}` : ''}</div>

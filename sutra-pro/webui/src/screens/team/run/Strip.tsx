@@ -6,7 +6,7 @@ import { Icon } from '../../../components/ui/Icon'
 import type { IconName } from '../../../components/ui/Icon'
 import { clock, day } from '../../../lib/when'
 import { useRun } from '../RunContext'
-import { flowsIn } from '../map/nest'
+import { awaits, flowsIn, isMade } from '../map/nest'
 import type { NestNode, Nest } from '../map/nest'
 import { FlowName } from './FlowName'
 import { eventsOf } from './events'
@@ -18,8 +18,11 @@ export const toolIcon = (tool: string): IconName => ICONS.find(([re]) => re.test
 
 /** What can begin as soon as a builder is free: not started, and everything it reads is built, being built or being fixed. */
 export function upNext(nest: Nest, n = 2): NestNode[] {
-  const ready = (id: string): boolean => ['done', 'live', 'bad', 'off'].includes(nest.byId.get(id)?.state ?? 'off')
-  return flowsIn(nest.root).filter((x) => x.state === 'next' && !x.flow?.unbuilt && (x.flow?.reads ?? []).every(ready)).slice(0, n)
+  const ready = (id: string): boolean => {
+    const n = nest.byId.get(id)
+    return !n || isMade(n) || n.state === 'live' || n.state === 'bad'
+  }
+  return flowsIn(nest.root).filter((x) => x.state === 'next' && !awaits(x) && !x.flow?.unbuilt && (x.flow?.reads ?? []).every(ready)).slice(0, n)
 }
 
 /** The words of one event, with its workflow as a button. */

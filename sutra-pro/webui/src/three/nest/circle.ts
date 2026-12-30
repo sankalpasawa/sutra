@@ -7,6 +7,8 @@ export interface NestCircle {
   /** The short name before the name ("W4"), '' when it has none. */
   tag: string
   state: State
+  /** It is made, although its state is that of a thing nobody has begun. */
+  made?: boolean
   /** The number of the builder that is at work on it, or waits with it for you, when the record says so. */
   builder?: number
   /** What stands under the name, '' for nothing. */

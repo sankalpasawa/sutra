@@ -12,7 +12,7 @@ import { ListRow } from '../../../components/ui/lists'
 import { teamRoute } from '../../../lib/routes'
 import { howLong, when } from '../../../lib/when'
 import { useRun } from '../RunContext'
-import { flowsIn } from '../map/nest'
+import { awaits, flowsIn } from '../map/nest'
 import type { Nest, NestNode } from '../map/nest'
 import type { Hand } from '../run/hands'
 import { Coming, FlowLine, NotRead } from './parts'
@@ -43,7 +43,7 @@ export function versionsOf(nest: Nest, hands: ReadonlyMap<string, Hand>, asked: 
   return order
     .map(([cycle, flows], i): Version => {
       const begins = flows.map((n) => hands.get(n.id)?.from).filter((t): t is number => typeof t === 'number')
-      const names = flows.filter((n) => n.state === 'done' || (n.state === 'off' && n.flow?.files.length)).map((n) => n.name)
+      const names = flows.filter((n) => n.state === 'done' || awaits(n) || (n.state === 'off' && n.flow?.files.length)).map((n) => n.name)
       const built = names.length === 0 ? `Nothing of it ${i === order.length - 1 ? 'is built yet' : 'was built'}.` : `${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}.`
       const back = sentBack.get(cycle - 1) ?? 0
       return { no: i + 1, flows, files: new Set(flows.flatMap((n) => n.flow?.files.map((f) => f.path) ?? [])).size, at: begins.length ? Math.min(...begins) : null, what: [asked.get(cycle) ? sentence(asked.get(cycle)!) : back ? `The Reviewer sent ${several(back, 'thing')} back.` : built, after(flows) > i + 1 ? `Version ${after(flows)} took its place.` : ''].filter(Boolean).join(' ') }

@@ -25,7 +25,11 @@ import type { Run } from '../RunContext'
 import { toolIcon } from '../run/Strip'
 import { Coming, Did, Foot, Group, Line, NotRead, Part } from './parts'
 import { useRead } from './useRead'
+import { awaits } from '../map/nest'
+import type { NestNode } from '../map/nest'
 import { capital, dollars, lasting, nameOf, runsOn, several, stampOf } from './words'
+
+const built = (n: NestNode | undefined): boolean => n !== undefined && (n.state === 'done' || awaits(n))
 
 /** What each function is there for. */
 const DOES: Readonly<Record<AgentKey, string>> = {
@@ -85,7 +89,7 @@ function Agent({ who, onClose }: { who: string; onClose: () => void }): ReactEle
   const flow = nest?.byId.get(who) ?? null
   const live = state.status === 'running' ? state.live.find((l) => l.key === who) : undefined
   const agent: TeamAgent | undefined = agents.read.status === 'ready' && Array.isArray(agents.read.data) ? agents.read.data.find((a) => a.agent === who) : undefined
-  const before = hand ? [...hands].filter(([id, h]) => h.builder === hand.builder && id !== who && nest?.byId.get(id)?.state === 'done').map(([id]) => nest!.byId.get(id)!) : []
+  const before = hand ? [...hands].filter(([id, h]) => h.builder === hand.builder && id !== who && built(nest?.byId.get(id))).map(([id]) => nest!.byId.get(id)!) : []
   const mine = state.calls.filter((c) => c.fn === who)
   const calls = agent?.usage?.calls ?? mine.length
   const usd = agent?.usage?.usd ?? mine.reduce((n, c) => n + c.usd, 0)
@@ -143,7 +147,7 @@ function Agent({ who, onClose }: { who: string; onClose: () => void }): ReactEle
         <div className="k-gr">
           {flow ? (
             <p className="k-t14 k-wrap">
-              {live ? 'At work on' : flow.state === 'done' ? 'Built' : 'Last at'}{' '}
+              {live ? 'At work on' : built(flow) ? 'Built' : 'Last at'}{' '}
               <button type="button" className="k-lk blue" onClick={() => go({ side: 'workflow', of: flow.id })}>
                 <Wf tag={flow.tag} name={flow.name} />
               </button>

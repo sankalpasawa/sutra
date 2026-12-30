@@ -257,6 +257,16 @@ describe('how a run stands', () => {
     expect(standingOf(facts({ state, nest: four(4) }))).toMatchObject({ h1: 'Studio is done, with 2 open points.', sub: '2 of 4 things you asked for are met. 4 of 4 checks passed.' })
   })
 
+  it('a workflow that waits for its run with your real data is not counted as built, and a finished run names it as open', () => {
+    const nest = nestOf([flow('W-1'), flow('W-2', { awaitsRealRun: true })])
+    const stopped = standingOf(facts({ state: st({ status: 'waiting', outcome: 'Stopped: stopped on request' }), nest }))
+    expect(stopped.sub).toMatch(/^1 of 2 workflows is built and safe\./)
+    expect(stopped.step).toBe(3) // nothing is left to build
+    const over = st({ status: 'done', outcome: "Done with open items: W-2's real run has not run" })
+    expect(openOf(over).map((p) => p.text)).toEqual(['The run of W2 with real data has not happened.'])
+    expect(standingOf(facts({ state: over, nest })).h1).toBe('Studio is done, with 1 open point.')
+  })
+
   it('nobody is at work in a run that does not run, whatever its record says', () => {
     const at_work = { live: live({ audit: T0 }) }
     expect([st({ status: 'running', ...at_work }).live.length, st({ status: 'waiting', ...at_work }).live.length]).toEqual([1, 0])
@@ -275,6 +285,8 @@ describe('what comes next', () => {
     const waiting = (id: string, ...reads: string[]): MapWorkflow => flow(id, { status: 'registered', checks: { passed: 0, run: 0 }, reads })
     const nest = nestOf([flow('W-0', { status: 'failed', unbuilt: true, checks: { passed: 0, run: 0 } }), flow('W-1'), flow('W-2', { checks: { passed: 1, run: 3 } }), flow('W-3', { status: 'running' }), waiting('W-4', 'W-1', 'W-2', 'W-3'), waiting('W-5', 'W-4'), waiting('W-6')], ['W-2', 'W-3'])
     expect(upNext(nest).map((n) => n.id)).toEqual(['W-4', 'W-6'])
+    // built is built for the next one, also while it waits for your real data
+    expect(upNext(nestOf([flow('W-1', { awaitsRealRun: true }), waiting('W-2', 'W-1')])).map((n) => n.id)).toEqual(['W-2'])
   })
 })
 

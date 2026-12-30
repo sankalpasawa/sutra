@@ -65,6 +65,11 @@ def test_a_fix_the_engine_names_only_as_fix_of_and_a_real_run_that_a_later_one_t
     assert [by[w]["later"] for w in ("W-3", "W-4", "W-5")] == ["W-5", None, None]
 
 
+def test_a_built_workflow_that_waits_for_its_run_with_real_data_says_so(run):
+    _, w = run([wf("W-1", "A", awaiting_real_run=True), wf("W-2", "B", awaiting_real_run=False), wf("W-3", "C"), wf("W-4", "D", status="failed", awaiting_real_run=True)])
+    assert {k: v["awaiting_real_run"] for k, v in w.items()} == {"W-1": True, "W-2": False, "W-3": False, "W-4": False}
+
+
 def test_a_workflow_that_nobody_ever_began_is_unbuilt_and_one_whose_builder_gave_up_failed(run):
     _, by = run([wf("W-1", "a", status="failed", failure=["parked", "its builder could not do it"], charged=True, calls_used=3), wf("W-2", "b", status="failed", failure=["parked", "it needs a"]),
                  wf("W-3", "c", status="failed", failure=["no_build", "nothing"]), wf("W-4", "d", status="failed"), wf("W-5", "e", failure=["parked", "it needed a"])])

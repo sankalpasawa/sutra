@@ -32,6 +32,18 @@ describe('the plan as a list', () => {
     expect(page.went).toEqual([{ side: 'workflow', of: 'W-2' }])
   })
 
+  it('one that waits for its run with your real data says so, is not counted as built, and has its own place in the choice', async () => {
+    const real = { awaitsRealRun: true }
+    boot({ flows: [flow('W-1', { name: 'Read' }), flow('W-2', { name: 'Send', ...real })] })
+    expect(await screen.findByText('1 of 2 workflows built')).toBeInTheDocument()
+    expect(rows()[1]).toBe('W2 Sendbuilt, waits for its run with your real data3')
+    cleanup()
+    boot({ flows: [...MANY.slice(0, 15), flow('W-16', { name: 'Send', ...real })] })
+    expect(screen.getAllByRole('radio').map((r) => r.closest('label')!.textContent)).toEqual(['All 16', 'Done 10', 'Waits for real data 1', 'Not started 5'])
+    fireEvent.click(screen.getByRole('radio', { name: 'Waits for real data 1' }))
+    expect(rows()).toHaveLength(1)
+  })
+
   it('finds a workflow by its name, and says when none fits', () => {
     boot({ flows: FEW })
     const find = screen.getByRole('searchbox', { name: 'Find a workflow' })

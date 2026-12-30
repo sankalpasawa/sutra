@@ -6,6 +6,7 @@ import { Mark } from '../../../components/ui/Mark'
 import type { Hand } from '../run/hands'
 import { capital, doesOf, several, standsNow } from '../side/words'
 import { Diamond } from './MarksKey'
+import { isMade } from './nest'
 import type { NestNode, Through } from './nest'
 import { count, filesLine, fullName, noteOf, teamsIn } from './words'
 
@@ -87,7 +88,7 @@ export function RunCard({ node, through, made, hands, live, ended, folded, now, 
   )
   if (node.kids.length === 0) {
     if (whole) return <Card label={node.name} folded={folded} sign={<Sign icon="box" />} title={title} sub={live ? 'No workflow yet' : 'It ended before a workflow was planned'} />
-    const waits = (flow?.reads ?? []).map((id) => through.from.find((f) => f.by.id === id)?.by).filter((n): n is NestNode => n !== undefined && n.state !== 'done' && n.state !== 'off')
+    const waits = (flow?.reads ?? []).map((id) => through.from.find((f) => f.by.id === id)?.by).filter((n): n is NestNode => n !== undefined && !isMade(n))
     return (
       <Card label={fullName(node)} folded={folded} title={title} sub={!flow && node.says !== undefined ? `${capital(node.says)}.` : standsNow(node, flow ? hands.get(flow.id) : undefined, waits, now)} sign={<span className="k-avx"><Mark state={node.state} /></span>}>
         {flow && doesOf(flow) && <p className="rm-for">{doesOf(flow)}</p>}

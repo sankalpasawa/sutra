@@ -3,7 +3,7 @@ import type { ChatRow, TeamState } from '../../../api/teamRun'
 import type { State } from '../../../components/ui/Mark'
 import { day, howLong } from '../../../lib/when'
 import type { NestNode, Nest } from '../map/nest'
-import { flowsIn } from '../map/nest'
+import { awaits, flowsIn } from '../map/nest'
 import { isReady, isRunning, questionOf, settled } from '../phase'
 import type { TeamAsks } from '../phase'
 import { SIGNED_OUT, lastMoment } from './events'
@@ -61,9 +61,11 @@ export function standingOf(f: Facts): Standing {
   const safe = state.saved ? `${built}${ended ? ` It ended ${on}.` : ''}`.trim() : !total ? 'Nothing is lost.' : done === 0 ? 'Nothing is built yet.' : `${done} of ${several(total, 'workflow')} ${done === 1 || total === 1 ? 'is' : 'are'} built and safe.`
   const further = (words: string): string => (state.saved ? safe : `${safe} ${words}`)
   const doing = state.step <= 1 ? 0 : state.step <= 5 ? 1 : state.step === 6 ? 2 : 3
+  // one that waits for its run with your real data has nothing left to build
+  const made = done + (nest ? flowsIn(nest.root).filter(awaits).length : 0)
   // Build is behind the run only when every workflow that counts is built; a run that stands still stands at the first step that is not done
   // the question before a send comes when all of it was tried and checked: only the sending is left
-  const step = isSend(state) ? 3 : total === 0 ? (nest ? doing : Math.min(doing, 2)) : done < total ? (doing < 2 && (isRunning(state) || done === 0) ? doing : 2) : isRunning(state) ? doing : 3
+  const step = isSend(state) ? 3 : total === 0 ? (nest ? doing : Math.min(doing, 2)) : made < total ? (doing < 2 && (isRunning(state) || made === 0) ? doing : 2) : isRunning(state) ? doing : 3
   const at = (kind: Kind, badge: State, word: string, h1: string, sub: string, now = step): Standing => ({ kind, badge, word: state.saved ? 'Earlier run' : word, h1, sub, step: now })
 
   if (isReady(state)) {

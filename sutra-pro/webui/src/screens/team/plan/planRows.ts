@@ -1,10 +1,10 @@
 import type { State } from '../../../components/ui/Mark'
-import { flowsIn, pathTo } from '../map/nest'
+import { awaits, flowsIn, pathTo } from '../map/nest'
 import type { Nest, NestNode } from '../map/nest'
 import type { Hand } from '../run/hands'
 
 /** Which workflows the list shows: all, or those in one state. A stopped one has begun, and is told apart from one that nobody has touched. */
-export type Pick = 'all' | Extract<State, 'live' | 'ask' | 'bad' | 'stop' | 'done' | 'next'>
+export type Pick = 'all' | 'real' | Extract<State, 'live' | 'ask' | 'bad' | 'stop' | 'done' | 'next'>
 export const PICKS: ReadonlyArray<{ value: Pick; words: string }> = [
   { value: 'all', words: 'All' },
   { value: 'live', words: 'At work' },
@@ -12,8 +12,11 @@ export const PICKS: ReadonlyArray<{ value: Pick; words: string }> = [
   { value: 'bad', words: 'Failed' },
   { value: 'stop', words: 'Stopped' },
   { value: 'done', words: 'Done' },
+  { value: 'real', words: 'Waits for real data' },
   { value: 'next', words: 'Not started' },
 ]
+
+const pickOf = (n: NestNode): Pick | State => (awaits(n) ? 'real' : n.state)
 
 export interface PlanRow {
   node: NestNode
@@ -24,8 +27,8 @@ export interface PlanRow {
 
 /** How many workflows of a run are in each state; `all` are those that still count. */
 export function countsOf(nest: Nest): Record<Pick, number> {
-  const counts: Record<Pick, number> = { all: nest.root.total, live: 0, ask: 0, bad: 0, stop: 0, done: 0, next: 0 }
-  for (const n of flowsIn(nest.root)) if (n.state in counts) counts[n.state as Pick] += 1
+  const counts: Record<Pick, number> = { all: nest.root.total, live: 0, ask: 0, bad: 0, stop: 0, done: 0, real: 0, next: 0 }
+  for (const n of flowsIn(nest.root)) if (pickOf(n) in counts) counts[pickOf(n) as Pick] += 1
   return counts
 }
 
@@ -46,7 +49,7 @@ export function firstOpen(nest: Nest, hands: ReadonlyMap<string, Hand>, of = '')
 export function rowsOf(nest: Nest, { open, pick, find }: { open: ReadonlySet<string>; pick: Pick; find: string }): PlanRow[] {
   const words = find.trim().toLowerCase()
   const sifted = pick !== 'all' || words !== ''
-  const fits = (n: NestNode): boolean => (pick === 'all' || n.state === pick) && (words === '' || `${n.tag} ${n.name}`.toLowerCase().includes(words))
+  const fits = (n: NestNode): boolean => (pick === 'all' || pickOf(n) === pick) && (words === '' || `${n.tag} ${n.name}`.toLowerCase().includes(words))
   const rows = (nodes: readonly NestNode[], level: number): PlanRow[] =>
     nodes.flatMap((node): PlanRow[] => {
       if (node.kids.length === 0) return !sifted || fits(node) ? [{ node, level, open: null }] : []

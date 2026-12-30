@@ -166,7 +166,7 @@ export const holeOf = (at: Placement): number => Math.min(at.root.r, ...at.root.
 const isTeam = (n: Placed): boolean => n.depth === 1 && n.c.tag === ''
 export const begun = (c: Placed['c']): string => {
   const all = (k: Placed['c']): Placed['c'][] => (k.kids.length ? k.kids.flatMap(all) : [k]), leaves = all(c)
-  return `${leaves.filter((k) => k.state !== 'next').length} of ${leaves.length} begun`
+  return `${leaves.filter((k) => k.state !== 'next' || k.made).length} of ${leaves.length} begun`
 }
 /** The circles in `n`, and the marks on their edges, as the camera sees them: what stands in the middle of `n` keeps clear of them. */
 function aroundMiddle(n: Placed, v: Look): Disc[] {

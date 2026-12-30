@@ -4,9 +4,9 @@
         purpose, stage, cycle   from workflows.json, as the plan and the engine wrote them. `purpose` says what was missing before the work began
         covers                  what you asked for that it takes care of, in the words of the charter (`covers_text`)
         method                  how the plan says it is made: the steps of its first atom that has any
-        plans                   the files that the plan says it makes, named before it begins
         later                   the workflow that took its place (`superseded_by`), or that took over its real run when that failed (`real_run_retired_by`)
         revises                 the workflow whose work it fixes (`revises`, or `fix_of` as the engine names it for a fault of the review)
+        awaiting_real_run       it is built, and its program has not run with the real data yet: it does not count as built (`j2_studio.UNSETTLED`)
         unbuilt                 nobody ever began it: the engine gave it up because something that it needs was not built
         files                   the files it wrote: [{path, size, t}], from workflow_artifacts.jsonl; for a run from before that file, the
                                 outputs of its plan that stand in the run folder
@@ -118,10 +118,10 @@ def links(d, m):
     for f in m["workflows"]:
         w = rows.get(f["id"], {"id": f["id"]})
         flows.append({**f, "purpose": w.get("purpose") or "", "covers": [clip(c) for c in w.get("covers_text") or []], "method": method(w),
-                      "plans": [str(o).replace("\\", "/") for o in w.get("outputs") or []],
                       "stage": w.get("stage") or "", "cycle": w.get("cycle"),
                       "later": _known(rows, w.get("superseded_by"), w.get("status") == "failed" and w.get("real_run_retired_by")),
                       "revises": _known(rows, w.get("revises"), w.get("fix_of")),
+                      "awaiting_real_run": w.get("status") == "done" and bool(w.get("awaiting_real_run")),
                       "unbuilt": w.get("status") == "failed" and (w.get("failure") or [""])[0] == "parked" and not w.get("charged") and not w.get("calls_used"),
                       "files": list(made.get(f["id"], {}).values()), "plans": _plans(w), "given": _given(w, made, f.get("reads") or [])})
     return {**m, "workflows": flows, "groups": _groups(d, rows)}

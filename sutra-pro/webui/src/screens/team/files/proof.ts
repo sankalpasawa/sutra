@@ -1,7 +1,7 @@
 import type { State } from '../../../components/ui/Mark'
-import { flowsIn } from '../map/nest'
+import { awaits, flowsIn, isMade } from '../map/nest'
 import type { Nest, NestNode } from '../map/nest'
-import { several } from '../side/words'
+import { capital, several } from '../side/words'
 
 /** What the checks say about a file: its state, and the sentence. */
 export interface Proof {
@@ -21,5 +21,6 @@ export function proofOf(makers: readonly NestNode[]): Proof | null {
   if (bad.length > 0) return { state: 'bad', words: failed > 0 ? `${failed} of ${several(all, 'check')} failed` : 'It did not pass its checks' }
   if (all === 0) return null
   if (makers.every((n) => n.state === 'done')) return { state: 'done', words: 'Its checks passed' }
+  if (makers.every(isMade)) return { state: 'next', words: capital(makers.find(awaits)!.says!) }
   return { state: 'live', words: `${makers.reduce((sum, n) => sum + passed(n), 0)} of ${several(all, 'check')} passed so far` }
 }
