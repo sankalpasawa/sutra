@@ -106,9 +106,10 @@ def test_the_last_status_says_a_team_finished_once_it_is_idle_again(built, store
 def test_it_tells_work_that_ended_with_the_app_from_a_fault_and_from_your_stop(built, store, status, outcome, by, closed):
     task = add_task(built, 1, "web", status, run="j2-20261104-100001-aaaa")
     built.sql("UPDATE tasks SET outcome = ?, settings_json = ? WHERE id = ?", outcome, json.dumps({"_stopped_by": by} if by else {}), task)
-    assert store.get("web").app_closed is closed
+    assert (store.get("web").app_closed, store.get("web").closed_runs) == (closed, ["j2-20261104-100001-aaaa"] if closed else [])
     add_task(built, 2, "web", "queued")
     assert store.get("web").app_closed is False          # only the newest work counts
+    assert store.get("web").closed_runs == (["j2-20261104-100001-aaaa"] if closed else [])       # a run that goes on from it still has its chat, and its stop in it
 
 
 def test_the_list_is_in_chart_order_and_an_unknown_department_is_not_found(built, store):

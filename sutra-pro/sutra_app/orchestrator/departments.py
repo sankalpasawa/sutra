@@ -154,6 +154,7 @@ class DepartmentStore:
             f"SELECT id FROM tasks WHERE dept_id = ? AND status IN ({marks}) ORDER BY created_at DESC, rowid DESC LIMIT 1",
             (dept_id, *LIVE_STATUSES)).fetchone()
         last = conn.execute("SELECT id, status, outcome, settings_json FROM tasks WHERE dept_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1", (dept_id,)).fetchone()
+        ended = conn.execute("SELECT run_id, settings_json, outcome FROM tasks WHERE dept_id = ? AND run_id IS NOT NULL AND status IN ('stopped','crashed') ORDER BY created_at DESC, rowid DESC LIMIT 50", (dept_id,)).fetchall()
         chips: list[FunctionChip] = []
         for fn in FUNCTIONS:
             found = conn.execute("SELECT state, chat_session_id FROM graph_nodes WHERE id = ?", (function_node_id(dept_id, fn),)).fetchone()
@@ -162,7 +163,8 @@ class DepartmentStore:
         return DepartmentOut(
             id=dept_id, name=node["name"], purpose=node["purpose"], node_status=graph["state"] if graph is not None else "idle",
             live_task_id=live["id"] if live is not None else None, last_status=last["status"] if last is not None else None, last_task_id=last["id"] if last is not None else None, project_id=projects[dept_id]["id"] if dept_id in projects else None, session_id=graph["chat_session_id"] if graph is not None else None,
-            app_closed=last is not None and last["status"] in ("stopped", "crashed") and closed_by_app(last["settings_json"], last["outcome"]), functions=chips)
+            app_closed=last is not None and last["status"] in ("stopped", "crashed") and closed_by_app(last["settings_json"], last["outcome"]),
+            closed_runs=[r["run_id"] for r in ended if closed_by_app(r["settings_json"], r["outcome"])], functions=chips)
 
     # ---- invariant I4 ------------------------------------------------------------------------------------------------
 

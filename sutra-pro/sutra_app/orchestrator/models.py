@@ -674,6 +674,7 @@ class DepartmentOut(Value):
     last_status: TaskStatus | None = None          # the newest task's status: a team whose last run is done shows Done once it is idle again
     last_task_id: TaskId | None = None             # D699: the newest task, the one "Continue from where it stopped" continues
     app_closed: bool = False                       # that task ended because the app was closed: nothing broke, and the owner did not stop it (D896)
+    closed_runs: Annotated[list[RunId], Field(max_length=50)] = []         # the runs that ended this way, the newest first: a run that goes on from one of them keeps its chat, and its stop in it (D896)
     session_id: SessionId | None = None
     project_id: ProjectId | None = None            # the newest project that it is one of several teams of: lists show the team inside of it (D896)
     functions: Annotated[list[FunctionChip], Field(max_length=5)] = []

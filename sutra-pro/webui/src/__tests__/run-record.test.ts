@@ -175,9 +175,24 @@ describe('what happened', () => {
       expect(s).toMatchObject({ kind: 'stopped', badge: 'stop', h1: 'You stopped it.' })
     })
     it('keeps its own words when the app was closed, and an error before new work stays an error', () => {
-      expect(told({ last_status: 'stopped', app_closed: true })).toEqual(['The app was closed while it ran.'])
+      expect(told({ last_status: 'stopped', closed_runs: [RUN] })).toEqual(['The app was closed while it ran.'])
       expect(told({ last_status: 'stopped' }, {}, [said(1, 'system', "Stopped: KeyError: 'atom'", '09:20:04', false), said(2, 'user', 'Go on', '09:21:00')])).toEqual(['Something went wrong, and the run stopped.'])
     })
+  })
+  it('each stop keeps its own words when the run goes on: the app was closed over one part, and you stopped the other', () => {
+    const [first, second] = [runAt(T0 - 2 * 86_400), runAt(T0 - 86_400)]
+    const chat = [
+      said(1, 'user', 'Build it'), said(2, 'system', 'Stopped: budget reached, $5 of $5.', '09:10:00', false), said(3, 'user', 'Option 1', '09:12:00'),
+      said(4, 'system', 'Stopped: ModelError: the model port was closed', '09:20:00', false), said(5, 'system', 'Stopped: stopped on request.', '09:20:00', false),
+      said(6, 'system', `Continuing run ${first}, which stopped before it finished`, '09:00:01', false), said(7, 'user', 'Build it', '09:00:01'), said(8, 'system', 'Stopped: stopped on request.', '09:20:00', false),
+      said(9, 'system', `Continuing run ${second}, which stopped before it finished`, '09:00:01', false), said(10, 'user', 'Build it', '09:00:01'),
+    ]
+    const stops = (closed_runs: string[], rows = chat, run = RUN): string[] =>
+      eventsOf({ state: st({ status: 'running', run_id: run }), chat: rows, nest: null, hands: new Map(), dept: { last_status: 'running', closed_runs } }).filter((e) => e.sign === 'stop').map((e) => e.before)
+    const BUDGET = 'The run stopped: its budget was reached.', CLOSED = 'The app was closed while it ran.', YOURS = 'You stopped it.'
+    expect(stops([first], chat.slice(0, 5), first)).toEqual([CLOSED, BUDGET])
+    expect(stops([first])).toEqual([YOURS, CLOSED, BUDGET])
+    expect(stops([second])).toEqual([CLOSED, YOURS, BUDGET])
   })
   it.each([
     [T0 + 3600 * 3 - 60, 'Just now'], [T0, 'This morning'], [T0 - 86_400, 'Yesterday'], [T0 - 2 * 86_400, 'On Sunday'], [T0 - 7 * 86_400, 'On 24 Nov'],

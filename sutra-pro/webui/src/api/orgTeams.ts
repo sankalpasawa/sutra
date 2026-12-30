@@ -33,6 +33,8 @@ export interface DepartmentWire {
   last_task_id?: string | null
   /** Its newest work ended because the app was closed: nothing broke, and nobody pressed Stop. */
   app_closed?: boolean
+  /** The runs of it that ended this way. */
+  closed_runs?: readonly string[]
   session_id?: string | null
   /** The newest project that it is one of several teams of. */
   project_id?: string | null

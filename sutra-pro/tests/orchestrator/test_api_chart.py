@@ -186,7 +186,7 @@ def test_the_department_list_and_one_department(client, built):
     assert [r.id for r in rows] == ["sales", "web"] and len(rows[0].functions) == 5
     one = client.get("/api/departments/web")
     assert one.status_code == 200 and DepartmentOut.model_validate(one.json()).id == "web"
-    assert set(one.json()) == {"id", "name", "purpose", "node_status", "live_task_id", "last_status", "last_task_id", "app_closed", "session_id", "project_id", "functions"}      # D699: last_task_id, D896: project_id, app_closed
+    assert set(one.json()) == {"id", "name", "purpose", "node_status", "live_task_id", "last_status", "last_task_id", "app_closed", "closed_runs", "session_id", "project_id", "functions"}      # D699: last_task_id, D896: project_id, app_closed, closed_runs
     error_of(client.get("/api/departments/ghost"), 404, "not_found")
     error_of(client.get("/api/departments/menu"), 404, "not_found")
     error_of(client.get("/api/departments/has space"), 422, "validation")

@@ -51,13 +51,20 @@ const GOES_ON = /^Continuing (?:from )?run (j2-[\w-]+)/
 /** This run goes on from an earlier one, whose time and money it does not count. */
 export const goesOn = (chat: readonly ChatRow[]): boolean => chat.some((m) => m.who === 'system' && GOES_ON.test(m.text))
 
-/** The moment of every row of the chat. A run that goes on from an earlier one takes its chat along: the line that says so names the run that the rows before it belong to. */
-export function momentsOf(runId: string, chat: readonly ChatRow[]): Array<number | null> {
+/** The run that every row of the chat belongs to. A run that goes on from an earlier one takes its chat along: the line that says so names the run that the rows before it belong to. */
+export function runsOf(runId: string, chat: readonly ChatRow[]): string[] {
   const before = chat.map((m) => (m.who === 'system' && GOES_ON.exec(m.text)?.[1]) || '')
   const runs = [...before.filter(Boolean), runId]
-  let at = dater(runs.shift()!)
+  let run = runs.shift()!
+  return before.map((goes) => (goes ? (run = runs.shift()!) : run))
+}
+
+/** The moment of every row of the chat. */
+export function momentsOf(runId: string, chat: readonly ChatRow[]): Array<number | null> {
+  const of = runsOf(runId, chat)
+  let at = dater(of[0] ?? runId)
   return chat.map((m, i) => {
-    if (before[i]) at = dater(runs.shift()!)
+    if (i > 0 && of[i] !== of[i - 1]) at = dater(of[i]!)
     return at(m.t)
   })
 }

@@ -10,7 +10,7 @@ import { brokeOff } from '../../../lib/projectText'
 import { beganAt } from '../../../lib/when'
 import type { Nest, NestNode } from '../map/nest'
 import { awaits, flowsIn } from '../map/nest'
-import { PAUSE, endsOf, momentsOf } from './hands'
+import { PAUSE, endsOf, momentsOf, runsOf } from './hands'
 import type { Hand } from './hands'
 import type { RunTab } from '../RunContext'
 
@@ -78,8 +78,8 @@ interface Facts {
   hands: ReadonlyMap<string, Hand>
   /** The run is one team's part of a project: its first words came from the project's plan, not from you. */
   part?: boolean
-  /** The server knows whether you stopped it, or closed the app over it. */
-  dept?: Pick<DepartmentWire, 'last_status' | 'app_closed'>
+  /** The server knows whether you stopped it, and which of its runs ended because the app was closed. */
+  dept?: Pick<DepartmentWire, 'last_status' | 'closed_runs'>
 }
 
 /** What happened in the run, the newest first: what you wrote and answered, the plan, every workflow that was finished or failed, every check of the whole,
@@ -95,7 +95,9 @@ function written({ state, chat, nest, hands, part, dept }: Facts): RunEvent[] {
   const out: RunEvent[] = []
   const at = momentsOf(state.runId, chat), calls = dated(state)
   let request = '', choices: string[] | null = null, stop: RunEvent | null = null, yours = false
-  const last = lastYours(chat)
+  const last = lastYours(chat), runs = runsOf(state.runId, chat)
+  // the app closed over the run of this row, and it is about the end of that run: you wrote nothing more in it
+  const byApp = (i: number): boolean => dept?.closed_runs?.includes(runs[i]!) === true && !chat.some((m, k) => k > i && runs[k] === runs[i] && m.who === 'user')
   for (const [i, m] of chat.entries()) {
     const t = at[i] ?? null
     if (t === null || !m.text) continue
@@ -122,7 +124,7 @@ function written({ state, chat, nest, hands, part, dept }: Facts): RunEvent[] {
         if (same) out.splice(out.indexOf(stop!), 1)
         // your Stop breaks off what is under way, and a line of the record can name that as the reason
         yours = ON_REQUEST.test(why) || (same && yours) || (ended && dept?.last_status === 'stopped' && brokeOff(why) === '')
-        out.push((stop = event(key, t, '', ended && dept?.app_closed ? APP_CLOSED : yours ? 'You stopped it.' : stopWords(why), { sign: 'stop' })))
+        out.push((stop = event(key, t, '', byApp(i) ? APP_CLOSED : yours ? 'You stopped it.' : stopWords(why), { sign: 'stop' })))
       }
     }
   }
