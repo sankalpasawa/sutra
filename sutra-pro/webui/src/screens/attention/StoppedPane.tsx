@@ -48,7 +48,7 @@ export function StoppedPane({ row, aside, onStarted, onLetBe }: { row: HeadsUpRo
   const { busy, refused, press } = usePress()
   const name = row.deptName || 'The project', missed = unanswered(row) !== undefined
   const known = SIGNED_OUT.test(row.outcome) || /^the app was closed/i.test(row.outcome)
-  const start = (which: string, act: (id: string) => Promise<void>, said: string): void =>
+  const start = (which: string, act: (id: string) => Promise<unknown>, said: string): void =>
     press(
       which,
       async () => {

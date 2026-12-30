@@ -3,6 +3,7 @@ import { api } from './client'
 import { parseBudget } from './engineSettings'
 import { answerApproval, systemCheck, systemSkip } from './project'
 import type { ApprovalDecision } from './project'
+import type { TaskOut } from './startFrom'
 
 /** Attention: what waits for the owner, what happened to the teams lately, and the answers.
  *
@@ -246,10 +247,8 @@ export async function decide(item: Pick<NeedsYouItem, 'sessionId' | 'messageId' 
   return after?.project?.status ?? ''
 }
 
-/** The work of a stopped run once more, from the start. */
-export async function retryTask(taskId: string): Promise<void> {
-  await api.post(`/api/tasks/${encodeURIComponent(taskId)}/retry`)
-}
+/** The work of a stopped run once more, from the start: the same words, budget and files. */
+export const retryTask = (taskId: string): Promise<TaskOut> => api.post<TaskOut>(`/api/tasks/${encodeURIComponent(taskId)}/retry`)
 
 /* ------------------------- D423: the dollar raise ------------------------- */
 

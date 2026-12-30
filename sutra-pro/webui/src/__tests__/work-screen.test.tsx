@@ -187,11 +187,15 @@ describe('one that stands open', () => {
     await waitFor(() => expect(h.calls().filter((c) => c.method === 'POST').map((c) => [c.url, c.body])).toEqual([['/api/tasks', { dept_id: SIX[5].dept, text: 'Only the photos' }]]))
   })
 
-  it('a request that the list has only the beginning of is not put in the box', async () => {
-    await openSix({ 'GET /api/work?limit=25': [{ ...SIX[5], request: 'x'.repeat(2000) }] }, `/work?open=task%3A${DRIVE}`)
+  it.each([['as it was', String(SIX[5].request)], ['too long for the list, which has only its beginning', 'x'.repeat(2000)]])('a request %s goes again with its budget and its files', async (_, request) => {
+    const AGAIN = `/api/tasks/${DRIVE}/retry`
+    const h = await openSix({ 'GET /api/work?limit=25': [{ ...SIX[5], request }], 'GET /api/connectors/setup': { ready: true, providers: {} }, [`POST ${AGAIN}`]: { id: 'tsk_00000000beef', dept_id: 'ops', status: 'queued' } }, `/work?open=task%3A${DRIVE}`)
     fireEvent.click(within(panel()).getByRole('button', { name: 'Start it new' }))
-    expect(within(panel()).getByRole('textbox', { name: 'What you want' })).toHaveValue('')
-    expect(within(panel()).getByRole('button', { name: 'Start' })).toBeDisabled()
+    expect(panel()).toHaveTextContent('From the first step, with the same budget and files.')
+    expect(within(panel()).queryAllByRole('textbox', { name: 'What you want' })).toHaveLength(request.length < 2000 ? 1 : 0)
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Start' }))
+    await waitFor(() => expect(h.calls().filter((c) => c.method === 'POST').map((c) => c.url)).toEqual([AGAIN]))
+    expect(await screen.findByText(/starts it as soon as the work before it is over\./)).toBeInTheDocument()
   })
 
   it('only work that finished is started from', async () => {
