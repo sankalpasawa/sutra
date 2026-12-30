@@ -612,6 +612,7 @@
      "chats"
     ],
     "summary": "The messages of a session, oldest first",
+    "description": "The files of an owner's line say whether the store still has them (`kept`): only those can go with another request.",
     "operationId": "get_messages_api_chats__sid__messages_get",
     "parameters": [
      {
