@@ -11,5 +11,14 @@
     "doc_rows": 0,
     "truncated": false,
     "generated_at": "2026-12-05T00:00:00Z"
+  },
+  "/api/vault/graph?scope=global": {
+    "scope": "global",
+    "center": null,
+    "nodes": [],
+    "edges": [],
+    "truncated": false,
+    "clustered": false,
+    "expand": null
   }
 }

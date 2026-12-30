@@ -98,3 +98,8 @@
   .vt.has-note .vt-side { display: none; }
   .vt-back { display: inline-flex; margin: 8px 0 0 12px; }
 }
+@media (max-width: 640px) {
+  /* the actions of the bar go under its name, and the filter stands over the zoom */
+  .k-pg:has(.vt) > .k-tb { height: auto; min-height: var(--bar-h); flex-wrap: wrap; gap: 4px 8px; padding-block: 8px; }
+  .vt-whole.narrow .vt-filter { bottom: 58px; }
+}

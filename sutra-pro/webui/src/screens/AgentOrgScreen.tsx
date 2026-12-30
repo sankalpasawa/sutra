@@ -79,7 +79,7 @@ export function AgentOrgScreen(): ReactElement {
 
   const pending = waitingChanges(org.changes.data), empty = org.status === 'ready' && org.teams.length === 0
   const word = view === 'changes'
-    ? { h1: pending.length ? `${pending.length} ${pending.length === 1 ? 'change waits' : 'changes wait'} for your yes.` : 'Nothing waits for your yes.', sub: 'A team is added, moved or joined only when you agree.' }
+    ? { h1: !org.changes.data ? 'What changed among your teams' : pending.length ? `${pending.length} ${pending.length === 1 ? 'change waits' : 'changes wait'} for your yes.` : 'Nothing waits for your yes.', sub: 'A team is added, moved or joined only when you agree.' }
     : { h1: org.status === 'loading' ? 'Your teams' : headline(org.teams), sub: 'Everyone who works for you, and what they are busy with.' }
 
   const body = (): ReactElement => {

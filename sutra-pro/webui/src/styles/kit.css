@@ -239,6 +239,7 @@ button.k-li:hover { background: var(--faint); color: var(--fg); }
   .k-tb > .k-tabs { order: 1; flex: 1 0 100%; }
   .k-tb > .k-tabs > .k-tab { flex: 1; justify-content: center; }
   .k-tb > .k-tabs > .k-tab > .icon { display: none; }
+  .k-tools > .k-sg { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .k-sk { animation: none; }

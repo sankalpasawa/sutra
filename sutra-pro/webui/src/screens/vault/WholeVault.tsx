@@ -88,7 +88,7 @@ function Drawn({ map, links, sets, text, picked, onPick, onRead }: { map: VaultM
   }, [sets, links])
   const kinds = useMemo(() => [...new Set(sets.flatMap((s) => s.notes.map((n) => map.at.get(n.path)!.note.kind)))], [map, sets])
   const w = size?.w ?? 0, h = size?.h ?? 0, wide = w >= NARROW
-  const inset = useMemo(() => ({ left: wide ? Math.max(12, Math.min(100, w - CARDS - h)) : 12, right: wide ? CARDS : 12, top: 22, bottom: wide ? 34 : 64 }), [wide, w, h])
+  const inset = useMemo(() => ({ left: wide ? Math.max(12, Math.min(100, w - CARDS - h)) : 12, right: wide ? CARDS : 12, top: 22, bottom: wide ? 34 : w < 560 ? 106 : 64 }), [wide, w, h])
   const at = map.at.get(picked), mine = at && degree(links, picked), all = sets.reduce((n, s) => n + s.notes.length, 0)
   const light = (path: string): void => controls.current?.light(path)
 

@@ -83,3 +83,13 @@
   .org-changes > .k-col { width: 100%; }
   .org-look { width: 100%; }
 }
+@media (max-width: 640px) {
+  /* Two lines a team: its name with its state, then what it is for. */
+  .org-list .k-tr { grid-template-columns: minmax(0, 1fr) auto; padding-block: 6px; }
+  .org-list .k-tr > :nth-child(2) { grid-area: 2 / 1 / auto / span 2; }
+  .org-list .k-tr > :nth-child(3) { grid-area: 1 / 2; }
+  .org-list .k-tr > :nth-child(n + 4),
+  .org-list .k-tr.th { display: none; }
+  .org-key { left: 16px; bottom: 56px; }
+  .rs > .k-side { max-width: calc(100vw - var(--sidebar-w-collapsed)); }
+}

@@ -17,8 +17,8 @@ import { useRead } from '../team/side/useRead'
 import type { OrgTeam } from './teams'
 import type { Org } from './useOrg'
 
-/** So many stand open; the ones before them come with a press. */
-const FIRST = 7
+/** So many changes stand open, and so many points that are worth a look; the others come with a press. */
+const FIRST = 7, LOOKS = 6
 
 export const waitingChanges = (list: readonly Change[] | null): Change[] => (list ?? []).filter((c) => c.status === 'pending_approval')
 
@@ -42,8 +42,14 @@ function what(c: Change, teams: ReadonlyMap<string, OrgTeam>): ReactElement {
 }
 const iconOf = (c: Change): IconName => (c.status !== 'applied' ? 'x' : c.archived.length ? 'archive' : c.moved.length ? 'folder' : c.added.length > 1 ? 'users' : c.added.length ? 'plus' : 'pen')
 
+const TO_DO: Record<string, string> = { Added: 'Add', Moved: 'Move', Renamed: 'Rename', Changed: 'Change', Merged: 'Merge', Split: 'Split' }
+/** The log writes a change down as done ("Added the Web team"). One that still waits is not done, so it is said as a thing to do. */
+const toDo = (summary: string): string => summary.replace(/(^|; )([A-Z][a-z]+)\b/g, (all, gap: string, verb: string) => (TO_DO[verb] ? gap + TO_DO[verb] : all))
+/** A project that you made says so in its first line already. */
+const OWN = /^(New project|The owner made the project) /
+
 /** One change that waits for your yes. */
-function Asking({ c, onDone }: { c: Change; onDone: () => void }): ReactElement {
+function Asking({ c, first, onDone }: { c: Change; first: boolean; onDone: () => void }): ReactElement {
   const { read } = useRead(() => fetchImpact(c.id), c.id)
   const [busy, setBusy] = useState<'yes' | 'no' | null>(null), [wrong, setWrong] = useState(false)
   const answer = (yes: boolean): void => {
@@ -51,12 +57,12 @@ function Asking({ c, onDone }: { c: Change; onDone: () => void }): ReactElement 
     setWrong(false)
     decideChange(c.id, yes).then(onDone, () => (setBusy(null), setWrong(true)))
   }
-  const lines = read.status === 'ready' ? read.data : []
+  const { lines, refused } = read.status === 'ready' ? read.data : { lines: [], refused: false }, title = toDo(c.summary)
   return (
-    <section className="k-cd ask org-ask" aria-label={c.summary}>
+    <section className="k-cd ask org-ask" aria-label={title}>
       <Mark state="ask" />
       <div className="k-gr k-col">
-        <h2 className="k-t16 k-wrap">{c.summary}</h2>
+        <h2 className="k-t16 k-wrap">{title}</h2>
         {c.reason && <p className="k-t14 k-f2 k-wrap">{c.reason}</p>}
         {lines.length > 0 && (
           <ul className="k-t13 k-m">
@@ -68,7 +74,7 @@ function Asking({ c, onDone }: { c: Change; onDone: () => void }): ReactElement 
         {wrong && <p className="k-t13 k-bad" role="alert">Your answer did not arrive. Try again.</p>}
         <div className="k-row org-acts">
           <Button look="ghost" disabled={busy !== null} onClick={() => answer(false)}>No, leave it</Button>
-          <Button look="primary" disabled={busy !== null} onClick={() => answer(true)}>Yes, do it</Button>
+          <Button look={first ? 'primary' : undefined} disabled={busy !== null || refused} onClick={() => answer(true)}>Yes, do it</Button>
         </div>
       </div>
     </section>
@@ -95,8 +101,8 @@ export function OrgChanges({ org, marked, onPurpose }: OrgChangesProps): ReactEl
   return (
     <div className="org-changes">
       <div className="k-gr k-col">
-        {waitingChanges(all).map((c) => (
-          <Asking key={c.id} c={c} onDone={org.reload} />
+        {waitingChanges(all).map((c, i) => (
+          <Asking key={c.id} c={c} first={i === 0} onDone={org.reload} />
         ))}
         <Title>What changed</Title>
         {log.length === 0 && <p className="k-t14 k-m">Nothing has changed yet.</p>}
@@ -110,8 +116,8 @@ export function OrgChanges({ org, marked, onPurpose }: OrgChangesProps): ReactEl
                 <div className="k-gr">
                   <p className="k-wrap">{what(c, teams)}</p>
                   <p className="k-t13 k-m k-wrap">
-                    {[BY[c.by], c.task && `for “${c.task}”`].filter(Boolean).join(', ')}
-                    {END[c.status] ? `. ${END[c.status]}` : c.reason && `. ${c.reason}`}
+                    {[BY[c.by], c.task && !OWN.test(c.task) && `for “${c.task}”`].filter(Boolean).join(', ')}
+                    {END[c.status] ? `. ${END[c.status]}` : c.reason && !OWN.test(c.reason) && `. ${c.reason}`}
                   </p>
                 </div>
               </li>
@@ -132,7 +138,7 @@ export function OrgChanges({ org, marked, onPurpose }: OrgChangesProps): ReactEl
 /** What the company notes about itself: a team with no purpose, one that nobody uses, two that do the same. */
 function Look({ list, failed, again, teams, onPurpose }: { list: ChartNote[] | null; failed: boolean; again: () => void; teams: ReadonlyMap<string, OrgTeam>; onPurpose: (team: string) => void }): ReactElement | null {
   const navigate = useNavigate()
-  const [busy, setBusy] = useState(-1), [wrong, setWrong] = useState('')
+  const [busy, setBusy] = useState(-1), [wrong, setWrong] = useState(''), [every, setEvery] = useState(false)
   const rows = (list ?? []).filter((n) => !n.nodes.every((x) => teams.get(x.id)?.archived))
   if (!list && failed) return <aside className="k-cd org-look"><NotRead what="What is worth a look" onRetry={again} /></aside>
   if (rows.length === 0) return null
@@ -152,13 +158,13 @@ function Look({ list, failed, again, teams, onPurpose }: { list: ChartNote[] | n
     if (n.kind === 'no_purpose') return [`${a} has no purpose yet`, 'Say what it is for, and it can be found.']
     if (n.kind === 'quiet') return [n.words, 'Archive it when it is not needed; it can come back at any time.']
     const same = /(\d+)%/.exec(n.words)?.[1]
-    return [`${a} and ${b} look alike`, same ? `${same}% of the words that say what they are for are the same.` : n.words]
+    return [`${a} and ${b} look alike`, same ? `${same}% of the words in their names and purposes are the same.` : n.words]
   }
   return (
     <aside className="k-cd org-look" aria-label="Worth a look">
       <Title n={rows.length}>Worth a look</Title>
       <ul>
-        {rows.map((n, i) => {
+        {(every ? rows : rows.slice(0, LOOKS)).map((n, i) => {
           const [title, sub] = words(n)
           return (
             <li key={i}>
@@ -171,6 +177,11 @@ function Look({ list, failed, again, teams, onPurpose }: { list: ChartNote[] | n
           )
         })}
       </ul>
+      {!every && rows.length > LOOKS && (
+        <Button small look="ghost" icon="down" className="org-more" onClick={() => setEvery(true)}>
+          {rows.length - LOOKS} more
+        </Button>
+      )}
       {wrong && <p className="k-t13 k-bad" role="alert">{wrong}</p>}
     </aside>
   )

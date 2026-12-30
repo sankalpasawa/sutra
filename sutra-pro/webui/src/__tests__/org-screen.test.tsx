@@ -305,6 +305,25 @@ describe('what changed', () => {
     await waitFor(() => expect(writes()).toEqual(['POST /api/chart/changes/chg-0011/decision']))
     expect(h.calls().find((c) => c.method === 'POST')!.body).toEqual({ approve })
   })
+  it('a yes that the server would refuse is not offered; a no still is', async () => {
+    await open({ 'GET /api/chart/changes/chg-0011/impact': { lines: [], notes: ['The chart changed since you were asked: a yes would be refused'] } })
+    const ask = screen.getByRole('region', { name: 'Merge Menu into Shop' })
+    expect(await within(ask).findByText(/a yes would be refused/)).toBeInTheDocument()
+    expect(button('Yes, do it', ask)).toBeDisabled()
+    expect(button('No, leave it', ask)).toBeEnabled()
+  })
+  it('a project that you made says so once', async () => {
+    await open()
+    expect(screen.getByText('Moved Letters under Shop').closest('li')).not.toHaveTextContent('The owner made')
+  })
+  it('of many points that are worth a look the first ones stand open', async () => {
+    const many = Array.from({ length: 9 }, (_, i) => ({ kind: 'quiet', nodes: [{ id: 'data', label: 'Data' }], words: `Point ${i}`, say: '' }))
+    await open({ 'GET /api/chart/notes': { notes: many, total: 9 } })
+    const look = await screen.findByRole('complementary', { name: 'Worth a look' })
+    expect(within(look).getAllByRole('listitem')).toHaveLength(6)
+    fireEvent.click(button('3 more', look))
+    expect(within(look).getAllByRole('listitem')).toHaveLength(9)
+  })
   it('an answer that did not arrive can be given again', async () => {
     await open({ 'POST /api/chart/changes/chg-0011/decision': () => errorEnvelope(500, 'internal', 'down') })
     const ask = screen.getByRole('region', { name: 'Merge Menu into Shop' })
@@ -316,7 +335,7 @@ describe('what changed', () => {
     await open({ 'POST /api/chats/cs_org/messages': { message_id: 1, turn: 'started' } })
     const look = await screen.findByRole('complementary', { name: 'Worth a look' })
     expect(within(look).getAllByRole('listitem')).toHaveLength(3)
-    expect(within(look).getByText('80% of the words that say what they are for are the same.')).toBeInTheDocument()
+    expect(within(look).getByText('80% of the words in their names and purposes are the same.')).toBeInTheDocument()
     fireEvent.click(button('Ask for it', look))
     await waitFor(() => expect(where()).toBe('/chat/cs_org'))
     expect(h.calls().find((c) => c.method === 'POST')!.body).toEqual({ text: 'Join Menu and Card' })
@@ -337,6 +356,7 @@ describe('what changed', () => {
     let down = true
     await mount('/agent-org?view=changes', { 'GET /api/chart/changes?limit=500&newest=true': () => (down ? errorEnvelope(500, 'internal', 'down') : []) })
     expect(await screen.findByText('The changes could not be read')).toBeInTheDocument()
+    expect(screen.queryByText('Nothing waits for your yes.')).toBeNull() // nobody knows that yet
     down = false
     fireEvent.click(button('Try again'))
     expect(await screen.findByText('Nothing has changed yet.')).toBeInTheDocument()

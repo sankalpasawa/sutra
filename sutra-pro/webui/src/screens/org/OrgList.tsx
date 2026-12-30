@@ -77,9 +77,9 @@ export function OrgList({ teams, groups, costs, show, find, picked, unseen, onOp
   const month = now.toLocaleDateString('en-US', { month: 'short' })
   const cols = [
     { name: head('name', 'Team'), width: 'minmax(140px, 220px)' },
-    { name: 'What it is for', width: 'minmax(0, 1fr)' },
-    { name: head('state', 'State'), width: '140px' },
-    { name: head('used', 'Last used'), width: '110px' },
+    { name: 'What it is for', width: 'minmax(150px, 1fr)' },
+    { name: head('state', 'State'), width: 'minmax(120px, 140px)' },
+    { name: head('used', 'Last used'), width: 'minmax(86px, 110px)' },
     { name: head('cost', `Cost, ${month}`), width: '88px', right: true },
   ]
   if (bands.length === 0 && find.chats.length === 0)

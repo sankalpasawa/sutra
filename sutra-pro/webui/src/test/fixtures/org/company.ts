@@ -28,9 +28,9 @@ const change = (seq: number, over: object): object => ({ seq, id: `chg-${String(
 /** Newest first, as `newest=true` answers. */
 export const CHANGES = [
   change(12, { decision: 'reuse', summary: 'Kept the Shop team' }),
-  change(11, { actor: 'chat_agent', status: 'pending_approval', summary: 'Merge Menu into Shop', reason: 'Both write the same card.' }),
+  change(11, { actor: 'chat_agent', status: 'pending_approval', summary: 'Merged Menu into Shop', reason: 'Both write the same card.' }),
   change(10, { actor: 'chat_agent', summary: 'Added the Card team and the Sign team', added: ['card', 'sign'], task_title: 'Open the front' }),
-  change(9, { summary: 'Moved Letters under Shop', moved: ['letters'] }),
+  change(9, { summary: 'Moved Letters under Shop', moved: ['letters'], task_title: 'New project Letters', reason: 'The owner made the project Letters' }),
   change(8, { actor: 'system', status: 'rejected', summary: 'Merge Data into Shop' }),
   ...[7, 6, 5, 4, 3, 2, 1].map((n) => change(n, { summary: `Change ${n}` })),
 ]
