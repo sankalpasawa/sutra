@@ -169,6 +169,13 @@ describe('splitBlanks', () => {
 describe('requestText', () => {
   const body = normalizeBody({ overview: 'The pay of $1.', procedure: ['Read $2', 'It costs $$5'], specifications: ['Adds up'], advice: ['Ask first'], forbidden: ['Never send it'], needs: [{ label: 'Month' }, { label: 'File' }] })
 
+  it('takes along an answer that no line names, with its question, in the words of the server (test_recipes.py)', () => {
+    const mine = normalizeBody({ overview: '', procedure: ['Write a list for $2', 'It costs $$1'], needs: [{ label: 'What about tax?' }, { label: 'The shop' }, { label: 'The currency' }] })
+    expect(requestText('Prices', mine, ['All prices with tax', 'Main street', 'euros'])).toBe(
+      'Use my recipe “Prices”.\nDo these steps in order:\n1. Write a list for Main street\n2. It costs $1\nMy answers to what the recipe asks:\n- What about tax? All prices with tax\n- The currency: euros',
+    )
+  })
+
   it('is the text the server writes for the same recipe (recipes.py _compose), so its start is found and counted', () => {
     expect(requestText('Pay', body, ['May', 'hours.csv'])).toBe(
       ['Use my recipe “Pay”. The pay of May.', 'Do these steps in order:', '1. Read hours.csv', '2. It costs $5', 'The result must be like this:', '- Adds up', 'Good to know:', '- Ask first', 'Never do these:', '- Never send it'].join('\n'),
@@ -176,7 +183,7 @@ describe('requestText', () => {
   })
 
   it('leaves out a part that is empty, and ends with what is wanted this time', () => {
-    expect(requestText('Pay', { ...body, overview: '', specifications: [], advice: [], forbidden: [] }, ['May', 'x'], ' In euros. ')).toBe('Use my recipe “Pay”.\nDo these steps in order:\n1. Read x\n2. It costs $5\nThis time also: In euros.')
+    expect(requestText('Pay', { ...body, overview: '', specifications: [], advice: [], forbidden: [] }, ['May', 'x'], ' In euros. ')).toBe('Use my recipe “Pay”.\nDo these steps in order:\n1. Read x\n2. It costs $5\nMy answers to what the recipe asks:\n- Month: May\nThis time also: In euros.')
   })
 })
 

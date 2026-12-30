@@ -146,6 +146,13 @@ def test_a_recipe_becomes_a_plain_request_with_its_blanks_filled_and_its_forbidd
     assert REQUEST_MAX < 8000
 
 
+def test_an_answer_that_no_line_names_goes_along_with_its_question(rig):
+    work = svc(rig)
+    rid = work.create("Prices", {"procedure": ["Write a list for $2", "It costs $$1"], "needs": [{"label": "What about tax?"}, {"label": "The shop"}, {"label": "The currency"}]})["id"]
+    assert work.request_text(rid, ["All prices with tax", "Main street", "euros"])[1] == (       # the page writes the same (recipes-live.test.ts)
+        "Use my recipe “Prices”.\nDo these steps in order:\n1. Write a list for Main street\n2. It costs $1\nMy answers to what the recipe asks:\n- What about tax? All prices with tax\n- The currency: euros")
+
+
 def test_blanks_are_filled_once_and_a_dollar_can_be_written_as_two(rig):
     work = svc(rig)
     body = {"procedure": ["Keep each dish under $$5 and say $1", "Never go over $$$2 in all"], "needs": [{"label": "The theme"}, {"label": "The most"}]}

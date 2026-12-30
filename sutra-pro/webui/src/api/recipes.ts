@@ -305,17 +305,21 @@ export function splitBlanks(text: string): BlankPart[] {
   return out
 }
 
-/** The request a start sends: the words of the recipe with the owner's answers in them, and what they added for this time. It is the text the
+/** The request a start sends: the words of the recipe with the owner's answers in them (one that no line names stands at the end with its question), and what they added for this time. It is the text the
  *  server writes for the same recipe (recipes.py `_compose`), so its first line is how a start is found and counted again. */
 export function requestText(title: string, body: RecipeBody, answers: readonly string[], more = ''): string {
   const fill = (line: string): string => splitBlanks(line).map((p) => (p.kind === 'text' ? p.text : (answers[p.n - 1] ?? '').trim())).join('')
   const part = (head: string, items: readonly string[], sign = (_: number): string => '-'): string[] => (items.length ? [head, ...items.map((x, i) => `${sign(i)} ${fill(x)}`)] : [])
+  const lines = [body.overview, ...body.procedure, ...body.specifications, ...body.advice, ...body.forbidden]
+  const named = new Set(lines.flatMap(splitBlanks).map((p) => (p.kind === 'blank' ? p.n : 0)))
+  const loose = body.needs.flatMap(({ label }, i) => (named.has(i + 1) ? [] : [`- ${label}${/[?:]$/.test(label) ? '' : ':'} ${(answers[i] ?? '').trim()}`]))
   return [
     `Use my recipe “${title}”. ${fill(body.overview)}`.trim(),
     ...part('Do these steps in order:', body.procedure, (i) => `${i + 1}.`),
     ...part('The result must be like this:', body.specifications),
     ...part('Good to know:', body.advice),
     ...part('Never do these:', body.forbidden),
+    ...(loose.length ? ['My answers to what the recipe asks:', ...loose] : []),
     ...(more.trim() ? [`This time also: ${more.trim()}`] : []),
   ].join('\n')
 }

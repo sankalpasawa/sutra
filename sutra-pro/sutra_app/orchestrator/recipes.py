@@ -109,7 +109,7 @@ def _opening(title: str) -> str:
 
 
 def _compose(title: str, body: dict[str, Any], values: list[str]) -> str:
-    """The request a recipe becomes, with `values` for the blanks (`$$` is one dollar sign)."""
+    """The request a recipe becomes, with `values` for the blanks (`$$` is one dollar sign). An answer that no line names stands at the end with its question: the owner gave it (D896)."""
     def fill(text: str) -> str:
         return _BLANK.sub(lambda m: "$" if m.group(1) == "$" else values[int(m.group(1)) - 1], text)
     parts = [f"{_opening(title)} {fill(body['overview'])}".strip(), "Do these steps in order:"]
@@ -118,6 +118,11 @@ def _compose(title: str, body: dict[str, Any], values: list[str]) -> str:
         if body[part]:
             parts.append(head)
             parts += [f"- {fill(line)}" for line in body[part]]
+    lines = [body["overview"], *(line for part in ("procedure", "specifications", "advice", "forbidden") for line in body[part])]
+    named = {m.group(1) for line in lines for m in _BLANK.finditer(line)}
+    loose = [f"- {need['label']}{'' if need['label'][-1:] in ('?', ':') else ':'} {value}" for i, (need, value) in enumerate(zip(body["needs"], values), 1) if str(i) not in named]
+    if loose:
+        parts += ["My answers to what the recipe asks:", *loose]
     return "\n".join(parts)
 
 
