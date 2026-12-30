@@ -96,7 +96,7 @@ function meshOf(): { mesh: Mesh<InstancedBufferGeometry, ShaderMaterial>; grow: 
   return { mesh, grow, free: () => (geometry.dispose(), material.dispose()) }
 }
 
-function Paint({ stage, onLost }: { stage: Stage; onLost: () => void }): ReactElement {
+function Paint({ stage, onLost, onDrawn }: { stage: Stage; onLost: () => void; onDrawn: () => void }): ReactElement {
   const { gl, scene, camera, size, invalidate } = useThree()
   const dpr = useThree((s) => s.viewport.dpr)
   const { effective } = useTheme()
@@ -141,9 +141,10 @@ function Paint({ stage, onLost }: { stage: Stage; onLost: () => void }): ReactEl
       gl.render(scene, camera)
     }
     show()
+    onDrawn()
     invalidate()
     return stage.subscribe(show)
-  }, [stage, mesh, grow, gl, scene, camera, invalidate])
+  }, [stage, mesh, grow, gl, scene, camera, invalidate, onDrawn])
 
   useEffect(() => {
     const el = gl.domElement
@@ -153,13 +154,26 @@ function Paint({ stage, onLost }: { stage: Stage; onLost: () => void }): ReactEl
   return <primitive object={mesh} />
 }
 
-export default function NestCanvas({ stage }: { stage: Stage }): ReactElement {
+let able: boolean | undefined
+/** Asked before the first picture: React Three Fiber starts the renderer in a promise, so its failure would reach no boundary. */
+function canDraw(): boolean {
+  if (able === undefined) {
+    const gl = document.createElement('canvas').getContext('webgl2')
+    able = gl !== null
+    gl?.getExtension('WEBGL_lose_context')?.loseContext()
+  }
+  return able
+}
+
+/** `onDrawn` is told when the first picture stands. */
+export default function NestCanvas({ stage, onDrawn }: { stage: Stage; onDrawn: () => void }): ReactElement {
   const [lost, setLost] = useState(false)
   const onLost = useMemo(() => () => setLost(true), [])
-  if (lost) throw new Error('the picture was taken away by the graphics card') // WebGLBoundary shows the list instead
+  // WebGLBoundary shows the list instead
+  if (lost || !canDraw()) throw new Error(lost ? 'the picture was taken away by the graphics card' : 'this browser has no WebGL')
   return (
     <Canvas orthographic frameloop="demand" dpr={[1, 3]} gl={{ alpha: true, antialias: false }} className="nest-canvas" aria-hidden="true">
-      <Paint stage={stage} onLost={onLost} />
+      <Paint stage={stage} onLost={onLost} onDrawn={onDrawn} />
     </Canvas>
   )
 }

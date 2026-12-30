@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent, ReactElement, Ref } from 'react'
 import { Button, IconButton } from '../../components/ui/Button'
 import { Icon } from '../../components/ui/Icon'
@@ -75,6 +75,9 @@ export function NestScene(p: NestSceneProps): ReactElement {
   )
   const still = useMotion() !== 'all'
   const [held, setHeld] = useState('')
+  // names without their circles say nothing: both come at once
+  const [drawn, setDrawn] = useState(false)
+  const onDrawn = useCallback(() => setDrawn(true), [])
   const way = useMemo(() => wayTo(p.tree, p.at), [p.tree, p.at])
 
   stage.setCalm(still)
@@ -146,7 +149,8 @@ export function NestScene(p: NestSceneProps): ReactElement {
     else stage.press(d.x, d.y)
   }
   useEffect(() => {
-    const el = box.current as HTMLDivElement
+    const el = box.current
+    if (!el) return // the list stands here
     const wheel = (e: WheelEvent): void => {
       e.preventDefault()
       if (now.current.open) return void (e.deltaY > 0 && (now.current.onShut ?? nothing)())
@@ -206,6 +210,7 @@ export function NestScene(p: NestSceneProps): ReactElement {
       <div
         ref={box}
         className="nest"
+        data-drawn={drawn}
         role="group"
         aria-label={p.label}
         tabIndex={-1}
@@ -217,7 +222,7 @@ export function NestScene(p: NestSceneProps): ReactElement {
         onKeyDown={onKeyDown}
       >
         <Suspense fallback={null}>
-          <NestCanvas stage={stage} />
+          <NestCanvas stage={stage} onDrawn={onDrawn} />
         </Suspense>
         <NestWords stage={stage} count={p.count} about={p.about} held={held} onFiles={(id) => { byKeys.current = null; p.onFiles?.(id) }} onStep={stepIn} onHold={setHeld} />
       </div>

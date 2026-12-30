@@ -1,0 +1,229 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { flightMs, wayBetween } from '../three/nest/camera'
+import type { NestCircle } from '../three/nest/circle'
+import type { OpenFiles } from '../three/nest/picture'
+import { Stage } from '../three/nest/stage'
+import type { Host } from '../three/nest/stage'
+import { cut, setName } from '../three/nest/text'
+
+const circle = (id: string, kids: NestCircle[] = [], o: Partial<NestCircle> = {}): NestCircle => ({ id, name: `Name ${id}`, tag: id, state: 'next', word: 'not started', done: 0, total: 1, files: 0, fileWord: '', kids, ...o })
+const tree = (more: NestCircle[] = []): NestCircle =>
+  circle('all', [circle('a', [circle('a1', [], { files: 2, fileWord: '2 files', state: 'done' }), circle('a2'), circle('a3')]), circle('b'), circle('c'), ...more])
+
+/* the frames of the browser, one at a time and by the clock of the test */
+let frames: Array<(t: number) => void> = [], clock = 0
+const frame = (ms = 16): boolean => {
+  const all = frames
+  frames = []
+  clock += ms
+  all.forEach((f) => f(clock))
+  return all.length > 0
+}
+const rest = (): number => {
+  const from = clock
+  for (let i = 0; i < 2000 && frame(); i++) continue
+  return clock - from
+}
+let host: { [K in keyof Host]: ReturnType<typeof vi.fn> }
+let stage: Stage
+const make = (t = tree()): Stage => {
+  stage = new Stage(t, host as unknown as Host)
+  stage.resize(1024, 541, { left: 164, right: 356, top: 19, bottom: 18 })
+  stage.settle()
+  return stage
+}
+/** Where a circle stands in the window, and how large. */
+const spot = (id: string): { x: number; y: number; F: number } => {
+  const n = stage.at.byId.get(id)!, c = stage.camera()
+  return { x: 416 + (n.X - c.x) * c.k, y: 271 + (n.Y - c.y) * c.k, F: n.R * c.k }
+}
+
+beforeEach(() => {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null) // nothing to measure letters on
+  frames = []
+  clock = 0
+  vi.useFakeTimers()
+  vi.stubGlobal('requestAnimationFrame', (f: (t: number) => void) => frames.push(f))
+  vi.stubGlobal('cancelAnimationFrame', () => void (frames = []))
+  host = { onStep: vi.fn(), onFiles: vi.fn(), onShut: vi.fn(), onThere: vi.fn() }
+  make()
+})
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
+
+describe('the picture of circles in circles', () => {
+  it('the circle you stand in fills the room it has', () => {
+    expect(spot('all')).toEqual({ x: 416, y: 271, F: 252 })
+    stage.setAt('a')
+    rest()
+    expect(spot('a').F).toBeCloseTo(252, 3)
+    expect(spot('a').x).toBeCloseTo(416, 3)
+  })
+
+  it('a press goes one step in, however deep it lands; beside the circle it goes one step out', () => {
+    const deep = spot('a1')
+    stage.press(deep.x, deep.y)
+    expect(host.onStep).toHaveBeenLastCalledWith('a', false)
+    rest()
+    const one = spot('a2')
+    stage.press(one.x, one.y)
+    expect(host.onStep).toHaveBeenLastCalledWith('a2', false)
+    rest()
+    const now = spot('a2'), around = spot('a'), d = Math.hypot(now.x - around.x, now.y - around.y), beside = d + now.F * 1.1
+    stage.press(around.x + ((now.x - around.x) / d) * beside, around.y + ((now.y - around.y) / d) * beside)
+    expect(host.onStep).toHaveBeenLastCalledWith('a', false)
+    rest()
+    expect(stage.out()).toBe(true)
+    expect(host.onStep).toHaveBeenLastCalledWith('all', false)
+    rest()
+    expect(stage.out()).toBe(false)
+  })
+
+  it('the diamonds of a circle open its files', () => {
+    stage.setAt('a')
+    rest()
+    const files = stage.picture.files.find((f) => f.node.c.id === 'a1')!
+    stage.press(files.x, files.y)
+    expect(host.onFiles).toHaveBeenCalledWith('a1')
+    expect(host.onStep).not.toHaveBeenCalled()
+  })
+
+  it('a flight takes between 420 and 2600 ms, and with motion switched off none at all', () => {
+    stage.setAt('b')
+    expect(rest()).toBeGreaterThan(400)
+    const far = wayBetween({ x: 0, y: 0, k: 1 }, { x: 9000, y: 0, k: 400 }, 541), near = wayBetween({ x: 0, y: 0, k: 1 }, { x: 1, y: 0, k: 1.05 }, 541)
+    expect([flightMs(near), flightMs(far)]).toEqual([420, 2600])
+    expect(flightMs(wayBetween({ x: 5, y: 5, k: 2 }, { x: 5, y: 5, k: 2 }, 541))).toBe(0)
+    stage.setCalm(true)
+    stage.setAt('a')
+    frame()
+    expect(spot('a').F).toBeCloseTo(252, 3)
+    expect(frames).toHaveLength(0)
+  })
+
+  it('draws only while something moves', () => {
+    const seen = vi.fn(), off = stage.subscribe(seen)
+    expect(frames).toHaveLength(0)
+    stage.setAt('a')
+    rest()
+    const drawn = seen.mock.calls.length
+    expect(drawn).toBeGreaterThan(20)
+    for (let i = 0; i < 50; i++) frame()
+    expect(seen).toHaveBeenCalledTimes(drawn)
+    stage.setAt('b')
+    off()
+    expect(frames).toHaveLength(0)
+  })
+
+  it('a new answer moves nothing that was there, and what is new comes out of the circle it belongs to', () => {
+    const before = ['a', 'b', 'c'].map(spot)
+    stage.setTree(tree())
+    frame()
+    expect(['a', 'b', 'c'].map(spot)).toEqual(before)
+    stage.setTree(tree([circle('d')]))
+    expect(['a', 'b', 'c'].map(spot)).toEqual(before)
+    expect(stage.at.byId.get('d')!.seen).toBe(0)
+    let far = 0, was = spot('a')
+    for (let i = 0; i < 100 && frame(); i++) {
+      const now = spot('a')
+      far = Math.max(far, Math.hypot(now.x - was.x, now.y - was.y))
+      was = now
+    }
+    expect(far).toBeLessThan(12)
+    expect(stage.at.byId.get('d')!.seen).toBe(1)
+  })
+
+  it('stays in the circle you stand in when new ones come, and goes to the whole when it is gone', () => {
+    stage.setAt('a')
+    rest()
+    stage.setTree(tree([circle('d')]))
+    rest()
+    expect(stage.focus.c.id).toBe('a')
+    expect(spot('a').F).toBeCloseTo(252, 3)
+    stage.setTree(circle('all', [circle('b')]))
+    expect(stage.focus.c.id).toBe('all')
+  })
+
+  it('the wheel goes in where the pointer is, and tells it once the hand rests', () => {
+    const { x, y } = spot('a')
+    for (let i = 0; i < 12; i++) stage.wheel(1.15, x, y)
+    rest()
+    expect(stage.focus.c.id).toBe('a')
+    expect(host.onStep).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(400)
+    expect(host.onStep.mock.calls).toEqual([['a', true]])
+    for (let i = 0; i < 60; i++) stage.wheel(0.8, x, y)
+    rest()
+    expect(stage.focus.c.id).toBe('all')
+    expect(spot('all').F).toBeGreaterThan(230)
+    expect(spot('all').x).toBeCloseTo(416, 0)
+  })
+
+  it('dragging moves the picture with the hand', () => {
+    const before = spot('b')
+    stage.drag(stage.camera(), 40, -25)
+    frame()
+    expect(spot('b').x - before.x).toBeCloseTo(40, 6)
+    expect(spot('b').y - before.y).toBeCloseTo(-25, 6)
+    expect(stage.away()).toBe(true)
+    stage.whole()
+    rest()
+    expect(stage.away()).toBe(false)
+  })
+
+  it('with the files open: a press beside them closes them, and the page hears when the flight has ended', () => {
+    const open: OpenFiles = { id: 'a1', far: false, spot: { x: 495, y: 266, r: 126 }, lines: [], diamonds: [], links: [], glow: new Set() }
+    stage.setOpen(open)
+    expect(host.onThere.mock.calls).toEqual([[false]])
+    rest()
+    expect(host.onThere.mock.calls).toEqual([[false], [true]])
+    expect(spot('a1').F).toBeCloseTo(126, 3)
+    expect(spot('a1').x).toBeCloseTo(495, 3)
+    stage.press(495, 266)
+    expect(host.onShut).not.toHaveBeenCalled()
+    stage.press(20, 20)
+    expect(host.onShut).toHaveBeenCalledOnce()
+  })
+
+  it('names stand in the circles that have room; the others show a mark', () => {
+    expect(stage.picture.inside.map((n) => n.id)).toEqual(expect.arrayContaining(['b', 'c']))
+    const crowd = circle('all', Array.from({ length: 300 }, (_, i) => circle(`w${i}`, [], i === 7 ? { state: 'ask' } : {})))
+    make(crowd)
+    expect(stage.picture.inside).toEqual([])
+    expect(stage.picture.signs.map((s) => [s.kind, s.of.map((n) => n.c.id)])).toEqual([['ask', ['w7']]])
+  })
+
+  it('a thousand circles are worked out in a few milliseconds', () => {
+    const kids = (id: string, n: number, of: (i: string) => NestCircle): NestCircle[] => Array.from({ length: n }, (_, i) => of(`${id}.${i}`))
+    make(circle('all', kids('w', 8, (a) => circle(a, kids(a, 8, (b) => circle(b, kids(b, 16, (c) => circle(c))))))))
+    expect(stage.at.byId.size).toBe(1 + 8 + 64 + 1024)
+    const t0 = performance.now()
+    for (let i = 0; i < 20; i++) {
+      stage.wheel(1.05, 300, 200)
+      frame()
+    }
+    expect((performance.now() - t0) / 20).toBeLessThan(40)
+  })
+})
+
+describe('a name in its circle', () => {
+  it('stays whole on as few lines as it needs', () => {
+    expect(setName('Rates', 60, 13, 4)).toEqual({ size: 13, lines: ['Rates'] })
+    expect(setName('Work out the pay', 60, 13, 4).lines.join(' ')).toBe('Work out the pay')
+  })
+  it('is set smaller before a word is cut, and breaks after a hyphen', () => {
+    const { size, lines } = setName('image-reference-research', 45, 13, 3)
+    expect(lines.join('')).toBe('image-reference-research')
+    expect(lines.length).toBeGreaterThan(1)
+    expect(size).toBeLessThanOrEqual(13)
+  })
+  it('ends with a dot-dot-dot when nothing helps, never under 11 pixels', () => {
+    const { size, lines } = setName('Incomprehensibilities of the internationalisation', 33, 12, 3)
+    expect(size).toBe(11)
+    expect(lines.some((l) => l.endsWith('…'))).toBe(true)
+    expect(cut('short', 500, 12)).toBe('short')
+  })
+})

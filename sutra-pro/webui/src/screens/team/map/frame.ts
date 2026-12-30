@@ -13,6 +13,8 @@ export interface Frame {
   /** The Charter's middle; null when there is no room for it beside the circles. */
   charter: { x: number; y: number } | null
   inset: Inset
+  /** The same while the links of a circle lie on the whole map: their card stands at the right at every width. */
+  farInset: Inset
   /** The card lies folded at the foot of the picture. */
   folded: boolean
   /** Room to lay the files open beside their circle. */
@@ -39,6 +41,7 @@ export function frameOf(W: number, H: number): Frame {
   const y = Math.round((scene - (folded ? FOOT : 0)) * 0.492), x = Math.round(W * 0.484), r = Math.round(clamp(W * 0.123, 70, 126))
   return {
     W, H, scene, folded, inset,
+    farInset: folded ? { ...inset, left: 12, right: 324 + right, bottom: 18 } : inset,
     you: Math.round(left * 0.46),
     band: { left, right },
     faces: [0, 1, 2, 3, 4].map((i) => left + (i + 0.5) * each - 1),

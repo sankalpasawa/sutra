@@ -129,14 +129,14 @@ function Picture({ nest, frame }: { nest: Nest; frame: Frame }): ReactElement {
           </button>
         </div>
       )}
-      <div className={`rm-scene${listed ? ' listed' : ''}`} style={{ top: TOP, ...(listed ? { paddingRight: frame.folded ? 0 : frame.inset.right } : {}) }}>
+      <div className={`rm-scene${listed ? ' listed' : ''}${frame.folded && !open ? ' low' : ''}`} style={{ top: TOP, ...(listed ? { paddingRight: frame.folded ? 0 : frame.inset.right } : {}) }}>
         <NestScene
           tree={tree}
           at={node.id}
           label={plan ? `The plan as circles: ${workflows(nest.root.total)} so far` : `The run as circles. You are in ${fullName(node)}: ${node.done} of ${workflows(node.total)} built`}
           width={frame.W}
           height={frame.scene}
-          inset={frame.inset}
+          inset={open && far && !listed ? frame.farInset : frame.inset}
           count={workflows(nest.root.total)}
           about={chat.find((m) => m.who === 'user')?.text}
           plan={plan}

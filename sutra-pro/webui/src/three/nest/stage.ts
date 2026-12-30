@@ -60,7 +60,7 @@ export class Stage {
   private hover: Placed | null = null
   private tip: Placed | null = null
   private tap: Placed | null = null
-  private box = { W: 1024, H: 541, cx: 416, cy: 271, fit: 252 }
+  private box = { W: 1024, H: 541, cx: 416, cy: 271, fit: 252, edge: 692 }
   private raf = 0
   private last = 0
   private told = 0
@@ -158,11 +158,12 @@ export class Stage {
   /* ---------- what is given from outside ---------- */
   resize(W: number, H: number, inset: Inset): void {
     const fit = Math.max(40, Math.min(W - inset.left - inset.right, H - inset.top - inset.bottom) / 2)
+    const edge = W - Math.max(0, inset.right - 24)
     const cx = inset.left + (W - inset.left - inset.right) / 2, cy = inset.top + (H - inset.top - inset.bottom) / 2
     const b = this.box
-    if (b.W === W && b.H === H && b.cx === cx && b.cy === cy && b.fit === fit) return
+    if (b.W === W && b.H === H && b.cx === cx && b.cy === cy && b.fit === fit && b.edge === edge) return
     this.cam = { ...this.cam, k: (this.cam.k * fit) / b.fit }
-    this.box = { W, H, cx, cy, fit }
+    this.box = { W, H, cx, cy, fit, edge }
     this.flight = null
     if (this.open) this.cam = this.spot(this.open)
     this.turn = 1

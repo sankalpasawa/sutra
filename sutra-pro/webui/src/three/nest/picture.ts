@@ -43,6 +43,8 @@ export interface Look {
   cx: number
   cy: number
   fit: number
+  /** The names of the links stay left of this: the card begins there. */
+  edge: number
   cam: Cam
   focus: Placed
   /** The circle you came from, and how far the way between them is, 0 to 1. */
@@ -206,7 +208,7 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
   // a circle that shows nothing of what is inside: a dot, a mark, or its name
   const closed = (n: Placed, x: number, y: number, F: number, a: number, t: number): void => {
     if (a < 0.02) return
-    const c = n.c, s = v.plan ? 'next' : c.state, line = LINE[s], mine = openNode === n ? 1 - v.openT : 1
+    const c = n.c, s = v.plan ? 'next' : c.state, line = LINE[s], mine = openNode === n && !far ? 1 - v.openT : 1
     if (F < 7) {
       if (s === 'ask' || s === 'bad') pending.push({ n, x, y, kind: s, o: a })
       else if (s === 'live') g.disc(x, y, Math.max(1.9, F * 1.05), 'fg', a)
@@ -229,8 +231,9 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
       if (F > 13) out.faces.push({ id: c.id, x: mx, y: my, size, no: c.builder, o: a, wait: false })
       else g.mark('face', mx, my, size / 2, a)
     }
-    const o = near * t * mine
-    if (near * t < 0.02) return
+    const free = smooth(0.4, 1, near) // the name comes once the mark has left the middle
+    const o = free * t * mine
+    if (free * t < 0.02) return
     if (o > 0.5) said.add(c.id)
     const large = 12 + smooth(33, 37, F) + smooth(46, 64, F)
     const sits = s === 'ask' && F >= 60 ? (F >= 75 ? 36 : 30) : 0
@@ -361,7 +364,7 @@ function bows(g: Shapes, at: Placement, v: Look, out: Picture, labels: unknown[]
     if (out.inside.some((i) => i.id === n.c.id && i.o > 0.5)) continue
     const name = { id: n.c.id, tag: n.c.tag, name: n.c.name, done: false }, w = rimWidth(name) + 14, r = Math.max(4, n.R * k), cx = sx(n.X), cy = sy(n.Y), side = w / 2 + r + 5
     const free = (dx: number, dy: number): readonly [number, number, number, number] | null => {
-      const x = clamp(cx + dx, w / 2, Math.max(w / 2, v.W - w / 2)), y = cy + dy, b = [x - w / 2, y - 10, x + w / 2, y + 10] as const
+      const x = clamp(cx + dx, w / 2, Math.max(w / 2, v.edge - w / 2)), y = cy + dy, b = [x - w / 2, y - 10, x + w / 2, y + 10] as const
       return y > 14 && y < v.H - 14 && !kept.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]) ? b : null
     }
     const outward = cx < v.cx ? -1 : 1

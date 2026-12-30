@@ -71,15 +71,17 @@ function wrap(parts: readonly string[], widths: readonly number[], size: number)
   return line ? [...out, line.trimEnd()] : out
 }
 
-/** A name that does not fit at the smallest size either: on as many lines as leave the fewest of them cut, and the most of it to read. */
+/** What a cut line costs, in letters: a whole short line reads better than two halves. */
+const CUT = 5
+/** A name that does not fit at the smallest size either: on as many lines as leave the most of it to read. */
 function shortened(parts: readonly string[], F: number, most: number): SetName {
-  let best: string[] = [], cuts = Infinity, shown = 0
+  let best: string[] = [], readable = -Infinity
   for (let n = 1; n <= most; n++) {
     const widths = chords(F, n, lineOf(SMALLEST)), all = wrap(parts, widths, SMALLEST)
     const whole = all.length > n ? [...all.slice(0, n - 1), all.slice(n - 1).join(' ')] : all
     const lines = whole.map((l, i) => cut(l, widths[i]!, SMALLEST))
-    const c = lines.filter((l, i) => l !== whole[i]).length, long = lines.join('').length
-    if (c < cuts || (c === cuts && long > shown)) [best, cuts, shown] = [lines, c, long]
+    const shown = lines.join('').length - CUT * lines.filter((l, i) => l !== whole[i]).length
+    if (shown > readable) [best, readable] = [lines, shown]
   }
   return { size: SMALLEST, lines: best }
 }
