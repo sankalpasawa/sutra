@@ -10,6 +10,7 @@
         awaiting_real_run       it is built, and its program has not run with the real data yet: it does not count as built (`j2_studio.UNSETTLED`)
         unbuilt                 nobody ever began it: the engine gave it up because something that it needs was not built
         stopped                 it was at work when the run was stopped, so it was cut off and did not fail
+        not_needed              it was cut off, and nothing of it is left to do (`went_on.done_by_others`)
         files                   the files it wrote: [{path, size, t}], from workflow_artifacts.jsonl; when it has no row there, the outputs of
                                 its plan that stand in the run folder and that no other workflow noted. One that never began has none
         plans                   the files that its plan says it makes (`outputs`), also before it begins
@@ -25,7 +26,7 @@ import os
 import re
 
 from .j2_map import _num, _read
-from .went_on import cut_off, taken_on
+from .went_on import cut_off, done_by_others, taken_on
 
 
 def _lines(path):
@@ -127,6 +128,6 @@ def links(d, m):
                       "revises": _known(rows, w.get("revises"), w.get("fix_of")),
                       "awaiting_real_run": w.get("status") == "done" and bool(w.get("awaiting_real_run")),
                       "unbuilt": w.get("status") == "failed" and (w.get("failure") or [""])[0] == "parked" and not w.get("charged") and not w.get("calls_used"),
-                      "stopped": cut_off(w),
+                      "stopped": cut_off(w), "not_needed": done_by_others(rows.values(), w, (m.get("status") or {}).get("state") == "Done"),
                       "files": list(made.get(f["id"], {}).values()), "plans": _plans(w), "given": _given(w, made, f.get("reads") or [])})
     return {**m, "workflows": flows, "groups": _groups(d, rows)}

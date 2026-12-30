@@ -26,7 +26,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Iterable
 
-from sutra_app.engine.went_on import cut_off, taken_on
+from sutra_app.engine.went_on import cut_off, done_by_others
 from sutra_app.orchestrator.run_before import goes_on_from, made_before, own_record, taken_over
 from sutra_app.orchestrator.run_figures import clock_of, engine_usd, program_runs, seconds_between, spent
 from sutra_app.orchestrator.run_tries import check_rows, first_try, point_state, questions_asked, review_note, stopped_by, tries_of
@@ -219,12 +219,12 @@ def _timeline(events: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
     return rows, total
 
 
-def _workflows(wfs: list[Any], calls: list[dict[str, Any]], checked: list[dict[str, Any]], events: list[dict[str, Any]], before: str | None) -> list[dict[str, Any]]:
+def _workflows(wfs: list[Any], calls: list[dict[str, Any]], checked: list[dict[str, Any]], events: list[dict[str, Any]], before: str | None, nothing_open: bool = False) -> list[dict[str, Any]]:
     out, rows = [], [w for w in wfs if isinstance(w, dict)]
     for w in rows:
         wid = _str(w.get("id"))
         # what the stop of a run cut off did not fail: another workflow does its work, or it stands where it was
-        status = "superseded" if taken_on(rows, w) else "stopped" if cut_off(w) else _str(w.get("status")) or None
+        status = "superseded" if done_by_others(rows, w, nothing_open) else "stopped" if cut_off(w) else _str(w.get("status")) or None
         mine = [c for c in calls if c["fn"] == wid or c["step"] == wid]
         planned = _str(_dict(w.get("how")).get("model")) or None
         used = sorted({_family(_str(c["model"])) for c in mine if c["model"]})
@@ -699,7 +699,7 @@ def diagnose_run(task: dict[str, Any], team: str, folder: Path | None, rec: dict
     clock = clock_of(events, task["status"] in ENDED)
     calls = _model_calls(events)
     checked = check_rows(rec.get("receipts.jsonl"))
-    workflows = _workflows(_list(rec.get("workflows.json")), calls, checked, events, before)
+    workflows = _workflows(_list(rec.get("workflows.json")), calls, checked, events, before, task["status"] == "done")
     own = [w for w in workflows if not w["taken_over"]]
     checks, audit = _checks(rec.get("audits.json"), summary)
     artifacts, missing = _artifacts(rec.get("artifacts.json"), workflows, task["status"], rec, before)

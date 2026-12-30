@@ -90,13 +90,13 @@ describe('the circles tell the truth about the run', () => {
 
   it('what was at work when the run was stopped is stopped and not failed, and counts no more when another workflow did its work', () => {
     const cut = { status: 'failed', stopped: true, checks: { passed: 0, run: 0 } }
-    const run = (state: string, ...more: MapWorkflow[]): Nest => buildNest({ workflows: [flow('W-1'), flow('W-4', { ...cut, later: more[0]?.id ?? '' }), ...more], groups: [], state }, 'The run', quiet)
+    const run = (state: string, notNeeded: boolean, ...more: MapWorkflow[]): Nest => buildNest({ workflows: [flow('W-1'), flow('W-4', { ...cut, notNeeded, later: more[0]?.id ?? '' }), ...more], groups: [], state }, 'The run', quiet)
     const says = (n: Nest): unknown => [n.root.state, `${n.root.done} of ${n.root.total}`, wordOf(n.byId.get('W-4')!, new Map()), standsNow(n.byId.get('W-4')!, undefined, [], 0)]
-    expect(says(run('Stopped'))).toEqual(['stop', '1 of 2', 'stopped', 'The work on it was stopped. It can go on from there.'])
-    expect(says(run('Done', flow('W-5', { cycle: 2 })))).toEqual(['done', '2 of 2', 'replaced by W5', 'W5 took its place.'])
+    expect(says(run('Stopped', false))).toEqual(['stop', '1 of 2', 'stopped', 'The work on it was stopped. It can go on from there.'])
+    expect(says(run('Done', true, flow('W-5', { cycle: 2 })))).toEqual(['done', '2 of 2', 'replaced by W5', 'W5 took its place.'])
     // several did its work together: no single one is named
-    expect(says(run('Done'))).toEqual(['done', '1 of 1', 'not needed', 'It is not needed any more.'])
-    expect(says(run('Done with open items'))).toEqual(['stop', '1 of 2', 'stopped', 'The work on it was stopped. It can go on from there.'])
+    expect(says(run('Done', true))).toEqual(['done', '1 of 1', 'not needed', 'It is not needed any more.'])
+    expect(says(run('Done with open items', false))).toEqual(['stop', '1 of 2', 'stopped', 'The work on it was stopped. It can go on from there.'])
   })
 
   it('a circle counts the workflows that still count, and says how many are built', () => {

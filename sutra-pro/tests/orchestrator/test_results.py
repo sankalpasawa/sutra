@@ -56,6 +56,16 @@ def test_a_workflow_that_the_stop_cut_off_is_not_missing_when_another_one_did_it
     assert rows(client)[0]["checks"]["workflows"] == {"passed": 1, "of": 1}
 
 
+def test_a_workflow_that_the_stop_cut_off_is_not_missing_when_several_share_its_work_or_nothing_is_open(made):
+    client, db, data = made
+    cut = {"id": "W-1", "status": "failed", "covers": [1, 2], "cycle": 1, "failure": ["no_build", "- your last call was stopped before it finished: stopped"]}
+    half = [{"id": f"W-{n}", "status": "done", "covers": [n - 1], "cycle": 2} for n in (2, 3)]
+    for n, (flows, status) in enumerate([([cut, *half], "done_with_open_items"), ([cut, half[0]], "done_with_open_items"), ([cut, half[0]], "done")]):
+        add_task(db, f"t-{n}", "web", RUNS[n], f"Task {n}", created_at=NOW + n * 100)
+        make_run(data, "web", RUNS[n], artifacts=[row("note", "note/plan.md")], files={"note/plan.md": "x", "workflows.json": json.dumps(flows), "summary.json": json.dumps({"status": status})})
+    assert {r["title"]: r["checks"]["workflows"] for r in rows(client)} == {"Task 0": {"passed": 2, "of": 2}, "Task 1": {"passed": 1, "of": 2}, "Task 2": {"passed": 1, "of": 1}}
+
+
 def test_every_project_is_in_it_the_newest_first_and_what_is_no_result_is_not(made):
     client, db, data = made
     for n, (dept, status) in enumerate([("web", "done"), ("shop", "done_with_open_items"), ("web", "running"), ("gone", "done"), ("shop", "stopped")]):

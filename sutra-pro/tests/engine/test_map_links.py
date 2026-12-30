@@ -79,11 +79,31 @@ def test_a_workflow_that_nobody_ever_began_is_unbuilt_and_one_whose_builder_gave
 CUT = "- your last call was stopped before it finished: "
 
 
-@pytest.mark.parametrize("words", ["the model port was closed", "the model router was closed", "the turn was stopped", "the call was abandoned before it finished"])
+@pytest.mark.parametrize("words", ["the model port was closed", "the model router was closed", "the turn was stopped", "the turn was stopped before it started",
+                                   "the turn was stopped before its process started", "the call was abandoned before it finished", "stopped"])
 def test_a_workflow_that_the_stop_of_the_run_cut_off_did_not_fail(run, words):
     _, by = run([wf("W-1", "a", status="failed", failure=["no_build", CUT + words]), wf("W-2", "b", status="failed", failure=["no_build", CUT + "claude took longer than 900 s"]),
                  wf("W-3", "c", status="failed", failure=["no_build", "- no file was written"]), wf("W-4", "d", status="failed", failure=["outside_write", ["x.py"]]), wf("W-5", "e", failure=["no_build", CUT + words])])
     assert [by[f"W-{n}"]["stopped"] for n in range(1, 6)] == [True, False, False, False, False]
+
+
+@pytest.mark.parametrize("words", ["Claude did not answer within 600 s: it sent no output for that long, so it was stopped", "Claude stopped", "the connection was closed"])
+def test_a_call_that_fell_silent_or_broke_did_fail_although_its_words_sound_like_a_stop(run, words):
+    _, by = run([wf("W-1", "a", status="failed", covers=[1], failure=["no_build", CUT + words]), wf("W-2", "b", covers=[1], cycle=2)])
+    assert (by["W-1"]["stopped"], by["W-1"]["not_needed"], by["W-1"]["later"]) == (False, False, None)
+
+
+def test_nothing_is_left_of_what_was_cut_off_when_one_took_it_on_or_several_built_all_of_it(run):
+    cut = lambda wid, *covers: wf(wid, wid, covers=list(covers), status="failed", failure=["no_build", CUT + "stopped"])
+    _, by = run([cut("W-1", 1, 2), cut("W-2", 3), cut("W-3", 4, 5), cut("W-4"), wf("W-5", "beside", covers=[5]), wf("W-6", "x", covers=[1], cycle=2), wf("W-7", "y", covers=[2, 4], cycle=2),
+                 wf("W-8", "z", covers=[3], cycle=2, status="running")])
+    assert {k: (v["not_needed"], v["later"]) for k, v in by.items() if v["stopped"]} == {"W-1": (True, None), "W-2": (True, "W-8"), "W-3": (False, None), "W-4": (False, None)}
+
+
+def test_nothing_is_left_of_what_was_cut_off_once_the_run_has_ended_with_nothing_open(tmp_path):
+    (tmp_path / "workflows.json").write_text(json.dumps([wf("W-1", "a", status="failed", covers=[1], failure=["no_build", CUT + "stopped"])]), encoding="utf-8")
+    says = lambda state: links(str(tmp_path), {"schema": "map/1", "status": {"state": state}, "workflows": [flow("W-1")]})["workflows"][0]["not_needed"]
+    assert [says(s) for s in ("Done", "Done with open items", "Stopped")] == [True, False, False]
 
 
 def test_what_was_cut_off_names_the_workflow_that_did_its_work_when_the_run_went_on(run):

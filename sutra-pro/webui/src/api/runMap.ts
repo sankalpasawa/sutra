@@ -74,6 +74,8 @@ export interface MapWorkflow {
   unbuilt?: boolean
   /** It was at work when the run was stopped: it was cut off, and did not fail. */
   stopped?: boolean
+  /** It was cut off, and nothing of it is left to do: others did its work. */
+  notNeeded?: boolean
   /** The files that the plan says it makes. */
   plans: string[]
   /** The files it wrote, each as last written. */
@@ -176,6 +178,7 @@ export function parseRunMap(raw: unknown): RunMap | null {
       awaitsRealRun: w.awaiting_real_run === true,
       unbuilt: w.unbuilt === true,
       stopped: w.stopped === true,
+      notNeeded: w.not_needed === true,
       plans: strs(w.plans),
       files: list(w.files)
         .filter((f) => str(f.path))
