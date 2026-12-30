@@ -74,6 +74,23 @@ const STEP: Record<string, [State, string]> = {
   abandoned: ['stop', 'given up'],
 }
 
+type Source = Extract<ChatCard, { type: 'answer_sources' }>['sources'][number]
+
+/** What the check of the sources came to, in one of four sentences (D353). */
+function sourcesSay(sources: readonly Source[]): string {
+  const n = sources.length
+  const found = sources.filter((s) => s.checked).length
+  if (n === 0) return 'No sources given. Nothing in this answer points to a file, so none of it was checked.'
+  if (found === 0) return `${n === 1 ? 'The source could not be found' : `None of the ${n} sources could be found`}. Do not rely on this answer until you have looked yourself.`
+  if (found === n) return n === 1 ? 'The source was checked.' : `All ${n} sources were checked.`
+  return `${found} of ${n} sources ${found === 1 ? 'was' : 'were'} checked, ${n - found} could not be found.`
+}
+/** "lines 3 to 4, checked", "could not find: the file has 40 lines". */
+function sourceSays({ start, end, checked, why }: Source): string {
+  const lines = start === 0 ? '' : end > start ? `lines ${start} to ${end}, ` : `line ${start}, `
+  return `${lines}${checked ? 'checked' : `could not find${why && `: ${why.charAt(0).toLowerCase()}${why.slice(1).replace(/\.$/, '')}`}`}`
+}
+
 /** Where a task or done card opens: its project's page, else its team's. */
 function workLink(projectId: string, deptId: string): { to: string; label: string } | null {
   if (projectId.trim() !== '') return { to: projectRoute(projectId), label: 'Open the project' }
@@ -226,7 +243,28 @@ export function ChatCardView({ card, answered = false }: { card: ChatCard; answe
         </Card>
       )
     case 'answer_sources':
-      return <Card type="answer_sources" title={`Sources: ${card.checked} checked, ${card.missing} could not be found`} />
+      return (
+        <Card type="answer_sources" title="Sources">
+          <div className="cc-text">{sourcesSay(card.sources)}</div>
+          {card.sources.length > 0 && (
+            <ul className="cc-list cc-files">
+              {card.sources.map((s, i) => (
+                <li key={i}>
+                  <code>{s.path}</code> <span className="cc-meta">{sourceSays(s)}</span>
+                  {s.quote && <q className="cc-quote">{s.quote}</q>}
+                </li>
+              ))}
+              {card.more > 0 && <li className="cc-meta">and {card.more} more that {card.more === 1 ? 'was' : 'were'} not checked</li>}
+            </ul>
+          )}
+          {card.tried > 0 && (
+            <div className="cc-text">
+              This answer also tried {card.tried === 1 ? 'once' : `${card.tried} times`} to change something or to reach the web. “Ask only” does not allow that.
+            </div>
+          )}
+          {card.sources.some((s) => s.checked) && <div className="cc-meta">Checked means that the file, the lines and any quoted words are there. It does not mean that the answer is right.</div>}
+        </Card>
+      )
     case 'atom': {
       const [state, became] = STEP[card.outcome] ?? STEP.closed
       return (

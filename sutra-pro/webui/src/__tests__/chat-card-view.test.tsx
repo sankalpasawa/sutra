@@ -135,10 +135,30 @@ describe('ChatCardView: title and link of each card type', () => {
     expect(screen.queryByText('Files changed')).toBeNull()
   })
 
-  it('answer_sources: "Sources: 3 checked, 1 could not be found", no link', () => {
-    const c = draw(cards.answer_sources)
-    expect(screen.getByText('Sources: 3 checked, 1 could not be found')).toBeInTheDocument()
+  const found = { path: 'menu.md', start: 3, end: 4, label: 'checked', how: 'quote', quote: 'Soup of the day' }
+  const lost = { path: 'prices/2026.csv', start: 900, end: 910, label: 'could not find', reason: 'The file has 40 lines.' }
+  it('answer_sources: each source with its lines and what the check found, and what was not checked', () => {
+    const c = draw({ ...cards.answer_sources, sources: [found, lost], more: 4, tried: 1 })
+    expect(screen.getByText('1 of 2 sources was checked, 1 could not be found.')).toBeInTheDocument()
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'menu.md lines 3 to 4, checkedSoup of the day',
+      'prices/2026.csv lines 900 to 910, could not find: the file has 40 lines',
+      'and 4 more that were not checked',
+    ])
+    expect(screen.getByText(/tried once to change something or to reach the web/)).toBeInTheDocument()
+    expect(screen.getByText(/does not mean that the answer is right/)).toBeInTheDocument()
     expect(hrefs(c)).toEqual([])
+  })
+
+  it.each([
+    [[], 'No sources given. Nothing in this answer points to a file, so none of it was checked.'],
+    [[lost], 'The source could not be found. Do not rely on this answer until you have looked yourself.'],
+    [[lost, lost], 'None of the 2 sources could be found. Do not rely on this answer until you have looked yourself.'],
+    [[found], 'The source was checked.'],
+    [[found, found], 'All 2 sources were checked.'],
+  ])('answer_sources in one sentence: %#', (sources, says) => {
+    draw({ ...cards.answer_sources, sources })
+    expect(screen.getByText(says)).toBeInTheDocument()
   })
 
   it.each([

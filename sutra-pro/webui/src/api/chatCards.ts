@@ -100,8 +100,12 @@ interface DeliverableCardView {
 }
 interface AnswerSourcesCardView {
   type: 'answer_sources'
-  checked: number
-  missing: number
+  /** `checked`: the server found the file, its lines and the quoted words. `why`: what it could not find. */
+  sources: Array<{ path: string; start: number; end: number; quote: string; checked: boolean; why: string }>
+  /** Marks past the limit that were not checked. */
+  more: number
+  /** How often the answer tried to change something or to reach the web. */
+  tried: number
 }
 interface AtomCardView {
   type: 'atom'
@@ -194,7 +198,15 @@ export function parseCard(raw: unknown): ChatCard | null {
       return { type, deptId: plain(raw.dept_id), label: plain(raw.label), text: plain(raw.text), cut: raw.cut === true, changes }
     }
     case 'answer_sources': // AnswerCard, models.py:439
-      return { type, checked: count(raw.checked), missing: count(raw.missing) }
+      return {
+        type,
+        sources: list(raw.sources)
+          .map(rec)
+          .map((s) => ({ path: plain(s.path), start: count(s.start), end: count(s.end), quote: plain(s.quote), checked: s.label === 'checked', why: plain(s.reason) }))
+          .filter((s) => s.path !== ''),
+        more: count(raw.more),
+        tried: count(raw.tried),
+      }
     case 'atom': // AtomCard, models.py:463
       return {
         type,
