@@ -1,7 +1,7 @@
 import type { ReactElement, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { exportUrl, splitBlanks } from '../../api/recipes'
-import type { RecipeDetail } from '../../api/recipes'
+import type { BlankPart, RecipeDetail } from '../../api/recipes'
 import { Button, IconButton } from '../../components/ui/Button'
 import { Icon } from '../../components/ui/Icon'
 import { Mark } from '../../components/ui/Mark'
@@ -9,24 +9,26 @@ import { Menu } from '../../components/ui/Menu'
 import { teamRoute } from '../../lib/routes'
 import { saveFile } from '../../lib/saveFile'
 import { day } from '../../lib/when'
-import { lastTimeWords, sentence, usedWords } from './words'
+import { NEVER, inSentence, lastTimeWords, sentence, usedWords } from './words'
 
-const Part = ({ title, children }: { title: string; children: ReactNode }): ReactElement => (
+const Part = ({ title, says, children }: { title: string; says?: string; children: ReactNode }): ReactElement => (
   <section className="k-col rc-part">
     <h3 className="k-t14 k-b6">{title}</h3>
     {children}
+    {says && <p className="k-t13 k-m">{says}</p>}
   </section>
 )
 
+const textOf = (p: BlankPart | undefined): string => (p?.kind === 'text' ? p.text : '')
 /** A line of a recipe, with the name of what is asked for in the place of its number. */
 export const Words = ({ text, needs }: { text: string; needs: ReadonlyArray<{ label: string }> }): ReactElement => (
   <>
-    {splitBlanks(text).map((p, i) =>
+    {splitBlanks(text).map((p, i, all) =>
       p.kind === 'text' ? (
         p.text
       ) : (
         <span key={i} className="rc-blank" title="You say this when you start it">
-          {needs[p.n - 1]?.label || `answer ${p.n}`}
+          {inSentence(needs[p.n - 1]?.label || `answer ${p.n}`, textOf(all[i - 1]))}
         </span>
       ),
     )}
@@ -45,8 +47,8 @@ export interface ReaderActs {
   current: () => void
 }
 
-/** One recipe, open: what it does, what it asks for, what its result must be like, and what it cost the last time. */
-export function RecipeReader({ recipe: r, team, busy, acts }: { recipe: RecipeDetail; team: { id: string; name: string } | null; busy: boolean; acts: ReaderActs }): ReactElement {
+/** One recipe, open (`begun`: you began to change it and did not save): what it does, what it asks for, what its result must be like, and what it cost the last time. */
+export function RecipeReader({ recipe: r, team, busy, begun, acts }: { recipe: RecipeDetail; team: { id: string; name: string } | null; busy: boolean; begun: boolean; acts: ReaderActs }): ReactElement {
   const { body } = r
   const lines = (items: readonly string[], sign: ReactNode): ReactElement => (
     <ul className="k-col rc-lines">
@@ -76,6 +78,15 @@ export function RecipeReader({ recipe: r, team, busy, acts }: { recipe: RecipeDe
           </Button>
           <Button small disabled={busy} onClick={acts.goBack}>
             Go back to this one
+          </Button>
+        </div>
+      )}
+      {begun && !r.archived && !r.readingOld && (
+        <div className="k-row k-t14 rc-old" role="status">
+          <Icon name="pen" size={16} />
+          <span className="k-gr">You began to change this recipe. The change is not saved yet, and a start does not have it.</span>
+          <Button small onClick={acts.change}>
+            Go on with it
           </Button>
         </div>
       )}
@@ -156,7 +167,7 @@ export function RecipeReader({ recipe: r, team, busy, acts }: { recipe: RecipeDe
           {body.needs.length > 0 && <Part title="It asks you for">{lines(body.needs.map((n) => n.label), <Mark state="ask" size={15} />)}</Part>}
           {body.specifications.length > 0 && <Part title="The result must be like this">{lines(body.specifications, <Mark state="done" size={15} />)}</Part>}
           {body.advice.length > 0 && <Part title="Good to know">{lines(body.advice, <span className="rc-dot" />)}</Part>}
-          {body.forbidden.length > 0 && <Part title="Never do this">{lines(body.forbidden, <span className="k-bad rc-sign"><Icon name="x" size={15} /></span>)}</Part>}
+          {body.forbidden.length > 0 && <Part title="Never do this" says={NEVER}>{lines(body.forbidden, <span className="k-bad rc-sign"><Icon name="x" size={15} /></span>)}</Part>}
         </div>
       </div>
     </article>

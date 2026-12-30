@@ -1,4 +1,5 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { emptyBox } from '../lib/keptRequest'
 import { RecipesScreen } from '../screens/RecipesScreen'
 import { asksForFile } from '../screens/recipes/words'
 import { recipeById, recipeReads } from '../test/fixtures/recipes'
@@ -14,7 +15,10 @@ const FILED = { ...recipeById(UPDATE), title: 'Pay', body: { overview: '', proce
 const SENT = { state: 'queued', message_id: 7 }
 
 let page: Page
-afterEach(() => page.close())
+afterEach(() => {
+  page.close()
+  emptyBox()
+})
 const openStart = async (over: RouteTable = {}): Promise<HTMLElement> => {
   page = openPage(<RecipesScreen />, { ...(recipeReads() as RouteTable), ...over }, '/recipes')
   await screen.findByRole('article')
@@ -45,6 +49,30 @@ it('shows the whole text with your answer in it, and sends it to the project it 
   expect(where).toBe('POST /api/say?dept=p1')
   expect(body).toEqual({ text, start: true })
   expect(rest).toEqual([])
+})
+
+it('keeps what you filled in until it is started, also when the window is closed', async () => {
+  const box = await openStart({ 'POST /api/say?dept=p1': SENT })
+  expect(box).toHaveTextContent('The team is told what it must never do. What it can do is set by the folders and accounts you allow.')
+  fireEvent.change(within(box).getByRole('textbox', { name: MONTH }), { target: { value: 'May' } })
+  fireEvent.change(within(box).getByRole('textbox', { name: 'Anything else?' }), { target: { value: 'In euros' } })
+  fireEvent.change(within(box).getByRole('combobox', { name: 'Project' }), { target: { value: 'p2' } })
+  fireEvent.keyDown(box, { key: 'Escape' })
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  fireEvent.click(screen.getByRole('button', { name: 'Start' }))
+  const again = await screen.findByRole('dialog')
+  expect(within(again).getByRole('textbox', { name: MONTH })).toHaveValue('May')
+  expect(within(again).getByRole('textbox', { name: 'Anything else?' })).toHaveValue('In euros')
+  expect(within(again).getByRole('combobox', { name: 'Project' })).toHaveValue('p2')
+  fireEvent.change(within(again).getByRole('combobox', { name: 'Project' }), { target: { value: 'p1' } })
+  await waitFor(() => expect(within(again).getByRole('combobox', { name: 'Budget' })).toBeEnabled())
+  go(again)
+  await waitFor(() => expect(here()).toMatch(/^\/team\/p1/))
+  page.close()
+  cleanup()
+  const next = await openStart()
+  expect(within(next).getByRole('textbox', { name: MONTH })).toHaveValue('')
+  expect(within(next).getByRole('textbox', { name: 'Anything else?' })).toHaveValue('')
 })
 
 it('two quick presses send it once', async () => {

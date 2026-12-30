@@ -1,9 +1,10 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { StrictMode } from 'react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { draftFromText, sortWords } from '../api/recipeDraft'
 import { EMPTY_FORM, LIMITS } from '../api/recipes'
 import { RecipesScreen } from '../screens/RecipesScreen'
-import { NEW_KEY, dropWords } from '../screens/recipes/keptWords'
-import { formProblems, lastTimeWords, usedWords } from '../screens/recipes/words'
+import { dropWords } from '../screens/recipes/keptWords'
+import { formProblems, inSentence, lastTimeWords, usedWords } from '../screens/recipes/words'
 import { recipeReads } from '../test/fixtures/recipes'
 import { errorEnvelope, jsonResponse, routeFetch } from '../test/liveHarness'
 import type { RouteTable } from '../test/liveHarness'
@@ -18,8 +19,7 @@ let page: Page | null = null
 afterEach(() => {
   page?.close()
   page = null
-  dropWords(NEW_KEY)
-  dropWords(TIDY)
+  dropWords()
 })
 const open = async (at: string, over: RouteTable = {}): Promise<void> => {
   page = openPage(<RecipesScreen />, { ...(recipeReads() as RouteTable), ...over }, at)
@@ -75,6 +75,47 @@ describe('a new recipe', () => {
     expect(page?.writes()).toEqual([])
   })
 
+  it('never puts a pasted text over your own words, keeps the text then, and takes back only what the text filled in', async () => {
+    await open('/recipes?new=1')
+    type('Name', 'Food')
+    type('Step 1', 'Look what is there')
+    const text = 'Menu of the week\nFor the cafe.\n1. Ask the cook\n2. Write it\nCheck:\n- One page'
+    type('A text to make the recipe from', text)
+    press('Sort it in')
+    await waitFor(() => expect(box('What it is for')).toHaveValue('For the cafe.'))
+    expect(box('Name')).toHaveValue('Food')
+    expect(steps()).toEqual(['Look what is there', ''])
+    expect(box('A text to make the recipe from')).toHaveValue(text)
+    expect(screen.getByText('The text is sorted in. Your own words stay under Name and Steps, in order, and the text stays above.')).toBeInTheDocument()
+
+    type('What it is for', 'For the cafe on the corner.')
+    press('Undo')
+    expect(box('What it is for')).toHaveValue('For the cafe on the corner.') // written since
+    expect(box('The result must be like this')).toHaveValue('')
+    expect(box('Name')).toHaveValue('Food')
+  })
+
+  it('Undo after sorting gives the empty fields and the text back', async () => {
+    await open('/recipes?new=1')
+    type('A text to make the recipe from', 'Menu\n1. Ask the cook')
+    press('Sort it in')
+    await waitFor(() => expect(box('Name')).toHaveValue('Menu'))
+    expect(box('A text to make the recipe from')).toHaveValue('')
+    press('Undo')
+    expect(box('Name')).toHaveValue('')
+    expect(steps()).toEqual(['', ''])
+    expect(box('A text to make the recipe from')).toHaveValue('Menu\n1. Ask the cook')
+  })
+
+  it('says so when every field of the text has your own words already', async () => {
+    await open('/recipes?new=1')
+    type('Name', 'Food')
+    type('A text to make the recipe from', 'Menu')
+    press('Sort it in')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Nothing was sorted in: your own words stand under Name.')
+    expect(box('Name')).toHaveValue('Food')
+  })
+
   it('Cancel asks before words are lost, and asks nothing when there are none', async () => {
     await open('/recipes?new=1')
     type('Name', 'Menu')
@@ -94,10 +135,30 @@ describe('a new recipe', () => {
   it('keeps unsaved words while you look at another page', async () => {
     await open('/recipes?new=1')
     type('Name', 'Menu')
+    type('A text to make the recipe from', 'From the cook')
     page?.close()
-    document.body.innerHTML = ''
+    cleanup()
     await open('/recipes?new=1')
     expect(box('Name')).toHaveValue('Menu')
+    expect(box('A text to make the recipe from')).toHaveValue('From the cook')
+  })
+
+  it('stands in the list while it is not saved, and another new one begins empty beside it', async () => {
+    await open('/recipes?new=1')
+    type('Name', 'Menu')
+    fireEvent.click(screen.getByRole('link', { name: 'Recipes' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'New recipe' }))
+    expect(await screen.findByRole('textbox', { name: 'Name' })).toHaveValue('')
+    expect(here()).toBe('/recipes?new=2')
+    type('Name', 'Bread')
+    fireEvent.click(screen.getByRole('link', { name: 'Recipes' }))
+    expect(await screen.findByRole('button', { name: /^Bread.*not saved yet/ })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /^Menu.*not saved yet/ }))
+    expect(await screen.findByRole('textbox', { name: 'Name' })).toHaveValue('Menu')
+    press('Cancel')
+    fireEvent.click(await screen.findByRole('button', { name: 'Leave' }))
+    expect(await screen.findByRole('button', { name: /^Bread/ })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Menu/ })).toBeNull()
   })
 })
 
@@ -136,19 +197,82 @@ describe('a change', () => {
     await screen.findByRole('article', { name: 'Tidy the docs folder' })
     expect(page?.writes()).toHaveLength(1)
     expect(page?.writes()[0]).toMatchObject([`PUT /api/recipes/${TIDY}`, { title: 'Tidy the docs folder', note: 'adds a check', body: { forbidden: NEVER } }])
+    expect(screen.queryByText(/not saved yet/)).toBeNull()
+  })
+
+  it('that is begun and left is told in the list and in the recipe, and goes on from there', async () => {
+    await open(`/recipes?edit=${TIDY}`)
+    type('Good to know', 'Ask the owner of the folder')
+    fireEvent.click(screen.getByRole('link', { name: 'Recipes' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Tidy the docs folder.*your change is not saved yet/ }))
+    const r = await screen.findByRole('article', { name: 'Tidy the docs folder' })
+    expect(within(r).getByRole('status')).toHaveTextContent('The change is not saved yet, and a start does not have it.')
+    fireEvent.click(within(r).getByRole('button', { name: 'Go on with it' }))
+    expect(await screen.findByRole('textbox', { name: 'Good to know' })).toHaveValue('Ask the owner of the folder')
+  })
+
+  it('says under "Never do this" that the words are no lock', async () => {
+    await open(`/recipes?edit=${TIDY}`)
+    expect(screen.getByText('The team is told this. What it can do is set by the folders and accounts you allow.')).toBeInTheDocument()
   })
 })
 
-it('a file is read into the editor, and nothing is saved', async () => {
-  page = openPage(<RecipesScreen />, { ...(recipeReads() as RouteTable), 'POST /api/recipes/import': { title: 'Menu', body: { overview: '', procedure: ['Ask'] }, draft: true } }, '/recipes')
+const IMPORT: RouteTable = { 'POST /api/recipes/import': { title: 'Menu', body: { overview: '', procedure: ['Ask'] }, draft: true } }
+const pickFile = async (): Promise<void> => {
   const file = new File(['x'], 'menu.md')
   Object.defineProperty(file, 'text', { value: () => Promise.resolve('# Menu\n## Procedure\n1. Ask') })
   fireEvent.change(await screen.findByLabelText('A recipe file'), { target: { files: [file] } })
+}
+
+it('a file is read into the editor, and nothing is saved', async () => {
+  page = openPage(<RecipesScreen />, { ...(recipeReads() as RouteTable), ...IMPORT }, '/recipes')
+  await pickFile()
   expect(await screen.findByRole('textbox', { name: 'Name' })).toHaveValue('Menu')
   expect(page.writes()).toEqual([['POST /api/recipes/import', { markdown: '# Menu\n## Procedure\n1. Ask' }]])
 })
 
+it('a file is a draft of its own beside the one you began, and Undo takes it away until you write in it', async () => {
+  await open('/recipes?new=1', IMPORT)
+  type('Name', 'Bread')
+  fireEvent.click(screen.getByRole('link', { name: 'Recipes' }))
+  await pickFile()
+  await waitFor(() => expect(box('Name')).toHaveValue('Menu'))
+  expect(screen.getByText('“menu.md” is open as a recipe that is not saved yet.')).toBeInTheDocument()
+  press('Undo')
+  expect(await screen.findByRole('button', { name: /^Bread.*not saved yet/ })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^Menu.*not saved yet/ })).toBeNull()
+
+  await pickFile()
+  await waitFor(() => expect(box('Name')).toHaveValue('Menu'))
+  type('Name', 'Menu of May')
+  expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+})
+
+it('the draft of a run leaves a begun recipe as it is, and the same run opens the same draft', async () => {
+  const state = { recipeDraft: { title: 'Close the books', body: { procedure: ['Gather the numbers'] }, draft: true }, recipeDraftFrom: 'Year end' }
+  await open('/recipes?new=1')
+  type('Name', 'Bread')
+  for (const name of ['Close the books', 'Close them']) {
+    page?.close()
+    cleanup()
+    page = openPage(<StrictMode><RecipesScreen /></StrictMode>, recipeReads() as RouteTable, { pathname: '/recipes', state })
+    expect(await screen.findByRole('textbox', { name: 'Name' })).toHaveValue(name)
+    type('Name', 'Close them')
+  }
+  fireEvent.click(screen.getByRole('link', { name: 'Recipes' }))
+  expect(await screen.findByRole('button', { name: /^Close them.*not saved yet, from Year end/ })).toBeInTheDocument()
+  expect(screen.getAllByRole('button', { name: /not saved yet/ })).toHaveLength(2)
+})
+
 describe('the words of a recipe', () => {
+  it('a blank begins with a small letter inside a sentence, and a name keeps its own', () => {
+    expect(inSentence('Which month', 'Read the hours of ')).toBe('which month')
+    expect(inSentence('The file with the hours', 'from ')).toBe('the file with the hours')
+    expect(inSentence('Which month', '')).toBe('Which month')
+    expect(inSentence('Which month', 'Ready. ')).toBe('Which month')
+    expect(inSentence('Monday or Friday', 'on ')).toBe('Monday or Friday')
+  })
+
   it('sortWords loses no line, whatever the heads are', () => {
     expect(sortWords('Pay\r\nSteps, in order:\n- Read\n* Count\nGood to know\nAsk first\nNever do this:\nSend it\nWhat it asks you for\nMonth')).toEqual({
       ...EMPTY_FORM,

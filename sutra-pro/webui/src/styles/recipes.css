@@ -73,6 +73,13 @@
   .rc-head { flex-wrap: wrap; }
   .rc-form { grid-template-columns: minmax(0, 1fr); }
 }
+@media (max-width: 640px) {
+  .rc-head > .k-gr { flex-basis: 100%; }
+  .rc-acts { padding-top: 0; }
+  .rc-read { padding: 20px 16px; }
+  .k-pg:has(.rc-split) > .k-tb { padding-left: 16px; }
+  .k-pg:has(.rc-split) > .k-tb > .btn > .icon { display: none; }
+}
 @media (max-width: 520px) {
   .rc-two { grid-template-columns: minmax(0, 1fr); }
   .rc-paste { flex-direction: column; align-items: stretch; }

@@ -15,6 +15,14 @@ export function lastTimeWords(t: { usd: number | null; seconds: number } | null)
 
 export const sentence = (s: string): string => (s ? `${s[0].toUpperCase()}${s.slice(1)}.` : '')
 
+/** "Never do this" is told to the team as words, and nothing here holds them. */
+export const LOCK = 'What it can do is set by the folders and accounts you allow.'
+export const NEVER = `The team is told this. ${LOCK}`
+
+const SMALL = /^(Which|What|Who|Whose|When|Where|How|The|A|An|Your|Our)\b/
+/** The label of a blank at its place in a line: inside a sentence it begins with a small letter. A name keeps its own. */
+export const inSentence = (label: string, before: string): string => (/[^\s.!?:]\s*$/.test(before) ? label.replace(SMALL, (w) => w.toLowerCase()) : label)
+
 export type FormProblems = Partial<Record<keyof RecipeForm, string>>
 
 /** What must be put right before a recipe can be saved, at the field it is about. The server checks all of it again. */

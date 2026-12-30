@@ -9,11 +9,15 @@ import { Dialog } from '../../components/ui/Dialog'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { Icon } from '../../components/ui/Icon'
 import { Field, Select } from '../../components/ui/controls'
+import { useKept } from '../../lib/keptRequest'
+import { answersOf } from './useRecipeStart'
 import type { StartOrder } from './useRecipeStart'
-import { asksForFile } from './words'
+import { LOCK, asksForFile } from './words'
 
 const NEW = ''
 const OWN = 'own'
+const NO_TEXTS: Readonly<Record<string, string>> = {}
+const NO_FILES: Readonly<Record<string, File | null>> = {}
 
 /** One thing the recipe asks for: a line, or a file that goes along. */
 function Answer({ label, value, file, error, onText, onFile }: { label: string; value: string; file: File | null; error?: string; onText: (text: string) => void; onFile: (file: File | null) => void }): ReactElement {
@@ -57,16 +61,22 @@ function Answer({ label, value, file, error, onText, onFile }: { label: string; 
 }
 
 /** What a recipe needs before it starts: its answers, the project that does it and what that may cost. What the team gets is shown in full, and nothing
- *  goes out before Start. A project that is at work or waits for you (`why`) cannot start one. */
+ *  goes out before Start. A project that is at work or waits for you (`why`) cannot start one. What you filled in is kept until the recipe is
+ *  started, also when the window is closed. */
 export function StartRecipe({ recipe, projects, home, busy, error, onStart, onClose }: { recipe: RecipeDetail; projects: ReadonlyArray<{ id: string; name: string; why: string }>; home: string; busy: boolean; error: string; onStart: (order: StartOrder) => void; onClose: () => void }): ReactElement {
   const needs = recipe.body.needs
-  const [texts, setTexts] = useState(() => needs.map(() => ''))
-  const [files, setFiles] = useState<Array<File | null>>(() => needs.map(() => null))
-  const [project, setProject] = useState(home)
+  const box = answersOf(recipe.id)
+  const ids = needs.map((n, i) => `${i} ${n.label}`) // an answer belongs to its question: one that was changed since is asked again
+  const [saidBy, setSaid] = useKept(box, 'texts', NO_TEXTS)
+  const [fileBy, setFileBy] = useKept(box, 'files', NO_FILES)
+  const texts = ids.map((id) => saidBy[id] ?? '')
+  const files = ids.map((id) => fileBy[id] ?? null)
+  const [picked, setProject] = useKept<string | null>(box, 'project', null)
+  const project = picked === NEW || projects.some((p) => p.id === picked) ? (picked as string) : home
   const [usual, setUsual] = useState<number | null | undefined>(undefined) // undefined while it is being read, null when it could not be
-  const [money, setMoney] = useState('')
-  const [own, setOwn] = useState('')
-  const [more, setMore] = useState('')
+  const [money, setMoney] = useKept(box, 'money', '')
+  const [own, setOwn] = useKept(box, 'own', '')
+  const [more, setMore] = useKept(box, 'more', '')
   const [tried, setTried] = useState(false)
   const form = useRef<HTMLDivElement>(null)
 
@@ -90,7 +100,7 @@ export function StartRecipe({ recipe, projects, home, busy, error, onStart, onCl
   const noMoney = money === OWN && usd === null
   const to = projects.find((p) => p.id === project)
   const text = requestText(recipe.title, recipe.body, answers.map((a, i) => a || `[${needs[i].label}]`), more)
-  const change = <T,>(list: readonly T[], i: number, v: T): T[] => list.map((x, k) => (k === i ? v : x))
+  const amounts = [...new Set([...budgetPresets(usual ?? 20), ...(usd !== null && money !== OWN ? [usd] : [])])] // the one you chose is there whatever the project's usual budget is
 
   const start = (): void => {
     setTried(true)
@@ -98,7 +108,7 @@ export function StartRecipe({ recipe, projects, home, busy, error, onStart, onCl
       requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"], .k-field:has([role="alert"]) button')?.focus())
       return
     }
-    onStart({ title: recipe.title, text, files: files.filter((f): f is File => f !== null), project: to ?? null, taken: projects.map((p) => p.name), usd: usd === usual ? null : usd })
+    onStart({ recipe: recipe.id, title: recipe.title, text, files: files.filter((f): f is File => f !== null), project: to ?? null, taken: projects.map((p) => p.name), usd: usd === usual ? null : usd })
   }
   return (
     <Dialog
@@ -118,14 +128,14 @@ export function StartRecipe({ recipe, projects, home, busy, error, onStart, onCl
     >
       <div className="k-col rc-start" ref={form}>
         {needs.map((n, i) => (
-          <Answer key={i} label={n.label} value={texts[i]} file={files[i]} error={wrong[i]} onText={(t) => setTexts((all) => change(all, i, t))} onFile={(f) => setFiles((all) => change(all, i, f))} />
+          <Answer key={i} label={n.label} value={texts[i]} file={files[i]} error={wrong[i]} onText={(t) => setSaid((all) => ({ ...all, [ids[i]]: t }))} onFile={(f) => setFileBy((all) => ({ ...all, [ids[i]]: f }))} />
         ))}
         <div className="rc-two">
           <Field label="Project" error={to?.why ? `${to.name} ${to.why}. Choose another one, or a new project.` : undefined}>
             <Select label="Project" value={project} onChange={setProject} options={[...projects.filter((p) => p.id === home), { id: NEW, name: 'A new project', why: '' }, ...projects.filter((p) => p.id !== home)].map((p) => ({ value: p.id, label: p.why ? `${p.name} (${p.why})` : p.name }))} />
           </Field>
           <Field label="Budget" error={tried && noMoney ? 'An amount from $1 to $10,000, please.' : undefined}>
-            <Select label="Budget" disabled={usual === undefined} value={money || String(usual ?? '')} onChange={(v) => setMoney(v)} options={[...(usual == null ? [{ value: '', label: 'Your usual budget' }] : []), ...budgetPresets(usual ?? 20).map((n) => ({ value: String(n), label: fmtUsd(n) })), { value: OWN, label: 'My own amount' }]} />
+            <Select label="Budget" disabled={usual === undefined} value={money || String(usual ?? '')} onChange={(v) => setMoney(v)} options={[...(usual == null ? [{ value: '', label: 'Your usual budget' }] : []), ...amounts.map((n) => ({ value: String(n), label: fmtUsd(n) })), { value: OWN, label: 'My own amount' }]} />
             {money === OWN && <input className="k-in" inputMode="decimal" autoComplete="off" autoFocus aria-label="Your own amount in dollars" aria-invalid={(tried && noMoney) || undefined} placeholder="$1 to $10,000" value={own} onChange={(e) => setOwn(e.target.value)} />}
           </Field>
         </div>
@@ -138,6 +148,7 @@ export function StartRecipe({ recipe, projects, home, busy, error, onStart, onCl
         >
           <textarea className="k-in rc-area" rows={2} maxLength={1000} aria-label="Anything else?" placeholder="Only for this time" value={more} onChange={(e) => setMore(e.target.value)} />
         </Field>
+        {recipe.body.forbidden.length > 0 && <p className="k-t13 k-m">The team is told what it must never do. {LOCK}</p>}
         <Disclosure title="What the team gets" className="rc-gets">
           <p className="k-t13 k-f2 k-wrap">{text}</p>
         </Disclosure>

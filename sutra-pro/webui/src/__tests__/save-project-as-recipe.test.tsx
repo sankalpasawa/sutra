@@ -14,7 +14,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom'
 import { recipeDraftFrom } from '../api/recipeDraft'
 import { saveAsRecipe } from '../api/recipes'
 import { RecipesScreen } from '../screens/RecipesScreen'
-import { NEW_KEY, dropWords } from '../screens/recipes/keptWords'
+import { dropWords } from '../screens/recipes/keptWords'
 
 const PROJECT = 'prj_9f8e7d6c5b4a'
 const SAVED_ID = 'rcp_0123456789ab'
@@ -96,7 +96,7 @@ const steps = (): string[] => screen.getAllByRole('textbox', { name: /^Step \d+$
 describe('Save a finished project as a recipe', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
-    dropWords(NEW_KEY)
+    dropWords()
   })
 
   it('POSTs /api/projects/{id}/save-as-recipe {} with the token, and opens the editor prefilled from the draft', async () => {

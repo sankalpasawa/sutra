@@ -5,19 +5,25 @@ import { Button } from '../../components/ui/Button'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { Icon } from '../../components/ui/Icon'
 import { GroupHead, ListRow } from '../../components/ui/lists'
+import { newOnes } from './keptWords'
+import type { KeptWords } from './keptWords'
 import { usedWords } from './words'
 
-/** Every recipe: yours, the ones that come with Sutra, and those you put away. */
-export function RecipeList({ own, starters, away, on, onOpen, onBack }: { own: RecipeCard[]; starters: RecipeCard[]; away: RecipeCard[]; on: string; onOpen: (id: string) => void; onBack: (r: RecipeCard) => Promise<void> }): ReactElement {
+/** Every recipe: yours with those you began and did not save, the ones that come with Sutra, and those you put away. */
+export function RecipeList({ own, starters, away, on, kept, onOpen, onWrite, onBack }: { own: RecipeCard[]; starters: RecipeCard[]; away: RecipeCard[]; on: string; kept: ReadonlyMap<string, KeptWords>; onOpen: (id: string) => void; onWrite: (n: string) => void; onBack: (r: RecipeCard) => Promise<void> }): ReactElement {
   const [busy, setBusy] = useState('')
+  const begun = newOnes(kept)
   const row = (r: RecipeCard): ReactElement => (
-    <ListRow key={r.id} sign={<Icon name="recipe" size={16} />} head={r.title} sub={r.kind === 'starter' && r.used === 0 ? r.overview : usedWords(r)} title={r.overview || r.title} on={r.id === on} onOpen={() => onOpen(r.id)} />
+    <ListRow key={r.id} sign={<Icon name="recipe" size={16} />} head={r.title} sub={kept.has(r.id) ? 'your change is not saved yet' : r.kind === 'starter' && r.used === 0 ? r.overview : usedWords(r)} title={r.overview || r.title} on={r.id === on} onOpen={() => onOpen(r.id)} />
   )
   return (
     <nav className="rc-list" aria-label="Recipes">
-      <GroupHead n={own.length}>Yours</GroupHead>
+      <GroupHead n={own.length + begun.length}>Yours</GroupHead>
+      {begun.map((w) => (
+        <ListRow key={`new-${w.n}`} sign={<Icon name="pen" size={16} />} head={w.form.title.trim() || 'A recipe with no name'} sub={w.from ? `not saved yet, from ${w.from}` : 'not saved yet'} onOpen={() => onWrite(w.n)} />
+      ))}
       {own.map(row)}
-      {own.length === 0 && <p className="k-t13 k-m rc-none">None yet. Write one, open a file, or save a run that went well as a recipe.</p>}
+      {own.length + begun.length === 0 && <p className="k-t13 k-m rc-none">None yet. Write one, open a file, or save a run that went well as a recipe.</p>}
       {starters.length > 0 && (
         <div className="rc-group">
           <GroupHead n={starters.length}>To begin with</GroupHead>

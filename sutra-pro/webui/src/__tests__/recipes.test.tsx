@@ -72,7 +72,9 @@ describe('the open recipe', () => {
     open()
     const r = await reader('Monthly investor update')
     for (const part of ['Steps', 'It asks you for', 'The result must be like this', 'Good to know', 'Never do this']) expect(within(r).getByRole('heading', { name: part })).toBeInTheDocument()
-    expect(within(r).getAllByText('Which month (for example November 2026)').length).toBeGreaterThan(2) // in the text, in a step and in the list
+    expect(within(r).getAllByText(/^which month \(for example November 2026\)$/i).length).toBeGreaterThan(2) // in the text, in a step and in the list
+    expect(r).toHaveTextContent('Read the notes and commits from which month')
+    expect(r).toHaveTextContent('The team is told this. What it can do is set by the folders and accounts you allow.')
     expect(r).toHaveTextContent('$6 and 30 min the last time.')
     expect(within(r).getByRole('link', { name: 'Landing page' })).toHaveAttribute('href', '/team/p1')
   })

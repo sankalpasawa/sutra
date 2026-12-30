@@ -5,11 +5,17 @@ import { useHere } from '../../hooks/useHere'
 import { useNewProject } from '../../hooks/useNewProject'
 import type { MadeProject } from '../../hooks/useNewProject'
 import { teamRoute } from '../../lib/routes'
+import { emptyBox } from '../../lib/keptRequest'
 import { nameFromRequest } from '../new/words'
 import { sendRequest } from '../../lib/sendRequest'
 import { useGate } from '../start/useGate'
 
+/** The box that keeps what was filled in for a start of this recipe (lib/keptRequest). */
+export const answersOf = (recipe: string): string => `recipe-${recipe}`
+
 export interface StartOrder {
+  /** The recipe's id: its answers are kept until they are out. */
+  recipe: string
   /** The recipe's name: a new project gets it. */
   title: string
   text: string
@@ -47,11 +53,13 @@ export function useRecipeStart(): { busy: boolean; error: string; gate: ReactEle
       dismissError()
       if (!(await pass())) return setBusy(false)
       if (!order.project) {
-        void create({ name: nameFromRequest(order.title, order.taken), folder: '', access: null, brief: order.text, usd: order.usd, files: order.files })
+        const made = await create({ name: nameFromRequest(order.title, order.taken), folder: '', access: null, brief: order.text, usd: order.usd, files: order.files })
+        if (made.phase === 'done') emptyBox(answersOf(order.recipe)) // the project is there, and has the request in its own box until it is sent
         return
       }
       try {
         await sendRequest(order.project, order.text, order.files, order.usd)
+        emptyBox(answersOf(order.recipe))
         if (here.current) navigate(teamRoute(order.project.id))
       } catch (err) {
         setError(err instanceof Error ? err.message : 'That did not work. Try again.')
