@@ -46,6 +46,9 @@
 .run-line { display: flex; align-items: center; gap: 10px; height: 26px; min-width: 0; font-size: 14px; }
 .run-line > .icon { color: var(--muted); }
 .run-who { width: 216px; flex: none; }
+.run-who:has(> .run-of) { display: flex; }
+.run-who > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.run-who > .run-of { flex: 0 1000 auto; min-width: 26px; }
 .run-when { width: 40px; flex: none; font-size: 12px; }
 .run-you { width: 18px; flex: none; display: inline-flex; justify-content: center; }
 
