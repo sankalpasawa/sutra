@@ -19,22 +19,18 @@ const draw = (raw: unknown, answered = false, at = '/'): HTMLElement => {
 const hrefs = (el: HTMLElement): string[] => Array.from(el.querySelectorAll('a')).map((a) => a.getAttribute('href') ?? '')
 
 describe('ChatCardView: title and link of each card type', () => {
-  it('task: "Your Web Design team is on it", links to the team', () => {
+  it('task: "Your Web Design team has this to do", links to the team', () => {
     const c = draw(cards.task)
-    expect(screen.getByText('Your Web Design team is on it')).toBeInTheDocument()
+    expect(screen.getByText('Your Web Design team has this to do')).toBeInTheDocument()
     expect(screen.getByText('Build the landing page')).toBeInTheDocument()
-    expect(screen.getByText('Working on it')).toBeInTheDocument()
     expect(hrefs(c)).toEqual(['/team/web-design'])
   })
 
   it.each([
-    ['queued', 'Your Web Design team has this to do', 'Waiting to start'],
-    ['blocked', 'Your Web Design team has this to do', 'Waiting for another team'],
-    ['cancelled', 'Your Web Design team was stopped', 'Cancelled'],
-  ])('a task that is %s is not said to be at work', (status, words, line) => {
-    draw({ ...cards.task, status })
-    expect(screen.getByText(words)).toBeInTheDocument()
-    expect(screen.getByText(line)).toBeInTheDocument()
+    ['queued'], ['blocked'], ['starting'], ['running'],
+  ])('the card of a task that was %s when it was written has no word for how far it is: nobody writes it again', (status) => {
+    const c = draw({ ...cards.task, status })
+    expect(c.querySelector('[data-card="task"]')).toHaveTextContent(/^Your Web Design team has this to doBuild the landing pageOpen the team$/)
   })
 
   it('task and done with a project link to the project, else to the team (dept_id only)', () => {

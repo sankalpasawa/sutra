@@ -82,7 +82,7 @@ describe('the stored shapes: nothing hollow is drawn', () => {
     expect(screen.getByText('No answer was stored.')).toBeInTheDocument()
     expect(screen.getByText('brief.pdf')).toBeInTheDocument()
     expect(screen.getByText('Your Web Design team is done')).toBeInTheDocument()
-    expect(screen.getByText('Your Web Design team is on it')).toBeInTheDocument()
+    expect(screen.getByText('Your Web Design team has this to do')).toBeInTheDocument()
     expect(screen.getByText('On it.')).toBeInTheDocument()
   })
 

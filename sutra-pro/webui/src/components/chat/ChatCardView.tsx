@@ -19,18 +19,6 @@ import '../../styles/chat-cards.css'
 
 const ATTENTION_ROUTE = '/attention'
 
-const STATUS_WORD: Record<string, string> = {
-  blocked: 'Waiting for another team',
-  queued: 'Waiting to start',
-  starting: 'Starting',
-  running: 'Working on it',
-  waiting_user: 'Waiting for you',
-  done: 'Done',
-  done_with_open_items: 'Done, with some things left open',
-  stopped: 'Stopped',
-  crashed: 'Ran into a problem',
-  cancelled: 'Cancelled',
-}
 const DECISION_WORD: Record<string, string> = { reuse: 'Use what is there', add: 'Add to the chart', rearrange: 'Rearrange the chart' }
 const FILE_WORD: Record<string, string> = { new: 'new', modified: 'changed', deleted: 'deleted', reverted: 'put back' }
 
@@ -52,11 +40,8 @@ function doneHeadline(name: string, status: string): string {
   }
 }
 
-/** "Your Web team is on it", only while it is. */
-function taskHeadline(name: string, status: string): string {
-  if (status === 'blocked' || status === 'queued') return `${team(name)} has this to do`
-  return ['starting', 'running', 'waiting_user', ''].includes(status) ? `${team(name)} is on it` : doneHeadline(name, status)
-}
+/** The card of a task is written once, when the team gets it, and never again: so it has no word for how far the team is. The card of its end says that. */
+const taskHeadline = (name: string): string => `${team(name)} has this to do`
 
 /** How it ended, in the words of the project's own page. */
 function endWords(status: string, outcome: string): string {
@@ -140,9 +125,8 @@ export function ChatCardView({ card, answered = false }: { card: ChatCard; answe
   switch (card.type) {
     case 'task':
       return (
-        <Card type="task" title={taskHeadline(card.deptName, card.status)} link={workLink(card.projectId, card.deptId)}>
+        <Card type="task" title={taskHeadline(card.deptName)} link={workLink(card.projectId, card.deptId)}>
           {card.title && <div className="cc-text">{titled(card.title)}</div>}
-          {STATUS_WORD[card.status] && <div className="cc-meta">{STATUS_WORD[card.status]}</div>}
         </Card>
       )
     case 'done': {
