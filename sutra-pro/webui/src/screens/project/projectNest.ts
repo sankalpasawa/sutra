@@ -33,11 +33,11 @@ export function split(id: string): { key: string; id: string } {
 
 const STATE: Record<NodeStateWire, State> = {
   planned: 'next', ready: 'next', queued: 'next',
-  awaiting_approval: 'ask', awaiting_system: 'ask',
+  awaiting_approval: 'next', awaiting_system: 'next',
   leased: 'live', running: 'live', handing_off: 'live',
   done: 'done', failed: 'bad', expired: 'bad', cancelled: 'stop',
 }
-/** A step that is not finished waits for a yes: yours, or that of the computer. */
+/** The server holds every step of a plan while one thing of it waits for a yes. Only the step that a question names needs you. */
 const HELD: readonly NodeStateWire[] = ['awaiting_approval', 'awaiting_system']
 
 /** A team that you stopped before it began can still begin: "Go on" lets it. One whose team before it did not finish is left out. */
@@ -48,7 +48,7 @@ const listed = (names: readonly string[]): string => (names.length <= 2 ? names.
 /** What a step says while no workflow of it can. */
 function saysOf({ node, waits, asks, lost }: TeamPart): string {
   if (lost) return 'could not be read'
-  if (asks || HELD.includes(node.state)) return 'needs you'
+  if (asks) return 'needs you'
   switch (ownState(node)) {
     case 'live':
       return node.role === 'reviewer' ? 'at work' : 'is planning'
@@ -59,14 +59,14 @@ function saysOf({ node, waits, asks, lost }: TeamPart): string {
     case 'stop':
       return node.run_id ? 'stopped' : 'left out'
     default:
-      return waits.length ? `waits for ${listed(waits)}` : 'not started'
+      return waits.length ? `waits for ${listed(waits)}` : HELD.includes(node.state) ? 'waits for your yes' : 'not started'
   }
 }
 
 /** The state of a team's circle. Its workflows speak for it, except where the project knows more: a question, or a team that broke off. */
 function stateOfTeam({ node, asks }: TeamPart, kids: readonly NestNode[]): State {
   const own = ownState(node)
-  if (asks || own === 'ask') return 'ask'
+  if (asks) return 'ask'
   if (kids.length === 0) return own
   const inside = stateOfKids(kids)
   if (own === 'bad' || own === 'stop') return own

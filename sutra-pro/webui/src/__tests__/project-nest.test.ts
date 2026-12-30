@@ -59,8 +59,11 @@ describe('buildProjectNest', () => {
     [{ state: 'running' }, {}, ['live', 'is planning']],
     [{ state: 'running', role: 'reviewer' }, {}, ['live', 'at work']],
     [{ state: 'running' }, { asks: true }, ['ask', 'needs you']],
-    [{ state: 'awaiting_approval' }, {}, ['ask', 'needs you']],
-    [{ state: 'awaiting_system' }, {}, ['ask', 'needs you']],
+    [{ state: 'awaiting_approval' }, { asks: true }, ['ask', 'needs you']],
+    // one question holds the whole plan: the other steps have none
+    [{ state: 'awaiting_approval' }, {}, ['next', 'waits for your yes']],
+    [{ state: 'awaiting_approval' }, { waits: ['Words'] }, ['next', 'waits for Words']],
+    [{ state: 'awaiting_system' }, {}, ['next', 'waits for your yes']],
     [{ state: 'done' }, {}, ['done', 'done']],
     [{ state: 'failed' }, {}, ['bad', 'did not finish']],
     [{ state: 'expired' }, {}, ['bad', 'ran out of time']],
@@ -130,6 +133,14 @@ describe('the plan as columns', () => {
       expect(a.x >= 0 && a.y >= 0 && a.x + BOX.w <= f.width && a.y + BOX.h <= f.height).toBe(true)
       for (const b of f.boxes.slice(i + 1)) expect(Math.abs(a.x - b.x) >= BOX.w || Math.abs(a.y - b.y) >= BOX.h).toBe(true)
     }
+  })
+  it('a box is as wide as the longest name asks for, up to a limit, and the lines begin at its edge', () => {
+    const two = [step('words'), step('pages', 'words')]
+    expect(flowOf(two, 5).wide).toBe(BOX.w)
+    const long = flowOf(two, 26)
+    expect(long.wide).toBeGreaterThan(240)
+    expect(long.lines[0]!.d.startsWith(`M${long.wide} `)).toBe(true)
+    expect(flowOf(two, 90).wide).toBe(BOX.most)
   })
   it('a plan that waits in a circle, or for a step that is not there, still has a place for every team', () => {
     const f = flowOf([step('a', 'b'), step('b', 'a'), step('c', 'gone')])

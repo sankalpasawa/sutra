@@ -23,7 +23,7 @@ export function SystemCard({ card, from, sending = { status: 'idle' }, onCheck, 
     <article className="ask" data-ask-card="" aria-label={title} tabIndex={-1}>
       <header>
         <Mark state="ask" size={15} />
-        <span className="k-gr k-ell k-b5">{from}</span>
+        <span className="k-gr k-wrap k-b5">{from}</span>
         <Button look="ghost" small onClick={onLater}>
           Later
         </Button>

@@ -20,10 +20,10 @@ import { FINAL, POLICY_WORDS, clean, word } from './projectText'
 import { BOX, flowOf } from './teamFlow'
 
 const COLS = [
-  { name: 'Team', width: 'minmax(112px, 0.8fr)' },
+  { name: 'Team', width: 'minmax(112px, 1.7fr)' },
   { name: 'Built', width: '146px' },
   { name: 'Begins after', width: 'minmax(120px, 1fr)' },
-  { name: 'Reads', width: 'minmax(0, 1.4fr)' },
+  { name: 'Reads', width: 'minmax(0, 1.1fr)' },
   { name: 'May change', width: 'minmax(84px, 0.8fr)' },
   { name: 'Spent', width: '60px', right: true },
   { name: <span className="sr-only">Stop</span>, width: '32px' },
@@ -64,7 +64,7 @@ function Teams(): ReactElement {
               cells={[
                 <>
                   <Mark state={c.state} size={15} label={SAYS[c.state]} />
-                  <span className="k-ell k-b5">{c.name}</span>
+                  <span className="k-ell k-b5" title={c.name}>{c.name}</span>
                 </>,
                 c.total > 0 ? (
                   <span className="k-row run-built">
@@ -124,8 +124,8 @@ const Long = ({ text, mono }: { text: string; mono?: boolean }): ReactElement =>
 
 /** Each team as a box, with a line from every team that it waits for. */
 function Flow(): ReactElement {
-  const { steps, whole: { nest, go } } = useProject()
-  const { boxes, lines, width, height } = flowOf(steps)
+  const { steps, names, whole: { nest, go } } = useProject()
+  const { boxes, lines, width, height, wide } = flowOf(steps, Math.max(0, ...steps.map((n) => names.get(n.id)?.length ?? 0)))
   return (
     <div className="pj-flow" role="group" aria-label="Which team waits for which">
       <div style={{ width, height }}>
@@ -144,7 +144,7 @@ function Flow(): ReactElement {
           if (!c) return null
           const note = c.total > 0 ? `${c.done} of ${c.total} built` : (c.says ?? '')
           return (
-            <button key={b.id} type="button" className="pj-box" data-state={c.state} style={{ left: b.x, top: b.y, width: BOX.w, height: BOX.h }} onClick={() => go({ at: b.id })} aria-label={`${c.name}: ${note}`}>
+            <button key={b.id} type="button" className="pj-box" data-state={c.state} style={{ left: b.x, top: b.y, width: wide, height: BOX.h }} onClick={() => go({ at: b.id })} aria-label={`${c.name}: ${note}`}>
               <Mark state={c.state} />
               <span className="k-gr">
                 <b className="k-ell">{c.name}</b>
