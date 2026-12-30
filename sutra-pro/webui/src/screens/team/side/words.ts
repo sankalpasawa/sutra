@@ -74,8 +74,9 @@ export function doesOf({ covers, method }: Pick<MapWorkflow, 'covers' | 'method'
   return `${sentence(covers[0]!)}${covers.length > 1 ? ` It takes care of ${several(covers.length - 1, 'more thing')} you asked for.` : ''}`
 }
 
-/** Changes whenever the run moved, so that an open panel reads again. */
-export const stampOf = (s: TeamState): string => `${s.runId}|${s.total}|${s.calls.length}|${s.status}|${s.live.map((l) => `${l.key}${l.tool}`).join()}`
+/** Changes whenever the run moved: a call ended or began, something was said, a workflow or the status changed. What an agent does at this moment is no such step:
+ *  that is in the state itself, and it changes every few seconds. */
+export const stampOf = (s: TeamState): string => `${s.runId}|${s.total}|${s.calls.length}|${s.status}|${s.versions}|${s.partsDone}|${s.live.map((l) => l.key).join()}`
 
 export const sentence = (text: string): string => (text === '' || /[.!?…]$/.test(text) ? text : `${text}.`)
 

@@ -24,8 +24,9 @@ export const COALESCE_MS = 400
 /** The safety poll: quick while the run is running, slow otherwise, none for a saved run. */
 export const HEARTBEAT_RUNNING_MS = 2000
 export const HEARTBEAT_IDLE_MS = 15000
-/** How long a run that was told to go on may take to say that it does. */
+/** How long a run that was told to go on may take to say that it does, and how long the question that was just answered may still stand in its record. */
 export const COMING_MS = 45_000
+const TAKEN_MS = 15_000
 
 export type TeamRunRead =
   | { status: 'loading' }
@@ -43,19 +44,25 @@ export interface UseTeamRun {
   coming: boolean
 }
 
+const questionIn = (s: TeamState | null): string => (s?.paused ? JSON.stringify(s.paused) : '')
+
 /** The run of one team, read from `GET /api/state?dept=<d>&since=<n>[&run=<r>]`. `since` is the number of chat rows already held:
  *  the first read asks for 0 and every later read only for the rows after those, which the hook adds to its own copy. A copy that
  *  no longer adds up to the run's `total` (the run started over) is dropped and read again whole. Re-read on the stream frames above
- *  and on a heartbeat. It never shows a sample: until the first read lands the page stays on `loading`. */
-export function useTeamRun(deptId: string, runId?: string): UseTeamRun {
+ *  and on a heartbeat, a quick one also while a task that is `open` has written nothing yet. It never shows a sample: until the first read lands the
+ *  page stays on `loading`. */
+export function useTeamRun(deptId: string, runId?: string, open = false): UseTeamRun {
   const [read, setRead] = useState<TeamRunRead>({ status: 'loading' })
   const [tick, setTick] = useState(0)
   const [coming, setComing] = useState(false)
   const until = useRef(0)
   const shown = useRef('')
+  const last = useRef<TeamState | null>(null)
+  const answered = useRef('')
   const reload = useCallback(() => setTick((t) => t + 1), [])
   const expect = useCallback(() => {
     until.current = Date.now() + COMING_MS
+    answered.current = questionIn(last.current)
     setComing(true)
     setTick((t) => t + 1)
   }, [])
@@ -65,6 +72,7 @@ export function useTeamRun(deptId: string, runId?: string): UseTeamRun {
     if (shown.current !== key) {
       shown.current = key
       until.current = 0
+      last.current = null
       setComing(false)
       setRead({ status: 'loading' })
     }
@@ -81,7 +89,7 @@ export function useTeamRun(deptId: string, runId?: string): UseTeamRun {
       if (beat !== null) clearTimeout(beat)
       beat = null
       if (!alive || runId) return
-      beat = setTimeout(load, status === 'running' || waits() ? HEARTBEAT_RUNNING_MS : HEARTBEAT_IDLE_MS)
+      beat = setTimeout(load, status === 'running' || open || waits() ? HEARTBEAT_RUNNING_MS : HEARTBEAT_IDLE_MS)
     }
 
     async function load(): Promise<void> {
@@ -100,7 +108,10 @@ export function useTeamRun(deptId: string, runId?: string): UseTeamRun {
           held = [] // not the run we held: read it whole
           again = true
         } else {
-          if (status === 'running' || got.state.paused) until.current = 0
+          last.current = got.state
+          // the question that was just answered is no news: the engine has not taken the answer yet
+          const old = questionIn(got.state) === answered.current && until.current - Date.now() > COMING_MS - TAKEN_MS
+          if (status === 'running' || (got.state.paused && !old)) until.current = 0
           if (!waits()) setComing(false)
           setRead({ status: 'ready', state: got.state, chat: held })
         }
@@ -148,7 +159,7 @@ export function useTeamRun(deptId: string, runId?: string): UseTeamRun {
       if (beat !== null) clearTimeout(beat)
       unsubscribe()
     }
-  }, [deptId, runId, tick])
+  }, [deptId, runId, open, tick])
 
   return { read, reload, expect, coming }
 }
@@ -191,6 +202,32 @@ export function useTeamDept(deptId: string | undefined): { read: TeamDeptRead; r
   return { read, reload }
 }
 
+/** Asks at the start and after every change of `key`, one at a time: what changes while an answer is on its way is asked for once more when it is here. So a slow
+ *  answer is used and not thrown away, and a busy run asks no faster than the server can answer. Another subject (`of`) begins at once; `mine` says whether the
+ *  answer is still about the one that is shown. */
+function useOneByOne(ask: (mine: () => boolean) => Promise<void>, of: string, key: string): void {
+  const flight = useRef<{ of: string; again: boolean } | null>(null)
+  const how = useRef(ask)
+  how.current = ask
+  useEffect(() => {
+    if (flight.current?.of === of) {
+      flight.current.again = true
+      return
+    }
+    const start = (): void => {
+      const me = (flight.current = { of, again: false })
+      const mine = (): boolean => flight.current === me
+      void how.current(mine).then(() => {
+        if (!mine()) return
+        flight.current = null
+        if (me.again) start()
+      })
+    }
+    start()
+  }, [of, key])
+  useEffect(() => () => void (flight.current = null), [])
+}
+
 export interface ArtifactsRead {
   list: ArtifactList | null
   /** The last read failed (the list shown, if any, is the last good one). */
@@ -202,15 +239,19 @@ export interface ArtifactsRead {
 export function useArtifacts(deptId: string, runId: string | undefined, key: string): ArtifactsRead {
   const run = `${deptId} ${runId ?? ''}`
   const [read, setRead] = useState<ArtifactsRead & { run: string }>({ run, list: null, failed: false })
-  useEffect(() => {
-    let alive = true
-    fetchArtifacts(deptId, runId)
-      .then((list) => alive && setRead({ run, list, failed: false }))
-      .catch(() => alive && setRead((prev) => ({ run, list: prev.run === run ? prev.list : null, failed: true })))
-    return () => {
-      alive = false
-    }
-  }, [deptId, runId, run, key])
+  useOneByOne(
+    (mine) =>
+      fetchArtifacts(deptId, runId).then(
+        (list) => {
+          if (mine()) setRead({ run, list, failed: false })
+        },
+        () => {
+          if (mine()) setRead((prev) => ({ run, list: prev.run === run ? prev.list : null, failed: true }))
+        },
+      ),
+    run,
+    key,
+  )
   return read.run === run ? read : { list: null, failed: false }
 }
 
@@ -227,24 +268,23 @@ export function useRunMap(deptId: string, runId: string | undefined, key: string
   const run = `${deptId} ${runId ?? ''}`
   const [read, setRead] = useState<Omit<RunMapRead, 'reload'> & { run: string }>({ run, map: null, error: '' })
   const [tick, setTick] = useState(0)
+  const [failed, setFailed] = useState(0)
+  useOneByOne(
+    async (mine) => {
+      const map = await fetchRunMap(deptId, runId).catch(() => null)
+      if (!mine()) return
+      if (map) return setRead({ run, map, error: '' })
+      setRead((prev) => (prev.run === run && prev.map ? prev : { run, map: null, error: NO_MAP }))
+      setFailed((n) => n + 1)
+    },
+    run,
+    `${key}|${tick}`,
+  )
   useEffect(() => {
-    let alive = true
-    let again: ReturnType<typeof setTimeout> | null = null
-    fetchRunMap(deptId, runId)
-      .then((map) => {
-        if (!map) throw new Error('the answer is no map')
-        if (alive) setRead({ run, map, error: '' })
-      })
-      .catch(() => {
-        if (!alive) return
-        setRead((prev) => (prev.run === run && prev.map ? prev : { run, map: null, error: NO_MAP }))
-        again = setTimeout(() => setTick((t) => t + 1), HEARTBEAT_IDLE_MS)
-      })
-    return () => {
-      alive = false
-      if (again) clearTimeout(again)
-    }
-  }, [deptId, runId, run, key, tick])
+    if (failed === 0) return
+    const again = setTimeout(() => setTick((t) => t + 1), HEARTBEAT_IDLE_MS)
+    return () => clearTimeout(again)
+  }, [failed])
   const reload = useCallback(() => setTick((t) => t + 1), [])
   return { ...(read.run === run ? read : { map: null, error: '' }), reload }
 }

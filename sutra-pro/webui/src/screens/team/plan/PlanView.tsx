@@ -28,7 +28,7 @@ export function PlanView(): ReactElement {
 }
 
 function Plan({ nest }: { nest: Nest }): ReactElement {
-  const { deptId, run, state, hands, view, go } = useRun()
+  const { deptId, run, state, map, hands, view, go } = useRun()
   const shown = view.side === 'workflow' ? view.of : ''
   const [start] = useState(() => firstOpen(nest, hands, shown))
   const [turned, setTurned] = useState<ReadonlySet<string>>(new Set())
@@ -43,7 +43,7 @@ function Plan({ nest }: { nest: Nest }): ReactElement {
     return () => {
       alive = false
     }
-  }, [deptId, run, nest]) // a new map means that the plan moved on
+  }, [deptId, run, map]) // a new map means that the plan moved on
   const beside = sideBySide(graph, nest, working)
   const rows = rowsOf(nest, { open, pick, find })
   const counts = countsOf(nest)
