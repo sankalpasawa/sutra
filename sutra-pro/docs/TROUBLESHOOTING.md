@@ -131,6 +131,7 @@ The API answers errors as `{"error": {"code", "message", "details"}}`; the code 
 | `stale_chart` | 409 | the chart changed under the request (F4). Send it again |
 | `already_decided` | 409 | that change was already approved or declined |
 | `not_running` | 409 | you wrote a note to an agent whose run is over. The agent can no longer read it; start a new run |
+| `not_working` | 409 | you wrote to a team at work, and its work was over when the line arrived. Nothing was stored and nothing began: ask the chat, or press "Let the team do it" (D896) |
 | `not_retryable` | 409 | you asked to answer a chat line again that was answered, or is not the chat's last question. Ask it as a new message |
 | `not_continuable` | 409 | you chose "Start from this" on a run that was stopped, crashed or was cancelled. Start a new run instead |
 | `read_only` | 403 | you wrote into a chat that is a log (a function or step chat). Write in the team chat |

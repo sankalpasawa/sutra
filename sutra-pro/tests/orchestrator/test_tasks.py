@@ -473,6 +473,33 @@ def test_words_that_begin_a_run_are_never_an_answer_nor_a_note(tenv, state):
     assert not inbox.exists() or inbox.read_text() == ""
 
 
+@pytest.mark.parametrize(("state", "code", "why"), [("never", "not_working", "has finished"), ("over", "not_working", "has finished"), ("closing", "not_working", "has finished"),
+                                                    ("waits", "busy", "asked you something"), ("works", "", "")])
+def test_a_line_for_a_team_at_work_goes_there_or_nowhere(tenv, state, code, why):
+    """D896: the page was a moment behind, or a line that did not arrive was sent again when the run was long over: it began a new run with a budget of its own.
+    While the team waits it was taken as the answer to a question that the page did not show."""
+    from sutra_app.engine.host.inbox import Inbox
+    from sutra_app.orchestrator.errors import AppError
+    task = tenv.started() if state != "never" else None
+    if state == "waits":
+        ask(tenv, task)
+    if state == "closing":
+        Inbox(tenv.run_dir(task) / "inbox.jsonl").close()
+    if state == "over":
+        tenv.write_events(task, ev("run.ended", status="done", outcome="Done."))
+        tenv.drain(task)
+    asked, sid = pick(tenv, task), tenv.graph.get("web").chat_session_id
+    before, tasks, status = len(dept_messages(tenv)), tenv.one("SELECT count(*) FROM tasks"), task and tenv.status(task)
+    if state == "works":
+        assert tenv.service.deliver(sid, "The first colour is good", aside=True).delivered == "aside"
+        return
+    with pytest.raises(AppError, match=why) as refused:
+        tenv.service.deliver(sid, "The first colour is good", aside=True)
+    assert (refused.value.code, refused.value.status) == (code, 409)
+    assert len(dept_messages(tenv)) == before and tenv.one("SELECT count(*) FROM tasks") == tasks and asked == []      # nothing stored, no run, no model call
+    assert task is None or tenv.status(task) == status
+
+
 def test_no_live_task_makes_a_follow_up_that_continues_from_the_old_run(tenv):
     first = tenv.started()
     tenv.write_events(first, ev("run.ended", status="done", outcome="Done."))

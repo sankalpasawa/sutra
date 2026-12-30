@@ -1,6 +1,6 @@
 """The chat agent's routes (orchestrator 6.2): posting in a chat, retrying a failed request, answering a chart change.
 
-    POST /api/chats/{sid}/messages               {text, choice?, answers?, budget?, usd_budget?}  -> org chat: 202 Accepted | team chat: 200 Delivery | read-only: 403
+    POST /api/chats/{sid}/messages               {text, choice?, answers?, aside?, start?, budget?, usd_budget?}  -> org chat: 202 Accepted | team chat: 200 Delivery | read-only: 403
     POST /api/chats/cs_org/retry                                  -> 202 Accepted
     POST /api/chart/changes/{change_id}/decision {approve}        -> 200 ChangeResult | 409 already_decided   (goes through the turn runner)
 
@@ -88,10 +88,12 @@ def build_router() -> APIRouter:
         if session.kind == "org":
             if body.answers is not None:
                 raise AppError("validation", "a card in the org chat is answered with choice")
+            if body.aside or body.start:
+                raise AppError("validation", "aside and start are for the chat of a team")
             accepted = await _need(request, "runner").post_user_message(sid, body.text, body.choice, budget=body.budget, decide_for_me=bool(body.decide_for_me),
                                                                         usd_budget=body.usd_budget, output=body.output, files=[f.model_dump() for f in body.files])
             return _json(request, accepted.model_dump(mode="json"), 202)
-        delivery = await run_blocking(_need(request, "tasks").deliver, sid, body.text, [f.model_dump() for f in body.files], body.answers)
+        delivery = await run_blocking(_need(request, "tasks").deliver, sid, body.text, [f.model_dump() for f in body.files], body.answers, body.aside, body.start)
         return _json(request, delivery.model_dump(mode="json"))
 
     @router.post(f"/api/chats/{ORG_SESSION_ID}/retry", summary="Run the last failed request again", dependencies=[Depends(require_token)])

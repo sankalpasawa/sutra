@@ -10,13 +10,13 @@ from sutra_app.library.gate import GateError
 from sutra_app.library.types import Violation
 
 __all__ = [
-    "STATUS_BY_CODE", "AppError", "NotFound", "Busy", "NotContinuable", "ReadOnly", "AlreadyDecided", "StoreBusy", "validation_error",
+    "STATUS_BY_CODE", "AppError", "NotFound", "Busy", "NotWorking", "NotContinuable", "ReadOnly", "AlreadyDecided", "StoreBusy", "validation_error",
     "rules_error", "error_body",
 ]
 
 STATUS_BY_CODE: dict[str, int] = {
     "bad_token": 401, "bad_host": 400, "bad_origin": 403, "validation": 422, "rules": 422, "not_found": 404, "busy": 409,
-    "name_taken": 409, "stale_chart": 409, "already_decided": 409, "not_running": 409, "not_retryable": 409, "not_continuable": 409, "read_only": 403, "too_many_pending": 429, "provider_unavailable": 503,
+    "name_taken": 409, "stale_chart": 409, "already_decided": 409, "not_running": 409, "not_working": 409, "not_retryable": 409, "not_continuable": 409, "read_only": 403, "too_many_pending": 429, "provider_unavailable": 503,
     "cli_missing": 503, "store_busy": 503, "internal": 500,
 }
 
@@ -45,6 +45,13 @@ class NotFound(AppError):
 class Busy(AppError):
     def __init__(self, message: str = "The team is working. You can write again when it asks you something or is done") -> None:
         super().__init__("busy", message)
+
+
+class NotWorking(AppError):
+    """Words for the work that goes on, and it is over (D896): they begin no run by themselves."""
+
+    def __init__(self) -> None:
+        super().__init__("not_working", "The team has finished, so this did not go to it.")
 
 
 class NotContinuable(AppError):

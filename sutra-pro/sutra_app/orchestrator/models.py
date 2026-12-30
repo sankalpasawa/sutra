@@ -582,6 +582,9 @@ class ChatPost(Value):
     choice: ChatChoice | None = None
     # D896: the open question of a team (its message id) that this line answers. It goes to that question or nowhere: 409 when it is not open any more, and never a new task.
     answers: Annotated[int, Field(ge=1)] | None = None
+    # D896: what a line in the chat of a team is, when it is no answer. `aside`: for the work that goes on; 409 `not_working` when that is over. `start`: it begins a run; 409 `busy` while the team works or waits.
+    aside: bool = False
+    start: bool = False
     # D252: the home screen's "Budget (work credits)" for a new request in the org chat; None: the team's own budget. The limits are
     # J2_BUDGET's (TaskSettings, EngineSettings.budget).
     budget: Annotated[int, Field(ge=1, le=100_000)] | None = None

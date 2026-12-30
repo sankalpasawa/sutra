@@ -52,7 +52,7 @@ from sutra_app.orchestrator.attempts import ATTEMPT_KEY
 from sutra_app.orchestrator.chat_v2 import ChatChoices
 from sutra_app.orchestrator.records import WorkTask
 from sutra_app.orchestrator.db import Database, Tx, run_blocking
-from sutra_app.orchestrator.errors import AppError, Busy, NotFound, ReadOnly, from_gate_error, validation_error
+from sutra_app.orchestrator.errors import AppError, Busy, NotFound, NotWorking, ReadOnly, from_gate_error, validation_error
 from sutra_app.orchestrator.graph import GraphStore, _task_out
 from sutra_app.orchestrator.ids import Clock, IdFactory, SystemClock, iso_z
 from sutra_app.orchestrator.models import (
@@ -893,19 +893,19 @@ class TaskService:
 
     # ---- the owner writes to a department -------------------------------------------------------------------------------------
 
-    def deliver(self, session_id: str, text: str, input_files: Sequence[dict] = (), answers: int | None = None) -> Delivery:
-        """The owner's line in a department or division chat. Function, step, org and archived chats are read-only (403). `answers`: the question it is for (`_deliver`)."""
+    def deliver(self, session_id: str, text: str, input_files: Sequence[dict] = (), answers: int | None = None, aside: bool = False, start: bool = False) -> Delivery:
+        """The owner's line in a department or division chat. Function, step, org and archived chats are read-only (403). `answers`, `aside`, `start`: what the line is (`_deliver`)."""
         found = self.db.conn().execute("SELECT kind, node_id, status FROM chat_sessions WHERE id = ?", (session_id,)).fetchone()
         if found is None:
             raise NotFound("that chat")
         if found["status"] != "active" or found["kind"] not in ("department", "division"):
             raise ReadOnly()
         if found["kind"] == "department":
-            return self._deliver(found["node_id"], text, input_files=input_files, answers=answers)
+            return self._deliver(found["node_id"], text, input_files=input_files, answers=answers, aside=aside, start=start)
         dept = self.db.conn().execute("SELECT department_id FROM graph_nodes WHERE id = ?", (found["node_id"],)).fetchone()
         if dept is None or dept["department_id"] is None:
             raise NotFound("that team")
-        return self._deliver(dept["department_id"], text, scope_id=found["node_id"], input_files=input_files, answers=answers)
+        return self._deliver(dept["department_id"], text, scope_id=found["node_id"], input_files=input_files, answers=answers, aside=aside, start=start)
 
     def deliver_to_department(self, dept_id: str, text: str, *, scope_id: str | None = None, settings: dict | None = None, input_files: Sequence[dict] = (), start: bool = False) -> Delivery:
         """`input_files` (D451): [{id, name}] of files in the attachment store that go with this request; they are copied into the run's folder. A team waiting for the owner takes words only.
@@ -918,12 +918,13 @@ class TaskService:
         return self._deliver(dept_id, text, answer_only=True)
 
     def _deliver(self, dept_id: str, text: str, *, scope_id: str | None = None, settings: dict | None = None, answer_only: bool = False, input_files: Sequence[dict] = (),
-                 answers: int | None = None, start: bool = False) -> Delivery:
+                 answers: int | None = None, start: bool = False, aside: bool = False) -> Delivery:
         """What the engine's `POST /api/say` calls. Strips the text. A team waiting for the owner gets it as an answer (or as an
         override when it starts with the override key); a working team is 409 `busy`; with no live task a follow-up is created
         and scheduled. `answers` (D896): the message id of the question it answers; it is taken as the answer to that question, still
         open, or refused, so a page that is behind can never say yes to another question. `start` (D896): the words begin a run, or
-        are refused. Raises `Busy`."""
+        are refused. `aside` (D896): the words are for the work that goes on; when it is over (`NotWorking`) or waits for an answer they are refused, and
+        nothing begins. Raises `Busy`."""
         answer_only = answer_only or answers is not None
         body = (text or "").strip()
         if not body:
@@ -931,7 +932,7 @@ class TaskService:
         said = self.clean(body)                          # the answer, the follow-up and the team's chat line; the override is read from `body`
         snapshot = self._snapshot(input_files)           # a file that is gone is a 404 here, before anything is stored
         refusal: AppError | None = None
-        pick = None if answer_only or self._override_command(body) is not None else self._pick_follows(dept_id, said)      # before the transaction (D454)
+        pick = None if answer_only or aside or self._override_command(body) is not None else self._pick_follows(dept_id, said)      # before the transaction (D454)
         with self.db.tx() as tx:
             team = tx.conn.execute("SELECT d.hidden_at FROM departments d JOIN org_nodes o ON o.id = d.id WHERE d.id = ? AND o.state = 'active'", (dept_id,)).fetchone()
             if team is None:
@@ -942,9 +943,11 @@ class TaskService:
             live = self.store.live_in(tx.conn, dept_id)
             override = self._override_command(body)
             if live is not None and live.run_id is not None and (Path(self.store.run_dir_of(live)) / "inbox.closed").exists():
-                raise Busy(FINISHING_NOTE)      # D809: the run is over and reads its inbox no more; an aside, an answer or an override written now was lost
+                raise NotWorking() if aside else Busy(FINISHING_NOTE)      # D809: the run is over and reads its inbox no more; an aside, an answer or an override written now was lost
             if start and live is not None:
                 raise Busy()
+            if aside and live is not None and live.status == "waiting_user":
+                raise Busy("The team asked you something in the meantime, so this did not go to it.")
             if override is not None:
                 if live is None or live.status != "waiting_user":
                     self._post(tx, sid, role="system", who="sutra", kind="note", text=OVERRIDE_BUSY_NOTE, task_id=live.id if live else None)
@@ -966,6 +969,8 @@ class TaskService:
                 raise Busy()
             elif tx.conn.execute("SELECT 1 FROM tasks WHERE dept_id = ? AND status IN ('blocked','queued') LIMIT 1", (dept_id,)).fetchone():
                 raise Busy("The team has work waiting to start. You can write again when it is done")
+            elif aside:
+                raise NotWorking()
             else:
                 result = self._follow_up(tx, dept_id, sid, said, scope_id, settings, snapshot, pick)
         if refusal is not None:

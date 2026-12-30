@@ -142,6 +142,17 @@ def test_an_answer_names_its_question_and_is_refused_when_that_one_is_not_open(r
     assert len(renv.messages(session)) == before and renv.one("SELECT count(*) FROM tasks") == 0
 
 
+def test_a_line_says_whether_it_is_for_the_work_that_goes_on_or_begins_new_work(renv, auth):
+    session = renv.one("SELECT chat_session_id FROM graph_nodes WHERE id = 'sales'")
+    before = len(renv.messages(session))
+    with TestClient(make_app(renv), base_url="http://127.0.0.1:8780") as client:
+        assert "has finished" in error_of(post(client, session, "Leave the colour", auth, aside=True), 409, "not_working")["message"]
+        assert len(renv.messages(session)) == before and renv.one("SELECT count(*) FROM tasks") == 0
+        for flag in ("aside", "start"):                                                           # the company's chat has one way
+            error_of(post(client, "cs_org", "Leave the colour", auth, **{flag: True}), 422, "validation")
+        assert post(client, session, "Make it blue", auth, start=True).json()["delivered"] == "follow_up"
+
+
 def test_function_step_and_archived_chats_are_read_only(renv, auth):
     function_session = renv.one("SELECT chat_session_id FROM graph_nodes WHERE id = 'web.identity'")
     task = renv.new("web", "Some work")
