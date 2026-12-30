@@ -57,7 +57,7 @@ function Live({ page }: { page: Deliverable }): ReactElement {
 }
 
 /** The workflows that are not built yet, each with who has it or what it waits for: what the page has not got so far. */
-function missing(nest: Nest, hands: ReadonlyMap<string, Hand>): string {
+function missing(nest: Nest, hands: ReadonlyMap<string, Hand>): string[] {
   const open = flowsIn(nest.root).filter((n) => n.state !== 'done' && n.state !== 'off')
   const note = (n: NestNode): string => {
     if (n.state === 'live') return hands.has(n.id) ? `Builder ${hands.get(n.id)!.builder}` : 'at work'
@@ -65,22 +65,29 @@ function missing(nest: Nest, hands: ReadonlyMap<string, Hand>): string {
     const before = (n.flow?.reads ?? []).map((id) => nest.byId.get(id)).filter((x) => x && x.state !== 'done' && x.state !== 'off').map((x) => x!.tag)
     return before.length ? `waits for ${before.join(' and ')}` : 'not started'
   }
-  return [...open.slice(0, 3).map((n) => `${fullName(n)} (${note(n)})`), ...(open.length > 3 ? [`${open.length - 3} more`] : [])].join(', ')
+  return open.map((n) => `${fullName(n)} (${note(n)})`)
 }
 
-/** Where the page lives, what of it is still missing, and which workflow was finished last. */
+/** Where the page lives, how much of it is still missing (the plan has all of it), and which workflow was finished last. */
 function Newest(): ReactElement {
-  const { nest, hands } = useRun()
+  const { nest, hands, go } = useRun()
   const done = nest ? flowsIn(nest.root).filter((n) => n.state === 'done' && hands.get(n.id)?.to) : []
   const last = done.sort((a, b) => hands.get(b.id)!.to! - hands.get(a.id)!.to!)[0]
-  const at = last && hands.get(last.id)!.to!, left = nest ? missing(nest, hands) : ''
+  const at = last && hands.get(last.id)!.to!, left = nest ? missing(nest, hands) : []
   return (
     <>
       on this computer only
-      {left && <span title={`Not built yet: ${left}`}>. Not built yet: {left}</span>}
+      {left.length > 0 && (
+        <>
+          .{' '}
+          <button type="button" className="k-lk blue" title={left.join('\n')} onClick={() => go({ tab: 'plan', at: '' })}>
+            {left.length === 1 ? '1 part is' : `${left.length} parts are`} not built yet
+          </button>
+        </>
+      )}
       {last && at && (
         <>
-          . Newest part: <Wf tag={last.tag} name={last.name} />, {day(at) === 'today' ? `at ${clock(at)}` : day(at)}
+          . Newest: <Wf tag={last.tag} name={last.name} />, {day(at) === 'today' ? `at ${clock(at)}` : day(at)}
         </>
       )}
     </>

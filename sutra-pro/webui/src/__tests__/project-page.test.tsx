@@ -94,10 +94,14 @@ describe('the page', () => {
     expect(await screen.findByTitle('index.html')).toHaveAttribute('src', '/view?name=index.html&dept=pages')
     expect(where()).toContain(`at=${PAGES}`)
   })
-  it('says beside its address which parts are not built yet, and who has each', async () => {
+  it('says beside its address how many parts are not built yet; the hint has who has each, and the press leads to the plan of the team', async () => {
     const page = { deliverables: [{ name: 'index.html', label: 'index.html', form: 'page', file: 'index.html', type: '', workflows: ['W-1'] }], records: [] }
     await openProject('tab=page', { 'GET /api/artifacts?dept=pages': page })
-    expect(await screen.findByText(/^on this computer only/)).toHaveTextContent(/Not built yet: W2 Sections \(Builder \d\), W3 Contact \(Builder \d\), W4 On a phone \(waits for W2 and W3\)/)
+    const parts = await screen.findByRole('button', { name: '3 parts are not built yet' })
+    expect(parts.title).toMatch(/^W2 Sections \(Builder \d\)\nW3 Contact \(Builder \d\)\nW4 On a phone \(waits for W2 and W3\)$/)
+    fireEvent.click(parts)
+    expect(where()).toContain('tab=plan')
+    expect(where()).toContain(`at=${PAGES}`)
   })
   it('a team that cannot be read is named, is in no number, and is read again', async () => {
     let ok = false

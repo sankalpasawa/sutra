@@ -66,7 +66,7 @@ describe('the frame', () => {
 
   it('says that the page is only here, and which part is newest', async () => {
     boot({ flows: [flow('W-1', { name: 'Top of the page' }), flow('W-2', { name: 'Menu' })], state: { status: 'running', call_log: [call(1, 'W-1', '09:10:00', 60), call(2, 'W-2', '09:20:00', 60)] } })
-    expect(screen.getByText(/on this computer only/)).toHaveTextContent('Newest part: W2 Menu')
+    expect(screen.getByText(/on this computer only/)).toHaveTextContent('Newest: W2 Menu')
     await waitFor(() => expect(reads()).toEqual([SOURCE]))
   })
 
