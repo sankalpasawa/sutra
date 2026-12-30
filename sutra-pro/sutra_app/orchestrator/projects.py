@@ -890,12 +890,12 @@ class ProjectService:
 
     @staticmethod
     def _request_text(conn: sqlite3.Connection, project: ProjectOut) -> str:
-        """The owner's whole request, from the org chat line the project was made from (`request_id` is `req-<message id>`), at most 2000 characters; "" when it cannot be found (D404)."""
+        """The owner's whole request, from the org chat line the project was made from (`request_id` is `req-<message id>`); "" when it cannot be found (D404). Never cut: "Start over" sends it again."""
         rid = project.request_id or ""
         if not rid.startswith("req-") or not rid[4:].isdigit():
             return ""
         row = conn.execute("SELECT text FROM chat_messages WHERE id = ? AND role = 'user'", (int(rid[4:]),)).fetchone()
-        return (row["text"] if row is not None else "")[:2000]
+        return row["text"] if row is not None else ""
 
     def answer_step_question(self, project_id: str, message_id: int, option: int) -> tuple[str, str]:
         """The team and the words for an answer to a step's engine question, ONLY while that question is still open (D415, r-11): it must be one of this project's open step questions and the option one of its

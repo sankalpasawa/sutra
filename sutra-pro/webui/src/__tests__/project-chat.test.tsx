@@ -1,6 +1,6 @@
 /** The right column of a project: the chat with one of its teams, and whatever waits for you at its foot, from whichever team it comes. An answer goes to the
  *  route that takes it, once, with the exact words; nothing is answered by putting it off. */
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectSnapshot } from '../api/project'
 import { LAUNCH, PAGES, PID, TEAM, WORDS, projectSnapshot, teamState, withNodes } from '../test/fixtures/project/wire'
@@ -55,6 +55,23 @@ describe('a question of a team', () => {
     fireEvent.click(within(q).getByRole('radio', { name: /A class/ }))
     fireEvent.click(within(q).getByRole('button', { name: /^(Send|Answer)/ }))
     expect(await within(q).findByRole('alert')).toHaveTextContent('That was answered already.')
+  })
+  it('stays open when another team asks something, and says how many wait; the arrows turn to the others', async () => {
+    let more = false
+    const h = await openProject('', { [`GET ${P}`]: () => projectSnapshot({}, { cards: [CARD], questions: more ? [QUESTION] : [] }), [`POST ${P}/approvals/apr_1`]: {} })
+    fireEvent.click(within(await card()).getByRole('radio', { name: /No/ }))
+    expect(chatSide()).not.toHaveTextContent('that wait for you')
+    more = true
+    act(() => h.emit('project.updated', { id: PID }))
+    expect(await screen.findByText('2 of 2 that wait for you')).toBeInTheDocument()
+    const q = await card()
+    expect(q).toHaveTextContent('May Pages use the web?')
+    expect(within(q).getByRole('radio', { name: /No/ })).toBeChecked()
+    fireEvent.click(screen.getByRole('button', { name: 'The next one' }))
+    expect(await card()).toHaveTextContent('Which picture stands at the top?')
+    fireEvent.click(screen.getByRole('button', { name: 'The one before' }))
+    expect(await card()).toHaveTextContent('May Pages use the web?')
+    expect(writes(h)).toEqual([])
   })
   it('Later puts it off without an answer, says that it waits, and brings it back', async () => {
     const h = await openProject('', asks({ questions: [QUESTION] }))

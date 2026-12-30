@@ -52,6 +52,10 @@ describe('one word and one sentence', () => {
     const pages = teamState({ ...TEAM.pages, state: { ...TEAM.pages.state, paused: { kind: 'fact', msg: 7, workflow: 'W-2', questions: [{ question: QUESTION.text, options: [] }] } } })
     expect(says({ over: { questions: [QUESTION] }, pages })).toEqual(['Needs you', '1 of 4 workflows needs you.', '3 are built. Everything that does not wait for your answer goes on.'])
   })
+  it('a permission that waits beside a workflow is counted too', () => {
+    const pages = teamState({ ...TEAM.pages, state: { ...TEAM.pages.state, paused: { kind: 'fact', msg: 7, workflow: 'W-2', questions: [{ question: QUESTION.text, options: [] }] } } })
+    expect(says({ over: { questions: [QUESTION], cards: [card()] }, pages })[1]).toBe('2 things need you.')
+  })
   it('a question that names no workflow names the team', () => {
     const [, h1, sub] = says({ over: { questions: [QUESTION] }, pages: teamState({ ...TEAM.pages, state: { status: 'waiting' } }) })
     expect(h1).toBe('Pages needs you.')

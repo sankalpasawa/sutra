@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { addRule, fetchRules, mapRules, putRules, removeRule } from '../api/teamRules'
+import { fetchRules, mapRules, putRules } from '../api/teamRules'
 import { teamRulesFixture } from '../test/fixtures/org/rules'
 
 const json = (status: number, body: unknown): Response => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -35,14 +35,5 @@ describe('team rules', () => {
     serve()
     await putRules('web', [{ tag: 'custom', text: 'Keep it short.' }], 'rev9')
     expect(calls).toEqual([{ method: 'PUT', path: '/api/departments/web/rules', body: { rules: [{ tag: 'custom', text: 'Keep it short.' }], rev: 'rev9' } }])
-  })
-  it('addRule appends a line, removeRule drops one — both re-save with the current rev', async () => {
-    serve()
-    const current = mapRules(teamRulesFixture('web'))
-    await addRule(current, '  Always ship on Fridays  ')
-    expect(calls[0].body).toEqual({ rules: [...current.rules, { tag: 'custom', text: 'Always ship on Fridays' }], rev: current.rev })
-    serve()
-    await removeRule(current, 0)
-    expect((calls[0].body as { rules: unknown[] }).rules).toEqual([current.rules[1]])
   })
 })

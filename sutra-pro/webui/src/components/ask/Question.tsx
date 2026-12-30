@@ -114,7 +114,7 @@ export function Question({
             {from && (
               <span className="k-row" style={{ gap: 8 }}>
                 <Mark state="ask" size={15} />
-                <span className="k-ell k-b5">{from}</span>
+                <span className="k-wrap k-b5">{from}</span>
               </span>
             )}
             {who && <span className="k-m k-t13">{who.line}</span>}

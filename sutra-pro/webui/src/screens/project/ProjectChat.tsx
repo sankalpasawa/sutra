@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { Link } from 'react-router-dom'
 import { answerQuestion, decide } from '../../api/attention'
@@ -7,7 +7,7 @@ import { setDecideForMe } from '../../api/teamActions'
 import { NeedsQuestion } from '../../components/ask/NeedsQuestion'
 import type { Sending } from '../../components/ask/Question'
 import { LiveChat } from '../../components/chat/LiveChat'
-import { Button } from '../../components/ui/Button'
+import { Button, IconButton } from '../../components/ui/Button'
 import { ClampText } from '../../components/ui/ClampText'
 import { Mark } from '../../components/ui/Mark'
 import { NO_LAST, errorWords, isDoublePress } from '../../hooks/useNeedsAnswers'
@@ -24,7 +24,8 @@ import { isActive } from './projectNest'
 import { FINAL, whyNoWords } from './projectText'
 
 /** The chat of a project, at the right of its page: with the Chief of Staff of one of its teams, whose name stands under the face and who can be changed in
- *  the menu. What waits for you stands at its foot, from whichever team it comes, in the place of the message box, until it is answered or put off. */
+ *  the menu. What waits for you stands at its foot, from whichever team it comes, in the place of the message box: one card, which stays until it is answered,
+ *  put off or settled. What comes later waits behind it, and can be turned to. */
 export function ProjectChat(): ReactElement {
   const { id, snapshot, asks, steps, names, teams, ready, runOf, chatOf, setChat, whole, reload } = useProject()
   const { view, go, asked, archived, nest, state } = whole
@@ -32,7 +33,10 @@ export function ProjectChat(): ReactElement {
   const [sent, setSent] = useState<Record<string, Sending>>({})
   const last = useRef(NO_LAST)
   // not before it is known whose chat this is: the chat is made anew with it, and an answer that is half written would be gone
-  const open = archived || !ready ? [] : asks, now = open.find((a) => !later.has(a.key))
+  const open = archived || !ready ? [] : asks, waiting = open.filter((a) => !later.has(a.key))
+  const [at, setAt] = useState('')
+  const now = waiting.find((a) => a.key === at) ?? waiting[0], here = now?.key ?? ''
+  useEffect(() => setAt(here), [here])
 
   // the chat that you chose, else the one the question came from, else that of the team that was at work when the page opened: it does not change under your hands
   const chats = steps.filter((n) => teams.get(n.id)?.state && teams.get(n.id)?.dept.session_id).map((n) => n.id)
@@ -68,6 +72,7 @@ export function ProjectChat(): ReactElement {
   const flow = now?.flow ? nest?.byId.get(now.flow) : undefined
   const from = now && (flow ? <FlowName n={flow} /> : (names.get(now.step) ?? whole.name))
   const show = now && (flow || nest?.byId.has(now.step)) ? { onOpen: () => go({ tab: 'map', at: flow ? flow.id : now.step }) } : undefined
+  const turn = (by: number) => (): void => setAt(waiting[(waiting.indexOf(now) + by + waiting.length) % waiting.length].key)
   const put = (a: ProjectAsk) => (): void => setLater((s) => new Set(s).add(a.key))
   const card = now && (
     <div className="k-cd ask ch-ask" key={now.key}>
@@ -103,7 +108,24 @@ export function ProjectChat(): ReactElement {
       flows={flows}
       words={waits ? 'chat' : node && isActive(node) ? 'team' : undefined}
       draftSeed={asked ?? undefined}
-      foot={card || (shut && <p className="ch-read">{shut}</p>)}
+      foot={
+        card ? (
+          <>
+            {waiting.length > 1 && (
+              <div className="k-row ch-many">
+                <span className="k-gr k-t13 k-m">
+                  {waiting.indexOf(now) + 1} of {waiting.length} that wait for you
+                </span>
+                <IconButton small icon="back" label="The one before" onClick={turn(-1)} />
+                <IconButton small icon="right" label="The next one" onClick={turn(1)} />
+              </div>
+            )}
+            {card}
+          </>
+        ) : (
+          shut && <p className="ch-read">{shut}</p>
+        )
+      }
       footMessageId={now?.item?.kind === 'question' ? now.item.messageId : undefined}
     >
       {step === '' && ready && (

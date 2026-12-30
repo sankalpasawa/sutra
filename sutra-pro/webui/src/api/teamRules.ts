@@ -70,16 +70,3 @@ export async function putRules(deptId: string, rules: RuleOut[], rev: string): P
   const out = await api.put<TeamRulesOut>(`/api/departments/${deptId}/rules`, { rules, rev })
   return mapRules(out)
 }
-
-/** Add one line to the team's list, then save (the list the drawer shows is sent back). */
-export function addRule(current: TeamRulesView, text: string): Promise<TeamRulesView> {
-  const line = text.replace(/\s+/g, ' ').trim()
-  const rules = [...current.rules, { tag: 'custom', text: line }]
-  return putRules(current.deptId, rules, current.rev)
-}
-
-/** Remove the line at `index`, then save. */
-export function removeRule(current: TeamRulesView, index: number): Promise<TeamRulesView> {
-  const rules = current.rules.filter((_r, i) => i !== index)
-  return putRules(current.deptId, rules, current.rev)
-}

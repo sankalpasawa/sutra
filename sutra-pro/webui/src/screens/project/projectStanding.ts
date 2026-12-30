@@ -27,9 +27,11 @@ export function quietOf({ snapshot: { project }, steps, teams }: Pick<Facts, 'sn
   return at.length > 0 && at.every((s) => s !== null) ? Math.min(...(at as number[])) : null
 }
 
-/** "1 of 19 workflows needs you.", or the names of the steps when no workflow is known to wait. */
+/** "1 of 19 workflows needs you.", or the names of the steps when no workflow is known to wait. Something else can wait beside a workflow (a permission):
+ *  then it is the things that are counted. */
 function needs({ nest, names, asks }: Facts): string {
   const flows = flowsIn(nest.root).filter((n) => n.state === 'ask').length
+  if (flows > 0 && asks.length > flows) return `${asks.length} things need you.`
   if (flows > 0) return `${flows} of ${several(nest.root.total, 'workflow')} ${flows === 1 ? 'needs' : 'need'} you.`
   const who = [...new Set(asks.map((a) => names.get(a.step) ?? '').filter(Boolean))]
   if (who.length === 0) return 'The project needs you.'

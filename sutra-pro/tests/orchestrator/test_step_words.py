@@ -224,9 +224,8 @@ def test_a_project_title_is_a_whole_phrase_never_cut_inside_a_word_or_left_dangl
 
 def test_the_snapshot_carries_the_whole_request_for_the_page(rig):
     reservation, tasks = rig.request([("a1", "web", []), ("a2", "sales", ["a1"])], request_id="req-5")
-    rig.sql("INSERT INTO chat_messages(id, session_id, role, who, kind, text, state, at) VALUES (5, 'cs_org', 'user', 'user', 'text', ?, 'ok', ?)", "Do two jobs. Then the second. " * 5, BASE)
-    assert rig.projects.snapshot(reservation.project_id)["request"].startswith("Do two jobs. Then the second.")
-    assert rig.projects.snapshot(reservation.project_id)["request"] == "Do two jobs. Then the second. " * 5
+    rig.sql("INSERT INTO chat_messages(id, session_id, role, who, kind, text, state, at) VALUES (5, 'cs_org', 'user', 'user', 'text', ?, 'ok', ?)", "Do two jobs. Then the second. " * 500, BASE)
+    assert rig.projects.snapshot(reservation.project_id)["request"] == "Do two jobs. Then the second. " * 500, "never cut: Start over sends it again"
 
 
 def test_without_a_found_request_the_snapshot_says_nothing_rather_than_guessing(rig):
