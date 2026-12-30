@@ -85,6 +85,7 @@
 .k-lk { border: 0; background: transparent; padding: 0; font: inherit; color: inherit; text-align: left; }
 .k-lk:hover { text-decoration: underline; text-underline-offset: 3px; }
 .k-lk.blue { color: var(--link); }
+.k-lk.k-m { color: var(--muted); }
 
 /* ---- one of a few ---- */
 .k-tabs { flex: none; display: flex; gap: 2px; padding: 2px; border-radius: var(--radius-sm); background: var(--faint); }

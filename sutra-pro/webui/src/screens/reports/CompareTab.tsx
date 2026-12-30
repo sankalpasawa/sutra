@@ -80,7 +80,7 @@ export function CompareTab({ run, cards, other, theirs, onPick }: { run: Run; ca
   if (all.length === 0) return <Nothing left title="There is no other run yet" text="When this or another project has run once more, the two stand beside each other here." />
   const names = runNames(all.map(namedRun))
   const select = (
-    <Select small width={270} label="Compare with" value={other} onChange={onPick} options={[...all.map((c) => ({ value: c.task_id, label: line(c, names, run.d.run.team_id) })), { value: MIDDLE, label: 'with the middle of all runs' }]} />
+    <Select small width={320} label="Compare with" value={other} onChange={onPick} options={[...all.map((c) => ({ value: c.task_id, label: line(c, names, run.d.run.team_id) })), { value: MIDDLE, label: 'with the middle of all runs' }]} />
   )
   const card = all.find((c) => c.task_id === other)
   const mine = sideOf(run)

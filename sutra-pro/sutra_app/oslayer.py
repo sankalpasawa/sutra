@@ -9,6 +9,7 @@ Everything else in the app is written once. What cannot be is here, behind names
     ProcessTree(popen)              end a child and everything it started                      killpg / a job object
     kill_tree(pid)                  the same for a process this one did not start              killpg / taskkill /T /F
     replace(src, dst)               os.replace that waits out a reader on Windows              os.replace / a short retry loop
+    read_text(path)                 a file that is replaced while it is read, whole            open / the same loop
     O_BINARY                        add to os.open flags that write data: Windows would turn \\n into \\r\\n
     setup_stdio()                   stdout and stderr that never raise on a character the code page lacks
     user_token()                    a short name for the current user, safe in a file name
@@ -30,10 +31,10 @@ import sys
 import time
 import uuid
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Optional, TypeVar
 
 __all__ = ["console_python", "IS_WINDOWS", "O_BINARY", "SIGKILL", "try_lock", "unlock", "pid_alive", "process_command", "popen_group_kwargs",
-           "hidden_window_kwargs", "ProcessTree", "kill_tree", "replace", "setup_stdio", "user_token", "signal_name", "is_elevated", "long_paths_enabled", "documents_dir"]
+           "hidden_window_kwargs", "ProcessTree", "kill_tree", "replace", "read_text", "setup_stdio", "user_token", "signal_name", "is_elevated", "long_paths_enabled", "documents_dir"]
 
 IS_WINDOWS = os.name == "nt"
 O_BINARY: int = getattr(os, "O_BINARY", 0)          # 0 on POSIX: OR-ing it in changes nothing there
@@ -299,20 +300,29 @@ def temp_target(name: str | os.PathLike[str]) -> Optional[str]:
     return os.path.join(head, found["target"]) if found else None
 
 
+_T = TypeVar("_T")
+
+
+def _waited_out(do: Callable[[], _T], attempts: int, delay: float) -> _T:
+    """What `do` gives. On Windows a PermissionError, another handle that is in the way for a moment, is waited out before it is allowed to propagate."""
+    for _ in range(attempts - 1 if IS_WINDOWS else 0):
+        try:
+            return do()
+        except PermissionError:
+            time.sleep(delay)
+    return do()
+
+
 def replace(src: str | os.PathLike[str], dst: str | os.PathLike[str], *, attempts: int = 40, delay: float = 0.025) -> None:
     """`os.replace`. Windows refuses to replace a file that another handle has open (a reader polling it), so there a
     PermissionError is waited out for about a second before it is allowed to propagate. POSIX: exactly `os.replace`."""
-    if not IS_WINDOWS:
-        os.replace(src, dst)
-        return
-    for attempt in range(attempts):
-        try:
-            os.replace(src, dst)
-            return
-        except PermissionError:
-            if attempt == attempts - 1:
-                raise
-            time.sleep(delay)
+    _waited_out(lambda: os.replace(src, dst), attempts, delay)
+
+
+def read_text(path: str | os.PathLike[str], *, attempts: int = 40, delay: float = 0.025) -> str:
+    """The other side of `replace`: the whole text of a file that its writer replaces while it works. Windows refuses to open it in the moment of
+    the replacement; that is waited out in the same way, so a reader never takes a file that is there for one that is missing. POSIX: one read."""
+    return _waited_out(lambda: Path(path).read_text(encoding="utf-8"), attempts, delay)
 
 
 # ---- the console and the user ----------------------------------------------------------------------------------------------------

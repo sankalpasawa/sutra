@@ -111,7 +111,7 @@ describe('the page', () => {
   it('says beside its address how many parts are not built yet; the hint has who has each, and the press leads to the plan of the team', async () => {
     const page = { deliverables: [{ name: 'index.html', label: 'index.html', form: 'page', file: 'index.html', type: '', workflows: ['W-1'] }], records: [] }
     await openProject('tab=page', { 'GET /api/artifacts?dept=pages': page })
-    const parts = await screen.findByRole('button', { name: '3 parts are not built yet' })
+    const parts = await screen.findByRole('button', { name: '3 parts to go' })
     expect(parts.title).toMatch(/^W2 Sections \(Builder \d\)\nW3 Contact \(Builder \d\)\nW4 On a phone \(waits for W2 and W3\)$/)
     fireEvent.click(parts)
     expect(where()).toContain('tab=plan')

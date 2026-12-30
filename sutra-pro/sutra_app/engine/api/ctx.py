@@ -53,7 +53,7 @@ def _page_file(data_dir, dept_id: str) -> Path:
 def read_page(data_dir, dept_id: str) -> PageState:
     """The page file; a missing, torn or odd file reads as the empty state (the page then simply starts clean)."""
     try:
-        data = json.loads(_page_file(data_dir, dept_id).read_text(encoding="utf-8"))
+        data = json.loads(oslayer.read_text(_page_file(data_dir, dept_id)))
     except (OSError, ValueError):
         return PageState()
     if not isinstance(data, dict):

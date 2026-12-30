@@ -8,6 +8,7 @@ import { MapView } from '../screens/team/map/MapView'
 import { buildNest } from '../screens/team/map/nest'
 import { RunContext } from '../screens/team/RunContext'
 import type { Run, RunView } from '../screens/team/RunContext'
+import type { Kind } from '../screens/team/run/standing'
 
 /** The Map tab of a run: what its words and buttons say and do. jsdom draws no WebGL, so the canvas is left out, or fails as it would there. */
 const canvas = vi.hoisted(() => ({ fails: false }))
@@ -36,12 +37,12 @@ const MAP = {
 }
 
 const go = vi.fn(), setHeadline = vi.fn(), reload = vi.fn()
-function Page({ raw = MAP, view: first = {}, error = '', state = {} }: { raw?: object; view?: Partial<RunView>; error?: string; state?: object }): ReactElement {
+function Page({ raw = MAP, view: first = {}, error = '', state = {}, kind = 'ready' }: { raw?: object; view?: Partial<RunView>; error?: string; state?: object; kind?: Kind }): ReactElement {
   const [view, setView] = useState<RunView>({ tab: 'map', at: '', through: false, side: '', of: '', file: '', ...first })
   const map = error ? null : parseRunMap(raw), s = mapTeamState({ status: 'idle', saved: 'j2-1', ...state })
   const busy = new Set(s.live.map((l) => l.key))
   const run = {
-    deptId: 'pay', name: 'Pay', state: s, chat: [], hands: new Map(), map, mapError: error, setHeadline, reload, view, standing: { kind: 'ready' },
+    deptId: 'pay', name: 'Pay', state: s, chat: [], hands: new Map(), map, mapError: error, setHeadline, reload, view, standing: { kind },
     nest: map && buildNest(map, 'Pay', { busy, asks: new Set(), live: s.status === 'running' }),
     go: (to: Partial<RunView>) => {
       go(to)
@@ -262,6 +263,14 @@ describe('the Map tab', () => {
   it('a run that ended before a workflow was planned says so', async () => {
     await open({ raw: { ...MAP, workflows: [], groups: [] } })
     expect(within(card('Pay')).getByText('It ended before a workflow was planned.')).toBeTruthy()
+  })
+
+  it.each([
+    ['asks', 'No workflow yet'],
+    ['stopped', 'It ended before a workflow was planned.'],
+  ] as const)('before the plan, a run of now that %s says: %s', async (kind, words) => {
+    await open({ raw: { ...MAP, workflows: [], groups: [] }, state: { status: 'waiting', saved: '' }, kind })
+    expect(within(card('Pay')).getByText(words)).toBeTruthy()
   })
 
   it('while the work is planned the Planner’s card stands beside the circles', async () => {

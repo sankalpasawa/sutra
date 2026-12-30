@@ -9,6 +9,7 @@ import type { NestControls } from '../../../three/nest/NestScene'
 import { useRun } from '../RunContext'
 import { madeCount } from '../files/fileTree'
 import { mending } from '../run/standing'
+import type { Kind } from '../run/standing'
 import { StopCard } from '../run/StopNote'
 import { Band } from './Band'
 import { FaultCard } from './FaultCard'
@@ -22,6 +23,9 @@ import { Card, Foot, RunCard } from './RunCard'
 import { useFiles } from './useFiles'
 import { circlesOf, fullName, holds, sentenceOf, workflows } from './words'
 import '../../../styles/run-map.css'
+
+/** A run that will not go on by itself. */
+const OVER: readonly Kind[] = ['ready', 'stopped', 'crashed', 'signed-out']
 
 /** The Map tab: the run as circles in circles, with its files as diamonds, under the row of the functions that look after it. */
 export function MapView(): ReactElement {
@@ -231,7 +235,7 @@ function Picture({ nest, frame }: { nest: Nest; frame: Frame }): ReactElement {
               through={links}
               made={made}
               hands={hands}
-              live={live}
+              over={state.saved !== '' || OVER.includes(standing.kind)}
               ended={state.saved !== '' || standing.kind === 'ready'}
               folded={frame.folded}
               now={Date.now() / 1000}

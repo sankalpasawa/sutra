@@ -7,6 +7,7 @@ A finished run does not change, so its row is read again only when one of the fi
 from __future__ import annotations
 
 import json
+import logging
 import os
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,7 @@ from sutra_app.orchestrator.ids import iso_z
 
 __all__ = ["ENDED", "FILES_MAX", "ResultService"]
 
+log = logging.getLogger(__name__)
 ENDED = ("done", "done_with_open_items", "stopped", "crashed")
 FILES_MAX = 300                                  # the files one row names; `file_count` is the whole number
 _READ_FROM = ("goal.json", "artifacts.json", "workflows.json", "summary.json")
@@ -40,11 +42,12 @@ def _stamp(path: str) -> tuple[int, int] | None:
 
 
 def _under(run_dir: str, folder: str) -> list[str]:
-    """Every file of a folder of the run, as paths in the run; hidden files and what a tool fetched are left out."""
+    """Every file of a folder of the run, as paths in the run. Hidden files and what a tool fetched are left out, and what is there only by name: a link
+    whose target is gone, a `nul` that Git Bash made on Windows."""
     out = []
     for here, dirs, files in os.walk(os.path.join(run_dir, folder)):
         dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in _LEFT_OUT)
-        out += [os.path.relpath(os.path.join(here, f), run_dir).replace(os.sep, "/") for f in sorted(files) if not f.startswith(".")]
+        out += [os.path.relpath(os.path.join(here, f), run_dir).replace(os.sep, "/") for f in sorted(files) if not f.startswith(".") and os.path.isfile(os.path.join(here, f))]
     return out
 
 
@@ -101,7 +104,11 @@ class ResultService:
             run_dir = str(DataPaths.for_dept(self.data_dir, r["dept_id"]).runs_dir / r["run_id"])
             if not os.path.isdir(run_dir):
                 continue
-            made = self._made(run_dir)
+            try:
+                made = self._made(run_dir)
+            except Exception:                    # noqa: BLE001  (one odd record must not take the shelf of all runs with it)
+                log.warning("the results of run %s cannot be read", r["run_id"], exc_info=True)
+                continue
             if made["parts"]:
                 out.append({"team": r["dept_id"], "team_name": r["name"], "task": r["id"], "run": r["run_id"], "status": r["status"], "ended_at": iso_z(r["ended_at"] or r["created_at"]),
                             "title": made["title"] or r["title"], "file_count": sum(p["file_count"] for p in made["parts"]), "parts": made["parts"], "checks": made["checks"]})

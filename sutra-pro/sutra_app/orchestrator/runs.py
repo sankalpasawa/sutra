@@ -98,7 +98,7 @@ def read_live(run_dir: Path) -> "tuple[tuple[int, int] | None, dict[str, tuple[s
         return None, {}
     stamp = (st.st_mtime_ns, st.st_size)
     try:
-        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc = json.loads(oslayer.read_text(path, attempts=4))          # short: the watcher waits for it
     except (OSError, ValueError):
         return stamp, {}
     agents = doc.get("agents") if isinstance(doc, dict) and doc.get("schema") == LIVE_SCHEMA else None

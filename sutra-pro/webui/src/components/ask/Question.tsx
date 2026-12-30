@@ -40,6 +40,7 @@ export function Question({
   show,
   q,
   why,
+  parts = [],
   options,
   own,
   unsure = false,
@@ -57,6 +58,8 @@ export function Question({
   show?: { to: string } | { onOpen: () => void }
   q: string
   why?: string
+  /** Several questions in one, each on a line of its own. */
+  parts?: readonly string[]
   options: ReadonlyArray<QuestionOption>
   /** The hint of the box for the owner's own words; without it there is no box. */
   own?: string
@@ -137,6 +140,15 @@ export function Question({
         <MarkedLine text={q} />
       </h2>
       {why && <ClampText className="ask-why" text={why} />}
+      {parts.length > 0 && (
+        <ol className="ask-parts">
+          {parts.map((p, i) => (
+            <li key={i}>
+              <MarkedLine text={p} />
+            </li>
+          ))}
+        </ol>
+      )}
       {children}
       {options.length > 0 && (
         <div className="k-pks" role="radiogroup" aria-label={q}>
@@ -161,7 +173,7 @@ export function Question({
       {own !== undefined && (
         <textarea
           className="k-in"
-          rows={options.length ? 1 : 3}
+          rows={options.length ? 1 : Math.min(Math.max(parts.length + 1, 3), 8)}
           value={words}
           disabled={off}
           aria-label={own}

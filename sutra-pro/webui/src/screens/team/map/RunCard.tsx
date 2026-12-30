@@ -57,7 +57,8 @@ export interface RunCardProps {
   /** How many files the whole run, or a team, made: the numbers of the Files tab. */
   made: ReadonlyMap<string, number>
   hands: ReadonlyMap<string, Hand>
-  live: boolean
+  /** Nothing goes on by itself any more: it is finished, was stopped or broke off. */
+  over: boolean
   /** The run is over: its files are not "so far". */
   ended: boolean
   folded: boolean
@@ -74,7 +75,7 @@ export interface RunCardProps {
 }
 
 /** What is in the circle you stand in, one row for each; or, in a single workflow, how it stands and where to read all about it. */
-export function RunCard({ node, through, made, hands, live, ended, folded, now, filesAt, along, onStep, onLight, onFiles, onAll, onAnswer }: RunCardProps): ReactElement {
+export function RunCard({ node, through, made, hands, over, ended, folded, now, filesAt, along, onStep, onLight, onFiles, onAll, onAnswer }: RunCardProps): ReactElement {
   const [all, setAll] = useState(false)
   useEffect(() => setAll(false), [node.id])
   const card = useRef<HTMLElement>(null), was = useRef(node.id)
@@ -97,7 +98,7 @@ export function RunCard({ node, through, made, hands, live, ended, folded, now, 
     </>
   )
   if (node.kids.length === 0) {
-    if (whole) return <Card at={card} label={node.name} folded={folded} sign={<Sign icon="box" />} title={title} sub={live ? 'No workflow yet' : 'It ended before a workflow was planned.'} />
+    if (whole) return <Card at={card} label={node.name} folded={folded} sign={<Sign icon="box" />} title={title} sub={over ? 'It ended before a workflow was planned.' : 'No workflow yet'} />
     const waits = (flow?.reads ?? []).map((id) => through.from.find((f) => f.by.id === id)?.by).filter((n): n is NestNode => n !== undefined && !isMade(n))
     return (
       <Card at={card} label={fullName(node)} folded={folded} title={title} sub={!flow && node.says !== undefined ? `${capital(node.says)}.` : standsNow(node, flow ? hands.get(flow.id) : undefined, waits, now)} sign={<span className="k-avx"><Mark state={node.state} /></span>}>

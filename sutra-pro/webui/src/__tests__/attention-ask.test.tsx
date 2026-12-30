@@ -17,6 +17,16 @@ const permission = (about: Record<string, unknown> = {}, over: Record<string, un
     ...over,
   })
 
+describe('several questions in one', () => {
+  it('stand under one another, whole, with one box for all the answers', async () => {
+    await openAttention([question({ text: 'A few quick questions first.\nPlease send these:\n1. Who is it for?\n2. What must it do?\n3. Any rules?', options: [] })], [])
+    const ask = await screen.findByRole('article', { name: 'A few quick questions first.' })
+    expect(within(ask).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['Who is it for?', 'What must it do?', 'Any rules?'])
+    expect(within(ask).queryByText(/Please send these/)).toBeNull()
+    expect(within(ask).getByRole('textbox', { name: 'Your answers' })).toBeEnabled()
+  })
+})
+
 describe('a change of the Agent Org', () => {
   it('says what a yes does before you give it', async () => {
     await openAttention([change()], [], { [IMPACT]: { change_id: 'chg-1042', status: 'pending_approval', lines: ['The chat of Leads (4 messages) becomes read-only history under Quotes.'], notes: [] } })
@@ -178,9 +188,12 @@ it('a question about money has a number for an amount of your own, and says whic
   await openAttention([question({ text: 'This run has used $18 of $20. Add $10?\nOption 1: Go on [adds $10]\nOption 2: Stop here', options: ['Go on (recommended) [adds $10]', 'Stop here'] })], [])
   expect(await screen.findByRole('radio', { name: /^Go on/ })).toBeInTheDocument()
   expect(screen.getByRole('radio', { name: /^Go on/ }).closest('label')).toHaveTextContent('Adds $10 to the budget. What the team suggests.')
+  expect(screen.getByRole('radio', { name: /^Stop here/ }).closest('label')).toHaveTextContent('What is built stays.')
   expect(document.querySelector('.at-keys')).toHaveTextContent('123choose, then')
-  fireEvent.keyDown(document.body, { key: '3' })
+  fireEvent.keyDown(document.body, { key: '2' })
   expect(screen.getByRole('textbox', { name: /Dollars to add/ })).toBeInTheDocument()
+  fireEvent.keyDown(document.body, { key: '3' })
+  expect(screen.getByRole('radio', { name: /^Stop here/ })).toBeChecked()
 })
 
 it('the line of keys promises nothing that does not work: Enter comes after a choice', async () => {

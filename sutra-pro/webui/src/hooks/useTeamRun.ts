@@ -290,19 +290,20 @@ export function useRunMap(deptId: string, runId: string | undefined, key: string
   return { ...(read.run === run ? read : { map: null, error: '' }), reload }
 }
 
-/** How long the team worked on the run `runId` (seconds): asked again whenever `key` changes (it begins, waits for you, stops), and counted on from then while it is at work. Null until somebody knows. */
+/** How long the team worked on the run `runId` (seconds): asked again whenever `key` changes (it begins, waits for you, stops), and counted on from an answer that was given while it
+ *  worked. So the last number stays until the end is counted, and the time that it waited for you is never added. `now` stands still while it does not work. Null until somebody knows. */
 export function useWorked(deptId: string, runId: string, key: string, working: boolean, now: number): number | null {
-  const [had, setHad] = useState<{ run: string; seconds: number; at: number } | null>(null)
+  const [had, setHad] = useState<{ run: string; seconds: number; at: number; on: boolean } | null>(null)
   useEffect(() => {
     if (!runId) return
     let alive = true
     fetchWorked(deptId, runId).then(
-      (seconds) => alive && setHad(seconds === null ? null : { run: runId, seconds, at: Date.now() / 1000 }),
+      (seconds) => alive && setHad(seconds === null ? null : { run: runId, seconds, at: Date.now() / 1000, on: working }),
       () => undefined,
     )
     return () => {
       alive = false
     }
-  }, [deptId, runId, key])
-  return had?.run === runId ? had.seconds + (working ? Math.max(0, now - had.at) : 0) : null
+  }, [deptId, runId, key, working])
+  return had?.run === runId ? had.seconds + (had.on ? Math.max(0, now - had.at) : 0) : null
 }

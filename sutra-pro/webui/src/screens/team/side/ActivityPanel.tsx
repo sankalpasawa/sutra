@@ -11,7 +11,7 @@ import { SidePanel } from '../../../components/ui/Page'
 import { Seg } from '../../../components/ui/controls'
 import { Wf } from '../../../components/ui/lists'
 import type { FaceKind } from '../../../lib/faces'
-import { clock, howLong, runDay } from '../../../lib/when'
+import { clock, runDay, soFar } from '../../../lib/when'
 import { useRun } from '../RunContext'
 import type { NestNode } from '../map/nest'
 import { FlowName } from '../run/FlowName'
@@ -84,7 +84,7 @@ export function Everything(): ReactElement {
         {busy.map((l) => {
           const n = nest?.byId.get(l.key)
           const who = nameOf(l.key, hands), before = hands.get(l.key)?.calls ?? 0
-          const note = [n ? who : '', before ? `${nth(before + 1)} try` : '', `for ${howLong(now - l.since)}`].filter(Boolean).join(', ')
+          const note = [n ? who : '', before ? `${nth(before + 1)} try` : '', `for ${soFar(now - l.since)}`].filter(Boolean).join(', ')
           return (
             <Did key={l.key} at="" icon={l.tool ? toolIcon(l.tool) : 'clock'} note={note}>
               {n ? (

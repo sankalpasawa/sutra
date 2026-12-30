@@ -24,6 +24,8 @@ from datetime import datetime
 from functools import lru_cache
 from typing import Any, Optional
 
+from sutra_app import oslayer
+
 __all__ = ["call_list", "live_tail", "row_of", "whole_log", "DEFAULT_LIMIT", "MAX_LIMIT", "PREVIEW_CHARS", "LIVE_TEXT_CHARS", "Q_CHARS"]
 
 DEFAULT_LIMIT = 200       # rows per page when the client does not ask
@@ -235,8 +237,7 @@ def live_tail(run_dir: Optional[str], scrub: Callable[[Any], Any] = lambda text:
     if not run_dir:
         return empty
     try:
-        with open(os.path.join(run_dir, LIVE_FILE), encoding="utf-8") as f:
-            doc = json.load(f)
+        doc = json.loads(oslayer.read_text(os.path.join(run_dir, LIVE_FILE)))
     except (OSError, ValueError):
         return empty
     if not isinstance(doc, dict) or doc.get("schema") != LIVE_SCHEMA or not isinstance(doc.get("agents"), dict):

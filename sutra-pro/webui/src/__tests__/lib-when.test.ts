@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clock, clockSeconds, date, day, howLong, lasting, longDate, longDay, runDay, runWhen, soon, when } from '../lib/when'
+import { clock, clockSeconds, date, day, howLong, lasting, longDate, longDay, runDay, runWhen, soFar, soon, when } from '../lib/when'
 
 // a Tuesday
 const NOW = new Date(2026, 4, 12, 15, 34)
@@ -33,6 +33,7 @@ describe('a length of time', () => {
   const SECONDS = [12, 60, 5700, 7140, 7200, 11_400, 13_800, 200_000]
   it('counts the minutes on up to three hours, in a fact and in a sentence', () => {
     expect(SECONDS.map(howLong)).toEqual(['12 s', '1 min', '95 min', '119 min', '2 h', '3 h 10 min', '3 h 50 min', '2 days'])
+    expect(SECONDS.slice(0, 3).map(soFar)).toEqual(['under 1 min', '1 min', '95 min'])
     expect(SECONDS.map(lasting)).toEqual(['less than a minute', '1 minute', '95 minutes', '119 minutes', '2 hours', '3 hours', '4 hours', '2 days'])
   })
 })

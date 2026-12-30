@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { Icon } from '../../../components/ui/Icon'
 import { moneyCell, moneyLimit } from '../../../lib/money'
-import { howLong } from '../../../lib/when'
+import { howLong, soFar } from '../../../lib/when'
 import type { TeamState } from '../../../api/teamRun'
 import { several } from '../../../lib/words'
 import type { Standing } from './standing'
@@ -46,7 +46,7 @@ export function Headline({ standing, words, usd, worked, since = false }: Props)
           {worked !== null && (
             <span title={`How long the team worked${of}, without the times it waited for you`}>
               <Icon name="clock" size={14} />
-              <span className="k-num">{howLong(worked)}</span>
+              <span className="k-num">{(standing.kind === 'working' ? soFar : howLong)(worked)}</span>
             </span>
           )}
           {usd && (
@@ -60,6 +60,7 @@ export function Headline({ standing, words, usd, worked, since = false }: Props)
             </span>
           )}
         </div>
+          {since && (worked !== null || usd) && <span className="run-since">since it went on</span>}
       </div>
       <ol className="run-steps" aria-label="How far the run is">
         {STEPS.map((s, i) => {

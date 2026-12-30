@@ -6,6 +6,8 @@ from fastapi.testclient import TestClient
 from orchestrator.test_projects_adopt import BASE, make_app
 from orchestrator.vault_rig import NOW, add_task, hide_dept, make_run, seed_org
 
+from sutra_app.orchestrator import results
+
 RUNS = [f"j2-2026120{n}-100000-aa{n}" for n in range(1, 6)]
 
 
@@ -54,6 +56,26 @@ def test_every_project_is_in_it_the_newest_first_and_what_is_no_result_is_not(ma
     hide_dept(db, "gone")
     assert [(r["title"], r["status"]) for r in rows(client)] == [("Task 1", "done_with_open_items"), ("Task 0", "done")], "one still going, one of a deleted project, one that left no file"
     assert rows(client)[0]["checks"] == {"workflows": None, "asked": None, "unchecked": 0}, "what a run did not record is not a zero"
+
+
+def test_a_run_whose_record_is_odd_takes_no_other_run_off_the_shelf(made, caplog):
+    client, db, data = made
+    for n, files in enumerate([{"summary.json": '{"done_when": 3}'}, {"workflows.json": "3"}, {}]):
+        add_task(db, f"t-{n}", "web", RUNS[n], f"Task {n}", created_at=NOW + n * 100)
+        make_run(data, "web", RUNS[n], files={"note/plan.md": "x", **files}, artifacts=[row("note", "note/plan.md")])
+    assert [r["title"] for r in rows(client)] == ["Task 2"]
+    assert RUNS[0] in caplog.text and RUNS[1] in caplog.text, "which run it is stands in the log"
+
+
+def test_what_is_a_file_only_by_name_is_left_out_and_the_others_stay(made, monkeypatch):
+    """`nul`, which Git Bash makes on Windows for `2>nul`, and a link whose target is gone: neither can be measured."""
+    client, db, data = made
+    add_task(db, "tsk_000000000001", "web", RUNS[0], "Task")
+    make_run(data, "web", RUNS[0], files={"note/plan.md": "x"}, artifacts=[row("note", "note/plan.md")])
+    real = results.os.walk
+    monkeypatch.setattr(results.os, "walk", lambda top: ((here, dirs, [*files, "nul", "gone"]) for here, dirs, files in real(top)))
+    found, = rows(client)
+    assert [f["path"] for f in found["parts"][0]["files"]] == ["note/plan.md"]
 
 
 def test_a_row_follows_its_run_when_the_run_is_resumed(made):

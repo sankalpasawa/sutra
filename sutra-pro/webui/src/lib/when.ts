@@ -96,6 +96,9 @@ export function howLong(seconds: number): string {
   return `${Math.floor(h / 24)} days`
 }
 
+/** How long something at work has lasted so far. The pages count on every half minute, so the first minute has no seconds: they would stand still. */
+export const soFar = (seconds: number): string => (seconds < 60 ? 'under 1 min' : howLong(seconds))
+
 /** The same inside a sentence: "6 minutes", "95 minutes", "2 hours", "3 days". */
 export function lasting(seconds: number): string {
   const m = Math.floor(seconds / 60)

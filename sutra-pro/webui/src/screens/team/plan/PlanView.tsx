@@ -8,7 +8,7 @@ import { Failed, Nothing, Waiting } from '../../../components/ui/States'
 import { FindBox, Meter, Seg } from '../../../components/ui/controls'
 import { Wf } from '../../../components/ui/lists'
 import { moneyCell } from '../../../lib/money'
-import { howLong } from '../../../lib/when'
+import { howLong, soFar } from '../../../lib/when'
 import { useRun } from '../RunContext'
 import { awaits, flowsIn } from '../map/nest'
 import type { Nest } from '../map/nest'
@@ -114,7 +114,7 @@ function Line({ row: { node, level, open }, nest, hands, now, on, onPress }: { r
       <div role="cell" className="k-t13 k-m k-num">
         {one ? (
           // while somebody is at it the time goes on, as in its panel
-          hand && [howLong(hand.to === null ? now - hand.from : hand.seconds), hand.usd > 0 ? moneyCell(hand.usd) : ''].filter(Boolean).join(', ')
+          hand && [hand.to === null ? soFar(now - hand.from) : howLong(hand.seconds), hand.usd > 0 ? moneyCell(hand.usd) : ''].filter(Boolean).join(', ')
         ) : (
           <span className="k-row run-built">
             <Meter value={node.done} total={node.total} width={84} {...(node.total > 0 && node.done === node.total ? { tone: 'ok' as const } : {})} label={`${node.done} of ${node.total} built`} />

@@ -25,7 +25,7 @@ const COLS = [
   { name: 'Built', width: '146px' },
   { name: 'Begins after', width: 'minmax(120px, 1fr)' },
   { name: 'Reads', width: 'minmax(0, 2fr)' },
-  { name: 'May change', width: 'minmax(84px, 0.8fr)' },
+  { name: 'May change', width: 'minmax(124px, 0.8fr)' },
   { name: 'Spent', width: '60px', right: true },
   { name: <span className="sr-only">Stop</span>, width: '32px' },
 ]

@@ -45,7 +45,7 @@ export function NeedsQuestion({
   children?: ReactNode
 }): ReactElement {
   const approval = item.kind !== 'question'
-  const { q, why } = splitQuestion(questionBody(item.text))
+  const { q, why, parts } = splitQuestion(questionBody(item.text))
   const given = cardOptions(item)
   // only a team's own question is ever about money: the engine writes the "[adds $Z]" mark on its options (D423)
   const asked = approval ? null : raiseFromText(item.text)
@@ -59,12 +59,14 @@ export function NeedsQuestion({
   const options: QuestionOption[] = given.map((o) => {
     if (o.send in words) return { label: words[o.send] }
     const { label, note, recommended } = decisionOption(item.options.length ? o.send : o.label)
-    return { label, note, suggested: recommended }
+    return { label, note: asked !== null && label === 'Stop here' ? 'What is built stays.' : note, suggested: recommended }
   })
   if (approval && item.options.length === 0 && adds.length > 0) options[0].note = `It starts ${adds.join(', ')}.`
   if (noYes) options[0].off = true
-  if (asked !== null)
-    options.push({
+  // an amount of your own stands behind the raise that the team offers
+  const own = asked === null ? -1 : given.findIndex((o) => raiseFromText(o.send) !== null) + 1 || given.length
+  if (own >= 0)
+    options.splice(own, 0, {
       label: 'Add another amount',
       field: (
         <span className="k-row" style={{ gap: 8, marginTop: 8 }}>
@@ -84,7 +86,7 @@ export function NeedsQuestion({
             onKeyDown={(e) => {
               if (e.key !== 'Enter') return
               e.preventDefault()
-              if (!e.repeat && sending?.status !== 'pending') answer({ index: given.length })
+              if (!e.repeat && sending?.status !== 'pending') answer({ index: own })
             }}
           />
           <span className="k-m k-t12">at API prices</span>
@@ -94,7 +96,10 @@ export function NeedsQuestion({
 
   const answer = (reply: Reply): void => {
     if ('text' in reply) return onSend(reply.text)
-    if (reply.index < given.length) return approval ? onDecide(given[reply.index].send) : onOption(reply.index)
+    if (reply.index !== own) {
+      const i = own >= 0 && reply.index > own ? reply.index - 1 : reply.index
+      return approval ? onDecide(given[i].send) : onOption(i)
+    }
     const usd = parseBudget(amount)
     if (usd === null) return setWrong('An amount from $1 to $10,000.')
     onSend(raiseAnswer(usd))
@@ -109,8 +114,9 @@ export function NeedsQuestion({
       show={show}
       q={q}
       why={why}
+      parts={parts}
       options={options}
-      own={approval ? undefined : options.length ? 'Or type your own answer' : 'Your answer'}
+      own={approval ? undefined : options.length ? 'Or type your own answer' : parts.length ? 'Your answers' : 'Your answer'}
       big={big}
       unsure={unsure}
       sending={wrong ? { status: 'failed', error: wrong } : sending}

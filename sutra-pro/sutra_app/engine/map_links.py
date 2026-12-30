@@ -28,7 +28,7 @@ from .j2_map import _num, _read
 def _lines(path):
     """The rows of a file that a running workflow may be writing: a line that is not whole yet is left out, the others stay."""
     try:
-        with open(path, encoding="utf-8") as f:
+        with open(path, encoding="utf-8", errors="replace") as f:       # the last line may end inside of a letter
             for line in f:
                 try:
                     yield json.loads(line)

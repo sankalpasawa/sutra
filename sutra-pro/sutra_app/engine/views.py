@@ -36,6 +36,7 @@ import urllib.parse
 from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Protocol, Tuple, Union
 
+from sutra_app import oslayer
 from sutra_app.config import silent_after_s
 from . import j2, j2_agent, j2_artifacts, j2_map, j2_story, j2_studio, j2_template_lib, llm
 from . import capabilities, doc_reader, forms, map_links, rawchat
@@ -135,10 +136,11 @@ def live_state(run) -> Tuple[dict, dict]:
 
 
 def _load_json(path: str) -> Optional[dict]:
+    """The object in a file that the run publishes; None when there is no such file or it holds something else. A file that is there and cannot be opened
+    raises: told as None it would say that the team never ran, and the page would take the circles of a run at work away."""
     try:
-        with open(path, encoding="utf-8") as f:
-            data = json.load(f)
-    except (OSError, ValueError):
+        data = json.loads(oslayer.read_text(path))
+    except (FileNotFoundError, NotADirectoryError, ValueError):
         return None
     return data if isinstance(data, dict) else None
 

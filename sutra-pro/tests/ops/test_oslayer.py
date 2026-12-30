@@ -9,6 +9,7 @@ import subprocess
 import sys
 import textwrap
 import time
+from pathlib import Path
 
 import pytest
 
@@ -231,6 +232,33 @@ def test_replace_gives_up_after_its_attempts_on_windows(tmp_path, monkeypatch):
     monkeypatch.setattr(oslayer, "IS_WINDOWS", True)
     with pytest.raises(PermissionError):
         oslayer.replace(source, target, attempts=3, delay=0)
+
+
+def test_read_text_waits_out_the_moment_of_a_replacement_on_windows_and_only_there(tmp_path, monkeypatch):
+    path = tmp_path / "a"
+    path.write_text("é", encoding="utf-8")
+    real, calls = Path.read_text, {"n": 0}
+
+    def flaky(self, *args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise PermissionError(13, "it is being replaced")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "read_text", flaky)
+    monkeypatch.setattr(oslayer, "IS_WINDOWS", True)
+    assert oslayer.read_text(path, delay=0) == "é" and calls["n"] == 3
+    calls["n"] = 0
+    with pytest.raises(PermissionError):
+        oslayer.read_text(path, attempts=2, delay=0)
+    monkeypatch.setattr(oslayer, "IS_WINDOWS", False)
+    calls["n"] = 0
+    with pytest.raises(PermissionError):
+        oslayer.read_text(path)
+    assert calls["n"] == 1
+    monkeypatch.undo()
+    with pytest.raises(FileNotFoundError):
+        oslayer.read_text(tmp_path / "none")
 
 
 # ---------------------------------------------------------------- the console and the user

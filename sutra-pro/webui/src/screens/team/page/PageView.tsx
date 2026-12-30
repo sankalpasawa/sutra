@@ -10,6 +10,7 @@ import { Nothing, Waiting } from '../../../components/ui/States'
 import { Wf } from '../../../components/ui/lists'
 import { hasScripts } from '../../../lib/files'
 import { day, clock } from '../../../lib/when'
+import { several } from '../../../lib/words'
 import { useRun } from '../RunContext'
 import { isKept, pageAmong } from '../files/fileTree'
 import { awaits, flowsIn, isMade } from '../map/nest'
@@ -85,7 +86,7 @@ function Newest(): ReactElement {
       {left.length > 0 && (
         <span>
           <button type="button" className="k-lk blue" title={left.join('\n')} onClick={() => go({ tab: 'plan', at: '' })}>
-            {left.length === 1 ? '1 part is' : `${left.length} parts are`} not built yet
+            {several(left.length, 'part')} to go
           </button>
           {at && '. '}
         </span>

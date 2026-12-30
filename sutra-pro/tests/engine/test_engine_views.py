@@ -380,6 +380,36 @@ def test_read_published_reads_both_files_and_the_pid(w, tmp_path):
     assert w.views.read_published(tmp_path) is None, "a snapshot that is not an object is none"
 
 
+def test_a_run_that_publishes_without_a_pause_is_never_read_as_no_run(w, tmp_path):
+    """On Windows a file cannot be opened in the moment it is replaced; taken for a missing one it emptied the Map in the middle of the work."""
+    from sutra_app.engine.host.publisher import _text_file_write
+    text, path, end = json.dumps({"workflows": ["x" * 400] * 40}), str(tmp_path / "snapshot.json"), threading.Event()
+    _text_file_write(path, text)
+
+    def publish():
+        while not end.is_set():
+            _text_file_write(path, text)
+
+    writer = threading.Thread(target=publish)
+    writer.start()
+    try:
+        assert all(w.views.read_published(tmp_path) for _ in range(200))
+    finally:
+        end.set()
+        writer.join()
+
+
+def test_a_snapshot_that_cannot_be_opened_is_a_fault_and_not_a_team_without_a_run(w, tmp_path, monkeypatch):
+    (tmp_path / "snapshot.json").write_text("{}", encoding="utf-8")
+
+    def refuse(path):
+        raise PermissionError(13, "refused")
+
+    monkeypatch.setattr(w.views.oslayer, "read_text", refuse)
+    with pytest.raises(PermissionError):
+        w.views.read_published(tmp_path)
+
+
 def test_idle_snapshot_has_the_keys_of_a_fresh_j2_snapshot(w):
     fresh = w.j2.J2Run().snapshot(0)
     idle = w.views.idle_snapshot(w.views.EngineSettings(), w.memory, "j2-idle")
