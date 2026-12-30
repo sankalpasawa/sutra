@@ -23,6 +23,7 @@
 .at-h { margin-top: -8px; font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.01em; text-wrap: pretty; }
 .at-h + p { margin-top: -8px; }
 .at-acts { gap: 8px; flex-wrap: wrap; }
+.at-acts > .k-gr { flex-basis: 200px; }
 .at-what { margin: 0; display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 4px 12px; }
 .at-what dd { margin: 0; color: var(--fg2); overflow-wrap: anywhere; }
 .at-out { max-height: 184px; padding: 6px 14px; border: 1px solid var(--border); border-radius: var(--radius); overflow-y: auto; scrollbar-width: thin; }
