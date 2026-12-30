@@ -381,6 +381,26 @@ describe('what changed', () => {
     await open()
     expect(screen.getByText('Moved Letters under Shop').closest('li')).not.toHaveTextContent('The owner made')
   })
+  it('what you did yourself is told once: a new name, a deleted project, a purpose', async () => {
+    const row = (seq: number, summary: string, reason: string, task_title: string): object => ({ ...CHANGES[4], seq, id: `chg-000${seq}`, actor: 'user', status: 'applied', summary, reason, task_title })
+    const named = (seq: number, was: string, now: string): object => row(seq, `Renamed ${was} to ${now}`, `The owner renamed a project to ${now}`, `Rename to ${now}`)
+    await mount('/agent-org?view=changes', {
+      'GET /api/chart/changes?limit=500&newest=true': [
+        named(5, 'Page to sell to friends (old)', 'Page to sell to friends (deleted 30 Dec) 2'),
+        named(4, 'Back to Ha', 'The Ha to house'),
+        row(3, 'Changed the purpose of Web', 'You said what the team is for.', 'You said what the team is for.'),
+        row(2, 'Moved Card under Shop', 'One place for both.', 'One place for both.'),
+      ],
+    })
+    await screen.findByText('Page to sell to friends (old)')
+    const log = screen.getAllByRole('listitem').filter((li) => li.querySelector('time'))
+    expect(log.map((li) => [...li.querySelectorAll('p')].map((x) => x.textContent))).toEqual([
+      ['Page to sell to friends (old) was deleted', 'by you'],
+      ['Back to Ha is now called The Ha to house', 'by you'],
+      ['Web has a new purpose', 'by you'],
+      ['Moved Card under Shop', 'by you, for “One place for both.”'],
+    ])
+  })
   it('the first line of a new company is in plain words', async () => {
     await mount('/agent-org?view=changes', { 'GET /api/chart/changes?limit=500&newest=true': [{ ...CHANGES[4], seq: 1, id: 'chg-0001', actor: 'system', status: 'applied', summary: 'Started the org chart', reason: 'The chart starts with the root' }] })
     const row = (await screen.findByText('Your company began')).closest('li')

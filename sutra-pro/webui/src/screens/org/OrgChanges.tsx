@@ -38,19 +38,36 @@ const names = (list: readonly string[]): ReactElement => (
 )
 /** The first line of every company, which the app writes about its own chart (BOOTSTRAP_SUMMARY in orchestrator/chart.py). */
 const began = (c: Change): boolean => c.by === 'app' && c.summary === 'Started the org chart'
+/** A project that you renamed or deleted. Deleting one is written down as a name too ("Pulse (deleted 23 Nov)", orchestrator/team_admin.py), so that its own is
+ *  free again. The new name comes from the reason: both names may hold the word "to". */
+function renamed(c: Change): { was: string; now: string; gone: boolean } | null {
+  const now = c.status === 'applied' ? /^The owner renamed a project to (.+)$/.exec(c.reason)?.[1] : undefined, end = ` to ${now}`
+  if (!now || !c.summary.startsWith('Renamed ') || !c.summary.endsWith(end)) return null
+  return { was: c.summary.slice('Renamed '.length, -end.length), now, gone: / \(deleted \d{1,2} [A-Z][a-z]{2}\)( \d+)?$/.test(now) }
+}
 /** "Newsletter was added", with the names the teams have now; anything else in the words that were written down with it. */
 function what(c: Change, teams: ReadonlyMap<string, OrgTeam>): ReactElement {
   if (began(c)) return <>Your company began</>
+  const named = renamed(c)
+  if (named?.gone) return <><b>{named.was}</b> was deleted</>
+  if (named) return <><b>{named.was}</b> is now called <b>{named.now}</b></>
+  const purpose = c.status === 'applied' && /^Changed the purpose of ([^;]+)$/.exec(c.summary)?.[1]
+  if (purpose) return <><b>{purpose}</b> has a new purpose</>
   const added = c.status === 'applied' && c.moved.length + c.archived.length === 0 ? c.added.flatMap((id) => teams.get(id)?.name ?? []) : []
   return added.length ? <>{names(added)} {added.length === 1 ? 'was' : 'were'} added</> : <>{c.summary || 'The company changed'}</>
 }
-const iconOf = (c: Change): IconName => (c.status !== 'applied' ? 'x' : c.archived.length ? 'archive' : c.moved.length ? 'folder' : c.added.length > 1 ? 'users' : c.added.length ? 'plus' : 'pen')
+const iconOf = (c: Change): IconName => (renamed(c)?.gone ? 'trash' : c.status !== 'applied' ? 'x' : c.archived.length ? 'archive' : c.moved.length ? 'folder' : c.added.length > 1 ? 'users' : c.added.length ? 'plus' : 'pen')
 
 const TO_DO: Record<string, string> = { Added: 'Add', Moved: 'Move', Renamed: 'Rename', Changed: 'Change', Merged: 'Merge', Split: 'Split' }
 /** The log writes a change down as done ("Added the Web team"). One that still waits is not done, so it is said as a thing to do. */
 const toDo = (summary: string): string => summary.replace(/(^|; )([A-Z][a-z]+)\b/g, (all, gap: string, verb: string) => (TO_DO[verb] ? gap + TO_DO[verb] : all))
-/** A project that you made says so in its first line already. */
-const OWN = /^(New project|The owner made the project) /
+/** What you did yourself says so in its first line already: the task and the reason that are written down with it say it again. */
+const OWN = /^(New project |The owner made the project |Rename to |The owner renamed a project to |You said what the team is for)/
+/** For what it was, and why; the same words stand there once. */
+function why(c: Change): string {
+  const task = OWN.test(c.task) ? '' : c.task, reason = END[c.status] ?? (OWN.test(c.reason) || c.reason === c.task ? '' : c.reason)
+  return `${BY[c.by]}${task && `, for “${task}”`}${reason && `. ${reason}`}`
+}
 
 /** One change that waits for your yes. */
 function Asking({ c, first, onDone }: { c: Change; first: boolean; onDone: () => void }): ReactElement {
@@ -121,10 +138,7 @@ export function OrgChanges({ org, marked, onPurpose }: OrgChangesProps): ReactEl
                 <Icon name={iconOf(c)} size={15} />
                 <div className="k-gr">
                   <p className="k-wrap">{what(c, teams)}</p>
-                  {!began(c) && <p className="k-t13 k-m k-wrap">
-                    {[BY[c.by], c.task && !OWN.test(c.task) && `for “${c.task}”`].filter(Boolean).join(', ')}
-                    {END[c.status] ? `. ${END[c.status]}` : c.reason && !OWN.test(c.reason) && `. ${c.reason}`}
-                  </p>}
+                  {!began(c) && <p className="k-t13 k-m k-wrap">{why(c)}</p>}
                 </div>
               </li>
             )
