@@ -648,6 +648,8 @@ class RunRef(Value):
     pid: Annotated[int, Field(ge=1)] | None = None
     started_at: Iso | None = None
     ended_at: Iso | None = None
+    worked_s: Annotated[float, Field(ge=0)] | None = None                          # in the list of a team's runs (D896), as the run's report counts both: the seconds it was at work until now, without the times it waited for the owner
+    usd: Annotated[float, Field(ge=0)] | None = None                               # and what it cost (None: no call came with a price)
 
 
 class FunctionChip(Value):
@@ -913,8 +915,9 @@ class NodeOut(Value):
     title: Annotated[str, StringConstraints(max_length=200)] = ""          # the step's own title (its task's), so the page names a step by what it does (D383)
     dept_id: DeptId | None = None                                          # the team that the step runs in and its newest run, so the page can read what that team recorded (None: no task, or not begun)
     run_id: RunId | None = None
-    calls: Count | None = None                                             # what the step used, every attempt counted (D395): model calls, dollars (None: no call priced) and minutes from its first start
+    calls: Count | None = None                                             # what the step used, every attempt counted (D395): model calls, dollars (None: no call priced) and the minutes it was at work
     usd: Annotated[float, Field(ge=0)] | None = None
+    unpriced: Count = 0                                                    # its calls that came without a price: the dollars are then the least it cost (D896)
     minutes: Annotated[float, Field(ge=0)] | None = None
     depends_on: Annotated[list[AgentNodeId], Field(max_length=50)] = []
     state: AgentNodeState

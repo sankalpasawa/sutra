@@ -11,10 +11,10 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 
-__all__ = ["DEFAULT_SLICE", "SCRUB_LIMIT", "make_slices", "slice_left", "chain_spend", "project_spend", "project_cost", "egress_scrubs"]
+__all__ = ["DEFAULT_SLICE", "SCRUB_LIMIT", "make_slices", "slice_left", "chain_spend", "project_spend", "project_cost", "work_times", "minutes_of", "egress_scrubs"]
 
 DEFAULT_SLICE = 100                      # the work credits a step's run starts with when nobody said otherwise (J2_BUDGET's default; D300)
 SCRUB_LIMIT = 1                          # a node that sent a secret the owner shared is ended at once (D303; D639: was 3 rows of any shape)
@@ -47,6 +47,43 @@ def chain_spend(conn: sqlite3.Connection, task_id: str | None) -> tuple[int, flo
         return 0, 0.0
     row = conn.execute(_CHAIN + "SELECT count(*), COALESCE(SUM(usd), 0) FROM usage_ledger WHERE task_id IN (SELECT id FROM chain) AND provider != 'stub'", (task_id,)).fetchone()
     return int(row[0]), float(row[1])
+
+
+PAUSE_S = 600                              # nothing written for longer than this is a pause: a wait for the owner, a night (the page of one run has the same number, hands.ts)
+Span = tuple[float, float]
+
+
+def joined(spans: Iterable[Span], gap: float = 0) -> list[Span]:
+    """The same times in their order, with those made one that touch, lie over each other or stand less than `gap` apart."""
+    out: list[Span] = []
+    for begin, end in sorted(spans):
+        if out and begin - out[-1][1] <= gap:
+            out[-1] = (out[-1][0], max(out[-1][1], end))
+        else:
+            out.append((begin, end))
+    return out
+
+
+def work_times(conn: sqlite3.Connection, task_id: str | None, now: int) -> list[Span]:
+    """When a step was at work, every attempt counted (D896): the usage ledger knows every call, and the tasks know when each attempt began and ended. A step that waits for the owner is not at work; one that
+    runs is, from its last call to now."""
+    tries = conn.execute(_CHAIN + "SELECT started_at, ended_at, status FROM tasks WHERE id IN (SELECT id FROM chain) AND started_at IS NOT NULL", (task_id,)).fetchall()
+    if not tries:
+        return []
+    begin = min(t["started_at"] for t in tries)
+    end = max(now if t["ended_at"] is None else t["ended_at"] for t in tries)
+    calls = conn.execute(_CHAIN + "SELECT at, seconds FROM usage_ledger WHERE task_id IN (SELECT id FROM chain) AND provider != 'stub'", (task_id,)).fetchall()
+    spans = [(float(t), float(t)) for row in tries for t in (row["started_at"], row["ended_at"]) if t is not None]
+    spans += [(min(end, max(begin, c["at"] - c["seconds"])), min(end, max(begin, c["at"]))) for c in calls]     # a call that was read late, after a restart, does not make the step longer
+    if any(t["status"] == "running" and t["ended_at"] is None for t in tries):
+        spans.append((max(s[1] for s in spans), float(end)))
+    return joined(spans, PAUSE_S)
+
+
+def minutes_of(spans: Iterable[Span]) -> float | None:
+    """How long these times are together, an hour in which two steps worked counted once; None when there are none."""
+    all_of = joined(spans)
+    return round(sum(end - begin for begin, end in all_of) / 60, 1) if all_of else None
 
 
 def project_spend(conn: sqlite3.Connection, project_id: str) -> tuple[int, float]:

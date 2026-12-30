@@ -77,6 +77,33 @@ def test_minutes_run_from_the_first_attempt_to_the_last_end(rig):
     assert node["minutes"] == 12.0 and node["calls"] == 2 and node["usd"] == 0.2
 
 
+def test_the_minutes_are_those_at_work_and_two_steps_at_once_are_counted_once(rig):
+    """D896: the page said 9 minutes for a run whose calls took 44, because it asked the run's log, which keeps only the last call of each piece of planning."""
+    reservation, tasks = rig.request([("a1", "web", []), ("a2", "sales", ["a1"])])
+    call = "INSERT INTO usage_ledger(at, provider, purpose, task_id, usd, seconds) VALUES (?, 'claude', 'agent_turn', ?, 0.1, ?)"
+    at = BASE + 60
+    rig.sql("UPDATE tasks SET started_at = ?, ended_at = ?, status = 'done' WHERE id = ?", at, at + 3 * 3600, tasks["a1"])
+    rig.sql(call, at + 1800, tasks["a1"], 1790)                                              # half an hour of planning in one call, then it waited two hours for the owner
+    rig.sql(call, at + 9600, tasks["a1"], 600)
+    rig.sql(call, at + 3 * 3600 + 900, tasks["a1"], 5)                                       # read after the app was opened again: the step was over by then
+    rig.sql("UPDATE tasks SET started_at = ?, ended_at = ?, status = 'done' WHERE id = ?", at + 900, at + 2700, tasks["a2"])
+    rig.sql(call, at + 2600, tasks["a2"], 1690)
+    read = rig.projects.snapshot(reservation.project_id)
+    by_ref = {n["plan_ref"]: n["minutes"] for n in read["nodes"]}
+    assert by_ref == {"a1": 30.0 + 10.0, "a2": 30.0}, "its calls, not the two hours of waiting"
+    assert read["minutes"] == 45.0 + 10.0
+
+
+def test_a_step_that_waits_for_the_owner_is_not_at_work_and_one_that_runs_is_until_now(rig, clock):
+    reservation, tasks = rig.request([("a1", "web", []), ("a2", "sales", ["a1"])])
+    now = int(clock.now())
+    rig.sql("UPDATE tasks SET started_at = ?, status = 'waiting_user' WHERE id = ?", now - 9000, tasks["a1"])
+    rig.sql("INSERT INTO usage_ledger(at, provider, purpose, task_id, usd, seconds) VALUES (?, 'claude', 'agent_turn', ?, 0.1, 290)", now - 8700, tasks["a1"])
+    assert rig.projects.snapshot(reservation.project_id)["minutes"] == 5.0
+    rig.sql("UPDATE tasks SET status = 'running' WHERE id = ?", tasks["a1"])
+    assert rig.projects.snapshot(reservation.project_id)["minutes"] == pytest.approx(150, abs=0.2)
+
+
 def test_a_step_whose_calls_carry_no_price_says_no_dollars_not_zero(rig):
     """m-6: an all-Codex step showed 'about $0.00'."""
     reservation, tasks = rig.request([("a1", "web", []), ("a2", "sales", ["a1"])])
@@ -86,6 +113,7 @@ def test_a_step_whose_calls_carry_no_price_says_no_dollars_not_zero(rig):
     ledger(rig, None, task_id=tasks["a2"])
     by_ref = {n["plan_ref"]: n for n in rig.projects.snapshot(reservation.project_id)["nodes"]}
     assert (by_ref["a1"]["calls"], by_ref["a1"]["usd"]) == (2, None)
+    assert (by_ref["a1"]["unpriced"], by_ref["a2"]["unpriced"]) == (2, 1)
     assert (by_ref["a2"]["calls"], by_ref["a2"]["usd"]) == (2, 0.4), "one priced call: the dollars known so far, with 'about'"
 
 
