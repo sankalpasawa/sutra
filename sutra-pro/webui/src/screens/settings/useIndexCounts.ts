@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { fetchDoctor } from '../../api/logs'
 import { fetchNotes } from '../../api/notes'
 import { fetchRecurring } from '../../api/recurring'
+import { createStore } from '../../lib/store'
 
 /** What the index says beside a page: how many tasks recur, how many notes there are, and whether the health check found something. null is not known yet. */
 export interface IndexCounts {
@@ -12,14 +13,10 @@ export interface IndexCounts {
 
 /** Every page of Settings and of the logs draws the index, so the numbers are read at most once in this time. */
 const FRESH_MS = 30_000
-let held: IndexCounts = { recurring: null, notes: null, health: null }
+const held = createStore<IndexCounts>({ recurring: null, notes: null, health: null })
 let readAt = 0
-const listeners = new Set<() => void>()
 
-function put(part: Partial<IndexCounts>): void {
-  held = { ...held, ...part }
-  for (const tell of listeners) tell()
-}
+const put = (part: Partial<IndexCounts>): void => held.set({ ...held.get(), ...part })
 
 /** A page that changed one of the numbers says so, and the index follows at once. */
 export const tellIndex = put
@@ -34,15 +31,6 @@ function read(): void {
 }
 
 export function useIndexCounts(): IndexCounts {
-  const [counts, setCounts] = useState(held)
-  useEffect(() => {
-    const tell = (): void => setCounts(held)
-    listeners.add(tell)
-    tell()
-    read()
-    return () => {
-      listeners.delete(tell)
-    }
-  }, [])
-  return counts
+  useEffect(read, [])
+  return held.use()
 }

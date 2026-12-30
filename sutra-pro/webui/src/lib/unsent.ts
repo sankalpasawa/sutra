@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { createStore } from './store'
 
 /** A line the owner wrote in a chat, until the chat itself has it. */
 export interface UnsentLine {
@@ -16,15 +16,9 @@ export interface UnsentLine {
 }
 
 /** They stand here and not in the page: a line that did not arrive is still there, with its "Try again", when the owner comes back to the chat. */
-const lines = new Map<string, readonly UnsentLine[]>()
+const lines = createStore<ReadonlyMap<string, readonly UnsentLine[]>>(new Map())
 const NONE: readonly UnsentLine[] = []
-const told = new Set<() => void>()
-const watch = (f: () => void): (() => void) => {
-  told.add(f)
-  return () => void told.delete(f)
-}
-export const useUnsent = (chat: string | undefined): readonly UnsentLine[] => useSyncExternalStore(watch, () => (chat === undefined ? NONE : (lines.get(chat) ?? NONE)))
+export const useUnsent = (chat: string | undefined): readonly UnsentLine[] => lines.use().get(chat ?? '') ?? NONE
 export function changeUnsent(chat: string, change: (now: readonly UnsentLine[]) => readonly UnsentLine[]): void {
-  lines.set(chat, change(lines.get(chat) ?? NONE))
-  told.forEach((f) => f())
+  lines.set(new Map(lines.get()).set(chat, change(lines.get().get(chat) ?? NONE)))
 }

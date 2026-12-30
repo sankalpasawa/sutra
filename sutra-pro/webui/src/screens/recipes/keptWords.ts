@@ -1,6 +1,6 @@
-import { useSyncExternalStore } from 'react'
 import { EMPTY_FORM } from '../../api/recipes'
 import type { RecipeForm } from '../../api/recipes'
+import { createStore } from '../../lib/store'
 
 /** A new recipe begins with room for two steps. */
 export const BLANK: RecipeForm = { ...EMPTY_FORM, procedure: '\n' }
@@ -17,24 +17,15 @@ export interface KeptWords {
   text: string
 }
 
-let kept: ReadonlyMap<string, KeptWords> = new Map()
-const told = new Set<() => void>()
-const watch = (f: () => void): (() => void) => {
-  told.add(f)
-  return () => void told.delete(f)
-}
-const put = (next: ReadonlyMap<string, KeptWords>): void => {
-  kept = next
-  told.forEach((f) => f())
-}
+const kept = createStore<ReadonlyMap<string, KeptWords>>(new Map())
 
-export const keepWords = (key: string, words: KeptWords): void => put(new Map(kept).set(key, words))
-export const keptWords = (key: string): KeptWords | undefined => kept.get(key)
-export const useKeptWords = (): ReadonlyMap<string, KeptWords> => useSyncExternalStore(watch, () => kept)
+export const keepWords = (key: string, words: KeptWords): void => kept.set(new Map(kept.get()).set(key, words))
+export const keptWords = (key: string): KeptWords | undefined => kept.get().get(key)
+export const useKeptWords = kept.use
 /** They are saved, or not wanted any more. Without a key, all of them. */
 export function dropWords(key?: string): void {
-  if (key === undefined) put(new Map())
-  else if (kept.has(key)) put(new Map([...kept].filter(([k]) => k !== key)))
+  if (key === undefined) kept.set(new Map())
+  else if (kept.get().has(key)) kept.set(new Map([...kept.get()].filter(([k]) => k !== key)))
 }
 
 const NEW = 'new-'
@@ -44,12 +35,12 @@ export const newOnes = (all: ReadonlyMap<string, KeptWords>): Array<KeptWords & 
 /** A number that no begun recipe has. */
 export function freeNumber(): string {
   let n = 1
-  while (kept.has(newKey(String(n)))) n += 1
+  while (kept.get().has(newKey(String(n)))) n += 1
   return String(n)
 }
 /** The draft of a run, and its number. The same draft given twice is one: what you wrote in it stays. */
 export function keepRun(form: RecipeForm, from: string): string {
-  const same = newOnes(kept).find((w) => w.from === from && JSON.stringify(w.first) === JSON.stringify(form))
+  const same = newOnes(kept.get()).find((w) => w.from === from && JSON.stringify(w.first) === JSON.stringify(form))
   if (same) return same.n
   const n = freeNumber()
   keepWords(newKey(n), { form, first: form, from, text: '' })
