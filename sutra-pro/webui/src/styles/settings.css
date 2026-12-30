@@ -29,7 +29,9 @@
 /* ---- one thing to set ---- */
 .st-rows > .st-row:first-child { border-top: 0; }
 .st-part .st-rows > .st-row:first-child { border-top: 1px solid var(--border); }
-.st-row { display: flex; align-items: center; gap: 24px; min-height: 71px; padding: 9px 0; border-top: 1px solid var(--border); min-width: 0; }
+/* its control goes under the words before the words have too little room */
+.st-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; min-height: 71px; padding: 9px 0; border-top: 1px solid var(--border); min-width: 0; }
+.st-row > .k-gr { flex-basis: 200px; }
 .st-row-name { display: flex; align-items: center; gap: 8px; }
 .st-row .k-t13 { text-wrap: pretty; }
 .st-short { display: inline-flex; align-items: center; gap: 8px; flex: none; }
