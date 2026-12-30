@@ -220,6 +220,7 @@ function Chat({
   useReadTo(shown, seen)
   const before = useRef(chat.messages.length)
   const above = useRef(0)
+  const tall = useRef(0)
   const follows = useRef(true)
   const said = useRef(chat.messages)
   said.current = chat.messages
@@ -233,6 +234,7 @@ function Chat({
     const ask = [...el.querySelectorAll('.cc-ask')].map((card) => card.closest<HTMLElement>('[data-mid]')!).find((m) => lastId([{ id: m.dataset.mid! }]) > after)
     if (ask) el.scrollTop += Math.min(0, ask.getBoundingClientRect().top - el.getBoundingClientRect().top - 12)
     above.current = el.scrollTop
+    tall.current = el.scrollHeight
   }, [])
   useLayoutEffect(() => {
     const el = scroll.current
@@ -259,15 +261,18 @@ function Chat({
   const onScroll = (): void => {
     const el = scroll.current
     if (!el) return
-    if (Math.abs(el.scrollTop - above.current) > 1) past.current = lastId(chat.messages)
+    // when something above grows, the browser moves the chat along by itself: only a move at the same height is yours
+    if (el.scrollHeight === tall.current && Math.abs(el.scrollTop - above.current) > 1) past.current = lastId(chat.messages)
     if (distance(el) <= 24) {
       setParked(false)
       setSeen(lastId(chat.messages))
     } else if (el.scrollTop < above.current - 1) setParked(true)
     above.current = el.scrollTop
+    tall.current = el.scrollHeight
   }
   const toNewest = (): void => {
     if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight
+    past.current = lastId(chat.messages)
     setParked(false)
     setSeen(lastId(chat.messages))
   }

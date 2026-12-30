@@ -165,8 +165,9 @@ describe('<LiveChat> scroll pinning', () => {
 
   it('goes no further than the head of a question that came after your last words, until you moved in the chat', async () => {
     const box = await mountChat()
+    let head = 1300 // where the question begins
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-      return { top: this.dataset.mid === 'm-5' ? 1300 - box.scrollTop : 0 } as DOMRect
+      return { top: this.dataset.mid === 'm-5' ? head - box.scrollTop : 0 } as DOMRect
     })
     history = [...history, { ...stored(4, 'A website for the hotel'), role: 'user' }, { ...stored(5, ''), kind: 'card', card: { type: 'choice', question: 'Which team fits best?', options: [{ id: 'web', label: 'Web' }] } }]
     await arrives(6, 'I gave this to three teams', 2400)
@@ -174,9 +175,15 @@ describe('<LiveChat> scroll pinning', () => {
     fireEvent.scroll(box) // what a browser says after every move, its own too
     await arrives(7, 'Words has this to do', 2600)
     expect(box.scrollTop).toBe(1300 - 12)
-    readerScrollsTo(box, 2600 - VIEW_H)
-    await arrives(8, 'Photos has this to do', 2900)
-    expect(box.scrollTop).toBe(2900)
+    // a card above grows, and the browser moves the chat along by itself: that was not the reader
+    head += 376
+    contentH += 376
+    readerScrollsTo(box, box.scrollTop + 376)
+    await arrives(8, 'Photos has this to do', 3100)
+    expect(box.scrollTop).toBe(head - 12)
+    readerScrollsTo(box, 3100 - VIEW_H)
+    await arrives(9, 'Pages has this to do', 3400)
+    expect(box.scrollTop).toBe(3400)
     vi.restoreAllMocks()
   })
 
