@@ -62,13 +62,13 @@
 @container (max-width: 960px) {
   .lb-skills .k-tr { grid-template-columns: minmax(0, 260px) minmax(0, 1fr) 92px 150px; }
   .lb-skills .k-tr > :nth-child(5) { display: none; }
-  .lb-results-list .k-tr { grid-template-columns: minmax(0, 1fr) minmax(90px, 180px) minmax(80px, 140px) 160px 112px; }
+  .lb-results-list .k-tr { grid-template-columns: minmax(0, 1fr) minmax(90px, 180px) minmax(80px, 140px) 160px 124px; }
   .lb-results-list .k-tr > :nth-child(4) { display: none; }
 }
 @container (max-width: 840px) {
   .lb-templates .k-tr { grid-template-columns: minmax(120px, 190px) minmax(0, 1fr) 150px 52px 84px; }
   .lb-templates .k-tr > :nth-child(3) { display: none; }
-  .lb-results-list .k-tr { grid-template-columns: minmax(0, 1fr) minmax(90px, 160px) 160px 112px; }
+  .lb-results-list .k-tr { grid-template-columns: minmax(0, 1fr) minmax(90px, 160px) 160px 124px; }
   .lb-results-list .k-tr > :nth-child(3) { display: none; }
 }
 @container (max-width: 700px) {

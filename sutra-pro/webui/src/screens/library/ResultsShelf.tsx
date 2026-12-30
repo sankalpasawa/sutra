@@ -20,10 +20,10 @@ import { SHELF_PAGE } from './useLibraryPager'
 const COLS = [
   { name: 'Result', width: 'minmax(0, 1fr)' },
   { name: 'Project', width: 'minmax(90px, 180px)' },
-  { name: 'Kind', width: 'minmax(80px, 160px)' },
+  { name: 'Kind', width: 'minmax(80px, 220px)' },
   { name: 'Files', width: '80px' },
   { name: 'Checks passed', width: '160px' },
-  { name: 'Finished', width: '112px', right: true },
+  { name: 'Finished', width: '124px', right: true },
 ]
 const BESIDE = [COLS[0], COLS[1], COLS[5]]
 const NONE: Result[] = []
