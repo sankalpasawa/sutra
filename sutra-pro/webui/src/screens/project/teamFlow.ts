@@ -21,11 +21,11 @@ const AROUND = 58, LETTER = 7.6
 /** The column of the names in the table under it: as wide as the longest name asks for, never more. What is left goes to what the teams read. */
 export const nameColumn = (letters: number): string => `minmax(112px, ${Math.min(BOX.most, Math.max(128, Math.round(28 + letters * LETTER)))}px)`
 const ROW = 88
-/** Between two columns: as much as the page has room for, and never so little that a line cannot be followed. */
+/** Between two columns: as much as there is room for, and never so little that a line cannot be followed. */
 const GAP = { most: 182, least: 56 }
-const PAGE = 936
+const PAGE = 936 // no wider, also on a wide screen
 
-export function flowOf(steps: ReadonlyArray<Pick<ProjectNode, 'id' | 'depends_on'>>, letters = 0): Flow {
+export function flowOf(steps: ReadonlyArray<Pick<ProjectNode, 'id' | 'depends_on'>>, letters = 0, room = PAGE): Flow {
   const wide = Math.min(BOX.most, Math.max(BOX.w, Math.round(AROUND + letters * LETTER)))
   const byId = new Map(steps.map((n) => [n.id, n]))
   const depth = new Map<string, number>()
@@ -40,7 +40,7 @@ export function flowOf(steps: ReadonlyArray<Pick<ProjectNode, 'id' | 'depends_on
   const cols: string[][] = []
   for (const n of steps) (cols[depthOf(n.id)] ??= []).push(n.id)
   const tall = Math.max(1, ...cols.map((c) => c.length)), height = (tall - 1) * ROW + BOX.h
-  const gap = cols.length > 1 ? Math.max(GAP.least, Math.min(GAP.most, (PAGE - cols.length * wide) / (cols.length - 1))) : 0
+  const gap = cols.length > 1 ? Math.max(GAP.least, Math.min(GAP.most, (Math.min(PAGE, room) - cols.length * wide) / (cols.length - 1))) : 0
   const boxes = cols.flatMap((ids, i) => ids.map((id, k): Placed => ({ id, x: i * (wide + gap), y: ((tall - ids.length) * ROW) / 2 + k * ROW })))
   const at = new Map(boxes.map((b) => [b.id, b]))
   const lines = steps.flatMap((n) =>

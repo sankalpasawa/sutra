@@ -134,6 +134,12 @@ describe('the plan as columns', () => {
       for (const b of f.boxes.slice(i + 1)) expect(Math.abs(a.x - b.x) >= BOX.w || Math.abs(a.y - b.y) >= BOX.h).toBe(true)
     }
   })
+  it('where the window is smaller the gaps give way first, and only then is it wider than its place', () => {
+    const three = [step('a'), step('b', 'a'), step('c', 'b')], wide = (room?: number): number => flowOf(three, 0, room).width
+    expect(wide()).toBe(wide(1400)) // no wider than on the page that it was drawn for
+    expect([855, 700].map(wide)).toEqual([855, 700])
+    expect(wide(400)).toBe(3 * BOX.w + 2 * 56)
+  })
   it('a box is as wide as the longest name asks for, up to a limit, and the lines begin at its edge', () => {
     const two = [step('words'), step('pages', 'words')]
     expect(flowOf(two, 5).wide).toBe(BOX.w)

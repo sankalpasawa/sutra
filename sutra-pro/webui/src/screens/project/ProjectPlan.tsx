@@ -12,6 +12,7 @@ import { Nothing } from '../../components/ui/States'
 import { Meter } from '../../components/ui/controls'
 import { Row, Table } from '../../components/ui/lists'
 import type { NestNode } from '../team/map/nest'
+import { useBox } from '../../hooks/useBox'
 import { useRead } from '../team/side/useRead'
 import { capital, dollars, several } from '../team/side/words'
 import { useProject } from './ProjectContext'
@@ -126,10 +127,11 @@ const longest = (steps: readonly ProjectNode[], names: ReadonlyMap<string, strin
 /** Each team as a box, with a line from every team that it waits for. */
 function Flow(): ReactElement {
   const { steps, names, whole: { nest, go } } = useProject()
-  const { boxes, lines, width, height, wide } = flowOf(steps, longest(steps, names))
+  const [room, box] = useBox<HTMLDivElement>()
+  const { boxes, lines, width, height, wide } = flowOf(steps, longest(steps, names), box?.w || undefined)
   return (
     <div className="pj-flow" role="group" aria-label="Which team waits for which">
-      <div style={{ width, height }}>
+      <div ref={room} style={{ height }}>
         <svg width={width} height={height} aria-hidden="true">
           <defs>
             <marker id="pj-tip" viewBox="0 0 8 10" refX="6" refY="5" markerWidth="8" markerHeight="10" orient="auto">
