@@ -1,4 +1,4 @@
-"""System overview and Agent diagnostics routes (Settings -> "System overview · Agent diagnostics"). Both are reads: no token, no write.
+"""The routes of the run reports (Logs -> Run reports). Both are reads: no token, no write.
 
     GET /api/diagnostics/overview?limit=50     -> {schema, metrics, top_issues, issue_groups, projects: [{team_id, team, runs: [...]}]}
     GET /api/diagnostics/runs/{task_id}        -> one run's diagnostic record (see sutra_app/orchestrator/diagnostics.py), 404 for an unknown task

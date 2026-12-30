@@ -138,7 +138,7 @@ function FlowPanel({ id, run, onClose }: { id: string; run: Run; onClose: () => 
                 <Mark state="bad" size={15} />
                 <span className="k-gr k-wrap">
                   {c.check || 'A test without a name'}
-                  <span className="k-t13 k-m rr-block">{[c.attempt ? `Try ${c.attempt}` : '', c.corrected ? 'the test itself was put right' : '', c.evidence ?? ''].filter(Boolean).join('. ')}</span>
+                  <span className="k-t13 k-m rr-block">{[c.attempt ? `Try ${c.attempt}` : '', c.corrected ? 'The test itself was put right' : '', capital(c.evidence ?? '')].filter(Boolean).join('. ')}</span>
                 </span>
               </li>
             ))}

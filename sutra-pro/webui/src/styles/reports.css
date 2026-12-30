@@ -1,6 +1,6 @@
 /* The run reports (D896): what the kit has no shape for. Every run is a page of Settings and logs (st-, settings.css); the report of one run is
    a page of its own (rr-). */
-.rr { display: flex; flex-direction: column; gap: 28px; max-width: 1128px; }
+.rr { display: flex; flex-direction: column; gap: 28px; max-width: 1128px; container-type: inline-size; }
 .rr-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px 48px; align-items: start; }
 .rr-col { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
 .rr-folds { display: flex; flex-direction: column; gap: 4px; }
@@ -49,7 +49,10 @@
 .rr-runs:focus, .rr-record:focus { outline: 0; }
 .rr-again > .rr-more { margin-left: 12px; }
 .rr-filters { display: flex; flex-wrap: wrap; gap: 10px; }
-.rr-check { width: 16px; height: 16px; flex: none; margin: 0; accent-color: var(--primary); }
+.rr-check { appearance: none; flex: none; display: grid; place-content: center; width: 16px; height: 16px; margin: 0; border: 1px solid var(--muted); border-radius: 4px; }
+.rr-check:checked { border-color: var(--fg); background: var(--fg); }
+.rr-check:checked::after { content: ''; width: 4px; height: 8px; margin-bottom: 2px; border: solid var(--bg); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.rr-check:focus-visible { outline: var(--ring); }
 .rr-choose { display: flex; align-items: center; gap: 8px; }
 .rr-work .k-tr:not(.th) { min-height: 42px; }
 .rr-work .rr-person { gap: 8px; }
@@ -87,7 +90,7 @@
 .rr-pairs { list-style: none; display: flex; flex-direction: column; gap: 6px; }
 .rr-pairs > li { display: grid; grid-template-columns: 124px minmax(0, 1fr); gap: 12px; align-items: center; }
 .rr-pair-bar { display: flex; align-items: center; gap: 8px; height: 13px; line-height: 13px; }
-.rr-pair-bar > i { flex: none; width: var(--w); height: 8px; border-radius: 0 4px 4px 0; background: var(--fg2); }
+.rr-pair-bar > i { flex: none; width: calc((100% - 52px) * var(--part)); height: 8px; border-radius: 0 4px 4px 0; background: var(--fg2); }
 .rr-pair-bar.other { color: var(--muted); }
 .rr-pair-bar.other > i { background: transparent; border: 1px solid var(--muted); border-left: 0; }
 .rr-key, .rr-key > span { display: flex; align-items: center; gap: 8px; }
@@ -107,11 +110,36 @@
 .rr-tests > li, .rr-calls > li { display: flex; align-items: flex-start; gap: 10px; }
 .rr-tests > li > .k-mark { flex: none; margin-top: 2px; }
 
+/* what the two tables leave out depends on the room beside an open panel, and stands in the panel */
+@container (max-width: 860px) {
+  .rr-sides .k-tr { grid-template-columns: minmax(0, 1fr) 58px 58px 82px; gap: 0 10px; }
+  .rr-figs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px 20px; }
+  .rr-agents .k-tr { grid-template-columns: minmax(0, 1fr) 48px 64px 60px 60px 72px 104px; }
+  .rr-agents .k-tr > :nth-child(2) { display: none; }
+}
+@container (max-width: 700px) {
+  .rr-work .k-tr { grid-template-columns: minmax(0, 1fr) 56px 60px 40px 64px; }
+  .rr-work .k-tr > :is(:nth-child(2), :nth-child(4)) { display: none; }
+}
+@container (max-width: 640px) {
+  .rr-figs { grid-template-columns: 1fr 1fr; }
+  .rr-agents .k-tr { grid-template-columns: minmax(0, 1fr) 40px 52px 60px; }
+  .rr-agents .k-tr > :is(:nth-child(4), :nth-child(5), :nth-child(8)) { display: none; }
+}
+@container (max-width: 400px) {
+  .rr-agents .k-tr { grid-template-columns: minmax(0, 1fr) 40px 52px; }
+  .rr-agents .k-tr > :nth-child(7) { display: none; }
+  .rr-work .k-tr { grid-template-columns: minmax(0, 1fr) 52px 44px 34px; gap: 0 10px; padding-block: 6px; }
+  .rr-work .k-tr > :nth-child(7) { display: none; }
+  .rr-work .k-tr .k-ell { white-space: normal; }
+}
 @media (max-width: 1240px) {
   /* the page keeps its width, and the column at the right lies over it */
   .k-screen:has(.rr) > .k-side { position: absolute; inset: 0 0 0 auto; z-index: 10; max-width: 100%; box-shadow: var(--shadow); }
 }
 @media (max-width: 1100px) {
+  /* six views fill the bar: the way back to every run stands in the menu at its end */
+  .k-pg:has(.rr) > .k-tb > .k-row:has(.k-crumb) { display: none; }
   .rr-two { gap: 28px 32px; }
   /* what a table leaves out here stands in the panel of the line, or on the report itself */
   .rr-runs .k-tr { grid-template-columns: minmax(0, 1fr) 110px 68px 56px 56px; }
@@ -120,8 +148,6 @@
 }
 @media (max-width: 900px) {
   .rr-two { grid-template-columns: minmax(0, 1fr); }
-  .rr-agents .k-tr { grid-template-columns: minmax(0, 1fr) 48px 60px 84px; }
-  .rr-agents .k-tr > :is(:nth-child(2), :nth-child(4), :nth-child(5), :nth-child(8)) { display: none; }
   .rr-lane { grid-template-columns: 120px minmax(0, 1fr); gap: 0 10px; }
   .rr-axis { margin-left: 130px; }
 }
@@ -130,15 +156,12 @@
   .rr-steps > li { display: grid; grid-template-columns: 18px 110px minmax(0, 1fr); align-items: center; gap: 12px; }
   .rr-step-mark { margin: 0; }
   .rr-step-mark > i { display: none; }
-  .rr-figs { display: grid; grid-template-columns: 1fr 1fr; }
   .rr-runs .k-tr { grid-template-columns: minmax(0, 1fr) 68px 56px; }
   .rr-runs .k-tr > :is(:nth-child(2), :nth-child(4)) { display: none; }
   .rr-again .k-tr { grid-template-columns: minmax(0, 1fr) 60px; padding-block: 8px; }
   .rr-again .k-tr > :nth-child(3) { display: none; }
   .rr-again .k-tr > :nth-child(4) { grid-column: 1 / -1; justify-self: start; }
   .rr-again .k-tr.th > :nth-child(4) { display: none; }
-  .rr-work .k-tr { grid-template-columns: minmax(0, 1fr) 56px 60px 40px; }
-  .rr-work .k-tr > :is(:nth-child(2), :nth-child(4), :nth-child(7)) { display: none; }
   .rr-record .k-tr { grid-template-columns: 68px minmax(0, 1fr) 20px; }
   .rr-record .k-tr > :is(:nth-child(1), :nth-child(3)) { display: none; }
   .rr-times .k-tr { grid-template-columns: minmax(0, 1fr) 76px 84px; }
@@ -148,4 +171,21 @@
   .rr-axis { margin-left: 32px; }
   .rr-makers { flex-wrap: wrap; }
   .rr-kind { font-size: 0; gap: 0; }
+}
+@media (max-width: 640px) {
+  /* six views in two lines, the sentence over the whole width, and the tools under their heading */
+  .k-pg:has(.rr) > .k-tb > .k-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .k-pg:has(.rr) > .k-tb > .k-tabs > .k-tab { padding: 0 4px; font-size: 12px; }
+  .k-pg:has(.rr) > .k-hl { flex-wrap: wrap; gap: 12px; padding-inline: 16px; }
+  .k-pg:has(.rr) > .k-hl > .k-gr { flex: 1 1 100%; }
+  .k-pg:has(.rr) > .k-bd { padding-inline: 16px; }
+  .k-pg:has(.rr-runs) > .k-tb > .k-row:has(.k-crumb) { display: none; }
+  .st-part-head:has(> .rr-filters), .rr .st-part-head:has(> .k-sl) { flex-wrap: wrap; }
+  .st-part-head:has(> .rr-filters) > h2, .rr .st-part-head:has(> .k-sl) > h2 { flex-basis: 100%; }
+  .rr-tools .k-sg { flex-wrap: wrap; }
+  .rr-sides .k-tr { grid-template-columns: minmax(0, 1fr) 56px 56px 78px; gap: 0 8px; font-size: 13px; }
+  .rr-runs .k-tr:not(.th) { padding-block: 6px; }
+  .rr-runs .rr-person > .k-ell { white-space: normal; }
+  .rr-bars.wide > li { grid-template-columns: 124px minmax(0, 1fr) 56px; }
+  .rr-record .k-tr.th > :nth-child(5) { visibility: hidden; }
 }

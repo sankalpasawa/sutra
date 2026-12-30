@@ -68,8 +68,9 @@ export const clip = (text: string, most: number): string => (text.length > most 
 export const fileName = (a: { name: string }): string => a.name.replace(/\batoms\b/g, 'steps')
 /** What sent a workflow back: the test by its name, or what it found when it has no name of its own. */
 export function whySentBack(back: { check: string; evidence: string | null }): string {
-  const found = (back.evidence ?? '').replace(/[.\s…]+$/, '')
-  return /^\w{0,6}$/.test(back.check) ? `A test did not pass${found ? `: ${found}` : ''}.` : `The test “${back.check}” did not pass${found ? `: ${found}` : ''}.`
+  const found = (back.evidence ?? '').replace(/[.\s]+$/, '')
+  const end = found.endsWith('…') ? '' : '.'
+  return /^\w{0,6}$/.test(back.check) ? `A test did not pass${found ? `: ${found}` : ''}${end}` : `The test “${back.check}” did not pass${found ? `: ${found}` : ''}${end}`
 }
 
 /** The state of a run as a mark. */

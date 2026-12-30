@@ -1,4 +1,4 @@
-"""System overview and Agent diagnostics (Settings): a read-only reading of the recorded runs.
+"""Run reports: a read-only reading of the recorded runs.
 
 The reader builds every number from the tasks rows and the run folder, says "not recorded" (None) instead of 0, keeps recovered attempts and
 missing evidence apart from open failures, never reads a prompt or a reply, and writes nothing."""

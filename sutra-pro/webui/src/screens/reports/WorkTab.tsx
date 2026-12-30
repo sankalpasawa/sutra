@@ -172,7 +172,7 @@ export function WorkTab({ run, on, onOpen }: { run: Run; on?: string; onOpen: (o
               const m = flowMark(w, d.run.status)
               const reason = why(w)
               return (
-                <div key={w.id} role="rowgroup" className="rr-group">
+                <div key={w.id} role="rowgroup">
                   <Row
                     on={on === w.id}
                     onOpen={() => onOpen({ kind: 'flow', id: w.id })}

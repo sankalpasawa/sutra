@@ -146,6 +146,7 @@ describe('words', () => {
   })
   it('says what sent a workflow back, also when the test has no name', () => {
     expect(whySentBack({ check: 'the total is right', evidence: 'it was 3.' })).toBe('The test “the total is right” did not pass: it was 3.')
+    expect(whySentBack({ check: 'the total is right', evidence: 'it was 3 and …' })).toBe('The test “the total is right” did not pass: it was 3 and …')
     expect(whySentBack({ check: 'C-2', evidence: null })).toMatch(/did not pass\.$/)
   })
 })

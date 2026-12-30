@@ -21,7 +21,7 @@ export function choices(run: Run, cards: readonly RunCard[]): RunCard[] {
 
 function Bar({ value, most, other }: { value: number | null; most: number; other?: boolean }): ReactElement {
   return (
-    <span className={`rr-pair-bar${other ? ' other' : ''}`} style={{ '--w': `${value ? Math.max(0.4, (84 * value) / most) : 0}%` } as CSSProperties}>
+    <span className={`rr-pair-bar${other ? ' other' : ''}`} style={{ '--part': value ? Math.max(0.005, value / most) : 0 } as CSSProperties}>
       {value !== null && <i aria-hidden="true" />}
       <span className="k-num k-t12">{value === null ? 'not in it' : usd(value)}</span>
     </span>

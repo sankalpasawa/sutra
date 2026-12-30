@@ -221,6 +221,17 @@ describe('the report of one run', () => {
     }
   })
 
+  it('leads from its menu to the other runs of the project, to every run, and to what was said', async () => {
+    report('work')
+    await says(/^4 workflows/)
+    fireEvent.click(screen.getByRole('button', { name: 'Another run, save, what was said' }))
+    const menu = within(await screen.findByRole('menu', { name: 'More for this report' }))
+    expect(menu.getByRole('menuitem', { name: /^The first page for the bakery/ }).getAttribute('href')).toBe(`${PAGE}?run=${BEFORE}&tab=work`)
+    expect(menu.getByRole('menuitem', { name: 'Every run' }).getAttribute('href')).toBe(PAGE)
+    expect(menu.getByRole('menuitem', { name: 'What the agents said' }).getAttribute('href')).toContain('/raw?')
+    expect(menu.getByRole('menuitem', { name: /^Make it a recipe/ })).toBeEnabled()
+  })
+
   it('says that a report could not be read, and reads it again', async () => {
     let down = true
     report('', { [ONE]: () => (down ? errorEnvelope(404, 'not_found', 'nope') : live[`/api/diagnostics/runs/${NOW}`]) })

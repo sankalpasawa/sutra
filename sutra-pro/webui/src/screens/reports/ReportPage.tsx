@@ -112,6 +112,7 @@ export function ReportPage({ task, tab, beside }: { task: string; tab: ReportTab
   const items: Array<MenuEntry | false> = [
     { label: d.run.title, sub: [day(run.from), run.wall !== null ? minutes(run.wall) : ''].filter(Boolean).join(', '), mark: markOf(d.run.status), on: true, onPick: () => undefined },
     ...mine.slice(0, OTHERS).map((c) => ({ label: c.title, sub: [day(begin(c)), c.wall_seconds !== null ? minutes(c.wall_seconds) : ''].filter(Boolean).join(', '), mark: markOf(c.status), to: reportRoute(c.task_id, tab) })),
+    { label: 'Every run', icon: 'chart', to: reportRoute() },
     '-',
     { label: 'Bring it up to date', icon: 'refresh', onPick: () => void reload() },
     { label: 'Save as a file', icon: 'download', onPick: () => save(d) },

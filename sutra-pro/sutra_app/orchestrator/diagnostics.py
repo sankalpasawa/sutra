@@ -1,6 +1,6 @@
-"""System overview and Agent diagnostics (D794): a READ-ONLY reading of the runs this machine recorded.
+"""Run reports (D794): a READ-ONLY reading of the runs this machine recorded.
 
-Settings -> "System overview · Agent diagnostics" shows how every project's runs went and, for one run, what each stage did, every model call,
+Logs -> Run reports shows how every project's runs went and, for one run, what each stage did, every model call,
 the checks, the artifacts, the issues and what the record does not show. Everything here is read from two places and written nowhere:
 
     the `tasks` and `org_nodes` rows (which runs exist, their team, status and times), and
@@ -9,7 +9,7 @@ the checks, the artifacts, the issues and what the record does not show. Everyth
 
 Rules this module keeps:
   - It never writes: no table, no file, no hook into a run. A run that is being written is read as it stands; a half-written line is skipped.
-  - A value the record does not hold is None ("Not recorded" on the page), never 0, and the gap is listed.
+  - A value the record does not hold is None (left out on the page), never 0, and the gap is listed.
   - Findings come from fixed rules over recorded facts. Each has a stable fingerprint (rule + component), never derived from wording, so the
     same problem in two runs groups into one issue. A recovered attempt and missing evidence are kept apart from an open failure.
   - It never reads a prompt, a reply or a system text (calls.jsonl, chat.jsonl): the model-call ledger comes from the `usage` events, which
