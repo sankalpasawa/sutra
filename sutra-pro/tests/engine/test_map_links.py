@@ -101,5 +101,10 @@ def test_a_workflow_says_what_it_takes_care_of_and_how_it_is_made(run):
     assert len(by["W-2"]["covers"][0]) == 600 and by["W-2"]["method"] == ""
 
 
+def test_a_workflow_names_the_files_of_its_plan_before_it_begins(run):
+    _, by = run([wf("W-1", "a", status="registered", outputs=["app\\rules.md", "app/test.py"]), wf("W-2", "b")])
+    assert (by["W-1"]["plans"], by["W-1"]["files"], by["W-2"]["plans"]) == (["app/rules.md", "app/test.py"], [], [])
+
+
 def test_a_team_without_a_run_has_no_groups():
     assert links(None, {"schema": "map/1", "workflows": []}) == {"schema": "map/1", "workflows": [], "groups": []}

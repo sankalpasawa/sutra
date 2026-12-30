@@ -1123,6 +1123,28 @@ def test_a_folder_page_carries_its_own_stylesheet_script_and_picture_live_saved_
             os.remove(os.path.join(folder, name))
 
 
+@pytest.mark.parametrize("policy, inside", [
+    ("default-src 'none'; script-src 'self' file: 'unsafe-inline'", True), ("default-src 'self' 'unsafe-inline'", True),
+    ("script-src 'self' data: 'unsafe-inline'", False), ("script-src 'self'", False), ("script-src 'unsafe-inline' 'nonce-abc'", False), ("img-src 'self'", False)])
+def test_a_page_whose_policy_refuses_a_data_address_gets_the_text_of_its_scripts(tmp_path, monkeypatch, w, policy, inside):
+    (tmp_path / "app").mkdir()
+    code = {"late.js": "document.title = '</script><!-- x'; if (1<2) go()", "first.js": "var img = '<img src=pic.png>'", "mod.js": "export {}"}
+    for name, text in code.items():
+        (tmp_path / "app" / name).write_text(text, encoding="utf-8")
+    monkeypatch.setattr(w.views, "served_inside", lambda d, name: str(tmp_path / name) if (tmp_path / name).is_file() else None)
+    page = (f'<head><meta http-equiv="Content-Security-Policy" content="{policy}"><script defer src="late.js"></script><script src=\'first.js\'></script>'
+            '<script type="module" src="mod.js"></script><script src="gone.js"></script></head><body><p>x</p></body>')
+    got = w.views.with_page_assets(page, str(tmp_path), "app/index.html")
+    assert '<script src="gone.js"></script>' in got
+    if not inside:
+        assert got.count("data:text/javascript;base64,") == 3 and "document.title" not in got
+        return
+    assert "data:text/javascript" not in got and "of this page" not in got
+    assert "<script>var img = '<img src=pic.png>'</script><script type=\"module\">export {}</script>" in got
+    # the one that waits for the page stands at its end, and nothing in its text ends the element
+    assert got.endswith("<p>x</p><script defer>document.title = '\\x3c/script>\\x3c!-- x'; if (1<2) go()</script></body>")
+
+
 def test_a_page_asset_never_leaves_the_run_folder_or_names_another_kind_of_file(w, tmp_path):
     d = w.site.dir
     for value in ("", "#top", "?q=1", "/abs.css", "//host/x.css", "https://x/y.css", "data:text/css,x", "javascript:x", "..\\x.css",

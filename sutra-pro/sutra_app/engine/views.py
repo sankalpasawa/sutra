@@ -766,15 +766,19 @@ def view_page(p: Optional[str], name: str = "", meta: Optional[dict] = None) -> 
 # with no dept and no run, so the page's own stylesheet, script and pictures never loaded (a styled site showed as bare HTML, its script dead).
 # The page's own files go into the page as data: URLs instead, each only through served_inside (the run's list, inside its folder, 2 MB at most).
 # A data: URL keeps everything else as the author wrote it: the order, `defer`, `async`, `media`, `type="module"`.
+# A page whose own policy (<meta http-equiv="Content-Security-Policy">) lets scripts stand in it and refuses such an address gets the text of its scripts
+# instead: one that waits for the page (`defer`, `async`) then stands at its end.
 PAGE_ASSET_TYPES = {".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", **IMAGE_TYPES}
 _ASSET_TAG = re.compile(r"<(link|script|img|source)\b[^>]*>", re.I)
 _ASSET_ATTR = re.compile(r"""(\s(?:href|src)\s*=\s*)(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))""", re.I)
 _STYLESHEET = re.compile(r"""\srel\s*=\s*(?:"[^"]*\bstylesheet\b[^"]*"|'[^']*\bstylesheet\b[^']*'|stylesheet\b)""", re.I)
+_SCRIPT = re.compile(r"""<script\b((?:[^>"']|"[^"]*"|'[^']*')*)>\s*</script\s*>""", re.I)
+_POLICY = re.compile(r"""<meta\b(?=[^>]*http-equiv\s*=\s*["']?content-security-policy\b)[^>]*?\scontent\s*=\s*(?:"([^"]*)"|'([^']*)')""", re.I)
 _NOT_RELATIVE = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|/|#|\?)", re.I)      # a scheme (https:, data:), an absolute or protocol-relative path, an anchor
 
 
-def _page_asset(d, page: str, value: str) -> Optional[str]:
-    """The data: URL of the file a relative `value` in `page` names, when the run serves that file; None for anything else."""
+def _page_file(d, page: str, value: str) -> Optional[tuple[str, str]]:
+    """The place and the type of the file that a relative `value` in `page` names, when the run serves that file; None for anything else."""
     v = html.unescape(value).strip()
     if not v or _NOT_RELATIVE.match(v) or "\\" in v:
         return None
@@ -784,10 +788,55 @@ def _page_asset(d, page: str, value: str) -> Optional[str]:
     if not kind or name == ".." or name.startswith("../") or os.path.isabs(name):
         return None
     p = served_inside(d, name)
-    if not p:
+    return (p, kind) if p else None
+
+
+def _page_asset(d, page: str, value: str) -> Optional[str]:
+    """That file as a data: URL."""
+    found = _page_file(d, page, value)
+    if not found:
         return None
-    with open(p, "rb") as f:
-        return f"data:{kind};base64,{base64.b64encode(f.read()).decode()}"
+    with open(found[0], "rb") as f:
+        return f"data:{found[1]};base64,{base64.b64encode(f.read()).decode()}"
+
+
+def _scripts_go_inside(text: str) -> bool:
+    """Whether the page's own policy refuses a script from a data: address and lets one stand in the page itself."""
+    rules = []
+    for m in _POLICY.finditer(text):
+        said = {w[0].lower(): [x.lower() for x in w[1:]] for part in html.unescape(m.group(1) or m.group(2) or "").split(";") if (w := part.split())}
+        allowed = said.get("script-src-elem", said.get("script-src", said.get("default-src")))
+        if allowed is not None:
+            rules.append(allowed)
+    inline = all("'unsafe-inline'" in r and not any(x.startswith(("'nonce-", "'sha")) for x in r) for r in rules)
+    return inline and any("data:" not in r for r in rules)
+
+
+def _with_scripts_inside(text: str, d, page: str) -> tuple[str, list[str]]:
+    """The page with a mark in the place of each script that lies beside it, and the scripts for these marks."""
+    scripts, late = [], []
+
+    def mark(whole: str) -> str:
+        scripts.append(whole)
+        return f"<!--script {len(scripts)} of this page-->"
+
+    def inside(m: "re.Match[str]") -> str:
+        src = next((a for a in _ASSET_ATTR.finditer(m.group(1)) if a.group(1).strip().lower().startswith("src")), None)
+        found = src and _page_file(d, page, next(g for g in src.groups()[1:] if g is not None))
+        if not found or found[1] != "text/javascript":
+            return m.group(0)
+        with open(found[0], encoding="utf-8-sig", errors="replace") as f:
+            code = re.sub(r"<(?=!--|/script)", r"\\x3c", f.read(), flags=re.I)      # in a string or a pattern the same character, and it ends no element
+        rest = m.group(1).replace(src.group(0), "", 1)
+        whole = f"<script{rest}>{code}</script>"
+        if re.search(r"\s(?:defer|async)\b", rest, re.I) and not re.search(r"""\stype\s*=\s*["']?module\b""", rest, re.I):
+            late.append(mark(whole))
+            return ""
+        return mark(whole)
+    text = _SCRIPT.sub(inside, text)
+    end = text.lower().rfind("</body")
+    at = end if end >= 0 else len(text)
+    return text[:at] + "".join(late) + text[at:], scripts
 
 
 def with_page_assets(text: str, d, page: str) -> str:
@@ -806,7 +855,11 @@ def with_page_assets(text: str, d, page: str) -> str:
             url = _page_asset(d, page, raw)
             return f'{a.group(1)}"{url}"' if url else a.group(0)
         return _ASSET_ATTR.sub(attr, t)
-    return _ASSET_TAG.sub(tag, text)
+    text, scripts = _with_scripts_inside(text, d, page) if _scripts_go_inside(text) else (text, [])
+    text = _ASSET_TAG.sub(tag, text)
+    for n, whole in enumerate(scripts, 1):
+        text = text.replace(f"<!--script {n} of this page-->", whole, 1)
+    return text
 
 
 def _html_page(name: str) -> bool:
