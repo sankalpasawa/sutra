@@ -3,6 +3,7 @@ token, and none writes.
 
     GET /api/chart/changes/{change_id}/impact   -> ChangeImpactOut   what a yes would do to a change waiting for approval, in words (404 not_found)
     GET /api/chart/notes                        -> ChartNotesOut     overlapping teams, teams with no purpose, teams nobody uses (up to 20, and the total)
+    GET /api/chart/standing                     -> StandingOut[]     per team, in chart order: how often it ran, when, how much of its newest run is built, its project
     GET /api/find?q=                            -> {teams, counts, truncated, messages}   teams and divisions that match, then the chat search's messages
 
 The impact of a change that is not waiting any more (decided, refused, stale) is empty: only a pending change has a 'what would a yes do'.
@@ -59,6 +60,10 @@ def build_router() -> APIRouter:
         services = services_of(request)
         now = services.clock.now()
         return _json(request, (await run_blocking(lambda: ChartHealth(services.db).notes(now))).model_dump(mode="json"))
+
+    @router.get("/chart/standing", summary="What the runs of every team say about it")
+    async def get_standing(request: Request) -> RedactedJSONResponse:
+        return _json(request, [row.model_dump(mode="json") for row in await run_blocking(_chart(request).departments.standing)])
 
     @router.get("/find", summary="Find a team or its work across the org")
     async def get_find(request: Request, q: str = Query("", max_length=200)) -> RedactedJSONResponse:

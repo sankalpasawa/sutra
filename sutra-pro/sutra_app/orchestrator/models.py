@@ -667,6 +667,20 @@ class DepartmentOut(Value):
     functions: Annotated[list[FunctionChip], Field(max_length=5)] = []
 
 
+class StandingOut(Value):
+    """What the runs of a department say about it (`DepartmentStore.standing`). `done` and `total` count the workflows of its newest run; the project is
+    the newest one that it is one of several teams of."""
+
+    id: NodeId
+    runs: Annotated[int, Field(ge=0)] = 0
+    first_at: Iso | None = None
+    last_at: Iso | None = None
+    done: Annotated[int, Field(ge=0)] = 0
+    total: Annotated[int, Field(ge=0)] = 0
+    project_id: ProjectId | None = None
+    project_title: Name = ""
+
+
 class DeptRow(Value):
     """What `Services.department` returns. The engine and the UI read `id, name, archived, merged_into_name` through their own
     Protocols. A department is never moved or merged (DL5), so `merged_into_name` is empty; `archived` is True only for a project the owner

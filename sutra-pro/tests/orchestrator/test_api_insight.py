@@ -126,3 +126,15 @@ def test_a_merged_away_division_is_not_in_the_find(client, built):
     assert [r["node_id"] for r in client.get("/api/find", params={"q": "leads"}).json()["teams"]] == []
     built.apply(add_op("$n", "division", "Leads again", "sales"))
     assert [r["node_id"] for r in client.get("/api/find", params={"q": "leads"}).json()["teams"]] == ["leads-again"]
+
+
+# ---- the standing of the teams -------------------------------------------------------------------------------------------------------
+
+def test_the_standing_route_has_one_row_for_every_team_in_chart_order(client):
+    rows = client.get("/api/chart/standing").json()
+    assert [r["id"] for r in rows] == ["sales", "web"]
+    assert rows[0] == {"id": "sales", "runs": 0, "first_at": None, "last_at": None, "done": 0, "total": 0, "project_id": None, "project_title": ""}
+
+
+def test_the_standing_route_without_a_chart_is_an_internal_error(built, settings, clock):
+    error_of(make_client(built, settings, clock, wired=False).get("/api/chart/standing"), 500, "internal")

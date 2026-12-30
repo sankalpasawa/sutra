@@ -4,6 +4,7 @@
     departments.row("web")            # DeptRow | None: what `Services.department` returns (None for an unknown or malformed id)
     departments.listing() / .get("web")  # DepartmentOut: name and purpose from the chart, live task, node state, session, five function chips
     departments.runs("web")           # RunRef[], newest first (the tasks that have a run folder)
+    departments.standing()            # StandingOut[]: for every department how often it ran, when, how much of its newest run is built, and its project
     departments.sweep()               # remove empty departments/<id> folders that have no row; returns how many
     departments.problems()            # invariant I4: every live department has its row, five function nodes and its home folder
     departments.write_mirror("web")   # departments/<id>/department.json, a mirror for humans (best effort, never authoritative)
@@ -27,7 +28,7 @@ from sutra_app.library.types import FUNCTIONS, function_node_id
 from sutra_app.orchestrator.db import Database
 from sutra_app.orchestrator.errors import NotFound
 from sutra_app.orchestrator.ids import iso_z
-from sutra_app.orchestrator.models import LIVE_STATUSES, DepartmentOut, DeptRow, FunctionChip, RunRef
+from sutra_app.orchestrator.models import LIVE_STATUSES, DepartmentOut, DeptRow, FunctionChip, RunRef, StandingOut
 
 __all__ = ["DepartmentStore", "ENGINE_OWNED", "MIRROR_NAME"]
 
@@ -92,6 +93,31 @@ class DepartmentStore:
                 run_id=r["run_id"], task_id=r["id"], dept_id=dept_id, dir=f"{home['home_dir']}/runs/{r['run_id']}", status=r["status"],
                 pid=r["pid"], started_at=iso_z(r["started_at"]) if r["started_at"] is not None else None,
                 ended_at=iso_z(r["ended_at"]) if r["ended_at"] is not None else None) for r in rows]
+
+    def standing(self) -> list[StandingOut]:
+        """What the runs of every department say about it, in chart order: how many it had, the first and the last time it worked, how many of the
+        workflows of its newest run are built, and the newest project that it is one of several teams of. One read for all of them."""
+        with self._db.read() as conn:
+            runs = {r["dept_id"]: r for r in conn.execute(
+                "SELECT dept_id, COUNT(run_id) AS runs, MIN(COALESCE(started_at, created_at)) AS first_at,"
+                " MAX(MAX(created_at, COALESCE(started_at, 0), COALESCE(ended_at, 0), COALESCE(last_event_at, 0))) AS last_at FROM tasks GROUP BY dept_id")}
+            built = {r["dept_id"]: r for r in conn.execute(
+                "SELECT t.dept_id, COUNT(*) AS total, SUM(g.state = 'filed') AS done FROM graph_nodes g JOIN tasks t ON t.id = g.task_id"
+                " WHERE g.kind = 'step' AND g.step_ref GLOB 'W-[0-9]*'"
+                " AND NOT EXISTS (SELECT 1 FROM tasks n WHERE n.dept_id = t.dept_id AND (n.created_at, n.rowid) > (t.created_at, t.rowid)) GROUP BY t.dept_id")}
+            projects: dict[str, sqlite3.Row] = {}
+            for row in conn.execute("SELECT id, title, caps_json FROM projects ORDER BY created_at DESC, rowid DESC"):
+                teams = {step.get("dept") for step in (json.loads(row["caps_json"] or "{}").get("plan") or [])} - {None}
+                for dept_id in teams if len(teams) > 1 else ():
+                    projects.setdefault(dept_id, row)
+        out = []
+        for team in self.listing():
+            ran, part, project = runs.get(team.id), built.get(team.id), projects.get(team.id)
+            out.append(StandingOut(
+                id=team.id, runs=ran["runs"] if ran else 0, first_at=iso_z(ran["first_at"]) if ran else None, last_at=iso_z(ran["last_at"]) if ran else None,
+                done=part["done"] if part else 0, total=part["total"] if part else 0,
+                project_id=project["id"] if project else None, project_title=project["title"] if project else ""))
+        return out
 
     def _out(self, conn: sqlite3.Connection, dept_id: str) -> DepartmentOut:
         node = conn.execute("SELECT name, purpose FROM org_nodes WHERE id = ?", (dept_id,)).fetchone()

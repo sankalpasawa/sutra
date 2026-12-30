@@ -120,6 +120,32 @@ def test_runs_are_the_tasks_with_a_run_folder_newest_first(built, store):
     assert store.runs("sales")[0].task_id == "tsk_000000000004"
 
 
+def add_step(env, task: str, dept: str, ref: str, state: str):
+    env.sql("INSERT INTO graph_nodes(id, kind, department_id, state, label, task_id, step_ref, body, sha256, ts) VALUES (?,'step',?,?,?,?,?,'{}','x',0)",
+            f"{task}:{ref}", dept, state, ref, task, ref)
+
+
+def test_the_standing_counts_the_runs_and_the_workflows_of_the_newest_one(built, store):
+    old = add_task(built, 1, "web", "done", run="j2-20261104-100001-aaaa", created=1, started=100, ended=200)
+    new = add_task(built, 2, "web", "running", run="j2-20261104-100002-aaaa", created=2, started=300)
+    add_step(built, old, "web", "W-9", "filed")
+    for ref, state in (("W-1", "filed"), ("W-2", "running"), ("W-3", "done_unchecked"), ("task", "filed"), ("team:Specialist", "filed")):
+        add_step(built, new, "web", ref, state)
+    sales, web = store.standing()
+    assert (sales.id, sales.runs, sales.first_at, sales.last_at, sales.total, sales.project_id) == ("sales", 0, None, None, 0, None)
+    assert (web.runs, web.first_at, web.last_at) == (2, "1970-01-01T00:01:40Z", "1970-01-01T00:05:00Z")
+    assert (web.done, web.total) == (1, 3)
+
+
+def test_the_standing_names_the_newest_project_of_several_teams(built, store):
+    def project(n: int, title: str, *teams: str) -> None:
+        built.sql("INSERT INTO projects(id, title, caps_json, created_at) VALUES (?,?,?,?)", f"prj_{n:012x}", title, json.dumps({"plan": [{"ref": t, "dept": t} for t in teams]}), n)
+    project(1, "Earlier", "sales", "web")
+    project(2, "Site", "web", "sales")
+    project(3, "One team alone", "web")
+    assert [(r.id, r.project_id, r.project_title) for r in store.standing()] == [("sales", "prj_000000000002", "Site"), ("web", "prj_000000000002", "Site")]
+
+
 # ---- I4 ------------------------------------------------------------------------------------------------------------------------
 
 def test_a_healthy_chart_has_no_department_problems(store):
