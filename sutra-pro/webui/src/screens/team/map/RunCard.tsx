@@ -12,10 +12,10 @@ import { count, filesLine, fullName, noteOf, teamsIn } from './words'
 /** Rows that stand open; the others come with "and 14 more". */
 const ROWS = 8
 
-/** The frame of a card at the right of the circles. In a narrow window it is one line at the foot of them, and unfolds. */
-export function Card({ label, sign, title, sub, folded, children }: { label: string; sign: ReactNode; title: ReactNode; sub: string; folded: boolean; children?: ReactNode }): ReactElement {
-  const [open, setOpen] = useState(false)
-  useEffect(() => setOpen(false), [label, folded])
+/** The frame of a card at the right of the circles. In a narrow window it is one line at the foot of them, and unfolds; with `unfolded` it begins that way. */
+export function Card({ label, sign, title, sub, folded, unfolded = false, children }: { label: string; sign: ReactNode; title: ReactNode; sub: string; folded: boolean; unfolded?: boolean; children?: ReactNode }): ReactElement {
+  const [open, setOpen] = useState(unfolded)
+  useEffect(() => setOpen(unfolded), [label, folded, unfolded])
   const head = (
     <>
       {sign}
@@ -119,7 +119,7 @@ export function RunCard({ node, through, hands, live, ended, folded, now, filesA
                 {k.tag && <span className="k-wt">{k.tag} </span>}
                 {k.name}
               </span>
-              <span className={`e ${(k.kids.length === 0 || k.kind === 'team') && (k.state === 'ask' || k.state === 'bad') ? `is-${k.state}` : ''}`}>{noteOf(k, hands)}</span>
+              <span title={noteOf(k, hands)} data-long={noteOf(k, hands).length > 14 || undefined} className={`e ${(k.kids.length === 0 || k.kind === 'team') && (k.state === 'ask' || k.state === 'bad') ? `is-${k.state}` : ''}`}>{noteOf(k, hands)}</span>
             </button>
           </li>
         ))}

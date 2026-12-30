@@ -8,14 +8,14 @@ import { RunSide } from '../screens/team/side/RunSide'
 import { errorEnvelope, routeFetch } from '../test/liveHarness'
 import type { Harness, RouteTable } from '../test/liveHarness'
 import { COUNTS, fnRow } from '../test/stripKit'
-import { T0, TEAM, call, file, flow, live, mountRun, said } from '../test/runKit'
+import { T0, TEAM, call, file, flow, live, mountRun, runAt, said } from '../test/runKit'
 import type { Given, Mounted } from '../test/runKit'
 
 vi.mock('../components/session/AgentSession', () => ({
   AgentSession: (p: { deptId?: string; agent?: string; runId?: string; mode?: string }) => <div data-testid="session">{[p.deptId, p.agent, p.runId ?? 'now', p.mode].join(' ')}</div>,
 }))
 
-const RUN = 'j2-20261201-090000-0001'
+const RUN = runAt(T0)
 const SAVED = 'j2-20261101-100000-aaaa'
 const FLOW = {
   id: 'W-3', purpose: 'Read the mail', method: 'By hand',
@@ -28,7 +28,7 @@ const FLOW = {
 const GIVEN: Given = {
   flows: [
     flow('W-1', { name: 'Find the rules', files: [file('specs/rules.md')] }),
-    flow('W-3', { name: 'Read the mail', status: 'running', atoms: '', reads: ['W-1'], given: ['specs/rules.md'], files: [file('app/read.py')], checks: { passed: 1, run: 2 } }),
+    flow('W-3', { name: 'Read the mail', status: 'running', atoms: '', reads: ['W-1'], given: ['specs/rules.md'], files: [file('app/read.py')], checks: { passed: 1, run: 1 } }),
     flow('W-4', { name: 'Send it', status: 'registered', atoms: '', reads: ['W-3'], checks: { passed: 0, run: 0 } }),
   ],
   state: { live: live({ 'W-3': T0 + 600 }, 'Writing app/read.py'), call_log: [call(1, 'adaptation', '09:02:00', 60, 0.2), call(2, 'W-1', '09:12:00', 540, 0.5)] },
@@ -116,7 +116,8 @@ describe('a workflow', () => {
   })
 
   it('one that is being made again says how many faults are fixed now, and which', async () => {
-    open({ view: { side: 'workflow', of: 'W-3' } }, { [URL]: { ...FLOW, checks: [FLOW.checks[0], { text: 'It retries', met: false, note: 'It gave up' }] } })
+    const flows = GIVEN.flows!.map((f) => (f.id === 'W-3' ? { ...f, checks: { passed: 1, run: 2 } } : f))
+    open({ flows, view: { side: 'workflow', of: 'W-3' } }, { [URL]: { ...FLOW, checks: [FLOW.checks[0], { text: 'It retries', met: false, note: 'It gave up' }] } })
     const p = await panel('W3 Read the mail')
     await within(p).findByText('It retries')
     expect(p).toHaveTextContent('Builder 2 is fixing 1 fault now.')
@@ -276,11 +277,11 @@ describe('earlier versions and runs', () => {
       [`GET /api/workflow?dept=${TEAM}&id=W-5`]: FLOW,
       [CHANGES]: { changes: [{ cycle: 2, request: 'Paint it blue' }] },
       [LIST]: { runs: [{ id: RUN, title: 'This one' }, { id: SAVED, title: 'The first try' }] },
-      [REFS]: [{ run_id: SAVED, status: 'crashed', started_at: '2026-11-01T10:00:00' }],
+      [REFS]: [{ run_id: SAVED, status: 'crashed', started_at: '2026-11-01T10:00:00Z', worked_s: 1500, usd: 0.8 }],
     })
     const p = await panel('Earlier versions and runs')
     const link = await within(p).findByRole('link', { name: /The first try/ })
-    expect(link).toHaveTextContent('it broke off')
+    expect(link).toHaveTextContent('$0.80, 25 min, it broke off')
     expect(link).toHaveAttribute('href', `/team/${TEAM}?run=${SAVED}`)
     expect(within(p).queryByText('This one')).toBeNull()
     expect(p).toHaveTextContent('Paint it blue.')

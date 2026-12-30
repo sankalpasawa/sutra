@@ -1,16 +1,25 @@
 import type { ReactElement } from 'react'
 import { Icon } from '../../../components/ui/Icon'
 import { howLong } from '../../../lib/when'
-import type { ChatRow, TeamState } from '../../../api/teamRun'
-import { workedSeconds } from './events'
+import type { TeamState } from '../../../api/teamRun'
+import { several } from '../side/words'
 import type { Standing } from './standing'
 
 const STEPS = ['Your idea', 'Plan', 'Build', 'Check', 'Ready']
 
+interface Props {
+  standing: Standing
+  words: { h1: string; sub: string } | null
+  usd: TeamState['usd']
+  /** Seconds; null while nobody knows. */
+  worked: number | null
+  /** The run goes on from an earlier one: time and money are its own. */
+  since?: boolean
+}
 /** The one sentence of the page, what backs it, how long and how much so far, and the five steps of a run. Its height never changes, so nothing under it jumps. */
-export function Headline({ standing, words, state, chat, now, worked = workedSeconds(state, chat, standing.kind === 'working', now) }: { standing: Standing; words: { h1: string; sub: string } | null; state: TeamState; chat: readonly ChatRow[]; now: number; worked?: number | null }): ReactElement {
+export function Headline({ standing, words, usd, worked, since = false }: Props): ReactElement {
   const { h1, sub } = words ?? standing
-  const usd = state.usd
+  const of = since ? ' since it went on' : ''
   return (
     <div className="run-hl">
       <div className="run-hl-top">
@@ -22,16 +31,17 @@ export function Headline({ standing, words, state, chat, now, worked = workedSec
         </div>
         <div className="k-meta">
           {worked !== null && (
-            <span title="How long the team worked, without its pauses">
+            <span title={`How long the team worked${of}, without the times it waited for you`}>
               <Icon name="clock" size={14} />
               <span className="k-num">{howLong(worked)}</span>
             </span>
           )}
           {usd && (
-            <span title="What the model calls cost, and what they may cost">
+            <span title={`What the model calls cost${of}, and what they may cost${usd.unpriced ? `. ${several(usd.unpriced, 'call')} came without a price, so it can be more` : ''}`}>
               <Icon name="coin" size={14} />
               <span className="k-num">
                 ${usd.used.toFixed(2)}
+                {!!usd.unpriced && ' or more'}
                 {usd.limit !== null && ` of $${Number.isInteger(usd.limit) ? usd.limit : usd.limit.toFixed(2)}`}
               </span>
             </span>

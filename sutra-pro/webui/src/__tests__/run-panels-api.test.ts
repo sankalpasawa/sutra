@@ -1,7 +1,7 @@
 /** What the right column of a run reads (api/runPanels), and the words and lists it makes of it. The two answers that are recorded in
  *  sutra_app/engine/run_panels.py are read here in the shape that its Python tests pin. */
 import { afterEach, describe, expect, it } from 'vitest'
-import { fetchDecisions, fetchEarlier, fetchFlow, fetchRounds, mapFlow, planOf, taskOfRun } from '../api/runPanels'
+import { fetchDecisions, fetchEarlier, fetchFlow, fetchRounds, fetchWorked, mapFlow, planOf, taskOfRun } from '../api/runPanels'
 import { buildNest } from '../screens/team/map/nest'
 import type { NestNode } from '../screens/team/map/nest'
 import { agentOf } from '../screens/team/side/AgentPanel'
@@ -71,22 +71,24 @@ describe('the other reads', () => {
   })
   it('the task of a run, and the plan that ran in a team', async () => {
     net({
-      'GET /api/departments/web/runs': [{ run_id: 'j2-1', task_id: 'tsk_1' }, { run_id: 'j2-2', task_id: null }],
+      'GET /api/departments/web/runs': [{ run_id: 'j2-1', task_id: 'tsk_1', worked_s: 1620 }, { run_id: 'j2-2', task_id: null, worked_s: null }],
       'GET /api/chart/standing': [{ id: 'other', project_id: 'prj_a', project_title: 'A' }, { id: 'web', project_id: 'prj_b', project_title: 'B' }, { id: 'alone', project_id: null }],
     })
     expect([await taskOfRun('web', 'j2-1'), await taskOfRun('web', 'j2-2'), await taskOfRun('web', 'j2-3')]).toEqual(['tsk_1', null, null])
+    expect([await fetchWorked('web', 'j2-1'), await fetchWorked('web', 'j2-2'), await fetchWorked('web', 'j2-3')]).toEqual([1620, null, null])
     expect([await planOf('web'), await planOf('alone'), await planOf('nobody')]).toEqual(['prj_b', null, null])
   })
-  it('the earlier runs: how each ended comes from its task; without the tasks the list still stands, and the id says when it began', async () => {
-    const runlist = { runs: [{ id: 'j2-20260512-140200', title: 'Second' }, { id: 'j2-20260510-090000', brief: 'First', when: '2026-05-10T09:00:03Z' }, { title: 'no id' }] }
-    net({ 'GET /api/runlist?dept=web': runlist, 'GET /api/departments/web/runs': [{ run_id: 'j2-20260512-140200', status: 'crashed', started_at: '2026-05-12T14:02:05Z' }] })
+  it('the earlier runs: how each ended, how long it worked and what it cost comes from its task; without the tasks the list still stands, and the id says when it began', async () => {
+    const second = Date.UTC(2026, 4, 12, 14, 2) / 1000, first = Date.UTC(2026, 4, 10, 9) / 1000
+    const runlist = { runs: [{ id: 'j2-20260512-140200', title: 'Second', when: '2026-05-12T14:02:00' }, { id: 'j2-20260510-090000', brief: 'First' }, { title: 'no id' }] }
+    net({ 'GET /api/runlist?dept=web': runlist, 'GET /api/departments/web/runs': [{ run_id: 'j2-20260512-140200', status: 'crashed', worked_s: 90, usd: 0.8 }] })
     expect(await fetchEarlier('web')).toEqual([
-      { id: 'j2-20260512-140200', title: 'Second', at: '2026-05-12T14:02:05Z', status: 'crashed' },
-      { id: 'j2-20260510-090000', title: 'First', at: '2026-05-10T09:00:03Z', status: '' },
+      { id: 'j2-20260512-140200', title: 'Second', at: second, status: 'crashed', usd: 0.8, worked: 90 },
+      { id: 'j2-20260510-090000', title: 'First', at: first, status: '', usd: null, worked: null },
     ])
     h!.restore()
     net({ 'GET /api/runlist?dept=web': runlist, 'GET /api/departments/web/runs': () => errorEnvelope(500, 'boom', 'boom') })
-    expect((await fetchEarlier('web')).map((r) => r.at)).toEqual(['2026-05-12T14:02:00', '2026-05-10T09:00:03Z'])
+    expect((await fetchEarlier('web')).map((r) => r.at)).toEqual([second, first])
   })
 })
 

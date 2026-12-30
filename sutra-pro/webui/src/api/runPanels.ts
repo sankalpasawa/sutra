@@ -3,6 +3,7 @@
  *    GET /api/workflow?dept=&id=W-3[&run=]     GET /api/decisions?dept=[&run=]     GET /api/your-file?dept=&name=[&run=]
  *
  *  They read and change nothing. */
+import { beganAt } from '../lib/when'
 import { api, ApiError } from './client'
 import { fetchStanding } from './org'
 
@@ -105,12 +106,16 @@ export async function fetchRounds(dept: string, run?: string): Promise<ReadonlyM
   return rounds
 }
 
+/** What the server knows about the runs of a project, by the run's id. */
+const refsOf = async (dept: string): Promise<ReadonlyMap<string, Record<string, unknown>>> =>
+  new Map(list(await api.get<unknown>(`/api/departments/${enc(dept)}/runs`)).flatMap((r): Array<[string, Record<string, unknown>]> => (isObj(r) && str(r.run_id) ? [[str(r.run_id), r]] : [])))
+const amount = (v: unknown): number | null => (typeof v === 'number' ? v : null)
+
 /** The task that a run belongs to (what its report is asked by); null when the server does not know it any more. */
-export async function taskOfRun(dept: string, run: string): Promise<string | null> {
-  const refs = await api.get<unknown>(`/api/departments/${enc(dept)}/runs`)
-  const ref = list(refs).find((r) => isObj(r) && r.run_id === run)
-  return isObj(ref) && str(ref.task_id) ? str(ref.task_id) : null
-}
+export const taskOfRun = async (dept: string, run: string): Promise<string | null> => str((await refsOf(dept)).get(run)?.task_id) || null
+
+/** How many seconds a run was at work until now, without the times it waited for you, as its report counts it; null when nobody knows. */
+export const fetchWorked = async (dept: string, run: string): Promise<number | null> => amount((await refsOf(dept)).get(run)?.worked_s)
 
 /** The project of several teams that this team is part of: what a recipe is made from. Null for a team that was asked in its own chat. */
 export const planOf = async (dept: string): Promise<string | null> => (await fetchStanding()).get(dept)?.project?.id ?? null
@@ -119,26 +124,20 @@ export const planOf = async (dept: string): Promise<string | null> => (await fet
 export interface EarlierRun {
   id: string
   title: string
-  /** When it began, as an ISO time or ''. */
-  at: string
+  /** When it began (Unix seconds). */
+  at: number | null
   status: string
+  usd: number | null
+  /** Seconds. */
+  worked: number | null
 }
 export async function fetchEarlier(dept: string): Promise<EarlierRun[]> {
-  const [runs, refs] = await Promise.all([
-    api.get<unknown>(`/api/runlist?dept=${enc(dept)}`),
-    api.get<unknown>(`/api/departments/${enc(dept)}/runs`).catch(() => []),
-  ])
-  const known = new Map(list(refs).flatMap((r): Array<[string, Record<string, unknown>]> => (isObj(r) && str(r.run_id) ? [[str(r.run_id), r]] : [])))
+  const [runs, known] = await Promise.all([api.get<unknown>(`/api/runlist?dept=${enc(dept)}`), refsOf(dept).catch(() => null)])
   return list(isObj(runs) ? runs.runs : null).flatMap((r): EarlierRun[] => {
     if (!isObj(r) || !str(r.id)) return []
-    const ref = known.get(str(r.id))
-    return [{ id: str(r.id), title: str(r.title) || str(r.name) || str(r.brief), at: str(ref?.started_at) || str(r.when) || startedAt(str(r.id)), status: str(ref?.status) || str(r.status) }]
+    const ref = known?.get(str(r.id))
+    return [{ id: str(r.id), title: str(r.title) || str(r.name) || str(r.brief), at: beganAt(str(r.id)), status: str(ref?.status) || str(r.status), usd: amount(ref?.usd), worked: amount(ref?.worked_s) }]
   })
-}
-/** The start of a run, which its id holds ("j2-20260512-140200"). */
-function startedAt(id: string): string {
-  const m = /^j2-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)/.exec(id)
-  return m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}` : ''
 }
 
 /** A file of the run as you changed it in the project folder; only for a file that the run says you changed (`folder_changed`). */

@@ -116,10 +116,10 @@ class RunFiles:
     def __init__(self) -> None:
         self._had: OrderedDict[tuple[Any, ...], Any] = OrderedDict()
 
-    def _once(self, path: Path, read: Any) -> Any:
+    def _once(self, path: Path, read: Any, what: str = "") -> Any:
         try:
             st = path.stat()
-            key = (str(path), st.st_mtime_ns, st.st_size)
+            key = (what, str(path), st.st_mtime_ns, st.st_size)
             if key not in self._had:
                 self._had[key] = read(path)
                 while len(self._had) > CACHE_SIZE:
@@ -140,6 +140,15 @@ class RunFiles:
             _, ended, last = _bounds(_lines(tail))
             return began, ended or last
         return self._once(folder / "events.jsonl", read) or (None, None)
+
+    def worked(self, folder: Path, now: str | None = None) -> float | None:
+        """How many seconds the run was at work, without the times it waited for the owner; None when it wrote no events. `now`: it goes on, and unless it waits it has been at work since its last line."""
+        def read(path: Path) -> tuple[float | None, str | None]:
+            clock = clock_of(list(_lines(path.read_bytes())), True)
+            seconds = clock["seconds"]
+            return None if seconds is None else seconds - (clock["waited"] or 0.0), None if clock["asks"] else clock["ended"]
+        seconds, busy_since = self._once(folder / "events.jsonl", read, "worked") or (None, None)
+        return seconds if seconds is None or now is None else seconds + (seconds_between(busy_since, now) or 0.0)
 
     def _summary(self, folder: Path) -> tuple[float | None, int]:
         def read(path: Path) -> tuple[float | None, int]:

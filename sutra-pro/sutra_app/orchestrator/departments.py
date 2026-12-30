@@ -1,6 +1,6 @@
 """Departments (orchestrator 3.4, 4.1, 4.2, 6.2; D48, S3-web-02, S2-models-14, S1-contracts-03).
 
-    departments = DepartmentStore(db, data_dir)
+    departments = DepartmentStore(db, data_dir, clock)
     departments.row("web")            # DeptRow | None: what `Services.department` returns (None for an unknown or malformed id)
     departments.listing() / .get("web")  # DepartmentOut: name and purpose from the chart, live task, node state, session, five function chips
     departments.runs("web")           # RunRef[], newest first (the tasks that have a run folder)
@@ -27,8 +27,9 @@ from sutra_app.engine.spec import DEPT_ID_RE
 from sutra_app.library.types import FUNCTIONS, function_node_id
 from sutra_app.orchestrator.db import Database
 from sutra_app.orchestrator.errors import NotFound
-from sutra_app.orchestrator.ids import iso_z
+from sutra_app.orchestrator.ids import Clock, SystemClock, iso_z
 from sutra_app.orchestrator.models import LIVE_STATUSES, DepartmentOut, DeptRow, FunctionChip, RunRef, StandingOut
+from sutra_app.orchestrator.run_figures import RunFiles, spent
 
 __all__ = ["DepartmentStore", "ENGINE_OWNED", "MIRROR_NAME"]
 
@@ -41,9 +42,11 @@ _DEPT_ID = re.compile(DEPT_ID_RE)
 class DepartmentStore:
     """Reads departments as the wire shows them, sweeps orphaned folders and keeps the human-readable mirror."""
 
-    def __init__(self, db: Database, data_dir: str | os.PathLike[str]) -> None:
+    def __init__(self, db: Database, data_dir: str | os.PathLike[str], clock: Clock | None = None) -> None:
         self._db = db
         self._data_dir = Path(data_dir)
+        self._clock = clock or SystemClock()
+        self._files = RunFiles()
 
     @property
     def departments_dir(self) -> Path:
@@ -82,18 +85,21 @@ class DepartmentStore:
             return self._out(conn, dept_id, self._projects(conn))
 
     def runs(self, dept_id: str) -> list[RunRef]:
-        """The department's runs, newest first: every task that has a run id, with its folder relative to the data dir."""
+        """The department's runs, newest first: every task that has a run id, with its folder relative to the data dir, how long it was at work and what it cost."""
         with self._db.read() as conn:
             home = conn.execute("SELECT home_dir FROM departments WHERE id = ?", (dept_id,)).fetchone()
             if home is None:
                 raise NotFound("that team")
             rows = conn.execute(
-                "SELECT id, run_id, status, pid, started_at, ended_at FROM tasks WHERE dept_id = ? AND run_id IS NOT NULL"
-                " ORDER BY created_at DESC, rowid DESC", (dept_id,)).fetchall()
-            return [RunRef(
-                run_id=r["run_id"], task_id=r["id"], dept_id=dept_id, dir=f"{home['home_dir']}/runs/{r['run_id']}", status=r["status"],
-                pid=r["pid"], started_at=iso_z(r["started_at"]) if r["started_at"] is not None else None,
-                ended_at=iso_z(r["ended_at"]) if r["ended_at"] is not None else None) for r in rows]
+                "SELECT id, run_id, status, pid, started_at, ended_at, (SELECT sum(u.usd) FROM usage_ledger u WHERE u.task_id = tasks.id AND u.provider != 'stub') AS usd"
+                " FROM tasks WHERE dept_id = ? AND run_id IS NOT NULL ORDER BY created_at DESC, rowid DESC", (dept_id,)).fetchall()
+        now, runs = iso_z(self._clock.now()), f"{home['home_dir']}/runs"
+        return [RunRef(
+            run_id=r["run_id"], task_id=r["id"], dept_id=dept_id, dir=f"{runs}/{r['run_id']}", status=r["status"],
+            pid=r["pid"], started_at=iso_z(r["started_at"]) if r["started_at"] is not None else None,
+            ended_at=iso_z(r["ended_at"]) if r["ended_at"] is not None else None,
+            worked_s=self._files.worked(self._data_dir / runs / r["run_id"], now if r["status"] in LIVE_STATUSES else None),
+            usd=spent(r["usd"], self._files.usd(self._data_dir / runs / r["run_id"]))[0]) for r in rows]
 
     def standing(self) -> list[StandingOut]:
         """What the runs of every department say about it, in chart order: how many it had, the first and the last time it worked, how many of the

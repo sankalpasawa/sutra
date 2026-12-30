@@ -1,4 +1,5 @@
-import type { CallRow, LiveAgent, TeamState } from '../../../api/teamRun'
+import type { CallRow, ChatRow, LiveAgent, TeamState } from '../../../api/teamRun'
+import { beganAt } from '../../../lib/when'
 
 /** One workflow as its builder's calls tell it: who had it, from when to when, and what it cost. */
 export interface Hand {
@@ -14,18 +15,13 @@ export interface Hand {
   calls: number
 }
 
+/** Somebody is at work on the workflow `id` at this moment. */
+export const atIt = (hands: ReadonlyMap<string, Hand>, id: string): boolean => hands.get(id)?.to === null
+
 const DAY = 86_400
 const secondsOf = (t: string): number | null => {
   const m = /^(\d\d?):(\d\d)(?::(\d\d))?/.exec(t)
   return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3] ?? 0) : null
-}
-
-/** When a run began (Unix seconds), from its id "j2-20260512-140200"; null for an id of another shape. */
-export function beganAt(runId: string): number | null {
-  const m = /^j2-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)/.exec(runId)
-  if (!m) return null
-  const [y, mo, d, h, mi, s] = m.slice(1).map(Number) as [number, number, number, number, number, number]
-  return new Date(y, mo - 1, d, h, mi, s).getTime() / 1000
 }
 
 /** Puts days to the clock times of a run's rows, which come in the order they were written: a clock that goes back by more than an hour is the next day. */
@@ -41,6 +37,23 @@ export function dater(runId: string): (t: string) => number | null {
     last = Math.max(last, at)
     return at
   }
+}
+
+/** The engine writes this line first when a run goes on from an earlier one. */
+const GOES_ON = /^Continuing (?:from )?run (j2-[\w-]+)/
+
+/** This run goes on from an earlier one, whose time and money it does not count. */
+export const goesOn = (chat: readonly ChatRow[]): boolean => chat.some((m) => m.who === 'system' && GOES_ON.test(m.text))
+
+/** The moment of every row of the chat. A run that goes on from an earlier one takes its chat along: the line that says so names the run that the rows before it belong to. */
+export function momentsOf(runId: string, chat: readonly ChatRow[]): Array<number | null> {
+  const before = chat.map((m) => (m.who === 'system' && GOES_ON.exec(m.text)?.[1]) || '')
+  const runs = [...before.filter(Boolean), runId]
+  let at = dater(runs.shift()!)
+  return chat.map((m, i) => {
+    if (before[i]) at = dater(runs.shift()!)
+    return at(m.t)
+  })
 }
 
 const isFlow = (key: string): boolean => /^W-/.test(key)

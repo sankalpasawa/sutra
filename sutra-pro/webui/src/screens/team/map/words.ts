@@ -1,4 +1,5 @@
 import type { NestCircle } from '../../../three/nest/circle'
+import { atIt } from '../run/hands'
 import type { Hand } from '../run/hands'
 import { several } from '../side/words'
 import { flowsIn, tagOf } from './nest'
@@ -26,7 +27,7 @@ export function wordOf(n: NestNode, hands: ReadonlyMap<string, Hand>): string {
     case 'ask':
       return 'needs you'
     case 'bad':
-      return w && w.checks.run > w.checks.passed ? 'check failed' : 'failed'
+      return w && w.checks.run > w.checks.passed ? `${several(w.checks.run - w.checks.passed, 'check')} failed` : w && atIt(hands, w.id) ? 'being fixed' : 'failed'
     case 'off':
       return w?.later ? `replaced by ${tagOf(w.later)}` : 'replaced'
     default:

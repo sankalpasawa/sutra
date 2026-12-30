@@ -12,11 +12,11 @@ import type { MenuEntry } from '../../../components/ui/Menu'
 import { useNeedsAnswers } from '../../../hooks/useNeedsAnswers'
 import { JOB } from '../../../lib/faces'
 import { teamRoute } from '../../../lib/routes'
-import { day } from '../../../lib/when'
+import { beganAt, day } from '../../../lib/when'
 import { Link } from 'react-router-dom'
 import { useRun } from '../RunContext'
 import { isRunning } from '../phase'
-import { beganAt, dater } from '../run/hands'
+import { momentsOf } from '../run/hands'
 import { DecideSwitch } from './DecideSwitch'
 import { chatStatus } from './chatStatus'
 
@@ -43,11 +43,11 @@ export function ChatSide({ seed, folded, onFold }: { seed: DraftSeed | null; fol
   const flows = useMemo(() => Object.fromEntries((map?.workflows ?? []).map((w) => [w.id, w.name])), [map])
   const said = useMemo((): ThreadMessage[] => {
     if (!run) return []
-    const at = dater(run)
+    const at = momentsOf(run, chat)
     return chat
-      .filter((m) => m.who === 'user' || m.toUser)
-      .map((m) => {
-        const t = at(m.t)
+      .map((m, i) => ({ m, t: at[i] ?? null }))
+      .filter(({ m }) => m.who === 'user' || m.toUser)
+      .map(({ m, t }) => {
         return { id: `r-${m.id}`, role: m.who === 'user' ? ('user' as const) : ('agent' as const), who: m.who, text: m.text, kind: m.pause ? ('question' as const) : ('text' as const), at: t === null ? undefined : new Date(t * 1000).toISOString() }
       })
   }, [run, chat])

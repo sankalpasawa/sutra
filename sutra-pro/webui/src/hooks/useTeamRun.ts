@@ -4,6 +4,7 @@ import { subscribeEvents } from '../api/events'
 import { fetchArtifacts, fetchDepartment, fetchTeamState } from '../api/teamRun'
 import type { ArtifactList, ChatRow, TeamState } from '../api/teamRun'
 import { fetchRunMap } from '../api/runMap'
+import { fetchWorked } from '../api/runPanels'
 import type { RunMap } from '../api/runMap'
 import type { DepartmentWire } from '../api/orgTeams'
 import { DEPT_ID_RE } from '../api/teams'
@@ -244,4 +245,21 @@ export function useRunMap(deptId: string, runId: string | undefined, key: string
   }, [deptId, runId, key, tick])
   const reload = useCallback(() => setTick((t) => t + 1), [])
   return { ...read, reload }
+}
+
+/** How long the team worked on the run `runId` (seconds): asked again whenever `key` changes (it begins, waits for you, stops), and counted on from then while it is at work. Null until somebody knows. */
+export function useWorked(deptId: string, runId: string, key: string, working: boolean, now: number): number | null {
+  const [had, setHad] = useState<{ run: string; seconds: number; at: number } | null>(null)
+  useEffect(() => {
+    if (!runId) return
+    let alive = true
+    fetchWorked(deptId, runId).then(
+      (seconds) => alive && setHad(seconds === null ? null : { run: runId, seconds, at: Date.now() / 1000 }),
+      () => undefined,
+    )
+    return () => {
+      alive = false
+    }
+  }, [deptId, runId, key])
+  return had?.run === runId ? had.seconds + (working ? Math.max(0, now - had.at) : 0) : null
 }

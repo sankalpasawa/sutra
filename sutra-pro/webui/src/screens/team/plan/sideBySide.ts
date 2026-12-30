@@ -9,7 +9,7 @@ const NAMED = 3
  *  how much time that has saved. */
 export function sideBySide(graph: RunGraph | null, nest: Nest, working: boolean): string[] {
   if (!graph) return []
-  const waits = (id: string): boolean => ['next', 'live', 'stop'].includes(nest.byId.get(id)?.state ?? '')
+  const waits = (id: string): boolean => ['next', 'live', 'bad', 'stop'].includes(nest.byId.get(id)?.state ?? '')
   const tag = (id: string): string => nest.byId.get(id)?.tag ?? ''
   const saved = graph.waves.reduce((sum, w) => sum + w.savedSeconds, 0)
   return [

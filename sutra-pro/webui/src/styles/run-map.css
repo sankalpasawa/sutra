@@ -1,6 +1,7 @@
 /* The Map tab of a run (screens/team/map): what stands around the circles. The circles and the words in them are three/nest/nest.css. */
 .rm { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
 .rm-none { padding: 24px 32px; }
+.k-sk.rm-ring { position: absolute; border: 1px solid var(--border2); border-radius: 50%; background: var(--faint); }
 .rm-scene { position: absolute; left: 0; right: 0; bottom: 0; }
 
 /* ---- you and the five functions ---- */
@@ -63,12 +64,22 @@
 .rm-foot:hover { background: var(--faint); }
 .rm-row.off { opacity: 0.34; }
 .rm-row .e { flex: none; font-size: 12px; color: var(--muted); }
+/* "waits for ..." gives way before the name of the row does */
+.rm-row > .e[data-long] { flex: 0 1000 auto; min-width: 76px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rm-row:has(> .e[data-long]) > .k-gr { flex: 1 1 auto; }
 .rm-row .e.is-ask { color: var(--warn); }
 .rm-row .e.is-bad { color: var(--bad); }
 .rm-row.more { padding-left: 32px; color: var(--muted); font-size: 13px; }
 .rm-for { font-size: 14px; line-height: 20px; color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .rm-now { padding: 8px 10px; border-radius: var(--radius-sm); background: var(--faint); font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
-.rm-card > .btn { align-self: flex-start; }
+.rm-list { list-style: none; margin: 0; padding: 11px 0 0; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 7px; min-height: 0; overflow-y: auto; font-size: 14px; line-height: 20px; color: var(--fg2); }
+.rm-list > li { display: flex; align-items: flex-start; gap: 9px; }
+.rm-list > li > svg { margin-top: 2px; }
+.rm-list .two { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.rm-list.steps { padding: 6px 0; gap: 4px; }
+.rm-list.steps > li { min-height: 32px; align-items: center; }
+.rm-list.steps > li > svg { margin: 0; }
+.rm-card > .btn { flex: none; align-self: flex-start; margin-bottom: 4px; }
 .rm-feet { flex: none; margin: 0 -8px -4px; padding-top: 4px; position: relative; }
 .rm-feet::before { content: ''; position: absolute; left: 8px; right: 8px; top: 0; border-top: 1px solid var(--border); }
 .rm-foot { height: 34px; font-size: 13px; color: var(--fg2); gap: 9px; }

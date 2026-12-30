@@ -16,9 +16,9 @@ const SHOWN = 3
 const ICONS: ReadonlyArray<[RegExp, IconName]> = [[/^Reading/i, 'file'], [/^(Writing|Editing|Changing)/i, 'pen'], [/^Running/i, 'term'], [/search|grep|glob/i, 'search']]
 export const toolIcon = (tool: string): IconName => ICONS.find(([re]) => re.test(tool))?.[1] ?? 'work'
 
-/** What can begin as soon as a builder is free: not started, and everything it reads is built or being built. */
+/** What can begin as soon as a builder is free: not started, and everything it reads is built, being built or being fixed. */
 export function upNext(nest: Nest, n = 2): NestNode[] {
-  const ready = (id: string): boolean => ['done', 'live', 'off'].includes(nest.byId.get(id)?.state ?? 'off')
+  const ready = (id: string): boolean => ['done', 'live', 'bad', 'off'].includes(nest.byId.get(id)?.state ?? 'off')
   return flowsIn(nest.root).filter((x) => x.state === 'next' && (x.flow?.reads ?? []).every(ready)).slice(0, n)
 }
 

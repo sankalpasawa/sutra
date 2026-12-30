@@ -3,11 +3,14 @@ import type { ReactElement } from 'react'
 import { Button } from '../../../components/ui/Button'
 import { Face } from '../../../components/ui/Face'
 import { Icon } from '../../../components/ui/Icon'
-import { Failed, Waiting } from '../../../components/ui/States'
+import { Failed } from '../../../components/ui/States'
 import { NestScene } from '../../../three/nest/NestScene'
 import type { NestControls } from '../../../three/nest/NestScene'
 import { useRun } from '../RunContext'
+import { mending } from '../run/standing'
+import { StopCard } from '../run/StopNote'
 import { Band } from './Band'
+import { FaultCard } from './FaultCard'
 import { FilesFar, FilesNear } from './FilesView'
 import { TOP, frameOf } from './frame'
 import type { Frame } from './frame'
@@ -37,17 +40,25 @@ export function MapView(): ReactElement {
   const frame = useMemo(() => size && frameOf(size.w, size.h), [size])
   return (
     <div className="rm" ref={box}>
-      {nest ? (
-        frame && <Picture nest={nest} frame={frame} />
+      {mapError && !nest ? (
+        <div className="rm-none">
+          <Failed title="The map of this run could not be read" text={mapError} onRetry={reload} />
+        </div>
       ) : (
-        <div className="rm-none">{mapError ? <Failed title="The map of this run could not be read" text={mapError} onRetry={reload} /> : <Waiting label="Loading the map…" />}</div>
+        frame && (nest ? <Picture nest={nest} frame={frame} /> : <Ring frame={frame} />)
       )}
     </div>
   )
 }
 
+/** While the run is read: the circle that the others will lie in. */
+function Ring({ frame }: { frame: Frame }): ReactElement {
+  const r = fitOf(frame), { inset } = frame
+  return <div role="status" aria-label="Loading the map…" className="k-sk rm-ring" style={{ left: inset.left + (frame.W - inset.left - inset.right) / 2 - r, top: TOP + inset.top + (frame.scene - inset.top - inset.bottom) / 2 - r, width: 2 * r, height: 2 * r }} />
+}
+
 function Picture({ nest, frame }: { nest: Nest; frame: Frame }): ReactElement {
-  const { state, hands, view, go, setHeadline, standing, map, chat, name } = useRun()
+  const { state, hands, view, go, setHeadline, standing, map, chat, name, run } = useRun()
   const live = state.status === 'running'
   const busy = useMemo(() => new Set(state.live.map((l) => l.key)), [state.live])
   const plan = live && state.step <= 5 && nest.root.done === 0 && ![...busy].some((k) => nest.byId.has(k))
@@ -62,6 +73,8 @@ function Picture({ nest, frame }: { nest: Nest; frame: Frame }): ReactElement {
   /* ---- the files of the circle ---- */
   const team = teamOf(node)
   const charter = map?.nodes.find((n) => n.id === (team ? `${team.id}/work:charter` : 'work:charter'))?.file ?? ''
+  // a project has one of each team: the first opens, and the others stand around it in the list
+  const papers = whole ? (map?.nodes ?? []).filter((n) => n.id.endsWith('/work:charter')).length : 0, paper = papers > 1 ? 'The Charters: the plan of each team, which its workflows read' : 'The Charter: the plan every workflow reads'
   const open = view.through && !whole && !plan && node.kind !== 'team'
   const files = useFiles(open, node, links, tree, frame, charter, listed || !frame.near, go)
   const { laid, picked, far } = files
@@ -110,6 +123,8 @@ function Picture({ nest, frame }: { nest: Nest; frame: Frame }): ReactElement {
   const parts = laid && { node, laid, frame, picked, say, onHot: files.setHot, onPick: files.pick, onOpen: (file: string) => go({ tab: 'files', file }), onWalk: files.walk, onFar: () => files.setFar(true) }
   const before = files.before && nest.byId.get(files.before.id)
   const planner = plan && whole, doing = state.live.find((l) => l.key === 'adaptation')?.tool
+  const mended = whole && live ? mending(nest, hands) : null
+  const faulty = mended && !teamOf(mended) ? mended : null // a project of several teams says how each team stands
 
   return (
     <>
@@ -128,8 +143,9 @@ function Picture({ nest, frame }: { nest: Nest; frame: Frame }): ReactElement {
             <path d={`M${frame.faces[0]} ${TOP - 4}C${frame.faces[0]! - 14} ${TOP + 86} ${frame.charter.x} ${frame.charter.y - 144} ${frame.charter.x} ${frame.charter.y - 24}`} />
             <path d={`M${frame.charter.x + 18} ${frame.charter.y}H${frame.inset.left + (frame.W - frame.inset.left - frame.inset.right) / 2 - fitOf(frame)}`} />
           </svg>
-          <button type="button" tabIndex={rest ? 0 : -1} aria-hidden={!rest || undefined} style={{ left: frame.charter.x, top: frame.charter.y }} title="The Charter: the plan every workflow reads" aria-label="The Charter: the plan every workflow reads" onClick={() => go({ tab: 'files', file: charter })}>
-            <svg width={26} height={34} viewBox="-1 -1 26 34" aria-hidden="true">
+          <button type="button" tabIndex={rest ? 0 : -1} aria-hidden={!rest || undefined} style={{ left: frame.charter.x, top: frame.charter.y }} title={paper} aria-label={paper} onClick={() => go({ tab: 'files', file: charter })}>
+            <svg width={26} height={34} viewBox="-1 -1 26 34" overflow="visible" aria-hidden="true">
+              {papers > 1 && <path d="M6-6h15l9 9v23h-24z" />}
               <path d="M0 0h15l9 9v23h-24zM15 0v9h9" />
             </svg>
             <i />
@@ -157,7 +173,7 @@ function Picture({ nest, frame }: { nest: Nest; frame: Frame }): ReactElement {
           onShut={shut}
           onThere={setThere}
           onAway={setAway}
-          onList={() => setListed(true)}
+          onList={setListed}
           controls={controls}
         />
         <MarksKey words={frame.W >= 960} />
@@ -199,6 +215,10 @@ function Picture({ nest, frame }: { nest: Nest; frame: Frame }): ReactElement {
                 </Foot>
               </div>
             </Card>
+          ) : whole && standing.kind === 'signed-out' && !run ? (
+            <StopCard folded={frame.folded} />
+          ) : faulty ? (
+            <FaultCard key={faulty.id} node={faulty} folded={frame.folded} />
           ) : (
             <RunCard
               node={node}

@@ -109,7 +109,7 @@ describe('what the Map says', () => {
 
   it('names the versions of one work, unless one of them needs a look', () => {
     const nest = nestOf([flow('W-1'), flow('W-5', { revises: 'W-1', cycle: 3 }), flow('W-9', { revises: 'W-1', cycle: 4, checks: { passed: 1, run: 3 } }), flow('W-2')])
-    expect(['W-1', 'W-5', 'W-9'].map((id) => wordOf(nest.byId.get(id)!, nobody))).toEqual(['first version', 'fix in round 3', 'check failed'])
+    expect(['W-1', 'W-5', 'W-9'].map((id) => wordOf(nest.byId.get(id)!, nobody))).toEqual(['first version', 'fix in round 3', '2 checks failed'])
   })
 
   it('a run without recorded files has no diamonds and no word about files', () => {

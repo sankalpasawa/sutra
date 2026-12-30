@@ -8,7 +8,9 @@ from orchestrator.test_chart_store import Env
 from sutra_app.engine.spec import DEPT_ID_RE
 from sutra_app.orchestrator.departments import ENGINE_OWNED, MIRROR_NAME, DepartmentStore
 from sutra_app.orchestrator.errors import NotFound
+from sutra_app.orchestrator.ids import iso_z
 from sutra_app.orchestrator.models import DeptRow
+from sutra_app.orchestrator.testing import FakeClock
 
 
 @pytest.fixture
@@ -118,6 +120,33 @@ def test_runs_are_the_tasks_with_a_run_folder_newest_first(built, store):
     with pytest.raises(NotFound):
         store.runs("ghost")
     assert store.runs("sales")[0].task_id == "tsk_000000000004"
+    assert (runs[0].worked_s, runs[0].usd) == (None, None)          # nothing written, no call: no number
+
+
+def test_a_run_says_how_long_it_was_at_work_and_what_it_cost_as_its_report_does(built, settings):
+    """D896. The time it waited for the owner is no work; a run that goes on has been at work since its last line, unless it waits now."""
+    T0 = 1_798_000_000
+    line = lambda s, **row: json.dumps({"at": iso_z(T0 + s), **row})
+    waits, goes = {"t": "node", "fn": "identity", "status": "waiting_on_you"}, {"t": "node", "fn": "identity", "status": "running"}
+
+    def run(n: int, dept: str, status: str, *lines: str, summary: dict | None = None):
+        name = f"j2-20261221-10000{n}-aaaa"
+        add_task(built, n, dept, status, run=name, created=n, started=T0)
+        home = folder(settings, dept) / "runs" / name
+        home.mkdir(parents=True)
+        (home / "events.jsonl").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        if summary is not None:
+            (home / "summary.json").write_text(json.dumps({"run": name, **summary}), encoding="utf-8")
+
+    run(1, "web", "done", line(0, t="run.started"), line(60, **waits), line(360, **goes), line(600, t="run.ended"), summary={"budget": {"usd": {"used": 4.1}}})
+    run(2, "web", "running", line(0, t="run.started"), line(60, **waits), line(360, **goes), line(400, t="say"))
+    run(3, "sales", "waiting_user", line(0, t="run.started"), line(50, **waits))
+    built.sql("INSERT INTO usage_ledger(task_id, provider, purpose, at, seconds, usd) VALUES ('tsk_000000000001','claude','x',1,1,3.5),('tsk_000000000002','claude','x',1,1,0.8),('tsk_000000000002','stub','x',1,1,9.0)")
+    store = DepartmentStore(built.db, settings.data_dir, FakeClock(T0 + 1000, step=0))
+    (two, one), (three,) = store.runs("web"), store.runs("sales")
+    assert (one.worked_s, one.usd) == (300, 4.1)                    # the engine set 0.60 aside for a call that was cut off
+    assert (two.worked_s, two.usd) == (700, 0.8)                    # 1000 s, 300 of them waited
+    assert (three.worked_s, three.usd) == (50, None)
 
 
 def add_step(env, task: str, dept: str, ref: str, state: str):

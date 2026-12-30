@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MapGroup, MapWorkflow } from '../api/runMap'
-import { CROWD, buildNest, enter, flowsIn, leave, pathTo, through } from '../screens/team/map/nest'
+import { CROWD, around, buildNest, enter, flowsIn, leave, pathTo, stateOfKids, through } from '../screens/team/map/nest'
 import type { Nest, NestNode, Now } from '../screens/team/map/nest'
 
 const flow = (id: string, o: Partial<MapWorkflow> = {}): MapWorkflow => ({
@@ -69,7 +69,9 @@ describe('the circles tell the truth about the run', () => {
           const w = n.flow
           if (n.kind === 'flow' && w) {
             if (n.state === 'done' && !(w.status === 'done' && w.checks.passed === w.checks.run && w.atoms !== 'verify_failed')) wrong(`${w.id} is green`)
-            if (w.status === 'failed' && !w.later && !r.now.asks.has(w.id) && !(r.now.live && r.now.busy.has(w.id)) && n.state !== 'bad') wrong(`${w.id} failed and says ${n.state}`)
+            const failed = w.status === 'failed' || w.atoms === 'verify_failed' || w.checks.passed < w.checks.run
+            // it stays red while a builder fixes it
+            if (failed && !w.later && w.status !== 'superseded' && !r.now.asks.has(w.id) && n.state !== 'bad') wrong(`${w.id} failed and says ${n.state}`)
             if (!r.now.live && n.state === 'live') wrong(`${w.id} is at work in a run that ended`)
           } else if (n.kind === 'versions') {
             if (n.state !== n.kids.find((k) => k.id === w?.id)?.state) wrong(`${n.id} does not say what its newest version says`)
@@ -77,6 +79,11 @@ describe('the circles tell the truth about the run', () => {
         }
       }),
     ).toEqual([])
+  })
+
+  it('what needs you speaks first for a circle, then what failed, then what is at work', () => {
+    const says = (...states: Array<NestNode['state']>): string => stateOfKids(states.map((state) => ({ state }) as NestNode))
+    expect([says('done', 'live', 'bad', 'ask'), says('next', 'live', 'bad'), says('next', 'stop', 'live'), says('next', 'stop'), says('done', 'off'), says('off')]).toEqual(['ask', 'bad', 'live', 'stop', 'done', 'off'])
   })
 
   it('a circle counts the workflows that still count, and says how many are built', () => {
@@ -155,6 +162,21 @@ describe('where you stand', () => {
           const way = [n]
           while (way.length < 9 && way[way.length - 1] !== nest.root) way.push(leave(way[way.length - 1] as NestNode))
           if (names(way).reverse().join() !== names(pathTo(n)).join() || leave(nest.root) !== nest.root) wrong(`out of ${n.id}: ${names(way)}`)
+        }
+      }),
+    ).toEqual([])
+  })
+})
+
+describe('the way to a workflow that is opened', () => {
+  it('the circles come to the one that shows it beside others; you stay when you stand in it, and when nobody knows it', () => {
+    expect(
+      faultsOf((_, nest, wrong) => {
+        const all = everyNode(nest.root)
+        for (const [i, n] of all.entries()) {
+          const at = all[(i * 7 + 3) % all.length] as NestNode, to = around(nest, at, n.id)
+          if (pathTo(at).includes(n) ? to !== at : !to.kids.includes(n)) wrong(`from ${at.id} to ${n.id}: ${to.id}`)
+          if (around(nest, at, 'W-none') !== at) wrong(`from ${at.id} to nowhere`)
         }
       }),
     ).toEqual([])

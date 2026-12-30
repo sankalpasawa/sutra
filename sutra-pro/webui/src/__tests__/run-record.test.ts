@@ -9,6 +9,7 @@ import type { MapWorkflow } from '../api/runMap'
 import { mapTeamState } from '../api/teamRun'
 import type { TeamState } from '../api/teamRun'
 import { fileKind, parseTable } from '../lib/files'
+import { beganAt } from '../lib/when'
 import { charterText } from '../screens/team/files/charter'
 import { copiesOf } from '../screens/team/files/copies'
 import { around, diffLines } from '../screens/team/files/diff'
@@ -19,15 +20,16 @@ import { countsOf, firstOpen, rowsOf } from '../screens/team/plan/planRows'
 import { sideBySide } from '../screens/team/plan/sideBySide'
 import { changeLine, copyKind, mainFile } from '../screens/team/result/record'
 import { readView, writeView } from '../screens/team/run/address'
-import { eventsOf, lastMoment, workedSeconds } from '../screens/team/run/events'
-import { beganAt, dater, handsOf } from '../screens/team/run/hands'
+import { eventsOf, lastMoment } from '../screens/team/run/events'
+import { dater, goesOn, handsOf, momentsOf } from '../screens/team/run/hands'
+import { upNext } from '../screens/team/run/Strip'
 import { standingOf } from '../screens/team/run/standing'
 import type { Facts } from '../screens/team/run/standing'
-import { T0, call, file, flow, live, said } from '../test/runKit'
+import { T0, call, file, flow, live, runAt, said } from '../test/runKit'
 import fixture from '../test/fixtures/teamState.web-design.json'
 import res from '../test/fixtures/teamResult.web-design.json'
 
-const RUN = 'j2-20261201-090000-cafe'
+const RUN = runAt(T0)
 const at = (hhmmss: string): number => T0 + (Number(hhmmss.slice(0, 2)) - 9) * 3600 + Number(hhmmss.slice(3, 5)) * 60 + Number(hhmmss.slice(6, 8))
 const st = (over: Record<string, unknown> = {}): TeamState => mapTeamState({ ...fixture, run_id: RUN, chat: [], paused: null, ...over })
 const nestOf = (flows: MapWorkflow[], busy: string[] = [], working = true): Nest =>
@@ -40,7 +42,8 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 
 describe('when a run began, and the days of its clock times', () => {
-  it('reads the moment from the id, and nothing from an id of another shape', () => {
+  it('reads the moment from the id, which is written in UTC, and nothing from an id of another shape', () => {
+    expect(beganAt('j2-20261201-090000-cafe')).toBe(Date.UTC(2026, 11, 1, 9) / 1000)
     expect(beganAt(RUN)).toBe(T0)
     expect(beganAt('r_1')).toBeNull()
   })
@@ -67,19 +70,27 @@ describe('the builders', () => {
   })
 })
 
-describe('how long the team worked', () => {
-  it('counts from the request to the end, with the waits for a check between two calls', () => {
-    expect(workedSeconds(st({ call_log: [call(1, 'W-1', '09:10:00', 300), call(2, 'W-1', '09:15:00', 60)] }), [], false, at('18:00:00'))).toBe(15 * 60)
+describe('a run that goes on from an earlier one', () => {
+  const DAY = 86_400, day0 = runAt(T0 - 7 * DAY), day1 = runAt(T0 - DAY + 60)
+  // three parts: a week ago, yesterday, and today; the engine names the part before in the first line of each
+  const chat = [
+    said(1, 'user', 'Build it', '09:00:05'), said(2, 'system', 'Stopped: stopped on request', '22:05:00'), said(3, 'identity', 'Late.', '00:10:00'),
+    said(4, 'system', `Continuing run ${day0}, which stopped before it finished: the team keeps its charter`, '09:01:00'), said(5, 'user', 'Build it', '09:01:01'),
+    said(6, 'system', `Continuing from run ${day1}: the team keeps its charter`, '09:00:02'), said(7, 'user', 'And a map', '09:00:03'),
+  ]
+  it('every row has the day of the part that it was written in', () => {
+    expect(momentsOf(RUN, chat)).toEqual([T0 - 7 * DAY + 5, at('22:05:00') - 7 * DAY, at('00:10:00') - 6 * DAY, T0 - DAY + 60, T0 - DAY + 61, T0 + 2, T0 + 3])
+    expect(momentsOf(RUN, [said(1, 'user', 'Continuing run j2-20200101-000000-aaaa, please')])).toEqual([T0 + 5]) // only the engine's own line counts
+    expect([goesOn(chat), goesOn(chat.slice(0, 3))]).toEqual([true, false])
   })
-  it('leaves out the night between a stop and the next go', () => {
-    const state = st({ call_log: [call(1, 'W-1', '09:10:00', 600), call(2, 'W-2', '18:30:00', 300)] })
-    expect(workedSeconds(state, [], false, 0)).toBe(10 * 60 + 5 * 60)
-  })
-  it('a call that is still open counts until now', () => {
-    expect(workedSeconds(st({ call_log: [call(1, 'W-1', '09:05:00', 300)], live: live({ 'W-2': at('09:05:00') }) }), [], true, at('10:05:00'))).toBe(65 * 60)
-  })
-  it('is not known for a run without times', () => {
-    expect(workedSeconds(st({ run_id: 'r_1' }), [], false, 0)).toBeNull()
+  it('what happened stands in its order, the oldest part last, and the last sign of life is one of the newest part', () => {
+    const state = st({ call_log: [call(1, 'adaptation', '09:03:00', 60)] })
+    const events = eventsOf({ state, chat, nest: null, hands: handsOf(state) })
+    expect(events.map((e) => [e.before, e.at - T0])).toEqual([
+      ['You wrote:', 3], ['The run went on with your request.', 61 - DAY], ['The Chief of Staff wrote:', at('00:10:00') - T0 - 6 * DAY],
+      ['You stopped the run.', at('22:05:00') - T0 - 7 * DAY], ['You sent the request.', 5 - 7 * DAY],
+    ])
+    expect(lastMoment(state, chat)).toBe(at('09:03:00'))
   })
 })
 
@@ -179,6 +190,14 @@ describe('how a run stands', () => {
   })
 })
 
+describe('what comes next', () => {
+  it('is what reads only work that is built, being built or being fixed', () => {
+    const waiting = (id: string, ...reads: string[]): MapWorkflow => flow(id, { status: 'registered', checks: { passed: 0, run: 0 }, reads })
+    const nest = nestOf([flow('W-1'), flow('W-2', { checks: { passed: 1, run: 3 } }), flow('W-3', { status: 'running' }), waiting('W-4', 'W-1', 'W-2', 'W-3'), waiting('W-5', 'W-4'), waiting('W-6')], ['W-2', 'W-3'])
+    expect(upNext(nest).map((n) => n.id)).toEqual(['W-4', 'W-6'])
+  })
+})
+
 describe('the plan as rows', () => {
   const nest = nestOf([flow('W-1'), flow('W-2', { status: 'superseded' }), flow('W-2-1', { revises: 'W-2' }), flow('W-3', { name: 'Send letters', status: 'registered' })], ['W-3'])
   it('counts by state, and finds by word or state', () => {
@@ -221,8 +240,12 @@ describe('the files of a run', () => {
     expect(tree.papers.map((f) => f.name)).toEqual(['Product requirements', 'Charter'])
     expect(tree.records.map((f) => f.path)).toEqual(['audits.json'])
   })
-  it('opens on what is being written, else on the result', () => {
-    expect(firstFile(fileTree(nest, list, state), new Map(), list.deliverables)).toBe('site/index.html')
+  it('opens on what is being written, also when it is written again because a check failed, else on the result', () => {
+    const atWork = handsOf(st({ status: 'running', live: live({ 'W-2': at('09:20:00') }) })), notes = [list.deliverables[1]!]
+    expect(firstFile(fileTree(nest, list, state), atWork, notes)).toBe('site/index.html')
+    const again = nestOf([flow('W-1', { files: [file('notes.md')] }), flow('W-2', { files: [file('site/index.html')], checks: { passed: 1, run: 2 } })], ['W-2'])
+    expect(firstFile(fileTree(again, list, state), atWork, notes)).toBe('site/index.html')
+    expect(firstFile(fileTree(nest, list, state), new Map(), notes)).toBe('notes.md')
     const done = nestOf([flow('W-1', { files: [file('a.py'), file('notes.md')] })], [], false)
     expect(firstFile(fileTree(done, list, state), new Map(), [list.deliverables[1]!])).toBe('notes.md')
     expect(firstFile(fileTree(null, null, state), new Map(), [])).toBe('')

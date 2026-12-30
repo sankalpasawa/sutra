@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import type { DepartmentWire } from '../api/orgTeams'
@@ -8,11 +8,11 @@ import { ArchivedBanner } from '../components/ArchivedBanner'
 import { LinkButton } from '../components/ui/Button'
 import { Failed, Nothing, Waiting } from '../components/ui/States'
 import { useArchivedBanner } from '../hooks/useArchivedBanner'
-import { useArtifacts, useRunMap, useTeamDept, useTeamRun } from '../hooks/useTeamRun'
+import { useArtifacts, useRunMap, useTeamDept, useTeamRun, useWorked } from '../hooks/useTeamRun'
 import { teamRoute } from '../lib/routes'
 import { RunContext } from './team/RunContext'
 import type { Run, RunTab, RunView } from './team/RunContext'
-import { buildNest } from './team/map/nest'
+import { around, buildNest, enter } from './team/map/nest'
 import { MapView } from './team/map/MapView'
 import { FilesView } from './team/files/FilesView'
 import { PageView } from './team/page/PageView'
@@ -24,7 +24,7 @@ import { RunBar } from './team/run/RunBar'
 import { StopNote } from './team/run/StopNote'
 import { Strip, useMinute } from './team/run/Strip'
 import { readView, writeView } from './team/run/address'
-import { handsOf } from './team/run/hands'
+import { goesOn, handsOf } from './team/run/hands'
 import { isReady, isSend, standingOf } from './team/run/standing'
 import { useWide } from './team/run/useWide'
 import { RunSide } from './team/side/RunSide'
@@ -95,10 +95,17 @@ function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWi
   const hasResult = isReady(state) || isSend(state)
   const tabs = useMemo((): RunTab[] => [...(hasResult ? (['result'] as const) : []), 'map', ...(state.page && !hasResult ? (['page'] as const) : []), 'plan', 'files'], [hasResult, state.page])
   const view = useMemo(() => readView(params, { tabs, docs: state.docsetFiles, wide }), [params, tabs, state.docsetFiles, wide])
+  const tree = useRef(nest)
+  tree.current = nest
   const go = useCallback(
     (to: Partial<RunView>) => {
-      const next = { ...view, ...to }
-      if (to.tab !== undefined && to.tab !== 'map' && to.at === undefined) Object.assign(next, { at: '', through: false })
+      const next = { ...view, ...to }, now = tree.current
+      if (to.at === undefined && to.tab !== undefined && to.tab !== 'map') Object.assign(next, { at: '', through: false })
+      else if (to.at === undefined && now && next.tab === 'map' && !next.through && to.of && (to.side === 'workflow' || to.side === 'agent')) {
+        // the circles come to the workflow that opens at the right
+        const place = around(now, enter(now, now.root, view.at), to.of)
+        next.at = place === now.root ? '' : place.id
+      }
       setParams((prev) => writeView(prev, next, wide), { replace: next.at === view.at })
     },
     [view, wide, setParams],
@@ -117,7 +124,8 @@ function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWi
     onDept()
   }, [reload, readMap, onDept])
 
-  const now = useMinute(standing.kind === 'working')
+  const working = standing.kind === 'working'
+  const worked = useWorked(deptId, state.runId, standing.kind, working, useMinute(working))
   const value = useMemo(
     (): Run => ({ deptId, name, dept, run, state, chat, asks, archived: archived.archived, map, mapError: error, nest, hands, standing, made, view, go, setHeadline, ask, asked, reload: again, expect }),
     [deptId, name, dept, run, state, chat, asks, archived.archived, map, error, nest, hands, standing, made, view, go, ask, asked, again, expect],
@@ -148,12 +156,12 @@ function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWi
           <ArchivedBanner archived={archived.archived} note={archived.note} />
           {begun ? (
             <>
-              <Headline standing={standing} words={view.tab === 'map' || view.tab === 'result' ? words : null} state={state} chat={chat} now={now} />
-              <StopNote />
+              <Headline standing={standing} words={view.tab === 'map' || view.tab === 'result' ? words : null} usd={state.usd} worked={worked} since={goesOn(chat)} />
+              {(view.tab !== 'map' || !nest) && <StopNote />}
               <div className="run-body" data-tab={view.tab}>
                 {view.tab === 'result' ? <ResultView /> : view.tab === 'page' ? <PageView /> : view.tab === 'plan' ? <PlanView /> : view.tab === 'files' ? <FilesView /> : <MapView />}
               </div>
-              {strip && <Strip live={standing.kind === 'working'} />}
+              {strip && <Strip live={working} />}
             </>
           ) : (
             <Idle />

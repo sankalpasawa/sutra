@@ -56,18 +56,17 @@ export const tagOf = (id: string): string => id.replace(/^(?:.*\/)?W-/, 'W')
 /** A later workflow took its place: it is kept in the picture, and counts no more. */
 const replaced = (w: MapWorkflow): boolean => w.later !== '' || w.status === 'superseded'
 
-/** The state of one workflow. Green needs both: it is built, and no check of it failed. */
+/** The state of one workflow. Green needs both: it is built, and no check of it failed. One whose check failed stays red while a builder fixes it. */
 export function stateOfFlow(w: MapWorkflow, now: Now): State {
   if (replaced(w)) return 'off'
   if (now.asks.has(w.id)) return 'ask'
-  const failed = w.checks.run > w.checks.passed || w.atoms === 'verify_failed' || w.status === 'failed'
+  if (w.checks.run > w.checks.passed || w.atoms === 'verify_failed' || w.status === 'failed') return 'bad'
   if (now.live && (now.busy.has(w.id) || w.status === 'running')) return 'live'
-  if (failed) return 'bad'
   if (w.status === 'done') return 'done'
   return w.status === 'running' ? 'stop' : 'next'
 }
 
-const WORST: readonly State[] = ['bad', 'ask', 'live', 'stop', 'next']
+const WORST: readonly State[] = ['ask', 'bad', 'live', 'stop', 'next']
 /** What a circle with circles in it says: the most urgent state of those that still count, and done only when all of them are. */
 export function stateOfKids(kids: readonly NestNode[]): State {
   const counted = kids.filter((k) => k.state !== 'off')
@@ -206,6 +205,11 @@ export const enter = (nest: Nest, at: NestNode, id: string): NestNode => nest.by
 export const teamOf = (node: NestNode): NestNode | null => pathTo(node).find((n) => n.kind === 'team') ?? null
 /** One step out. The whole run stays the whole run. */
 export const leave = (at: NestNode): NestNode => at.parent ?? at
+/** The circle that shows `id` among the ones beside it. You stay `at` when you stand in it, or when the tree has none of that name. */
+export function around(nest: Nest, at: NestNode, id: string): NestNode {
+  const n = nest.byId.get(id)
+  return !n?.parent || pathTo(at).includes(n) ? at : n.parent
+}
 
 /** The workflows inside a circle (a workflow has itself). */
 export const flowsIn = (node: NestNode): NestNode[] => (node.kind === 'flow' ? [node] : node.kids.flatMap(flowsIn))

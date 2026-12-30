@@ -3,6 +3,7 @@ import type { TeamState } from '../../../api/teamRun'
 import { baseName } from '../../../lib/files'
 import { flowsIn } from '../map/nest'
 import type { Nest, NestNode } from '../map/nest'
+import { atIt } from '../run/hands'
 import type { Hand } from '../run/hands'
 
 export interface TreeFile {
@@ -68,7 +69,7 @@ export function fileTree(nest: Nest | null, list: FileList | null, state: Pick<T
 export function firstFile(tree: FileTree, hands: ReadonlyMap<string, Hand>, results: readonly RunFile[]): string {
   const files = filesOf(tree.made)
   const began = (f: TreeFile): number => hands.get(f.by?.id ?? '')?.from ?? Infinity
-  const live = files.filter((f) => f.by?.state === 'live').sort((a, b) => began(a) - began(b))[0]
+  const live = files.filter((f) => atIt(hands, f.by?.id ?? '')).sort((a, b) => began(a) - began(b))[0]
   const result = files.find((f) => results.some((r) => r.file === f.path))
   return (live ?? result ?? files[0] ?? tree.papers[0])?.path ?? ''
 }

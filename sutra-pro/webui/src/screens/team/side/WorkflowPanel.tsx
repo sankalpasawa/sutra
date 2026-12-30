@@ -15,6 +15,7 @@ import { libraryRoute, rawRoute } from '../../../lib/routes'
 import { useRun } from '../RunContext'
 import { through } from '../map/nest'
 import type { Nest, NestNode } from '../map/nest'
+import { atIt } from '../run/hands'
 import { CheckRow, Coming, Diamond, FlowLine, Foot, Group, Line, NotRead, Part } from './parts'
 import { useRead } from './useRead'
 import { dollars, nameOf, runsOn, sentence, several, stampOf, standsNow } from './words'
@@ -52,20 +53,21 @@ function Flow({ n, nest, onClose, onAsk }: { n: NestNode; nest: Nest; onClose: (
   const { read, again } = useRead(() => fetchFlow(deptId, n.id, run), `${n.id}|${n.state}|${stampOf(state)}`)
   const detail = read.status === 'ready' ? read.data : null
   const hand = hands.get(n.id)
+  const busy = atIt(hands, n.id)
   const { made, from, readers } = through(nest, n)
   const open = (to: NestNode): void => go({ side: 'workflow', of: to.id })
   const others = n.parent?.kind === 'versions' ? n.parent.kids.filter((k) => k !== n) : []
   const checks = detail?.checks ?? []
   const known = checks.length > 0 ? { passed: checks.filter((c) => c.met === true).length, all: checks.length } : { passed: n.flow?.checks.passed ?? 0, all: n.flow?.checks.run ?? 0 }
   const wrong = checks.filter((c) => c.met === false)
-  const now = standsNow(n, hand, waitsFor(n, nest), Date.now() / 1000, state.status === 'running' && state.live.some((l) => l.key === n.id), wrong.length > 0 || (checks.length > 0 && checks.every((c) => c.met)) ? wrong.length : undefined)
+  const now = standsNow(n, hand, waitsFor(n, nest), Date.now() / 1000, busy, wrong.length > 0 || (checks.length > 0 && checks.every((c) => c.met)) ? wrong.length : undefined)
   const rest = checks.filter((c) => !wrong.includes(c))
   const purpose = sentence(detail?.purpose || n.flow?.purpose || '')
 
   return (
     <SidePanel
       label={`${n.tag} ${n.name}`}
-      sign={hand && n.state !== 'off' ? <Face kind="builder" size={26} no={hand.builder} state={n.state === 'live' ? 'work' : n.state === 'ask' ? 'wait' : 'idle'} /> : <Mark state={n.state} />}
+      sign={hand && n.state !== 'off' ? <Face kind="builder" size={26} no={hand.builder} state={busy ? 'work' : n.state === 'ask' ? 'wait' : 'idle'} /> : <Mark state={n.state} />}
       title={<Wf tag={n.tag} name={n.name} />}
       onClose={onClose}
       foot={
@@ -156,7 +158,7 @@ function Flow({ n, nest, onClose, onAsk }: { n: NestNode; nest: Nest; onClose: (
         </Part>
       )}
 
-      <Made detail={detail} cost={hand?.usd} going={n.state === 'live'} />
+      <Made detail={detail} cost={hand?.usd} going={busy} />
       {detail && detail.asked.length > 0 && <Asked rows={detail.asked} me={n.id} nest={nest} onOpen={open} />}
       {others.length > 0 && (
         <Part title="Its other versions">

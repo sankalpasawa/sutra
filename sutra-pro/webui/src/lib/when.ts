@@ -7,6 +7,14 @@ const moment = (at: string | number | null | undefined): Date | null => {
   return Number.isNaN(d.getTime()) ? null : d
 }
 
+/** When a run began (Unix seconds), from its id "j2-20260512-140200", which the engine writes in UTC; null for an id of another shape. */
+export function beganAt(runId: string): number | null {
+  const m = /^j2-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)/.exec(runId)
+  if (!m) return null
+  const [y, mo, d, h, mi, s] = m.slice(1).map(Number) as [number, number, number, number, number, number]
+  return Date.UTC(y, mo - 1, d, h, mi, s) / 1000
+}
+
 /** The clock time of a moment ("15:34"). A number is a Unix time in seconds, as the server writes it; '' when there is no moment. */
 export function clock(at: string | number | null | undefined): string {
   const d = moment(at)

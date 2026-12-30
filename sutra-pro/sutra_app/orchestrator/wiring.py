@@ -159,7 +159,7 @@ def build_services(settings: Settings, *, connector: Any = None, launcher: Any =
     db = Database(settings.db_path, bus.publish, clock=clock)
     graph = GraphStore(db)
     chats = ChatStore(db)
-    departments = DepartmentStore(db, settings.data_dir)
+    departments = DepartmentStore(db, settings.data_dir, clock)
     chart = ChartStore(db, graph=graph, chats=chats, data_dir=settings.data_dir, departments=departments, ids=ids)
     atoms = AtomStore(db, chats=chats, graph=graph, scrub=lambda text: scrubbed(text, redactor))      # a turn's words and reply are the model's text (D157)
     usage = UsageStore(db, chats=chats)

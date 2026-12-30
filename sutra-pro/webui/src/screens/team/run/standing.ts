@@ -6,6 +6,7 @@ import { day, howLong } from '../../../lib/when'
 import type { NestNode, Nest } from '../map/nest'
 import { flowsIn } from '../map/nest'
 import { SIGNED_OUT, lastMoment } from './events'
+import { atIt } from './hands'
 import type { Hand } from './hands'
 
 /** How a run stands, in one word: what the badge says, which button the bar has, and whether there is a result to look at. */
@@ -55,11 +56,9 @@ export function questionOf({ state, chat, asks }: Pick<Facts, 'state' | 'chat' |
   return asks[0] ? questionBody(asks[0].text) : ''
 }
 
-/** The workflow whose checks failed most recently and that still counts: the one worth a sentence. */
-export function failing(nest: Nest | null): NestNode | null {
-  const bad = nest ? flowsIn(nest.root).filter((n) => n.state !== 'off' && n.flow !== null && n.flow.checks.run > n.flow.checks.passed) : []
-  return bad.find((n) => n.state === 'live') ?? bad[0] ?? null
-}
+/** The workflow whose checks failed and that a builder is fixing now: the one worth a sentence. */
+export const mending = (nest: Nest | null, hands: ReadonlyMap<string, Hand>): NestNode | null =>
+  (nest && flowsIn(nest.root).find((n) => n.state === 'bad' && atIt(hands, n.id) && n.flow !== null && n.flow.checks.run > n.flow.checks.passed)) ?? null
 
 /** How the run stands, from its record alone. The counts are those of the tree of circles, so the map and the plan say the same. */
 export function standingOf(f: Facts): Standing {
@@ -80,10 +79,10 @@ export function standingOf(f: Facts): Standing {
     return at('ready', 'done', 'Ready', left ? `${name} is done, with something left open.` : `${name} is ready.`, sure || built, 5)
   }
   if (isRunning(state)) {
-    const crew = nest ? flowsIn(nest.root).filter((n) => n.state === 'live') : [], bad = failing(nest)
+    const crew = nest ? flowsIn(nest.root).filter((n) => n.state === 'live' || (n.state === 'bad' && atIt(hands, n.id))) : [], bad = mending(nest, hands)
     const working = (h1: string, sub: string): Standing => at('working', state.quietS === null ? 'live' : 'wait', state.quietS === null ? 'Working' : 'Waiting', h1, sub)
     if (state.quietS !== null) return working('Nothing moves at the moment.', `No one has been at work for ${howLong(state.quietS)}. ${built}`.trim())
-    if (bad && bad.state === 'live') {
+    if (bad) {
       const n = bad.flow!.checks.run - bad.flow!.checks.passed, who = hands.get(bad.id)?.builder
       return working(n === 1 ? `A check failed in ${bad.tag} ${bad.name}.` : `The Reviewer found ${n} faults in ${bad.tag} ${bad.name}.`, `${who ? `Builder ${who}` : 'A builder'} is fixing ${n === 1 ? 'it' : 'them'}. ${built}`.trim())
     }

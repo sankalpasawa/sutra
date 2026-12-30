@@ -21,6 +21,8 @@ export const TEAM = 'web-design'
 export const TASK = 'tsk_0123456789ab'
 /** The run of the fixture began at 09:00:00 on 1 December 2026, by the clock of this computer. */
 export const T0 = new Date(2026, 11, 1, 9, 0, 0).getTime() / 1000
+/** The id of a run that began at that moment (Unix seconds): the engine writes it in UTC, and the rows of the run by the clock of the computer. */
+export const runAt = (seconds: number, tail = '0001'): string => `j2-${new Date(seconds * 1000).toISOString().slice(0, 19).replace(/[-:]/g, '').replace('T', '-')}-${tail}`
 
 export const file = (path: string): MapFile => ({ path, size: 10, t: '' })
 export const flow = (id: string, over: Partial<MapWorkflow> = {}): MapWorkflow => ({
@@ -80,7 +82,7 @@ export function mountRun(ui: ReactNode, given: Given = {}): Mounted {
     const l = useLocation()
     path = l.pathname + l.search
     const run = useMemo((): Run => {
-      const state = mapTeamState({ ...fixture, ...(g.run ? { saved: g.run, run_id: g.run, status: 'saved' } : {}), ...g.state })
+      const state = mapTeamState({ ...fixture, run_id: runAt(T0), ...(g.run ? { saved: g.run, run_id: g.run, status: 'saved' } : {}), ...g.state })
       const chat = g.chat ?? []
       const dept = { id: TEAM, name: 'sutra-pulse', session_id: 'cs_27a6fc733411', live_task_id: TASK, ...g.dept } as Run['dept']
       const name = dept.name || TEAM
