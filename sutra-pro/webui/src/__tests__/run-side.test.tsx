@@ -34,6 +34,9 @@ const GIVEN: Given = {
   state: { live: live({ 'W-3': T0 + 600 }, 'Writing app/read.py'), call_log: [call(1, 'adaptation', '09:02:00', 60, 0.2), call(2, 'W-1', '09:12:00', 540, 0.5)] },
   chat: [said(1, 'user', 'Build a page', '09:00:01'), said(2, 'identity', '@Requester I have what I need.', '09:01:00')],
 }
+/** What Raw chat has of one agent's calls. */
+const callsOf = (who: string, run: string): string => `GET /api/calls?dept=${TEAM}&run=${run}&fn=${who}&limit=1&order=new`
+const KEPT: RouteTable = Object.fromEntries([['audit', RUN], ['W-3', RUN], ['audit', SAVED]].map(([who, run]) => [callsOf(who!, run!), { total: 4, fns: [{ fn: who, calls: 4, unkept: 1 }] }]))
 const QUIET: RouteTable = { [`GET /api/decisions?dept=${TEAM}`]: { decisions: [] } }
 
 let h: Harness | null = null
@@ -52,7 +55,7 @@ function Opener(): ReactElement {
   return <button onClick={() => go({ side: 'workflow', of: 'W-1' })}>opener</button>
 }
 function open(given: Given, routes: RouteTable = {}): Mounted {
-  h = routeFetch(routes)
+  h = routeFetch({ ...KEPT, ...routes })
   return mountRun(<><Opener /><RunSide /></>, { ...GIVEN, ...given })
 }
 const panel = async (name: string): Promise<HTMLElement> => screen.findByRole('complementary', { name })
@@ -267,6 +270,13 @@ describe('somebody of the team', () => {
     expect(h!.calls().some((c) => c.url.startsWith('/api/agent-counters'))).toBe(false)
     fireEvent.click(within(p).getByRole('button', { name: 'W3 Read the mail' }))
     expect(page.went).toEqual([{ side: 'workflow', of: 'W-3' }])
+  })
+
+  it('without one kept call there is no session, so no terminal to open', async () => {
+    open({ view: { side: 'agent', of: 'audit' } }, { ...reads('audit', []), [callsOf('audit', RUN)]: { total: 4, unkept: 4, fns: [{ fn: 'audit', calls: 4, unkept: 4 }] } })
+    const p = await panel('Reviewer')
+    await waitFor(() => expect(within(p).queryByRole('button', { name: 'Open in a terminal' })).toBeNull())
+    expect(within(p).getByRole('link', { name: 'Every word of it' })).toBeInTheDocument()
   })
 
   it('its terminal opens in the same column (D891), of the run that is shown, and leads back', async () => {
