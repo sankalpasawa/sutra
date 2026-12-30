@@ -25,7 +25,7 @@ const RULES: { id: RuleId; test: RegExp; fix: string }[] = [
   { id: 'plain-anchor', test: /<a\s[^>]*href=\{?["'`]\/(?!\/)/, fix: 'use <Link to="/..."> from react-router-dom' },
   { id: 'srcdoc', test: /\bsrcdoc\b/i, fix: 'a frame has `src` of a page a team built; a document is a React component (components/ui/FileBody.tsx)' },
   { id: 'html-string', test: /<![dD][oO][cC][tT][yY][pP][eE]|<html[\s>]|<body[\s>]/, fix: 'never build a page as a string; render JSX (markdown through components/chat/markdown.tsx)' },
-  { id: 'md-frame', test: /\bFRAME\b[^=\n]*=\s*new Set\(\s*\[[^\]]*?['"`](?:md|markdown)['"`]/, fix: 'a .md file is shown by markdown.tsx in React, never in a frame (api/catalog.ts viewerFor, screens/team/result.ts fileKind)' },
+  { id: 'md-frame', test: /\bFRAME\b[^=\n]*=\s*new Set\(\s*\[[^\]]*?['"`](?:md|markdown)['"`]/, fix: 'a .md file is shown by markdown.tsx in React, never in a frame (lib/files.ts fileKind)' },
 ]
 
 /** Offences that existed when the gate was added, each owned by the work that removes it. */
@@ -182,17 +182,11 @@ describe('a document is never shown in a frame', () => {
     expect(bad).toEqual([])
   })
 
-  it('no document extension maps to the frame viewer: the Library catalog and the team page both read them in React', async () => {
-    const { viewerFor } = await import('../api/catalog')
-    const { fileKind } = await import('../screens/team/result')
-    for (const ext of ['md', 'markdown', 'csv', 'tsv', 'json', 'txt', 'log', 'py', 'yaml']) {
-      expect(viewerFor(`a/b.${ext}`), `catalog viewerFor .${ext}`).not.toBe('frame')
-      expect(fileKind(`a/b.${ext}`), `team fileKind .${ext}`).not.toBe('frame')
-    }
-    expect(viewerFor('a.md')).toBe('markdown')
+  it('no document extension maps to the frame viewer: every page of the app asks lib/files.ts, and reads them in React', async () => {
+    const { fileKind } = await import('../lib/files')
+    for (const ext of ['md', 'markdown', 'csv', 'tsv', 'json', 'txt', 'log', 'py', 'yaml']) expect(fileKind(`a/b.${ext}`), `.${ext}`).not.toBe('frame')
     expect(fileKind('a.md')).toBe('markdown')
     // the frame is for a page a team built
-    expect(viewerFor('site/index.html')).toBe('frame')
     expect(fileKind('site/index.html')).toBe('frame')
   })
 })

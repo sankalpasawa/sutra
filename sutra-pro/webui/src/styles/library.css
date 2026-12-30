@@ -1,691 +1,81 @@
-/* Library (deck screen 10): template and skill cards. */
+/* library.css: the three shelves of the Library, what opens beside a shelf, a skill's text, and the window that passes something on. What the kit has
+   (styles/kit.css) is not repeated here. Tokens only. */
+.lb .k-bd { padding-top: 10px; gap: 0; }
+.lb-list, .lb-fields, .lb-lines, .lb-results, .lb-checks, .lb-files { margin: 0; padding: 0; list-style: none; }
+.lb-rows { margin: 0 -12px; container-type: inline-size; }
+.lb-rows .th > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lb-rows .k-tr:not(.th) { min-height: 43px; }
+.lb-rows .k-tr > :first-child .k-lk { font-weight: 500; }
+.lb-rows .k-tr .k-lk:hover { text-decoration: none; }
+.lb-line { display: block; }
+.lb-name { gap: 10px; width: 100%; }
+.lb-from { gap: 8px; white-space: nowrap; }
+.lb-passed { gap: 10px; white-space: nowrap; }
+.lb-pager { gap: 6px; margin-top: 12px; font-size: 13px; line-height: 18px; color: var(--muted); }
 
-.lib {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-.lib-top {
-  align-items: flex-end;
-}
-.lib-search {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 9px 14px;
-  width: 260px;
-  max-width: 40vw;
-  background: var(--card);
-  border: 1px solid var(--border2);
-  border-radius: var(--radius);
-  color: var(--muted);
-  font-size: 14px;
-}
-.lib-search:focus-within {
-  border-color: var(--primary);
-}
-.lib-search input {
-  border: 0;
-  background: transparent;
-  color: var(--fg);
-  font: inherit;
-  width: 100%;
-  outline: none;
-}
-.lib-search input::placeholder {
-  color: var(--muted);
-}
-.lib-scroll {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-  padding: 22px 32px 40px;
-}
+/* ---- what opens beside a shelf ---- */
+.lb-lead { gap: 14px; }
+.lb-acts { gap: 8px; flex-wrap: wrap; }
+.lb-part { gap: 8px; }
+.lb-list { display: flex; flex-direction: column; gap: 6px; }
+.lb-list li { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
+.lb-list li > .k-mark { margin-top: 2px; }
+.lb-uses li { align-items: center; min-height: 24px; }
+.lb-uses li > .k-mark { margin-top: 0; }
+.lb-uses .iconbtn { width: 24px; height: 24px; }
+.lb-under { text-decoration: underline; text-decoration-color: var(--border2); text-underline-offset: 3px; }
+.lb-fields li { padding: 7px 0; }
+.lb-fields li + li { border-top: 1px solid var(--border); }
+.lb-code { margin-right: 4px; font-family: var(--font-mono); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+.lb-bars { display: grid; grid-template-columns: 96px 1fr auto; align-items: center; gap: 8px 10px; }
+.lb-lines { gap: 8px; }
+.lb-lines .k-lk { overflow-wrap: anywhere; }
+.lb-lines li > .k-lk { text-decoration: underline; text-decoration-color: var(--border2); text-underline-offset: 3px; }
+.lb-command { display: block; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); white-space: pre-wrap; overflow-wrap: anywhere; }
+.lb-results li { gap: 10px; min-height: 28px; }
+.lb-results .iconbtn { width: 24px; height: 24px; }
+.lb-sign { display: inline-flex; flex: none; }
+.lb-data > .ui-disc-head { padding: 0; }
+.lb-json { max-height: 320px; margin-top: 6px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card); overflow: auto; }
 
-.grouphd {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  margin: 6px 2px 13px;
-  flex-wrap: wrap;
-}
-.grouphd h2 {
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 17px;
-}
-.grouphd .desc {
-  font-size: 13px;
-  color: var(--muted);
-}
+/* ---- the text of a skill ---- */
+.lb-read { display: flex; align-items: flex-start; gap: 48px; padding-top: 6px; }
+.lb-read > article { flex: 1; min-width: 0; max-width: 700px; }
+.lb-read h1 { margin-bottom: 8px; font-size: 24px; line-height: 30px; font-weight: 600; letter-spacing: -0.015em; color: var(--fg); overflow-wrap: anywhere; }
+.lb-read .md-doc { font-size: 14px; line-height: 24px; }
+.lb-read .md-doc p code, .lb-read .md-doc li code { white-space: nowrap; }
+.lb-read > aside { position: sticky; top: 0; width: 260px; flex: none; gap: 20px; }
 
-.grid {
-  display: grid;
-  gap: 14px;
-  align-items: stretch;
-}
-.grid-tpl {
-  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-}
-.grid-skl {
-  grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr));      /* one track that shrinks to a narrow window */
-  margin-bottom: 8px;
-}
+/* ---- pass something on ---- */
+.lb-checks { gap: 12px; padding: 14px 16px; }
+.lb-checks li { gap: 12px; }
+.lb-gap { width: 15px; flex: none; }
+.lb-files { max-height: 200px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); overflow-y: auto; }
+.lb-files li { display: flex; gap: 12px; padding: 2px 0; }
 
-/* A Library card is the shared `.card` primitive (layout.css: a shrinkable flex column whose `.card-foot` is pinned to the bottom) in this grid;
-   what is added here is only its look. Alignment contract (audit rule R10): one grid row = one height, the foot pinned to the bottom,
-   a name of at most two lines, a meta line of at most three, and the rule badges in ONE fixed column. */
-.grid > .card {
-  gap: 10px;
-  padding: 16px 17px;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  transition: box-shadow 0.15s ease, border-color 0.15s ease;
-}
-.grid > .card:hover {
-  box-shadow: var(--shadow);
-  border-color: var(--border2);
-}
-/* the entry a link opened the Library on (`?entry=`): the one card the address names */
-.grid > .card[aria-current='true'] {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 1px var(--primary);
-}
-.crow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.crow .pill {
-  min-width: 0;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.ver {
-  flex: none;
-  margin-left: auto;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.cname {
-  font-weight: 600;
-  font-size: 16px;
-  line-height: 1.3;
-  min-height: calc(2 * 1.3em);
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-/* opened from a part that used an earlier version: that version comes first, with its own way in */
-.skill-used {
-  display: grid;
-  gap: 6px;
-  justify-items: start;
-  margin: 0 0 10px;
-  padding: 10px 12px;
-  background: var(--sel);
-  border-radius: var(--radius-sm);
-}
-.skill-used p {
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--fg);
-}
-.skill-used-head {
-  font-weight: 600;
-}
-/* a line that says how this list was opened, or which version a run used */
-.skill-arrived {
-  margin: 0 0 10px;
-  font-size: 12.5px;
-  color: var(--muted);
-}
-.skill-arrived a,
-.skill-arrived .linkbtn {
-  color: var(--link);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  background: none;
-  border: 0;
-  padding: 0;
-  font: inherit;
-  cursor: pointer;
-}
-/* a card whose next line is its own description: the name takes the height it needs, never two lines kept empty */
-.cname.tight {
-  min-height: 0;
-}
-/* a skill's name opens its text: it reads as the card's title, and says it is a link only when pointed at or focused */
-.cname.skill-open {
-  color: inherit;
-  text-decoration: none;
-}
-.cname.skill-open:hover,
-.cname.skill-open:focus-visible {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-/* the link that opens a skill's text: it looks like a link at rest */
-.rule-more .skill-read {
-  color: var(--link);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-/* a footer whose maker line may be long (a workflow and a run id): it wraps onto a second line, it is never cut */
-.card-foot.wraps {
-  flex-wrap: wrap;
-}
-.card-foot.wraps .by {
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-.rule-more code {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-}
-/* a command to copy: on its own line, in a box, and one click selects all of it */
-/* what opens under "Ready for its test": a sentence, the command, a button that copies it */
-.skill-test {
-  display: grid;
-  gap: 6px;
-  justify-items: start;
-  color: var(--muted);
-  font-size: 12.5px;
-  line-height: 1.4;
-}
-.skill-test > :first-child {
-  scroll-margin: 12px 0 32px;
-}
-.skill-test p {
-  margin: 0;
-}
-.skill-test code.skill-cmd,
-.rule-more code.skill-cmd {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  overflow-wrap: anywhere;
-  display: block;
-  justify-self: stretch;
-  margin-top: 0;
-  padding: 8px 10px;
-  background: var(--sel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  color: var(--fg);
-  user-select: all;
-}
-.cmeta {
-  font-size: 12.5px;
-  color: var(--muted);
-  line-height: 1.4;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.cmeta code {
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  color: var(--muted);
-  background: var(--sel);
-  padding: 1px 5px;
-  border-radius: 5px;
-}
-
-.rules {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  min-width: 0;
-}
-.rule {
-  display: grid;
-  grid-template-columns: 5.25rem minmax(0, 1fr);
-  column-gap: 8px;
-  align-items: baseline;
-  font-size: 13px;
-  line-height: 1.4;
-}
-.rule-text {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.rule-tag {
-  width: 100%;
-  max-width: 5.25rem;
-  justify-self: start;
-  text-align: center;
-  box-sizing: border-box;
-  padding: 1px 7px;
-  border-radius: 6px;
-  font-size: 11px;
-  line-height: 1.4;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-.rule-tag.always {
-  background: color-mix(in srgb, var(--ok) 13%, transparent);
-  color: var(--ok);
-}
-.rule-tag.ask {
-  background: color-mix(in srgb, var(--warn) 13%, transparent);
-  color: var(--warn);
-}
-.rule-tag.never {
-  background: var(--badbg);
-  color: var(--bad);
-}
-
-.foot-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  padding-top: 11px;
-  border-top: 1px solid var(--border);
-}
-.foot-row .by {
-  min-width: 0;
-  margin-left: auto;
-}
-.by {
-  font-size: 12px;
-  color: var(--muted);
-}
-/* how often the item was reused and how new it is: one line that never wraps; it takes the free space itself when no maker is shown */
-.foot-row .reuse {
-  flex: none;
-  margin-left: auto;
-  font-size: 12px;
-  color: var(--muted);
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-.foot-row .by + .reuse {
-  margin-left: 0;
-}
-.origin-badge {
-  flex: none;
-  padding: 2px 9px;
-  border-radius: 999px;
-  font-size: 11.5px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-.origin-base,
-.origin-starter {
-  background: var(--sel);
-  color: var(--link);
-}
-.origin-agent {
-  background: color-mix(in srgb, var(--ok) 13%, transparent);
-  color: var(--ok);
-}
-
-/* ---------- Library: live loading / error / empty states + capped skill rules ---------- */
-.lib-state {
-  color: var(--muted);
-  font-size: 14px;
-  padding: 24px 0;
-}
-.rule-more {
-  color: var(--muted);
-  font-size: 12px;
-  padding-top: 2px;
-}
-
-/* ---------- Library tab: search, origin choice, list, pager ---------- */
-.lib-panel {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-.lib-tab {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-.lib-filters {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 32px 0;
-  min-width: 0;
-}
-.lib-seg {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 3px;
-  background: var(--sel);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-}
-.lib-seg button {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.2;
-  padding: 6px 12px;
-  border-radius: calc(var(--radius) - 3px);
-  cursor: pointer;
-  white-space: nowrap;
-}
-.lib-seg button.on {
-  background: var(--card);
-  color: var(--fg);
-  box-shadow: var(--shadow);
-}
-.lib-pager {
-  flex: none;
-  padding: 0 32px;
-  border-top: 1px solid var(--border);
-}
-.lib-note {
-  font-size: 12.5px;
-  color: var(--muted);
-  margin: 14px 2px 0;
-}
-.lib-how {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--muted);
-}
-.lib-how li {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  min-width: 0;
-}
-.lib-how-text {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: break-word;
-}
-.lib-how-text b {
-  color: var(--fg);
-}
-/* the three steps of how the library fills, numbered and coloured as the deck: 1 Reuse green, 2 Extend blue, 3 Create amber */
-.lib-step {
-  flex: 0 0 20px;
-  width: 20px;
-  height: 20px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  border-radius: 50%;
-  font-size: 11.5px;
-  font-weight: 700;
-  line-height: 1;
-}
-.lib-step.reuse {
-  background: color-mix(in srgb, var(--ok) 13%, transparent);
-  color: var(--ok);
-}
-.lib-step.extend {
-  background: var(--sel);
-  color: var(--link);
-}
-.lib-step.create {
-  background: color-mix(in srgb, var(--warn) 13%, transparent);
-  color: var(--warn);
-}
-.lib-how-tag {
-  margin: 10px 0 0;
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--muted);
-  overflow-wrap: break-word;
-}
-.lib-state p {
-  margin: 0 0 8px;
-}
-.lib-state .lib-empty-head {
-  color: var(--fg);
-  font-weight: 600;
-}
-
-/* ---------- D805: one template's page (opened from a card, a run's "Template:" link, a step's Library row or `?entry=`) ----------
-   Built from the Library's own pieces (.crow, .pill, .origin-badge, .lib-state) and the app's table look (the Logs table's sizes), tokens only. */
-.tpl-page {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-  padding-bottom: var(--space-6);
-}
-.tpl-head {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.tpl-name {
-  margin: 0;
-  font-size: 22px;
-  line-height: 1.25;
-  overflow-wrap: anywhere;
-}
-.tpl-headrow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px 14px;
-}
-.tpl-ver {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--muted);
-}
-.tpl-ver select {
-  font: inherit;
-  color: var(--fg);
-  background: var(--card);
-  border: 1px solid var(--border2);
-  border-radius: var(--radius-sm);
-  padding: 4px 8px;
-}
-.tpl-summary {
-  margin: 0;
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--fg2);
-  font-variant-numeric: tabular-nums;
-}
-.tpl-desc {
-  margin: 0;
-  font-size: 14px;
-  color: var(--fg2);
-  max-width: 72ch;
-}
-.tpl-sub {
-  font-size: 12.5px;
-  color: var(--muted);
-}
-p.tpl-sub {
-  margin: 0;
-}
-.tpl-kicker {
-  margin: 0 0 10px;
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.tpl-link {
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: var(--link);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
-}
-.tpl-mono {
-  font-family: var(--font-mono);
-  font-size: 12.5px;
-}
-.tpl-table-wrap {
-  overflow-x: auto;
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-}
-.tpl-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 13px;
-}
-.tpl-table th {
-  text-align: left;
-  font-weight: 600;
-  color: var(--muted);
-  font-size: 11.5px;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--border2);
-  background: var(--sel);
-  white-space: nowrap;
-}
-.tpl-table td {
-  padding: 9px 12px;
-  border-bottom: 1px solid var(--border);
-  color: var(--fg2);
-  vertical-align: top;
-}
-.tpl-table tbody tr:last-child td {
-  border-bottom: 0;
-}
-.tpl-table .nowrap {
-  white-space: nowrap;
-}
-.tpl-reason {
-  min-width: 260px;
-  max-width: 520px;
-  overflow-wrap: anywhere;
-}
-.tpl-files {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.tpl-versions {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.tpl-vrow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
-  width: 100%;
-  text-align: left;
-  font: inherit;
-  font-size: 13px;
-  color: var(--fg2);
-  background: var(--card);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 9px 12px;
-  cursor: pointer;
-}
-.tpl-vrow:hover {
-  border-color: var(--border2);
-  box-shadow: var(--shadow);
-}
-.tpl-vrow[aria-current='true'] {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 1px var(--primary);
-}
-.tpl-skel-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.tpl-skel {
-  height: 38px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border);
-  background: linear-gradient(100deg, var(--card) 30%, var(--faint) 50%, var(--card) 70%);
-  background-size: 200% 100%;
-  animation: tpl-shimmer 1.3s ease-in-out infinite;
-}
-.tpl-skel-head {
-  height: 84px;
-}
-@keyframes tpl-shimmer {
-  from {
-    background-position: 200% 0;
-  }
-  to {
-    background-position: -200% 0;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .tpl-skel {
-    animation: none;
-  }
-}
-
-/* D805: a template's card is one link to its page: the whole card answers the pointer and the keyboard */
-a.card {
-  color: inherit;
-  text-decoration: none;
-  cursor: pointer;
-}
-.grid > a.card:focus-visible {
-  border-color: var(--primary);
-  box-shadow: 0 0 0 1px var(--primary), var(--shadow);
-}
-/* D805: a template card's footer says more ("not used yet · new today", "used 4× · last 2026-12-01"): it is two lines in every card (the badge and maker,
-   then the use), so it neither runs past the card's edge nor starts higher in one card than in the next (audit rule card-rows) */
-.grid-tpl .foot-row {
-  flex-wrap: wrap;
-  row-gap: 6px;
-}
-.grid-tpl .foot-row .by {
-  flex: 1 1 0;                                  /* takes what the badge leaves and truncates: a long run id never adds a line */
-  text-align: right;
-}
-.grid-tpl .foot-row .reuse {
-  flex: 0 0 100%;                               /* the use words are always the second line, so every card's footer is the same height */
-  margin-left: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* a run id is one token: it never breaks in the middle (the table scrolls sideways instead) */
-.tpl-run {
-  white-space: nowrap;
-}
-/* an output file's path may be long: it wraps, so the Checks column stays in view */
-.tpl-files li {
-  overflow-wrap: anywhere;
-  min-width: 140px;
+/* ---- a narrow window: a row keeps what tells one thing from another, and what is open lies over the list ---- */
+@container (max-width: 960px) {
+  .lb-skills .k-tr { grid-template-columns: minmax(0, 260px) minmax(0, 1fr) 92px 150px; }
+  .lb-skills .k-tr > :nth-child(5) { display: none; }
+  .lb-results-list .k-tr { grid-template-columns: minmax(0, 1fr) minmax(90px, 180px) 100px 160px 84px; }
+  .lb-results-list .k-tr > :nth-child(4) { display: none; }
+}
+@container (max-width: 840px) {
+  .lb-templates .k-tr { grid-template-columns: minmax(120px, 190px) minmax(0, 1fr) 150px 52px 84px; }
+  .lb-templates .k-tr > :nth-child(3) { display: none; }
+  .lb-results-list .k-tr { grid-template-columns: minmax(0, 1fr) minmax(90px, 160px) 160px 84px; }
+  .lb-results-list .k-tr > :nth-child(3) { display: none; }
+}
+@container (max-width: 700px) {
+  .lb-templates .k-tr { grid-template-columns: minmax(120px, 190px) minmax(0, 1fr) 52px 84px; }
+  .lb-templates .k-tr > :nth-child(4) { display: none; }
+  .lb-skills .k-tr { grid-template-columns: minmax(0, 240px) minmax(0, 1fr) 92px; }
+  .lb-skills .k-tr > :nth-child(4) { display: none; }
+}
+@media (max-width: 1240px) {
+  .lb .k-side { position: absolute; inset: 0 0 0 auto; z-index: 10; max-width: 100%; box-shadow: var(--shadow); }
+}
+@media (max-width: 1100px) {
+  .lb-read { flex-direction: column-reverse; gap: 24px; }
+  .lb-read > aside { position: static; width: auto; }
 }

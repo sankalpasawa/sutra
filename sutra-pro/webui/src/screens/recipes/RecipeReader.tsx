@@ -7,6 +7,7 @@ import { Icon } from '../../components/ui/Icon'
 import { Mark } from '../../components/ui/Mark'
 import { Menu } from '../../components/ui/Menu'
 import { teamRoute } from '../../lib/routes'
+import { saveFile } from '../../lib/saveFile'
 import { day } from '../../lib/when'
 import { lastTimeWords, sentence, usedWords } from './words'
 
@@ -126,7 +127,7 @@ export function RecipeReader({ recipe: r, team, busy, acts }: { recipe: RecipeDe
             trigger={(p) => <IconButton icon="more" label="More" {...p} />}
             items={[
               r.kind === 'own' && { label: 'Make a copy', icon: 'copy', onPick: acts.copy },
-              { label: 'Save as a file', icon: 'download', onPick: () => window.location.assign(exportUrl(r.id)) },
+              { label: 'Save as a file', icon: 'download', onPick: () => saveFile(exportUrl(r.id)) },
               r.kind === 'own' && { label: 'Earlier versions', sub: `This is version ${r.currentVersion}`, icon: 'history', onPick: acts.versions },
               ...(r.kind === 'own' && !r.archived ? (['-', { label: 'Put away', icon: 'archive', onPick: acts.putAway }] as const) : []),
             ]}

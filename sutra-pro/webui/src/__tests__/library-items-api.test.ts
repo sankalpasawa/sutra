@@ -1,7 +1,7 @@
 import { routeFetch } from '../test/liveHarness'
 import type { Harness } from '../test/liveHarness'
 import { COUNTS, libraryPage, templateRows, wireSkill, wireTemplate } from '../test/fixtures/library'
-import { fetchSkills, fetchTemplates, isNewToday, libraryUrl, mapSkill, mapTemplate, originsOf } from '../api/libraryItems'
+import { fetchSkills, fetchTemplates, filterKeyOf, libraryUrl, mapSkill, mapTemplate, originsOf } from '../api/libraryItems'
 
 let h: Harness | null = null
 afterEach(() => {
@@ -31,38 +31,16 @@ describe('libraryUrl', () => {
 })
 
 describe('mapping', () => {
-  it('a template carries its origin, its maker, its version and its business', () => {
-    const t = mapTemplate(wireTemplate(1, { origin: 'agent', made_by: { run: 'j2-1', date: '2026-12-01' }, version: 3, business: 'Acme' }))
-    expect(t).toMatchObject({ id: 'library/prd/specs/spec-1/v1.md', type: 'PRD', version: 'v3', kind: 'specialised', origin: 'agent', business: 'Acme', madeBy: { run: 'j2-1', date: '2026-12-01' } })
+  it('a template carries its origin, its type, its version, what it is for and how its uses went', () => {
+    const t = mapTemplate(wireTemplate(1, { origin: 'agent', version: 3, about: ' Rules, each with a test ', checked: 4, passed: 3 }))
+    expect(t).toMatchObject({ id: 'library/prd/specs/spec-1/v1.md', type: 'PRD', version: 'v3', origin: 'agent', about: 'Rules, each with a test', checked: 4, passed: 3 })
+    expect(mapTemplate(wireTemplate(1))).toMatchObject({ about: null, checked: 0, passed: 0 })
+    expect(mapTemplate(wireTemplate(1, { checked: 1, passed: 5 }))?.passed).toBe(1)
   })
 
-  it('drops a template whose origin is not a listed one, and a maker with no run', () => {
+  it('drops a template whose origin is not a listed one', () => {
     expect(mapTemplate(wireTemplate(1, { origin: 'mock' }))).toBeNull()
     expect(mapTemplate(wireTemplate(1, { origin: undefined }))).toBeNull()
-    expect(mapTemplate(wireTemplate(1, { made_by: { run: '  ' } }))?.madeBy).toBeNull()
-  })
-
-  it('a template carries its field count, the id it extends, its reuse count and its time; an unknown stays null, never a zero (LIB-8, LIB-10)', () => {
-    expect(mapTemplate(wireTemplate(1, { fields: 14, extends: ' prd/overview@generic/1 ', reused: 6, mtime: 1700000000 }))).toMatchObject({
-      fields: 14,
-      extends: 'prd/overview@generic/1',
-      reused: 6,
-      mtime: 1700000000,
-    })
-    expect(mapTemplate(wireTemplate(1, { fields: null, extends: null, reused: undefined, mtime: null }))).toMatchObject({ fields: null, extends: null, reused: 0, mtime: null })
-    expect(mapTemplate(wireTemplate(1, { fields: 0 }))?.fields).toBe(0)
-    expect(mapTemplate(wireTemplate(1, { fields: -2, extends: 4, reused: -1 }))).toMatchObject({ fields: null, extends: null, reused: 0 })
-    expect(mapSkill(wireSkill(1, 1, { reused: 3, mtime: 5 }))).toMatchObject({ reused: 3, mtime: 5 })
-  })
-
-  it('"new today" is an agent item written less than 24 hours ago, and never a built-in or one dated in the future', () => {
-    const now = 1_800_000_000_000
-    const agent = { run: 'j2-1' }
-    expect(isNewToday({ madeBy: agent, mtime: now / 1000 - 86399 }, now)).toBe(true)
-    expect(isNewToday({ madeBy: agent, mtime: now / 1000 - 86400 }, now)).toBe(false)
-    expect(isNewToday({ madeBy: agent, mtime: now / 1000 + 60 }, now)).toBe(false)
-    expect(isNewToday({ madeBy: null, mtime: now / 1000 - 10 }, now)).toBe(false)
-    expect(isNewToday({ madeBy: agent, mtime: null }, now)).toBe(false)
   })
 
   it('keeps a skill only when an agent made it', () => {
@@ -82,8 +60,15 @@ describe('reads', () => {
     h = routeFetch({ 'GET /api/vault/library?kind=template&origin=agent&offset=0&limit=24': libraryPage('template', templateRows(1, 2), 2, 0, 24, { agent: 2 }) })
     const page = await fetchTemplates({ origins: ['agent'], offset: 0, limit: 24 })
     expect(page.total).toBe(2)
-    expect(page.counts).toEqual({ base: COUNTS.base, starter: COUNTS.starter, agent: 2, all: null, hiddenMock: COUNTS.hidden_mock, unverified: 0 })
+    expect(page.counts).toEqual({ base: COUNTS.base, starter: COUNTS.starter, agent: 2, all: null, standing: { proven: 0, provisional: 0, dropped: 0 } })
     expect(h.calls()).toEqual([{ method: 'GET', url: '/api/vault/library?kind=template&origin=agent&offset=0&limit=24' }])
+  })
+
+  it('fetchSkills asks for where they stand, and counts each', async () => {
+    h = routeFetch({ 'GET /api/vault/library?kind=skill&standing=proven&q=list&offset=0&limit=10': libraryPage('skill', [], 0, 0, 10, { proven: 3, provisional: 7, dropped: 1 }) })
+    const page = await fetchSkills({ standing: 'proven', q: ' list ', offset: 0, limit: 10 })
+    expect(page.counts.standing).toEqual({ proven: 3, provisional: 7, dropped: 1 })
+    expect(page.filter).toBe(filterKeyOf({ standing: 'proven', q: 'list' }))
   })
 
   it('fetchSkills asks kind=skill', async () => {
@@ -93,35 +78,15 @@ describe('reads', () => {
   })
 })
 
-describe('D805: one card per template', () => {
-  it('maps the template, its version count, the runs that used it, the day it was last used and its versions, newest first', () => {
-    const t = mapTemplate(
-      wireTemplate(1, {
-        origin: 'agent',
-        made_by: { run: 'j2-20261213-090000-made', workflow: 'W-6' },
-        version: 3,
-        family: 'library/goal/work/test-pulse-r1',
-        version_count: 3,
-        used_runs: 4,
-        last_used: '2026-12-01',
-        versions: [
-          { version: 3, origin: 'agent', made_by: { run: 'j2-c' } },
-          { version: 2, origin: 'starter', made_by: { run: 'seed' } },
-          { version: 0, origin: 'agent' },
-          { version: 1, origin: 'mock' },
-        ],
-      }),
-    )
-    expect(t && [t.family, t.versionCount, t.usedRuns, t.lastUsed]).toEqual(['library/goal/work/test-pulse-r1', 3, 4, '2026-12-01'])
-    expect(t?.versions).toEqual([
-      { version: 3, origin: 'agent', madeBy: { run: 'j2-c' } },
-      { version: 2, origin: 'starter', madeBy: null },
-    ])
+describe('D805: one row per template', () => {
+  it('names the template, the runs that used it and the day it was last used', () => {
+    const t = mapTemplate(wireTemplate(1, { family: 'library/goal/work/test-pulse-r1', used_runs: 4, last_used: '2026-12-01' }))
+    expect(t && [t.family, t.usedRuns, t.lastUsed]).toEqual(['library/goal/work/test-pulse-r1', 4, '2026-12-01'])
   })
 
-  it('an older server (no grouping) reads as one version, used as often as it was reused, and a bad date as none', () => {
+  it('an older server (no grouping) is used as often as it was reused, and a bad date is none', () => {
     const t = mapTemplate(wireTemplate(1, { reused: 2, last_used: 'yesterday' }))
-    expect(t && [t.family, t.versionCount, t.usedRuns, t.lastUsed, t.versions]).toEqual([null, 1, 2, null, []])
+    expect(t && [t.family, t.usedRuns, t.lastUsed]).toEqual([null, 2, null])
   })
 
   it('the count of all templates is the server’s own (a template with versions of two origins is one)', async () => {

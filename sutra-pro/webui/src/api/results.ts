@@ -1,0 +1,87 @@
+/** What the teams made, all projects together: one row per ended run that left something (GET /api/results, sutra_app/orchestrator/results.py), the
+ *  newest first. A count that a run did not record is null, never zero. A read needs no token. */
+import { api } from './client'
+
+export interface ResultFile {
+  /** Its name in the run, as `/api/artifact` takes it. */
+  path: string
+  bytes: number | null
+}
+export interface ResultPart {
+  type: string
+  /** What it is, in the words of the run's own record: "Website", "Research report". */
+  label: string
+  isProgram: boolean
+  fileCount: number
+  files: ResultFile[]
+}
+export interface Count {
+  passed: number
+  of: number
+}
+export interface Result {
+  team: string
+  teamName: string
+  run: string
+  /** The run came to its end; otherwise it was stopped or broke off, and this is what it left. */
+  finished: boolean
+  endedAt: string | null
+  title: string
+  fileCount: number
+  parts: ResultPart[]
+  /** The workflows that were built, and the things you asked for that are there. */
+  workflows: Count | null
+  asked: Count | null
+}
+
+type Raw = Record<string, unknown>
+const obj = (v: unknown): Raw => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Raw) : {})
+const list = (v: unknown): Raw[] => (Array.isArray(v) ? v.map(obj) : [])
+const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null)
+const count = (v: unknown): Count | null => {
+  const c = obj(v)
+  const of = num(c.of)
+  return of ? { passed: Math.min(num(c.passed) ?? 0, of), of } : null
+}
+
+export function mapResults(raw: unknown): Result[] {
+  return list(raw).flatMap((r): Result[] => {
+    const parts = list(r.parts).map((p): ResultPart => {
+      const files = list(p.files).flatMap((f): ResultFile[] => (str(f.path) ? [{ path: str(f.path), bytes: num(f.bytes) }] : []))
+      return { type: str(p.type), label: str(p.label) || 'Result', isProgram: p.is_program === true, fileCount: num(p.file_count) ?? files.length, files }
+    })
+    if (!str(r.team) || !str(r.run) || parts.length === 0) return []
+    const checks = obj(r.checks)
+    return [
+      {
+        team: str(r.team),
+        teamName: str(r.team_name) || str(r.team),
+        run: str(r.run),
+        finished: r.status === 'done' || r.status === 'done_with_open_items',
+        endedAt: str(r.ended_at) || null,
+        title: str(r.title) || 'A result',
+        fileCount: num(r.file_count) ?? parts.reduce((n, p) => n + p.fileCount, 0),
+        parts,
+        workflows: count(checks.workflows),
+        asked: count(checks.asked),
+      },
+    ]
+  })
+}
+
+export const fetchResults = async (): Promise<Result[]> => mapResults(await api.get<unknown>('/api/results'))
+
+/** The kinds a result is of, each once. */
+export const kindsOf = (r: Result): string[] => [...new Set(r.parts.map((p) => p.label))]
+
+/** The results that match what is typed, by project and by kind; an empty filter lets everything through. */
+export function findResults(all: readonly Result[], f: { team?: string; kind?: string; q?: string }): Result[] {
+  const words = (f.q ?? '').toLowerCase().split(/\s+/).filter(Boolean)
+  return all.filter((r) => {
+    if (f.team && r.team !== f.team) return false
+    if (f.kind && !kindsOf(r).includes(f.kind)) return false
+    const text = [r.title, r.teamName, ...kindsOf(r), ...r.parts.flatMap((p) => p.files.map((x) => x.path))].join('\n').toLowerCase()
+    return words.every((w) => text.includes(w))
+  })
+}

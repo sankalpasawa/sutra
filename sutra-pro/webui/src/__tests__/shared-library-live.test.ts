@@ -6,10 +6,7 @@ import {
   mapShareSent,
   mapStatus,
   sendShare,
-  sentLine,
-  statusLine,
   syncSharedLibrary,
-  when,
 } from '../api/sharedLibrary'
 import { useSharedLibrary } from '../hooks/useSharedLibrary'
 
@@ -30,7 +27,7 @@ const STATUS = {
   ],
 }
 
-describe('mapStatus / statusLine / when', () => {
+describe('mapStatus', () => {
   it('maps the record and counts, dropping an item whose state the UI does not know', () => {
     const s = mapStatus(STATUS)
     expect(s.connected).toBe(true)
@@ -38,18 +35,6 @@ describe('mapStatus / statusLine / when', () => {
     expect(s.counts).toEqual({ taken: 4, shared: 1, refused: 1 })
     expect(s.items.map((i) => i.state)).toEqual(['taken', 'refused'])
     expect(s.items[0]).toMatchObject({ name: 'Launch brief', version: 2, author: 'mina' })
-  })
-
-  it('writes the line the old page wrote: synced-when + counts, or the error, or never-yet', () => {
-    expect(statusLine(mapStatus(STATUS))).toBe('synced 3 Dec 2026, 11:20. 4 taken, 1 to view, 1 not taken.')
-    expect(statusLine(mapStatus({ ...STATUS, last_ok: null, counts: {} }))).toBe('not synced yet.')
-    expect(statusLine(mapStatus({ ...STATUS, error: 'Offline.' }))).toBe('Offline. Last synced 3 Dec 2026, 11:20.')
-  })
-
-  it('formats a time stamp in the viewer time zone, and nothing for junk', () => {
-    expect(when('2026-12-03T11:20:00Z')).toMatch(/3 Dec 2026/)
-    expect(when(null)).toBe('')
-    expect(when('not-a-date')).toBe('')
   })
 
   it('reads a not-connected record as nothing to show', () => {
@@ -128,28 +113,12 @@ describe('the routes (fetch stubbed: nothing reaches a server)', () => {
   })
 })
 
-describe('D880: what the last run sent when it ended', () => {
-  const run = { run: 'j2-made-up', at: '2026-12-24T16:05:00', ok: true, pr: 'https://github.com/acme/shared/pull/9', branch: 'share/run-j2-made-up', note: '', refusal: '',
-    sent: [{ kind: 'template', name: 'A', version: 1 }, { kind: 'run-template', name: 'B', version: 1 }], skipped: [{ kind: 'template', name: 'C', why: 'x' }] }
-
-  it('says nothing when sending after a run is off, whatever the record holds', () => {
-    expect(mapStatus(STATUS).afterRun).toBe(false)
-    expect(sentLine(mapStatus({ ...STATUS, sent: [run] }))).toBe('')
-  })
-
-  it('on with no run yet: says what will happen; with a run: how many were sent, how, and how many were left out', () => {
-    expect(sentLine(mapStatus({ ...STATUS, after_run: true }))).toBe('Templates a run makes are sent for review when the run ends. No run has ended since this was turned on.')
-    expect(sentLine(mapStatus({ ...STATUS, after_run: true, sent: [{ ...run, at: '2026-12-01T10:00:00' }, run] }))).toBe('Last run (24 Dec 2026, 16:05): 2 templates sent for review as one pull request. 1 left out.')
-    expect(sentLine(mapStatus({ ...STATUS, after_run: true, sent: [{ ...run, pr: null, skipped: [], sent: [run.sent[0]], note: 'Open it on GitHub.' }] }))).toBe(
-      'Last run (24 Dec 2026, 16:05): 1 template sent for review as branch share/run-j2-made-up. Open it on GitHub.',
-    )
-  })
-
-  it('a run that sent nothing says why in the server\'s own words', () => {
-    expect(sentLine(mapStatus({ ...STATUS, after_run: true, sent: [{ ...run, ok: false, pr: null, branch: null, sent: [], skipped: [], refusal: 'This run made no template of its own.' }] }))).toBe(
-      'Last run (24 Dec 2026, 16:05): nothing sent. This run made no template of its own.',
-    )
-  })
+it('D880: reads what the runs of this computer sent when they ended, and whether they do', () => {
+  const run = { run: 'j2-made-up', at: '2026-12-24T16:05:00', ok: true, pr: 'https://github.com/acme/shared/pull/9', branch: 'share/run-j2-made-up', note: '', refusal: '', sent: [{ kind: 'template', name: 'A', version: 1 }, { kind: 'run-template', name: 'B', version: 1 }], skipped: [{ kind: 'template', name: 'C', why: 'x' }] }
+  const s = mapStatus({ ...STATUS, after_run: true, sent: [run] })
+  expect(s.afterRun).toBe(true)
+  expect(s.sent).toMatchObject([{ ok: true, sent: 2, skipped: 1, pr: run.pr }])
+  expect(mapStatus(STATUS).afterRun).toBe(false)
 })
 
 describe('useSharedLibrary in the served app', () => {

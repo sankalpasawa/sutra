@@ -5,6 +5,7 @@ import { MemoryRouter, useLocation, useNavigate, useNavigationType } from 'react
 import { vi } from 'vitest'
 import { bootServed, routeFetch } from './liveHarness'
 import type { Harness, RouteTable } from './liveHarness'
+import { DEPARTMENTS, SHARED_STATUS, libraryPage, templateRows, wireTrial } from './fixtures/library'
 
 interface Probe {
   where: string
@@ -50,9 +51,30 @@ export function teardownLibrary(): void {
   vi.resetModules()
 }
 
+/** The reads every shelf makes: what is on the two others, the results, the teams and the shared library. `templates` and `skills` are the first pages. */
+export const libraryReads = (over: RouteTable = {}): RouteTable => ({
+  'GET /api/vault/library?kind=template&offset=0&limit=1': libraryPage('template', templateRows(1, 1), 3, 0, 1, { base: 1, starter: 1, agent: 1, all: 3 }),
+  'GET /api/vault/library?kind=skill&offset=0&limit=1': libraryPage('skill', [wireTrial(1)], 2, 0, 1, { agent: 2 }),
+  'GET /api/vault/library?kind=template&offset=0&limit=10': libraryPage('template', templateRows(1, 3), 3, 0, 10, { base: 1, starter: 1, agent: 1, all: 3 }),
+  'GET /api/vault/library?kind=skill&offset=0&limit=10': libraryPage('skill', [wireTrial(1), wireTrial(2)], 2, 0, 10, { agent: 2, proven: 0, provisional: 2, dropped: 0 }),
+  'GET /api/results': [],
+  'GET /api/departments': DEPARTMENTS,
+  'GET /api/needs-you': [],
+  'GET /api/shared-library?dept=web': SHARED_STATUS,
+  ...over,
+})
+
+/** The reads of the open shelf, without the ones every shelf makes. */
+export const listed = (net: Harness, kind: 'template' | 'skill'): string[] =>
+  net
+    .calls()
+    .map((c) => c.url)
+    .filter((u) => u.startsWith(`/api/vault/library?kind=${kind}`) && !u.endsWith('limit=1'))
+    .map((u) => u.replace(`/api/vault/library?kind=${kind}&`, ''))
+
 /** `entry` is the address the person opens, e.g. `/library?tab=skills`. */
-export async function mountLibrary(entry: string, table: RouteTable): Promise<Mounted> {
-  const net = routeFetch(table)
+export async function mountLibrary(entry: string, table: RouteTable = {}): Promise<Mounted> {
+  const net = routeFetch(libraryReads(table))
   const unboot = bootServed()
   current = { net, unboot }
   vi.resetModules()

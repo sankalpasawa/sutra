@@ -1,128 +1,65 @@
-import '../styles/library-pro.css'
-import { useEffect, useRef } from 'react'
-import type { KeyboardEvent, ReactElement } from 'react'
+import '../styles/library.css'
+import { useEffect, useMemo } from 'react'
+import type { ReactElement } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { useRecentTeams } from '../hooks/useRecentTeams'
+import { fetchResults } from '../api/results'
+import { syncDue } from '../api/sharedLibrary'
+import { useSharedLibrary } from '../hooks/useSharedLibrary'
 import { useTeamList } from '../hooks/useTeamList'
-import { TeamPicker } from './library/TeamPicker'
-import { TemplatesTab } from './library/TemplatesTab'
-import { SkillsTab } from './library/SkillsTab'
-import { CatalogView } from './library/CatalogView'
-import { LibrarySearch, useCommitSearch } from './library/LibraryBits'
-import { LIBRARY_TABS, OLD_ARTIFACTS_TAB, addressOf, isLibraryTab, libraryParams, queryOf } from './library/libraryParams'
-import type { LibraryTab } from './library/libraryParams'
+import { ShelvesContext, useShelfCounts } from './library/LibraryPage'
+import type { Shelves } from './library/LibraryPage'
+import { ReadSkill } from './library/ReadSkill'
+import { ResultsShelf } from './library/ResultsShelf'
+import { SkillsShelf } from './library/SkillsShelf'
+import { TemplatesShelf } from './library/TemplatesShelf'
+import { OLD_ARTIFACTS_TAB, addressOf, entryOf, isLibraryTab, libraryParams } from './library/libraryParams'
+import { useRead } from './team/side/useRead'
 
-/** Library (deck screen 10): three tabs that live in the address (`?tab=templates|skills|artifacts`), each with its own search and,
- *  where it lists many things, its own pager. Templates and Skills are separate: a template is listed when it is built in or an agent
- *  made it, a skill only when an agent made it (the server proves both). Artifacts is about one team (`?team=`; the team of
- *  the newest finished run when none is given, D883). A team's standing rules are edited on the org chart, in the team's panel (D879). User-facing name is "Library", never "Obsidian". */
+/** Opening the Library looks once by itself when the last look failed or is old; one that fails again is not tried in a loop, nor again on every visit. */
+let looked = 0
+const LOOK_AGAIN_MS = 10 * 60_000
+
+/** The Library: what the builders start from (templates), what they know (skills), and what was made (results). Everything that is open stands in the
+ *  address (library/libraryParams.ts), so other pages link to one template or one skill, and Back closes it. */
 export function LibraryScreen(): ReactElement {
   const [params, setParams] = useSearchParams()
-  const tab = addressOf(params).tab
-  const team = params.get('team') ?? ''
-  const tabRefs = useRef<Partial<Record<LibraryTab, HTMLButtonElement | null>>>({})
+  const { tab, read } = addressOf(params)
+  const entry = entryOf(params)
+  const { teams } = useTeamList()
+  const dept = teams[0]?.id ?? ''
+  const shared = useSharedLibrary(dept)
+  const results = useRead(fetchResults, '')
+  const { counts, count } = useShelfCounts()
 
-  // An address that names a tab that does not exist is the Templates tab, and the address says so. The old name of Artifacts
-  // (`?tab=catalog`) is Artifacts: only the tab's name changes, so the team, the search and the page of an old link are kept.
+  // an address that names a shelf that does not exist is Templates, and says so; `?tab=catalog` is an older name of the results
   const named = params.get('tab')
   useEffect(() => {
-    if (named === OLD_ARTIFACTS_TAB) {
-      const next = new URLSearchParams(params)
-      next.set('tab', 'artifacts')
-      setParams(next, { replace: true })
-    } else if (named !== null && !isLibraryTab(named)) setParams(libraryParams({ tab: 'templates', team: team || undefined }), { replace: true })
-  }, [named, team, params, setParams])
+    if (named === null || isLibraryTab(named)) return
+    const next = named === OLD_ARTIFACTS_TAB ? new URLSearchParams(params) : libraryParams({ tab: 'templates' })
+    if (named === OLD_ARTIFACTS_TAB) next.set('tab', 'artifacts')
+    setParams(next, { replace: true })
+  }, [named, params, setParams])
 
-  // Switching tab keeps only the team: the search, the origin choice and the page belong to the tab they were made in.
-  const pick = (next: LibraryTab, focus = false): void => {
-    if (next !== tab) setParams(libraryParams({ tab: next, team: team || undefined }))
-    if (focus) tabRefs.current[next]?.focus()
-  }
+  const { sync } = shared
+  const due = shared.status === 'ready' && syncDue(shared.data, Date.now())
+  useEffect(() => {
+    if (!due || Date.now() - looked < LOOK_AGAIN_MS) return
+    looked = Date.now()
+    void sync()
+  }, [due, sync])
 
-  const onTabKey = (e: KeyboardEvent<HTMLDivElement>): void => {
-    const i = LIBRARY_TABS.findIndex((t) => t.key === tab)
-    const last = LIBRARY_TABS.length - 1
-    const to =
-      e.key === 'ArrowRight' ? (i + 1) % LIBRARY_TABS.length
-      : e.key === 'ArrowLeft' ? (i + last) % LIBRARY_TABS.length
-      : e.key === 'Home' ? 0
-      : e.key === 'End' ? last
-      : -1
-    if (to < 0) return
-    e.preventDefault()
-    pick(LIBRARY_TABS[to].key, true)
-  }
-
-  return (
-    <div className="lib">
-      <div className="topbar lib-top">
-        <div>
-          <h1 className="bric">Library</h1>
-          <div className="sub">
-            The work your agents keep: the <strong>templates</strong> they fill, the <strong>skills</strong> they wrote, and the
-            <strong> finished artifacts</strong> they produce.
-          </div>
-        </div>
-      </div>
-
-      <div className="lib-tabs" role="tablist" aria-label="Library sections" onKeyDown={onTabKey}>
-        {LIBRARY_TABS.map((t) => (
-          <button
-            key={t.key}
-            ref={(el) => {
-              tabRefs.current[t.key] = el
-            }}
-            type="button"
-            role="tab"
-            id={`lib-tab-${t.key}`}
-            aria-selected={tab === t.key}
-            aria-controls={`lib-panel-${t.key}`}
-            tabIndex={tab === t.key ? 0 : -1}
-            className={tab === t.key ? 'on' : ''}
-            onClick={() => pick(t.key)}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="lib-panel" role="tabpanel" id={`lib-panel-${tab}`} aria-labelledby={`lib-tab-${tab}`}>
-        {tab === 'templates' && <TemplatesTab />}
-        {tab === 'skills' && <SkillsTab />}
-        {tab === 'artifacts' && <TeamPanel />}
-      </div>
-    </div>
+  const made = results.read.status === 'ready' ? results.read.data.length : undefined
+  const value = useMemo(
+    (): Shelves => ({
+      counts: made === undefined ? counts : { ...counts, artifacts: made },
+      count,
+      results,
+      dept,
+      nameOf: (id) => teams.find((t) => t.id === id)?.name ?? id,
+      shared: shared.status === 'ready' && (shared.data.connected || shared.data.error !== '') ? { data: shared.data, syncing: shared.syncing, sync } : null,
+    }),
+    [counts, count, made, results, dept, teams, shared, sync],
   )
-}
-
-/** The tab that is about one team: a search and the team choice side by side, then the team's artifacts. The teams are read
- *  (the shared team list, GET /api/departments) only here, so the Templates and Skills tabs ask nothing but their own page. */
-function TeamPanel(): ReactElement {
-  const [params, setParams] = useSearchParams()
-  const teams = useTeamList()
-  const onSearch = useCommitSearch()
-  const q = queryOf(params)
-  const named = params.get('team') ?? ''
-  const recent = useRecentTeams(named === '')
-  // No team in the address: the team of the newest finished run, else the first team. Nothing is drawn before both reads are in, so
-  // the page never opens on one team and jumps to another.
-  const choosing = named === '' && (recent === null || teams.status === 'loading')
-  const newest = recent?.find((id) => teams.teams.some((t) => t.id === id))
-  const activeDept = named || (choosing ? '' : newest || teams.teams[0]?.id || '')
-  const pickTeam = (id: string): void => setParams(libraryParams({ ...addressOf(params), team: id }), { replace: true })
-  return (
-    <>
-      <div className="lib-toolbar">
-        <LibrarySearch label="artifacts" value={q} onCommit={onSearch} />
-        {teams.teams.length > 0 && !choosing && <TeamPicker teams={teams.teams} value={activeDept} onChange={pickTeam} />}
-      </div>
-      <div className="lib-section-scroll">
-        {choosing ? (
-          <div className="cat-state" role="status">Loading the catalog…</div>
-        ) : (
-          <CatalogView dept={activeDept} query={q} />
-        )}
-      </div>
-    </>
-  )
+  if (tab === 'skills' && read && entry) return <ReadSkill entry={entry} />
+  return <ShelvesContext.Provider value={value}>{tab === 'skills' ? <SkillsShelf entry={entry} /> : tab === 'artifacts' ? <ResultsShelf entry={entry} /> : <TemplatesShelf entry={entry} />}</ShelvesContext.Provider>
 }

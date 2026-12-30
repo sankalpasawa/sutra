@@ -1,16 +1,13 @@
 /** The org / graph / teams / rules cluster has ONE runtime path, the network (D540): a read that fails shows an honest empty or error
- *  state, never a sample org, team, rule, catalog or program. Every URL below is exact (`routeFetch` throws on any other), and
+ *  state, never a sample org, team or rule. Every URL below is exact (`routeFetch` throws on any other), and
  *  every POST/PUT is the stub only. */
-import { act, cleanup, fireEvent, renderHook, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { useCatalog } from '../hooks/useCatalog'
 import { useOrgChart } from '../hooks/useOrgChart'
 import { useSharedLibrary } from '../hooks/useSharedLibrary'
 import { useTeamRules } from '../hooks/useTeamRules'
 import { CHANGES_FIXTURE, CHART_FIXTURE, CHART_VIEW_FIXTURE, WORKFLOW_FIXTURE } from '../test/fixtures/org/graph'
 import { teamRulesFixture } from '../test/fixtures/org/rules'
-import { DEPARTMENTS, SHARED_STATUS, libraryPage, templateRows, wireArtifact } from '../test/fixtures/library'
-import { mountLibrary, teardownLibrary } from '../test/libraryKit'
 import { errorEnvelope, routeFetch, type Harness, type RouteTable } from '../test/liveHarness'
 
 let net: Harness | null = null
@@ -24,7 +21,6 @@ afterEach(() => {
   cleanup()
   net?.restore()
   net = null
-  teardownLibrary()
 })
 
 const DOWN = (): Response => errorEnvelope(500, 'internal', 'down')
@@ -109,91 +105,12 @@ describe('useTeamRules reads only the network', () => {
   })
 })
 
-describe('useCatalog / useSharedLibrary read only the network', () => {
-  it('useCatalog: loading, never a sample artifact; no team reads nothing; a failure is the error state', async () => {
-    const h = serve({ 'GET /api/catalog?dept=web': DOWN })
-    const none = renderHook(() => useCatalog(null))
-    expect(none.result.current.status).toBe('missing')
-    expect(h.calls()).toEqual([])
-    const { result } = renderHook(() => useCatalog('web'))
-    expect(result.current.status).toBe('loading')
-    await waitFor(() => expect(result.current.status).toBe('error'))
-    expect(asked(h)).toEqual(['GET /api/catalog?dept=web'])
-  })
-
+describe('useSharedLibrary reads only the network', () => {
   it('useSharedLibrary: loading first (no sample repo), the error state when the read fails', async () => {
     const h = serve({ 'GET /api/shared-library?dept=web': DOWN })
     const { result } = renderHook(() => useSharedLibrary('web'))
     expect(result.current.status).toBe('loading')
     await waitFor(() => expect(result.current.status).toBe('error'))
     expect(asked(h)).toEqual(['GET /api/shared-library?dept=web'])
-  })
-})
-
-describe('the Library team panel reads the one shared team list', () => {
-  const base = {
-    'GET /api/departments': DEPARTMENTS,
-    'GET /api/needs-you': [],
-    'GET /api/vault/library?kind=template&offset=0&limit=24': libraryPage('template', templateRows(1, 1), 1, 0, 24),
-  }
-
-  it('the team choice lists the teams the server has, and only those', async () => {
-    const { net: n } = await mountLibrary('/library?tab=artifacts', { ...base, 'GET /api/tasks?limit=100': [], 'GET /api/catalog?dept=web': { schema: 'library/1', artifacts: [] }, 'GET /api/shared-library?dept=web': SHARED_STATUS })
-    const picker = await screen.findByRole('combobox', { name: 'Pick a team' })
-    await waitFor(() => expect([...picker.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Web', 'Web design']))
-    expect(n.calls().map((c) => `${c.method} ${c.url}`).sort()).toEqual(['GET /api/catalog?dept=web', 'GET /api/departments', 'GET /api/needs-you', 'GET /api/shared-library?dept=web', 'GET /api/tasks?limit=100'])
-  })
-})
-
-describe('a program shows only what the server recorded', () => {
-  const program = wireArtifact(1, {
-    id: 'j2-run1/csv-tidy',
-    type: 'csv-tidy',
-    label: 'CSV tidy tool',
-    tag: 'PROGRAM',
-    is_program: true,
-    file: 'program/',
-    listing: { folder: 'program', files: [{ path: 'main.py', bytes: 20 }, { path: 'test_main.py', bytes: 30 }] },
-    files: ['main.py', 'test_main.py'],
-  })
-  const PROGRAM_URL = 'GET /api/artifact/program?run=j2-run1&type=csv-tidy&dept=web'
-  const table = (facts: RouteTable[string]): RouteTable => ({
-    'GET /api/departments': DEPARTMENTS,
-    'GET /api/needs-you': [],
-    'GET /api/shared-library?dept=web': SHARED_STATUS,
-    'GET /api/catalog?dept=web': { schema: 'library/1', artifacts: [program] },
-    [PROGRAM_URL]: facts,
-  })
-
-  async function openHumanShelf(t: RouteTable): Promise<Harness> {
-    const { net: n } = await mountLibrary('/library?tab=artifacts&team=web', t)
-    fireEvent.click(await screen.findByRole('button', { name: /CSV tidy tool/ }))
-    fireEvent.click(await screen.findByRole('tab', { name: 'Human-readable' }))
-    await screen.findByRole('button', { name: 'main.py' })
-    return n
-  }
-
-  it('the recorded entry, command and test are drawn from GET /api/artifact/program', async () => {
-    const n = await openHumanShelf(
-      table({ program: { entry: ['main.py'], command: ['python', 'main.py'], folder: 'program', given: [], real_run: { status: 'passed', time: '2026-11-28T10:00:00Z' }, tests: [{ file: 'test_main.py', pass: true, evidence: '7 passed' }] } }),
-    )
-    await screen.findByText('runs with python main.py')
-    expect(screen.getByText('passed · 7 passed')).toBeInTheDocument()
-    expect(n.calls().map((c) => `${c.method} ${c.url}`)).toContain(PROGRAM_URL)
-  })
-
-  it('when the server recorded nothing, no entry, command or test is invented', async () => {
-    await openHumanShelf(table({}))
-    expect(screen.getByRole('button', { name: 'test_main.py' })).toBeInTheDocument()
-    expect(screen.queryByText(/runs with/)).toBeNull()
-    expect(screen.queryByText(/3 passed/)).toBeNull()
-    expect(screen.queryByText('entry script')).toBeNull()
-  })
-
-  it('a failed read leaves the files listed but invents no facts', async () => {
-    await openHumanShelf(table(DOWN))
-    expect(screen.queryByText(/runs with/)).toBeNull()
-    expect(screen.queryByText(/3 passed/)).toBeNull()
-    expect(screen.queryByText('entry script')).toBeNull()
   })
 })

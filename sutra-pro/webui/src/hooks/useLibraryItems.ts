@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { fetchSkills, fetchTemplates } from '../api/libraryItems'
-import type { LibraryKind, LibraryOrigin, LibraryPage, LibrarySkill, LibraryTemplate } from '../api/libraryItems'
+import type { LibraryKind, LibraryOrigin, LibraryPage, LibrarySkill, LibraryTemplate, SkillStatus } from '../api/libraryItems'
 import { useRequestSequence } from './usePagedList'
 
 export interface LibraryItemsRequest {
   kind: LibraryKind
   /** Templates only; empty = every listed origin. */
   origins: readonly LibraryOrigin[]
+  /** Skills only: those that stand here; '' for all. */
+  standing?: SkillStatus | ''
   /** The settled search text. */
   q: string
   offset: number
@@ -40,7 +42,7 @@ export function useLibraryItems<K extends LibraryKind>(req: LibraryItemsRequest 
     const asked = { q: req.q, offset: req.offset, limit: req.limit }
     const read: Promise<LibraryPage<LibraryTemplate | LibrarySkill>> =
       req.kind === 'skill'
-        ? fetchSkills(asked)
+        ? fetchSkills({ ...asked, standing: req.standing })
         : fetchTemplates({ ...asked, origins: origins ? (origins.split(',') as LibraryOrigin[]) : [] })
     read.then(
       (page) => {
@@ -54,7 +56,7 @@ export function useLibraryItems<K extends LibraryKind>(req: LibraryItemsRequest 
         setBusy(false)
       },
     )
-  }, [req.kind, origins, req.q, req.offset, req.limit, tick, begin])
+  }, [req.kind, origins, req.standing, req.q, req.offset, req.limit, tick, begin])
 
   const reload = useCallback(() => setTick((t) => t + 1), [])
   return { ...state, busy, reload }

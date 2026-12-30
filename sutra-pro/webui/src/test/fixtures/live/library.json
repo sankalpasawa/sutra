@@ -1,6 +1,17 @@
 {
-  "/api/vault/library?kind=template&offset=0&limit=24": {
+  "/api/vault/library?kind=template&offset=0&limit=10": {
     "kind": "template",
+    "total": 120,
+    "offset": 0,
+    "limit": 10,
+    "counts": {
+      "base": 30,
+      "starter": 90,
+      "agent": 0,
+      "hidden_mock": 26,
+      "unverified": 0,
+      "all": 120
+    },
     "items": [
       {
         "path": "library/prd/specs/spec-1/v1.md",
@@ -18,7 +29,13 @@
         "business": null,
         "fields": 3,
         "extends": null,
-        "reused": 0
+        "reused": 3,
+        "used_runs": 3,
+        "last_used": "2026-11-09",
+        "about": "A set of requirements that holds the problem, who has it and what done looks like",
+        "uses": 3,
+        "checked": 3,
+        "passed": 2
       },
       {
         "path": "library/prd/specs/spec-2/v1.md",
@@ -40,7 +57,13 @@
         "business": null,
         "fields": 4,
         "extends": "website/a-very-long-section-name/a-very-long-template-name-for-overflow@generic/12",
-        "reused": 11
+        "reused": 1,
+        "used_runs": 1,
+        "last_used": "2026-11-09",
+        "about": "A set of requirements that holds the problem, who has it and what done looks like",
+        "uses": 1,
+        "checked": 0,
+        "passed": 0
       },
       {
         "path": "library/prd/specs/spec-3/v1.md",
@@ -58,7 +81,13 @@
         "business": null,
         "fields": 5,
         "extends": "prd/specs@generic/1",
-        "reused": 11
+        "reused": 12,
+        "used_runs": 12,
+        "last_used": "2026-11-09",
+        "about": "A set of requirements that holds the problem, who has it and what done looks like",
+        "uses": 12,
+        "checked": 12,
+        "passed": 11
       },
       {
         "path": "library/prd/specs/spec-4/v1.md",
@@ -76,7 +105,13 @@
         "business": null,
         "fields": 6,
         "extends": "prd/specs@generic/1",
-        "reused": 1
+        "reused": 0,
+        "used_runs": 0,
+        "last_used": null,
+        "about": "A set of requirements that holds the problem, who has it and what done looks like",
+        "uses": 0,
+        "checked": 0,
+        "passed": 0
       },
       {
         "path": "library/prd/specs/spec-5/v1.md",
@@ -94,7 +129,13 @@
         "business": null,
         "fields": 7,
         "extends": null,
-        "reused": 0
+        "reused": 3,
+        "used_runs": 3,
+        "last_used": "2026-11-09",
+        "about": "",
+        "uses": 3,
+        "checked": 3,
+        "passed": 2
       },
       {
         "path": "library/prd/specs/spec-6/v1.md",
@@ -112,7 +153,13 @@
         "business": null,
         "fields": 8,
         "extends": "prd/specs@generic/1",
-        "reused": 6
+        "reused": 1,
+        "used_runs": 1,
+        "last_used": "2026-11-09",
+        "about": "A set of requirements that holds the problem, who has it and what done looks like",
+        "uses": 1,
+        "checked": 0,
+        "passed": 0
       },
       {
         "path": "library/prd/specs/spec-7/v1.md",
@@ -130,7 +177,13 @@
         "business": null,
         "fields": 9,
         "extends": "prd/specs@generic/1",
-        "reused": 11
+        "reused": 12,
+        "used_runs": 12,
+        "last_used": "2026-11-09",
+        "about": "A set of requirements that holds the problem, who has it and what done looks like",
+        "uses": 12,
+        "checked": 12,
+        "passed": 11
       },
       {
         "path": "library/prd/specs/spec-8/v1.md",
@@ -148,7 +201,13 @@
         "business": null,
         "fields": 10,
         "extends": "prd/specs@generic/1",
-        "reused": 1
+        "reused": 0,
+        "used_runs": 0,
+        "last_used": null,
+        "about": "A set of requirements that holds the problem, who has it and what done looks like",
+        "uses": 0,
+        "checked": 0,
+        "passed": 0
       },
       {
         "path": "library/prd/specs/spec-9/v1.md",
@@ -166,7 +225,13 @@
         "business": null,
         "fields": 11,
         "extends": null,
-        "reused": 0
+        "reused": 3,
+        "used_runs": 3,
+        "last_used": "2026-11-09",
+        "about": "A set of requirements that holds the problem, who has it and what done looks like",
+        "uses": 3,
+        "checked": 3,
+        "passed": 2
       },
       {
         "path": "library/prd/specs/spec-10/v1.md",
@@ -184,47 +249,33 @@
         "business": null,
         "fields": 12,
         "extends": "prd/specs@generic/1",
-        "reused": 6
-      },
+        "reused": 1,
+        "used_runs": 1,
+        "last_used": "2026-11-09",
+        "about": "",
+        "uses": 1,
+        "checked": 0,
+        "passed": 0
+      }
+    ]
+  },
+  "/api/vault/library?kind=template&offset=0&limit=1": {
+    "kind": "template",
+    "total": 120,
+    "offset": 0,
+    "limit": 1,
+    "counts": {
+      "base": 30,
+      "starter": 90,
+      "agent": 0,
+      "hidden_mock": 26,
+      "unverified": 0,
+      "all": 120
+    },
+    "items": [
       {
-        "path": "library/prd/specs/spec-11/v1.md",
-        "title": "Template 11",
-        "name": "v1",
-        "kind": "template",
-        "origin": "starter",
-        "made_by": null,
-        "mtime": 1,
-        "artifact": "prd",
-        "type_label": "PRD",
-        "section": "specs",
-        "version": 1,
-        "template_kind": "specialised",
-        "business": null,
-        "fields": 13,
-        "extends": "prd/specs@generic/1",
-        "reused": 11
-      },
-      {
-        "path": "library/prd/specs/spec-12/v1.md",
-        "title": "Template 12",
-        "name": "v1",
-        "kind": "template",
-        "origin": "base",
-        "made_by": null,
-        "mtime": 1,
-        "artifact": "prd",
-        "type_label": "PRD",
-        "section": "specs",
-        "version": 1,
-        "template_kind": "specialised",
-        "business": null,
-        "fields": 14,
-        "extends": "prd/specs@generic/1",
-        "reused": 1
-      },
-      {
-        "path": "library/prd/specs/spec-13/v1.md",
-        "title": "Template 13",
+        "path": "library/prd/specs/spec-1/v1.md",
+        "title": "Template 1",
         "name": "v1",
         "kind": "template",
         "origin": "starter",
@@ -238,221 +289,86 @@
         "business": null,
         "fields": 3,
         "extends": null,
-        "reused": 0
-      },
-      {
-        "path": "library/prd/specs/spec-14/v1.md",
-        "title": "Template 14",
-        "name": "v1",
-        "kind": "template",
-        "origin": "starter",
-        "made_by": null,
-        "mtime": 1,
-        "artifact": "prd",
-        "type_label": "PRD",
-        "section": "specs",
-        "version": 1,
-        "template_kind": "specialised",
-        "business": null,
-        "fields": 4,
-        "extends": "prd/specs@generic/1",
-        "reused": 6
-      },
-      {
-        "path": "library/prd/specs/spec-15/v1.md",
-        "title": "Template 15",
-        "name": "v1",
-        "kind": "template",
-        "origin": "starter",
-        "made_by": null,
-        "mtime": 1,
-        "artifact": "prd",
-        "type_label": "PRD",
-        "section": "specs",
-        "version": 1,
-        "template_kind": "specialised",
-        "business": null,
-        "fields": 5,
-        "extends": "prd/specs@generic/1",
-        "reused": 11
-      },
-      {
-        "path": "library/prd/specs/spec-16/v1.md",
-        "title": "Template 16",
-        "name": "v1",
-        "kind": "template",
-        "origin": "base",
-        "made_by": null,
-        "mtime": 1,
-        "artifact": "prd",
-        "type_label": "PRD",
-        "section": "specs",
-        "version": 1,
-        "template_kind": "specialised",
-        "business": null,
-        "fields": 6,
-        "extends": "prd/specs@generic/1",
-        "reused": 1
-      },
-      {
-        "path": "library/prd/specs/spec-17/v1.md",
-        "title": "Template 17",
-        "name": "v1",
-        "kind": "template",
-        "origin": "starter",
-        "made_by": null,
-        "mtime": 1,
-        "artifact": "prd",
-        "type_label": "PRD",
-        "section": "specs",
-        "version": 1,
-        "template_kind": "specialised",
-        "business": null,
-        "fields": 7,
-        "extends": null,
-        "reused": 0
-      },
-      {
-        "path": "library/prd/specs/spec-18/v1.md",
-        "title": "Template 18",
-        "name": "v1",
-        "kind": "template",
-        "origin": "starter",
-        "made_by": null,
-        "mtime": 1,
-        "artifact": "prd",
-        "type_label": "PRD",
-        "section": "specs",
-        "version": 1,
-        "template_kind": "specialised",
-        "business": null,
-        "fields": 8,
-        "extends": "prd/specs@generic/1",
-        "reused": 6
-      },
-      {
-        "path": "library/prd/specs/spec-19/v1.md",
-        "title": "Template 19",
-        "name": "v1",
-        "kind": "template",
-        "origin": "starter",
-        "made_by": null,
-        "mtime": 1,
-        "artifact": "prd",
-        "type_label": "PRD",
-        "section": "specs",
-        "version": 1,
-        "template_kind": "specialised",
-        "business": null,
-        "fields": 9,
-        "extends": "prd/specs@generic/1",
-        "reused": 11
-      },
-      {
-        "path": "library/prd/specs/spec-20/v1.md",
-        "title": "Product requirements (generic)",
-        "name": "v1",
-        "kind": "template",
-        "origin": "base",
-        "made_by": null,
-        "mtime": 1,
-        "artifact": "prd",
-        "type_label": "PRD",
-        "section": "specs",
-        "version": 1,
-        "template_kind": "specialised",
-        "business": null,
-        "fields": 10,
-        "extends": "prd/specs@generic/1",
-        "reused": 1
-      },
-      {
-        "path": "library/prd/specs/spec-21/v1.md",
-        "title": "Template 21",
-        "name": "v1",
-        "kind": "template",
-        "origin": "starter",
-        "made_by": null,
-        "mtime": 1,
-        "artifact": "prd",
-        "type_label": "PRD",
-        "section": "specs",
-        "version": 1,
-        "template_kind": "specialised",
-        "business": null,
-        "fields": 11,
-        "extends": null,
-        "reused": 0
-      },
-      {
-        "path": "library/prd/specs/spec-22/v1.md",
-        "title": "Template 22",
-        "name": "v1",
-        "kind": "template",
-        "origin": "starter",
-        "made_by": null,
-        "mtime": 1,
-        "artifact": "prd",
-        "type_label": "PRD",
-        "section": "specs",
-        "version": 1,
-        "template_kind": "specialised",
-        "business": null,
-        "fields": 12,
-        "extends": "prd/specs@generic/1",
-        "reused": 6
-      },
-      {
-        "path": "library/prd/specs/spec-23/v1.md",
-        "title": "Template 23",
-        "name": "v1",
-        "kind": "template",
-        "origin": "starter",
-        "made_by": null,
-        "mtime": 1,
-        "artifact": "prd",
-        "type_label": "PRD",
-        "section": "specs",
-        "version": 1,
-        "template_kind": "specialised",
-        "business": null,
-        "fields": 13,
-        "extends": "prd/specs@generic/1",
-        "reused": 11
-      },
-      {
-        "path": "library/prd/specs/spec-24/v1.md",
-        "title": "Template 24",
-        "name": "v1",
-        "kind": "template",
-        "origin": "base",
-        "made_by": null,
-        "mtime": 1,
-        "artifact": "prd",
-        "type_label": "PRD",
-        "section": "specs",
-        "version": 1,
-        "template_kind": "specialised",
-        "business": null,
-        "fields": 14,
-        "extends": "prd/specs@generic/1",
-        "reused": 1
+        "reused": 3,
+        "used_runs": 3,
+        "last_used": "2026-11-09",
+        "about": "A set of requirements that holds the problem, who has it and what done looks like",
+        "uses": 3,
+        "checked": 3,
+        "passed": 2
       }
-    ],
-    "total": 120,
-    "offset": 0,
-    "limit": 24,
-    "counts": {
-      "base": 30,
-      "starter": 90,
-      "agent": 0,
-      "hidden_mock": 26,
-      "unverified": 0
-    }
+    ]
   },
-  "/api/vault/library?kind=skill&offset=0&limit=12": {
+  "/api/vault/library?kind=skill&offset=0&limit=10": {
     "kind": "skill",
+    "total": 5,
+    "offset": 0,
+    "limit": 10,
+    "counts": {
+      "base": 9,
+      "starter": 81,
+      "agent": 5,
+      "hidden_mock": 26,
+      "unverified": 0,
+      "proven": 1,
+      "provisional": 1,
+      "dropped": 0
+    },
     "items": [
+      {
+        "path": "library/workflow-skills/write-a-letter-that-arrives.md",
+        "title": "write-a-letter-that-arrives",
+        "name": "write-a-letter-that-arrives",
+        "kind": "skill",
+        "origin": "agent",
+        "made_by": {
+          "run": "j2-20261105-032237-632e",
+          "workflow": "W-2",
+          "date": "2026-11-05 03:22:37"
+        },
+        "mtime": 1,
+        "reused": 3,
+        "rules": [],
+        "rule_count": 0,
+        "functions": [],
+        "description": "What a letter to more than one person needs so that it arrives: a plain subject, one link that takes people off the list, the address of the sender at the foot, and a first sentence that says why it was sent, so that nobody takes it for advertising and no machine puts it aside before it is read by the people it is for.",
+        "status": "provisional",
+        "used": 3,
+        "passed": 2,
+        "ready": false,
+        "waiting": "It needs 1 more build before it can be tested.",
+        "from": "written",
+        "need": "Send mail to more than one person",
+        "version": 2,
+        "last_used": 1793959200
+      },
+      {
+        "path": "library/workflow-skills/read-a-price-list.md",
+        "title": "read-a-price-list",
+        "name": "read-a-price-list",
+        "kind": "skill",
+        "origin": "agent",
+        "made_by": {
+          "run": "j2-20261105-032237-632e",
+          "workflow": "W-2",
+          "date": "2026-11-05 03:22:37"
+        },
+        "mtime": 1,
+        "reused": 3,
+        "rules": [],
+        "rule_count": 0,
+        "functions": [],
+        "description": "Read a price list with its units.",
+        "status": "proven",
+        "used": 9,
+        "passed": 9,
+        "ready": false,
+        "waiting": null,
+        "from": "written",
+        "need": "Send mail to more than one person",
+        "version": 2,
+        "last_used": 1793959200
+      },
       {
         "path": "library/skills/skill-1.md",
         "title": "Money movement",
@@ -582,16 +498,276 @@
         "rule_count": 0,
         "functions": []
       }
-    ],
-    "total": 3,
+    ]
+  },
+  "/api/vault/library?kind=skill&offset=0&limit=1": {
+    "kind": "skill",
+    "total": 5,
     "offset": 0,
-    "limit": 12,
+    "limit": 1,
     "counts": {
       "base": 9,
       "starter": 81,
-      "agent": 3,
+      "agent": 5,
       "hidden_mock": 26,
-      "unverified": 0
+      "unverified": 0,
+      "proven": 1,
+      "provisional": 1,
+      "dropped": 0
+    },
+    "items": [
+      {
+        "path": "library/workflow-skills/write-a-letter-that-arrives.md",
+        "title": "write-a-letter-that-arrives",
+        "name": "write-a-letter-that-arrives",
+        "kind": "skill",
+        "origin": "agent",
+        "made_by": {
+          "run": "j2-20261105-032237-632e",
+          "workflow": "W-2",
+          "date": "2026-11-05 03:22:37"
+        },
+        "mtime": 1,
+        "reused": 3,
+        "rules": [],
+        "rule_count": 0,
+        "functions": [],
+        "description": "What a letter to more than one person needs so that it arrives: a plain subject, one link that takes people off the list, the address of the sender at the foot, and a first sentence that says why it was sent, so that nobody takes it for advertising and no machine puts it aside before it is read by the people it is for.",
+        "status": "provisional",
+        "used": 3,
+        "passed": 2,
+        "ready": false,
+        "waiting": "It needs 1 more build before it can be tested.",
+        "from": "written",
+        "need": "Send mail to more than one person",
+        "version": 2,
+        "last_used": 1793959200
+      }
+    ]
+  },
+  "/api/vault/skill?name=write-a-letter-that-arrives": {
+    "schema": "skill-detail/1",
+    "path": "library/workflow-skills/write-a-letter-that-arrives.md",
+    "title": "write-a-letter-that-arrives",
+    "name": "write-a-letter-that-arrives",
+    "kind": "skill",
+    "origin": "agent",
+    "made_by": {
+      "run": "j2-20261105-032237-632e",
+      "workflow": "W-2",
+      "date": "2026-11-05 03:22:37"
+    },
+    "mtime": 1,
+    "reused": 3,
+    "rules": [],
+    "rule_count": 0,
+    "functions": [],
+    "description": "What a letter to more than one person needs so that it arrives: a plain subject, one link that takes people off the list, the address of the sender at the foot, and a first sentence that says why it was sent, so that nobody takes it for advertising and no machine puts it aside before it is read by the people it is for.",
+    "status": "provisional",
+    "used": 3,
+    "passed": 2,
+    "ready": false,
+    "waiting": "It needs 1 more build before it can be tested.",
+    "from": "written",
+    "need": "Send mail to more than one person",
+    "version": 2,
+    "last_used": 1793959200,
+    "versions": [
+      {
+        "version": 2,
+        "at": "2026-11-05T12:30:00",
+        "path": "library/workflow-skills/write-a-letter-that-arrives.md",
+        "from": "rewrite",
+        "made_by": {
+          "run": "j2-20261105-032237-632e",
+          "team": "web-design",
+          "workflow": "W-2",
+          "workflow_name": "Write the letter to every client"
+        }
+      },
+      {
+        "version": 1,
+        "at": "2026-11-05T09:10:00",
+        "path": "library/workflow-skills/write-a-letter-that-arrives/v1.md",
+        "from": "written",
+        "made_by": {
+          "run": "j2-20261105-032237-632e",
+          "team": "web-design",
+          "workflow": "W-2",
+          "workflow_name": "Write the letter to every client"
+        }
+      }
+    ],
+    "uses": [
+      {
+        "run": "j2-20261105-032237-632e",
+        "team": "web-design",
+        "workflow": "W-2",
+        "workflow_name": "Write the letter to every client",
+        "at": "2026-11-06T10:00:00",
+        "version": 2,
+        "passed": true,
+        "attempts": 1,
+        "notes": []
+      },
+      {
+        "run": "j2-20261104-032237-632e",
+        "team": null,
+        "workflow": "W-3.1",
+        "workflow_name": null,
+        "at": "2026-11-05T10:00:00",
+        "version": 1,
+        "passed": false,
+        "attempts": 3,
+        "notes": [
+          "The link that takes people off the list asked them to sign in."
+        ]
+      }
+    ],
+    "use_total": 3
+  },
+  "/api/vault/doc?path=library%2Fworkflow-skills%2Fwrite-a-letter-that-arrives.md": {
+    "content": "# Write a letter that arrives\n\nRead this before you send one letter to more than one person.\n\n## What it must hold\n\n- A subject that says what is in it.\n- A link that takes people off the list without signing in.\n- The address of the sender at the foot.\n\n## How to check it\n\n1. Send it to yourself.\n2. Run `python check_letter.py --to list.csv --first 5` and read what it says.\n\n## Faults seen\n\n- The link asked people to sign in.\n"
+  },
+  "/api/results": [
+    {
+      "team": "web-design",
+      "team_name": "sutra-pulse",
+      "task": "tsk_000000000002",
+      "run": "j2-20261106-032237-632e",
+      "status": "done",
+      "ended_at": "2026-11-06T05:22:37Z",
+      "title": "A program that reads the bookings of a month and writes one clean table for each teacher, with a long title that must not push the row",
+      "file_count": 4,
+      "parts": [
+        {
+          "type": "tool",
+          "label": "CSV tool",
+          "is_program": true,
+          "file_count": 4,
+          "files": [
+            {
+              "path": "program/main.py",
+              "bytes": 4200
+            },
+            {
+              "path": "program/test_main.py",
+              "bytes": 2100
+            },
+            {
+              "path": "program/README.md",
+              "bytes": 900
+            },
+            {
+              "path": "program/data.csv",
+              "bytes": 300
+            }
+          ]
+        }
+      ],
+      "checks": {
+        "workflows": {
+          "passed": 3,
+          "of": 3
+        },
+        "asked": {
+          "passed": 2,
+          "of": 2
+        }
+      }
+    },
+    {
+      "team": "web-design",
+      "team_name": "sutra-pulse",
+      "task": "tsk_000000000003",
+      "run": "j2-20261105-032237-632e",
+      "status": "done",
+      "ended_at": "2026-11-05T04:22:37Z",
+      "title": "Landing page for the pilates studio",
+      "file_count": 2,
+      "parts": [
+        {
+          "type": "landing-page",
+          "label": "Landing page",
+          "is_program": false,
+          "file_count": 2,
+          "files": [
+            {
+              "path": "site/index.html",
+              "bytes": 4200
+            },
+            {
+              "path": "site/summary.json",
+              "bytes": 90
+            }
+          ]
+        }
+      ],
+      "checks": {
+        "workflows": {
+          "passed": 3,
+          "of": 3
+        },
+        "asked": {
+          "passed": 1,
+          "of": 2
+        }
+      }
+    },
+    {
+      "team": "ops",
+      "team_name": "Ops",
+      "task": null,
+      "run": "j2-20261101-032237-632e",
+      "status": "stopped",
+      "ended_at": "2026-11-01T04:22:37Z",
+      "title": "Prices of five suppliers",
+      "file_count": 1,
+      "parts": [
+        {
+          "type": "report",
+          "label": "Research report",
+          "is_program": false,
+          "file_count": 1,
+          "files": [
+            {
+              "path": "documents/prices.md",
+              "bytes": 1200
+            }
+          ]
+        }
+      ],
+      "checks": {
+        "workflows": {
+          "passed": 1,
+          "of": 4
+        },
+        "asked": null
+      }
+    }
+  ],
+  "/api/artifact/program?run=j2-20261106-032237-632e&type=tool&dept=web-design": {
+    "program": {
+      "entry": [
+        "main.py"
+      ],
+      "command": [
+        "python",
+        "main.py",
+        "--in",
+        "data.csv"
+      ],
+      "real_run": {
+        "status": "passed",
+        "time": "2026-11-06T05:20:00Z"
+      },
+      "tests": [
+        {
+          "file": "test_main.py",
+          "pass": true,
+          "evidence": "7 passed"
+        }
+      ]
     }
   },
   "/api/tasks?limit=100": [
@@ -623,90 +799,6 @@
     "counts": {},
     "items": []
   },
-  "/api/catalog?dept=web-design": {
-    "schema": "library/1",
-    "artifacts": [
-      {
-        "id": "j2-20261105-032237-632e/landing-page",
-        "run": "j2-20261105-032237-632e",
-        "type": "landing-page",
-        "label": "Landing page for the pilates studio with a long label that must not push the card",
-        "tag": "PAGE",
-        "listing": {
-          "folder": "site",
-          "files": [
-            {
-              "path": "index.html",
-              "bytes": 4200
-            },
-            {
-              "path": "app.js",
-              "bytes": 900
-            }
-          ]
-        },
-        "business": "Studio Quiet",
-        "business_type": "B2C",
-        "date": "2026-11-05",
-        "status": "done",
-        "checks": {
-          "workflows": {
-            "done": 3,
-            "of": 3
-          },
-          "done_when": {
-            "passed": 2,
-            "of": 2
-          },
-          "data_valid": true
-        },
-        "file": "site/",
-        "files": [
-          "index.html",
-          "app.js"
-        ],
-        "form": "page",
-        "is_program": false
-      },
-      {
-        "id": "j2-20261106-032237-632e/tool",
-        "run": "j2-20261106-032237-632e",
-        "type": "tool",
-        "label": "CSV tool",
-        "data_file": "tool.json",
-        "listing": {
-          "folder": "program",
-          "files": [
-            {
-              "path": "main.py"
-            },
-            {
-              "path": "test_main.py"
-            },
-            {
-              "path": "README.md"
-            },
-            {
-              "path": "data.csv"
-            }
-          ]
-        },
-        "business": "Ops",
-        "date": "2026-11-06",
-        "status": "done",
-        "checks": {},
-        "file": "program/",
-        "files": [
-          "main.py",
-          "test_main.py",
-          "README.md",
-          "data.csv"
-        ],
-        "form": "program",
-        "is_program": true
-      }
-    ]
-  },
   "/api/departments/web-design/rules": {
     "dept_id": "web-design",
     "rules": [
@@ -728,104 +820,6 @@
     "rev": "rev-1",
     "max_rules": 20,
     "max_chars": 300
-  },
-  "/api/packs": [
-    {
-      "id": "money-movement",
-      "name": "Money movement",
-      "use_case": "Teams that move money.",
-      "fits": "Payments.",
-      "lines": [
-        {
-          "function": "audit",
-          "tag": "always",
-          "text": "Record every transfer with who approved it."
-        }
-      ]
-    }
-  ],
-  "/api/vault/library?kind=template&q=Template%203&offset=0&limit=24": {
-    "kind": "template",
-    "total": 3,
-    "offset": 0,
-    "limit": 24,
-    "counts": {
-      "base": 30,
-      "starter": 90,
-      "agent": 0,
-      "hidden_mock": 26,
-      "unverified": 0
-    },
-    "items": [
-      {
-        "path": "library/prd/specs/spec-3/v1.md",
-        "title": "Template 3",
-        "name": "v1",
-        "kind": "template",
-        "origin": "base",
-        "made_by": null,
-        "mtime": 1,
-        "artifact": "prd",
-        "type_label": "PRD",
-        "section": "specs",
-        "version": 1,
-        "template_kind": "specialised",
-        "business": null,
-        "fields": 3,
-        "extends": null,
-        "reused": 0
-      },
-      {
-        "path": "library/prd/specs/spec-30/v1.md",
-        "title": "Template 30",
-        "name": "v1",
-        "kind": "template",
-        "origin": "starter",
-        "made_by": null,
-        "mtime": 1,
-        "artifact": "prd",
-        "type_label": "PRD",
-        "section": "specs",
-        "version": 1,
-        "template_kind": "specialised",
-        "business": null,
-        "fields": 3,
-        "extends": null,
-        "reused": 0
-      },
-      {
-        "path": "library/prd/specs/spec-31/v1.md",
-        "title": "Template 31",
-        "name": "v1",
-        "kind": "template",
-        "origin": "starter",
-        "made_by": null,
-        "mtime": 1,
-        "artifact": "prd",
-        "type_label": "PRD",
-        "section": "specs",
-        "version": 1,
-        "template_kind": "specialised",
-        "business": null,
-        "fields": 3,
-        "extends": null,
-        "reused": 0
-      }
-    ]
-  },
-  "/api/vault/library?kind=template&q=Missing%20template&offset=0&limit=24": {
-    "kind": "template",
-    "total": 0,
-    "offset": 0,
-    "limit": 24,
-    "counts": {
-      "base": 30,
-      "starter": 90,
-      "agent": 0,
-      "hidden_mock": 26,
-      "unverified": 0
-    },
-    "items": []
   },
   "/api/vault/template?entry=Template%203%401": {
     "schema": "template-detail/1",

@@ -179,18 +179,6 @@ export function mapShareSent(raw: unknown): ShareResult & { seen: ShareSeen } {
   }
 }
 
-/** "3 Dec 2026, 11:20" for the app's own time stamp; '' for anything else. The stamp is written by
- *  the app on this computer, so — like the old page (shared_library.js `when`) — its parts are read
- *  straight from the string, never shifted to another time zone. */
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-export function when(iso: string | null): string {
-  const m = /^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/.exec(typeof iso === 'string' ? iso : '')
-  if (!m) return ''
-  const month = Number(m[2])
-  if (month < 1 || month > 12) return ''
-  return `${Number(m[3])} ${MONTHS[month - 1]} ${m[1]}, ${m[4]}:${m[5]}`
-}
-
 /** D883: how old the last sync may be before opening the page syncs again. */
 export const SYNC_AFTER_MS = 10 * 60_000
 
@@ -199,38 +187,6 @@ export function syncDue(s: SharedStatus, now: number): boolean {
   if (!s.connected) return false
   const at = s.lastSynced ? Date.parse(s.lastSynced) : NaN
   return s.error !== '' || Number.isNaN(at) || now - at > SYNC_AFTER_MS
-}
-
-/** The status' one-line summary, as the old page said it (shared_library.js lineHtml). */
-export function statusLine(s: SharedStatus): string {
-  if (s.error) {
-    const at = when(s.lastOk)
-    return at ? `${s.error} Last synced ${at}.` : s.error
-  }
-  const at = when(s.lastOk)
-  if (!at) return 'not synced yet.'
-  const parts = [
-    [s.counts.taken, 'taken'],
-    [s.counts.shared, 'to view'],
-    [s.counts.refused, 'not taken'],
-  ]
-    .filter(([n]) => (n as number) > 0)
-    .map(([n, w]) => `${n} ${w}`)
-  return `synced ${at}.${parts.length ? ` ${parts.join(', ')}.` : ''}`
-}
-
-/** D880: one line about the last run whose templates were sent when it ended; '' when sending is off or no run has ended since. */
-export function sentLine(s: SharedStatus): string {
-  if (!s.afterRun) return ''
-  const last = s.sent[s.sent.length - 1]
-  if (!last) return 'Templates a run makes are sent for review when the run ends. No run has ended since this was turned on.'
-  const at = when(last.at)
-  const left = last.skipped > 0 ? ` ${last.skipped} left out.` : ''
-  if (last.ok) {
-    const where = last.pr ? 'as one pull request' : last.branch ? `as branch ${last.branch}` : ''
-    return `Last run${at ? ` (${at})` : ''}: ${last.sent} template${last.sent === 1 ? '' : 's'} sent for review${where ? ` ${where}` : ''}.${left}${last.note ? ` ${last.note}` : ''}`
-  }
-  return `Last run${at ? ` (${at})` : ''}: nothing sent. ${last.refusal}${left}`
 }
 
 const deptQ = (dept: string): string => (dept ? `?dept=${encodeURIComponent(dept)}` : '')

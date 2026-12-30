@@ -1,19 +1,13 @@
-import { screen } from '@testing-library/react'
+import { screen, within } from '@testing-library/react'
 import { libraryRoute } from '../lib/routes'
-import { entryOf, entryWords, isEntry, libraryEntry } from '../screens/library/libraryParams'
-import { libraryPage, templateRows, wireSkill } from '../test/fixtures/library'
-import { mountLibrary, teardownLibrary, where } from '../test/libraryKit'
+import { entryOf, libraryEntry } from '../screens/library/libraryParams'
+import { libraryPage, wireSkill, wireSkillDetail, wireTemplate, wireTemplateDetail } from '../test/fixtures/library'
+import { listed, mountLibrary, teardownLibrary, where } from '../test/libraryKit'
 
-/** A step's story links each library entry it used to `/library?entry=<name>@<version>&tab=templates` (the routes.ts builder). On the Templates tab
- *  that opens the template's own page (D805, library-template-detail.test.tsx); on the Skills tab the list is narrowed to the name, its card selected. */
+/** A step's story links each library entry it used to `/library?entry=<name>@<version>&tab=templates` (the routes.ts builder). The entry opens beside the
+ *  list, also when the list's page does not hold it. */
 
 afterEach(teardownLibrary)
-
-const T = (qs: string) => `GET /api/vault/library?kind=template${qs}`
-const S = (qs: string) => `GET /api/vault/library?kind=skill${qs}`
-const cards = () => Array.from(document.querySelectorAll<HTMLElement>('.grid > .card'))
-const selected = () => cards().filter((c) => c.getAttribute('aria-current') === 'true')
-
 
 describe('the address is what the step\'s link builds', () => {
   it('libraryRoute: every tab, with and without an entry, keys in alphabetical order, values encoded', () => {
@@ -44,49 +38,41 @@ describe('the address is what the step\'s link builds', () => {
     expect(read('entry=%20%20')).toBeNull()
     expect(read('tab=templates')).toBeNull()
   })
-
-  it('an item is the entry by its name and, when the address names one, its version', () => {
-    const v2 = { name: 'prd-problem', version: 'v2' }
-    expect(isEntry(v2, { name: 'prd-problem', version: 2 })).toBe(true)
-    expect(isEntry(v2, { name: 'prd-problem', version: 1 })).toBe(false)
-    expect(isEntry(v2, { name: 'prd-problem', version: null })).toBe(true)
-    expect(isEntry(v2, { name: 'prd-problem-extra', version: null })).toBe(false)
-    expect(isEntry({ name: 'x', version: null }, { name: 'x', version: 2 })).toBe(false)
-    expect(isEntry(v2, null)).toBe(false)
-    expect(entryWords({ name: 'prd-problem', version: 2 })).toBe('prd-problem v2')
-    expect(entryWords({ name: 'prd-problem', version: null })).toBe('prd-problem')
-  })
 })
 
 describe('the Library opens on the entry', () => {
-  it('D805: a template entry opens that template\'s page (library-template-detail.test.tsx), not a list narrowed to its name', async () => {
-    const { net } = await mountLibrary(libraryRoute({ tab: 'templates', entry: libraryEntry('prd-problem', '2') }), {
-      'GET /api/vault/template?entry=prd-problem%402': { name: 'prd-problem', version: 2, latest: 2, versions: [{ version: 2, origin: 'starter' }] },
+  it('a template: that version of it beside the plain first page, its row marked', async () => {
+    const { net } = await mountLibrary(libraryRoute({ tab: 'templates', entry: libraryEntry('PRD problem', '2') }), {
+      'GET /api/vault/library?kind=template&offset=0&limit=10': libraryPage('template', [wireTemplate(1), wireTemplate(2, { title: 'PRD problem', version: 3 })], 2, 0, 10, { all: 2 }),
+      'GET /api/vault/template?entry=PRD%20problem%402': wireTemplateDetail({ name: 'PRD problem', version: 2 }),
     })
-    expect(await screen.findByRole('heading', { level: 2, name: 'prd-problem' })).toBeInTheDocument()
-    expect(net.calls()).toEqual([{ method: 'GET', url: '/api/vault/template?entry=prd-problem%402' }])
-    expect(cards()).toHaveLength(0)
-    expect(where()).toBe('/library?entry=prd-problem%402&tab=templates')
+    const panel = await screen.findByRole('complementary', { name: 'Template' })
+    expect(await within(panel).findByRole('combobox', { name: 'Version' })).toHaveValue('2')
+    expect(await screen.findByRole('row', { selected: true })).toHaveTextContent('PRD problem')
+    expect(listed(net, 'template')).toEqual(['offset=0&limit=10'])
+    expect(where()).toBe('/library?entry=PRD%20problem%402&tab=templates')
   })
 
-  it('opens on the Skills tab with the skill selected', async () => {
-    const { net } = await mountLibrary(libraryRoute({ tab: 'skills', entry: 'skill-2' }), {
-      [S('&q=skill-2&offset=0&limit=12')]: libraryPage('skill', [wireSkill(2, 3, { title: 'skill-2' }), wireSkill(22, 3, { title: 'skill-22' })], 2, 0, 12),
-    })
-    await screen.findByText('skill-22')
-    expect(net.calls()).toEqual([{ method: 'GET', url: '/api/vault/library?kind=skill&q=skill-2&offset=0&limit=12' }])
-    expect(screen.getByRole('tab', { name: 'Skills' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('searchbox', { name: 'Search skills' })).toHaveValue('skill-2')
-    expect(selected()).toHaveLength(1)
-    expect(selected()[0]).toHaveTextContent('skill-2')
-    expect(selected()[0]).not.toHaveTextContent('skill-22')
+  it('a skill with a record, also when its row is on another page', async () => {
+    await mountLibrary(libraryRoute({ tab: 'skills', entry: 'read-a-list-9' }), { 'GET /api/vault/skill?name=read-a-list-9': wireSkillDetail({ title: 'read-a-list-9' }) })
+    const panel = await screen.findByRole('complementary', { name: 'Skill' })
+    expect(await within(panel).findByText('Where it comes from')).toBeInTheDocument()
+    expect(within(panel).getByText('Read a list 9')).toBeInTheDocument()
+    expect(screen.queryByRole('row', { selected: true })).toBeNull()
   })
 
-  it('an address with no entry selects nothing and asks the plain first page', async () => {
-    const { net } = await mountLibrary('/library', { [T('&offset=0&limit=24')]: libraryPage('template', templateRows(1, 3), 3, 0, 24) })
-    await screen.findByText('Template 1')
-    expect(net.calls()).toEqual([{ method: 'GET', url: '/api/vault/library?kind=template&offset=0&limit=24' }])
-    expect(selected()).toHaveLength(0)
-    expect(screen.queryByText(/does not list|is not on this page/)).toBeNull()
+  it('a skill of rules has no record: its rules are read from the list, wherever they stand in it', async () => {
+    await mountLibrary(libraryRoute({ tab: 'skills', entry: 'Payments' }), {
+      'GET /api/vault/skill?name=Payments': () => new Response('{}', { status: 404 }),
+      'GET /api/vault/library?kind=skill&q=Payments&offset=0&limit=10': libraryPage('skill', [wireSkill(8, 14, { title: 'Payments' })], 1, 0, 10),
+    })
+    const panel = await screen.findByRole('complementary', { name: 'Skill' })
+    expect(await within(panel).findByText('Rule number 1')).toBeInTheDocument()
+    expect(within(panel).getByText('2 more are not listed here.')).toBeInTheDocument()
+  })
+
+  it('one that the Library does not list says so', async () => {
+    await mountLibrary(libraryRoute({ tab: 'templates', entry: 'gone' }), { 'GET /api/vault/template?entry=gone': () => new Response('{}', { status: 404 }) })
+    expect(await screen.findByText('The Library does not list it')).toBeInTheDocument()
   })
 })

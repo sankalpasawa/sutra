@@ -1,15 +1,15 @@
-/** The Library's address: `?tab=templates|skills|artifacts[&team=][&q=][&origin=builtin|agent][&entry=<name>@<version>[&family=]][&page=][&size=]`.
- *  On the Templates tab an entry opens that template's page (D805); on the Skills tab it selects the skill's card.
+/** The Library's address: `?tab=templates|skills|artifacts[&team=][&q=][&origin=builtin|agent][&standing=][&kind=][&entry=<name>@<version>[&family=]][&read=1][&page=][&size=]`.
+ *  An entry opens beside the list: a template or a skill by its name and version, a result by its run. `read=1` shows a skill's text. `team` and `kind` choose results.
  *  `?tab=catalog` is the Artifacts tab's old name (D879): it is still read, and the screen rewrites the address.
  *  Pure helpers; the page and the size belong to `usePagedList` (mode 'url'), which keeps the keys here in front of its own. */
-import type { OriginFilter } from '../../api/libraryItems'
+import type { OriginFilter, SkillStatus } from '../../api/libraryItems'
 
 export type LibraryTab = 'templates' | 'skills' | 'artifacts'
 
 export const LIBRARY_TABS: ReadonlyArray<{ key: LibraryTab; label: string }> = [
   { key: 'templates', label: 'Templates' },
   { key: 'skills', label: 'Skills' },
-  { key: 'artifacts', label: 'Artifacts' },
+  { key: 'artifacts', label: 'Results' },
 ]
 
 /** The search text is sent after this many ms of silence. */
@@ -30,6 +30,11 @@ export const tabOf = (params: URLSearchParams): LibraryTab => {
 export const originFilterOf = (params: URLSearchParams): OriginFilter => {
   const v = params.get('origin')
   return v === 'builtin' || v === 'agent' ? v : 'all'
+}
+
+export const standingOf = (params: URLSearchParams): SkillStatus | '' => {
+  const v = params.get('standing')
+  return v === 'proven' || v === 'provisional' || v === 'dropped' ? v : ''
 }
 
 export const queryOf = (params: URLSearchParams): string => (params.get('q') ?? '').trim().slice(0, SEARCH_MAX)
@@ -54,25 +59,23 @@ export function entryOf(params: URLSearchParams): LibraryEntry | null {
   return m ? { name: m[1], version: Number(m[2]) } : { name: raw, version: null }
 }
 
-/** Is this item the entry? The names are equal; when the address names a version, the item's `v2` is that version too. */
-export const isEntry = (item: { name: string; version: string | null }, entry: LibraryEntry | null): boolean =>
-  entry !== null && item.name === entry.name && (entry.version === null || item.version === `v${entry.version}`)
-
-/** The words of the entry as the screen says it: `prd-problem v2`. */
-export const entryWords = (entry: LibraryEntry): string => `${entry.name}${entry.version === null ? '' : ` v${entry.version}`}`
-
 export interface LibraryAddress {
   tab: LibraryTab
   team?: string
   q?: string
   origin?: OriginFilter
+  standing?: SkillStatus | ''
+  /** Results only: the kind of what was made, in the words of its record. */
+  kind?: string
   entry?: string
   /** D805: which template the entry is when two share its name (the card's `family`); only beside an entry. */
   family?: string
+  /** The text of the skill the entry names is open. */
+  read?: boolean
   size?: string | null
 }
 
-/** The address params in their one order (`tab, team, q, origin, entry, family, size`); empty values are left out and `page` is never carried:
+/** The address params in their one order (`tab, team, q, origin, standing, kind, entry, family, read, size`); empty values are left out and `page` is never carried:
  *  a change of tab, filter or search starts at page 1. */
 export function libraryParams(a: LibraryAddress): URLSearchParams {
   const p = new URLSearchParams()
@@ -80,8 +83,11 @@ export function libraryParams(a: LibraryAddress): URLSearchParams {
   if (a.team) p.set('team', a.team)
   if (a.q) p.set('q', a.q)
   if (a.origin && a.origin !== 'all') p.set('origin', a.origin)
+  if (a.standing) p.set('standing', a.standing)
+  if (a.kind) p.set('kind', a.kind)
   if (a.entry) p.set('entry', a.entry)
   if (a.entry && a.family) p.set('family', a.family)
+  if (a.entry && a.read) p.set('read', '1')
   if (a.size) p.set('size', a.size)
   return p
 }
@@ -93,8 +99,11 @@ export function addressOf(params: URLSearchParams): LibraryAddress {
     team: params.get('team') ?? undefined,
     q: queryOf(params) || undefined,
     origin: originFilterOf(params),
+    standing: standingOf(params),
+    kind: params.get('kind') || undefined,
     entry: params.get('entry') || undefined,
     family: params.get('family') || undefined,
+    read: params.get('read') === '1',
     size: params.get('size'),
   }
 }
