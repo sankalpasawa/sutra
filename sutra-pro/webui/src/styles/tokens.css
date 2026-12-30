@@ -29,7 +29,7 @@
 
   /* states */
   --ok: #047857;
-  --warn: #b45309;
+  --warn: #aa4e09;
   --bad: #b91c1c;
   --badbg: #b91c1c12;
 
@@ -146,8 +146,6 @@
   --sidebar-w-collapsed: 56px;
   --chat-w: 360px;
   --chat-w-folded: 48px;
-
-  /* badge on an icon corner */
 
   /* one focus ring */
   --ring: 2px solid var(--primary);

@@ -18,7 +18,6 @@
 .k-f2 { color: var(--fg2); }
 .k-b5 { font-weight: 500; }
 .k-b6 { font-weight: 600; }
-.k-ok { color: var(--ok); }
 .k-ask { color: var(--warn); }
 .k-bad { color: var(--bad); }
 .k-num { font-variant-numeric: tabular-nums; }
@@ -67,7 +66,7 @@
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: none; height: var(--control-h); padding: 0 var(--control-pad-x); border: 1px solid var(--border2); border-radius: var(--radius-sm); background: transparent; color: var(--fg); font-family: inherit; font-size: 14px; font-weight: 500; line-height: 1; white-space: nowrap; }
 .btn:hover:not(:disabled, [aria-disabled='true']) { background: var(--sel); color: var(--fg); }
 .btn.primary { background: var(--primary); border-color: transparent; color: var(--primary-fg); }
-.btn.primary:hover:not(:disabled, [aria-disabled='true']) { background: var(--primary); color: var(--primary-fg); filter: brightness(1.12); }
+.btn.primary:hover:not(:disabled, [aria-disabled='true']) { background: var(--primary); color: var(--primary-fg); filter: brightness(0.9); }
 .btn.ghost { border-color: transparent; color: var(--fg2); }
 .btn.ghost:hover:not(:disabled, [aria-disabled='true']) { background: var(--faint); }
 .btn.bad { color: var(--bad); }
@@ -112,7 +111,7 @@
 .k-pk:has(input:checked) { border-color: var(--primary); background: var(--sel); }
 .k-pk:has(input:disabled) { opacity: 0.45; cursor: default; }
 .k-sw { display: inline-flex; align-items: center; gap: 10px; font-size: 14px; cursor: pointer; }
-.k-sw input { appearance: none; position: relative; width: 36px; height: 20px; border-radius: 10px; background: var(--border2); flex: none; cursor: pointer; transition: background 0.15s; }
+.k-sw input { appearance: none; position: relative; width: 36px; height: 20px; border-radius: 10px; background: var(--field-edge); flex: none; cursor: pointer; transition: background 0.15s; }
 .k-sw input::after { content: ''; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--knob); box-shadow: 0 0 0 1px var(--border); transition: translate 0.15s; }
 .k-sw input:checked { background: var(--primary); }
 .k-sw input:checked::after { translate: 16px 0; background: var(--primary-fg); }
@@ -123,7 +122,7 @@
 .k-sw.sm input:checked::after { translate: 12px 0; }
 .k-sw:has(input:disabled) { opacity: 0.45; cursor: default; }
 .k-sl { position: relative; display: inline-flex; align-items: center; }
-.k-sl select { appearance: none; height: 36px; width: 100%; border: 1px solid var(--border2); border-radius: var(--radius); background: var(--card); color: var(--fg); padding: 0 32px 0 12px; font: inherit; font-size: 14px; cursor: pointer; text-overflow: ellipsis; }
+.k-sl select { appearance: none; height: 36px; width: 100%; border: 1px solid var(--field-edge); border-radius: var(--radius); background: var(--card); color: var(--fg); padding: 0 32px 0 12px; font: inherit; font-size: 14px; cursor: pointer; text-overflow: ellipsis; }
 .k-sl select:hover:not(:disabled) { background: var(--sel); }
 .k-sl select option { background: var(--card); color: var(--fg); }
 .k-sl select:disabled { opacity: 0.45; cursor: default; }
@@ -131,7 +130,7 @@
 .k-sl.sm select { height: 32px; border-radius: var(--radius-sm); font-size: 13px; background: transparent; }
 
 /* ---- boxes to write in ---- */
-.k-in { display: block; width: 100%; min-height: 36px; border: 1px solid var(--border2); border-radius: var(--radius); background: var(--card); color: var(--fg); padding: 7px 12px; font: inherit; font-size: 14px; line-height: 20px; resize: none; }
+.k-in { display: block; width: 100%; min-height: 36px; border: 1px solid var(--field-edge); border-radius: var(--radius); background: var(--card); color: var(--fg); padding: 7px 12px; font: inherit; font-size: 14px; line-height: 20px; resize: none; }
 .k-in::placeholder,
 .k-ar::placeholder { color: var(--muted); opacity: 1; }
 .k-in:focus { outline: 0; border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
@@ -140,7 +139,7 @@
 .k-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .k-find { position: relative; display: inline-flex; width: 260px; max-width: 100%; }
 .k-find > .icon { position: absolute; left: 11px; top: 8px; color: var(--muted); pointer-events: none; }
-.k-find input { width: 100%; height: 32px; border: 1px solid var(--border2); border-radius: var(--radius-sm); background: transparent; color: var(--fg); padding: 0 32px 0 34px; font: inherit; font-size: 14px; }
+.k-find input { width: 100%; height: 32px; border: 1px solid var(--field-edge); border-radius: var(--radius-sm); background: transparent; color: var(--fg); padding: 0 32px 0 34px; font: inherit; font-size: 14px; }
 .k-find input::-webkit-search-cancel-button { display: none; }
 .k-find input::placeholder { color: var(--muted); opacity: 1; }
 .k-find input:focus { outline: 0; border-color: var(--primary); box-shadow: 0 0 0 1px var(--primary); }
@@ -200,7 +199,8 @@ button.k-li:hover { background: var(--faint); color: var(--fg); }
 .k-mi.bad,
 .k-mi.bad:hover:not([aria-disabled='true']),
 .k-mi.bad > .icon { color: var(--bad); }
-.k-mi[aria-disabled='true'] { opacity: 0.45; cursor: default; }
+.k-mi[aria-disabled='true'] { color: var(--idle); cursor: default; }
+.k-mi[aria-disabled='true'] > :not(.k-gr) { opacity: 0.45; }
 .k-mi small { display: block; font-size: 12px; line-height: 16px; color: var(--muted); }
 .k-toast { position: fixed; z-index: 320; left: 50%; bottom: 20px; transform: translateX(-50%); display: flex; align-items: center; gap: 14px; min-height: 48px; max-width: calc(100vw - 32px); padding: 7px 8px 7px 16px; border: 1px solid var(--border2); border-radius: var(--radius-lg); background: var(--pop); box-shadow: var(--shadow); font-size: 14px; line-height: 20px; }
 
@@ -233,6 +233,7 @@ button.k-li:hover { background: var(--faint); color: var(--fg); }
   .k-tb:has(.k-tabs) > .k-row:has(.k-crumb) { display: none; }
 }
 @media (max-width: 640px) {
+  .k-tb > .k-row:has(.k-crumb) { display: none; }
   .k-tb:has(.k-tabs) { height: auto; min-height: var(--bar-h); flex-wrap: wrap; gap: 8px; padding: 8px 8px 8px 16px; }
   .k-tb:has(.k-tabs) > .k-ttl { flex: 1 1 0; }
   .k-tb:has(.k-tabs) > :is(.k-gr, .k-bar) { display: none; }
