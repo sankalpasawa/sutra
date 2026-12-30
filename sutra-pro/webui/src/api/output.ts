@@ -1,23 +1,19 @@
-/** Output-type pick ("What should we make?") for a run before its first message, and the
- *  project last picked on the start heading. Faithful ports of the old modules — no endpoint
+/** Output-type pick ("What should we make?") for a run before its first message. No endpoint
  *  and no field is invented:
  *
  *    GET  /api/engine/settings[?dept=]   -> {output_types, next_run?: {output}, effective?: {output}, ...}
- *                                          sutra_app/engine/api/settings.py:19-96,180 (output_types, D166)
- *    POST /api/output?dept=<dept>  {type} -> {output}        sutra_app/engine/api/commands.py:155-163,205-217
+ *                                          sutra_app/engine/api/settings.py (output_types, D166)
+ *    POST /api/output?dept=<dept>  {type} -> {output}        sutra_app/engine/api/commands.py (set_output)
  *                                          writes page.next_settings.J2_OUTPUT before the run's first message;
  *                                          409 once a run exists (set_output: current_ref is not None → refuses, :157).
- *    GET  /api/teams/last                 -> {dept}          sutra_app/orchestrator/api/teams.py:62-64 ("" = Let Sutra choose)
- *    PUT  /api/teams/last          {dept} -> {dept}          sutra_app/orchestrator/api/teams.py:66-68
  *
  *  The choices ARE the data: the page names no type, every option is a row of `output_types`
- *  the owner may pin, plus "auto" (let the team's planner choose, D129/D165). This mirrors
- *  output_pick.js (typesOf / optionsFor / outputOf) exactly.
+ *  the owner may pin, plus "auto" (let the team's planner choose, D129/D165).
  */
 import { api } from './client'
 import { fetchEngineSettings } from './engineSettings'
 
-/** One output type the engine lists (settings.py:84-96). `pin` true → the owner may choose it. */
+/** One output type the engine lists (settings.py output_types). `pin` true → the owner may choose it. */
 export interface OutputTypeRow {
   name: string
   label: string
@@ -44,7 +40,7 @@ const clean = (v: unknown): string =>
     .replace(/\s+/g, ' ')
     .trim()
 
-/** Pure: the types the owner may pin, cleaned (output_pick.js typesOf). A row with no name is
+/** Pure: the types the owner may pin, cleaned. A row with no name is
  *  dropped, a missing label falls back to the name, `pin` must be strictly true. */
 export function typesOf(settings: unknown): OutputTypeRow[] {
   const list = isObj(settings) && Array.isArray((settings as EngineSettingsLite).output_types) ? (settings as { output_types: unknown[] }).output_types : []
@@ -53,14 +49,14 @@ export function typesOf(settings: unknown): OutputTypeRow[] {
     .map((t) => ({ name: clean(t.name), label: clean(t.label) || clean(t.name), form: clean(t.form), pin: t.pin === true }))
 }
 
-/** Pure: the label for a value against the listed types (output_pick.js labelOf). */
+/** Pure: the label for a value against the listed types. */
 export function labelOf(value: string, types: OutputTypeRow[]): string {
   if (value === AUTO_VALUE) return AUTO_LABEL
   const found = types.find((t) => t.name === value)
   return found ? found.label || value : value
 }
 
-/** Pure: the option list the select shows (output_pick.js optionsFor): auto first, then every
+/** Pure: the option list the select shows: auto first, then every
  *  pinnable type in the data's order, then the value in force if the data no longer lists it
  *  (so a choice is shown, never lost). */
 export function optionsFor(current: string, types: OutputTypeRow[]): Array<{ value: string; label: string }> {
@@ -73,7 +69,7 @@ export function optionsFor(current: string, types: OutputTypeRow[]): Array<{ val
   return out
 }
 
-/** Pure: what the team's next run would make (output_pick.js outputOf): next_run.output (the
+/** Pure: what the team's next run would make: next_run.output (the
  *  start page's own pick included), else the default effective.output, else "auto". */
 export function outputOf(settings: unknown): string {
   const s = isObj(settings) ? (settings as EngineSettingsLite) : {}
@@ -100,7 +96,7 @@ export async function fetchOutputSettings(dept: string): Promise<{ output: strin
   return { output: outputOf(got), types: typesOf(got) }
 }
 
-/** POST /api/output?dept {type} — pin the next run's output (commands.py:205-217). Writes
+/** POST /api/output?dept {type} — pin the next run's output (commands.py set_output). Writes
  *  page.next_settings.J2_OUTPUT; no model call, no quota. The server echoes the stored `output`
  *  (an unknown type pins nothing: the planner chooses). A 409 means a run already exists, so the
  *  choice is closed (ApiError.status === 409). */
