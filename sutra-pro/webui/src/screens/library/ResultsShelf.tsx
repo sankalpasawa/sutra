@@ -8,6 +8,7 @@ import { Pager } from '../../components/ui/Pager'
 import { Failed, Nothing, Waiting } from '../../components/ui/States'
 import { Select } from '../../components/ui/controls'
 import { pageSlice, usePagedList } from '../../hooks/usePagedList'
+import { runNames } from '../../lib/runNames'
 import { day } from '../../lib/when'
 import { LibraryPage, useShelves } from './LibraryPage'
 import { ResultPanel } from './ResultPanel'
@@ -22,7 +23,7 @@ const COLS = [
   { name: 'Kind', width: 'minmax(80px, 160px)' },
   { name: 'Files', width: '80px' },
   { name: 'Checks passed', width: '160px' },
-  { name: 'Finished', width: '84px', right: true },
+  { name: 'Finished', width: '112px', right: true },
 ]
 const BESIDE = [COLS[0], COLS[1], COLS[5]]
 const NONE: Result[] = []
@@ -37,6 +38,7 @@ export function ResultsShelf({ entry }: { entry: LibraryEntry | null }): ReactEl
   const list = usePagedList({ total: read.status === 'ready' ? found.length : null, defaultSize: SHELF_PAGE, mode: 'url' })
   const teams = useMemo(() => [...new Map(all.map((r) => [r.team, r.teamName]))].sort((a, b) => a[1].localeCompare(b[1])), [all])
   const kinds = useMemo(() => [...new Set(all.flatMap(kindsOf))].sort(), [all])
+  const names = useMemo(() => runNames(all.map((r) => ({ id: `${r.team}.${r.run}`, title: r.title, at: r.endedAt }))), [all])
   const chosen = entry && all.find((r) => r.run === entry.name)
   const first = all.length > 0 ? all[all.length - 1].endedAt : null
   const since = first ? day(first) : ''
@@ -93,7 +95,7 @@ export function ResultsShelf({ entry }: { entry: LibraryEntry | null }): ReactEl
                             <Passed key="c" passed={r.asked?.passed ?? 0} of={r.asked?.of ?? 0} none={r.unchecked > 0 ? 'not checked' : 'not recorded'} />,
                           ]),
                       <span key="d" className="k-m">
-                        {day(r.endedAt)}
+                        {names.get(`${r.team}.${r.run}`)!.when}
                       </span>,
                     ]}
                   />

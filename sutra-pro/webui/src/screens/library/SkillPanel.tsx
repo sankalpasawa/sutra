@@ -1,10 +1,11 @@
+import { useState } from 'react'
 import type { ReactElement } from 'react'
 import { ApiError } from '../../api/client'
 import { fetchSkills } from '../../api/libraryItems'
 import type { LibrarySkill, SkillTrial } from '../../api/libraryItems'
 import { fetchSkillDetail } from '../../api/skillDetail'
 import type { SkillDetail, SkillMaker } from '../../api/skillDetail'
-import { LinkButton } from '../../components/ui/Button'
+import { Button, LinkButton } from '../../components/ui/Button'
 import { CopyButton } from '../../components/ui/CopyButton'
 import { Mark } from '../../components/ui/Mark'
 import { SidePanel } from '../../components/ui/Page'
@@ -19,6 +20,7 @@ import type { LibraryEntry } from './libraryParams'
 import { Part, RunLink } from './pieces'
 import { STANDING, several, skillTitle, sourceWords, standingWords, tagOf } from './words'
 
+/** Builds shown before "Show all". */
 const FEW = 8
 /** Where a skill's text is read. */
 export const readRoute = (name: string, version?: number | null): string => libraryAddress(libraryParams({ ...addressOf(new URLSearchParams({ tab: 'skills' })), entry: libraryEntry(name, version), read: true }))
@@ -75,6 +77,7 @@ const Rules = ({ s }: { s: LibrarySkill }): ReactElement => (
 function Body({ d, t, asked }: { d: SkillDetail; t: SkillTrial; asked: number | null }): ReactElement {
   const { skill } = d
   const now = d.versions[0]
+  const [all, setAll] = useState(false)
   const older = asked !== null && now && asked < now.version ? asked : null
   return (
     <>
@@ -128,6 +131,7 @@ function Body({ d, t, asked }: { d: SkillDetail; t: SkillTrial; asked: number | 
         <ul className="k-col lb-lines k-t14">
           {d.versions.map((v) => (
             <li key={v.version} className="k-f2 k-wrap">
+              {d.versions.length > 1 && `Version ${v.version}: `}
               {sourceWords(v.from, t)}
               {v.at && `, ${when(v.at)}`}
               {v.madeBy && (
@@ -147,7 +151,7 @@ function Body({ d, t, asked }: { d: SkillDetail; t: SkillTrial; asked: number | 
       {d.uses.length > 0 && (
         <Part title="Used by" end={d.useTotal > FEW ? d.useTotal : undefined}>
           <ul className="lb-list lb-uses k-t14">
-            {d.uses.slice(0, FEW).map((u, i) => (
+            {(all ? d.uses : d.uses.slice(0, FEW)).map((u, i) => (
               <li key={i} title={[u.attempts ? several(u.attempts, 'try', 'tries') : '', ...u.notes].filter(Boolean).join('. ') || undefined}>
                 <Mark size={15} state={u.passed ? 'done' : 'bad'} label={u.passed ? 'passed' : 'did not pass'} />
                 <RunLink to={runRoute(u)}>
@@ -157,6 +161,13 @@ function Body({ d, t, asked }: { d: SkillDetail; t: SkillTrial; asked: number | 
               </li>
             ))}
           </ul>
+          {d.uses.length > FEW && !all && (
+            <div>
+              <Button look="ghost" small onClick={() => setAll(true)}>
+                Show {d.useTotal > d.uses.length ? `the newest ${d.uses.length}` : `all ${d.uses.length}`}
+              </Button>
+            </div>
+          )}
         </Part>
       )}
     </>

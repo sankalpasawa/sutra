@@ -70,6 +70,17 @@ describe('one skill', () => {
     expect(within(panel).queryByText('Its test')).toBeNull()
   })
 
+  it('every version says its number, and every build that read it can be opened, also the one that did not pass', async () => {
+    const [good, bad] = wireSkillDetail().uses as object[]
+    await mountLibrary(`/library?tab=skills&entry=${SKILL}`, { [PAGE]: page(wireTrial(1)), [ONE]: wireSkillDetail({ uses: [...Array(9).fill(good), bad], use_total: 10 }) })
+    const panel = await screen.findByRole('complementary', { name: 'Skill' })
+    expect(await within(panel).findByText(/^Version 2: Corrected/)).toBeInTheDocument()
+    expect(within(panel).getByText(/^Version 1: The Planner wrote it/)).toBeInTheDocument()
+    expect(within(panel).queryByRole('img', { name: 'did not pass' })).toBeNull()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Show all 10' }))
+    expect(within(panel).getByRole('img', { name: 'did not pass' })).toBeInTheDocument()
+  })
+
   it('ready for its test: what the test is, that it spends, and the command the server sent for this computer', async () => {
     const panel = await open({ ready: true, waiting: null, test_command: 'python -m tests --data-dir "C:/x"', test_shell: 'PowerShell', replay_workflow: 'Read the list' })
     const test = within(panel).getByRole('heading', { name: 'Its test' }).closest('section') as HTMLElement

@@ -52,6 +52,13 @@ describe('the shelf', () => {
     expect(within(row as HTMLElement).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Result 1stopped', 'Web', 'Report', '2 files', 'not recorded', '30 Nov'])
   })
 
+  it('two results of one name and one day are told apart by the clock', async () => {
+    const at = (h: number): Record<string, unknown> => ({ title: 'The same', ended_at: new Date(2020, 4, 2, h, 30).toISOString() })
+    await mountLibrary('/library?tab=artifacts', { [ALL]: [wireResult(1, at(9)), wireResult(2, at(15)), wireResult(3, { ended_at: new Date(2020, 4, 2, 11).toISOString() })] })
+    await screen.findByText('Result 3')
+    expect(screen.getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[5]!.textContent)).toEqual(['2 May 2020, 09:30', '2 May 2020, 15:30', '2 May 2020'])
+  })
+
   it('points nobody looked at are not checked, never missing', async () => {
     const asked = (passed: number, of: number, unchecked: number): Record<string, unknown> => ({ checks: { workflows: null, asked: of ? { passed, of } : null, unchecked } })
     await mountLibrary('/library?tab=artifacts', { [ALL]: [wireResult(1, asked(0, 0, 42)), wireResult(2, asked(40, 40, 2))] })
