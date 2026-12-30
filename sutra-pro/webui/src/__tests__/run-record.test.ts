@@ -273,7 +273,7 @@ describe('how a run stands', () => {
 describe('what comes next', () => {
   it('is what reads only work that is built, being built or being fixed', () => {
     const waiting = (id: string, ...reads: string[]): MapWorkflow => flow(id, { status: 'registered', checks: { passed: 0, run: 0 }, reads })
-    const nest = nestOf([flow('W-1'), flow('W-2', { checks: { passed: 1, run: 3 } }), flow('W-3', { status: 'running' }), waiting('W-4', 'W-1', 'W-2', 'W-3'), waiting('W-5', 'W-4'), waiting('W-6'), flow('W-7', { status: 'failed', unbuilt: true, checks: { passed: 0, run: 0 } })], ['W-2', 'W-3'])
+    const nest = nestOf([flow('W-0', { status: 'failed', unbuilt: true, checks: { passed: 0, run: 0 } }), flow('W-1'), flow('W-2', { checks: { passed: 1, run: 3 } }), flow('W-3', { status: 'running' }), waiting('W-4', 'W-1', 'W-2', 'W-3'), waiting('W-5', 'W-4'), waiting('W-6')], ['W-2', 'W-3'])
     expect(upNext(nest).map((n) => n.id)).toEqual(['W-4', 'W-6'])
   })
 })
