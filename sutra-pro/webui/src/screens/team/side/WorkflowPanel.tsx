@@ -18,7 +18,7 @@ import type { Nest, NestNode } from '../map/nest'
 import { atIt } from '../run/hands'
 import { CheckRow, Coming, Diamond, FlowLine, Foot, Group, Line, NotRead, Part } from './parts'
 import { useRead } from './useRead'
-import { dollars, nameOf, runsOn, sentence, several, stampOf, standsNow } from './words'
+import { doesOf, dollars, nameOf, runsOn, sentence, several, stampOf, standsNow } from './words'
 
 /** The workflow that `of` names: itself, or the one that speaks for a circle of several. */
 export function flowOf(nest: Nest, of: string): NestNode | null {
@@ -62,7 +62,8 @@ function Flow({ n, nest, onClose, onAsk }: { n: NestNode; nest: Nest; onClose: (
   const wrong = checks.filter((c) => c.met === false)
   const now = standsNow(n, hand, waitsFor(n, nest), Date.now() / 1000, busy, wrong.length > 0 || (checks.length > 0 && checks.every((c) => c.met)) ? wrong.length : undefined)
   const rest = checks.filter((c) => !wrong.includes(c))
-  const purpose = sentence(detail?.purpose || n.flow?.purpose || '')
+  const does = n.flow ? doesOf(n.flow) : ''
+  const why = detail?.purpose || n.flow?.purpose || ''
 
   return (
     <SidePanel
@@ -82,7 +83,7 @@ function Flow({ n, nest, onClose, onAsk }: { n: NestNode; nest: Nest; onClose: (
       }
     >
       <p className="k-t14 k-f2 k-wrap">
-        {purpose}{' '}
+        {does}{' '}
         {hand && now.startsWith('Builder ') ? (
           <>
             <button type="button" className="k-lk blue" onClick={() => go({ side: 'agent', of: n.id })}>
@@ -158,7 +159,12 @@ function Flow({ n, nest, onClose, onAsk }: { n: NestNode; nest: Nest; onClose: (
         </Part>
       )}
 
-      <Made detail={detail} cost={hand?.usd} going={busy} />
+      {why && (
+        <Part title="Why it was needed">
+          <p className="k-t14 k-f2 k-wrap">{sentence(why)}</p>
+        </Part>
+      )}
+      <Made detail={detail} cost={hand?.usd} going={busy} said={does} />
       {detail && detail.asked.length > 0 && <Asked rows={detail.asked} me={n.id} nest={nest} onOpen={open} />}
       {others.length > 0 && (
         <Part title="Its other versions">
@@ -182,10 +188,12 @@ const HowTemplate = ({ t }: { t: UsedTemplate }): ReactElement => (
   </>
 )
 
-function Made({ detail, cost, going }: { detail: FlowDetail | null; cost: number | undefined; going: boolean }): ReactElement | null {
+function Made({ detail, cost, going, said }: { detail: FlowDetail | null; cost: number | undefined; going: boolean; said: string }): ReactElement | null {
   const how = detail?.how
   const on = runsOn(how?.model, how?.effort)
-  if (!on && !how?.template && !how?.skills.length && !cost && !detail?.method) return null
+  // the panel begins with the way when nothing else says what the workflow does
+  const way = detail && sentence(detail.method) !== said ? detail.method : ''
+  if (!on && !how?.template && !how?.skills.length && !cost && !way) return null
   return (
     <Part title="How it is made">
       <KeyValue
@@ -196,7 +204,7 @@ function Made({ detail, cost, going }: { detail: FlowDetail | null; cost: number
           !!how?.skills.length && [how.skills.length === 1 ? 'Skill' : 'Skills', how.skills.join(', ')],
           cost ? ['Cost', `${dollars(cost)}${going ? ' so far' : ''}`] : null,
           how?.reason ? ['Why so', how.reason] : null,
-          detail?.method ? ['The way', detail.method] : null,
+          way ? ['The way', way] : null,
         ]}
       />
     </Part>

@@ -81,7 +81,8 @@ describe('the column', () => {
   })
 
   it('from one detail to the next the keyboard stays in the column; a press on the Map keeps the focus there', async () => {
-    const routes = { ...F1, [`GET /api/workflow?dept=${TEAM}&id=W-3`]: FLOW }
+    const CHAT: RouteTable = { [`GET /api/chats?node_id=${TEAM}&include=archived&own=true`]: [], [`GET /api/teams/${TEAM}/agents`]: [], 'GET /api/chats/cs_27a6fc733411': () => errorEnvelope(404, 'x', 'x'), 'GET /api/chats/cs_27a6fc733411/messages?after=0&limit=200': { messages: [], next_after: 0 } }
+    const routes = { ...F1, ...CHAT, [`GET /api/workflow?dept=${TEAM}&id=W-3`]: FLOW, [`GET /api/workflow?dept=${TEAM}&id=W-4`]: { id: 'W-4', checks: [] } }
     h = routeFetch(routes)
     const page = mountRun(
       <>
@@ -92,10 +93,10 @@ describe('the column', () => {
       </>,
       { ...GIVEN, view: { side: 'workflow', of: 'W-3' } },
     )
-    const next = within(await panel('W3 Read the mail')).getByRole('button', { name: /^rules\.md|^W1/ })
+    const next = within(await panel('W3 Read the mail')).getByRole('button', { name: /^W4/ })
     next.focus()
     fireEvent.pointerDown(next)
-    fireEvent.click(within(await panel('W3 Read the mail')).getByRole('button', { name: /^W4/ }))
+    fireEvent.click(next)
     const p = await panel('W4 Send it')
     expect(p.parentElement).toHaveFocus()
     fireEvent.keyDown(p.parentElement!, { key: 'Escape' })
@@ -126,7 +127,7 @@ describe('a workflow', () => {
     const page = open({ view: { side: 'workflow', of: 'W-3' } }, { [URL]: FLOW, [`GET /api/activity?dept=${TEAM}&run=${RUN}&who=W-3`]: {}, [`GET /api/teams/${TEAM}/agents`]: [] })
     const p = await panel('W3 Read the mail')
     await within(p).findByText('It reads')
-    expect(p).toHaveTextContent('Read the mail. Builder 2 has been at it for')
+    expect(p).toHaveTextContent('Builder 2 has been at it for')
     expect(part(p, 'It is done when')).toHaveTextContent('1 of 2')
     expect(within(part(p, 'It is done when')).getAllByRole('img').map((x) => x.getAttribute('aria-label'))).toEqual(['passed', 'not run yet'])
     expect(items(part(p, 'Its files'))).toEqual(['read.py120 lines', 'rules.mdW1 Find the rules', 'W4 Send it'])

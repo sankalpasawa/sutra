@@ -110,6 +110,13 @@ describe('a run that a sign-out stopped', () => {
   })
 })
 
+it('the card of a workflow says what it does, not what was missing before it began', async () => {
+  await open({ flows: [flow('W-1', { name: 'Letter', purpose: 'There is no letter', covers: ['The letter names the sender'], files: [] })], view: { at: 'W-1' } })
+  const it = card('W1 Letter')
+  expect(it).toHaveTextContent('The letter names the sender.')
+  expect(it).not.toHaveTextContent('There is no letter')
+})
+
 it('while the run is read a circle stands there, and says so', async () => {
   await open({ flows: null })
   expect(screen.getByRole('status', { name: 'Loading the map…' })).toBeInTheDocument()

@@ -8,7 +8,7 @@ import { agentOf } from '../screens/team/side/AgentPanel'
 import { memoryLine } from '../screens/team/side/ActivityPanel'
 import { versionsOf } from '../screens/team/side/EarlierPanel'
 import { flowOf } from '../screens/team/side/WorkflowPanel'
-import { dollars, lasting, nameOf, runsOn, sentence, standsNow } from '../screens/team/side/words'
+import { doesOf, dollars, lasting, nameOf, runsOn, sentence, standsNow } from '../screens/team/side/words'
 import type { Hand } from '../screens/team/run/hands'
 import { errorEnvelope, routeFetch } from '../test/liveHarness'
 import type { Harness, RouteTable } from '../test/liveHarness'
@@ -104,6 +104,10 @@ describe('the versions of a run', () => {
   it('a round that says nothing of itself is told by what it built', () => {
     expect(versionsOf(nest, new Map(), new Map())[0]!.what).toBe('Nothing of it is built yet.')
   })
+  it('an older version says what it made and which one took its place, never that it is not built yet', () => {
+    const later = nestOf([flow('W-1', { name: 'Letter', status: 'superseded', later: 'W-2', files: [file('a.md')] }), flow('W-2', { name: 'Letter', cycle: 2, status: 'superseded', later: 'W-3' }), flow('W-3', { name: 'Letter', cycle: 3, files: [file('a.md')] })])
+    expect(versionsOf(later, new Map(), new Map()).map((v) => v.what)).toEqual(['Letter.', 'Nothing of it was built. Version 3 took its place.', 'Letter. Version 2 took its place.'])
+  })
 })
 
 describe('whom and what an address means', () => {
@@ -115,7 +119,7 @@ describe('whom and what an address means', () => {
     expect(flowOf(nest, 'W-77')).toBeNull()
   })
   it('a function, a builder’s workflow, and the names of people that older links have', () => {
-    const run = { state: mapTeamState({ live: { 'W-5': { since: 1 } } }) }
+    const run = { state: mapTeamState({ status: 'running', live: { 'W-5': { since: 1 } } }) }
     expect(['audit', 'W-3', 'asha', 'nora', 'mira'].map((x) => agentOf(x, run))).toEqual(['audit', 'W-3', 'identity', 'audit', 'W-5'])
   })
 })
@@ -127,6 +131,12 @@ describe('the words', () => {
     expect([runsOn('claude-opus-5-6', 'high'), runsOn('sonnet', ''), runsOn('claude-haiku-5-5-20261001', 'low'), runsOn('gpt-x', undefined), runsOn(undefined, undefined)]).toEqual(['Opus 5.6, high effort', 'Sonnet', 'Haiku 5.5, low effort', 'gpt-x', ''])
     expect([nameOf('audit', new Map()), nameOf('W-3', new Map([['W-3', hand(2)]])), nameOf('W-9', new Map()), nameOf('validator', new Map())]).toEqual(['Reviewer', 'Builder 2', 'A builder', ''])
     expect([sentence('It works'), sentence('Really?'), sentence('')]).toEqual(['It works.', 'Really?', ''])
+  })
+  it('what a workflow does: the first thing you asked for that it takes care of, else the first step of how it is made', () => {
+    expect(doesOf({ covers: ['The page opens', 'It is quick'], method: 'Write it.' })).toBe('The page opens. It takes care of 1 more thing you asked for.')
+    expect(doesOf({ covers: ['The page opens'], method: '' })).toBe('The page opens.')
+    expect(doesOf({ covers: [], method: 'Write docs/design.md for v1.2. Then test it.' })).toBe('Write docs/design.md for v1.2.')
+    expect(doesOf({ covers: [], method: '' })).toBe('')
   })
   const at = (n: Partial<NestNode>, h2?: Hand, waits: NestNode[] = [], busy = false): string => standsNow({ flow: flow('W-3'), ...n } as NestNode, h2, waits, 600, busy)
   it('how a workflow stands, in every state', () => {

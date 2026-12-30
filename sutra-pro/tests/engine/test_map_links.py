@@ -95,5 +95,11 @@ def test_a_line_that_is_still_being_written_hides_no_other_file(run, tmp_path):
     assert [f["path"] for f in m["workflows"][0]["files"]] == ["a.py"]
 
 
+def test_a_workflow_says_what_it_takes_care_of_and_how_it_is_made(run):
+    _, by = run([wf("W-1", "reader", covers_text=["Every  mail is read", "Once"], atoms=[{"how": {"kind": "llm"}}, {"how": {"steps": ["Write it.", "Test it."]}}]), wf("W-2", "x", covers_text=["y" * 700])])
+    assert (by["W-1"]["covers"], by["W-1"]["method"]) == (["Every mail is read", "Once"], "Write it. Test it.")
+    assert len(by["W-2"]["covers"][0]) == 600 and by["W-2"]["method"] == ""
+
+
 def test_a_team_without_a_run_has_no_groups():
     assert links(None, {"schema": "map/1", "workflows": []}) == {"schema": "map/1", "workflows": [], "groups": []}

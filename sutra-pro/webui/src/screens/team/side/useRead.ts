@@ -2,25 +2,28 @@ import { useCallback, useEffect, useState } from 'react'
 
 export type Read<T> = { status: 'loading' } | { status: 'ready'; data: T } | { status: 'failed' }
 
+const LOADING = { status: 'loading' } as const
+
 /** Reads one answer for a panel, and reads it again whenever `key` changes. What is shown stays until the new answer is here; a read that fails later
- *  keeps it too, so only a first read can fail. Give the panel a React `key` when it changes its subject. */
-export function useRead<T>(fetcher: () => Promise<T>, key: string): { read: Read<T>; again: () => void } {
-  const [read, setRead] = useState<Read<T>>({ status: 'loading' })
+ *  keeps it too, so only a first read can fail. `of` names what the answer is about: another subject begins with nothing, and never shows the words of the
+ *  one before. (A panel that changes its subject as a whole takes a React `key` instead.) */
+export function useRead<T>(fetcher: () => Promise<T>, key: string, of = ''): { read: Read<T>; again: () => void } {
+  const [had, setHad] = useState<{ of: string; read: Read<T> }>({ of, read: LOADING })
   const [tick, setTick] = useState(0)
   useEffect(() => {
     let alive = true
     fetcher().then(
-      (data) => alive && setRead({ status: 'ready', data }),
-      () => alive && setRead((was) => (was.status === 'ready' ? was : { status: 'failed' })),
+      (data) => alive && setHad({ of, read: { status: 'ready', data } }),
+      () => alive && setHad((was) => (was.of === of && was.read.status === 'ready' ? was : { of, read: { status: 'failed' } })),
     )
     return () => {
       alive = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` names everything the fetcher reads by
-  }, [key, tick])
+  }, [key, of, tick])
   const again = useCallback(() => {
-    setRead((was) => (was.status === 'ready' ? was : { status: 'loading' }))
+    setHad((was) => (was.read.status === 'ready' ? was : { ...was, read: LOADING }))
     setTick((n) => n + 1)
   }, [])
-  return { read, again }
+  return { read: had.of === of ? had.read : LOADING, again }
 }

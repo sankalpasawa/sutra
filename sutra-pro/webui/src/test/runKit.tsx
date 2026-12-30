@@ -26,7 +26,7 @@ export const runAt = (seconds: number, tail = '0001'): string => `j2-${new Date(
 
 export const file = (path: string): MapFile => ({ path, size: 10, t: '' })
 export const flow = (id: string, over: Partial<MapWorkflow> = {}): MapWorkflow => ({
-  id, name: `Name of ${id}`, status: 'done', box: '', atoms: 'closed', checks: { passed: 3, run: 3 }, reads: [], out: [], purpose: '', stage: 'build', cycle: 1, later: '', revises: '', files: [], given: [], ...over,
+  id, name: `Name of ${id}`, status: 'done', box: '', atoms: 'closed', checks: { passed: 3, run: 3 }, reads: [], out: [], purpose: '', covers: [], method: '', stage: 'build', cycle: 1, later: '', revises: '', files: [], given: [], ...over,
 })
 /** One finished call of a builder or a function: it ended at `t` after `seconds`. */
 export const call = (id: number, fn: string, t: string, seconds: number, usd = 0): object => ({ id, fn, step: 6, t, seconds, usd })
@@ -64,6 +64,8 @@ export interface Mounted {
   reload: ReturnType<typeof vi.fn>
   expect: ReturnType<typeof vi.fn>
   asksReload: ReturnType<typeof vi.fn>
+  /** What a tab put in the place of the headline. */
+  setHeadline: ReturnType<typeof vi.fn>
   /** The same run, a moment later. */
   now: (over: Given) => void
   /** Where the router stands: another page, when something led there. */
@@ -72,7 +74,7 @@ export interface Mounted {
 
 /** Draws `ui` in the page of a run. The changes of its address are kept here instead of in the browser's. */
 export function mountRun(ui: ReactNode, given: Given = {}): Mounted {
-  const m = { went: [] as Array<Partial<RunView>>, reload: vi.fn(), expect: vi.fn(), asksReload: vi.fn() }
+  const m = { went: [] as Array<Partial<RunView>>, reload: vi.fn(), expect: vi.fn(), asksReload: vi.fn(), setHeadline: vi.fn() }
   let view: RunView = { tab: 'map', at: '', through: false, side: 'chat', of: '', file: '' }
   let path = ''
   function Page({ g }: { g: Given }): ReactElement {
@@ -97,7 +99,7 @@ export function mountRun(ui: ReactNode, given: Given = {}): Mounted {
       return {
         deptId: TEAM, name, dept, run: g.run, state, chat, asks: { items: asks, reload: m.asksReload }, archived: g.archived ?? false,
         map, mapError: g.mapError ?? '', nest, hands, standing: standingOf({ state, chat, asks, dept, name, nest, hands }), made: g.made ?? null,
-        view: now, go, setHeadline: () => undefined, asked, reload: m.reload, expect: m.expect,
+        view: now, go, setHeadline: m.setHeadline, asked, reload: m.reload, expect: m.expect,
         ask: (text) => {
           setAsked({ text })
           go({ side: 'chat', of: '' })

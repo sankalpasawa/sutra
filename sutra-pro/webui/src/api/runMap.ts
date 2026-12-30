@@ -54,8 +54,12 @@ export interface MapWorkflow {
   checks: { passed: number; run: number }
   reads: string[]
   out: string[]
-  /** What it is for, in the plan's words. */
+  /** Why the plan has it: what was missing before the work began. */
   purpose: string
+  /** What you asked for that it takes care of, each in one sentence. */
+  covers: string[]
+  /** How the plan says it is made, '' when it says nothing. */
+  method: string
   /** The kind of work the plan gave it ("design", "build"), '' when it gave none. */
   stage: string
   /** The round of the run that planned it; 1 is the first plan. */
@@ -157,6 +161,8 @@ export function parseRunMap(raw: unknown): RunMap | null {
       reads: strs(w.reads),
       out: strs(w.out),
       purpose: str(w.purpose),
+      covers: strs(w.covers),
+      method: str(w.method),
       stage: str(w.stage),
       cycle: numOr(w.cycle, null),
       later: str(w.later),

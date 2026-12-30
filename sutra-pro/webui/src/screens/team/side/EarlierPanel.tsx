@@ -24,7 +24,7 @@ export interface Version {
   files: number
   /** When its last workflow was finished (Unix seconds); null while none is. */
   at: number | null
-  /** What this round was asked for, or what it built when that is the plan itself. */
+  /** What this round was asked for, or what it built when that is the plan itself; then the version that took its place. */
   what: string
 }
 
@@ -35,13 +35,16 @@ export function versionsOf(nest: Nest, hands: ReadonlyMap<string, Hand>, asked: 
     const c = n.flow?.cycle ?? 1
     rounds.set(c, [...(rounds.get(c) ?? []), n])
   }
-  return [...rounds]
-    .sort((a, b) => a[0] - b[0])
+  const order = [...rounds].sort((a, b) => a[0] - b[0])
+  // a version that is replaced as a whole names the newest of those that hold its work now
+  const after = (flows: readonly NestNode[]): number =>
+    flows.every((n) => n.state === 'off') ? Math.max(...flows.map((n) => order.findIndex(([c]) => c === (nest.byId.get(n.flow?.later ?? '')?.flow?.cycle ?? NaN)) + 1)) : 0
+  return order
     .map(([cycle, flows], i): Version => {
       const ends = flows.map((n) => hands.get(n.id)?.to).filter((t): t is number => typeof t === 'number')
-      const names = flows.filter((n) => n.state === 'done').map((n) => n.name)
-      const built = names.length === 0 ? 'Nothing of it is built yet.' : `${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}.`
-      return { no: i + 1, flows, files: new Set(flows.flatMap((n) => n.flow?.files.map((f) => f.path) ?? [])).size, at: ends.length ? Math.max(...ends) : null, what: asked.get(cycle) ? sentence(asked.get(cycle)!) : built }
+      const names = flows.filter((n) => n.state === 'done' || (n.state === 'off' && n.flow?.files.length)).map((n) => n.name)
+      const built = names.length === 0 ? `Nothing of it ${i === order.length - 1 ? 'is built yet' : 'was built'}.` : `${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}.`
+      return { no: i + 1, flows, files: new Set(flows.flatMap((n) => n.flow?.files.map((f) => f.path) ?? [])).size, at: ends.length ? Math.max(...ends) : null, what: [asked.get(cycle) ? sentence(asked.get(cycle)!) : built, after(flows) > i + 1 ? `Version ${after(flows)} took its place.` : ''].filter(Boolean).join(' ') }
     })
     .reverse()
 }
@@ -67,7 +70,7 @@ export function EarlierPanel({ onClose }: { onClose: () => void }): ReactElement
   return (
     <SidePanel label="Earlier versions and runs" sign={<Icon name="history" size={16} />} title="Earlier versions" onClose={onClose}>
       {chooser}
-      <p className="k-t13 k-m">Each change you ask for makes a new version. Its files take the place of the ones before.</p>
+      {(!nest || versions.length > 0) && <p className="k-t13 k-m">Each change you ask for makes a new version. Its files take the place of the ones before.</p>}
       {nest ? (
         <ul className="rs-cards">
           {versions.map((v, i) => (

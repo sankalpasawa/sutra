@@ -10,7 +10,7 @@ import { circlesOf, filesLine, sentenceOf, wordOf } from '../screens/team/map/wo
 import type { Hand } from '../screens/team/run/hands'
 
 const flow = (id: string, o: Partial<MapWorkflow> = {}): MapWorkflow => ({
-  id, name: `Name of ${id}`, status: 'done', box: '', atoms: 'closed', checks: { passed: 3, run: 3 }, reads: [], out: [], purpose: '', stage: 'build', cycle: 1, later: '', revises: '', files: [], given: [], ...o,
+  id, name: `Name of ${id}`, status: 'done', box: '', atoms: 'closed', checks: { passed: 3, run: 3 }, reads: [], out: [], purpose: '', covers: [], method: '', stage: 'build', cycle: 1, later: '', revises: '', files: [], given: [], ...o,
 })
 const made = (...paths: string[]) => paths.map((path) => ({ path, size: 10, t: '' }))
 const nestOf = (workflows: MapWorkflow[], groups: MapGroup[] = []): Nest => buildNest({ workflows, groups }, 'The run', { busy: new Set(), asks: new Set(), live: false })

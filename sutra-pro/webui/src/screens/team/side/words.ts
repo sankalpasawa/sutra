@@ -1,3 +1,4 @@
+import type { MapWorkflow } from '../../../api/runMap'
 import type { TeamState } from '../../../api/teamRun'
 import { JOB, faceOf, isJob } from '../../../lib/faces'
 import { tagOf } from '../map/nest'
@@ -41,6 +42,10 @@ export function nameOf(key: string, hands: ReadonlyMap<string, Hand>): string {
 export function standsNow(n: NestNode, hand: Hand | undefined, waitsFor: readonly NestNode[], now: number, busy = false, faults?: number): string {
   const who = hand ? `Builder ${hand.builder}` : 'A builder'
   const failed = faults ?? (n.flow?.checks.run ?? 0) - (n.flow?.checks.passed ?? 0)
+  const needs = `${waitsFor.slice(0, 2).map((w) => w.tag).join(' and ')}${waitsFor.length > 2 ? ` and ${waitsFor.length - 2} more` : ''}`
+  // nobody began it: the engine gave it up when something that it needs could not be built
+  if (n.flow?.status === 'failed' && !['bad', 'done'].includes(n.state) && n.flow.later === '')
+    return waitsFor.length === 0 ? 'Not built. What it needs is not built.' : `Not built. It needs ${needs}, which ${waitsFor.length === 1 ? 'is' : 'are'} not built.`
   switch (n.state) {
     case 'live':
       if (faults) return `${who} is fixing ${several(faults, 'fault')} now.`
@@ -60,6 +65,13 @@ export function standsNow(n: NestNode, hand: Hand | undefined, waitsFor: readonl
     default:
       return waitsFor.length === 0 ? 'It has not been started.' : `It waits for ${waitsFor.slice(0, 2).map((w) => `${w.tag} ${w.name}`).join(' and ')}${waitsFor.length > 2 ? ` and ${waitsFor.length - 2} more` : ''}.`
   }
+}
+
+/** What a workflow does once it is there: the first thing you asked for that it takes care of, else the first step of how it is made. The plan's own reason
+ *  for it says what was missing before, which is wrong from the moment it is built: that stands under "Why it was needed". */
+export function doesOf({ covers, method }: Pick<MapWorkflow, 'covers' | 'method'>): string {
+  if (covers.length === 0) return sentence(/^.*?[.!?](?=\s)/.exec(method)?.[0] ?? method)
+  return `${sentence(covers[0]!)}${covers.length > 1 ? ` It takes care of ${several(covers.length - 1, 'more thing')} you asked for.` : ''}`
 }
 
 /** Changes whenever the run moved, so that an open panel reads again. */

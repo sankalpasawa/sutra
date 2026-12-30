@@ -4,7 +4,7 @@ import { Button } from '../../../components/ui/Button'
 import { Icon } from '../../../components/ui/Icon'
 import { Mark } from '../../../components/ui/Mark'
 import type { Hand } from '../run/hands'
-import { capital, several, standsNow } from '../side/words'
+import { capital, doesOf, several, standsNow } from '../side/words'
 import { Diamond } from './MarksKey'
 import type { NestNode, Through } from './nest'
 import { count, filesLine, fullName, noteOf, teamsIn } from './words'
@@ -90,7 +90,7 @@ export function RunCard({ node, through, made, hands, live, ended, folded, now, 
     const waits = (flow?.reads ?? []).map((id) => through.from.find((f) => f.by.id === id)?.by).filter((n): n is NestNode => n !== undefined && n.state !== 'done' && n.state !== 'off')
     return (
       <Card label={fullName(node)} folded={folded} title={title} sub={!flow && node.says !== undefined ? `${capital(node.says)}.` : standsNow(node, flow ? hands.get(flow.id) : undefined, waits, now)} sign={<span className="k-avx"><Mark state={node.state} /></span>}>
-        {flow?.purpose && <p className="rm-for">{flow.purpose}</p>}
+        {flow && doesOf(flow) && <p className="rm-for">{doesOf(flow)}</p>}
         {node.state === 'ask' && (
           <Button small onClick={onAnswer}>
             Answer

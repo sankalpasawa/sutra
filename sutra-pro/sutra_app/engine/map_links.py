@@ -1,7 +1,9 @@
 """What a run's records say about its workflows beyond map/1, for the circles of the Map tab (D896).
 
     links(run folder, map/1) -> the same map, with `groups`, and on each workflow:
-        purpose, stage, cycle   from workflows.json, as the plan and the engine wrote them
+        purpose, stage, cycle   from workflows.json, as the plan and the engine wrote them. `purpose` says what was missing before the work began
+        covers                  what you asked for that it takes care of, in the words of the charter (`covers_text`)
+        method                  how the plan says it is made: the steps of its first atom that has any
         later                   the workflow that took its place (`superseded_by`), or that took over its real run when that failed (`real_run_retired_by`)
         revises                 the workflow whose work it fixes (`revises`, or `fix_of` as the engine names it for a fault of the review)
         unbuilt                 nobody ever began it: the engine gave it up because something that it needs was not built
@@ -16,6 +18,7 @@ Read only. A record that is missing or broken leaves its fields empty.
 """
 import json
 import os
+import re
 
 from .j2_map import _num, _read
 
@@ -31,6 +34,19 @@ def _lines(path):
                     pass
     except OSError:
         return
+
+
+def clip(text, n=600):
+    t = re.sub(r"\s+", " ", str(text or "")).strip()
+    return t if len(t) <= n else t[:n - 1] + "…"
+
+
+def method(w):
+    for atom in w.get("atoms") or []:
+        steps = (atom.get("how") or {}).get("steps") if isinstance(atom, dict) and isinstance(atom.get("how"), dict) else None
+        if steps:
+            return clip(steps if isinstance(steps, str) else " ".join(str(s) for s in steps))
+    return ""
 
 
 def _files(d, rows):
@@ -93,7 +109,8 @@ def links(d, m):
     flows = []
     for f in m["workflows"]:
         w = rows.get(f["id"], {"id": f["id"]})
-        flows.append({**f, "purpose": w.get("purpose") or "", "stage": w.get("stage") or "", "cycle": w.get("cycle"),
+        flows.append({**f, "purpose": w.get("purpose") or "", "covers": [clip(c) for c in w.get("covers_text") or []], "method": method(w),
+                      "stage": w.get("stage") or "", "cycle": w.get("cycle"),
                       "later": _known(rows, w.get("superseded_by"), w.get("status") == "failed" and w.get("real_run_retired_by")),
                       "revises": _known(rows, w.get("revises"), w.get("fix_of")),
                       "unbuilt": w.get("status") == "failed" and (w.get("failure") or [""])[0] == "parked" and not w.get("charged") and not w.get("calls_used"),
