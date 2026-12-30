@@ -45,7 +45,7 @@ describe('live-empty: what the server sends when there is nothing', () => {
   it('only holds URLs the full set also knows, plus the team that has not run yet (no URL is a stale override)', () => {
     const full = table('full')
     const extra = keysOf(overrides()).filter((u) => !full.has(u))
-    expect(extra).toEqual(['/api/artifacts?dept=sutra-pulse', '/api/departments/sutra-pulse', '/api/state?dept=sutra-pulse&since=0'])
+    expect(extra).toEqual(['/api/artifacts?dept=sutra-pulse', '/api/departments/sutra-pulse', '/api/engine/settings?dept=sutra-pulse', '/api/map?dept=sutra-pulse', '/api/state?dept=sutra-pulse&since=0', '/api/teams/sutra-pulse/folder'])
   })
 
   it('overrides exactly these URLs of the full set (every one that carries data); the rest is shared', () => {

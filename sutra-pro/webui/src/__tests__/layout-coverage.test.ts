@@ -137,7 +137,7 @@ describe('the layout audit visits the screens the owner complained about', () =>
     const shelf = config.interactions.find((i) => i.name === 'a long shelf open')!
     expect(shelf.assertions!.map((a) => a.name)).toEqual(['a shelf of 60 notes draws 50 of them, and a row that brings the others'])
     const click = config.interactions.find((i) => i.name === 'sidebar click on a team')!
-    expect(click.steps).toEqual([{ click: '.projrow[href="#/team/web-design"]' }])
+    expect(click.steps).toEqual([{ click: ':is(.projrow, .iconbtn)[href="#/team/web-design"]' }])
     expect(click.assertions!.map((a) => a.name)).toEqual(['the click opens #/team/web-design under /webui/ in the chosen theme, with the team page drawn'])
   })
 

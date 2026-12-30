@@ -147,7 +147,7 @@ export function collect(cfg) {
       // `white-space: pre` keeps the author's own line breaks and never wraps (a line-number gutter is one number per line): not wrapped text
       const lines = cs.whiteSpace === 'pre' ? 1 : ownLines(el)
       if (lines >= 2) {
-        rec.labels.push({ sel: sel(el), text: flow.slice(0, 80), chars: flow.length, words: flow.split(/\s+/).length, lines, width: round(r.width), fontSize: parseFloat(cs.fontSize) || 14, control: !!el.closest(cfg.controls) && !el.matches(cfg.saidUnder) })
+        rec.labels.push({ sel: sel(el), text: flow.slice(0, 80), chars: flow.length, words: flow.split(/\s+/).length, lines, width: round(r.width), fontSize: parseFloat(cs.fontSize) || 14, control: !!el.closest(cfg.controls) && !el.matches(cfg.saidUnder), cell: el.matches(cfg.cells) })
       }
     }
 
@@ -160,7 +160,7 @@ export function collect(cfg) {
 
     // R6: icon and label in one single-line flex row
     if (isFlexRow(cs)) {
-      const svg = Array.from(el.children).find((c) => c.tagName.toLowerCase() === 'svg')
+      const svg = Array.from(el.children).find((c) => c.tagName.toLowerCase() === 'svg' && visible(c)) // a narrow window can take the icon away
       if (svg) {
         const sr = svg.getBoundingClientRect()
         let tr = null

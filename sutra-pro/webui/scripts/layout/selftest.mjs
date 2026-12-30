@@ -80,6 +80,8 @@ export const GOOD_HTML = `${HEAD}<body>
 <div style="width:120px">Add files</div>
 <p style="width:200px">one two three four five six seven eight</p>
 <div style="display:flex;align-items:center"><svg width="16" height="16"></svg><span>Label</span></div>
+<!-- an icon that a narrow window takes away has no centre to compare (R6) -->
+<div style="display:flex;align-items:center"><svg width="16" height="16" style="display:none"></svg><span>Label</span></div>
 <nav data-rail style="width:60px;height:120px;border:1px solid #888;display:flex;flex-direction:column;align-items:center">
   <a style="display:flex;align-items:center;justify-content:center;position:relative;width:30px;height:30px"><svg width="16" height="16"></svg><span class="badge-dot" style="position:absolute;right:0;top:0;width:8px;height:8px;background:red"></span></a>
   <a style="display:flex;align-items:center;justify-content:center;width:30px;height:30px"><svg width="16" height="16"></svg></a>

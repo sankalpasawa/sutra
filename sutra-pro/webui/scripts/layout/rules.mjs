@@ -105,7 +105,7 @@ const RULE_FUNCTIONS = {
   // <= 2 words
   'label-wraps': (rec, cfg) =>
     rec.labels
-      .filter((l) => l.chars <= cfg.thresholds.label.maxChars && (l.control || l.words <= cfg.thresholds.label.maxWords) && l.lines > cfg.thresholds.label.maxLines)
+      .filter((l) => l.chars <= cfg.thresholds.label.maxChars && (l.control || (!l.cell && l.words <= cfg.thresholds.label.maxWords)) && l.lines > cfg.thresholds.label.maxLines)
       .map((l) => finding('label-wraps', l.sel, `"${l.text}" in ${l.lines} lines, width ${Math.round(l.width)}px`)),
 
   // R5: text over 3+ lines needs a column of at least 8em

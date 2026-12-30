@@ -185,6 +185,14 @@ describe('R7 rail', () => {
   })
 })
 
+describe('R4 in a table', () => {
+  it('lets two words of a cell of a document stand under each other, and still judges a button there', () => {
+    const label = { sel: 'td', text: 'Front desk', chars: 10, words: 2, lines: 2, width: 77, fontSize: 13 }
+    expect(rulesOf(empty({ labels: [{ ...label, control: false, cell: true }] }))).toEqual([])
+    expect(rulesOf(empty({ labels: [{ ...label, control: true, cell: true }] }))).toEqual(['label-wraps'])
+  })
+})
+
 describe('R8 toolbar-heights', () => {
   it('flags a declared toolbar whose controls differ in height, as an error', () => {
     expect(judge(empty({ toolbars: [{ sel: 'div.tb', kind: 'declared', heights: [52, 81, 50, 44, 36] }] }))).toEqual([

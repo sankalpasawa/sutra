@@ -251,5 +251,63 @@
   "/api/artifacts?dept=sutra-pulse": {
     "deliverables": [],
     "records": []
+  },
+  "/api/map?dept=sutra-pulse": {
+    "schema": "map/1",
+    "run": null,
+    "live": false,
+    "status": {
+      "state": "idle",
+      "state_status": "",
+      "checks": {
+        "passed": 0,
+        "run": 0
+      }
+    },
+    "nodes": [],
+    "edges": [],
+    "workflows": [],
+    "groups": []
+  },
+  "/api/engine/settings?dept=sutra-pulse": {
+    "schema": "engine-settings/1",
+    "defaults": {
+      "output": "auto",
+      "usd_budget": 20
+    },
+    "global": {},
+    "department": {},
+    "effective": {
+      "output": "auto",
+      "usd_budget": 20
+    },
+    "editable": [
+      "output",
+      "usd_budget"
+    ],
+    "locked": [],
+    "output_types": [
+      {
+        "name": "website",
+        "label": "Website",
+        "form": "site",
+        "pin": true
+      },
+      {
+        "name": "report",
+        "label": "Report",
+        "form": "doc",
+        "pin": true
+      },
+      {
+        "name": "slides",
+        "label": "Slides",
+        "form": "deck",
+        "pin": true
+      }
+    ]
+  },
+  "/api/teams/sutra-pulse/folder": {
+    "path": "~/Documents/Sutra Pro/sutra-pulse"
   }
 }

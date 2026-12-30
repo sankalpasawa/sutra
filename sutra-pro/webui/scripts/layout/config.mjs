@@ -110,7 +110,7 @@ export default {
     },
     // ---- Work: one piece of work beside the list. Raw chat: what an agent is always told
     { name: 'a piece of work open', route: '/work', states: ['full'], steps: [{ click: '.wk [role="row"] button' }] },
-    { name: 'the standing instructions of a call', route: '/raw', states: ['full'], steps: [{ click: { role: 'tab', name: 'Standing instructions' } }] },
+    { name: 'the standing instructions of a call', route: '/raw', states: ['full'], steps: [{ click: '.rc-list .rc-row' }, { click: { role: 'tab', name: 'Standing instructions' } }] },
     // ---- Agent Org: a team opened from the list, its menu, and the record of one of its five
     { name: 'a team opened from the list', route: '/agent-org?view=list', states: ['full'], steps: [{ click: { text: 'sutra-pulse', within: '.org-list' } }] },
     { name: 'the menu of a team', route: '/agent-org?node=web-design', states: ['full'], steps: [{ click: { role: 'button', name: 'More for sutra-pulse', within: '.rs' } }] },
@@ -162,7 +162,7 @@ export default {
       name: 'sidebar click on a team',
       route: '/',
       states: ['full'],
-      steps: [{ click: '.projrow[href="#/team/web-design"]' }],
+      steps: [{ click: ':is(.projrow, .iconbtn)[href="#/team/web-design"]' }],
       assertions: [
         {
           name: 'the click opens #/team/web-design under /webui/ in the chosen theme, with the team page drawn',
@@ -178,10 +178,10 @@ export default {
     },
     // ---- Sidebar: the strip with its hover peek, the archived projects, a section being renamed, a project's menu, the Find window
     { name: 'collapsed rail with the hover peek open', route: '/team/web-design', states: ['full'], steps: [{ hover: { role: 'navigation', name: 'Projects and sections', at: { x: 2, y: 300 } } }, { wait: 700 }] },
-    { name: 'archived projects open', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'Archived', contains: true } }] },
-    { name: 'section menu open', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'More for section Clients' } }] },
-    { name: 'project menu open', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'More for sutra-pulse' } }] },
-    { name: 'a section being renamed', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'More for section Clients' } }, { click: { role: 'menuitem', name: 'Rename' } }] },
+    { name: 'archived projects open', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'Expand sidebar' }, unless: '.projrow' }, { click: { role: 'button', name: 'Archived', contains: true } }] },
+    { name: 'section menu open', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'Expand sidebar' }, unless: '.projrow' }, { click: { role: 'button', name: 'More for section Clients' } }] },
+    { name: 'project menu open', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'Expand sidebar' }, unless: '.projrow' }, { click: { role: 'button', name: 'More for sutra-pulse' } }] },
+    { name: 'a section being renamed', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'Expand sidebar' }, unless: '.projrow' }, { click: { role: 'button', name: 'More for section Clients' } }, { click: { role: 'menuitem', name: 'Rename' } }] },
     { name: 'the find window with a match', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'Find', contains: true } }, { type: { into: { role: 'combobox', name: 'Find anything' }, text: 'sut' } }] },
     // ---- New project: a folder the owner has, and the project that is made while its request was refused
     { name: 'a folder the owner has', route: '/new?folder=%2Fwork%2FPilates%20studio&name=Pilates%20studio&files=24', steps: [] },
@@ -324,7 +324,7 @@ export default {
         name: 'the sidebar link of a team is #/team/<id> under /webui/, in the chosen theme',
         expr: `(() => {
           if (ctx.state !== 'full') return true // no team yet: no link to check
-          const a = document.querySelector('.projrow[href="#/team/web-design"]')
+          const a = document.querySelector(':is(.projrow, .iconbtn)[href="#/team/web-design"]')
           if (!a) return 'no sidebar link to #/team/web-design'
           if (location.pathname !== '/webui/') return 'pathname is ' + location.pathname + ', not /webui/'
           const t = document.documentElement.getAttribute('data-theme')
@@ -487,6 +487,8 @@ export default {
   controls: 'button, a.btn, .btn, [role="button"], [role="tab"], a.linkbtn, summary',
   /** R4: the sentence under the name of a menu item says what it does, or why it is off. It is no label, so it may take a second line. */
   saidUnder: '.k-mi small',
+  /** R4: a cell of a table in a document is text of the document: two words in a narrow column may stand under each other. */
+  cells: '.md-t td, .md-t th',
 
   /** Thresholds the rules judge with (CSS px unless stated). */
   thresholds: {
