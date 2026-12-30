@@ -412,19 +412,26 @@ describe('the result, from the record', () => {
 describe('what a run sends', () => {
   const lines = (...rows: object[]): string => rows.map((r) => JSON.stringify(r)).join('\n')
   const PRACTICE = { type: 'real_data_dry_run', id: 'rr-1', workflow: 'W-5', preview: [{ via: 'email', to: 'members', count: 42 }, { via: 'email', to: 'nobody', count: 0 }] }
+  const RUN = 'j2-20261201-090000-aaaa'
   it('the practice run says how many go where; nothing has gone out before your yes', () => {
-    expect(mapOutbox(lines(PRACTICE))).toEqual({ workflow: 'W-5', practice: 'rr-1', lines: [{ via: 'email', to: 'members', count: 42 }], total: 42, answer: '', real: null })
-    expect(mapOutbox(lines(PRACTICE, { type: 'real_run', workflow: 'W-5', id: 'rr-2', t: 'x', exit: 0 }))!.real).toBeNull()
+    expect(mapOutbox(lines(PRACTICE), RUN)).toEqual({ workflow: 'W-5', practice: 'rr-1', lines: [{ via: 'email', to: 'members', count: 42 }], total: 42, answer: '', real: null })
+    expect(mapOutbox(lines(PRACTICE, { type: 'real_run', workflow: 'W-5', id: 'rr-2', t: 'x', exit: 0 }), RUN)!.real).toBeNull()
   })
   it('after a yes, the run for real; after a no, none; and one that did not run is none', () => {
     const real = { type: 'real_run', workflow: 'W-5', id: 'rr-2', t: '2026-12-01T10:00:00Z', exit: 0 }
-    expect(mapOutbox(lines(PRACTICE, { type: 'send_approval', workflow: 'W-5', answer: 'yes' }, real))).toMatchObject({ answer: 'yes', real: { id: 'rr-2', ok: true } })
-    expect(mapOutbox(lines(PRACTICE, { type: 'send_approval', workflow: 'W-5', answer: 'yes' }, { ...real, ran: false }))!.real).toBeNull()
-    expect(mapOutbox(lines(PRACTICE, { type: 'send_approval', workflow: 'W-5', answer: 'no' }))).toMatchObject({ answer: 'no', real: null })
+    expect(mapOutbox(lines(PRACTICE, { type: 'send_approval', workflow: 'W-5', answer: 'yes' }, real), RUN)).toMatchObject({ answer: 'yes', real: { id: 'rr-2', ok: true } })
+    expect(mapOutbox(lines(PRACTICE, { type: 'send_approval', workflow: 'W-5', answer: 'yes' }, { ...real, ran: false }), RUN)!.real).toBeNull()
+    expect(mapOutbox(lines(PRACTICE, { type: 'send_approval', workflow: 'W-5', answer: 'no' }), RUN)).toMatchObject({ answer: 'no', real: null })
+  })
+  it('what the run before sent did not go out again, though its rows are copied into the run that goes on from it', () => {
+    const at = (h: number): string => { const d = new Date(Date.UTC(2026, 11, 1, h)); const two = (n: number): string => String(n).padStart(2, '0'); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}:00` } // the engine writes the clock of this computer
+    const said = { type: 'send_approval', workflow: 'W-5', answer: 'yes', t: at(8) }, real = { type: 'real_run', workflow: 'W-5', id: 'rr-2', t: at(8), exit: 0 }
+    expect(mapOutbox(lines({ ...PRACTICE, t: at(8) }, said, real), RUN)!.real).toBeNull()
+    expect(mapOutbox(lines({ ...PRACTICE, t: at(8) }, said, real, { ...real, id: 'rr-3', t: at(10) }), RUN)!.real).toMatchObject({ id: 'rr-3' })
   })
   it('a run that sends nothing has none', () => {
-    expect(mapOutbox('not json\n{"type":"check","pass":true}')).toBeNull()
-    expect(mapOutbox(lines({ ...PRACTICE, preview: [] }))).toBeNull()
+    expect(mapOutbox('not json\n{"type":"check","pass":true}', RUN)).toBeNull()
+    expect(mapOutbox(lines({ ...PRACTICE, preview: [] }), RUN)).toBeNull()
   })
 })
 

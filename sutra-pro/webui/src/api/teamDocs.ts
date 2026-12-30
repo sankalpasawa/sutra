@@ -9,11 +9,19 @@
  *    GET /api/artifact?name=summary.json&dept=   how the run ended (engine/j2.py `_write_summary`, written by code when the run ends): the Digest tab
  *
  *  A run that recorded none of these shows none of it: the callers draw nothing for a missing answer, never a placeholder. */
+import { beganAt } from '../lib/when'
 import { fetchFileText } from './teamResult'
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
+
+/** A run that goes on from an earlier one begins with a copy of its receipts (engine/rehydrate.py). A row belongs to the run `runId` when it was written after
+ *  that run began; its `t` is the clock of this computer. A row without a time, and an id that says no time, tell nothing: the row counts. */
+const ofRun = (row: Record<string, unknown>, runId: string): boolean => {
+  const began = beganAt(runId), at = Date.parse(str(row.t))
+  return began === null || Number.isNaN(at) || at >= began * 1000
+}
 
 /* ---------------- the check receipts ---------------- */
 
@@ -33,8 +41,8 @@ export interface Receipt {
 export const workflowOf = (atom: string): string => atom.split('.')[0]
 
 /** The check receipts of a JSONL text, in the order written. A line that is not JSON, not an object, or not a check (a send record, a budget
- *  stop, a real-run row: they have no `pass`) is skipped. Pure. */
-export function mapReceipts(text: string): Receipt[] {
+ *  stop, a real-run row: they have no `pass`) is skipped. With `runId`, only the checks of that run, without those it took over. Pure. */
+export function mapReceipts(text: string, runId = ''): Receipt[] {
   const out: Receipt[] = []
   for (const line of text.split('\n')) {
     if (!line.trim()) continue
@@ -46,6 +54,7 @@ export function mapReceipts(text: string): Receipt[] {
     }
     if (!isObj(x) || !str(x.atom) || !str(x.type) || !str(x.check)) continue
     if (x.pass !== true && x.pass !== false && x.pass !== null) continue
+    if (!ofRun(x, runId)) continue
     const target = Array.isArray(x.target) ? str(x.target[0]) : str(x.target)
     out.push({ atom: str(x.atom), type: str(x.type), check: str(x.check), target, pass: x.pass, evidence: str(x.evidence), attempt: num(x.attempt) || 1 })
   }
@@ -53,10 +62,11 @@ export function mapReceipts(text: string): Receipt[] {
 }
 
 /** GET /api/artifact?name=receipts.jsonl&dept=[&run=]: every check receipt of the run, in the order written. null when they cannot be read (the
- *  file is over 2 MB, the run has none): the viewers then say nothing from them, not even "not checked", for no one knows. */
-export async function fetchReceipts(dept: string, run?: string): Promise<Receipt[] | null> {
+ *  file is over 2 MB, the run has none): the viewers then say nothing from them, not even "not checked", for no one knows. With `runId` (the id of the
+ *  run, also of the run of now), only what that run checked itself. */
+export async function fetchReceipts(dept: string, run?: string, runId?: string): Promise<Receipt[] | null> {
   try {
-    return mapReceipts(await fetchFileText(dept, 'receipts.jsonl', run))
+    return mapReceipts(await fetchFileText(dept, 'receipts.jsonl', run), runId)
   } catch {
     return null
   }
@@ -211,8 +221,9 @@ export interface Outbox {
   real: { at: string; id: string; ok: boolean } | null
 }
 
-/** The last practice run in `receipts.jsonl` that says what it would send, and what came after it; null when the run sends nothing. Pure. */
-export function mapOutbox(text: string): Outbox | null {
+/** The last practice run in `receipts.jsonl` that says what it would send, and what came after it; null when it sends nothing. What went
+ *  out before the run `runId` began was sent by the run that it goes on from, and is not sent again. Pure. */
+export function mapOutbox(text: string, runId: string): Outbox | null {
   let out: Outbox | null = null
   for (const line of text.split('\n')) {
     let x: unknown
@@ -227,16 +238,16 @@ export function mapOutbox(text: string): Outbox | null {
       out = lines.length ? { workflow: str(x.workflow), practice: str(x.id), lines, total: lines.reduce((n, l) => n + l.count, 0), answer: '', real: null } : null
     } else if (out && x.workflow === out.workflow) {
       if (x.type === 'send_approval') out.answer = x.answer === 'yes' ? 'yes' : 'no'
-      if (x.type === 'real_run' && x.ran !== false && out.answer === 'yes') out.real = { at: str(x.t), id: str(x.id), ok: x.exit === 0 }
+      if (x.type === 'real_run' && x.ran !== false && out.answer === 'yes' && ofRun(x, runId)) out.real = { at: str(x.t), id: str(x.id), ok: x.exit === 0 }
     }
   }
   return out
 }
 
-/** GET /api/artifact?name=receipts.jsonl&dept=[&run=]: what the run sends; null when it sends nothing or keeps no such record. */
-export async function fetchOutbox(dept: string, run?: string): Promise<Outbox | null> {
+/** GET /api/artifact?name=receipts.jsonl&dept=[&run=]: what the run `runId` sends; null when it sends nothing or keeps no such record. */
+export async function fetchOutbox(dept: string, run: string | undefined, runId: string): Promise<Outbox | null> {
   try {
-    return mapOutbox(await fetchFileText(dept, 'receipts.jsonl', run))
+    return mapOutbox(await fetchFileText(dept, 'receipts.jsonl', run), runId)
   } catch {
     return null
   }

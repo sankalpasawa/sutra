@@ -38,6 +38,12 @@ describe('mapReceipts', () => {
     expect(mapReceipts(line({ pass: 'yes' }))).toEqual([])
   })
 
+  it('with the id of a run, only what that run checked: the rows it took over from the run before are older than it', () => {
+    const text = [line({ atom: 'W-1.a1', t: '2026-11-28T10:00:00' }), line({ atom: 'W-2.a1', t: '2026-12-04T10:00:00' }), line({ atom: 'W-3.a1' })].join('\n')
+    expect(mapReceipts(text, 'j2-20261201-090000-aaaa').map((r) => r.atom)).toEqual(['W-2.a1', 'W-3.a1'])
+    expect(mapReceipts(text)).toHaveLength(3)
+  })
+
   it('names the workflow of an atom', () => {
     expect(workflowOf('W-6.a1')).toBe('W-6')
   })
