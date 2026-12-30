@@ -3,6 +3,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Link } from 'react-router-dom'
 import { rawRoute } from '../lib/routes'
+import { errorEnvelope } from '../test/liveHarness'
 import { ENTRY, WEB, asked, callRow, calls, callsPage, callsUrl, closeRaw, fullCall, heads, openRaw, pane, where } from '../test/openRaw'
 
 afterEach(closeRaw)
@@ -26,14 +27,23 @@ describe('the links of other pages', () => {
     expect(h.unmatched()).toEqual([])
   })
 
-  it('without anything: the first team', async () => {
-    await openRaw({ ...WEB, [callsUrl('', { run: '' })]: callsPage([callRow(1)]), 'GET /api/call?dept=web&id=1': fullCall(1) }, '/raw')
-    await waitFor(() => expect(menu('Project')).toHaveValue('web'))
-    expect(heads()).toEqual(['Answer 1'])
+  const TWO = { ...WEB, 'GET /api/departments': [{ id: 'old', name: 'Old' }, { id: 'web', name: 'Web' }] }
+  it('without anything: the team that worked last', async () => {
+    const standing = [{ id: 'old', runs: 1, last_at: '2026-04-01T09:00:00Z' }, { id: 'web', runs: 1, last_at: '2026-05-01T09:00:00Z' }]
+    await openRaw({ ...TWO, 'GET /api/chart/standing': standing, [callsUrl('', { run: '' })]: callsPage([callRow(1)]), 'GET /api/call?dept=web&id=1': fullCall(1) }, '/raw')
+    await waitFor(() => expect(heads()).toEqual(['Answer 1']))
+    expect(menu('Project')).toHaveValue('web')
+    expect(within(menu('Project')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Web', 'Old'])
+  })
+
+  it('and when nobody can say which that is, the first one', async () => {
+    await openRaw({ ...TWO, 'GET /api/chart/standing': () => errorEnvelope(500, 'boom', 'no'), 'GET /api/runlist?dept=old': { live: '', runs: [] }, 'GET /api/calls?dept=old&offset=0&limit=50&order=new': callsPage([], { run: '' }) }, '/raw')
+    expect(await screen.findByText('This project has not run.')).toBeInTheDocument()
+    expect(menu('Project')).toHaveValue('old')
   })
 
   it('a link that is followed while the page is open leads there', async () => {
-    const table = { ...WEB, 'GET /api/departments': [{ id: 'web', name: 'Web' }, { id: 'ops', name: 'Ops' }], 'GET /api/runlist?dept=ops': { live: '', runs: [{ id: 'r9', title: 'Older', status: 'done', when: '' }] }, 'GET /api/calls?dept=ops&run=r9&offset=0&limit=50&order=new': callsPage([callRow(9)], { run: 'r9' }), 'GET /api/call?dept=ops&run=r9&id=9': fullCall(9) }
+    const table = { ...WEB, 'GET /api/departments': [{ id: 'web', name: 'Web' }, { id: 'ops', name: 'Ops' }], 'GET /api/chart/standing': [], 'GET /api/runlist?dept=ops': { live: '', runs: [{ id: 'r9', title: 'Older', status: 'done', when: '' }] }, 'GET /api/calls?dept=ops&run=r9&offset=0&limit=50&order=new': callsPage([callRow(9)], { run: 'r9' }), 'GET /api/call?dept=ops&run=r9&id=9': fullCall(9) }
     const h = await openRaw(table, ENTRY, <Link to="/raw?team=ops&run=r9">go to ops</Link>)
     await waitFor(() => expect(heads()).toHaveLength(2))
     fireEvent.click(screen.getByText('go to ops'))

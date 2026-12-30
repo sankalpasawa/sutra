@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { BOOT } from '../../api/config'
 import { PAGE_SIZE, fetchAgentLive, fetchCall, fetchCalls, fetchDepartments, fetchRunList } from '../../api/rawchat'
 import type { CallListResult, Department, LiveAgent, RawCallFull, RunRow } from '../../api/rawchat'
+import { fetchStanding } from '../../api/org'
 import { usePagedList, useRequestSequence } from '../../hooks/usePagedList'
 import type { PagedList } from '../../hooks/usePagedList'
 import { useAnswer } from './useAnswer'
@@ -31,6 +32,14 @@ interface ListState {
 const LIVE = 'live:'
 const pickOf = (raw: string | null): Pick => (!raw ? null : raw.startsWith(LIVE) ? { live: raw.slice(LIVE.length) } : /^\d+$/.test(raw) ? { call: Number(raw) } : null)
 
+/** The teams, the one that worked last first: without a team in the address its calls are shown. The order they were made in serves when nobody can say. */
+async function fetchTeams(): Promise<Department[]> {
+  const all = await fetchDepartments()
+  const known = all.length > 1 ? await fetchStanding().catch(() => null) : null
+  const last = (t: Department): string => known?.get(t.id)?.lastAt ?? ''
+  return known ? [...all].sort((a, b) => last(b).localeCompare(last(a))) : all
+}
+
 export interface RawChat {
   teams: Answer<Department[]> & { again: () => void }
   runs: Answer<RunRow[]> & { again: () => void }
@@ -58,7 +67,7 @@ export function useRawChat(): RawChat {
   const now = useRef({ params, setParams })
   now.current = { params, setParams }
 
-  const teams = useAnswer('teams', fetchDepartments)
+  const teams = useAnswer('teams', fetchTeams)
   const team = params.get('team') || BOOT.dept || teams.data?.[0]?.id || ''
   const run = params.get('run') ?? ''
   const fn = params.get('fn') ?? ''

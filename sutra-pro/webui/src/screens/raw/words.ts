@@ -19,10 +19,13 @@ function saidIn(preview: string): string {
   }
 }
 
+/** A line of a list has no code marks, and calls a workflow as the rest of the app does: W7. */
+const asLine = (words: string): string => words.replace(/`/g, '').replace(/\bW-(?=\d)/g, 'W')
+
 /** What a call was about, in one line: what it said, else why it answered so. */
 export function headOf(c: Pick<RawCall, 'replyPreview' | 'reason'>, names: Names): string {
   const words = saidIn(c.replyPreview).trim() || (c.reason ?? '')
-  return words ? plainMessage(words, names.flows) : c.replyPreview ? 'An answer without words' : 'No answer'
+  return words ? asLine(plainMessage(words, names.flows)) : c.replyPreview ? 'An answer without words' : 'No answer'
 }
 
 /** A workflow, or a part of one that was cut into several: "W-3", "W-3.2". Its builder made the call. */

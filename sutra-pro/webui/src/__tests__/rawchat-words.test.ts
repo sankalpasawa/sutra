@@ -14,6 +14,7 @@ describe('what a call is called', () => {
     expect(head('{"say": "The menu is \\"ready\\".", "next": "audit"}')).toBe('The menu is "ready".')
     expect(head('```json\n{"say": "Two pages are')).toBe('Two pages are')
   })
+  it('without code marks, and with a workflow named as everywhere else', () => expect(head('{"say": "`index.html` of W-7 is ready."}')).toBe('index.html of W7 is ready.'))
   it('by the answer itself when it is plain text', () => expect(head('Fine, I start now.')).toBe('Fine, I start now.'))
   it('by why it answered so when its answer has no words, and else it says that', () => {
     expect(head('{"ok": true}', 'Every check passed.')).toBe('Every check passed.')

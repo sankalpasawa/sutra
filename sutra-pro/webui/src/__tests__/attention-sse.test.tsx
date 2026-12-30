@@ -92,6 +92,7 @@ describe('Attention refetches on the live stream', () => {
     expect(stream).toBeDefined()
     return stream
   }
+  /** The list of teams reads the questions too, so only the heads-up is counted exactly; a question is read again when its count went up. */
   const reads = (path: string): number => calls.filter((c) => c === `GET ${path}`).length
 
   it('opens ONE stream, the shared one (no topics query: the hook filters for itself)', async () => {
@@ -104,7 +105,7 @@ describe('Attention refetches on the live stream', () => {
 
   it('a needs_you.changed frame re-reads both feeds, and the new card appears by itself', async () => {
     const stream = await open()
-    expect(reads('/api/needs-you')).toBe(1)
+    const before = reads('/api/needs-you')
     expect(reads('/api/heads-up')).toBe(1)
 
     // the server now has one more thing waiting, and says so on the stream
@@ -113,19 +114,20 @@ describe('Attention refetches on the live stream', () => {
       stream.emit('needs_you.changed', { count: 2 })
     })
 
-    await waitFor(() => expect(reads('/api/needs-you')).toBe(2))
-    expect(reads('/api/heads-up')).toBe(2)
+    await waitFor(() => expect(reads('/api/heads-up')).toBe(2))
+    expect(reads('/api/needs-you')).toBeGreaterThan(before)
     expect(await screen.findByText('Which logo should we use?')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '2 things need you.' })).toBeInTheDocument()
   })
 
   it('a chat.message frame re-reads too (an answer settles a card)', async () => {
     const stream = await open()
+    const before = reads('/api/needs-you')
     needs = []
     await act(async () => {
       stream.emit('chat.message', { session_id: 'cs_dept_landing' })
     })
-    await waitFor(() => expect(reads('/api/needs-you')).toBe(2))
+    await waitFor(() => expect(reads('/api/needs-you')).toBeGreaterThan(before))
     // the card is gone with the re-read, and so is the headline's number
     expect(await screen.findByText('Nothing needs you.')).toBeInTheDocument()
     expect(screen.queryByText('What headline should the hero use?')).not.toBeInTheDocument()
@@ -133,10 +135,11 @@ describe('Attention refetches on the live stream', () => {
 
   it('a frame the front door does not care about reads nothing again', async () => {
     const stream = await open()
+    const before = calls.length
     await act(async () => {
       stream.emit('usage.recorded', { usd: 1 })
       stream.emit('connector.health', { ok: true })
     })
-    expect(reads('/api/needs-you')).toBe(1)
+    expect(calls.slice(before)).toEqual([])
   })
 })
