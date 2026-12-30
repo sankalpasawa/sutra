@@ -102,13 +102,11 @@ export interface RunMap {
   run: string
   live: boolean
   state: string
-  stateStatus: string
   checks: { passed: number; run: number }
   nodes: MapNode[]
   edges: MapEdge[]
   workflows: MapWorkflow[]
   groups: MapGroup[]
-  notRecorded: string[]
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
@@ -193,13 +191,11 @@ export function parseRunMap(raw: unknown): RunMap | null {
     run: str(d.run),
     live: d.live === true,
     state: str(st.state),
-    stateStatus: str(st.state_status),
     checks: checks(st.checks),
     nodes,
     edges,
     workflows,
     groups,
-    notRecorded: strs(d.not_recorded),
   }
 }
 

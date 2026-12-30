@@ -2,7 +2,7 @@
 .k-bd.fix > .vt { flex: 1; min-height: 0; display: flex; container-type: inline-size; }
 
 /* ---- the left column ---- */
-.vt-side { width: 278px; flex: none; min-height: 0; padding: 14px 10px 14px 22px; border-right: 1px solid var(--border); display: flex; flex-direction: column; }
+.vt-side { width: 278px; flex: none; min-height: 0; padding: 14px 10px 14px 22px; border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
 .vt-find { flex: none; padding: 0 12px 8px 10px; }
 .vt-find > .k-find { width: 100%; }
 .vt-tree,

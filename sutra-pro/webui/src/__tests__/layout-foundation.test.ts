@@ -100,7 +100,8 @@ describe('layout foundation: base.css and a11y.css', () => {
 
   it('a11y.css owns the one focus ring, from the tokens', () => {
     const flat = squash(a11y)
-    expect((flat.match(/outline: /g) ?? []).length).toBe(1)
+    // A page that was jumped to has no ring round the whole of it: a rule that says `none` draws none.
+    expect((flat.match(/outline: (?!none)/g) ?? []).length).toBe(1)
     const ring = rule(a11y, flat.slice(0, flat.indexOf('{')).trim())
     expect(ring).toContain('outline: var(--ring)')
     expect(ring).toContain('outline-offset: var(--ring-offset)')

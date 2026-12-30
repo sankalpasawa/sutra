@@ -52,7 +52,7 @@ export function TeamScreen(): ReactElement {
 const NOTHING = mapTeamState({})
 /** A request that was taken and has written nothing yet: a run in its first second, with nothing planned. */
 const BEGINS = mapTeamState({ status: 'running' })
-const NO_PLAN: RunMap = { run: '', live: true, state: '', stateStatus: '', checks: { passed: 0, run: 0 }, workflows: [], nodes: [], edges: [], groups: [], notRecorded: [] }
+const NO_PLAN: RunMap = { run: '', live: true, state: '', checks: { passed: 0, run: 0 }, workflows: [], nodes: [], edges: [], groups: [] }
 /** The newest work ended and left no record that could say so: its chat does. */
 const BROKE = ['stopped', 'crashed', 'cancelled']
 

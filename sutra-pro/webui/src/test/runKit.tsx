@@ -56,7 +56,7 @@ export interface Given {
   view?: Partial<RunView>
 }
 
-const NO_MAP: Omit<RunMap, 'workflows'> = { run: '', live: true, state: '', stateStatus: '', checks: { passed: 0, run: 0 }, nodes: [], edges: [], groups: [], notRecorded: [] }
+const NO_MAP: Omit<RunMap, 'workflows'> = { run: '', live: true, state: '', checks: { passed: 0, run: 0 }, nodes: [], edges: [], groups: [] }
 
 export interface Mounted {
   /** What the address would say now. */
