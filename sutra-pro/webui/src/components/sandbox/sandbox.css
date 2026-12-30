@@ -58,3 +58,7 @@
 .run-hl + .sbx-open {
   margin: 14px 32px 0;
 }
+/* what stands under it brings its own space */
+.k-bd.fix > .sbx-open {
+  margin-bottom: -18px;
+}

@@ -219,7 +219,8 @@ button.k-li:hover { background: var(--faint); color: var(--fg); }
 .k-none p { max-width: 420px; font-size: 14px; line-height: 20px; color: var(--muted); }
 .k-none .acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .k-none:not(.left) .acts { justify-content: center; }
-.k-none .acts > p { flex-basis: 100%; }
+.k-none .acts > p { flex-basis: 100%; max-width: none; padding: 0 max(0px, 50% - 210px); }
+.k-none.left .acts > p { padding: 0 max(0px, 100% - 420px) 0 0; }
 
 /* ---- what somebody wrote, and code ---- */
 .k-pr { max-width: 680px; font-size: 15px; line-height: 24px; color: var(--fg2); }
