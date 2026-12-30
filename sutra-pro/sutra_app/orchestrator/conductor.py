@@ -1137,6 +1137,8 @@ class Conductor:
                 continue
             except NodeBlockError:
                 pass
+            if self.tasks.store.row_in(tx.conn, node["task_id"]).status not in ("blocked", "queued"):       # the end of the step before it ended this one too
+                continue
             self.store.audit(tx, actor="conductor", action="grant.denied", project_id=project_id, node_id=node["id"], role=node["role"], decision="deny",
                              reason="this step has no permissions set", ref=node["task_id"])
             self._fail(tx, node, "it had no permissions set", retry=False)
@@ -1187,10 +1189,11 @@ class Conductor:
         self.store.audit(tx, actor="system", action=PROJECT_STOPPED_ACTION, project_id=project_id, decision="n/a", reason=reason)
         cancelled = 0
         self._end_held(tx, project_id, reason)
-        for node in tx.conn.execute("SELECT n.id AS id, n.task_id AS task_id, n.state AS state, t.status AS tstatus FROM agent_nodes n LEFT JOIN tasks t ON t.id = n.task_id "
-                                    "WHERE n.project_id = ? AND n.role <> 'planner' AND n.state NOT IN ('done','failed','cancelled')", (project_id,)).fetchall():
-            if node["task_id"] and node["tstatus"] in ("blocked", "queued"):
-                self.tasks.cancel_in(tx, node["task_id"], reason)
+        for node in tx.conn.execute("SELECT id, task_id FROM agent_nodes WHERE project_id = ? AND role <> 'planner' AND state NOT IN ('done','failed','cancelled') "
+                                    "ORDER BY rowid DESC", (project_id,)).fetchall():      # the last one first, so that a step that waits for another ends for this reason too
+            task = self.tasks.store.row_in(tx.conn, node["task_id"]) if node["task_id"] else None
+            if task is not None and task.status in ("blocked", "queued"):                  # as it is now: the end of a step ends those that wait for it
+                self.tasks.cancel_in(tx, task.id, reason)
                 cancelled += 1
             elif not node["task_id"]:
                 tx.conn.execute("UPDATE agent_nodes SET state = 'cancelled', failure_reason = ?, ended_at = ?, torn_down_at = ? WHERE id = ?", (self.store.clean(reason), tx.now(), tx.now(), node["id"]))

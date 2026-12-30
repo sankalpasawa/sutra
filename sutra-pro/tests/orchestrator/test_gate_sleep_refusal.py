@@ -62,6 +62,31 @@ def test_a_gate_that_ran_out_after_24_hours_is_refused_with_not_approved(rig):
     assert [a.status for a in rig.store.approvals(reservation.project_id)] == ["expired"] and rig.node_states(tasks) == {"a1": "cancelled", "a2": "cancelled", "a3": "cancelled"}
 
 
+def chain_that_asks(rig, expires=BASE + 86_400):
+    """A plan whose steps wait for each other, held by the question about its estimate: nothing has started."""
+    reservation, tasks = rig.request([("a1", "web", []), ("a2", "sales", ["a1"]), ("a3", "ops", ["a2"])])
+    with rig.t.db.tx() as tx:
+        rig.store.open_approval(tx, project_id=reservation.project_id, node_id="", tier=2, request={"kind": "estimate", "why": "about 10000 credits"}, expires_at=expires)
+        tx.conn.execute("UPDATE projects SET status = 'awaiting_approval' WHERE id = ?", (reservation.project_id,))
+    return reservation, tasks
+
+
+@pytest.mark.parametrize("no", ["the owner says no", "24 hours", "the computer slept"])
+def test_a_no_ends_every_step_of_a_chain_for_the_same_reason(rig, no):
+    reservation, tasks = chain_that_asks(rig, expires=BASE + 500)
+    if no == "the owner says no":
+        [asked] = rig.store.approvals(reservation.project_id)
+        rig.t.run(rig.projects.answer(reservation.project_id, asked.id, "deny", by="owner"))
+    elif no == "24 hours":
+        tick(rig, 600)
+    else:
+        tick(rig, 10)
+        tick(rig, 400)
+    assert rig.project(reservation.project_id)["status"] == "stopped" and rig.node_states(tasks) == {"a1": "cancelled", "a2": "cancelled", "a3": "cancelled"}
+    assert len({r["outcome"] for r in rig.sql("SELECT outcome FROM tasks WHERE id IN (?,?,?)", *tasks.values())}) == 1, "no step says that it ended because another did"
+    assert tick(rig, 700) == {"expired": [], "refused": [], "stopped": [], "extended": []}, "the watch goes on"
+
+
 def test_the_gate_of_one_project_does_not_stop_another(rig):
     first, t1 = with_open_gate(rig)
     second, t2 = rig.request([("b1", "dev", []), ("b2", "legal", [])], request_id="req-2")

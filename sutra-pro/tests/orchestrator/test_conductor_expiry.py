@@ -207,8 +207,9 @@ def test_a_node_with_no_valid_grant_is_failed_by_the_tick_and_the_project_does_n
     assert rig.project(reservation.project_id)["status"] == "done_with_open_items"                  # the other node finished
 
 
-def test_a_project_whose_only_node_has_no_valid_grant_ends_failed(rig):
-    reservation, tasks = rig.request([("a1", "web", []), ("a2", "sales", [])])
+@pytest.mark.parametrize("needs", [[], ["a1"]], ids=["side by side", "one after the other"])
+def test_a_project_whose_nodes_have_no_valid_grant_ends_failed(rig, needs):
+    reservation, tasks = rig.request([("a1", "web", []), ("a2", "sales", needs)])
     rig.sql("UPDATE agent_nodes SET grants_json = '{}'")
     tick(rig, 10)
     assert rig.project(reservation.project_id)["status"] == "failed" and rig.start() == []
