@@ -141,5 +141,16 @@ class RunFiles:
             return began, ended or last
         return self._once(folder / "events.jsonl", read) or (None, None)
 
+    def _summary(self, folder: Path) -> tuple[float | None, int]:
+        def read(path: Path) -> tuple[float | None, int]:
+            summary = json.loads(path.read_text(encoding="utf-8"))
+            points = summary.get("done_when") if isinstance(summary, dict) else None
+            return engine_usd(summary, folder.name), sum(1 for p in points if isinstance(p, dict) and p.get("pass") is False) if isinstance(points, list) else 0
+        return self._once(folder / "summary.json", read) or (None, 0)
+
     def usd(self, folder: Path) -> float | None:
-        return self._once(folder / "summary.json", lambda path: engine_usd(json.loads(path.read_text(encoding="utf-8")), folder.name))
+        return self._summary(folder)[0]
+
+    def open_points(self, folder: Path) -> int:
+        """How many of the points you asked for the last check did not pass, as the run report counts them; a point nobody looked at is not one."""
+        return self._summary(folder)[1]

@@ -278,7 +278,7 @@ def test_home_gets_a_row_for_a_page_only_while_its_switch_is_on_and_with_both_of
 
 
 # ---- the Work list is paged on the server: the count (GET /api/work/count) and the team (`dept`) a task row carries (F10-WORK-BE; D547) ----
-TASK_KEYS = {"kind", "id", "title", "request", "status", "status_word", "team", "dept", "archived", "created_at", "started_at", "ended_at", "usd", "tags", "link"}
+TASK_KEYS = {"kind", "id", "title", "request", "status", "status_word", "team", "dept", "archived", "created_at", "started_at", "ended_at", "usd", "open_points", "tags", "link"}
 PROJECT_KEYS = TASK_KEYS - {"dept", "archived"}
 
 
@@ -415,6 +415,21 @@ def test_a_final_project_with_no_end_time_does_not_grow_with_the_clock(rig, stat
     rig.sql("UPDATE projects SET status = ?, ended_at = NULL WHERE id = ?", status, pid)
     summary = WorkService(rig.t.db, projects=True, clock=At(start + 7200)).summary(pid)
     assert summary["minutes"] == 5 and "so far" not in used_line(summary) and "to the end" in used_line(summary)
+
+
+def test_a_task_that_ended_with_points_open_says_how_many(rig, settings):
+    task, run_id = rig.t.new("web", "A page for my cafe").id, "j2-20261201-100000-bbbb"
+    home = rig.t.db.conn().execute("SELECT home_dir FROM departments WHERE id = 'web'").fetchone()[0]
+    folder = settings.data_dir / home / "runs" / run_id
+    folder.mkdir(parents=True)
+    (folder / "summary.json").write_text(json.dumps({"run": run_id[3:], "done_when": [{"pass": False}, {"pass": True}, {"pass": None}, {"pass": False}, "x"]}), encoding="utf-8")
+    work = WorkService(rig.t.db, data_dir=settings.data_dir)
+    for status, points in (("done_with_open_items", 2), ("done", 0), ("stopped", 0)):
+        rig.sql("UPDATE tasks SET status = ?, run_id = ? WHERE id = ?", status, run_id, task)
+        assert work.items()[0]["open_points"] == points, status
+    (folder / "summary.json").write_text("[]", encoding="utf-8")
+    rig.sql("UPDATE tasks SET status = 'done_with_open_items' WHERE id = ?", task)
+    assert work.items()[0]["open_points"] == 0
 
 
 # ---- the length and the cost of a task are those of its run report (D896) --------------------------------------------------------------
