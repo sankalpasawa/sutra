@@ -116,7 +116,7 @@ const ROUTE_URLS: RouteCase[] = [
     path: '/raw',
     heading: 'Every word between the app and the models.',
     shows: 'The menu page comes first.',
-    urls: ['/api/runlist?dept=web-design', '/api/calls?dept=web-design&offset=0&limit=50&order=new', '/api/call?dept=web-design&id=2'],
+    urls: ['/api/chart/standing', '/api/runlist?dept=web-design', '/api/calls?dept=web-design&offset=0&limit=50&order=new', '/api/call?dept=web-design&id=2'],
   },
   { path: '/new', heading: 'Name it, and say where its files live.', shows: 'A folder I already have', urls: ['/api/engine/settings'] },
   { path: '/chat/cs_org', shows: 'Yes. I am asking the web team to start on it.', urls: ['/api/chats', '/api/chats/cs_org', '/api/chats/cs_org/messages?after=0&limit=200'] },
