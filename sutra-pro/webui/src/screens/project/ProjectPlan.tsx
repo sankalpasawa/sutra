@@ -24,7 +24,7 @@ import { BOX, flowOf, nameColumn } from './teamFlow'
 const COLS = [
   { name: 'Built', width: '146px' },
   { name: 'Begins after', width: 'minmax(120px, 1fr)' },
-  { name: 'Reads', width: 'minmax(0, 2fr)' },
+  { name: 'Reads', width: 'minmax(72px, 2fr)' },
   { name: 'May change', width: 'minmax(124px, 0.8fr)' },
   { name: 'Spent', width: '60px', right: true },
   { name: <span className="sr-only">Stop</span>, width: '32px' },
