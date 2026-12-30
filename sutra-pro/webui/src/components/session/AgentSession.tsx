@@ -42,19 +42,16 @@ export interface SessionFacts {
 }
 
 export interface AgentSessionProps {
-  /** a chat session id (cs_...). Precedence: sessionId > nodeId > deptId(+agent,+runId) */
+  /** a chat session id (cs_...). It comes before deptId (+agent, +runId) */
   sessionId?: string
-  /** a graph node id: the node's chat session */
-  nodeId?: string
   /** a team: with `agent` that agent's session, without it the team's active chat session */
   deptId?: string
   /** a function name (identity..audit) or a step ref; only with deptId */
   agent?: string
   /** pins the run for agent lookups (omit = the live run, else the latest) */
   runId?: string
-  /** default 'conversation'; the host controls it only when it passes `onModeChange` */
+  /** how it opens; default 'conversation' */
   mode?: SessionMode
-  onModeChange?: (mode: SessionMode) => void
   /** `page` has a page's room, the others a column's. */
   variant?: 'column' | 'panel' | 'page'
   /** the state of the agent's row (`TeamAgent.state`) when the host has one: a session opened by its id knows nothing else about the
@@ -107,20 +104,17 @@ function factsText(feed: SessionFeed, turns: Turn[]): string {
 
 /** The one component that shows a session: as a conversation, as its raw lines, or as a terminal. It reads the real session through
  *  `useSessionFeed` (nothing is sample data) and says what it is doing in every state. */
-export function AgentSession({ sessionId, nodeId, deptId, agent, runId, mode: modeProp, onModeChange, variant = 'column', agentState, refreshKey, onClose, head, people }: AgentSessionProps): ReactElement {
-  const feed = useSessionFeed({ sessionId, nodeId, deptId, agent, runId }, { refreshKey })
+export function AgentSession({ sessionId, deptId, agent, runId, mode: opens = 'conversation', variant = 'column', agentState, refreshKey, onClose, head, people }: AgentSessionProps): ReactElement {
+  const feed = useSessionFeed({ sessionId, deptId, agent, runId }, { refreshKey })
   const { status } = feed
   // a poll that found nothing new still builds a new array: keep the list (and everything keyed on it) as it was
   const events = useStableList(feed.events)
 
-  // ---- mode: the host's when it passes onModeChange, else ours
-  const [ownMode, setOwnMode] = useState<SessionMode>(modeProp ?? 'conversation')
-  const mode: SessionMode = onModeChange ? (modeProp ?? 'conversation') : ownMode
+  const [mode, setMode] = useState<SessionMode>(opens)
   const setQuery = feed.setQuery
   const changeMode = (next: SessionMode): void => {
     if (next !== 'raw' && feed.q !== '') setQuery('') // a whole-session search belongs to Raw
-    if (!onModeChange) setOwnMode(next)
-    onModeChange?.(next)
+    setMode(next)
   }
 
   // ---- what to draw

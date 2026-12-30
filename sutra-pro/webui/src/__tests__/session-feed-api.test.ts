@@ -124,23 +124,10 @@ describe('transcriptDownloadHref', () => {
 })
 
 describe('resolveSessionTarget', () => {
-  it('takes a session id as it is, with no request, and prefers it to a node or team', async () => {
+  it('takes a session id as it is, with no request, and prefers it to a team', async () => {
     const seen = routeFetch({})
-    await expect(resolveSessionTarget({ sessionId: 'cs_1', nodeId: 'n_1', deptId: 'd_1' })).resolves.toEqual({ kind: 'session', sid: 'cs_1' })
+    await expect(resolveSessionTarget({ sessionId: 'cs_1', deptId: 'd_1' })).resolves.toEqual({ kind: 'session', sid: 'cs_1' })
     expect(seen).toEqual([])
-  })
-
-  it('reads a node through GET /api/graph/nodes/{id} and takes session.id', async () => {
-    const seen = routeFetch({
-      'GET /api/graph/nodes/n_1': { body: { node: { id: 'n_1', chat_session_id: 'cs_stale' }, session: { id: 'cs_node' } } },
-    })
-    await expect(resolveSessionTarget({ nodeId: 'n_1' })).resolves.toEqual({ kind: 'session', sid: 'cs_node' })
-    expect(seen).toEqual(['GET /api/graph/nodes/n_1'])
-  })
-
-  it('says "no chat yet" for a node whose session is null, even when the node row names one', async () => {
-    routeFetch({ 'GET /api/graph/nodes/n_2': { body: { node: { id: 'n_2', chat_session_id: 'cs_stale' }, session: null } } })
-    await expect(resolveSessionTarget({ nodeId: 'n_2' })).resolves.toEqual({ kind: 'none', reason: 'This node has no chat yet.' })
   })
 
   it('finds an agent in GET /api/teams/{dept}/agents by its name, not its label', async () => {
@@ -178,10 +165,9 @@ describe('resolveSessionTarget', () => {
     await expect(resolveSessionTarget({ deptId: 'd_1' })).resolves.toEqual({ kind: 'none', reason: 'This team has no chat yet.' })
   })
 
-  it('answers "none" with no request for an empty target, and refuses a node id the server could never answer', async () => {
+  it('answers "none" with no request for an empty target', async () => {
     const seen = routeFetch({})
     await expect(resolveSessionTarget({})).resolves.toMatchObject({ kind: 'none' })
-    await expect(resolveSessionTarget({ nodeId: '../x' })).rejects.toMatchObject({ status: 404 })
     expect(seen).toEqual([])
   })
 })

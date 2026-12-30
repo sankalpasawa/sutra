@@ -324,25 +324,20 @@ describe('when there is nothing to show, it says why', () => {
     let release: () => void = () => {}
     const gate = new Promise<void>((r) => (release = r))
     h = routeFetch({
-      'GET /api/graph/nodes/n1': async () => {
+      'GET /api/teams/web/agents': async () => {
         await gate
-        return { session: { id: 'cs_n1' } }
+        return [{ agent: 'identity', session_id: 'cs_n1' }]
       },
       [tailUrl('cs_n1')]: page({ session_id: 'cs_n1', events: [userPrompt(0, 'Loaded')] }),
     })
-    mount({ sessionId: undefined, nodeId: 'n1' })
+    mount({ sessionId: undefined, deptId: 'web', agent: 'identity' })
     expect(screen.getByRole('status', { name: 'Loading the session' })).toBeInTheDocument()
     release()
     await screen.findByText('Loaded')
-    expect(h.calls().map((c) => c.url)).toEqual(['/api/graph/nodes/n1', '/api/chats/cs_n1/transcript?limit=100'])
+    expect(h.calls().map((c) => c.url)).toEqual(['/api/teams/web/agents', '/api/chats/cs_n1/transcript?limit=100'])
   })
 
-  it('a node with no chat, and an agent that has not started', async () => {
-    h = routeFetch({ 'GET /api/graph/nodes/n2': { session: null } })
-    mount({ sessionId: undefined, nodeId: 'n2' })
-    await screen.findByText('This node has no chat yet.')
-    cleanup()
-    h.restore()
+  it('an agent that has not started', async () => {
     h = routeFetch({ 'GET /api/teams/web/agents': [] })
     mount({ sessionId: undefined, deptId: 'web', agent: 'identity' })
     await screen.findByText('That agent has not started yet.')

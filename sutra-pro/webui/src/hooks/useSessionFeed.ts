@@ -104,7 +104,7 @@ function freshFeed(sid: string, q: string): Feed {
  *  Following is polling (no SSE type, no EventSource): `after=<next_after>` every second while `live` and the page
  *  is visible, one last read when `live` turns false. */
 export function useSessionFeed(target: SessionTarget, opts: { refreshKey?: string | number } = {}): SessionFeed {
-  const { sessionId, nodeId, deptId, agent, runId } = target
+  const { sessionId, deptId, agent, runId } = target
   const [res, setRes] = useState<Resolution>(PENDING)
   const [feed, setFeed] = useState<Feed | null>(null)
   const [q, setQ] = useState('')
@@ -117,13 +117,13 @@ export function useSessionFeed(target: SessionTarget, opts: { refreshKey?: strin
     let dead = false
     let timer: ReturnType<typeof setTimeout> | undefined
     // only an agent without a pinned run can move to a new session
-    const follows = !sessionId && !nodeId && Boolean(deptId) && Boolean(agent) && !runId
+    const follows = !sessionId && Boolean(deptId) && Boolean(agent) && !runId
     setRes(PENDING)
 
     const look = async (first: boolean): Promise<void> => {
       let next: Resolution | null = null
       try {
-        next = await resolveSessionTarget({ sessionId, nodeId, deptId, agent, runId })
+        next = await resolveSessionTarget({ sessionId, deptId, agent, runId })
       } catch (e) {
         if (first) next = { kind: 'error', error: e }
       }
@@ -148,7 +148,7 @@ export function useSessionFeed(target: SessionTarget, opts: { refreshKey?: strin
       dead = true
       clearTimeout(timer)
     }
-  }, [sessionId, nodeId, deptId, agent, runId, retry])
+  }, [sessionId, deptId, agent, runId, retry])
 
   // ---- 2. read it: the tail, then newer events while live ------------------------------------------
   const sid = res.kind === 'session' ? res.sid : null

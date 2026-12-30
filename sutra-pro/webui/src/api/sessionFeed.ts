@@ -2,8 +2,7 @@
  *
  *  Backend (reads need no token; every record is redacted by the server before it is sent):
  *    GET /api/chats/{sid}/transcript   -> TranscriptPage   (the session-feed route, router `session_feed.py`)
- *  and the three reads that find a session from something else:
- *    GET /api/graph/nodes/{id}         -> NodeDetail.session            (graph.py:51)
+ *  and the two reads that find a session from something else:
  *    GET /api/teams/{dept}/agents      -> TeamAgent[]                   (agent_chats.py, chat.ts `fetchTeamAgents`)
  *    GET /api/chats?node_id=&include=archived&own=true -> ChatSessionOut[]       (chat.ts `fetchNodeChatSessions`)
  *
@@ -13,7 +12,6 @@
 import { api, ApiError, refusalText } from './client'
 import { fetchNodeChatSessions, fetchTeamAgents } from './chat'
 import type { TeamAgent } from './chat'
-import type { NodeDetailWire } from './node'
 
 // ---- the wire ------------------------------------------------------------------------------------
 
@@ -171,11 +169,10 @@ export function transcriptDownloadHref(sid: string): string {
 
 // ---- finding the session -------------------------------------------------------------------------
 
-/** What to show a session of: a chat session id, a graph node, or a team (with an agent, and optionally a run).
- *  Precedence: sessionId > nodeId > deptId. */
+/** What to show a session of: a chat session id, or a team (with an agent, and optionally a run).
+ *  The session id comes first. */
 export interface SessionTarget {
   sessionId?: string
-  nodeId?: string
   deptId?: string
   agent?: string
   runId?: string
@@ -188,15 +185,8 @@ export type SessionResolution =
 /** Turn a target into a chat session id. "No session yet" is an answer (`kind:'none'` + a sentence), not an error;
  *  a failed read throws the ApiError. */
 export async function resolveSessionTarget(target: SessionTarget): Promise<SessionResolution> {
-  const { sessionId, nodeId, deptId, agent, runId } = target
+  const { sessionId, deptId, agent, runId } = target
   if (sessionId) return { kind: 'session', sid: sessionId }
-
-  if (nodeId) {
-    if (!ID_PATTERN.test(nodeId)) throw notFound()
-    const detail = await api.get<NodeDetailWire>(`/api/graph/nodes/${enc(nodeId)}`)
-    const sid = detail.session?.id
-    return sid ? { kind: 'session', sid } : { kind: 'none', reason: 'This node has no chat yet.' }
-  }
 
   if (deptId && agent) {
     const rows = await fetchTeamAgents(deptId, runId)

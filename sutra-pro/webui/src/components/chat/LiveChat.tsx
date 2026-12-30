@@ -47,9 +47,8 @@ export interface LiveChatProps {
   /** The chat of this page. Another chat (an agent of the team, one a search found) opens in its place, in the same column. */
   sid?: string
   variant?: 'org' | 'team' | 'node'
-  /** Who answers: their name and face. Without a name the chat's own title stands over it. */
+  /** Who answers. Without a name the chat's own title stands over it. */
   who?: string
-  speaker?: Speaker
   /** What they do now, for the face, and one line of it under the name. */
   state?: FaceState
   status?: ReactNode
@@ -127,7 +126,7 @@ export function LiveChat(props: LiveChatProps): ReactElement {
     return (
       <aside className="chat-strip" aria-label={`Chat with the ${name || 'team'}, folded`}>
         <IconButton icon="panelR" size={15} label="Open the chat" autoFocus={fold.focus} onClick={() => fold.onFold(false)} />
-        <Face kind={props.speaker?.kind ?? 'identity'} no={props.speaker?.no} size={28} state={props.state} />
+        <Face kind="identity" size={28} state={props.state} />
         <span className="chat-strip-words">{props.status}</span>
       </aside>
     )
@@ -142,7 +141,6 @@ function Chat({
   open,
   name,
   sid,
-  speaker = { kind: 'identity' },
   state,
   status,
   side,
@@ -184,7 +182,7 @@ function Chat({
   const agent = other?.agent ?? agents.find((a) => a.session_id === shown)
   const builder = (a: TeamAgent): string => (numbers[a.agent] ? `Builder ${numbers[a.agent]}` : 'Builder')
   const who = (a: TeamAgent): string => (a.kind === 'function' ? (isJob(a.agent) ? JOB[a.agent] : a.label) : builder(a))
-  const them: Speaker = home || !agent ? speaker : { kind: faceOf(agent.agent) ?? 'builder', no: numbers[agent.agent] }
+  const them: Speaker = home || !agent ? { kind: 'identity' } : { kind: faceOf(agent.agent) ?? 'builder', no: numbers[agent.agent] }
   const title = home || !agent ? (home && name) || (chat.session && chatName(chat.session.id, chat.session.title)) || name || 'Chat' : who(agent)
   const line = chat.live ? 'Is writing to you' : home ? status : agent ? (agent.kind === 'function' && isJob(agent.agent) ? ABOUT[agent.agent] : agent.title || agent.label) : 'An older chat'
 
@@ -206,7 +204,7 @@ function Chat({
         ? []
         : [{ label: name || 'Back to the chat', icon: 'back', onPick: () => open(sid) }]
       : [
-          { label: name || JOB.identity, sub: ABOUT.identity, face: { kind: speaker.kind, no: speaker.no }, on: home, onPick: () => sid && open(sid) },
+          { label: name || JOB.identity, sub: ABOUT.identity, face: { kind: 'identity' }, on: home, onPick: () => sid && open(sid) },
           ...functions.map(talk),
           first ? talk(first) : false,
           '-',

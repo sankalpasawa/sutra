@@ -34,7 +34,7 @@ const serve = (events = GOLDEN.events, over = {}) => {
 const rows = (c: HTMLElement) => Array.from(c.querySelectorAll<HTMLElement>('[data-event-row]'))
 async function mountRaw(events = GOLDEN.events, over = {}) {
   serve(events, over)
-  const utils = render(<AgentSession sessionId={GOLDEN_SID} mode="raw" onModeChange={() => {}} />)
+  const utils = render(<AgentSession sessionId={GOLDEN_SID} mode="raw" />)
   await screen.findByRole('list', { name: 'Every event of the session' })
   return utils
 }
@@ -152,27 +152,7 @@ describe('raw mode: one row per event', () => {
     expect(screen.getByRole('searchbox', { name: 'Find in the loaded lines' })).toBeInTheDocument()
   })
 
-  it('the mode switch is the host\'s when it passes onModeChange', async () => {
-    serve()
-    const onModeChange = vi.fn()
-    render(<AgentSession sessionId={GOLDEN_SID} mode="raw" onModeChange={onModeChange} />)
-    await screen.findByRole('list', { name: 'Every event of the session' })
-    fireEvent.click(screen.getByRole('radio', { name: 'Conversation' }))
-    expect(onModeChange).toHaveBeenCalledWith('conversation')
-    // the host did not change `mode`, so it is still raw
-    expect(screen.getByRole('list', { name: 'Every event of the session' })).toBeInTheDocument()
-  })
-
-  it('controlled: when the host changes the mode prop, the view follows', async () => {
-    serve()
-    const { rerender } = render(<AgentSession sessionId={GOLDEN_SID} mode="raw" onModeChange={() => {}} />)
-    await screen.findByRole('list', { name: 'Every event of the session' })
-    rerender(<AgentSession sessionId={GOLDEN_SID} mode="conversation" onModeChange={() => {}} />)
-    expect(screen.getByText('I will read the page first.')).toBeInTheDocument()
-    expect(screen.queryByRole('list', { name: 'Every event of the session' })).toBeNull()
-  })
-
-  it('uncontrolled: the switch changes the view with no host', async () => {
+  it('the switch changes the view', async () => {
     serve()
     render(<AgentSession sessionId={GOLDEN_SID} />)
     await screen.findByText('I will read the page first.')
@@ -235,7 +215,7 @@ describe('raw mode: search', () => {
       [tailUrl(GOLDEN_SID)]: page({ events }),
       [`GET ${q}`]: page({ events: [events[2]] }),
     })
-    const { container } = render(<AgentSession sessionId={GOLDEN_SID} mode="raw" onModeChange={() => {}} />)
+    const { container } = render(<AgentSession sessionId={GOLDEN_SID} mode="raw" />)
     await screen.findByRole('list', { name: 'Every event of the session' })
     fireEvent.change(screen.getByRole('searchbox', { name: 'Find in the loaded lines' }), { target: { value: ' big zebra ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Find in the whole session' }))
@@ -257,7 +237,7 @@ describe('raw mode: search', () => {
       [tailUrl(GOLDEN_SID)]: page({ events }),
       [`GET ${URL_BASE}?limit=100&q=qqq`]: page({ events: [] }),
     })
-    render(<AgentSession sessionId={GOLDEN_SID} mode="raw" onModeChange={() => {}} />)
+    render(<AgentSession sessionId={GOLDEN_SID} mode="raw" />)
     await screen.findByRole('list', { name: 'Every event of the session' })
     fireEvent.change(screen.getByRole('searchbox', { name: 'Find in the loaded lines' }), { target: { value: 'qqq' } })
     fireEvent.click(screen.getByRole('button', { name: 'Find in the whole session' }))
@@ -314,7 +294,7 @@ describe('raw mode: following a live session', () => {
 
   it('at the bottom, a new event scrolls into view; no pill', async () => {
     liveSession()
-    const { container } = render(<AgentSession sessionId={GOLDEN_SID} mode="raw" onModeChange={() => {}} />)
+    const { container } = render(<AgentSession sessionId={GOLDEN_SID} mode="raw" />)
     await flush(0)
     const box = container.querySelector('.as-scroll') as HTMLElement
     expect(rows(container)).toHaveLength(8)
@@ -327,7 +307,7 @@ describe('raw mode: following a live session', () => {
 
   it('scrolled up, a new event does not move the reader; "Go to the newest" appears and returns to the tail', async () => {
     liveSession()
-    const { container } = render(<AgentSession sessionId={GOLDEN_SID} mode="raw" onModeChange={() => {}} />)
+    const { container } = render(<AgentSession sessionId={GOLDEN_SID} mode="raw" />)
     await flush(0)
     const box = container.querySelector('.as-scroll') as HTMLElement
     box.scrollTop = 100
@@ -344,7 +324,7 @@ describe('raw mode: following a live session', () => {
 
   it('following polls newer events with after= exactly, once a second', async () => {
     liveSession()
-    render(<AgentSession sessionId={GOLDEN_SID} mode="raw" onModeChange={() => {}} />)
+    render(<AgentSession sessionId={GOLDEN_SID} mode="raw" />)
     const urls = (): string[] => h!.calls().map((c) => c.url)
     const tail = `${URL_BASE}?limit=100`
     const first = `${URL_BASE}?after=800&limit=100`
@@ -378,7 +358,7 @@ describe('raw mode: earlier events', () => {
       [tailUrl(GOLDEN_SID)]: page({ events: many(10, 8), prev_before: 1000, next_after: 1800 }),
       [`GET ${URL_BASE}?before=1000&limit=100`]: page({ events: many(5, 5), prev_before: null }),
     })
-    const { container } = render(<AgentSession sessionId={GOLDEN_SID} mode="raw" onModeChange={() => {}} />)
+    const { container } = render(<AgentSession sessionId={GOLDEN_SID} mode="raw" />)
     await screen.findByRole('list', { name: 'Every event of the session' })
     const box = container.querySelector('.as-scroll') as HTMLElement
     box.scrollTop = 50 // reading near the top

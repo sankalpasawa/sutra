@@ -7,6 +7,8 @@ import { reasonCopy } from '../api/sessionFeed'
 import type { SessionTarget, TranscriptEvent } from '../api/sessionFeed'
 
 const T = (sid = 'cs_abc') => `/api/chats/${sid}/transcript`
+/** the chats of the team d_1 */
+const CHATS = '/api/chats?node_id=d_1&include=archived&own=true'
 
 /** An event; `i` is its place in the file (10 bytes a line). */
 const ev = (i: number): TranscriptEvent => ({ off: i * 10, end: i * 10 + 10, kind: 'assistant', ts: null, raw: { n: i }, cut: false })
@@ -558,30 +560,30 @@ describe('useSessionFeed: finding the session', () => {
     expect(result.current.resolved?.sid).toBe('cs_old')
   })
 
-  it('says a node has no chat yet without reading any transcript', async () => {
-    const calls = serve({ '/api/graph/nodes/n_1': [ok({ node: { id: 'n_1' }, session: null })] })
-    const { result } = mount({ nodeId: 'n_1' })
+  it('says a team has no chat yet without reading any transcript', async () => {
+    const calls = serve({ [CHATS]: [ok([])] })
+    const { result } = mount({ deptId: 'd_1' })
     await tick()
     expect(result.current.status).toBe('empty')
-    expect(result.current.reason).toBe('This node has no chat yet.')
-    expect(calls).toEqual(['/api/graph/nodes/n_1'])
+    expect(result.current.reason).toBe('This team has no chat yet.')
+    expect(calls).toEqual([CHATS])
   })
 
   it('shows the server words when the target cannot be resolved, and Try again looks again', async () => {
     const calls = serve({
-      '/api/graph/nodes/n_1': [
-        { status: 404, body: { error: { code: 'not_found', message: 'that node was not found' } } },
-        ok({ node: { id: 'n_1' }, session: { id: 'cs_abc' } }),
+      [CHATS]: [
+        { status: 404, body: { error: { code: 'not_found', message: 'that team was not found' } } },
+        ok([{ id: 'cs_abc', kind: 'department', status: 'active' }]),
       ],
       [`${T()}?limit=100`]: [ok(page({ events: evs(0, 1), next_after: 10 }))],
     })
-    const { result } = mount({ nodeId: 'n_1' })
+    const { result } = mount({ deptId: 'd_1' })
     await tick()
     expect(result.current.status).toBe('error')
-    expect(whatHappened(result.current.error).text).toBe('that node was not found')
+    expect(whatHappened(result.current.error).text).toBe('that team was not found')
     act(() => result.current.refresh())
     await tick()
     expect(result.current.status).toBe('ready')
-    expect(calls).toEqual(['/api/graph/nodes/n_1', '/api/graph/nodes/n_1', `${T()}?limit=100`])
+    expect(calls).toEqual([CHATS, CHATS, `${T()}?limit=100`])
   })
 })

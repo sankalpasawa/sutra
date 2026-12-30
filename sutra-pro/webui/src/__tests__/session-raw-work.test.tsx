@@ -72,7 +72,7 @@ describe('the Raw view does its per-event work once', () => {
     unboot = bootServed()
     vi.resetModules()
     const { AgentSession } = await import('../components/session/AgentSession')
-    render(<AgentSession sessionId={GOLDEN_SID} mode="raw" onModeChange={() => {}} />)
+    render(<AgentSession sessionId={GOLDEN_SID} mode="raw" />)
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10)
     })
@@ -104,7 +104,7 @@ describe('the Raw view does its per-event work once', () => {
     unboot = bootServed()
     vi.resetModules()
     const { AgentSession } = await import('../components/session/AgentSession')
-    render(<AgentSession sessionId={GOLDEN_SID} mode="raw" onModeChange={() => {}} />)
+    render(<AgentSession sessionId={GOLDEN_SID} mode="raw" />)
     await act(async () => {
       await vi.advanceTimersByTimeAsync(10)
     })

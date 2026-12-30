@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import type { KeyboardEvent, ReactElement, ReactNode } from 'react'
+import type { KeyboardEvent, ReactElement } from 'react'
 import { motion } from 'framer-motion'
 import type { TeamAgent } from '../../api/chat'
 import { JOB, faceOf, isJob } from '../../lib/faces'
@@ -27,23 +27,18 @@ function Fact({ label, value }: { label: string; value: string }): ReactElement 
 
 /** A 640 px dialog for one agent of a team: the facts of its row on the left, its session (conversation or raw) on the right.
  *  Esc closes it, Tab stays inside, and focus goes back to what opened it. `agent` is the row as the opener drew it; given the team
- *  (`deptId`, and `runId` when the row is of a pinned run) the dialog reads the row again every 10 s, so state, calls, tokens, cost
+ *  (`deptId`) the dialog reads the row again every 10 s, so state, calls, tokens, cost
  *  and last activity follow the session next to them, and the header says Failed or Stopped for an agent that ended so. */
 export function AgentSessionPanel({
   agent: opened,
   deptId,
-  runId,
-  aside,
   onClose,
 }: {
   agent: TeamAgent
   deptId?: string
-  runId?: string
-  /** drawn under the facts (what the agent is for and what it did, newest first): the dialog is wider while it is there */
-  aside?: ReactNode
   onClose: () => void
 }): ReactElement {
-  const { agent, unlisted } = useLiveAgentRow(opened, deptId, runId)
+  const { agent, unlisted } = useLiveAgentRow(opened, deptId)
   const panelRef = useRef<HTMLElement>(null)
 
   useEffect(() => {
@@ -86,7 +81,7 @@ export function AgentSessionPanel({
     <motion.div {...useEnter()} className="as-overlay" onMouseDown={onClose}>
       <motion.aside
         {...useEnter('right')}
-        className={`as-dialog${aside ? ' has-aside' : ''}`}
+        className="as-dialog"
         role="dialog"
         aria-modal="true"
         aria-label={`${name}, session`}
@@ -115,7 +110,6 @@ export function AgentSessionPanel({
             <Fact label="Cost" value={cost} />
             <Fact label="Last active" value={when(agent.last_at)} />
           </dl>
-          {aside}
         </div>
         <div className="as-dialog-main">
           <AgentSession sessionId={agent.session_id} agentState={agent.state} variant="panel" onClose={onClose} />
