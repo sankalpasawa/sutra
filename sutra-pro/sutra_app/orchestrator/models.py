@@ -666,6 +666,7 @@ class DepartmentOut(Value):
     last_status: TaskStatus | None = None          # the newest task's status: a team whose last run is done shows Done once it is idle again
     last_task_id: TaskId | None = None             # D699: the newest task, the one "Continue from where it stopped" continues
     session_id: SessionId | None = None
+    project_id: ProjectId | None = None            # the newest project that it is one of several teams of: lists show the team inside of it (D896)
     functions: Annotated[list[FunctionChip], Field(max_length=5)] = []
 
 
@@ -775,6 +776,7 @@ class NeedsYouApproval(Value):
     about: Annotated[str, StringConstraints(max_length=40)] = ""
     item: Annotated[str, StringConstraints(max_length=40)] = ""
     step: Name = ""                         # the team of the step that asks; empty when the question is about the whole project (D896)
+    depts: Annotated[list[NodeId], Field(max_length=50)] = []   # the teams that go on with the answer, so that each of them is marked wherever it stands (D896)
     until: Iso                              # without an answer until then it is a no (D296), and the whole project stops ...
     late: bool = False                      # ... unless this is set: then only the steps that need it are left out
 
@@ -879,6 +881,8 @@ class ProjectOut(Value):
     created_at: Iso
     ended_at: Iso | None = None
     stop_reason: Annotated[str, StringConstraints(max_length=200)] = ""
+    teams: Count = 0                        # how many teams its plan gives work to
+    waiting: Count = 0                      # how many of its questions and permissions wait for the owner; none once it has ended (D896)
 
 
 class SystemPermissionCard(Value):

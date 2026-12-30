@@ -53,6 +53,32 @@ def test_the_row_says_which_step_asks_and_until_when_and_whether_the_whole_proje
     assert item.approval.step == "" and item.approval.late is True
 
 
+def test_the_row_names_every_team_that_goes_on_with_the_answer(rig):
+    """D896: a team whose step waits for a permission had no mark in the lists of teams."""
+    reservation, tasks = asking(rig)
+    [item] = rig.t.chats.needs_you()
+    assert item.approval.depts == ["sales"]
+    with rig.t.db.tx() as tx:                                                                          # a permission of the computer has no step of its own: it names those that it holds
+        tx.conn.execute("UPDATE chat_messages SET card_json = json_set(card_json, '$.node_id', '') WHERE id = ?", (item.message_id,))
+        tx.conn.execute("UPDATE approvals SET request_json = json_set(request_json, '$.nodes', json(?))", (json.dumps([rig.node_of(t)["id"] for t in tasks.values()]),))
+    assert sorted(rig.t.chats.needs_you()[0].approval.depts) == ["sales", "web"]
+
+
+def test_the_list_of_projects_says_how_many_teams_each_has_and_what_waits_in_it(rig):
+    """D896: the sidebar did not know a project of several teams once it had stopped, and called one that waits for an answer "being made"."""
+    reservation, tasks = asking(rig)
+    listed = lambda: next((p.teams, p.waiting) for p in rig.projects.list_projects() if p.id == reservation.project_id)  # noqa: E731
+    assert listed() == (2, 1)
+    rig.sql("UPDATE tasks SET status = 'waiting_user' WHERE id = ?", tasks["a1"])
+    session = rig.sql("SELECT id FROM chat_sessions WHERE kind = 'department' LIMIT 1").fetchone()[0]
+    rig.sql("INSERT INTO chat_messages(session_id, role, who, kind, text, task_id, state, at) VALUES (?, 'agent', 'Audit', 'question', 'Which one?', ?, 'ok', ?)", session, tasks["a1"], BASE + 9)
+    shot = rig.projects.snapshot(reservation.project_id)
+    assert listed() == (2, 2) and len(shot["questions"]) + len(shot["cards"]) + len(shot["system_cards"]) == 2, "the same things as the page of the project"
+    assert (shot["project"]["teams"], shot["project"]["waiting"]) == (2, 2) and "plan" not in shot["caps"]
+    rig.sql("UPDATE projects SET status = 'stopped' WHERE id = ?", reservation.project_id)
+    assert listed() == (2, 0), "a project that is over asks nothing any more"
+
+
 def test_needs_you_changed_is_sent_when_a_question_opens_and_when_it_ends(rig):
     before = len(rig.t.env.events.events)
     reservation, tasks = asking(rig)

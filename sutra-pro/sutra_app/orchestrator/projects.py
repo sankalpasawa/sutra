@@ -25,7 +25,7 @@ import json
 import logging
 import sqlite3
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -48,6 +48,8 @@ __all__ = ["ProjectService", "ProjectStep", "Reservation", "default_output_of", 
 
 log = logging.getLogger(__name__)
 PROBE_SECONDS = 45.0                       # the longest the probe of the computer's permissions may take (D322 e)
+# the questions of the engine of a step that nobody answered yet, while the step waits for the answer: `n` the step, `t` its task, `m` the question
+_ASKED = ("FROM agent_nodes n JOIN tasks t ON t.id = n.task_id JOIN chat_messages m ON m.task_id = n.task_id AND m.kind = 'question' AND m.answered_by IS NULL WHERE t.status = 'waiting_user'")
 
 
 @dataclass(frozen=True)
@@ -834,10 +836,18 @@ class ProjectService:
     # ---- reading --------------------------------------------------------------------------------------------------------------------
 
     @staticmethod
-    def _project_out(row: sqlite3.Row) -> ProjectOut:
+    def _waiting(conn: sqlite3.Connection) -> dict[str, int]:
+        """How many things of each project wait for the owner: the questions of its teams and the permissions, those of the computer too. The page of a project counts the same ones."""
+        return dict(conn.execute(
+            f"SELECT project_id, count(*) FROM (SELECT n.project_id AS project_id {_ASKED} UNION ALL SELECT project_id FROM approvals WHERE status = 'open') GROUP BY project_id").fetchall())
+
+    @staticmethod
+    def _project_out(row: sqlite3.Row, waiting: Mapping[str, int]) -> ProjectOut:
+        caps = json.loads(row["caps_json"] or "{}")
+        plan = caps.pop("plan", None) or []
         return ProjectOut(id=row["id"], request_id=row["request_id"], title=row["title"], status=row["status"], failure_policy=row["failure_policy"],
-                          decide_for_me=bool(row["decide_for_me"]), paused=bool(row["paused"]), review_loops=row["review_loops"],
-                          caps={key: value for key, value in json.loads(row["caps_json"] or "{}").items() if key != "plan"},
+                          decide_for_me=bool(row["decide_for_me"]), paused=bool(row["paused"]), review_loops=row["review_loops"], caps=caps,
+                          teams=len({step.get("dept") for step in plan} - {None}), waiting=0 if row["status"] in PROJECT_FINAL else waiting.get(row["id"], 0),
                           budget_credits=row["budget_credits"], budget_usd=row["budget_usd"], created_at=iso_z(row["created_at"]),
                           ended_at=iso_z(row["ended_at"]) if row["ended_at"] is not None else None, stop_reason=row["stop_reason"])
 
@@ -855,7 +865,7 @@ class ProjectService:
         row = self._project_row(project_id)
         if row is None:
             raise NotFound("that project")
-        return self._project_out(row)
+        return self._project_out(row, self._waiting(self.db.conn()))
 
     def list_projects(self, *, status: str | None = None, limit: int = 50, offset: int = 0, request_id: str | None = None) -> list[ProjectOut]:
         sql, args, where = "SELECT * FROM projects", [], []
@@ -868,7 +878,8 @@ class ProjectService:
         if where:
             sql += " WHERE " + " AND ".join(where)
         rows = self.db.conn().execute(sql + " ORDER BY created_at DESC, id LIMIT ? OFFSET ?", (*args, max(1, min(int(limit), 200)), max(0, int(offset)))).fetchall()
-        return [self._project_out(row) for row in rows]
+        waiting = self._waiting(self.db.conn())
+        return [self._project_out(row, waiting) for row in rows]
 
     def snapshot(self, project_id: str) -> dict[str, Any]:
         """The page's snapshot (architecture 6): the project, its nodes, the plan's edges, what it spent, the open questions and the last message number (0 until hand-offs exist)."""
@@ -916,9 +927,7 @@ class ProjectService:
         an answer (D401). They are chat questions of the step's team, answered through the chat route; the project page shows them so the owner need not find them on Home. The rule table never answers
         one of these: Decide for me answers questions of the project (a tier, a scope, an estimate), not the engine's own about its work."""
         from sutra_app.orchestrator.chats import trailing_options
-        rows = conn.execute("SELECT n.id AS node, m.id AS message_id, m.session_id AS session_id, m.text AS text FROM agent_nodes n JOIN tasks t ON t.id = n.task_id "
-                            "JOIN chat_messages m ON m.task_id = n.task_id AND m.kind = 'question' AND m.answered_by IS NULL "
-                            "WHERE n.project_id = ? AND t.status = 'waiting_user' ORDER BY m.id", (project_id,)).fetchall()
+        rows = conn.execute(f"SELECT n.id AS node, m.id AS message_id, m.session_id AS session_id, m.text AS text {_ASKED} AND n.project_id = ? ORDER BY m.id", (project_id,)).fetchall()
         out = []
         for r in rows:
             question, options = trailing_options(r["text"])                       # only the closing run of numbered lines is buttons; the question is all that comes before it (D401, r-2)

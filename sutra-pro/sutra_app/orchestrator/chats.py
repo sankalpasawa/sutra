@@ -448,14 +448,16 @@ class ChatStore:
                 message_id=r["id"], session_id=r["session_id"], kind="approval", text=card["question"],
                 options=[o["label"] for o in card["options"]], asked_at=iso_z(r["at"]), change_id=card["change_id"],
                 adds=card.get("adds") or [], **age(r["at"])))
-        for r in conn.execute("SELECT m.id, m.session_id, m.card_json, m.at, p.title, o.name AS step, json_extract(a.request_json, '$.late') AS late FROM chat_messages m"
+        for r in conn.execute("SELECT m.id, m.session_id, m.card_json, m.at, p.title, o.name AS step, json_extract(a.request_json, '$.late') AS late,"
+                              " (SELECT json_group_array(DISTINCT w.dept_id) FROM agent_nodes s JOIN tasks w ON w.id = s.task_id WHERE s.id = json_extract(m.card_json, '$.node_id')"
+                              " OR s.id IN (SELECT value FROM json_each(a.request_json, '$.nodes'))) AS depts FROM chat_messages m"      # a permission of the computer can hold several steps
                               " LEFT JOIN projects p ON p.id = json_extract(m.card_json, '$.project_id') LEFT JOIN approvals a ON a.id = json_extract(m.card_json, '$.approval_id')"
                               " LEFT JOIN agent_nodes n ON n.id = json_extract(m.card_json, '$.node_id') LEFT JOIN tasks t ON t.id = n.task_id LEFT JOIN org_nodes o ON o.id = t.dept_id"
                               " WHERE m.kind = 'card' AND json_extract(m.card_json, '$.type') = 'node_approval' AND m.answered_by IS NULL" + _NOT_DELETED + " ORDER BY m.id"):                     # the open questions of a multi-agent project (D317); no such row exists while SUTRA_NODES_V1 is off
             card = json.loads(r["card_json"])
             out.append(NeedsYouOut(message_id=r["id"], session_id=r["session_id"], kind="node_approval", text=card["question"], options=[str(o) for o in card["options"]],
                                    approval=NeedsYouApproval(project_id=card["project_id"], title=(r["title"] or "")[:200], approval_id=card["approval_id"], about=card["kind"], item=card.get("item", ""),
-                                                             step=r["step"] or "", until=card["expires_at"], late=bool(r["late"])),
+                                                             step=r["step"] or "", depts=json.loads(r["depts"]), until=card["expires_at"], late=bool(r["late"])),
                                    asked_at=iso_z(r["at"]), **age(r["at"])))
         return sorted(out, key=lambda item: item.message_id)
 

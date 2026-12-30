@@ -144,6 +144,7 @@ def test_the_standing_names_the_newest_project_of_several_teams(built, store):
     project(2, "Site", "web", "sales")
     project(3, "One team alone", "web")
     assert [(r.id, r.project_id, r.project_title) for r in store.standing()] == [("sales", "prj_000000000002", "Site"), ("web", "prj_000000000002", "Site")]
+    assert [(r.id, r.project_id) for r in [*store.listing(), store.get("web")]] == [("sales", "prj_000000000002"), ("web", "prj_000000000002"), ("web", "prj_000000000002")]
 
 
 # ---- I4 ------------------------------------------------------------------------------------------------------------------------

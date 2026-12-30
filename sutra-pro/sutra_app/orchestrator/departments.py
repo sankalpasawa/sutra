@@ -71,14 +71,15 @@ class DepartmentStore:
             ids = [r["id"] for r in conn.execute(
                 "SELECT d.id FROM departments d JOIN org_edges e ON e.child_id = d.id AND e.parent_id = 'root'"
                 " JOIN org_nodes o ON o.id = d.id WHERE o.state = 'active' AND d.hidden_at IS NULL ORDER BY e.position, d.id")]
-            return [self._out(conn, dept_id) for dept_id in ids]
+            projects = self._projects(conn)
+            return [self._out(conn, dept_id, projects) for dept_id in ids]
 
     def get(self, dept_id: str) -> DepartmentOut:
         with self._db.read() as conn:
             found = self.row(dept_id)
             if found is None or found.archived:
                 raise NotFound("that team")
-            return self._out(conn, dept_id)
+            return self._out(conn, dept_id, self._projects(conn))
 
     def runs(self, dept_id: str) -> list[RunRef]:
         """The department's runs, newest first: every task that has a run id, with its folder relative to the data dir."""
@@ -105,11 +106,7 @@ class DepartmentStore:
                 "SELECT t.dept_id, COUNT(*) AS total, SUM(g.state = 'filed') AS done FROM graph_nodes g JOIN tasks t ON t.id = g.task_id"
                 " WHERE g.kind = 'step' AND g.step_ref GLOB 'W-[0-9]*'"
                 " AND NOT EXISTS (SELECT 1 FROM tasks n WHERE n.dept_id = t.dept_id AND (n.created_at, n.rowid) > (t.created_at, t.rowid)) GROUP BY t.dept_id")}
-            projects: dict[str, sqlite3.Row] = {}
-            for row in conn.execute("SELECT id, title, caps_json FROM projects ORDER BY created_at DESC, rowid DESC"):
-                teams = {step.get("dept") for step in (json.loads(row["caps_json"] or "{}").get("plan") or [])} - {None}
-                for dept_id in teams if len(teams) > 1 else ():
-                    projects.setdefault(dept_id, row)
+            projects = self._projects(conn)
         out = []
         for team in self.listing():
             ran, part, project = runs.get(team.id), built.get(team.id), projects.get(team.id)
@@ -119,7 +116,17 @@ class DepartmentStore:
                 project_id=project["id"] if project else None, project_title=project["title"] if project else ""))
         return out
 
-    def _out(self, conn: sqlite3.Connection, dept_id: str) -> DepartmentOut:
+    @staticmethod
+    def _projects(conn: sqlite3.Connection) -> dict[str, sqlite3.Row]:
+        """By team, the newest project that it is one of several teams of."""
+        found: dict[str, sqlite3.Row] = {}
+        for row in conn.execute("SELECT id, title, caps_json FROM projects ORDER BY created_at DESC, rowid DESC"):
+            teams = {step.get("dept") for step in (json.loads(row["caps_json"] or "{}").get("plan") or [])} - {None}
+            for dept_id in teams if len(teams) > 1 else ():
+                found.setdefault(dept_id, row)
+        return found
+
+    def _out(self, conn: sqlite3.Connection, dept_id: str, projects: dict[str, sqlite3.Row]) -> DepartmentOut:
         node = conn.execute("SELECT name, purpose FROM org_nodes WHERE id = ?", (dept_id,)).fetchone()
         graph = conn.execute("SELECT state, chat_session_id FROM graph_nodes WHERE id = ?", (dept_id,)).fetchone()
         marks = ",".join("?" * len(LIVE_STATUSES))
@@ -134,7 +141,7 @@ class DepartmentStore:
                 chips.append(FunctionChip(id=function_node_id(dept_id, fn), fn=fn, status=found["state"], chat_session_id=found["chat_session_id"]))
         return DepartmentOut(
             id=dept_id, name=node["name"], purpose=node["purpose"], node_status=graph["state"] if graph is not None else "idle",
-            live_task_id=live["id"] if live is not None else None, last_status=last["status"] if last is not None else None, last_task_id=last["id"] if last is not None else None, session_id=graph["chat_session_id"] if graph is not None else None,
+            live_task_id=live["id"] if live is not None else None, last_status=last["status"] if last is not None else None, last_task_id=last["id"] if last is not None else None, project_id=projects[dept_id]["id"] if dept_id in projects else None, session_id=graph["chat_session_id"] if graph is not None else None,
             functions=chips)
 
     # ---- invariant I4 ------------------------------------------------------------------------------------------------
