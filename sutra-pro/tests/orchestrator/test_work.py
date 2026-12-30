@@ -79,6 +79,30 @@ def test_the_list_is_newest_first_and_filters_by_tag_words_and_status(rig):
     assert len(work.items(limit=1)) == 1 and work.items(limit=1, offset=1)[0]["id"] == first and work.items(offset=5) == []
 
 
+def test_a_row_says_what_was_asked_and_cost_and_the_figures_count_every_state(rig):
+    first = rig.t.new("web", "Write the menu for my cafe").id
+    rig.sql("UPDATE tasks SET created_at = ?, started_at = ?, ended_at = ?, status = 'done_with_open_items' WHERE id = ?", T0 - 500, T0 - 480, T0 - 60, first)
+    second = rig.t.new("sales", "Quote for the wedding").id
+    rig.sql("UPDATE tasks SET status = 'crashed' WHERE id = ?", second)
+    for provider, usd in (("claude", 0.25), ("claude", 0.5), ("codex", None), ("stub", 9.0)):                                 # a call with no price adds nothing, a stub call is no cost
+        rig.sql("INSERT INTO usage_ledger(at, provider, purpose, task_id, usd) VALUES (?, ?, 'agent_turn', ?, ?)", T0, provider, first, usd)
+    work = service(rig)
+    done, crashed = work.items(state="done")[0], work.items(state="stopped")[0]
+    assert (done["id"], done["usd"]) == (first, 0.75) and done["request"].startswith("Write the menu") and done["started_at"] < done["ended_at"]
+    assert crashed["id"] == second and crashed["usd"] is None and work.items(state="live") == []
+    figures = work.totals()
+    assert figures["states"] == {"live": 0, "ask": 0, "done": 1, "stopped": 1} and figures["usd"] == 0.75 and figures["since"] == done["created_at"]
+    assert work.totals(q="wedding")["states"]["stopped"] == 1 and work.totals(q="wedding")["usd"] == 0 and work.totals(q="nothing") == {"states": {"live": 0, "ask": 0, "done": 0, "stopped": 0}, "usd": 0, "since": None}
+
+
+def test_the_search_finds_a_piece_of_work_by_its_team_and_by_its_tags(rig):
+    task = rig.t.new("web", "Write the menu").id
+    work = service(rig)
+    work.set_tags("task", task, ["weekly"])
+    team = work.items()[0]["team"]
+    assert [i["id"] for i in work.items(q=team.upper())] == [task] and [i["id"] for i in work.items(q="weekly menu")] == [task]
+
+
 def test_a_step_of_a_project_is_listed_under_its_project_not_on_its_own_and_projects_need_the_nodes(rig):
     plain = rig.t.new("ops", "A plain task").id
     reservation, tasks = rig.request([("a1", "web", []), ("a2", "sales", ["a1"])], title="Cafe site")
@@ -253,7 +277,7 @@ def test_home_gets_a_row_for_a_page_only_while_its_switch_is_on_and_with_both_of
 
 
 # ---- the Work list is paged on the server: the count (GET /api/work/count) and the team (`dept`) a task row carries (F10-WORK-BE; D547) ----
-TASK_KEYS = {"kind", "id", "title", "status", "status_word", "team", "dept", "created_at", "ended_at", "tags", "link"}
+TASK_KEYS = {"kind", "id", "title", "request", "status", "status_word", "team", "dept", "created_at", "started_at", "ended_at", "usd", "tags", "link"}
 PROJECT_KEYS = TASK_KEYS - {"dept"}
 
 
@@ -306,9 +330,9 @@ def test_with_the_switch_on_the_count_route_equals_the_pages_of_the_list_and_ign
                     return rows
                 offset += 200
         total = client.get("/api/work/count")
-        assert total.status_code == 200 and total.json() == {"total": 1} and len(pages()) == 1 and pages()[0]["kind"] == "project"
-        assert client.get("/api/work/count?status=zzz").json() == {"total": 0} and client.get("/api/work/count?tag=x&q=page&status=planning").json() == {"total": 0}
-        assert client.get("/api/work/count?limit=1&offset=5").json() == {"total": 1}                                      # a count has no page: limit and offset are never applied
+        assert total.status_code == 200 and total.json()["total"] == 1 and len(pages()) == 1 and pages()[0]["kind"] == "project"
+        assert client.get("/api/work/count?status=zzz").json()["total"] == 0 and client.get("/api/work/count?tag=x&q=page&status=planning").json()["total"] == 0
+        assert client.get("/api/work/count?limit=1&offset=5").json()["total"] == 1                                      # a count has no page: limit and offset are never applied
         assert client.get("/api/work/count?q=" + "x" * 201).status_code == 422                                               # the same bounds as the list
     finally:
         client.__exit__(None, None, None)
@@ -316,8 +340,10 @@ def test_with_the_switch_on_the_count_route_equals_the_pages_of_the_list_and_ign
     client = one_project(plain, connector)                                                                               # the nodes off: the same request is two ordinary tasks
     try:
         listed = client.get("/api/work?limit=200&offset=0").json()
-        assert len(listed) == 2 and client.get("/api/work/count").json() == {"total": 2}
-        assert client.get("/api/work/count?limit=1").json() == {"total": 2} and client.get("/api/work/count?limit=1&offset=1").json() == {"total": 2}      # a limit under the total is not applied
+        assert len(listed) == 2 and client.get("/api/work/count").json()["total"] == 2
+        assert client.get("/api/work/count").json()["states"] == {"live": 2, "ask": 0, "done": 0, "stopped": 0}
+        assert client.get("/api/work?state=done").json() == [] and client.get("/api/work/count?state=live").json()["total"] == 2 and client.get("/api/work?state=zzz").status_code == 422
+        assert client.get("/api/work/count?limit=1").json()["total"] == 2 and client.get("/api/work/count?limit=1&offset=1").json()["total"] == 2      # a limit under the total is not applied
     finally:
         client.__exit__(None, None, None)
 

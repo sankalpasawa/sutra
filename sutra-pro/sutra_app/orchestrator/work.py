@@ -3,6 +3,7 @@
     work = WorkService(db, redact=redact.scrub, projects=True)
     work.items(tag="cafe", q="menu", status="done")      one list of everything Sutra did: tasks, and projects when the multi-agent nodes are on
     work.count(tag="cafe", q="menu", status="done")      how many that list holds over all its pages (the same filters)
+    work.totals(tag="cafe", q="menu")                     how many of them are in each state, what they cost together, and when the first was asked for
     work.set_tags("task", "tsk_...", ["cafe", "weekly"])  the owner's own words, replaced as a set
     work.summary("prj_...")                                what a project cost and where it got stuck, in plain words
 
@@ -25,7 +26,7 @@ from sutra_app.orchestrator.models import PROJECT_FINAL
 from sutra_app.orchestrator.ids import Clock, SystemClock, iso_z
 from sutra_app.orchestrator.owner_words import hidden_text_refusal, refusal
 
-__all__ = ["WorkService", "TAG_MAX", "TAGS_PER_ITEM", "STATUS_WORDS", "clean_tags"]
+__all__ = ["WorkService", "TAG_MAX", "TAGS_PER_ITEM", "STATUS_WORDS", "STATES", "clean_tags"]
 
 NODE_STATE_WORDS = {"planned": "Waiting its turn", "awaiting_approval": "Waiting for your answer", "awaiting_system": "Waiting for your computer to allow it", "ready": "Ready to start", "queued": "Waiting to start",
                     "leased": "Starting", "running": "Working", "handing_off": "Handing in its work", "done": "Done", "failed": "Did not finish", "cancelled": "Cancelled", "expired": "Ran out of time"}
@@ -37,6 +38,14 @@ STATUS_WORDS = {
     "done_with_open_items": "Done, with some things left open", "stopped": "Stopped", "crashed": "Did not finish", "cancelled": "Cancelled",
     "planning": "Planning", "awaiting_approval": "Waiting for your answer", "reviewing": "Being checked", "failed": "Could not finish",
 }
+
+STATES = {                                  # the four states an owner tells apart; `state=` filters on one of them
+    "live": ("blocked", "queued", "starting", "running", "planning", "reviewing"),
+    "ask": ("waiting_user", "awaiting_approval"),
+    "done": ("done", "done_with_open_items"),
+    "stopped": ("stopped", "crashed", "cancelled", "failed"),
+}
+REQUEST_CHARS = 2000                        # the most of a request that a row carries
 
 
 def fold(text: Any) -> str:
@@ -84,10 +93,10 @@ class WorkService:
         conn.create_function("fold", 1, fold, deterministic=True)
         return conn
 
-    def _filters(self, tag: str, q: str, status: str) -> tuple[str, tuple[str, list[Any]], tuple[str, list[Any]] | None]:
+    def _filters(self, tag: str, q: str, status: str, state: str = "") -> tuple[str, tuple[str, list[Any]], tuple[str, list[Any]] | None]:
         """The ONE place the list's filters are written (`items` and `count` both read it): `(prefix, tasks, projects)`. `prefix` is the `WITH RECURSIVE chain` that finds every attempt of a project's
         step (empty with the nodes off); `tasks` and `projects` are each `(" AND ..." conditions, arguments)` to append after `WHERE 1 = 1` on `tasks t` and on `projects p` (`projects` is None
-        with the nodes off). `tag` keeps items with that tag, `q` items whose title or request holds the words (every word, any case), `status` one raw status; a task that is any attempt of a
+        with the nodes off). `tag` keeps items with that tag, `q` items whose title, request, team or tags hold the words (every word, any case), `status` one raw status, `state` one of STATES; a task that is any attempt of a
         project's step is left out of `tasks` (the whole chain of a retried step, not only its current task)."""
         tag = " ".join(tag.lower().split())
         words = [w for w in re.split(r"\s+", fold(q.strip())) if w][:8]
@@ -100,15 +109,22 @@ class WorkService:
             if not tag:
                 return "", []
             return f" AND EXISTS (SELECT 1 FROM work_tags w WHERE w.item_kind = '{kind}' AND w.item_id = {column} AND w.tag = ?)", [tag]
+        def in_state(column: str) -> tuple[str, list[str]]:
+            raw = [status] if status else list(STATES.get(state, ()))
+            return f"{column} IN ({','.join('?' * len(raw))})", raw
+
+        def tags_of(kind: str, column: str) -> str:
+            return f"COALESCE((SELECT group_concat(w.tag, ' ') FROM work_tags w WHERE w.item_kind = '{kind}' AND w.item_id = {column}), '')"
         where: list[str] = []
         args: list[Any] = []
         if self.projects:
             where.append("t.id NOT IN (SELECT id FROM chain)")
-        if status:
-            where.append("t.status = ?")
-            args.append(status)
+        if status or state:
+            clause, more = in_state("t.status")
+            where.append(clause)
+            args += more
         if words:
-            clause, more = like("(t.title || ' ' || t.user_text)")
+            clause, more = like("(t.title || ' ' || t.user_text || ' ' || COALESCE((SELECT n.name FROM org_nodes n WHERE n.id = t.dept_id), '') || ' ' || " + tags_of("task", "t.id") + ")")
             where.append(clause)
             args += more
         extra, targs = tagged("task", "t.id")
@@ -119,56 +135,75 @@ class WorkService:
             return prefix, tasks, None
         pwhere: list[str] = []
         pargs: list[Any] = []
-        if status:
-            pwhere.append("p.status = ?")
-            pargs.append(status)
+        if status or state:
+            clause, more = in_state("p.status")
+            pwhere.append(clause)
+            pargs += more
         if words:
-            clause, more = like("p.title")
+            clause, more = like("(p.title || ' ' || " + tags_of("project", "p.id") + ")")
             pwhere.append(clause)
             pargs += more
         pextra, ptargs = tagged("project", "p.id")
         return prefix, tasks, ("".join(f" AND {w}" for w in pwhere) + pextra, [*pargs, *ptargs])
 
-    def items(self, *, tag: str = "", q: str = "", status: str = "", limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
-        """Everything Sutra did, newest first: each `{kind, id, title, status, status_word, team, created_at, ended_at, tags, link}`, a task's also with `dept` (its team's id, beside `team`, its name).
+    def items(self, *, tag: str = "", q: str = "", status: str = "", state: str = "", limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
+        """Everything Sutra did, newest first: each `{kind, id, title, request, status, status_word, team, created_at, started_at, ended_at, usd, tags, link}`, a task's also with `dept` (its team's id, beside `team`, its name).
+        `request` is what the owner wrote (a project's is in its planner's task), `usd` what the provider reported at API prices (None when it reported nothing).
         The filters are `_filters`'; a task that is any attempt of a project's step is not listed on its own: it is under its project. The filtering and the paging are done by the database; only
         the page's own tags are read afterwards."""
         conn = self._conn()
-        prefix, (task_where, task_args), project_filter = self._filters(tag, q, status)
+        prefix, (task_where, task_args), project_filter = self._filters(tag, q, status, state)
         want = max(0, int(offset)) + max(1, min(int(limit), LIMIT_MAX))
         rows: list[dict[str, Any]] = []
-        sql = (prefix + "SELECT t.id AS id, t.title AS title, t.status AS status, t.created_at AS created_at, t.ended_at AS ended_at, COALESCE(o.name, t.dept_id) AS team, t.dept_id AS dept "
+        sql = (prefix + "SELECT t.id AS id, t.title AS title, t.user_text AS request, t.status AS status, t.created_at AS created_at, t.started_at AS started_at, t.ended_at AS ended_at, COALESCE(o.name, t.dept_id) AS team, t.dept_id AS dept "
                "FROM tasks t LEFT JOIN org_nodes o ON o.id = t.dept_id WHERE 1 = 1" + task_where + " ORDER BY t.created_at DESC, t.id LIMIT ?")
         for r in conn.execute(sql, (*task_args, want)):
-            rows.append({"kind": "task", "id": r["id"], "title": r["title"], "status": r["status"], "created_at": r["created_at"], "ended_at": r["ended_at"], "team": r["team"], "dept": r["dept"],
+            rows.append({"kind": "task", "id": r["id"], "title": r["title"], "request": r["request"], "status": r["status"], "created_at": r["created_at"], "started_at": r["started_at"], "ended_at": r["ended_at"], "team": r["team"], "dept": r["dept"],
                          "link": f"/d/{r['dept']}/"})
         if project_filter is not None:
             project_where, project_args = project_filter
             psql = ("SELECT p.id AS id, p.title AS title, p.status AS status, p.created_at AS created_at, p.ended_at AS ended_at FROM projects p WHERE 1 = 1" + project_where
                     + " ORDER BY p.created_at DESC, p.id LIMIT ?")
             for r in conn.execute(psql, (*project_args, want)):
-                rows.append({"kind": "project", "id": r["id"], "title": r["title"], "status": r["status"], "created_at": r["created_at"], "ended_at": r["ended_at"], "team": "", "link": f"/p/{r['id']}"})
+                rows.append({"kind": "project", "id": r["id"], "title": r["title"], "request": "", "status": r["status"], "created_at": r["created_at"], "started_at": r["created_at"], "ended_at": r["ended_at"], "team": "", "link": f"/p/{r['id']}"})
         rows.sort(key=lambda r: (-int(r["created_at"]), r["id"]))
         page = rows[max(0, int(offset)): want]
         tags: dict[tuple[str, str], list[str]] = {}
+        spent: dict[str, float | None] = {r["id"]: project_spend(conn, r["id"])[1] or None for r in page if r["kind"] == "project"}
         ids = [r["id"] for r in page]
         for start in range(0, len(ids), 400):
             chunk = ids[start:start + 400]
+            spent.update({r["task_id"]: r["usd"] for r in conn.execute(f"SELECT task_id, sum(usd) AS usd FROM usage_ledger WHERE provider != 'stub' AND task_id IN ({','.join('?' * len(chunk))}) GROUP BY task_id", chunk)})
             for t in conn.execute(f"SELECT item_kind, item_id, tag FROM work_tags WHERE item_id IN ({','.join('?' * len(chunk))}) ORDER BY tag", chunk):
                 tags.setdefault((t["item_kind"], t["item_id"]), []).append(t["tag"])
-        return [{"kind": r["kind"], "id": r["id"], "title": r["title"], "status": r["status"], "status_word": STATUS_WORDS.get(r["status"], r["status"]), "team": r["team"],
+        return [{"kind": r["kind"], "id": r["id"], "title": r["title"], "request": r["request"][:REQUEST_CHARS], "status": r["status"], "status_word": STATUS_WORDS.get(r["status"], r["status"]), "team": r["team"],
                  **({"dept": r["dept"]} if r["kind"] == "task" else {}), "created_at": iso_z(r["created_at"]),
+                 "started_at": iso_z(r["started_at"]) if r["started_at"] is not None else None, "usd": round(spent[r["id"]], 6) if spent.get(r["id"]) else None,
                  "ended_at": iso_z(r["ended_at"]) if r["ended_at"] is not None else None, "tags": tags.get((r["kind"], r["id"]), []), "link": r["link"]} for r in page]
 
-    def count(self, *, tag: str = "", q: str = "", status: str = "") -> int:
+    def count(self, *, tag: str = "", q: str = "", status: str = "", state: str = "") -> int:
         """How many items `items` would list over all its pages for the same filters (the same `_filters`, the same chain exclusion, tasks and, with the nodes on, projects). No paging."""
         conn = self._conn()
-        prefix, (task_where, task_args), project_filter = self._filters(tag, q, status)
+        prefix, (task_where, task_args), project_filter = self._filters(tag, q, status, state)
         total = int(conn.execute(prefix + "SELECT count(*) FROM tasks t WHERE 1 = 1" + task_where, task_args).fetchone()[0])
         if project_filter is not None:
             project_where, project_args = project_filter
             total += int(conn.execute("SELECT count(*) FROM projects p WHERE 1 = 1" + project_where, project_args).fetchone()[0])
         return total
+
+    def totals(self, *, tag: str = "", q: str = "") -> dict[str, Any]:
+        """The same list without a state picked, in figures: `{states: {live, ask, done, stopped}, usd, since}`. `since` is when the first of them was asked for (None for an empty list)."""
+        conn = self._conn()
+        prefix, (task_where, task_args), project_filter = self._filters(tag, q, "")
+        rows = conn.execute(prefix + "SELECT t.status AS status, count(*) AS n, min(t.created_at) AS since, sum((SELECT sum(u.usd) FROM usage_ledger u WHERE u.task_id = t.id AND u.provider != 'stub')) AS usd "
+                            "FROM tasks t WHERE 1 = 1" + task_where + " GROUP BY t.status", task_args).fetchall()
+        found = [(r["status"], r["n"], r["since"], r["usd"] or 0.0) for r in rows]
+        if project_filter is not None:
+            project_where, project_args = project_filter
+            for r in conn.execute("SELECT p.id AS id, p.status AS status, p.created_at AS since FROM projects p WHERE 1 = 1" + project_where, project_args).fetchall():
+                found.append((r["status"], 1, r["since"], project_spend(conn, r["id"])[1] or 0.0))
+        return {"states": {state: sum(n for status, n, _, _ in found if status in raw) for state, raw in STATES.items()},
+                "usd": round(sum(usd for _, _, _, usd in found), 6), "since": iso_z(min(since for _, _, since, _ in found)) if found else None}
 
     def all_tags(self) -> list[dict[str, Any]]:
         """Every tag in use with how many items carry it, most used first (for the page's filter)."""

@@ -1,6 +1,6 @@
 """The Raw AI chat routes (Sutra's own, not J2 rows): the debugger's list of a run's AI calls and the live tail of its agents.
 
-    GET /api/calls?dept=&run=&offset=&limit=&q=   `rawchat.call_list` of the run: metadata and previews only; the full text of one call is
+    GET /api/calls?dept=&run=&offset=&limit=&q=&fn=&order=new   `rawchat.call_list` of the run: metadata and previews only; the full text of one call is
                                                    `/api/call?dept=&run=&id=` (J2's row 5)
     GET /api/agent-live?dept=&run=                 `rawchat.live_tail` of the run: what each working agent has written so far
 
@@ -27,7 +27,7 @@ def add_routes(router: APIRouter, services, dept_dep) -> None:
     def calls(request: Request, dept: str = Depends(dept_dep)) -> Response:
         q = first_values(request)
         ctx = build_ctx(services, dept, q.get("run"))
-        body = rawchat.call_list(_folder(ctx), q.get("offset"), q.get("limit"), q.get("q", ""))
+        body = rawchat.call_list(_folder(ctx), q.get("offset"), q.get("limit"), q.get("q", ""), q.get("fn", ""), q.get("order") == "new")
         body.update(run=ctx.run_id or "", mode=ctx.mode, live=ctx.mode == "live" and bool(ctx.alive))
         return to_response(json_reply(body), services.redact)
 

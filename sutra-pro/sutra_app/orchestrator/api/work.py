@@ -1,8 +1,9 @@
 """The Work routes (Devin parity DV-2; SUTRA_WORK_V1). Mounted by `create_app` only while the flag is on, so with it off none of these paths exists (404 from the framework, before any token check).
 
-    GET  /api/work           ?tag=&q=&status=&limit=&offset=   -> [{kind, id, title, status, status_word, team, created_at, ended_at, tags, link}]  (newest first)
+    GET  /api/work           ?tag=&q=&status=&state=&limit=&offset=   -> [{kind, id, title, request, status, status_word, team, created_at, started_at, ended_at, usd, tags, link}]  (newest first)
                                                                    a task's row also has `dept` (its team's id, beside `team`, its name)
-    GET  /api/work/count     ?tag=&q=&status=                   -> {total}  how many rows /api/work holds over all its pages for the same filters (limit and offset are not read: a count has no page)
+    GET  /api/work/count     ?tag=&q=&status=&state=            -> {total, states: {live, ask, done, stopped}, usd, since}  how many rows /api/work holds over all its pages for the same filters
+                                                                   (limit and offset are not read: a count has no page); the last three are for every state
     GET  /api/work/tags                                         -> [{tag, count}]
     PUT  /api/work/{kind}/{id}/tags   {tags: [word]}            -> {tags}            kind is task or project; the whole set is replaced (token)
     GET  /api/projects/{id}/summary                             -> "How did it go?": what a project cost and where it got stuck, by code (needs SUTRA_NODES_V1 too)
@@ -20,6 +21,8 @@ from sutra_app.orchestrator.errors import NotFound
 from sutra_app.orchestrator.work import WorkService
 
 __all__ = ["build_router", "TagsBody"]
+
+State = Literal["", "live", "ask", "done", "stopped"]
 
 
 class TagsBody(BaseModel):
@@ -46,15 +49,15 @@ def build_router() -> APIRouter:
     router = APIRouter(tags=["work"], dependencies=[Depends(work_enabled)])
 
     @router.get("/api/work", summary="Everything Sutra did, newest first")
-    async def work(request: Request, tag: str = Query("", max_length=40), q: str = Query("", max_length=200), status: str = Query("", max_length=30),
+    async def work(request: Request, tag: str = Query("", max_length=40), q: str = Query("", max_length=200), status: str = Query("", max_length=30), state: State = Query(""),
                    limit: int = Query(50, ge=1, le=200), offset: int = Query(0, ge=0, le=100000)) -> RedactedJSONResponse:
         service = _service(request)
-        return _json(request, await run_blocking(lambda: service.items(tag=tag, q=q, status=status, limit=limit, offset=offset)))
+        return _json(request, await run_blocking(lambda: service.items(tag=tag, q=q, status=status, state=state, limit=limit, offset=offset)))
 
     @router.get("/api/work/count", summary="How many items the list holds for these filters, over all its pages")
-    async def work_count(request: Request, tag: str = Query("", max_length=40), q: str = Query("", max_length=200), status: str = Query("", max_length=30)) -> RedactedJSONResponse:
+    async def work_count(request: Request, tag: str = Query("", max_length=40), q: str = Query("", max_length=200), status: str = Query("", max_length=30), state: State = Query("")) -> RedactedJSONResponse:
         service = _service(request)
-        return _json(request, {"total": await run_blocking(lambda: service.count(tag=tag, q=q, status=status))})
+        return _json(request, await run_blocking(lambda: {"total": service.count(tag=tag, q=q, status=status, state=state), **service.totals(tag=tag, q=q)}))
 
     @router.get("/api/work/tags", summary="Every tag in use and how many items have it")
     async def tags(request: Request) -> RedactedJSONResponse:

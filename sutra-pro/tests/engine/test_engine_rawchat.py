@@ -57,6 +57,17 @@ def test_paging_is_capped_and_the_search_reads_the_full_text(api):
     assert [c["id"] for c in found["calls"]] == [3, 6, 9] and found["matched"] == 3 and found["total"] == 10
 
 
+def test_the_newest_first_the_calls_of_one_function_and_what_the_run_cost(api):
+    svc, client = api
+    ref = svc.add_run("web", files={"calls.jsonl": "\n".join([call(1), call(2, "W-1"), call(3, "W-1", usd=None), call(4)]) + "\n"})
+    read = lambda more: client.get(f"/api/calls?dept=web&run={ref.run_id}{more}").json()                 # noqa: E731
+    body = read("&order=new&limit=3")
+    assert [c["id"] for c in body["calls"]] == [4, 3, 2] and body["usd"] == 0.07 and body["fns"] == [{"fn": "identity", "calls": 2}, {"fn": "W-1", "calls": 2}]
+    assert [c["id"] for c in read("&order=new&limit=3&offset=3")["calls"]] == [1] and read("&order=new&limit=3&offset=9")["calls"] == []
+    mine = read("&fn=W-1&order=new")
+    assert [c["id"] for c in mine["calls"]] == [3, 2] and mine["matched"] == 2 and mine["total"] == 4 and mine["usd"] == 0.07
+
+
 def test_scope_rules_are_the_engine_routes_own(api):
     svc, client = api
     other = svc.add_run("sales", files={"calls.jsonl": call(1) + "\n"})

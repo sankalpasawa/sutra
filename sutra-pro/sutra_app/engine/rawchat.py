@@ -1,9 +1,10 @@
 """The Raw AI chat of a run: Sutra's own reader of `calls.jsonl` and `agent_live.json` for the debugger view (not a J2 file).
 
-    call_list(run_dir, offset=0, limit=DEFAULT_LIMIT, q="")   {total, matched, offset, limit, calls: [row]}: every AI call of the run in
-                                 file order, each row the call's metadata and a short preview of its prompt and reply, never the full text
+    call_list(run_dir, offset=0, limit=DEFAULT_LIMIT, q="", fn="", newest=False)   {total, matched, offset, limit, usd, fns, calls: [row]}:
+                                 every AI call of the run in file order (`newest`: the last one first), each row the call's metadata and a short preview of its prompt and reply, never the full text
                                  (the full call is `/api/call?id=`). `q` keeps the calls whose function, model, system prompt, prompt or
-                                 raw reply hold it (case-insensitive); `matched` counts them, `total` counts every call.
+                                 raw reply hold it (case-insensitive), `fn` those of one function; `matched` counts them, `total` counts
+                                 every call, `usd` is what every call of the run cost and `fns` who made them, with how many each.
     live_tail(run_dir)           {at, agents: {name: {call, since, text, tool, tools}}}: what each working agent has written so far
                                  (`agent_live.json`, D133), the text capped to LIVE_TEXT_CHARS; {} agents when there is no live file.
 
@@ -12,6 +13,7 @@ Both read the folder only; a missing folder, a torn line or a file that is not o
 """
 import json
 import os
+from collections import Counter, deque
 from typing import Any, Optional
 
 __all__ = ["call_list", "live_tail", "row_of", "DEFAULT_LIMIT", "MAX_LIMIT", "PREVIEW_CHARS", "LIVE_TEXT_CHARS", "Q_CHARS"]
@@ -78,12 +80,14 @@ def _clamp(value: Any, default: int, low: int, high: int) -> int:
     return max(low, min(high, n))
 
 
-def call_list(run_dir: Optional[str], offset: Any = 0, limit: Any = DEFAULT_LIMIT, q: Any = "") -> dict:
+def call_list(run_dir: Optional[str], offset: Any = 0, limit: Any = DEFAULT_LIMIT, q: Any = "", fn: Any = "", newest: bool = False) -> dict:
     offset = _clamp(offset, 0, 0, 10 ** 9)
     limit = _clamp(limit, DEFAULT_LIMIT, 1, MAX_LIMIT)
     needle = (q if isinstance(q, str) else "").strip().lower()[:Q_CHARS]
     total = matched = 0
-    rows: list = []
+    usd = 0.0
+    fns: Counter = Counter()
+    rows: deque = deque(maxlen=offset + limit if newest else None)      # the newest ones are known only at the end of the file
     path = os.path.join(run_dir, CALLS_FILE) if run_dir else None
     if path and os.path.isfile(path):
         with open(path, encoding="utf-8", errors="replace") as f:
@@ -95,12 +99,18 @@ def call_list(run_dir: Optional[str], offset: Any = 0, limit: Any = DEFAULT_LIMI
                 if not isinstance(rec, dict):
                     continue
                 total += 1
+                usd += _num(rec.get("usd")) or 0
+                who = rec.get("fn") if isinstance(rec.get("fn"), str) else ""
+                fns[who] += 1
+                if fn and who != fn:
+                    continue
                 if needle and not _matches(rec, needle):
                     continue
-                if offset <= matched < offset + limit:
+                if newest or offset <= matched < offset + limit:
                     rows.append(row_of(rec))
                 matched += 1
-    return {"total": total, "matched": matched, "offset": offset, "limit": limit, "q": needle, "calls": rows}
+    return {"total": total, "matched": matched, "offset": offset, "limit": limit, "q": needle, "usd": round(usd, 6),
+            "fns": [{"fn": name, "calls": n} for name, n in fns.items()], "calls": list(reversed(rows))[offset:] if newest else list(rows)}
 
 
 def live_tail(run_dir: Optional[str]) -> dict:
