@@ -737,7 +737,7 @@ class ProjectService:
             if not group:
                 continue
             try:                                                                    # a system dialog can stay unanswered: past the limit the folder counts as a need and its card opens (D322 e)
-                needs = await asyncio.wait_for(run_blocking(lambda write=write: adapter.probe(Path(folder), write=write)), PROBE_SECONDS)
+                needs = await asyncio.wait_for(run_blocking(lambda write=write: adapter.probe(Path(folder), write=write), abandon=True), PROBE_SECONDS)
             except asyncio.TimeoutError:
                 needs = [syspermissions.Need("unknown", "write" if write else "read", "your folder")]
             for need in needs:

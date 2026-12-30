@@ -127,14 +127,16 @@ def test_a_probe_that_never_returns_ends_in_a_card_after_the_time_limit(rig, mon
     import threading
     from sutra_app.orchestrator import projects
     monkeypatch.setattr(projects, "PROBE_SECONDS", 0.2)
-    release = threading.Event()
+    release, ended = threading.Event(), []
 
     class Hanging(FakeMac):
         def probe(self, folder, *, write):
             release.wait(5)
+            ended.append(write)
             return []
     rig.projects._adapter = Hanging(rig.projects._folder_of() and __import__("pathlib").Path("/tmp"))
     reservation, tasks = rig.request([("a1", "web", []), ("a2", "sales", [])], probe=True)
+    assert ended == [], "the project goes on while the system dialog is still open"
     release.set()
     questions = system_questions(rig, reservation.project_id)
     assert {q.request["item"] for q in questions} == {"unknown"} and {q.request["level"] for q in questions} == {"write", "read"}              # the write probe and the read probe both timed out

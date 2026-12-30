@@ -43,7 +43,7 @@ def build_router() -> APIRouter:
             return _json(request, {"ok": False, "version": services.version, "schema": None, "connectors": {}}, 503)
         connectors: dict[str, Any] = {}
         try:
-            connectors = dict(await asyncio.wait_for(run_blocking(services.connector.status), STATUS_WAIT_S))
+            connectors = dict(await asyncio.wait_for(run_blocking(services.connector.status, abandon=True), STATUS_WAIT_S))
         except asyncio.TimeoutError:
             log.warning("the connector status took longer than %.1f s; health answers without it", STATUS_WAIT_S)
         except Exception:                                                         # noqa: BLE001
