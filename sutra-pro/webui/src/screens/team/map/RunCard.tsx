@@ -87,7 +87,7 @@ export function RunCard({ node, through, hands, live, ended, folded, now, filesA
     if (whole) return <Card label={node.name} folded={folded} sign={<Sign icon="box" />} title={title} sub={live ? 'No workflow yet' : 'It ended before a workflow was planned'} />
     const waits = (flow?.reads ?? []).map((id) => through.from.find((f) => f.by.id === id)?.by).filter((n): n is NestNode => n !== undefined && n.state !== 'done' && n.state !== 'off')
     return (
-      <Card label={fullName(node)} folded={folded} title={title} sub={node.says !== undefined ? `${capital(node.says)}.` : standsNow(node, flow ? hands.get(flow.id) : undefined, waits, now)} sign={<span className="k-avx"><Mark state={node.state} /></span>}>
+      <Card label={fullName(node)} folded={folded} title={title} sub={!flow && node.says !== undefined ? `${capital(node.says)}.` : standsNow(node, flow ? hands.get(flow.id) : undefined, waits, now)} sign={<span className="k-avx"><Mark state={node.state} /></span>}>
         {flow?.purpose && <p className="rm-for">{flow.purpose}</p>}
         {node.state === 'ask' && (
           <Button small onClick={onAnswer}>

@@ -3,9 +3,9 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MapView } from '../screens/team/map/MapView'
 import { SANDBOX_MAC } from '../test/fixtures/sandbox'
-import { errorEnvelope, routeFetch } from '../test/liveHarness'
+import { errorEnvelope, jsonResponse, routeFetch } from '../test/liveHarness'
 import type { Harness, RouteTable } from '../test/liveHarness'
-import { T0, TASK, TEAM, flow, live, mountRun } from '../test/runKit'
+import { T0, TASK, TEAM, call, flow, live, mountRun } from '../test/runKit'
 import type { Given, Mounted } from '../test/runKit'
 import { ROOM } from '../test/startKit'
 
@@ -48,6 +48,15 @@ describe('a workflow whose checks failed, while a builder fixes it', () => {
     expect(rows(it)).toEqual(['Fault 1', 'Fault 2', 'Fault 3', 'Fault 4', 'and 2 more', '3 other checks passed'])
     fireEvent.click(within(it).getByRole('button', { name: 'What went wrong' }))
     expect(page.went).toEqual([{ side: 'workflow', of: 'W-2' }])
+  })
+
+  it('a new try with as many faults as the one before shows its own', async () => {
+    let faults = 1
+    const page = await open(fixing(3, 4), { [FLOW]: () => jsonResponse({ id: 'W-2', checks: [{ text: `Fault of try ${faults}`, met: false }] }) })
+    await screen.findByText('Fault of try 1')
+    faults = 2
+    page.now({ state: { status: 'running', step: 6, live: live({ 'W-2': T0 + 900 }), call_log: [call(1, 'W-2', '09:12:00', 60)] } })
+    expect(await screen.findByText('Fault of try 2')).toBeInTheDocument()
   })
 
   it.each([

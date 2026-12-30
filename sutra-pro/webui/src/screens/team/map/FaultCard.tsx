@@ -6,7 +6,7 @@ import { Mark } from '../../../components/ui/Mark'
 import { Wf } from '../../../components/ui/lists'
 import { useRun } from '../RunContext'
 import { useRead } from '../side/useRead'
-import { several } from '../side/words'
+import { several, stampOf } from '../side/words'
 import type { NestNode } from './nest'
 import { Card } from './RunCard'
 import { fullName } from './words'
@@ -16,9 +16,9 @@ const NAMED = 4
 
 /** The workflow that a builder is fixing: which of its checks failed. Give it the workflow's id as its React `key`. */
 export function FaultCard({ node, folded }: { node: NestNode; folded: boolean }): ReactElement {
-  const { deptId, hands, go } = useRun()
+  const { deptId, state, hands, go } = useRun()
   const { passed, run } = node.flow!.checks, no = hands.get(node.id)?.builder
-  const { read } = useRead(() => fetchFlow(deptId, node.id), `${passed} of ${run}`)
+  const { read } = useRead(() => fetchFlow(deptId, node.id), stampOf(state))
   const wrong = read.status === 'ready' ? (read.data?.checks ?? []).filter((c) => c.met === false) : []
   const more = wrong.length - NAMED
   return (

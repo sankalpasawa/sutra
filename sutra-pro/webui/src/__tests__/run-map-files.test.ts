@@ -107,9 +107,14 @@ describe('what the Map says', () => {
     expect(wordOf(nest.byId.get('W-2')!, nobody)).toBe('replaced by W3')
   })
 
-  it('names the versions of one work, unless one of them needs a look', () => {
-    const nest = nestOf([flow('W-1'), flow('W-5', { revises: 'W-1', cycle: 3 }), flow('W-9', { revises: 'W-1', cycle: 4, checks: { passed: 1, run: 3 } }), flow('W-2')])
-    expect(['W-1', 'W-5', 'W-9'].map((id) => wordOf(nest.byId.get(id)!, nobody))).toEqual(['first version', 'fix in round 3', '2 checks failed'])
+  it('of the versions of one work only the newest speaks: which fix it is, or what is wrong with it; the others name the one that took over', () => {
+    const versions = (last: Partial<MapWorkflow>): string[] => {
+      const nest = nestOf([flow('W-1'), flow('W-5', { revises: 'W-1', cycle: 3 }), flow('W-9', { revises: 'W-1', cycle: 4, ...last }), flow('W-2')])
+      return ['W-1', 'W-5', 'W-9', 'versions:W-9'].map((id) => wordOf(nest.byId.get(id)!, nobody))
+    }
+    expect(versions({})).toEqual(['replaced by W9', 'replaced by W9', 'fix in round 4', 'done'])
+    expect(versions({ checks: { passed: 1, run: 3 } })).toEqual(['replaced by W9', 'replaced by W9', '2 checks failed', '2 checks failed'])
+    expect(versions({ status: 'registered' }).slice(2)).toEqual(['not started', 'not started'])
   })
 
   it('a run without recorded files has no diamonds and no word about files', () => {

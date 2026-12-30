@@ -29,7 +29,7 @@ function randomRun(seed: number): { workflows: MapWorkflow[]; groups: MapGroup[]
     const run = rnd(9)
     return flow(id(i), {
       status: status[rnd(status.length)], atoms: ['closed', 'closed', 'verify_failed', 'open', 'abandoned', ''][rnd(6)], checks: { run, passed: rnd(3) ? run : rnd(run + 1) },
-      stage: ['build', 'build', 'design', 'security', ''][rnd(5)], later: rnd(8) ? '' : any(), revises: rnd(8) ? '' : any(),
+      unbuilt: rnd(9) === 0, stage: ['build', 'build', 'design', 'security', ''][rnd(5)], later: rnd(8) ? '' : any(), revises: rnd(8) ? '' : any(),
       files: pick(3, () => `f${rnd(30)}.py`).map(file), given: pick(3, () => `f${rnd(30)}.py`), reads: pick(4, any),
     })
   })
@@ -69,9 +69,9 @@ describe('the circles tell the truth about the run', () => {
           const w = n.flow
           if (n.kind === 'flow' && w) {
             if (n.state === 'done' && !(w.status === 'done' && w.checks.passed === w.checks.run && w.atoms !== 'verify_failed')) wrong(`${w.id} is green`)
-            const failed = w.status === 'failed' || w.atoms === 'verify_failed' || w.checks.passed < w.checks.run
+            const failed = (w.status === 'failed' && !w.unbuilt) || w.atoms === 'verify_failed' || w.checks.passed < w.checks.run
             // it stays red while a builder fixes it
-            if (failed && !w.later && w.status !== 'superseded' && !r.now.asks.has(w.id) && n.state !== 'bad') wrong(`${w.id} failed and says ${n.state}`)
+            if (failed && !w.unbuilt && !w.later && w.status !== 'superseded' && !r.now.asks.has(w.id) && n.state !== 'bad') wrong(`${w.id} failed and says ${n.state}`)
             if (!r.now.live && n.state === 'live') wrong(`${w.id} is at work in a run that ended`)
           } else if (n.kind === 'versions') {
             if (n.state !== n.kids.find((k) => k.id === w?.id)?.state) wrong(`${n.id} does not say what its newest version says`)
@@ -188,8 +188,30 @@ describe('what lies in what', () => {
     const nest = nestOf([flow('W-1', { status: 'superseded', later: 'W-3', checks: { passed: 0, run: 0 } }), flow('W-2'), flow('W-3', { cycle: 2 }), flow('W-4', { cycle: 4, revises: 'W-3', status: 'running' })], [], { ...quiet, live: true, busy: new Set(['W-4']) })
     expect(names(nest.root.kids)).toEqual(['versions:W-4', 'W-2'])
     const v = nest.root.kids[0] as NestNode
-    expect([v.tag, v.state, names(v.kids), v.kids.map((k) => k.state)]).toEqual(['W4', 'live', ['W-1', 'W-3', 'W-4'], ['off', 'done', 'live']])
-    expect([v.done, v.total]).toEqual([1, 2])
+    expect([v.tag, v.state, names(v.kids), v.kids.map((k) => k.state)]).toEqual(['W4', 'live', ['W-1', 'W-3', 'W-4'], ['off', 'off', 'live']])
+    expect(v.kids.map((k) => k.flow?.later)).toEqual(['W-3', 'W-4', ''])
+    expect([v.done, v.total]).toEqual([0, 1])
+  })
+
+  it('a piece of work counts once, as its newest version stands: a check that failed on the way is put right by the fix', () => {
+    const nest = nestOf([flow('W-1'), flow('W-2', { checks: { passed: 1, run: 4 } }), flow('W-3', { revises: 'W-2', cycle: 2, status: 'failed', checks: { passed: 0, run: 1 } }), flow('W-4', { revises: 'W-3', cycle: 3 })])
+    expect([nest.root.state, nest.root.done, nest.root.total]).toEqual(['done', 2, 2])
+    const v = nest.byId.get('versions:W-4')!
+    expect([v.state, v.done, v.total, v.kids.map((k) => k.state)]).toEqual(['done', 1, 1, ['off', 'off', 'done']])
+  })
+
+  it('a fault that nobody put right stays red, until the run is finished: then what the engine took as built is built', () => {
+    const flows = [flow('W-1'), flow('W-2', { checks: { passed: 11, run: 13 } }), flow('W-3', { status: 'failed', checks: { passed: 0, run: 1 } })]
+    const as = (state: string): string[] => buildNest({ workflows: flows, groups: [], state }, 'The run', quiet).root.kids.map((n) => n.state)
+    expect(as('Stopped')).toEqual(['done', 'bad', 'bad'])
+    expect(as('Done with open items')).toEqual(['done', 'done', 'bad'])
+  })
+
+  it('a workflow that nobody could begin did not fail: it is not built, and says whose failure is in the way', () => {
+    const gone = { status: 'failed', unbuilt: true, checks: { passed: 0, run: 0 } }
+    const nest = nestOf([flow('W-1', { status: 'failed', checks: { passed: 0, run: 2 } }), flow('W-2', { revises: 'W-1', status: 'failed', checks: { passed: 0, run: 0 } }), flow('W-3', { ...gone, reads: ['W-1'] }), flow('W-4', { ...gone, reads: ['W-3', 'W-4'] }), flow('W-5', gone)])
+    expect(['W-3', 'W-4', 'W-5'].map((id) => nest.byId.get(id)!).map((n) => [n.state, n.says])).toEqual([['next', 'needs W2'], ['next', 'needs W2'], ['next', 'not built']])
+    expect([nest.root.state, nest.root.done, nest.root.total]).toEqual(['bad', 0, 4])
   })
 
   it('what was cut from one workflow lies in one circle, a piece with its fixes too', () => {

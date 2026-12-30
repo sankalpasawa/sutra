@@ -57,6 +57,14 @@ describe('the plan as a list', () => {
     expect(rows().length).toBeGreaterThan(before)
   })
 
+  it('red is for a fault that still stands: a check that failed in what a finished run took as built is told in grey, and a workflow that nobody began is not started', () => {
+    const flows = [FEW[1]!, flow('W-4', { name: 'Post', status: 'failed', checks: { passed: 0, run: 1 } }), flow('W-5', { name: 'Tell', status: 'failed', unbuilt: true, checks: { passed: 0, run: 0 }, reads: ['W-4'] })]
+    boot({ flows, state: { status: 'waiting', outcome: 'Done with open items: a page' } })
+    expect(rows()).toEqual(['doneW2 Draw5 of 8', 'check failedW4 Post1 failed', 'not startedW5 Tell'])
+    expect(screen.getByText('5 of 8')).not.toHaveClass('k-bad')
+    expect(screen.getByText('1 failed')).toHaveClass('k-bad')
+  })
+
   it('says what is built side by side, when the run recorded it', async () => {
     boot({ flows: FEW }, { schema: 'graph/1', nodes: [{ id: 'W-1' }], edges: [], cap: 3, waves: [{ wave: 1, members: ['W-1'], saved_seconds: 187 }] })
     expect(await screen.findByText(/Building side by side saved 3 min/)).toBeInTheDocument()

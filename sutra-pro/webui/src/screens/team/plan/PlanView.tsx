@@ -90,7 +90,7 @@ function Plan({ nest }: { nest: Nest }): ReactElement {
 }
 
 function Line({ row: { node, level, open }, nest, hand, on, onPress }: { row: PlanRow; nest: Nest; hand: Hand | undefined; on: boolean; onPress: () => void }): ReactElement {
-  const checks = checksIn(nest, node), failed = checks.run - checks.passed
+  const checks = checksIn(nest, node), failed = checks.run - checks.passed, bad = failed > 0 && node.state === 'bad'
   const one = open === null
   const press = (e: MouseEvent<HTMLElement>): void => {
     if (!(e.target as HTMLElement).closest('button')) onPress()
@@ -117,7 +117,7 @@ function Line({ row: { node, level, open }, nest, hand, on, onPress }: { row: Pl
           </span>
         )}
       </div>
-      <div role="cell" className={`r k-t13 ${failed > 0 ? 'k-bad' : 'k-m'}`}>{failed > 0 ? `${failed} failed` : checks.passed > 0 ? checks.passed : ''}</div>
+      <div role="cell" className={`r k-t13 ${bad ? 'k-bad' : 'k-m'}`}>{bad ? `${failed} failed` : failed > 0 ? `${checks.passed} of ${checks.run}` : checks.passed > 0 ? checks.passed : ''}</div>
     </div>
   )
 }

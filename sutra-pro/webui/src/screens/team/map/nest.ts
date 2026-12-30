@@ -8,7 +8,7 @@ import type { State } from '../../../components/ui/Mark'
  *    step      in such a project: a step that is no team's work, like the check of the whole
  *    kind      the workflows of one kind of work (the plan's word for it); only when a level would hold more than CROWD circles
  *    split     what the planner cut one workflow into; the piece that kept the name joins the others. A piece that was cut again is a circle in it
- *    versions  a workflow with the ones that later took its place or fixed its work; the newest one speaks for it
+ *    versions  a workflow with the ones that later took its place or fixed its work. It is one piece of work: the newest one speaks for it and counts
  *    flow      one workflow
  *
  *  Nothing here draws. The map, the plan and the headline of a run all count with this one tree, so they cannot say different things. */
@@ -28,7 +28,7 @@ export interface NestNode {
   /** The workflows inside that still count (one that was replaced does not), and how many of them are built. A workflow counts itself. */
   total: number
   done: number
-  /** What it says of itself in a few words, when no workflow can say it: a team that waits for another one, a check of the whole. */
+  /** What it says of itself in a few words, when its state does not: a team that waits for another one, a check of the whole, a workflow that was given up. */
   says?: string
 }
 
@@ -56,10 +56,13 @@ export const tagOf = (id: string): string => id.replace(/^(?:.*\/)?W-/, 'W')
 /** A later workflow took its place: it is kept in the picture, and counts no more. */
 const replaced = (w: MapWorkflow): boolean => w.later !== '' || w.status === 'superseded'
 
-/** The state of one workflow. Green needs both: it is built, and no check of it failed. One whose check failed stays red while a builder fixes it. */
-export function stateOfFlow(w: MapWorkflow, now: Now): State {
+/** The state of one workflow. Green needs both: it is built, and no check of it failed. One whose check failed stays red while a builder fixes it; when the
+ *  run is `finished`, the engine has taken what is built as it is. One that nobody could begin did not fail: it is not built. */
+export function stateOfFlow(w: MapWorkflow, now: Now, finished = false): State {
   if (replaced(w)) return 'off'
   if (now.asks.has(w.id)) return 'ask'
+  if (w.unbuilt) return 'next'
+  if (finished && w.status === 'done') return 'done'
   if (w.checks.run > w.checks.passed || w.atoms === 'verify_failed' || w.status === 'failed') return 'bad'
   if (now.live && (now.busy.has(w.id) || w.status === 'running')) return 'live'
   if (w.status === 'done') return 'done'
@@ -88,7 +91,7 @@ function chainsOf(flows: ReadonlyMap<string, MapWorkflow>): MapWorkflow[][] {
     }
   return [...new Set(chain.values())].map((c) => c.sort((a, b) => num(a.id) - num(b.id)))
 }
-/** The one that speaks for a chain: the newest that still counts. */
+/** The one that speaks for a piece of work: the newest that still counts. */
 const newestOf = (chain: readonly MapWorkflow[]): MapWorkflow => chain.filter((w) => !replaced(w)).pop() ?? (chain[chain.length - 1] as MapWorkflow)
 
 type Made = Omit<NestNode, 'parent' | 'total' | 'done' | 'tag'> & { tag?: string }
@@ -102,7 +105,7 @@ interface Cut {
   up: Cut | null
 }
 
-export function buildNest(map: Pick<RunMap, 'workflows' | 'groups'>, title: string, now: Now): Nest {
+export function buildNest(map: Pick<RunMap, 'workflows' | 'groups'> & Partial<Pick<RunMap, 'state'>>, title: string, now: Now): Nest {
   const byId = new Map<string, NestNode>()
   const make = (n: Made): NestNode => {
     const flow = n.kind === 'flow'
@@ -118,17 +121,26 @@ export function buildNest(map: Pick<RunMap, 'workflows' | 'groups'>, title: stri
     return node
   }
 
-  const flows = new Map(map.workflows.map((w) => [w.id, w]))
-  const leaf = (w: MapWorkflow): NestNode => make({ id: w.id, kind: 'flow', flow: w, name: w.name, state: stateOfFlow(w, now), kids: [] })
+  const flows = new Map(map.workflows.map((w) => [w.id, w])), finished = /^Done/.test(map.state ?? '')
+  const chains = chainsOf(flows), newest = new Map(chains.flatMap((c) => c.map((w) => [w.id, newestOf(c)])))
+  // the workflow whose failure left `w` unbuilt: the way there goes through others that nobody could begin either
+  const needs = (w: MapWorkflow, seen: Set<string>): MapWorkflow | undefined => {
+    const before = w.reads.flatMap((id) => newest.get(id) ?? []).filter((x) => !seen.has(x.id) && seen.add(x.id))
+    return before.find((x) => stateOfFlow(x, now, finished) === 'bad') ?? before.filter((x) => x.unbuilt).map((x) => needs(x, seen)).find(Boolean)
+  }
+  const said = (w: MapWorkflow, state: State): { state: State; says?: string } => {
+    if (state !== 'next' || !w.unbuilt) return { state }
+    const on = needs(w, new Set([w.id]))
+    return { state, says: on ? `needs ${tagOf(on.id)}` : 'not built' }
+  }
+  const leaf = (w: MapWorkflow): NestNode => make({ id: w.id, kind: 'flow', flow: w, name: w.name, kids: [], ...said(w, stateOfFlow(w, now, finished)) })
 
-  // 1. A workflow with the ones that took its place and the ones that fixed it.
+  // 1. A workflow with the ones that took its place and the ones that fixed it. The newest took over from all of them.
   const pieceOf = new Map<string, NestNode>()
-  const pieces = chainsOf(flows).map((chain) => {
-    const newest = newestOf(chain)
-    const node =
-      chain.length === 1
-        ? leaf(newest)
-        : make({ id: `versions:${newest.id}`, kind: 'versions', flow: newest, name: newest.name, state: stateOfFlow(newest, now), kids: chain.map(leaf) })
+  const pieces = chains.map((chain) => {
+    const last = newest.get(chain[0]!.id)!
+    const kids = chain.map((w) => leaf(w === last ? w : { ...w, later: w.later || last.id }))
+    const node = chain.length === 1 ? kids[0]! : make({ id: `versions:${last.id}`, kind: 'versions', flow: last, name: last.name, kids, ...said(last, stateOfFlow(last, now, finished)) })
     for (const w of chain) pieceOf.set(w.id, node)
     return node
   })

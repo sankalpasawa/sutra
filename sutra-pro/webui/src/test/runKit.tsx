@@ -87,7 +87,7 @@ export function mountRun(ui: ReactNode, given: Given = {}): Mounted {
       const dept = { id: TEAM, name: 'sutra-pulse', session_id: 'cs_27a6fc733411', live_task_id: TASK, ...g.dept } as Run['dept']
       const name = dept.name || TEAM
       const asks = g.asks ?? []
-      const map = g.flows === null ? null : { ...NO_MAP, workflows: g.flows ?? [] }
+      const map = g.flows === null ? null : { ...NO_MAP, state: state.outcome, workflows: g.flows ?? [] }
       const nest = map && buildNest(map, name, { busy: new Set(state.live.map((x) => x.key)), asks: new Set(state.paused?.workflow ? [state.paused.workflow] : []), live: state.status === 'running' })
       const hands = handsOf(state)
       const go = (to: Partial<RunView>): void => {

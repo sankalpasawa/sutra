@@ -58,6 +58,19 @@ def test_versions_and_fixes_name_a_workflow_of_the_run_or_nothing(run):
     assert by["W-3"]["cycle"] == 2
 
 
+def test_a_fix_the_engine_names_only_as_fix_of_and_a_real_run_that_a_later_one_took_over_are_told(run):
+    _, by = run([wf("W-1", "sender"), wf("W-2", "fix", fix_of="W-1"), wf("W-3", "real run", status="failed", real_run_retired_by="W-5"),
+                 wf("W-4", "real run", status="done", real_run_retired_by="W-5"), wf("W-5", "real run"), wf("W-6", "x", revises="W-99", fix_of="W-5")])
+    assert (by["W-2"]["revises"], by["W-6"]["revises"]) == ("W-1", "W-5")
+    assert [by[w]["later"] for w in ("W-3", "W-4", "W-5")] == ["W-5", None, None]
+
+
+def test_a_workflow_that_nobody_ever_began_is_unbuilt_and_one_whose_builder_gave_up_failed(run):
+    _, by = run([wf("W-1", "a", status="failed", failure=["parked", "its builder could not do it"], charged=True, calls_used=3), wf("W-2", "b", status="failed", failure=["parked", "it needs a"]),
+                 wf("W-3", "c", status="failed", failure=["no_build", "nothing"]), wf("W-4", "d", status="failed"), wf("W-5", "e", failure=["parked", "it needed a"])])
+    assert [by[f"W-{n}"]["unbuilt"] for n in range(1, 6)] == [False, True, False, False, False]
+
+
 def test_the_pieces_of_a_cut_are_a_group_and_a_workflow_kept_whole_is_none(run):
     rows = [wf("W-1", "wording"), wf("W-2", "email"), wf("W-3", "message"), wf("W-4", "send"), wf("W-5", "wording", revises="W-1", cycle=2)]
     plan = {"rounds": [{"round": 0, "changes": [{"workflow": "message", "remedy": "opened, 5 checkable parts: cut (R8)", "pieces": ["wording", "email", "message"]},

@@ -2,8 +2,9 @@
 
     links(run folder, map/1) -> the same map, with `groups`, and on each workflow:
         purpose, stage, cycle   from workflows.json, as the plan and the engine wrote them
-        later                   the workflow that took its place (`superseded_by`)
-        revises                 the workflow whose work it fixes
+        later                   the workflow that took its place (`superseded_by`), or that took over its real run when that failed (`real_run_retired_by`)
+        revises                 the workflow whose work it fixes (`revises`, or `fix_of` as the engine names it for a fault of the review)
+        unbuilt                 nobody ever began it: the engine gave it up because something that it needs was not built
         files                   the files it wrote: [{path, size, t}], from workflow_artifacts.jsonl; for a run from before that file, the
                                 outputs of its plan that stand in the run folder
         given                   the files of this run that it was handed by name (`context` of its atoms). Most reads name only the
@@ -64,6 +65,11 @@ def _given(w, made, reads):
     return out
 
 
+def _known(rows, *ids):
+    """The first of these ids that is a workflow of the run, else None."""
+    return next((i for i in ids if isinstance(i, str) and i in rows), None)
+
+
 def _groups(d, rows):
     first = {}      # a name -> the first workflow that had it: a cut is made before anything is built
     for wid in sorted(rows, key=_num):
@@ -88,7 +94,8 @@ def links(d, m):
     for f in m["workflows"]:
         w = rows.get(f["id"], {"id": f["id"]})
         flows.append({**f, "purpose": w.get("purpose") or "", "stage": w.get("stage") or "", "cycle": w.get("cycle"),
-                      "later": w.get("superseded_by") if w.get("superseded_by") in rows else None,
-                      "revises": w.get("revises") if w.get("revises") in rows else None,
+                      "later": _known(rows, w.get("superseded_by"), w.get("status") == "failed" and w.get("real_run_retired_by")),
+                      "revises": _known(rows, w.get("revises"), w.get("fix_of")),
+                      "unbuilt": w.get("status") == "failed" and (w.get("failure") or [""])[0] == "parked" and not w.get("charged") and not w.get("calls_used"),
                       "files": list(made.get(f["id"], {}).values()), "given": _given(w, made, f.get("reads") or [])})
     return {**m, "workflows": flows, "groups": _groups(d, rows)}

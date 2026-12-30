@@ -15,9 +15,9 @@ export const holds = (root: NestNode): string => [teamsIn(root) ? several(teamsI
 export const teamsIn = (n: NestNode): number => n.kids.filter((k) => k.kind === 'team').length
 export const workflows = (n: number): string => (n === 1 ? '1 workflow' : `${count(n)} workflows`)
 
-/** The state of one workflow in two or three words. Among the versions of one work it says which version it is, unless it needs a look. */
+/** The state of one workflow in two or three words. The one that fixed an earlier version says so. */
 export function wordOf(n: NestNode, hands: ReadonlyMap<string, Hand>): string {
-  const w = n.flow, version = n.parent?.kind === 'versions'
+  const w = n.flow
   if (n.says !== undefined) return n.says
   switch (n.state) {
     case 'live': {
@@ -32,8 +32,7 @@ export function wordOf(n: NestNode, hands: ReadonlyMap<string, Hand>): string {
       return w?.later ? `replaced by ${tagOf(w.later)}` : 'replaced'
     default:
   }
-  if (version && w) return w.revises ? (w.cycle ? `fix in round ${w.cycle}` : `fix of ${tagOf(w.revises)}`) : 'first version'
-  if (n.state === 'done') return 'done'
+  if (n.state === 'done') return !w?.revises || n.kind !== 'flow' ? 'done' : w.cycle ? `fix in round ${w.cycle}` : `fix of ${tagOf(w.revises)}`
   if (n.state === 'stop') return 'stopped'
   return w?.status === 'held' ? 'held back' : 'not started'
 }

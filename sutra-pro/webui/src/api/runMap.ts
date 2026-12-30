@@ -64,6 +64,8 @@ export interface MapWorkflow {
   later: string
   /** The workflow whose work it fixes, '' for a workflow of the plan. */
   revises: string
+  /** Nobody ever began it, because something that it needs was not built. */
+  unbuilt?: boolean
   /** The files it wrote, each as last written. */
   files: MapFile[]
   /** Files of this run that it was handed by name. Most reads name only the workflow and stand in `reads` alone. */
@@ -159,6 +161,7 @@ export function parseRunMap(raw: unknown): RunMap | null {
       cycle: numOr(w.cycle, null),
       later: str(w.later),
       revises: str(w.revises),
+      unbuilt: w.unbuilt === true,
       files: list(w.files)
         .filter((f) => str(f.path))
         .map((f) => ({ path: str(f.path), size: numOr(f.size, null), t: str(f.t) })),
