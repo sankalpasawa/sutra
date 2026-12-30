@@ -818,7 +818,7 @@ def _with_scripts_inside(text: str, d, page: str) -> tuple[str, list[str]]:
 
     def mark(whole: str) -> str:
         scripts.append(whole)
-        return f"<!--script {len(scripts)} of this page-->"
+        return f"<!--script {len(scripts)} goes here-->"
 
     def inside(m: "re.Match[str]") -> str:
         src = next((a for a in _ASSET_ATTR.finditer(m.group(1)) if a.group(1).strip().lower().startswith("src")), None)
@@ -858,7 +858,7 @@ def with_page_assets(text: str, d, page: str) -> str:
     text, scripts = _with_scripts_inside(text, d, page) if _scripts_go_inside(text) else (text, [])
     text = _ASSET_TAG.sub(tag, text)
     for n, whole in enumerate(scripts, 1):
-        text = text.replace(f"<!--script {n} of this page-->", whole, 1)
+        text = text.replace(f"<!--script {n} goes here-->", whole, 1)
     return text
 
 
