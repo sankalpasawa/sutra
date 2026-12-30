@@ -104,6 +104,9 @@ The design shows a little more than the record and the routes of the server hold
 | A project of several teams | Pause for one team; which builder asks for a permission; which file went from team to team; what an estimate said | No route; the record names the team only |
 | Chats | "Begin a new chat" and "Earlier chats" of the company; "Open your notes" | The company has one chat, and nothing makes a note of a chat |
 | Attention | Which builder waits, what an answer lets go on | The question names its team only |
+| A project of several teams, its menu | "Delete" | No route |
+| A project of several teams, a permission of the computer | A button that opens the settings of Windows | The shell of the app opens addresses of the web only |
+| A project of several teams, Page | The marks in the page itself for a part that is missing | The page is a file of the team, and nothing says where in it a workflow writes: the parts are named beside its address |
 | Work | A word about what should be different with "Go on" | The route that continues a stopped run takes no words: "Start it new" is the place for a changed request |
 | Recipes | The starts of a recipe under a name it had before D896 | A version kept no name until then |
 | Raw chat | The calls of the company's chat | They belong to no run |
