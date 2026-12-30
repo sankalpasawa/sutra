@@ -81,6 +81,7 @@ One neutral ground, black or white, and colour only for a state. A page says fir
 | Frame | `components/shell`, `components/ui/Page.tsx` | Sidebar 248 (56 with icons on a run), bar 52, a column of 360 at the right with one thing in it at a time. The page never scrolls sideways: the body scrolls, the bar and the sentence stay |
 | Kit | `components/ui`, `src/styles/kit.css` | Buttons, tabs, rows, tables, menus, panels, `Waiting`, `Nothing`, `Failed`. Take a part from here before you write one |
 | Faces | `components/ui/Face.tsx`, `lib/faces.ts`, `motion/Movement.tsx` | One shape and colour for each job (Chief of Staff, Planner, Budget Manager, Orchestrator, Reviewer), white for a builder, with the number of the builder. A face that works moves (Reading, Typing, Thread), one that waits blinks, one of 24 px or less stands still |
+| Chats | `components/chat`, `hooks/useLiveChat.ts` | Words go to the team only while it works. Where nothing runs, or the team waits for an answer, the chat answers itself; "Let the team do it" sends the same words to the team and starts a new run. A line that did not arrive, a draft and the request on Start are kept (`lib/unsent.ts`, `lib/draft.ts`, `lib/keptRequest.ts`) |
 | Marks | `components/ui/Mark.tsx`, `components/ui/Icon.tsx` | The sign of a state (done, at work, needs you, failed, stopped, not started) is the same everywhere |
 | Circles | `screens/team/map/nest.ts`, `src/three/nest` | A run is a circle, its workflows are circles in it, and the files are diamonds on their edge. `nest.ts` makes the tree from the record and is the only count of workflows; the scene draws any tree of that shape (a run, a project of several teams, the company) |
 
@@ -99,10 +100,17 @@ The design shows a little more than the record and the routes of the server hold
 | Map | The pieces of a workflow that was cut before P325: they stand beside it, not in it | The change row did not name them |
 | Result | The tests of each promise, and the text of each message before a yes | Only totals, recipients and the template are kept |
 | Start, New project | Rename, file or archive a plan of several teams; copy a folder into a new project | No route |
-| Find | A workflow of a run, the writer of a chat line, "21 of 50 built" | The search answers with saved workflows and the state alone |
+| New project | How many files stand in the folder of a project that waits | No answer counts them |
+| A project of several teams | Pause for one team; which builder asks for a permission; which file went from team to team; what an estimate said | No route; the record names the team only |
+| Chats | "Begin a new chat" and "Earlier chats" of the company; "Open your notes" | The company has one chat, and nothing makes a note of a chat |
+| Attention, Work | Which builder waits, what an answer lets go on, how many points are open | The question names its team only |
+| Raw chat | The calls of the company's chat | They belong to no run |
+| Agent Org | Which team another one waits for; a move between sections or an archived team in "Changes" | The chart does not log them |
+| Run report | The time lost to a spent budget or a sign-out; why a workflow was given up | Not recorded |
+| Find | A workflow of a run, "21 of 50 built" | The search answers with saved workflows and the state alone |
 | Library | Copy a template to a team, take out a template or a result, pass on a skill, compare with and without a skill | No route |
 | Settings, Models | "Make first" for a model that is off, sign out | No route |
-| Settings, Recurring | A monthly rhythm, a budget for one time | The scheduler has neither |
+| Settings, Recurring | A budget for one time | A recurring task keeps its words and its rhythm alone; a run of it takes the budget of its team |
 | Settings, About | Restart, reset | No route |
 
 ## Routing and motion (every screen inherits these)
