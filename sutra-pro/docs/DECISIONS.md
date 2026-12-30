@@ -836,6 +836,7 @@ Decided by Claude on its own, on the dates shown. The owner can veto any of them
 - Why: a server left running when the window is killed, or a second server for one data folder, breaks the one-writer rule of D94; closing a pipe is the one stop that needs no signal, works on Windows and works when the starter is already dead.
 - Rejected: polling the parent's pid from Python (a mechanism per system, and pids are reused); killing by the pid in `app.pid` (the same); SIGTERM alone (does nothing for a process with no console); the old app's browser gateway and pairing links (the page here is the server's own and needs none); a tray icon on Windows (a second way to quit and a second place for the server to be left running).
 - Diagram: key label "attach or start; ends with the window", pill on the Desktop app box.
+- Amended by D896 (2026-12-30): the desktop window lets the server's own page show notices; camera, place and reading the clipboard stay refused.
 
 ## D119 — Packaging: the packager, the verified Python inside it, our own signing, the same secrets
 - Sources: owner: "Use previous credentials"; the old product's `make-dmg.sh` and `release-dmg.yml` (the signing order and the lessons in their comments: sign every nested Mach-O file deepest first, never a framework's own binary, the packager rewrites relative symbolic links as absolute ones so the interpreter is copied after packaging); the repository's four deciding Apple secrets; D100, D102, D103; a local run of the signing on the owner's Mac with the same Developer ID certificate, which showed how the app behaves under the hardened runtime before CI did.
@@ -2743,6 +2744,7 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Why: a client that asks for a read-only answer must never be given an ordinary one silently (an ignored `mode` would do that); the closed model gives that refusal for free and keeps today's bytes.
 - Rejected: a new optional field `mode` on `DirectIn` (a new field of an existing shape, and a hand-made refusal that could differ from the old one); a query parameter (an unknown query parameter is ignored today, so a flag-off server would answer an Ask as an ordinary chat); a new nav entry or page; asking `/api/config` for the flag (one more request on every page load).
 - Diagram: label "Ask off: mode refused, no new field", pill on Chat sessions.
+- Amended by D896 (2026-12-30): the desktop app that carries the new pages turns `SUTRA_ASK_V1` on, and "Ask only, change nothing" stands in the menu of a chat. With the setting off nothing changes.
 
 ## D353 — The sources are one card after the answer; "Turn this into work" drafts a request and never sends it
 - Sources: the DV-1 spec ("an answer card (additive ChatCard kind)", "a button that DRAFTS a request"); D135 (the deliverable card is a message of kind card); D216 (a try's refs).
@@ -3003,6 +3005,7 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Why: no project may exist without a name the owner confirmed.
 - Rejected: the org chat naming projects from the prompt's first words; asking only on Attention (every add of the chat agent is a project).
 - Diagram: label "a team the org chat would add waits for the owner's name", pill on Chat agent (orchestrator).
+- Amended by D896 (2026-12-30): a proposed project is made by a plain yes, under the name on the card; another name is still taken when the owner writes one.
 
 ## D428 — A finished run saves its results into its project's folder, guarded by a manifest
 - Sources: the Named Projects PRD (Q9, R1.12, R1.14); `engine/host/export.py`, `engine/host/finish.py` (`STEPS`).
@@ -3120,6 +3123,7 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Rollback: the owner picks Classic. To remove the feature: drop `avatars` from `MODULES` in `scripts/port_j2_ui.py` and the script tag in `home.html`; Home and the team page then draw the classic faces with no ring (Home's spinner would need restoring in `front_door.js`).
 - Follow-ups: the role props (speech bubble, pen, palette, wrench, magnifier) stay a Classic feature; an Illustrated role badge and the "AI team" label of the handoff's section 2 are not built. The blur, grayscale and colour-vision checks and the short role-recognition check of its section 5 are the owner's review, not automated tests. The source PNGs (1.3 MB each) are not in the repository; the cut script reads them from the handoff folder.
 - Diagram: label "team avatars: Classic default, Illustrated opt-in, kept per app profile; one ring + badge for activity", pill on band:EXPERIENCE.
+- Amended by D896 (2026-12-30): there is one set of faces, by role and state, and no choice of avatars.
 
 ## D440 — A file attached to a chat reaches the model, or the owner is told why not (patch 0.8.3)
 - Sources: the owner's report that an attached file was answered as if it were not there; `docs/ai/chat-attachment-context/prd.md` and `architecture.md` (the five loss points L1 to L5, found by reading the path end to end and by a throwaway test that confirmed the server delivers a file that is uploaded and named by `/direct`); the owner's answers to the open questions (2026-11-25: Word is the only new office format, no new dependency; a "Tell the team" send with a file is refused, not rerouted; fix all five); `connectors/attachments.py`, `connectors/chat_port.py`, `ui/static/js/chat_composer.js`, `orchestrator/chats.py`; the dashboard eval doctrine (every new test is shown to fail against the old code).
@@ -3655,6 +3659,7 @@ Why: the project's promise is that its limit is about time spent working; counti
 - The design's open questions, as it recommends: DV1 a whole file is a note; DV2 filing is department, run and builder (the charter lane is gone); DV3 the global graph clusters to one super-node per department above 1500 notes and `expand` opens one; DV4 derive per request with a cache; DV5 transcripts are a folder and a block off the run, never in the main tree or the graph; DV6 derived relations first, hand-written links accepted; DV7 a gone file is a gone note, except one the run's `artifacts.json` lists, which stays as a struck row.
 - Rejected: writing links into the documents or keeping a link table (the store is append-only and replay-idempotent); a telemetry file; listing every Claude transcript on the machine; notes from `site/<doc>-vN.md`; matching a bare name on the title alone; a new error code.
 - Diagram: key label "the Vault: a read-only view of the documents with links and a graph" (key only).
+- Amended by D896 (2026-12-30): the picture of all notes has every one up to 6,000 and groups them above that (1,500 before).
 ## D514 — Two-level release: signed, commit-pinned validation evidence and a sub-ten-second promotion gate
 - Sources: founder direction 2026-12-04 (a side session off the Dec-3 fix plan). A release blocked up to 90 minutes waiting for a green `sutra-pro-ci` on the tag's commit, and the tag then rebuilt the artifacts. Wanted: heavy validation that may be slow but emits signed, commit- and checksum-pinned evidence, and a final release gate that completes in under ten seconds by verifying that evidence and promoting a prebuilt immutable artifact — no rebuild, re-test or reinstall at gate time.
 - Context: `sutra-pro-ci`'s push and pull-request triggers were paused 2026-11-25 ("they slowed the release"), which also left `tests/release/test_workflows_yaml.py::test_ci_is_named_ci_and_runs_on_push_to_main_pull_requests_and_manual_dispatch` red. The release's real cost was the 90-minute *wait*, not the tests; decoupling validation from the release removes it.
@@ -3714,6 +3719,7 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Why: sections, rename, delete and `is_dept_id` are all keyed by team id; the two lists are two kinds of thing with two id spaces.
 - Rejected: listing plans and teaching the owner a new word; one list mixing both ids.
 - Diagram: key label "the sidebar lists teams; plans are a separate group" (key only).
+- Amended by D896 (2026-12-30): a project of several teams stands in the sidebar's own sections with the others, with its teams inside; there is no group of its own for plans.
 
 ## D532 — Legacy page addresses redirect to the React app while SUTRA_WEBUI is on and the app is built
 - Sources: the owner, 2026-12-05: clicking sutra-pulse in the new UI opened the old light-theme page.
@@ -3799,6 +3805,7 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Why: one primary renderer and one fallback keep a duplicate renderer from becoming stale code.
 - Rejected: keeping SVG as the primary renderer.
 - Diagram: key label "graphs are Three.js with one 2D fallback" (key only).
+- Amended by D896 (2026-12-30): the scene is circles in a circle (`three/nest`) or the notes of the Vault (`three/notes`), and a list stands in where it cannot draw. The plan of a project is boxes in HTML with lines in SVG.
 
 ## D544 — A chat session's exact Claude record is served by one guarded, cursor-paged, redacted read: `GET /api/chats/{sid}/transcript`
 - Sources: the owner, 2026-12-05: "the claude sessions exact output and its agent running / tracking raw output of claude, just like how we have in claude desktop app". Stored blocks and live events never carry tool input, long output or thinking; the exact record exists only in Claude's own file.
@@ -3848,6 +3855,7 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Why: the deck shows three Start styles and two New project flows; they are explorations of one screen, so the owner chooses, per viewer, without a server setting.
 - Rejected: server-side style settings; guessing the owner's name; a hover-titled clear button.
 - Diagram: key label "Start and New project styles are per-viewer" (key only).
+- Amended by D896 (2026-12-30): Start and New project have one style; the choice per viewer is gone. Decide for me is in the options of the request and at the head of a chat.
 
 ## D552 — The sections document has a version 2 with archive flags; the sidebar can peek
 - Sources: deck screen 02; the owner, 2026-12-06.
@@ -4194,6 +4202,7 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Why: the list of five agents with their sentences and counts needs room; in a 340 px column a card is cramped and the Claude record opens over it anyway. The page is what the design asked for, and it costs no new route.
 - Rejected: a new path (`/team/<id>/agents`): the address already exists and is written by the button; keeping the side column and calling it the design (the brief's behaviour and doc 04 say page); showing the steps ungrouped and unpaged (a run can have dozens: D537); a card that is one big button with a nested button (two controls in one).
 - Diagram: anchored on band EXPERIENCE; key label "the team page's Agent view is a full-width page (D579)".
+- Amended by D896 (2026-12-30): an agent opens in the column at the right of the run, for a team as for a project; every word of it is a window over the page.
 
 ## D580 — A Mac copy that runs from its disk image does not try to update itself: it says "drag Sutra Pro to Applications"
 - Sources: the owner's closeout of 2026-12-08 (item 6: the old app's issues 149 and 150, checked against Sutra Pro by the closeout audit, which left one missing detection and one wording defect); issue 149 (the old app had to be launched from the mounted .dmg every time and never appeared in Applications) and issue 150 (a banner that never went away: "could not start the installer: /Volumes/Sutra 2.231.2 is not writable by this user -- install the DMG manually"); D124 (the desktop app updates itself, a verified download, installed on the owner's word); D100; `docs/notes/GAP3-autoupdate.md`.
@@ -5374,6 +5383,7 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Limits: the scene is checked in tests with a stand-in (jsdom has no WebGL); the drawing was checked by eye in the beta. Labels are textures, so at the highest zoom they are softer than the prototype's SVG text.
 - Tests: `webui/src/__tests__/team-map.test.tsx` (the model and its folding, the status rule, the names, each layout, focus, orbits, the panel's buttons and their exact addresses, Line, Find, empty, error, live polling).
 - Diagram: band EXPERIENCE; label "the Map tab in the J2 look: Tree, Line and orbits with the Management layer (D713)".
+- Amended by D896 (2026-12-30): the Map is circles in a circle; the tree, the line and the orbits are gone.
 
 ## D714 — Only the owner's Continue resumes a run; a follow-up on a finished run is a follow-up again (amends D694)
 - Date: 2026-12-16
@@ -6629,6 +6639,7 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Rejected: removing the feature too (teams that have rules would silently lose them in runs, and their prompts would change); keeping `?tab=rules` as a link to the org chart (no team is named in most old links).
 - Tests: webui `library-tabs.test.tsx` (three tabs; the old `?tab=catalog` link; `?tab=rules` asks for no rules), `library-skills.test.tsx`, `library-entry.test.tsx`, `library-css.test.ts`, `layout-coverage.test.ts`.
 - Diagram: label "Library: Templates, Skills, Artifacts (D879)", pill on band:EXPERIENCE.
+- Amended by D896 (2026-12-30): the third tab is named Results.
 
 ## D880 — The shared library reads GitHub with gh's login, a template has a Share button, and a run's templates can go as one pull request (extends D501)
 - Date: 2026-12-24
