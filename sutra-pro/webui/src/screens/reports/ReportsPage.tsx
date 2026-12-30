@@ -144,7 +144,7 @@ export function ReportsPage(): ReactElement {
         )
       }
     >
-      <Ready state={state} what="the reports" rows={8}>
+      <Ready state={state} what="the reports" rows={8} wait={`Reading up to ${limit} runs. This takes longer only the first time after the app was opened.`}>
         {() =>
           runs.length === 0 ? (
             <Nothing left title="No run yet" text="Each run gets a report: what it took, what it cost, what went wrong and what was done about it." />

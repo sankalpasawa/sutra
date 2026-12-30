@@ -191,9 +191,11 @@ class BodyLimitMiddleware:
 async def lifespan(app: FastAPI):
     services: AppServices = app.state.services
     await start_services(services)
+    ahead = asyncio.create_task(diagnostics_api.read_ahead(app), name="sutra-reports")
     try:
         yield
     finally:
+        ahead.cancel()
         await stop_services(services)
 
 

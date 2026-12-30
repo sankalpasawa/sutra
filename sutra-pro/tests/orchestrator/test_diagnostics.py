@@ -2,6 +2,7 @@
 
 The reader builds every number from the tasks rows and the run folder, says "not recorded" (None) instead of 0, keeps recovered attempts and
 missing evidence apart from open failures, never reads a prompt or a reply, and writes nothing."""
+import asyncio
 import json
 import shutil
 from datetime import datetime
@@ -12,7 +13,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from orchestrator.test_chart_store import Env
 
-from sutra_app.orchestrator import run_before
+from sutra_app.orchestrator import diagnostics, run_before
 from sutra_app.orchestrator.api import diagnostics as diagnostics_api
 from sutra_app.orchestrator.api.deps import install_error_handlers, redacted_response_class
 from sutra_app.orchestrator.diagnostics import diagnose_run, fingerprint, overview, read_folder
@@ -215,6 +216,28 @@ def test_the_routes_answer_from_the_real_rows_and_folders_and_write_nothing(env,
     assert client.get("/api/diagnostics/runs/tsk_000000000001").json()["run"]["team_gone"] is True                        # D896: its project was deleted, so the report offers no way into it
 
 
+def test_the_reports_of_the_runs_that_ended_are_read_ahead_once_and_a_broken_one_holds_up_no_other(env, settings, clock, monkeypatch):
+    folder = _seed(env, settings)
+    for n, status in ((2, "running"), (3, "crashed")):
+        _write_run(folder.parent / f"j2-20261201-10000{n}-aaaa")
+        env.sql("INSERT INTO tasks(id, dept_id, title, user_text, status, run_id, outcome, created_at, started_at, ended_at) "
+                f"VALUES ('tsk_00000000000{n}','web','Landing page','u','{status}','j2-20261201-10000{n}-aaaa','finished',{n},100,700)")
+    read, real = [], diagnostics.diagnose_run
+
+    def counted(task, *rest):
+        read.append(task["id"][-1])
+        if read == ["3"]:
+            raise ValueError("a record nobody expected")
+        return real(task, *rest)
+    monkeypatch.setattr(diagnostics, "diagnose_run", counted)
+    monkeypatch.setattr(diagnostics_api, "READ_AHEAD_AFTER_S", 0)
+    monkeypatch.setattr(diagnostics_api, "READ_AHEAD_PAUSE_S", 0)
+    client = _client(env, settings, clock)
+    asyncio.run(diagnostics_api.read_ahead(client.app))
+    assert read == ["3", "1"]                                                                                              # the newest first, and the one that is at work is left alone
+    assert client.get("/api/diagnostics/runs/tsk_000000000001").status_code == 200 and read == ["3", "1"]
+
+
 def test_an_unknown_run_is_404_a_bad_id_422_and_a_bad_limit_422(env, settings, clock):
     client = _client(env, settings, clock)
     assert client.get("/api/diagnostics/runs/tsk_999999999999").json()["error"]["code"] == "not_found"
@@ -274,7 +297,7 @@ def test_why_a_run_ended_is_read_from_its_own_words(status, outcome, why):
 
 @pytest.mark.parametrize("mark, outcome, why", [
     ("app", "Stopped: stopped on request", "closed"), ("owner", "Stopped: stopped on request", "you"), ("system", "Stopped: stopped on request", None),
-    ("app", "Stopped: budget reached, $59.10 of $59", "budget")])
+    ("app", "Stopped: budget reached, $59.10 of $59", "budget"), ("owner", "Stopped: KeyError: 'atom'", "you"), ("owner", "Stopped: budget reached, $5 of $5", "budget")])
 def test_a_stop_of_the_apps_own_is_never_told_as_yours(mark, outcome, why):
     assert stopped_by("stopped", outcome, mark) == why
 

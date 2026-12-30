@@ -7,30 +7,49 @@ They read the `tasks` rows and the run folders and write nothing: no table, no f
 goes through the app's secret scrubber like every other route.
 """
 import asyncio
+import logging
 from typing import Any
 
-from fastapi import APIRouter, Path, Query, Request
+from fastapi import APIRouter, FastAPI, Path, Query, Request
 
 from sutra_app.orchestrator.api.chat import ID_PATTERN
 from sutra_app.orchestrator.api.deps import RedactedJSONResponse, services_of
 from sutra_app.orchestrator.db import run_blocking
-from sutra_app.orchestrator.diagnostics import DiagnosticsReader
+from sutra_app.orchestrator.diagnostics import ENDED, DiagnosticsReader
 from sutra_app.orchestrator.errors import NotFound
 
-__all__ = ["build_router", "PATHS"]
+__all__ = ["build_router", "read_ahead", "PATHS"]
+
+log = logging.getLogger(__name__)
 
 PATHS = ("/api/diagnostics/overview", "/api/diagnostics/runs/{task_id}")
+OVERVIEW_RUNS = 50
+READ_AHEAD_AFTER_S = 10.0             # the app opens first
+READ_AHEAD_PAUSE_S = 0.5              # between two runs, so that nothing else gets slow
 
 
-def _reader(request: Request) -> DiagnosticsReader:
+def _reader(app: FastAPI) -> DiagnosticsReader:
     """One reader per app (its cache lives with it), made on first use from the app's database and data folder."""
-    state = request.app.state
-    found = getattr(state, "diagnostics_reader", None)
+    found = getattr(app.state, "diagnostics_reader", None)
     if found is None:
-        services = services_of(request)
-        found = DiagnosticsReader(services.db, services.settings.data_dir)
-        state.diagnostics_reader = found
+        services = app.state.services
+        found = app.state.diagnostics_reader = DiagnosticsReader(services.db, services.settings.data_dir)
     return found
+
+
+async def read_ahead(app: FastAPI) -> None:
+    """Work out the reports of the newest runs that ended, one after the other, once the app is open. The first reading of a run opens a dozen files, which a virus scanner
+    can hold up for a second and more; after it the reader keeps the report, so the page does not wait a minute after each start."""
+    await asyncio.sleep(READ_AHEAD_AFTER_S)
+    reader = _reader(app)
+    for row in await run_blocking(lambda: reader.rows(OVERVIEW_RUNS)):
+        if row["status"] not in ENDED:
+            continue
+        try:
+            await asyncio.to_thread(reader.run_of, [row])
+        except Exception:                                    # noqa: BLE001
+            log.exception("the report of %s could not be read ahead", row["id"])
+        await asyncio.sleep(READ_AHEAD_PAUSE_S)
 
 
 def _json(request: Request, content: Any) -> RedactedJSONResponse:
@@ -42,14 +61,14 @@ def build_router() -> APIRouter:
     router = APIRouter(prefix="/api/diagnostics", tags=["diagnostics"])
 
     @router.get("/overview", summary="How every project's recent runs went, and the top issues across them")
-    async def get_overview(request: Request, limit: int = Query(50, ge=1, le=200)) -> RedactedJSONResponse:
-        reader = _reader(request)
+    async def get_overview(request: Request, limit: int = Query(OVERVIEW_RUNS, ge=1, le=200)) -> RedactedJSONResponse:
+        reader = _reader(request.app)
         rows = await run_blocking(lambda: reader.rows(limit))
         return _json(request, await asyncio.to_thread(reader.overview_of, rows))
 
     @router.get("/runs/{task_id}", summary="One run's diagnostic record")
     async def get_run(request: Request, task_id: str = Path(..., pattern=ID_PATTERN)) -> RedactedJSONResponse:
-        reader = _reader(request)
+        reader = _reader(request.app)
         rows = await run_blocking(lambda: reader.rows(1, task_id))
         found = await asyncio.to_thread(reader.run_of, rows)
         if found is None:

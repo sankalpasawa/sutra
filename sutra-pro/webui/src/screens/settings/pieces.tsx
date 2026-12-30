@@ -149,8 +149,8 @@ export function Said({ note }: { note: WriteNote | null }): ReactElement | null 
 export const problemOf = (note: WriteNote | null, target?: string): string | undefined => (note?.tone === 'error' && note.target === target ? note.text : undefined)
 
 /** One read of a page: the shape of what comes, the failure with a way to try again (every failed read of the page at once), or the thing itself. */
-export function Ready<T>({ state, what, rows, children }: { state: Loaded<T>; what: string; rows?: number; children: (data: T) => ReactNode }): ReactElement {
-  if (state.status === 'loading') return <Waiting rows={rows} label={`Reading ${what}`} />
+export function Ready<T>({ state, what, rows, wait, children }: { state: Loaded<T>; what: string; rows?: number; wait?: string; children: (data: T) => ReactNode }): ReactElement {
+  if (state.status === 'loading') return <Waiting rows={rows} label={wait ?? `Reading ${what}`} />
   if (state.status === 'error') return <Failed left title={`${what[0].toUpperCase()}${what.slice(1)} could not be read.`} error={state.error} onRetry={readFailed} />
   return <>{children(state.data)}</>
 }
