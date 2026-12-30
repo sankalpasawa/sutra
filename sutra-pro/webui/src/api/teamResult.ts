@@ -15,7 +15,7 @@
  *  The mappers keep what the server sent and invent nothing: a missing field is its empty value, never a sample. */
 import { fileAction } from './catalog'
 import type { FileAction } from './catalog'
-import { api } from './client'
+import { ApiError, api } from './client'
 
 const enc = encodeURIComponent
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -342,4 +342,10 @@ export const fileFrameSrc = (dept: string, name: string, run?: string): string =
 /** GET /api/artifact?name=&dept=[&run=]: one file's text, served only from the run's own list (at most 2 MB). A refusal throws. */
 export async function fetchFileText(dept: string, name: string, run?: string): Promise<string> {
   return (await api.raw(fileSrc(dept, name, run))).text()
+}
+
+/** Why a file of the run does not open: the server says whether it is too large or not there. undefined for any other fault. */
+export function fileRefusal(err: unknown): string | undefined {
+  if (!(err instanceof ApiError) || err.status !== 404) return undefined
+  return err.code === 'too_large' ? 'It is larger than 2 MB, so it does not open here. You find it in the folder.' : 'It is no longer in the folder of the run.'
 }

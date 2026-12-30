@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { mapFileList, mapGroups, mapRunRecord, tilde } from '../api/teamResult'
+import { ApiError } from '../api/client'
+import { fileRefusal, mapFileList, mapGroups, mapRunRecord, tilde } from '../api/teamResult'
 import type { RunRecord } from '../api/teamResult'
 import res from '../test/fixtures/teamResult.web-design.json'
 
@@ -28,5 +29,10 @@ describe('the record of a real run', () => {
     expect(tilde('/h/ann', '~', 'in /h/ann/x and /h/ann2/y')).toBe('in ~/x and /h/ann2/y')
     expect(tilde('/work/Sutra/out', '~/Sutra/out', 'at /work/Sutra/out/r.md')).toBe('at ~/Sutra/out/r.md')
     expect(mapRunRecord(res.record)?.summary?.text).toBe('The report is written to ~/Sutra/out/report.md.')
+  })
+  it('a file that does not open is too large or gone, and the page says which', () => {
+    expect(fileRefusal(new ApiError(404, 'x', 'too_large'))).toBe('It is larger than 2 MB, so it does not open here. You find it in the folder.')
+    expect(fileRefusal(new ApiError(404, 'x'))).toBe('It is no longer in the folder of the run.')
+    expect(fileRefusal(new ApiError(500, 'x'))).toBeUndefined()
   })
 })

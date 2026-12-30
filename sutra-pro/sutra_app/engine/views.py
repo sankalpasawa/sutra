@@ -720,11 +720,23 @@ def served_inside(d, name):
     return p if real.startswith(base + os.sep) else None
 
 
+def _too_large(d, name) -> bool:
+    """Whether the name is a file really inside the run folder that is over the size the app serves: it is there, and does not open."""
+    name = str(name or "")
+    if not d or not name or ".." in name.split("/") or os.path.isabs(name):
+        return False
+    try:
+        real, base = os.path.realpath(os.path.join(d, name)), os.path.realpath(d)
+        return real.startswith(base + os.sep) and os.path.isfile(real) and os.path.getsize(real) > j2_artifacts.MAX_BYTES
+    except (OSError, ValueError):
+        return False
+
+
 def artifact(ctx: RunCtx, q: dict) -> Reply:
     """One file the run's artifact list names, read-only; nothing else is served."""
     p = served_inside(_dir(ctx), q.get("name"))
     if not p:
-        return _not_found()
+        return _json({"error": {"code": "too_large", "message": "It is larger than 2 MB."}}, 404) if _too_large(_dir(ctx), q.get("name")) else _not_found()
     ext = os.path.splitext(p)[1]
     with open(p, "rb") as f:
         data = f.read()

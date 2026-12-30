@@ -948,6 +948,11 @@ def test_artifact_serves_only_a_listed_file_with_its_type(w, tmp_path):
     for bad in ("../" + SITE_ID + "/goal.json", "/etc/passwd", "task.json", "", None, "site/../goal.json"):
         r = call(w, "artifact", ctx, name=bad)
         assert (r.code, r.body, r.ctype) == (404, "not found", "text/plain"), bad
+    big = w.runs_dir / SITE_ID / "big.csv"      # D896: the page said "larger than 2 MB, or gone": the answer knows which of the two
+    big.write_bytes(b"x" * 2_000_001)
+    r = call(w, "artifact", ctx, name="big.csv")
+    big.unlink()
+    assert (r.code, json.loads(r.body)["error"]["code"]) == (404, "too_large")
     docx = call(w, "artifact", live_ctx(w, w.doc), name="project.docx")
     assert (docx.code, docx.ctype, docx.name) == (200, w.views.DOCX, "project.docx") and docx.body[:2] == b"PK"
     copy = tmp_path / "runs" / SITE_ID
