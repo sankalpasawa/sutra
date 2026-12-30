@@ -185,7 +185,6 @@ describe('mapOpsInfo', () => {
     expect(info.engineSettings).toEqual({
       source: 'data/engine.json + the process environment',
       file: '~/.sutra-pro/engine.json',
-      fileExists: true,
       fields: ['budget', 'fixes'],
       env: ['J2_BUDGET'],
       problem: null,
@@ -216,9 +215,9 @@ describe('mapDoctor', () => {
     ttl_s: 30,
   }
 
-  it("maps the doctor's report (ops/api.py:185-199, doctor.py:67-68, 90-91)", () => {
+  it("maps the doctor's report (ops/api.py doctor_answer, ops/doctor.py Check and Report)", () => {
     const d = mapDoctor(answer)
-    expect(d).toMatchObject({ ok: false, summary: { ok: 11, warn: 1, fail: 1, skip: 1 }, checkedAt: '2026-12-04T10:15:00Z', cached: true, ageS: 12.5, ttlS: 30 })
+    expect(d).toMatchObject({ ok: false, summary: { ok: 11, warn: 1, fail: 1, skip: 1 }, checkedAt: '2026-12-04T10:15:00Z' })
     expect(d.checks[3]).toEqual({ id: 'codex', title: 'codex', status: 'fail', detail: '0.98.0: not signed in', fix: 'run `codex login`' })
   })
 

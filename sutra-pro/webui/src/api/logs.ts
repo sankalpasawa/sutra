@@ -20,7 +20,6 @@ export interface EngineSettingsSource {
   /** "defaults", "data/engine.json", "the process environment", or both joined by " + " */
   source: string | null
   file: string | null
-  fileExists: boolean | null
   /** field names set in engine.json (never their values) */
   fields: string[]
   /** the J2_* variables that are set */
@@ -29,14 +28,13 @@ export interface EngineSettingsSource {
   problem: string | null
 }
 
-/** GET /api/ops/info (collect_info, sutra_app/ops/api.py:145-167). */
+/** GET /api/ops/info (collect_info, sutra_app/ops/api.py). */
 export interface OpsInfo {
   app: string | null
   version: string | null
   schema: number | null
   schemaExpected: number | null
   dataDir: string | null
-  dbPath: string | null
   dbBytes: number | null
   freeBytes: number | null
   logPath: string | null
@@ -65,7 +63,6 @@ export function mapOpsInfo(raw: unknown): OpsInfo {
     schema: num(o.schema),
     schemaExpected: num(o.schema_expected),
     dataDir: text(o.data_dir),
-    dbPath: text(o.db_path),
     dbBytes: num(o.db_bytes),
     freeBytes: num(o.free_bytes),
     logPath: text(o.log_path),
@@ -75,7 +72,6 @@ export function mapOpsInfo(raw: unknown): OpsInfo {
       ? {
           source: text(es.source),
           file: text(es.file),
-          fileExists: typeof es.file_exists === 'boolean' ? es.file_exists : null,
           fields: texts(es.fields),
           env: texts(es.env),
           problem: text(es.problem),
@@ -100,7 +96,7 @@ export async function fetchOpsInfo(): Promise<OpsInfo> {
 
 export type CheckStatus = 'ok' | 'warn' | 'fail' | 'skip'
 
-/** One check (Check.to_dict, sutra_app/ops/doctor.py:67-68). */
+/** One check (Check.to_dict, sutra_app/ops/doctor.py). */
 export interface DoctorCheck {
   id: string
   title: string
@@ -112,17 +108,13 @@ export interface DoctorCheck {
   fix: string
 }
 
-/** GET /api/ops/doctor (doctor_answer, sutra_app/ops/api.py:185-199; Report.to_dict, doctor.py:90-91). */
+/** GET /api/ops/doctor (doctor_answer, sutra_app/ops/api.py; Report.to_dict, doctor.py). */
 export interface DoctorReport {
   ok: boolean
   summary: Record<CheckStatus, number>
   checks: DoctorCheck[]
   /** when the checks ran (ISO, UTC) */
   checkedAt: string | null
-  /** true when the server answered with a report younger than ttlS */
-  cached: boolean
-  ageS: number | null
-  ttlS: number | null
 }
 
 function countChecks(checks: DoctorCheck[]): Record<CheckStatus, number> {
@@ -152,9 +144,6 @@ export function mapDoctor(raw: unknown): DoctorReport {
     summary,
     checks,
     checkedAt: text(o.checked_at),
-    cached: o.cached === true,
-    ageS: num(o.age_s),
-    ttlS: num(o.ttl_s),
   }
 }
 
@@ -194,7 +183,7 @@ export function splitTicks(s: string): { code: boolean; text: string }[] {
 // What Settings, Usage shows.
 //
 //   GET /api/ops/usage?period=today|7d|month|all&include_stub=0|1
-//       sutra_app/ops/api.py:379-382 (usage_report :261-305): one report for the period —
+//       sutra_app/ops/api.py (usage_report): one report for the period —
 //       totals, per provider (with the basis of each dollar figure and whether it is notional),
 //       per day of the server's computer (`from_day` to `to_day`), per team and function, per purpose (the dearest first, D159), and the ten
 //       atoms that cost most. A sum is null when every row's part is null (Codex reports tokens,
@@ -320,7 +309,7 @@ export function mapUsage(raw: unknown): UsageReport {
   }
 }
 
-/** The five engine functions a usage row can name (the server's FN_TABS, sutra_app/ops/api.py:54). */
+/** The five engine functions a usage row can name (the server's FN_TABS, sutra_app/ops/api.py). */
 const ENGINE_FUNCTIONS: readonly TeamAgent[] = ['identity', 'adaptation', 'priority', 'coordination', 'audit']
 
 /** Where a row of "the ten atoms that cost most" opens, as in-app routes (lib/routes.ts): its team page (on the function's
