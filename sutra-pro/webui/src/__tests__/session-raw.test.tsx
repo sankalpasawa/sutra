@@ -239,7 +239,10 @@ describe('raw mode: search', () => {
     await screen.findByRole('list', { name: 'Every event of the session' })
     fireEvent.change(screen.getByRole('searchbox', { name: 'Find in the loaded lines' }), { target: { value: ' big zebra ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Find in the whole session' }))
+    // while the server looks nothing is known yet
+    expect(screen.getByText('Looking for it')).toBeInTheDocument()
     await screen.findByText(/Only the lines of the whole session with “ ?big zebra ?” are shown\./)
+    await waitFor(() => expect(screen.queryByText('Looking for it')).toBeNull())
     expect(h.calls().map((c) => c.url)).toEqual([`${URL_BASE}?limit=100`, q])
     expect(rows(container)).toHaveLength(1)
     // the search box stays where it was while the server answered

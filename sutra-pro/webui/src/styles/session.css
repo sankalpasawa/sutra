@@ -65,7 +65,7 @@ button.as-line:focus-visible,
 .as-sign { flex: none; display: inline-flex; }
 .as-what { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .as-what code { font-family: var(--font-mono); font-size: 13px; }
-.as-sub { flex: 0 9 auto; min-width: 48px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.as-sub { flex: 0 999 auto; min-width: 48px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .as-fold > [role='region'] { display: flex; flex-direction: column; gap: 6px; min-width: 0; margin: 4px 0 2px; }
 .as-fold > [role='region'][hidden] { display: none; }
 .as-code { max-height: 320px; margin: 0; padding: 10px 14px; overflow: auto; scrollbar-width: thin; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--card); color: var(--fg2); font-family: var(--font-mono); font-size: 12.5px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }

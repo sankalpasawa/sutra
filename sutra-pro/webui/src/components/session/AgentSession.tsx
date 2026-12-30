@@ -292,6 +292,7 @@ export function AgentSession({ sessionId, nodeId, deptId, agent, runId, mode: mo
             setNeedle(next)
             setActive(0)
           }}
+          looking={feed.status === 'resolving' || feed.status === 'loading'}
           matches={matches}
           onStep={step}
           whole={feed.q}

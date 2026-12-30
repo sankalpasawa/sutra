@@ -35,6 +35,8 @@ export function callerOf(fn: string, names: Names): Caller {
     const no = names.builders.get(fn)
     return { name: no ? `Builder ${no}` : 'Builder', face: 'builder', no, tag: tag(fn), flow: names.flows[fn] ?? '' }
   }
+  // after the end a model reads the whole run for what can be learned from it: that is no work of the Reviewer
+  if (fn === 'reviewer') return { name: 'The app, after the run', tag: '', flow: '' }
   const job = whose(fn)
   return isJob(job) ? { name: JOB[job], face: job, tag: '', flow: '' } : { name: 'The app', tag: '', flow: '' }
 }

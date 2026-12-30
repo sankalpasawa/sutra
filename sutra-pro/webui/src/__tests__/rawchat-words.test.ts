@@ -33,6 +33,10 @@ describe('whose call it is', () => {
     expect(callerText(callerOf('W-3.2', NAMES))).toBe('Builder, W3.2 Late refunds')
   })
   it('a workflow whose name is not known yet by its number alone', () => expect(callerText(callerOf('W-3', NONE))).toBe('Builder, W3'))
+  it('the look back at the whole run after its end is no call of the Reviewer', () => {
+    expect(callerText(callerOf('reviewer', NAMES))).toBe('The app, after the run')
+    expect(callerOf('reviewer', NAMES).face).toBeUndefined()
+  })
   it('anything else is the app itself, never a key of the engine', () => {
     expect(callerText(callerOf('some_inner_key', NAMES))).toBe('The app')
     expect(callerOf('some_inner_key', NAMES).face).toBeUndefined()

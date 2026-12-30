@@ -36,6 +36,7 @@
   .rc-head { padding-right: 20px; }
   .rc-head h2,
   .rc-head p { white-space: normal; }
+  .rc-head h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
   .rc-foot { flex-wrap: wrap; }
   .rc-parts { flex-wrap: wrap; margin-right: 20px; }
 }
