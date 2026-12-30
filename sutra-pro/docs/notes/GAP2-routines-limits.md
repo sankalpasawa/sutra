@@ -19,7 +19,7 @@ Built:
   "Next: tomorrow 9:00 AM", the last run in words ("Wed 4 Nov, 9:00 AM: started on schedule, done" / "... skipped, the team is waiting for your answer" / "...
   started as a catch-up (2 earlier times folded in), working"), a note when only a manual run ever happened ("it has not fired on its own yet: a run you
   started by hand does not prove the schedule works"), and Run now, Pause or Switch on, History (five runs), Remove (asks twice). Under the rows an add
-  form: team, how often (hour, day, weekday, week; nothing below an hour is offered), the time in the owner's local time, the words. A run is an ordinary
+  form: team, how often (hour, day, weekday, week, month; nothing below an hour is offered), the time in the owner's local time, the words. A run is an ordinary
   task titled "... (scheduled)" and a system note in the team's chat says it was scheduled and why it started (late, folded).
 - **Settings, Limits** (rail: "Limits"). The monthly limit (a field; empty or 0 means none; "$10", "12.50", "$1,250" read), "About $8.20 of your $10 monthly
   limit" with a meter, one honest sentence that the dollars are an estimate at Claude's list price, known dollars only, and that Codex calls carry no
@@ -40,8 +40,8 @@ Built:
 ## Where
 
 Python (all under `sutra_app/`):
-- `orchestrator/schedule.py` (new, pure): the closed `Schedule` (hour, day, weekdays, week; a sub-hourly word or a free cron line is a 422 with the sentence
-  "A schedule runs at most once an hour: choose hour, day, weekdays or week."), `next_due`, `latest_due`, `owed` (the latest due time since a cursor and how many
+- `orchestrator/schedule.py` (new, pure): the closed `Schedule` (hour, day, weekdays, week, month; a sub-hourly word or a free cron line is a 422 with the sentence
+  "A schedule runs at most once an hour: choose hour, day, weekdays, week or month."), `next_due`, `latest_due`, `owed` (the latest due time since a cursor and how many
   were folded in, capped at 2000), `human` (always says local). Wall-clock times for day, weekdays and week (a time that does not exist runs just after the gap, a
   time that happens twice runs on its first pass: once per local day); the hourly preset keeps its minute on the real clock.
 - `orchestrator/recurring.py` (new): `Recurring` (store, service, ticker in one class), `RecurringOut`, `RunOut`. A due time is dealt with exactly once: the row of

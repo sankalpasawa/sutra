@@ -172,6 +172,23 @@ def test_a_team_waiting_for_the_owner_gets_a_skip_row_and_no_task(tenv, rec):
     assert rec.get(made.id).last_run.result == "skipped"
 
 
+def test_the_list_says_that_a_due_time_is_left_out_until_the_owner_answers(tenv, rec):
+    made = rec.create("web", "Check the bookings", Schedule(every="day", hour=9))
+    assert made.waits_for_you is False
+    live = tenv.started()                                                        # another run of the team, not one this schedule started
+    tenv.sql("UPDATE tasks SET status = 'waiting_user' WHERE id = ?", live)
+    assert rec.listing()[0].waits_for_you is True and rec.listing()[0].last_run is None
+    tenv.sql("UPDATE tasks SET status = 'running' WHERE id = ?", live)
+    assert rec.listing()[0].waits_for_you is False                               # the team may be free again by then
+
+
+def test_a_schedule_stored_before_the_month_was_there_keeps_its_place_when_only_its_words_change(tenv, rec):
+    made = rec.create("web", "Old words", Schedule(every="day", hour=9))
+    tenv.sql("UPDATE recurring SET schedule_json = ?, cursor_at = 5 WHERE id = ?", '{"every":"day","hour":9,"minute":0,"weekday":0}', made.id)
+    rec.update(made.id, text="New words", schedule=Schedule(every="day", hour=9))
+    assert tenv.db.conn().execute("SELECT cursor_at FROM recurring").fetchone()[0] == 5
+
+
 def test_a_working_team_and_a_team_with_work_waiting_say_which(tenv, rec):
     tenv.started()
     made = rec.create("web", "Daily digest", DAILY_9, now=at(2026, 11, 4, 8))
@@ -400,7 +417,7 @@ def test_a_failing_schedule_does_not_keep_the_others_from_running(tenv, rec, mon
     assert report.paused == [first.id] and [r for r, _ in report.started] == [second.id]
 
 
-MONTHLY = '{"every":"month","hour":9,"minute":0,"weekday":0}'            # a cadence this build does not have (a downgrade, a hand-edited file)
+MONTHLY = '{"every":"year","hour":9,"minute":0,"weekday":0}'            # a cadence this build does not have (a downgrade, a hand-edited file)
 
 
 def test_one_unreadable_schedule_does_not_hide_the_others_and_is_listed_as_paused_with_its_reason(tenv, rec):

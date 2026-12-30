@@ -9,7 +9,7 @@ import { againWords, makersOf, makerState, modelsHead, percentOf, stepAt } from 
 import type { Maker } from '../screens/settings/models/modelWords'
 import { changedWords } from '../screens/settings/NoticesPage'
 import { dayWords } from '../screens/settings/NotesPage'
-import { comingWords, firstTime, oftenWords, recurringHead, runLine, taskWords } from '../screens/settings/recurring/recurringWords'
+import { comingWords, dateWords, dayOfMonth, firstTime, oftenWords, recurringHead, runLine, taskWords } from '../screens/settings/recurring/recurringWords'
 import { agentName, columnsOf, dollars, modelName, paceWords, scaleOf, sharesOf, tokenWords, usageHead, versionName } from '../screens/settings/usage/usageWords'
 import { wireEngineSettings } from '../test/fixtures/settings'
 
@@ -121,13 +121,14 @@ describe('Models in words', () => {
 describe('Recurring work in words', () => {
   const task = (over: Partial<RecurringTask> = {}): RecurringTask => ({
     id: 'rec_1', teamId: 'atlas', teamName: 'Atlas', text: 'Send the invoices', human: 'Every weekday at 9:00 AM (local)', schedule: { every: 'weekdays', hour: 9, minute: 0 }, enabled: true, pausedReason: '',
-    nextDueAt: new Date(2026, 11, 7, 9, 0).toISOString(), lastRun: null, neverFiredOnSchedule: true, ...over,
+    nextDueAt: new Date(2026, 11, 7, 9, 0).toISOString(), lastRun: null, neverFiredOnSchedule: true, waitsForYou: false, ...over,
   })
   const run = { id: 7, dueAt: '2026-11-30T09:00:00', at: '2026-11-30T09:00:04', trigger: 'schedule', result: 'done', folded: 0, reason: '' } as const
 
   it('says how often, from the schedule or in the words of the server', () => {
     expect(oftenWords({ every: 'week', hour: 8, minute: 5, weekday: 0 }, '')).toBe('every Monday at 08:05')
     expect(oftenWords({ every: 'hour', minute: 20 }, '')).toBe('every hour, 20 minutes past')
+    expect(oftenWords({ every: 'month', hour: 7, minute: 0, day: 1 }, '')).toBe('every month on the 1st at 07:00')
     expect(oftenWords(null, 'Every weekday at 9:00 AM (local)')).toBe('every weekday at 9:00 AM')
   })
   it('says the next time relative to now', () => {
@@ -138,7 +139,7 @@ describe('Recurring work in words', () => {
   })
   it('marks a task by its last run, and a pause by its reason', () => {
     expect(taskWords(task(), NOW)).toEqual({ mark: 'next', next: 'Monday, 09:00', last: 'the first time by itself' })
-    expect(taskWords(task({ lastRun: { ...run, result: 'waiting' } }), NOW)).toMatchObject({ mark: 'ask', last: 'waits for your answer' })
+    expect(taskWords(task({ waitsForYou: true, lastRun: { ...run, result: 'waiting' } }), NOW)).toEqual({ mark: 'ask', next: 'Monday, 09:00, after your answer', last: 'waits for your answer' })
     expect(taskWords(task({ lastRun: { ...run, result: 'crashed' } }), NOW).mark).toBe('bad')
     expect(taskWords(task({ lastRun: { ...run, result: 'skipped', reason: 'the team was still working' } }), NOW).last).toBe('left out the last time: the team was still working')
     expect(taskWords(task({ enabled: false, pausedReason: 'It had a problem three times.' }), NOW)).toEqual({ mark: 'stop', next: 'paused', last: 'It had a problem three times.' })
@@ -147,13 +148,18 @@ describe('Recurring work in words', () => {
     expect(recurringHead([], NOW).h1).toBe('Nothing starts by itself.')
     expect(recurringHead([task()], NOW).h1).toBe('The next work starts by itself on Monday at 09:00.')
     expect(recurringHead([task({ enabled: false })], NOW)).toEqual({ h1: 'Everything is paused.', sub: 'Nothing starts until you switch one on.' })
-    expect(recurringHead([task(), task({ enabled: false }), task({ lastRun: { ...run, result: 'waiting' } })], NOW).sub).toMatch(/One waits for your answer, and one is paused\.$/)
+    expect(recurringHead([task(), task({ enabled: false }), task({ waitsForYou: true })], NOW).sub).toBe('Sutra Pro must be open then. If it is closed, the work runs once when you open it again. One waits for your answer, and one is paused.')
+  })
+  it('never leads with a time that is left out because the team waits for an answer', () => {
+    const soon = task({ nextDueAt: '2026-12-04T18:00:00', waitsForYou: true })
+    expect(recurringHead([soon, task()], NOW).h1).toBe('The next work starts by itself on Monday at 09:00.')
+    expect(recurringHead([soon], NOW)).toEqual({ h1: 'Nothing starts before you answer.', sub: 'A time that comes before that is left out. One waits for your answer.' })
   })
   it('tells an earlier run: what started it, how it ended, and the times it stands for', () => {
     expect(runLine(run)).toBe('started by itself, done')
     expect(runLine({ ...run, result: 'skipped', reason: 'the team was still working' })).toBe('left out: the team was still working')
     expect(runLine({ ...run, trigger: 'manual', result: 'held' })).toBe('started by you, waits for a limit')
-    expect(runLine({ ...run, trigger: 'catch_up', folded: 2 })).toBe('started later, because the computer was off, for 3 times at once, done')
+    expect(runLine({ ...run, trigger: 'catch_up', folded: 2 })).toBe('started later, because Sutra Pro was closed, for 3 times at once, done')
     expect(runLine({ ...run, folded: 1999 })).toMatch(/for many times at once/)
   })
   it('finds the first time a schedule starts', () => {
@@ -162,6 +168,10 @@ describe('Recurring work in words', () => {
     expect(firstTime({ every: 'weekdays', hour: 9, minute: 0 } as never, NOW)).toEqual(new Date(2026, 11, 7, 9, 0))
     expect(firstTime({ every: 'week', hour: 11, minute: 0, weekday: 4 } as never, NOW)).toEqual(new Date(2026, 11, 4, 11, 0))
     expect(firstTime({ every: 'hour', minute: 0 } as never, NOW)).toEqual(new Date(2026, 11, 4, 11, 0))
+    expect(firstTime({ every: 'month', hour: 7, minute: 0, day: 1 } as never, NOW)).toEqual(new Date(2027, 0, 1, 7, 0))
+    expect(firstTime({ every: 'month', hour: 7, minute: 0, day: 31 } as never, new Date(2027, 1, 3))).toEqual(new Date(2027, 1, 28, 7, 0))
+    expect(dateWords(new Date(2026, 11, 7, 8, 0))).toBe('Monday, 7 December, 08:00')
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 31].map(dayOfMonth).join(' ').replace(/the /g, '')).toBe('1st 2nd 3rd 4th 11th 12th 13th 21st 22nd 23rd 31st')
   })
 })
 

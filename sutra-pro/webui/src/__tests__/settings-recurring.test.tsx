@@ -54,7 +54,7 @@ it('pauses it and lets it go on', async () => {
 })
 
 it('leads you to the team when it waits for you', async () => {
-  await open({ 'GET /api/recurring': [{ ...ONE, last_run: { ...wireRuns[0], result: 'waiting' } }] })
+  await open({ 'GET /api/recurring': [{ ...ONE, waits_for_you: true }] })
   expect(within(await line()).getByRole('link', { name: 'Look' }).getAttribute('href')).toBe('/team/pulse')
   expect(within(await line()).queryByRole('button', { name: 'Run now' })).toBeNull()
 })
@@ -70,12 +70,32 @@ it('makes a new one from the form, checked before it is sent', async () => {
   fireEvent.change(within(dialog).getByRole('combobox', { name: 'How often' }), { target: { value: 'week' } })
   fireEvent.change(within(dialog).getByRole('combobox', { name: 'On' }), { target: { value: '4' } })
   fireEvent.change(within(dialog).getByLabelText('At'), { target: { value: '08:30' } })
-  expect(dialog.textContent).toMatch(/First time: .*08:30/)
+  expect(dialog.textContent).toMatch(/First time: Friday, \d+ [A-Z][a-z]+, 08:30/)
   fireEvent.click(within(dialog).getByRole('button', { name: 'Add it' }))
   expect(await screen.findByText('Added. It starts by itself from now on.')).toBeTruthy()
   expect(screen.queryByRole('dialog')).toBeNull()
   expect(writes(h).map((c) => c.body)).toEqual([{ dept_id: 'pulse', text: 'Look at the bookings.', schedule: { every: 'week', hour: 8, minute: 30, weekday: 4 } }])
   expect(screen.getByText('Look at the bookings.')).toBeTruthy()
+})
+
+it('can come back each month, and leads to New project when no team fits; what is written stays for the way back', async () => {
+  const h = await open({ 'POST /api/recurring': (init) => ({ ...ONE, id: 'rec_ffffffffffff', ...JSON.parse(String(init.body)), last_run: null }) })
+  fireEvent.click(await screen.findByRole('button', { name: 'New' }))
+  let dialog = await screen.findByRole('dialog', { name: 'New recurring work' })
+  const team = within(dialog).getByRole('combobox', { name: 'Team' })
+  expect(within(team).getAllByRole('option').at(-1)?.textContent).toBe('A new project')
+  fireEvent.change(within(dialog).getByRole('textbox', { name: 'What the team does each time' }), { target: { value: 'Pay of the month.' } })
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }))
+  fireEvent.click(screen.getByRole('button', { name: 'New' }))
+  dialog = await screen.findByRole('dialog', { name: 'New recurring work' })
+  expect((within(dialog).getByRole('textbox') as HTMLTextAreaElement).value).toBe('Pay of the month.')
+  fireEvent.change(within(dialog).getByRole('combobox', { name: 'How often' }), { target: { value: 'month' } })
+  fireEvent.change(within(dialog).getByRole('combobox', { name: 'On' }), { target: { value: '31' } })
+  expect(dialog.textContent).toContain('In a shorter month, on its last day.')
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Add it' }))
+  await waitFor(() => expect(writes(h).map((c) => c.body)).toEqual([{ dept_id: 'pulse', text: 'Pay of the month.', schedule: { every: 'month', hour: 9, minute: 0, day: 31 } }]))
+  fireEvent.click(screen.getByRole('button', { name: 'New' }))
+  expect((within(await screen.findByRole('dialog')).getByRole('textbox') as HTMLTextAreaElement).value).toBe('')
 })
 
 it('changes the words and the time of one; its team stays', async () => {

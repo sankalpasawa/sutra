@@ -7,12 +7,13 @@ const REC_ID = /^rec_[0-9a-f]{12}$/
 export const MAX_RECURRING = 50 // orchestrator/recurring.py:56
 export const MAX_REC_TEXT = 4000 // orchestrator/recurring.py:57
 
-export type Every = 'hour' | 'day' | 'weekdays' | 'week'
+export type Every = 'hour' | 'day' | 'weekdays' | 'week' | 'month'
 export const EVERY: Array<[Every, string]> = [
   ['hour', 'Every hour'],
   ['day', 'Every day'],
   ['weekdays', 'Every weekday'],
   ['week', 'Every week'],
+  ['month', 'Every month'],
 ]
 
 export type RunResult = 'skipped' | 'working' | 'held' | 'waiting' | 'done' | 'open_items' | 'crashed' | 'stopped'
@@ -39,6 +40,8 @@ export interface RecurringTask {
   nextDueAt: string
   lastRun: RecurringRun | null
   neverFiredOnSchedule: boolean
+  /** The team has a question open: a time that comes is left out until it is answered. */
+  waitsForYou: boolean
 }
 export interface Team {
   id: string
@@ -51,6 +54,7 @@ export interface LiveSchedule {
   hour?: number
   minute?: number
   weekday?: number
+  day?: number
 }
 /** `RunOut` (orchestrator/recurring.py:68). */
 export interface LiveRun {
@@ -77,6 +81,7 @@ export interface LiveRecurring {
   created_at?: string
   last_run?: LiveRun | null
   never_fired_on_schedule?: boolean
+  waits_for_you?: boolean
 }
 
 const RESULTS: RunResult[] = ['skipped', 'working', 'held', 'waiting', 'done', 'open_items', 'crashed', 'stopped']
@@ -110,8 +115,9 @@ export function mapRecurring(rows: LiveRecurring[]): RecurringTask[] {
       nextDueAt: clean(r.next_due_at),
       lastRun: isObj(r.last_run) ? mapRun(r.last_run) : null,
       neverFiredOnSchedule: r.never_fired_on_schedule === true,
+      waitsForYou: r.waits_for_you === true,
     }))
-} // Date.getDay() order
+}
 
 export interface RecurringDraft {
   teamId: string
@@ -123,15 +129,17 @@ export interface RecurringDraft {
   minute: string
   /** 0 = Monday, for week. */
   weekday: string
+  /** 1 to 31, for month; a shorter month runs on its last day. */
+  day: string
 }
-export const DEFAULT_DRAFT: RecurringDraft = { teamId: '', text: '', every: 'weekdays', time: '09:00', minute: '0', weekday: '0' }
+export const DEFAULT_DRAFT: RecurringDraft = { teamId: '', text: '', every: 'weekdays', time: '09:00', minute: '0', weekday: '0', day: '1' }
 
 /** `RecurringIn` (orchestrator/api/recurring.py:31): {dept_id, text, schedule}; `Schedule` (schedule.py:33) is
- *  {every, hour, minute, weekday} and nothing else. */
+ *  {every, hour, minute, weekday, day} and nothing else. */
 export interface RecurringBody {
   dept_id: string
   text: string
-  schedule: { every: Every; hour?: number; minute: number; weekday?: number }
+  schedule: { every: Every; hour?: number; minute: number; weekday?: number; day?: number }
 }
 
 /** Pure: the add form → the POST body, checked before any request (the server's own rules: a team, words under 4000
@@ -143,7 +151,7 @@ export function scheduleBody(draft: RecurringDraft): { ok: boolean; body: Recurr
   if (!words) return { ok: false, body: null, error: 'Write what the team should do each time.' }
   if (words.length > MAX_REC_TEXT) return { ok: false, body: null, error: `Keep it under ${MAX_REC_TEXT} characters.` }
   if (!EVERY.some(([e]) => e === draft.every)) {
-    return { ok: false, body: null, error: 'A schedule runs at most once an hour: choose hour, day, weekday or week.' }
+    return { ok: false, body: null, error: 'A schedule runs at most once an hour: choose hour, day, weekday, week or month.' }
   }
   if (draft.every === 'hour') {
     const m = clean(draft.minute)
@@ -158,6 +166,7 @@ export function scheduleBody(draft: RecurringDraft): { ok: boolean; body: Recurr
     if (!/^[0-6]$/.test(w)) return { ok: false, body: null, error: 'Choose the day of the week.' }
     schedule.weekday = Number(w)
   }
+  if (draft.every === 'month') schedule.day = Number(draft.day)
   return { ok: true, body: { dept_id: dept, text: words, schedule }, error: '' }
 }
 

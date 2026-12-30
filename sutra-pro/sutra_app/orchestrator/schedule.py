@@ -1,8 +1,8 @@
 """When a recurring task is due: the pure half of the scheduler (gap package routines-limits; docs/notes/GAP2-routines-limits.md).
 
-    s = Schedule(every="weekdays", hour=9, minute=0)      # hour, day, weekdays or week; closed, so a free cron line cannot get in
+    s = Schedule(every="weekdays", hour=9, minute=0)      # hour, day, weekdays, week or month; closed, so a free cron line cannot get in
     next_due(s, after, tz)                                # the first due time strictly after `after` (epoch seconds)
-    latest_due(s, upto, tz)                               # the last due time at or before `upto`, None when there is none within 8 days
+    latest_due(s, upto, tz)                               # the last due time at or before `upto`, None when there is none within the longest gap
     owed(s, after, upto, tz)                              # (latest due time in (after, upto], how many due times that range holds)
     human(s)                                              # "Every weekday at 9:00 AM (local)"
 
@@ -10,11 +10,12 @@ Pure: no clock, no database, no file. `tz` is a `tzinfo` (a test passes a fixed 
 what the owner reads ("9:00 AM" is the owner's 9 in the morning, and the words always say "(local)").
 
 The cadence is a preset, never a free cron line: the old app's `parse_cron` and its single-minute rule existed to keep a schedule from firing
-more than once an hour ("a cost incident, not a feature"), and a closed list of four presets makes that rule structural. A sub-hourly
-word is refused with the sentence that says why. Daily, weekday and weekly times are wall-clock times: on the day a clock skips an hour a
+more than once an hour ("a cost incident, not a feature"), and a closed list of five presets makes that rule structural. A sub-hourly
+word is refused with the sentence that says why. Daily, weekday, weekly and monthly times are wall-clock times: on the day a clock skips an hour a
 09:30 that does not exist runs at the first moment after the gap, and on the day it repeats an hour a time that happens twice runs on
 its first pass, so a slot fires exactly once per local day. The hourly preset keeps the minute past each hour on the real clock.
 """
+from calendar import monthrange
 from datetime import date, datetime, time as dtime, timedelta, tzinfo
 from typing import Literal
 
@@ -24,21 +25,23 @@ from sutra_app.library.base import Value
 
 __all__ = ["Schedule", "EVERY", "WEEKDAY_NAMES", "HOURLY_FLOOR", "COUNT_CAP", "next_due", "latest_due", "owed", "human", "clock12"]
 
-EVERY = ("hour", "day", "weekdays", "week")
+EVERY = ("hour", "day", "weekdays", "week", "month")
 WEEKDAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
-HOURLY_FLOOR = "A schedule runs at most once an hour: choose hour, day, weekdays or week."
-LOOK_BACK_S = 8 * 86400                 # the longest gap between two due times is a week
+HOURLY_FLOOR = "A schedule runs at most once an hour: choose hour, day, weekdays, week or month."
+LOOK_BACK_DAYS = 8                      # the longest gap between two due times is a week,
+LOOK_BACK_MONTH = 32                    # and with "month" a month
 COUNT_CAP = 2000                        # how many missed due times are counted before "many" (hourly for eleven weeks)
 
 
 class Schedule(Value):
-    """One cadence. `hour` is used by day, weekdays and week; `minute` by all four (the minute past the hour for `hour`); `weekday` by week
-    only (Monday is 0). A field a cadence does not use is stored as 0, so two schedules that mean the same thing are equal."""
+    """One cadence. `hour` is used by all but hour; `minute` by all (the minute past the hour for `hour`); `weekday` by week only
+    (Monday is 0); `day` by month only (1 to 31; a shorter month runs on its last day). A field a cadence does not use is stored as 0, so two schedules that mean the same thing are equal."""
 
-    every: Literal["hour", "day", "weekdays", "week"]
+    every: Literal["hour", "day", "weekdays", "week", "month"]
     hour: int = Field(0, ge=0, le=23)
     minute: int = Field(0, ge=0, le=59)
     weekday: int = Field(0, ge=0, le=6)
+    day: int = Field(0, ge=0, le=31)
 
     @field_validator("every", mode="before")
     @classmethod
@@ -57,7 +60,15 @@ class Schedule(Value):
             data["hour"] = 0
         if data.get("every") != "week":
             data["weekday"] = 0
+        if data.get("every") != "month":
+            data["day"] = 0
         return data
+
+    @model_validator(mode="after")
+    def _a_month_has_a_day(self) -> "Schedule":
+        if self.every == "month" and self.day == 0:
+            raise ValueError("choose the day of the month, 1 to 31")
+        return self
 
 
 # ---- the clock ------------------------------------------------------------------------------------------------------------------
@@ -83,7 +94,13 @@ def _wanted(s: Schedule, day: date) -> bool:
         return True
     if s.every == "weekdays":
         return day.weekday() < 5
+    if s.every == "month":
+        return day.day == min(s.day, monthrange(day.year, day.month)[1])
     return day.weekday() == s.weekday
+
+
+def _look_back(s: Schedule) -> int:
+    return LOOK_BACK_MONTH if s.every == "month" else LOOK_BACK_DAYS
 
 
 def next_due(s: Schedule, after: int | float, tz: tzinfo | None = None) -> int:
@@ -96,22 +113,22 @@ def next_due(s: Schedule, after: int | float, tz: tzinfo | None = None) -> int:
         return after + (step or 3600)
     first = _day_of(after, tz) - timedelta(days=1)             # a zone's day can start a day earlier than the date of `after` in UTC terms
     found: int | None = None
-    for n in range(10):
+    for n in range(_look_back(s) + 2):
         day = first + timedelta(days=n)
         if not _wanted(s, day):
             continue
         slot = _epoch(day, s.hour, s.minute, tz)
         if slot > after and (found is None or slot < found):
             found = slot
-    if found is None:                                          # unreachable for a valid schedule: a week holds a due day
-        raise ValueError("no due time in the next ten days")
+    if found is None:                                          # unreachable for a valid schedule: the range holds a due day
+        raise ValueError("no due time in reach")
     return found
 
 
 def latest_due(s: Schedule, upto: int | float, tz: tzinfo | None = None) -> int | None:
-    """The last due time at or before `upto`, looking back 8 days (None when there is none)."""
+    """The last due time at or before `upto`, looking back over the longest gap (None when there is none)."""
     upto = int(upto)
-    slot = next_due(s, upto - LOOK_BACK_S, tz)
+    slot = next_due(s, upto - _look_back(s) * 86400, tz)
     last: int | None = None
     while slot <= upto:
         last = slot
@@ -151,4 +168,6 @@ def human(s: Schedule) -> str:
         return f"Every day at {at} (local)"
     if s.every == "weekdays":
         return f"Every weekday at {at} (local)"
+    if s.every == "month":
+        return f"Every month on day {s.day} at {at} (local)"
     return f"Every {WEEKDAY_NAMES[s.weekday]} at {at} (local)"

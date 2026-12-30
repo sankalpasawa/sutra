@@ -67,7 +67,7 @@ def test_create_and_list_answer_in_the_owners_words(client, auth):
     assert (rec.dept_name, rec.human, rec.enabled, rec.paused_reason, rec.last_run) == ("Web", "Every weekday at 9:00 AM (local)", True, "", None)
     listed = client.get("/api/recurring").json()
     assert [RecurringOut.model_validate(x).id for x in listed] == [rec.id]
-    assert listed[0]["schedule"] == {"every": "weekdays", "hour": 9, "minute": 0, "weekday": 0} and listed[0]["next_due_at"].endswith("Z")
+    assert listed[0]["schedule"] == {"every": "weekdays", "hour": 9, "minute": 0, "weekday": 0, "day": 0} and listed[0]["next_due_at"].endswith("Z")
 
 
 def test_a_credential_in_the_words_is_stored_and_answered_replaced(client, auth, tenv):
@@ -122,7 +122,7 @@ def test_run_now_starts_a_task_and_the_history_says_manual(client, auth, tenv):
 
 def test_one_unreadable_schedule_leaves_the_list_a_200_and_can_still_be_removed(client, auth, tenv):
     good, bad = add(client, auth), add(client, auth, text="Another")
-    tenv.sql("UPDATE recurring SET schedule_json = ? WHERE id = ?", '{"every":"month","hour":9,"minute":0,"weekday":0}', bad.id)
+    tenv.sql("UPDATE recurring SET schedule_json = ? WHERE id = ?", '{"every":"year","hour":9,"minute":0,"weekday":0}', bad.id)
     listed = client.get("/api/recurring")
     assert listed.status_code == 200, listed.text
     rows = {x["id"]: RecurringOut.model_validate(x) for x in listed.json()}

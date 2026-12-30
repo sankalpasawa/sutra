@@ -58,6 +58,7 @@ MAX_TEXT = 4000                  # the words of one standing task
 CRASH_LIMIT = 3                  # crashes in a row that pause a schedule
 _OPEN = ("starting", "running", "waiting_user", "queued", "blocked")
 _PAUSED = f"Paused after {CRASH_LIMIT} runs in a row ended with a problem. Look at the team's last attempts, then switch it on again."
+_WAITS = "the team is waiting for your answer"
 _UNREADABLE = "Paused: its schedule could not be read. Set it again."
 _RESULT = {"queued": "working", "blocked": "working", "starting": "working", "running": "working", "waiting_user": "waiting",
            "done": "done", "done_with_open_items": "open_items", "crashed": "crashed", "stopped": "stopped", "cancelled": "stopped"}
@@ -92,6 +93,7 @@ class RecurringOut(Value):
     created_at: Iso
     last_run: RunOut | None = None
     never_fired_on_schedule: bool = False
+    waits_for_you: bool = False                                          # the team has a question open: a due time is left out until it is answered
 
 
 @dataclass
@@ -171,6 +173,7 @@ class Recurring:
             paused_reason=r["paused_reason"] if schedule is not None else _UNREADABLE,
             next_due_at=iso_z(next_due(schedule, now, self.tz)) if enabled and schedule is not None else None, created_at=iso_z(r["created_at"]),
             last_run=self._run_out(last) if last is not None else None,
+            waits_for_you=self._busy(conn, r["dept_id"]) == _WAITS,
             never_fired_on_schedule=enabled and "manual" in kinds and not (kinds & {"schedule", "catch_up"}))
 
     _SELECT = ("SELECT c.*, o.name AS dept_name FROM recurring c LEFT JOIN org_nodes o ON o.id = c.dept_id")
@@ -241,7 +244,7 @@ class Recurring:
             sets: dict[str, object] = {}
             if text is not None:
                 sets["text"] = self._text(text)
-            if schedule is not None and schedule.model_dump_json() != found["schedule_json"]:
+            if schedule is not None and schedule != self._read(found["schedule_json"]):
                 sets.update(schedule_json=schedule.model_dump_json(), cursor_at=moment)
             if enabled is not None and bool(found["enabled"]) != enabled:
                 if enabled and schedule is None and self._read(found["schedule_json"]) is None:      # switching on would only be paused again, with another note
@@ -269,7 +272,7 @@ class Recurring:
         found = conn.execute(f"SELECT status FROM tasks WHERE dept_id = ? AND status IN ({marks})", (dept_id, *_OPEN)).fetchall()
         statuses = {r[0] for r in found}
         if "waiting_user" in statuses:
-            return "the team is waiting for your answer"
+            return _WAITS
         if statuses & {"starting", "running"}:
             return "the team is still working on its current task"
         if statuses:
@@ -439,9 +442,13 @@ class Recurring:
     async def start(self) -> TickReport:
         """The catch-up tick (the caller's `start_ready` starts what it made), then the loop."""
         report = await run_blocking(self.tick)
-        if self._loop_task is None or self._loop_task.done():
+        if not self.running:
             self._loop_task = asyncio.get_running_loop().create_task(self._loop(), name="sutra-recurring")
         return report
+
+    @property
+    def running(self) -> bool:
+        return self._loop_task is not None and not self._loop_task.done()
 
     async def _loop(self) -> None:
         while True:

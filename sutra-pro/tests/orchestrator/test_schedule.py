@@ -36,6 +36,19 @@ def test_weekdays_skip_the_weekend_and_weekly_names_its_day():
     assert next_due(weekly, friday, UTC) == at(2026, 11, 11, 9, 30)
 
 
+def test_a_month_runs_on_its_day_and_a_shorter_month_on_its_last_one():
+    first = Schedule(every="month", hour=7, day=1)
+    assert next_due(first, at(2026, 11, 1, 7), UTC) == at(2026, 12, 1, 7) and next_due(first, at(2026, 12, 1, 6, 59), UTC) == at(2026, 12, 1, 7)
+    last = Schedule(every="month", hour=7, day=31)
+    assert next_due(last, at(2027, 1, 31, 7), UTC) == at(2027, 2, 28, 7) and next_due(last, at(2027, 2, 28, 7), UTC) == at(2027, 3, 31, 7)
+    assert latest_due(first, at(2026, 12, 31, 23), UTC) == at(2026, 12, 1, 7)                    # the last one can be a month back
+    assert owed(first, at(2026, 10, 1, 7), at(2026, 12, 5), UTC) == (at(2026, 12, 1, 7), 2)
+    assert human(first) == "Every month on day 1 at 7:00 AM (local)"
+    with pytest.raises(ValidationError):
+        Schedule(every="month", hour=7)
+    assert Schedule(every="day", hour=7, day=4) == Schedule(every="day", hour=7)
+
+
 def test_hourly_keeps_its_minute_on_the_clock_of_the_zone():
     s = Schedule(every="hour", minute=15)
     assert next_due(s, at(2026, 11, 4, 10, 0), UTC) == at(2026, 11, 4, 10, 15)
@@ -47,7 +60,8 @@ def test_hourly_keeps_its_minute_on_the_clock_of_the_zone():
 
 
 def test_consecutive_due_times_are_never_less_than_an_hour_apart():
-    for s in (Schedule(every="hour", minute=7), Schedule(every="day", hour=3), Schedule(every="weekdays", hour=23, minute=59), Schedule(every="week")):
+    for s in (Schedule(every="hour", minute=7), Schedule(every="day", hour=3), Schedule(every="weekdays", hour=23, minute=59), Schedule(every="week"),
+              Schedule(every="month", day=30)):
         t, last = at(2026, 11, 1), None
         for _ in range(60):
             t = next_due(s, t, UTC)

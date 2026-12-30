@@ -256,7 +256,7 @@ describe('the Recurring work group', () => {
   })
 
   it('builds the schedule the server accepts, and refuses what it would', () => {
-    const base = { teamId: 'atlas', text: '  Send the invoices ', every: 'week' as const, time: '09:30', minute: '0', weekday: '4' }
+    const base = { teamId: 'atlas', text: '  Send the invoices ', every: 'week' as const, time: '09:30', minute: '0', weekday: '4', day: '1' }
     expect(scheduleBody(base).body).toEqual({ dept_id: 'atlas', text: 'Send the invoices', schedule: { every: 'week', hour: 9, minute: 30, weekday: 4 } })
     expect(scheduleBody({ ...base, every: 'hour', minute: '15' }).body?.schedule).toEqual({ every: 'hour', minute: 15 })
     expect(scheduleBody({ ...base, every: 'weekdays' }).body?.schedule).toEqual({ every: 'weekdays', hour: 9, minute: 30 })
