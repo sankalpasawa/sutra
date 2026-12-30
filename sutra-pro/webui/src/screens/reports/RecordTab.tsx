@@ -12,7 +12,7 @@ import { Nothing } from '../../components/ui/States'
 import { pageSlice, usePagedList } from '../../hooks/usePagedList'
 import type { Open } from './panels'
 import { Item, Person } from './pieces'
-import { isShown, SORT } from './recordRows'
+import { holesOf, isShown, SORT } from './recordRows'
 import type { RecordRow, Show } from './recordRows'
 import { clockS } from './runModel'
 import type { Run } from './runModel'
@@ -53,22 +53,14 @@ function Makers({ findings, onOpen }: { findings: Finding[]; onOpen: (o: Open) =
 
 /** What the app could not write down or could not check, so nobody takes a silence for a good sign. */
 function Holes({ d }: { d: RunDiagnostic }): ReactElement | null {
-  const thin = d.coverage.rows.flatMap((r) => {
-    const none = d.coverage.dimensions.filter((_, i) => r.cells[i] === 'miss')
-    return none.length ? [{ comp: r.comp, none }] : []
-  })
-  if (d.gaps.length === 0 && thin.length === 0) return null
+  const holes = holesOf(d)
+  if (holes.length === 0) return null
   return (
-    <Disclosure title="What the record does not hold" meta={String(d.gaps.length + thin.length)} className="rr-fold">
+    <Disclosure title="What the record does not hold" meta={String(holes.length)} className="rr-fold">
       <ul className="rr-items">
-        {d.gaps.map((g, i) => (
-          <Item key={i} mark="off" title={g.area}>
-            {g.text}
-          </Item>
-        ))}
-        {thin.map((t) => (
-          <Item key={t.comp} mark="off" title={t.comp}>
-            Not written down: {t.none.join(', ')}.
+        {holes.map((h, i) => (
+          <Item key={i} mark="off" title={h.what}>
+            {h.text}
           </Item>
         ))}
       </ul>

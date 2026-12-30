@@ -61,7 +61,7 @@ export function AgentsTab({ run, on, onOpen }: { run: Run; on?: string; onOpen: 
             <Row cells={['Together', '', d.model_calls.length, d.totals.tokens_in !== null && short(d.totals.tokens_in), d.totals.tokens_out !== null && short(d.totals.tokens_out), d.totals.usd !== null && usd(d.totals.usd), run.wall !== null && minutes(run.wall), '']} />
           </div>
         </Table>
-        <p className="k-t13 k-m rr-below">Read and wrote are counted in tokens. Press a row to read what the agent and the app said to each other.</p>
+        <p className="k-t13 k-m rr-below">Read and wrote are counted in tokens. Press a row to read what the agent and the app said to each other.{d.totals.set_aside_usd ? ` ${usd(d.totals.set_aside_usd)} of the cost was set aside for calls that were cut off, so it stands in no row.` : ''}</p>
       </div>
       <div className="rr-folds">
         <Disclosure title="By model" meta={String(d.models.length)} className="rr-fold">

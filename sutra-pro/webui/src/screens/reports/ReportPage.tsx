@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { fetchOverview, fetchRunDiagnostic } from '../../api/diagnostics'
 import type { RunDiagnostic } from '../../api/diagnostics'
 import { saveBlob } from '../../api/download'
@@ -16,9 +16,10 @@ import { Toast } from '../../components/ui/Toast'
 import { useLiveData } from '../../hooks/useSettings'
 import { rawRoute, reportRoute, teamRoute } from '../../lib/routes'
 import type { ReportTab } from '../../lib/routes'
-import { day } from '../../lib/when'
+import { runName, runNames } from '../../lib/runNames'
+import { date, day } from '../../lib/when'
 import { Ready } from '../settings/pieces'
-import { begin, runsOf } from './again'
+import { begin, namedRun, runsOf } from './again'
 import { agentCount, AgentsTab } from './AgentsTab'
 import { CompareTab, choices, MIDDLE } from './CompareTab'
 import { compareWords, middleOf, sideOf } from './compareRuns'
@@ -32,7 +33,7 @@ import { RecordTab } from './RecordTab'
 import { readRun } from './runModel'
 import { SummaryTab } from './SummaryTab'
 import { TimeTab } from './TimeTab'
-import { markOf, minutes } from './words'
+import { count, markOf, minutes } from './words'
 import { WorkTab } from './WorkTab'
 
 const TABS: ReadonlyArray<{ key: ReportTab; label: string }> = [
@@ -47,6 +48,17 @@ const CRUMBS = [{ label: 'Logs', to: '/logs?tab=health' }, { label: 'Run reports
 const OTHERS = 8
 
 const save = (d: RunDiagnostic): void => saveBlob(new Blob([JSON.stringify(d, null, 2)], { type: 'application/json' }), `run-report-${d.run.run_id ?? d.run.task_id}.json`)
+
+/** What stood there already when the run began: said once, and in no number of the page. */
+function WentOn({ from }: { from: RunDiagnostic['run']['goes_on_from'] }): ReactElement | null {
+  if (!from) return null
+  return (
+    <p className="k-t14 k-m">
+      {`It went on from the run of ${from.started_at !== null ? date(from.started_at) : 'an earlier day'}: ${count(from.there, 'workflow')} ${from.there === 1 ? 'was' : 'were'} there already, ${from.built || 'none'} ${from.built === 1 ? 'was' : 'were'} built. `}
+      {from.task_id && <Link className="k-lk blue" to={reportRoute(from.task_id)}>The report of that run</Link>}
+    </p>
+  )
+}
 
 /** The report of one run, in six views. `beside` is the run it is compared with. */
 export function ReportPage({ task, tab, beside }: { task: string; tab: ReportTab; beside: string | null }): ReactElement {
@@ -91,12 +103,21 @@ export function ReportPage({ task, tab, beside }: { task: string; tab: ReportTab
     )
 
   const { d } = run
+  const title = runName(d.run.title, d.run.request)
+  const names = runNames(cards.map(namedRun))
+  const onCall = (n: number): void => {
+    const row = recordOf(run).find((r) => r.call?.n === n)
+    if (!row) return
+    go({ tab: 'record' })
+    setOpen({ kind: 'row', row })
+  }
   const compareHead = (): Head => {
     if (theirs.state.status !== 'ready' || !ready) return { h1: 'One moment.' }
     const b = theirs.state.data
     const card = cards.find((c) => c.task_id === other)
     if (b === null) return cards.length > 1 ? { h1: compareWords(sideOf(run), middleOf(cards)), sub: 'Set beside the middle of all your runs.' } : { h1: 'There is nothing to compare yet.' }
-    return { h1: compareWords(sideOf(run), sideOf(b)), sub: `Set beside ${card?.title ?? b.d.run.title}, ${day(b.from)}.` }
+    const elsewhere = b.d.run.team_id !== d.run.team_id
+    return { h1: compareWords(sideOf(run), sideOf(b)), sub: `Set beside “${runName(b.d.run.title, b.d.run.request)}”, ${(card && names.get(card.task_id)?.when) ?? day(b.from)}.${elsewhere ? ` That was asked of another project, ${b.d.run.team}: the numbers may differ because the work does.` : ''}` }
   }
   const head: Head = tab === 'work' ? workHead(run) : tab === 'time' ? timeHead(run) : tab === 'agents' ? agentsHead(run, agentCount(run)) : tab === 'compare' ? compareHead() : tab === 'record' ? recordHead(run, rows.length) : summaryHead(run)
   const finished = d.run.status === 'done' || d.run.status === 'done_with_open_items'
@@ -110,8 +131,8 @@ export function ReportPage({ task, tab, beside }: { task: string; tab: ReportTab
     }
   }
   const items: Array<MenuEntry | false> = [
-    { label: d.run.title, sub: [day(run.from), run.wall !== null ? minutes(run.wall) : ''].filter(Boolean).join(', '), mark: markOf(d.run.status), on: true, onPick: () => undefined },
-    ...mine.slice(0, OTHERS).map((c) => ({ label: c.title, sub: [day(begin(c)), c.wall_seconds !== null ? minutes(c.wall_seconds) : ''].filter(Boolean).join(', '), mark: markOf(c.status), to: reportRoute(c.task_id, tab) })),
+    { label: title, sub: [names.get(d.run.task_id)?.when ?? day(run.from), run.wall !== null ? minutes(run.wall) : ''].filter(Boolean).join(', '), mark: markOf(d.run.status), on: true, onPick: () => undefined },
+    ...mine.slice(0, OTHERS).map((c) => ({ label: names.get(c.task_id)!.name, sub: [names.get(c.task_id)!.when, c.wall_seconds !== null ? minutes(c.wall_seconds) : ''].filter(Boolean).join(', '), mark: markOf(c.status), to: reportRoute(c.task_id, tab) })),
     { label: 'Every run', icon: 'chart', to: reportRoute() },
     '-',
     { label: 'Bring it up to date', icon: 'refresh', onPick: () => void reload() },
@@ -124,15 +145,16 @@ export function ReportPage({ task, tab, beside }: { task: string; tab: ReportTab
       <Page
         label="Run report"
         crumbs={CRUMBS}
-        title={d.run.title}
+        title={title}
         tabs={<Tabs label="The report" items={TABS} on={tab} onPick={(key) => go({ tab: key })} />}
         actions={<Menu label="More for this report" items={items} trigger={(p) => <IconButton icon="more" label="Another run, save, what was said" {...p} />} />}
         h1={head.h1}
         sub={head.sub}
         meta={<LinkButton to={teamRoute(d.run.team_id, { run: d.run.run_id ?? undefined })}>Open the run</LinkButton>}
-        right={open && <ReportPanel open={open} run={run} onClose={close} />}
+        right={open && <ReportPanel open={open} run={run} onClose={close} onCall={onCall} />}
       >
         <div className="rr">
+          <WentOn from={d.run.goes_on_from} />
           {tab === 'summary' && (
             <SummaryTab
               run={run}

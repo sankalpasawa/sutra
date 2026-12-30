@@ -1,7 +1,7 @@
 import type { RunCard } from '../../api/diagnostics'
-import { firstTry, partsOf, testsOf } from './runModel'
+import { firstTry, openItems, partsOf, testsOf, total } from './runModel'
 import type { Run } from './runModel'
-import { count, minutes, took, usd } from './words'
+import { count, minutes, short, took, usd } from './words'
 
 /** What two runs are set beside each other by. A number the record does not hold is null. */
 export interface Side {
@@ -14,6 +14,10 @@ export interface Side {
   calls: number | null
   waited: number | null
   questions: number | null
+  tokens: number | null
+  cut: number | null
+  again: number | null
+  open: number | null
 }
 export function sideOf(run: Run): Side {
   const tests = testsOf(run)
@@ -27,6 +31,10 @@ export function sideOf(run: Run): Side {
     calls: run.d.model_calls.length,
     waited: run.d.totals.requester_wait_seconds,
     questions: run.d.run.questions ?? null,
+    tokens: total([run.d.totals.tokens_in, run.d.totals.tokens_out]),
+    cut: run.d.totals.calls_incomplete,
+    again: total(run.flows.map((w) => (w.tries ? w.tries - 1 : null))),
+    open: run.d.done_when.some((p) => p.pass !== null) ? openItems(run.d) : null,
   }
 }
 
@@ -49,6 +57,10 @@ export function middleOf(cards: readonly RunCard[]): Side {
     calls: null,
     waited: middle(cards.map((c) => c.waited_seconds)),
     questions: null,
+    tokens: null,
+    cut: null,
+    again: null,
+    open: null,
   }
 }
 
@@ -79,6 +91,10 @@ export function linesOf(a: Side, b: Side): Line[] {
   put('Tests', a.tests, b.tests, plain, by)
   put('Failed tests at the end', a.failed, b.failed, plain, by)
   put('Calls', a.calls, b.calls, plain, by)
+  put('Calls that did not finish', a.cut, b.cut, plain, by)
+  put('Tokens read and written', a.tokens, b.tokens, short, (d) => `${short(Math.abs(d))} ${more(d)}`, (d) => Math.abs(d) < 500)
+  put('Tried again', a.again, b.again, plain, by)
+  put('Points still open', a.open, b.open, plain, by)
   put('Waited for you', a.waited, b.waited, (n) => (n < 1 ? 'not at all' : minutes(n)), (d) => `${took(Math.abs(d))} ${more(d)}`, (d) => Math.abs(d) < 1)
   put('Questions to you', a.questions, b.questions, plain, by)
   return [...out.filter((l) => l.diff), ...out.filter((l) => !l.diff)]

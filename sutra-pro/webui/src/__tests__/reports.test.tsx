@@ -1,6 +1,7 @@
 /** Run reports: every run, and the report of one. The pages only read: every request is a GET, and nothing is made up when a read fails. */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, useLocation } from 'react-router-dom'
+import type { RunDiagnostic } from '../api/diagnostics'
 import live from '../test/fixtures/live/reports.json'
 import none from '../test/fixtures/live-empty/reports.json'
 import { settingsRoutes } from '../test/fixtures/settingsRoutes'
@@ -54,6 +55,18 @@ describe('every run', () => {
     expect(cells('What came up again', /waited for your answer/)).toEqual(['Work waited for your answer', '2 runs', '1 h 6 min', 'Choose what it may decide'])
     expect(unmatched()).toEqual([])
     expect(calls().every((c) => c.method === 'GET')).toBe(true)
+  })
+
+  it('tells two runs of one name and one day apart by the clock', async () => {
+    const list = structuredClone(live['/api/diagnostics/overview?limit=50'])
+    const [a, b] = list.projects[0]!.runs
+    Object.assign(b!, { title: a!.title, started_at: a!.started_at! - 3600 })
+    open(PAGE, { [LIST]: list })
+    await says(/^Your runs/)
+    const when = within(runs()).getAllByRole('row').filter((r) => r.textContent!.includes('A page for the bakery')).map((r) => within(r).getAllByRole('cell')[2]!.textContent)
+    expect(when).toHaveLength(2)
+    expect(new Set(when).size).toBe(2)
+    for (const w of when) expect(w).toMatch(/\d\d:\d\d/)
   })
 
   it('leaves out a number that the record does not hold, and never shows it as 0', async () => {
@@ -156,7 +169,7 @@ describe('the report of one run', () => {
     fireEvent.click(screen.getByRole('button', { name: /Opening hours/ }))
     expect(await screen.findByRole('complementary')).toHaveTextContent('Sonnet, planned was Opus')
     fireEvent.click(screen.getByRole('button', { name: /The last check, point by point/ }))
-    expect(screen.getByText('There is nobody it is sent to.')).toBeInTheDocument()
+    expect(screen.getByText('Not right. There is nobody it is sent to.')).toBeInTheDocument()
   })
 
   it('draws who worked when, and says every bar in words', async () => {
@@ -191,7 +204,7 @@ describe('the report of one run', () => {
 
   it('lists the whole record, finds in it, and says what it does not hold', async () => {
     report('record')
-    await says(/^\d+ records\. 1 thing could not be read or checked\.$/)
+    await says(/^\d+ records\. 2 things are not in the record\.$/)
     const rows = (): HTMLElement[] => within(screen.getByRole('table', { name: 'Records, the newest first' })).getAllByRole('row').slice(1)
     expect(rows()[0]).toHaveTextContent('The run ended')
     fireEvent.click(screen.getByRole('radio', { name: /^Faults/ }))
@@ -204,6 +217,80 @@ describe('the report of one run', () => {
     expect(screen.getByRole('region', { name: 'For the makers of Sutra' })).toHaveTextContent('One fault may come from Sutra itself')
     fireEvent.click(screen.getByRole('button', { name: /What the record does not hold/ }))
     expect(screen.getByText('timing.json is not in the run folder.')).toBeInTheDocument()
+  })
+
+  const changed = (change: (d: RunDiagnostic) => void): RouteTable => {
+    const d = structuredClone(live[`/api/diagnostics/runs/${NOW}`]) as unknown as RunDiagnostic
+    change(d)
+    return { [ONE]: d }
+  }
+
+  it('says once what an earlier run had done, and leads to that run', async () => {
+    report('work', changed((d) => {
+      d.run.goes_on_from = { run_id: 'j2-20261201-090000', task_id: BEFORE, started_at: 1796115600, there: 1, built: 2 }
+      Object.assign(d.workflows[0]!, { taken_over: true })
+    }))
+    await says('3 workflows planned, 2 built.')
+    expect(screen.getByText(/^It went on from the run of 1 Dec.*: 1 workflow was there already, 2 were built\./)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'The report of that run' }).getAttribute('href')).toBe(`${PAGE}?run=${BEFORE}`)
+    const rows = within(screen.getByRole('table', { name: 'Workflows' })).getAllByRole('row')
+    expect(rows[rows.length - 1]).toHaveTextContent(/Shop window.*taken over/)
+    expect(cells('Workflows', /Shop window/).slice(5)).toEqual(['', ''])
+  })
+
+  it('tells a point that is not right from one that could not be checked', async () => {
+    const over = changed((d) => {
+      d.checks = (['passed', 'unchecked', 'remark', 'wrong'] as const).map((state) => ({ ...d.checks[0]!, check: `Point ${state}`, state, pass: state === 'unchecked' ? null : state !== 'wrong', note: null }))
+      d.done_when = [{ item: 1, criterion: 'One', pass: false, state: 'unchecked' }, { item: 2, criterion: 'Two', pass: false, state: 'wrong' }]
+    })
+    report('', over)
+    await says(/^It took/)
+    const well = screen.getByRole('region', { name: 'What went well, and what did not' })
+    expect(well).toHaveTextContent('1 point of what you asked for is not right')
+    expect(well).toHaveTextContent('1 point of what you asked for could not be checked')
+    cleanup()
+    h!.restore()
+    report('work', over)
+    const fold = await screen.findByRole('button', { name: /The last check, point by point/ })
+    expect(fold).toHaveTextContent('1 not right; 1 could not be checked; 1 passed, with a remark; 1 passed')
+    fireEvent.click(fold)
+    expect(screen.getAllByText(/^Point /).map((x) => x.textContent)).toEqual(['Point wrong', 'Point unchecked', 'Point remark', 'Point passed'])
+  })
+
+  it('shows no fault in the step when the last check only could not check', async () => {
+    report('', changed((d) => d.checks.forEach((c) => Object.assign(c, { state: 'unchecked', pass: null }))))
+    await says(/^It took/)
+    expect(within(screen.getByRole('list', { name: 'The steps of the run' })).getAllByRole('listitem')[3]).toHaveTextContent(/^not everything could be checked/)
+  })
+
+  it('gives one amount, and says which part of it is set aside', async () => {
+    const over = changed((d) => Object.assign(d.totals, { usd: 19.13, set_aside_usd: 4 }))
+    report('', over)
+    await says(/^It took 22 minutes and \$19\.13\./)
+    expect(screen.getByText('of $20, $4.00 of it set aside for calls that were cut off')).toBeInTheDocument()
+    cleanup()
+    h!.restore()
+    report('time', over)
+    expect(await screen.findByRole('list', { name: 'Cost by part' })).toHaveTextContent(/Set aside for calls that were cut off\s*\$4\.00/)
+  })
+
+  it('leads from a finding to the call it is about', async () => {
+    report('', changed((d) => (d.findings[0]!.calls = [d.model_calls[0]!.n])))
+    await says(/^It took/)
+    fireEvent.click(screen.getByRole('button', { name: 'The last check found something that is not right' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'no. 1' }))
+    await waitFor(() => expect(path).toBe(`${PAGE}?run=${NOW}&tab=record`))
+    const panel = await screen.findByRole('complementary')
+    expect(panel).toHaveTextContent(/Call\s*no\. 1/)
+  })
+
+  it('says when the other run is of another project', async () => {
+    const theirs = structuredClone(live[`/api/diagnostics/runs/${BEFORE}`])
+    Object.assign(theirs.run, { task_id: 'tsk_00000000a003', team_id: 'studio-docs', team: 'Studio docs' })
+    open(`${PAGE}?run=${NOW}&tab=compare&with=tsk_00000000a003`, { 'GET /api/diagnostics/runs/tsk_00000000a003': theirs })
+    expect(await screen.findByText(/That was asked of another project, Studio docs/)).toBeInTheDocument()
+    const lines = within(await screen.findByRole('table', { name: 'Two runs side by side' })).getAllByRole('row').map((r) => r.textContent)
+    for (const name of ['Tokens read and written', 'Calls that did not finish', 'Tried again', 'Points still open']) expect(lines.some((l) => l!.startsWith(name))).toBe(true)
   })
 
   it('goes from view to view by its tabs, and understands the links that were made before them', async () => {

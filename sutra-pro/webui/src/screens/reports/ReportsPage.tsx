@@ -13,18 +13,19 @@ import { Nothing } from '../../components/ui/States'
 import { pageSlice, usePagedList } from '../../hooks/usePagedList'
 import { useLiveData } from '../../hooks/useSettings'
 import { reportRoute } from '../../lib/routes'
-import { day, when } from '../../lib/when'
+import { runNames } from '../../lib/runNames'
+import { when } from '../../lib/when'
 import { headOf, Part, Ready } from '../settings/pieces'
 import { SettingsFrame } from '../settings/SettingsFrame'
-import { againOf, begin, runsOf } from './again'
+import { againOf, begin, namedRun, runsOf } from './again'
 import type { Again } from './again'
 import { capital, count, ENDING, heldUpBy, markOf, minutes, usd } from './words'
 
 const AGAIN = [{ name: 'What came up again', width: 'minmax(0,1fr)' }, { name: 'In', width: '80px' }, { name: 'Time lost', width: '100px', right: true }, { name: '', width: '226px', right: true }]
 const RUNS = [
   { name: 'Run', width: 'minmax(0,1fr)' },
-  { name: 'Project', width: '122px' },
-  { name: 'When', width: '68px' },
+  { name: 'Project', width: '110px' },
+  { name: 'When', width: '106px' },
   { name: 'Took', width: '74px', right: true },
   { name: 'Cost', width: '56px', right: true },
   { name: 'First try', width: '60px', right: true },
@@ -75,10 +76,11 @@ export function ReportsPage(): ReactElement {
   const [two, setTwo] = useState<string[] | null>(null)
   const top = useRef<HTMLDivElement>(null)
   const runs = useMemo(() => (state.status === 'ready' ? runsOf(state.data) : []), [state])
+  const names = useMemo(() => runNames(runs.map(namedRun)), [runs])
   const again = useMemo(() => (state.status === 'ready' ? againOf(state.data) : []), [state])
   const group = again.find((a) => a.key === why)
   const words = find.trim().toLowerCase()
-  const picked = runs.filter((r) => (!project || r.team_id === project) && (!end || markOf(r.status) === end) && (!group || group.runs.includes(r.task_id)) && (!words || `${r.title} ${r.team} ${heldUpBy(r)?.text ?? ''}`.toLowerCase().includes(words)))
+  const picked = runs.filter((r) => (!project || r.team_id === project) && (!end || markOf(r.status) === end) && (!group || group.runs.includes(r.task_id)) && (!words || `${r.title} ${names.get(r.task_id)!.name} ${r.team} ${heldUpBy(r)?.text ?? ''}`.toLowerCase().includes(words)))
   const list = usePagedList({ total: state.status === 'ready' ? picked.length : null, defaultSize: 25, sizes: [25, 50, 100], mode: 'state', resetOn: [project, end, find, why] })
   const projects = [...new Map(runs.map((r) => [r.team_id, r.team]))].sort((a, b) => a[1].localeCompare(b[1]))
   const every = (): void => {
@@ -101,11 +103,12 @@ export function ReportsPage(): ReactElement {
   const row = (r: RunCard): ReactElement => {
     const held = heldUpBy(r)
     const mark = markOf(r.status)
+    const called = names.get(r.task_id)!
     const name = (
       <span className="rr-person">
-        {two && <input type="checkbox" className="rr-check" checked={two.includes(r.task_id)} onChange={() => choose(r.task_id)} aria-label={`Compare ${r.title}, ${when(begin(r))}`} />}
+        {two && <input type="checkbox" className="rr-check" checked={two.includes(r.task_id)} onChange={() => choose(r.task_id)} aria-label={`Compare ${called.name}, ${when(begin(r))}`} />}
         <Mark state={mark} size={16} label={ENDING[mark]} />
-        <span className="k-ell">{r.title}</span>
+        <span className="k-ell" title={called.name}>{called.name}</span>
       </span>
     )
     return (
@@ -116,7 +119,7 @@ export function ReportsPage(): ReactElement {
         cells={[
           name,
           <span key="p" className="k-f2 k-ell rr-block">{r.team}</span>,
-          <span key="w" className="k-t13 k-m" title={when(begin(r))}>{day(begin(r))}</span>,
+          <span key="w" className="k-t13 k-m" title={when(begin(r))}>{called.when}</span>,
           r.wall_seconds !== null && <span className="k-m">{minutes(r.wall_seconds)}</span>,
           r.usd !== null && <span className="k-m">{usd(r.usd)}</span>,
           r.first_try && `${r.first_try.passed} of ${r.first_try.of}`,

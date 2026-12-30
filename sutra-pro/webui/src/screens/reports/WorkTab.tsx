@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import type { RunDiagnostic, WorkflowRow } from '../../api/diagnostics'
+import type { PointState, RunDiagnostic, WorkflowRow } from '../../api/diagnostics'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { KeyValue, Row, Table, Wf } from '../../components/ui/lists'
 import { Mark } from '../../components/ui/Mark'
@@ -7,9 +7,9 @@ import type { State } from '../../components/ui/Mark'
 import { Part } from '../settings/pieces'
 import type { Open } from './panels'
 import { Item } from './pieces'
-import { total } from './runModel'
+import { stateOf, total } from './runModel'
 import type { Run } from './runModel'
-import { clip, count, fileName, isLive, listed, minutes, tag, took, usd, whoIs, whySentBack } from './words'
+import { capital, clip, count, fileName, isLive, listed, minutes, POINT, tag, took, usd, whoIs, whySentBack } from './words'
 
 const COLS = [
   { name: 'Workflow', width: 'minmax(0,1fr)' },
@@ -21,6 +21,7 @@ const COLS = [
   { name: 'Tests', width: '76px', right: true },
 ]
 export function flowMark(w: WorkflowRow, status: string): { mark: State; word: string } {
+  if (w.taken_over) return { mark: 'off', word: 'taken over from the run before' }
   if (w.status === 'done') return { mark: 'done', word: 'built' }
   if (w.status === 'failed' && !w.tries && w.calls === 0) return { mark: 'off', word: 'given up before a builder had it' }
   if (w.status === 'failed') return { mark: 'bad', word: 'did not pass its tests' }
@@ -40,12 +41,12 @@ function Left({ d }: { d: RunDiagnostic }): ReactElement {
             {s.goal && ` ${s.goal}`}
           </Item>
         ))}
-        {d.plan.suggested.length === 0 && (
+        {d.plan.suggested.length === 0 && !d.run.goes_on_from && (
           <Item mark="off" title="There was no plan yet">
             The run ended before the Planner was done.
           </Item>
         )}
-        {out.length === 0 && d.plan.suggested.length > 0 && (
+        {out.length === 0 && (d.plan.suggested.length > 0 || d.run.goes_on_from) && (
           <Item mark="done" title="Nothing was left out">
             Everything the Planner thought of is in the plan.
           </Item>
@@ -90,17 +91,21 @@ function Files({ d }: { d: RunDiagnostic }): ReactElement {
   )
 }
 
-/** The last check, point by point: what did not pass first. */
+const ORDER: readonly PointState[] = ['wrong', 'unchecked', 'remark', 'passed']
+/** The last check, point by point: what is not right first. */
 function LastCheck({ d }: { d: RunDiagnostic }): ReactElement | null {
   if (d.checks.length === 0) return null
-  const rows = [...d.checks].sort((a, b) => Number(a.pass ?? 0.5) - Number(b.pass ?? 0.5))
-  const passed = rows.filter((c) => c.pass).length
+  const rows = ORDER.flatMap((state) => d.checks.filter((c) => stateOf(c) === state))
+  const counted = ORDER.flatMap((state) => {
+    const n = rows.filter((c) => stateOf(c) === state).length
+    return n ? [`${n} ${POINT[state].word}`] : []
+  })
   return (
-    <Disclosure title="The last check, point by point" meta={`${passed} of ${rows.length} passed`} className="rr-fold">
+    <Disclosure title="The last check, point by point" meta={counted.join('; ')} className="rr-fold">
       <ul className="rr-items">
         {rows.map((c, i) => (
-          <Item key={i} mark={c.pass === null ? 'off' : c.pass ? 'done' : 'bad'} title={c.check}>
-            {c.note}
+          <Item key={i} mark={POINT[stateOf(c)].mark} title={c.check}>
+            {[capital(POINT[stateOf(c)].word), c.note].filter(Boolean).join('. ')}
           </Item>
         ))}
       </ul>
@@ -155,7 +160,7 @@ export function WorkTab({ run, on, onOpen }: { run: Run; on?: string; onOpen: (o
   const calls = (id: string): typeof d.model_calls => d.model_calls.filter((c) => c.fn === id)
   const why = (w: WorkflowRow): string => {
     const back = w.sent_back?.[0]
-    if (!back) return ''
+    if (!back || w.taken_over) return ''
     const fix = run.repairs.get(w.id)
     const right = w.status !== 'done' ? '' : fix ? ` Put right in ${took(fix.seconds)}${fix.usd !== null ? `, for ${usd(fix.usd)}` : ''}.` : ' Put right after that.'
     return `${whySentBack({ ...back, evidence: back.evidence && clip(back.evidence, 140) })}${right}`
@@ -165,7 +170,7 @@ export function WorkTab({ run, on, onOpen }: { run: Run; on?: string; onOpen: (o
       {d.workflows.length > 0 && (
         <div className="st-table rr-work">
           <Table label="Workflows" cols={COLS}>
-            {d.workflows.map((w) => {
+            {[...d.workflows].sort((a, b) => Number(a.taken_over ?? false) - Number(b.taken_over ?? false)).map((w) => {
               const mine = calls(w.id)
               const seconds = total(mine.map((c) => c.seconds))
               const cost = total(mine.map((c) => c.usd))
@@ -183,12 +188,12 @@ export function WorkTab({ run, on, onOpen }: { run: Run; on?: string; onOpen: (o
                           <Wf tag={tag(w.id)} name={w.name} />
                         </span>
                       </span>,
-                      mine.length > 0 && whoIs(w.id, run.builders).name,
+                      w.taken_over ? <span className="k-m">taken over</span> : mine.length > 0 && whoIs(w.id, run.builders).name,
                       seconds !== null && <span className="k-m">{minutes(seconds)}</span>,
                       mine.length > 0 && <span className="k-m">{mine.length}</span>,
                       cost !== null && usd(cost),
-                      w.tries && <span className={w.tries > 1 ? 'k-ask' : 'k-m'}>{w.tries}</span>,
-                      w.tests && `${w.tests.passed} of ${w.tests.passed + w.tests.failed}`,
+                      !w.taken_over && w.tries && <span className={w.tries > 1 ? 'k-ask' : 'k-m'}>{w.tries}</span>,
+                      !w.taken_over && w.tests && `${w.tests.passed} of ${w.tests.passed + w.tests.failed}`,
                     ]}
                   />
                   {reason && (

@@ -12,7 +12,7 @@ import { Part } from '../settings/pieces'
 import { adviceOf } from './advice'
 import { Item } from './pieces'
 import { flowNames } from './recordRows'
-import { firstTry, openItems, stepTimes, testsOf } from './runModel'
+import { firstTry, pointsOf, stateOf, stepTimes, testsOf } from './runModel'
 import type { Run, StepKey } from './runModel'
 import { capital, count, findingTitle, FOUND, inWords, isLive, minutes, tag, took, usd, whySentBack } from './words'
 import type { Open } from './panels'
@@ -34,7 +34,7 @@ function Steps({ run }: { run: Run }): ReactElement {
     { key: 'understood', name: 'Understood', mark: time.understood === null && !flows.length && time.planned === null ? 'next' : 'done', says: asked === null ? '' : asked ? count(asked, 'question') : 'no questions' },
     { key: 'planned', name: 'Planned', mark: flows.length ? 'done' : time.planned === null ? 'next' : later, says: flows.length ? count(flows.length, 'workflow') : '' },
     { key: 'built', name: 'Built', mark: built, says: done && ready < flows.length ? `${ready} of ${count(flows.length, 'workflow')}` : builders ? count(builders, 'builder') : '' },
-    { key: 'checked', name: 'Checked', mark: d.audit?.all_pass === true ? 'done' : d.audit?.all_pass === false ? 'bad' : done ? 'done' : 'next', says: tests && time.checked !== null ? `${tests.passed} of ${count(tests.ran, 'test')}` : '' },
+    { key: 'checked', name: 'Checked', mark: d.audit?.all_pass === false ? (d.checks.some((c) => stateOf(c) === 'wrong') ? 'bad' : 'off') : d.audit?.all_pass || done ? 'done' : 'next', says: tests && time.checked !== null ? `${tests.passed} of ${count(tests.ran, 'test')}` : '' },
     { key: 'handed', name: 'Handed over', mark: done ? 'done' : 'next', says: done ? `at ${clock(run.to)}` : '' },
   ]
   return (
@@ -42,7 +42,7 @@ function Steps({ run }: { run: Run }): ReactElement {
       {steps.map((s) => (
         <li key={s.key}>
           <span className="rr-step-mark">
-            <Mark state={s.mark} size={18} label={s.mark === 'done' ? 'done' : s.mark === 'bad' ? 'something did not pass' : s.mark === 'stop' ? (done ? 'not all of it' : 'stopped here') : 'not reached'} />
+            <Mark state={s.mark} size={18} label={s.mark === 'done' ? 'done' : s.mark === 'bad' ? 'something is not right' : s.mark === 'off' ? 'not everything could be checked' : s.mark === 'stop' ? (done ? 'not all of it' : 'stopped here') : 'not reached'} />
             <i />
           </span>
           <span className="k-t14 k-b6">{s.name}</span>
@@ -60,7 +60,7 @@ function Figures({ run }: { run: Run }): ReactElement {
   const done = r.status === 'done' || r.status === 'done_with_open_items'
   const figures: Array<[string, string] | false> = [
     run.wall !== null && [minutes(run.wall), done ? 'from your words to the result' : isLive(r.status) ? 'so far' : 'until it ended'],
-    totals.usd !== null && [usd(totals.usd), budget.usd_limit !== null ? `of ${usd(budget.usd_limit).replace(/\.00$/, '')}, at API prices` : 'at API prices'],
+    totals.usd !== null && [usd(totals.usd), [budget.usd_limit !== null && `of ${usd(budget.usd_limit).replace(/\.00$/, '')}`, totals.set_aside_usd ? `${usd(totals.set_aside_usd)} of it set aside for calls that were cut off` : 'at API prices'].filter(Boolean).join(', ')],
     first !== null && [`${first.passed} of ${first.of}`, 'workflows passed at the first try'],
     tests !== null && [`${tests.passed} of ${tests.ran}`, 'tests passed at the end'],
     typeof r.questions === 'number' && [String(r.questions), r.questions === 1 ? 'question to you' : 'questions to you'],
@@ -99,8 +99,10 @@ function saidOf(run: Run): Said[] {
   const waited = d.totals.requester_wait_seconds ?? 0
   if (asked === 0) out.push({ key: 'asked', mark: 'done', title: 'It asked you nothing' })
   else if (asked) out.push({ key: 'asked', mark: 'ask', title: `It asked you ${count(asked, 'question')}`, text: waited >= 60 ? `It waited ${took(waited)} for your ${asked === 1 ? 'answer' : 'answers'}.` : undefined })
-  const open = openItems(d)
-  if (open) out.push({ key: 'open', mark: 'bad', title: `${capital(count(open, 'point'))} of what you asked for did not pass`, text: 'The last check says which. They are on the page Work.' })
+  const [wrong, unseen] = [pointsOf(d, 'wrong'), pointsOf(d, 'unchecked')]
+  const where = 'The last check, on the page Work, says which.'
+  if (wrong) out.push({ key: 'wrong', mark: 'bad', title: `${count(wrong, 'point')} of what you asked for ${wrong === 1 ? 'is' : 'are'} not right`, text: where })
+  if (unseen) out.push({ key: 'unseen', mark: 'off', title: `${count(unseen, 'point')} of what you asked for could not be checked`, text: wrong ? undefined : where })
   for (const w of run.flows) {
     const back = w.sent_back?.[0]
     if (!back) continue

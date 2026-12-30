@@ -44,7 +44,7 @@ function Draft({ f, run }: { f: Finding; run: Run }): ReactElement {
   )
 }
 
-function FindingPanel({ f, run, onClose }: { f: Finding; run: Run; onClose: () => void }): ReactElement {
+function FindingPanel({ f, run, onClose, onCall }: { f: Finding; run: Run; onClose: () => void; onCall: (n: number) => void }): ReactElement {
   const found = FOUND[f.status]
   return (
     <SidePanel label="What was found" title="What was found" sign={<Mark state={found.mark} size={18} label={found.word} />} onClose={onClose}>
@@ -64,7 +64,17 @@ function FindingPanel({ f, run, onClose }: { f: Finding; run: Run; onClose: () =
           rows={[
             ['State', capital(found.word)],
             isFlow(f.workflow) && ['Workflow', tag(f.workflow)],
-            f.calls.length > 0 && ['Calls', listed(f.calls.slice(0, 12).map(String)) + (f.calls.length > 12 ? ` and ${f.calls.length - 12} more` : '')],
+            f.calls.length > 0 && [
+              f.calls.length === 1 ? 'Call' : 'Calls',
+              <span key="c" className="rr-nos">
+                {f.calls.slice(0, 12).map((n) => (
+                  <button key={n} type="button" className="k-lk blue" onClick={() => onCall(n)}>
+                    {`no. ${n}`}
+                  </button>
+                ))}
+                {f.calls.length > 12 && `and ${f.calls.length - 12} more`}
+              </span>,
+            ],
             f.files.length > 0 && ['Files', f.files.join(', ')],
             f.evidence.length > 0 && ['Read in', f.evidence.join('; ')],
           ]}
@@ -120,8 +130,8 @@ function FlowPanel({ id, run, onClose }: { id: string; run: Run; onClose: () => 
             t?.start != null && ['When', `${clockS(at(t.start))}${t.end ? ` to ${clockS(at(t.end))}` : ''}`],
             wait !== null && ['Waited', `${took(wait.seconds)}, for ${wait.for}`],
             mine.length > 0 && ['Calls', [count(mine.length, 'call'), seconds !== null ? took(seconds) : '', w.usd !== null ? usd(w.usd) : ''].filter(Boolean).join(', ')],
-            !!w.tries && ['Tries', w.tries],
-            w.tests != null && ['Tests', `${w.tests.passed} of ${w.tests.passed + w.tests.failed} passed${w.tests.not_run ? `, ${w.tests.not_run} did not run` : ''}`],
+            !w.taken_over && !!w.tries && ['Tries', w.tries],
+            !w.taken_over && w.tests != null && ['Tests', `${w.tests.passed} of ${w.tests.passed + w.tests.failed} passed${w.tests.not_run ? `, ${w.tests.not_run} did not run` : ''}`],
             w.dependencies.length > 0 && ['Needed', listed(w.dependencies.map(tag))],
             !!w.template && ['Template', w.template],
             files.length > 0 && ['Made', files.join(', ')],
@@ -231,6 +241,7 @@ function RecordPanel({ row, run, onClose }: { row: RecordRow; run: Run; onClose:
           <KeyValue
             width={84}
             rows={[
+              ['Call', `no. ${call.n}`],
               ['For', stepOf(call)],
               call.model !== null && ['Model', modelName(call.model)],
               call.tokens_in !== null && ['Read', `${call.tokens_in.toLocaleString('en-US')} tokens`],
@@ -253,8 +264,8 @@ function RecordPanel({ row, run, onClose }: { row: RecordRow; run: Run; onClose:
   )
 }
 
-export function ReportPanel({ open, run, onClose }: { open: Open; run: Run; onClose: () => void }): ReactElement | null {
-  if (open.kind === 'finding') return <FindingPanel f={open.finding} run={run} onClose={onClose} />
+export function ReportPanel({ open, run, onClose, onCall }: { open: Open; run: Run; onClose: () => void; onCall: (n: number) => void }): ReactElement | null {
+  if (open.kind === 'finding') return <FindingPanel f={open.finding} run={run} onClose={onClose} onCall={onCall} />
   if (open.kind === 'makers') return <MakersPanel run={run} onClose={onClose} />
   if (open.kind === 'flow') return <FlowPanel id={open.id} run={run} onClose={onClose} />
   if (open.kind === 'row') return <RecordPanel row={open.row} run={run} onClose={onClose} />

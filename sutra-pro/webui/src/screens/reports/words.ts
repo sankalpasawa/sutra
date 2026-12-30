@@ -1,4 +1,4 @@
-import type { Finding, ModelCall, RunCard, RunDiagnostic, StoppedBy } from '../../api/diagnostics'
+import type { Finding, ModelCall, PointState, RunCard, RunDiagnostic, StoppedBy } from '../../api/diagnostics'
 import { money } from '../../api/logs'
 import type { State } from '../../components/ui/Mark'
 import { JOB, isJob } from '../../lib/faces'
@@ -89,7 +89,7 @@ export const WHY: Record<StoppedBy, string> = { budget: 'the budget', you: 'you 
 export function heldUpBy(r: RunCard): { text: string; yours: boolean } | null {
   const waited = (r.waited_seconds ?? 0) >= 60 ? r.waited_seconds! : null
   if (r.status === 'waiting_user') return { text: waited ? `your answer, ${minutes(waited)}` : 'your answer', yours: true }
-  if (r.stopped_by) return { text: WHY[r.stopped_by], yours: r.stopped_by === 'budget' }
+  if (r.stopped_by && !(r.stopped_by === 'you' && waited)) return { text: WHY[r.stopped_by], yours: r.stopped_by === 'budget' }
   if (waited) return { text: `your answer, ${minutes(waited)}`, yours: false }
   return r.failed_checks ? { text: count(r.failed_checks, 'failed test'), yours: false } : null
 }
@@ -97,6 +97,7 @@ export function heldUpBy(r: RunCard): { text: string; yours: boolean } | null {
 /** What the record found, in the words of the app. `one` is about this run, `all` about several of them. */
 export const RULE: Record<string, { one: string; all: string }> = {
   review_failed_checks: { one: 'The last check found something that is not right', all: 'The last check found something that was not right' },
+  review_could_not_check: { one: 'The last check could not check some points', all: 'The last check could not check some points' },
   workflow_failed: { one: 'A part of the work did not pass its tests', all: 'A part of the work never passed its tests' },
   expected_output_missing: { one: 'A file that was planned was not made', all: 'A file that was planned was not made' },
   model_off_plan: { one: 'Another model did the work than was planned', all: 'Another model did the work than was planned' },
@@ -111,6 +112,13 @@ export const RULE: Record<string, { one: string; all: string }> = {
   run_stopped: { one: 'It was stopped', all: 'The run was stopped' },
 }
 export const findingTitle = (f: Pick<Finding, 'rule' | 'title'>): string => RULE[f.rule]?.one ?? f.title
+/** How a point of the last check stands, in one of four words. */
+export const POINT: Record<PointState, { mark: State; word: string }> = {
+  wrong: { mark: 'bad', word: 'not right' },
+  unchecked: { mark: 'off', word: 'could not be checked' },
+  remark: { mark: 'done', word: 'passed, with a remark' },
+  passed: { mark: 'done', word: 'passed' },
+}
 export const FOUND: Record<Finding['status'], { mark: State; word: string }> = {
   'Needs attention': { mark: 'bad', word: 'needs a look' },
   Resolved: { mark: 'done', word: 'put right' },

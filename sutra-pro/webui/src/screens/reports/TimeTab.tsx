@@ -78,7 +78,8 @@ function TimeLine({ run }: { run: Run }): ReactElement {
 
 const MOST = 10
 function Money({ run }: { run: Run }): ReactElement | null {
-  const parts = partsOf(run).filter((p) => p.usd !== null)
+  const aside = run.d.totals.set_aside_usd ?? 0
+  const parts = [...partsOf(run).filter((p) => p.usd !== null), ...(aside > 0 ? [{ key: 'aside', id: undefined, name: 'Set aside for calls that were cut off', calls: run.d.totals.calls_incomplete, usd: aside, seconds: null }] : [])].sort((a, b) => b.usd! - a.usd!)
   const [every, setEvery] = useState(false)
   if (parts.length === 0) return null
   const all = run.d.totals.usd
@@ -110,12 +111,7 @@ function Hours({ run }: { run: Run }): ReactElement {
   return (
     <Part title="Where the time went" end={run.wall !== null && <span className="k-num k-t13 k-m">{minutes(run.wall)}</span>}>
       <Bars label="Time by kind" rows={shown.map(([name, s]) => ({ key: name, name, value: s, text: s < 1 ? 'none' : minutes(s) }))} />
-      {(t.still > 60 || (tests !== null && tests >= 1)) && (
-        <p className="k-t13 k-m">
-          {tests !== null && tests >= 1 && `The tests ran for ${took(tests)}. `}
-          {t.still > 60 && `It also stood still for ${minutes(t.still)} between a stop and a go on.`}
-        </p>
-      )}
+      {tests !== null && tests >= 1 && <p className="k-t13 k-m">{`The tests ran for ${took(tests)}.`}</p>}
     </Part>
   )
 }

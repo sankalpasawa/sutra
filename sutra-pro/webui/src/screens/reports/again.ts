@@ -1,4 +1,5 @@
 import type { Overview, RunCard, StoppedBy } from '../../api/diagnostics'
+import type { NamedRun } from '../../lib/runNames'
 import { count, minutes, RULE } from './words'
 
 /** Something that held up more than this one run, and what can be done about it. */
@@ -47,3 +48,4 @@ export function againOf(o: Overview): Again[] {
 /** Every run of every project, the newest first. */
 export const runsOf = (o: Overview): RunCard[] => o.projects.flatMap((p) => p.runs).sort((a, b) => begin(b) - begin(a))
 export const begin = (r: RunCard): number => r.started_at ?? r.created_at ?? 0
+export const namedRun = (r: RunCard): NamedRun => ({ id: r.task_id, title: r.title, request: r.request, at: begin(r) })

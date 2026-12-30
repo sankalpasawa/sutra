@@ -1,5 +1,6 @@
 import { JOBS, JOB } from '../../lib/faces'
 import { PAUSE } from '../team/run/hands'
+import { within } from './runModel'
 import type { Run, Span } from './runModel'
 import { isFlow, minutes, stepOf, tag, whoIs } from './words'
 import type { Who } from './words'
@@ -75,8 +76,7 @@ export function axisOf(run: Run): Axis {
     for (const g of cuts) if (t > g.from) t += g.to - g.from
     ticks.push({ x: x(t), label: String(Math.round((n / unit.s) * 10) / 10) })
   }
-  const waited = run.d.totals.requester_wait_seconds ?? 0
-  const you = (g: { from: number; to: number }): boolean => run.waits.some((w) => Math.min(w.to, g.to) - Math.max(w.from, g.from) > (g.to - g.from) / 2) || (run.waits.length === 0 && Math.abs(g.to - g.from - waited) < waited * 0.05)
+  const you = (g: { from: number; to: number }): boolean => within(run.waits, g) > (g.to - g.from) / 2
   return { x, ticks, cuts: cuts.map((g) => ({ x: x(g.from), width: CUT, label: `${minutes(g.to - g.from)} ${you(g) ? 'in which it waited for you' : 'without work'}` })) }
 }
 
@@ -164,8 +164,10 @@ export function idleBuilders(run: Run): Array<{ no: number; seconds: number }> {
   if (built.length === 0) return []
   const from = Math.min(...built.map((s) => s.from))
   const to = Math.max(...built.map((s) => s.to))
+  // while the run waited for you, or stood still for long, nobody had anything to do
   const gaps = gapsOf(run)
-  const off = gaps.reduce((n, g) => n + Math.max(0, Math.min(g.to, to) - Math.max(g.from, from)), 0)
+  const all = { from, to }
+  const off = within(gaps, all) + within(run.waits, all) - gaps.reduce((n, g) => n + within(run.waits, { from: Math.max(g.from, from), to: Math.min(g.to, to) }), 0)
   const by = new Map<number, Span[]>()
   for (const s of built) {
     const no = run.builders.get(s.who)

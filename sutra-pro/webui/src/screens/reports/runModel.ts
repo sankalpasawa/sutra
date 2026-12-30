@@ -1,4 +1,4 @@
-import type { ModelCall, RunDiagnostic, WorkflowRow } from '../../api/diagnostics'
+import type { ModelCall, PointState, RunDiagnostic, WorkflowRow } from '../../api/diagnostics'
 import { handsOf } from '../team/run/hands'
 import { isFlow, whose } from './words'
 
@@ -32,44 +32,26 @@ export interface Run {
   d: RunDiagnostic
   from: number
   to: number
-  /** How long it ran, without the time that it stood still between a stop and a go on. */
   wall: number | null
   spans: Span[]
   /** Workflow id to the number of its builder, as the run page counts them. */
   builders: ReadonlyMap<string, number>
-  /** The workflows that count: one that a later one took the place of is left out. */
+  /** The workflows that count: not one that a later one took the place of, and not one that an earlier run had finished. */
   flows: WorkflowRow[]
   /** What the repairs of a workflow took, where the record tells its calls apart: one call per try. */
   repairs: ReadonlyMap<string, { seconds: number; usd: number | null }>
-  /** When it waited for you, where the record says from when to when. */
+  /** When it waited for you. */
   waits: Array<{ from: number; to: number }>
 }
 
 const callsOf = (d: RunDiagnostic, id: string): ModelCall[] => d.model_calls.filter((c) => c.fn === id)
 
-function waitsOf(d: RunDiagnostic, end: number): Run['waits'] {
-  const out: Run['waits'] = []
-  let since: number | null = null
-  for (const e of d.timeline) {
-    if (e.kind !== 'node' || e.who !== 'identity') continue
-    const t = at(e.at)
-    if (t === null) continue
-    if (e.status === 'waiting_on_you') since ??= t
-    else if (since !== null) {
-      out.push({ from: since, to: t })
-      since = null
-    }
-  }
-  if (since !== null) out.push({ from: since, to: end })
-  const sum = out.reduce((n, w) => n + w.to - w.from, 0)
-  const said = d.totals.requester_wait_seconds ?? 0
-  // the two records sometimes tell different stories: then only the total is shown
-  return said > 0 && Math.abs(sum - said) <= said * 0.1 + 2 ? out : []
-}
+/** How much of a stretch lies in one of `parts`, which do not overlap each other. */
+export const within = (parts: ReadonlyArray<{ from: number; to: number }>, s: { from: number; to: number }): number => parts.reduce((n, p) => n + Math.max(0, Math.min(p.to, s.to) - Math.max(p.from, s.from)), 0)
 
 /** Everything the pages of a report work with, read once from the record. */
 export function readRun(d: RunDiagnostic): Run {
-  const flows = d.workflows.filter((w) => w.status !== 'superseded')
+  const flows = d.workflows.filter((w) => w.status !== 'superseded' && !w.taken_over)
   const repairs = new Map<string, { seconds: number; usd: number | null }>()
   const again = new Set<ModelCall>()
   for (const w of d.workflows) {
@@ -90,9 +72,13 @@ export function readRun(d: RunDiagnostic): Run {
   })
   const from = at(d.run.started) ?? (spans.length ? Math.min(...spans.map((s) => s.from)) : (d.run.started_at ?? 0))
   const last = Math.max(from, ...spans.map((s) => s.to))
-  const to = Math.max(last, at(d.run.ended) ?? last)
+  const to = Math.max(last, at(d.run.ended) ?? from + (d.totals.wall_seconds ?? 0))
+  const waits = (d.waits ?? []).flatMap((w) => {
+    const [a, b] = [at(w.from), at(w.to)]
+    return a === null || b === null ? [] : [{ from: a, to: b }]
+  })
   const hands = handsOf({ runId: d.run.run_id ?? '', live: [], calls: spans.map((s) => ({ id: s.call.n, fn: s.call.fn ?? '', step: 0, t: clockS(s.to), seconds: s.call.seconds ?? 0, usd: s.call.usd ?? 0 })) })
-  return { d, from, to, wall: d.totals.wall_seconds ?? (spans.length ? to - from : null), spans, flows, repairs, builders: new Map([...hands].map(([id, h]) => [id, h.builder])), waits: waitsOf(d, to) }
+  return { d, from, to, wall: d.totals.wall_seconds ?? (spans.length ? to - from : null), spans, flows, repairs, builders: new Map([...hands].map(([id, h]) => [id, h.builder])), waits }
 }
 
 /** A stretch of the run in which one kind of work went on; null is a time without any call. */
@@ -118,16 +104,14 @@ export function stretches({ spans, from, to }: Run): Stretch[] {
 }
 
 /** Where the time went: seconds by kind, and what is left of the run without a call. The parts add up to `wall`. */
-export function timeOf(run: Run): { by: Record<Kind, number>; you: number | null; pause: number; still: number } {
+export function timeOf(run: Run): { by: Record<Kind, number>; you: number | null; pause: number } {
   const by: Record<Kind, number> = { build: 0, repair: 0, check: 0, plan: 0, talk: 0, app: 0 }
   for (const s of stretches(run)) if (s.kind) by[s.kind] += s.to - s.from
   const worked = Object.values(by).reduce((a, b) => a + b, 0)
-  const span = run.to - run.from
-  const wall = run.wall ?? span
-  const rest = Math.max(0, wall - worked)
+  const rest = Math.max(0, (run.wall ?? run.to - run.from) - worked)
   const waited = run.d.totals.requester_wait_seconds
   const you = waited === null ? null : Math.min(waited, rest)
-  return { by, you, pause: rest - (you ?? 0), still: Math.max(0, span - wall) }
+  return { by, you, pause: rest - (you ?? 0) }
 }
 
 /** The five steps of the run page and how long each took. A pause belongs to the step before it, the wait for you to none. */
@@ -137,18 +121,12 @@ export function stepTimes(run: Run): Record<StepKey, number | null> {
   const all = stretches(run)
   const built = all.find((s) => s.kind === 'build' || s.kind === 'repair')?.from ?? Infinity
   let step: StepKey = 'understood'
-  let slack = Math.max(0, run.to - run.from - (run.wall ?? run.to - run.from)) + (run.d.totals.requester_wait_seconds ?? 0)
   for (const s of all) {
-    let length = s.to - s.from
+    const length = s.to - s.from - (s.kind === null ? within(run.waits, s) : 0)
     if (s.kind === 'build' || s.kind === 'repair') step = 'built'
     else if (s.kind === 'check') step = 'checked'
     else if (s.kind === 'plan') step = s.from < built ? 'planned' : step === 'planned' ? 'built' : step
     else if (s.kind === 'talk') step = s.from < built ? (step === 'planned' ? 'planned' : 'understood') : 'handed'
-    else if (s.kind === null && slack > 0 && length > 30) {
-      const cut = Math.min(slack, length)
-      slack -= cut
-      length -= cut
-    }
     out[step] = (out[step] ?? 0) + length
   }
   return out
@@ -189,3 +167,7 @@ export function firstTry(run: Run): { passed: number; of: number } | null {
   return had.length ? { passed: had.filter((w) => w.tries === 1 && w.status === 'done').length, of: had.length } : null
 }
 export const openItems = (d: RunDiagnostic): number => d.done_when.filter((x) => x.pass === false).length
+/** How a point of the last check stands. */
+export const stateOf = (p: { pass: boolean | null; state?: PointState | null }): PointState => p.state ?? (p.pass === null ? 'unchecked' : p.pass ? 'passed' : 'wrong')
+/** The points of what you asked for that are not right, or that could not be checked. A point without a verdict was never looked at. */
+export const pointsOf = (d: RunDiagnostic, state: 'wrong' | 'unchecked'): number => d.done_when.filter((p) => (p.state || p.pass !== null) && stateOf(p) === state).length

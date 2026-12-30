@@ -2,7 +2,7 @@ import { clock, day } from '../../lib/when'
 import { idleBuilders, together } from './lanes'
 import { firstTry, openItems, timeOf } from './runModel'
 import type { Run } from './runModel'
-import { missingWords } from './recordRows'
+import { leftOut, missingWords } from './recordRows'
 import { capital, count, inWords, isLive, minutes, tag, listed, usd } from './words'
 
 export interface Head {
@@ -56,6 +56,7 @@ export function summaryHead(run: Run): Head {
 export function workHead(run: Run): Head {
   const built = run.flows.filter((w) => w.status === 'done').length
   const again = run.flows.filter((w) => (w.tries ?? 1) > 1)
+  if (run.flows.length === 0 && run.d.run.goes_on_from) return { h1: 'It built no workflow of its own.', sub: 'It went on with those of the run before it.' }
   if (run.flows.length === 0) return { h1: 'No workflow was planned.', sub: 'It ended before there was a plan.' }
   const why = again.length === 0 ? 'What each one took.' : `What each one took, and why ${again.length === 1 ? 'one of them needed another try' : `${inWords(again.length)} of them needed more than one try`}.`
   return { h1: `${count(run.flows.length, 'workflow')} planned, ${built} built.`, sub: why }
@@ -85,4 +86,8 @@ export function agentsHead(run: Run, agents: number): Head {
   return { h1: `${count(agents, 'agent')} made ${count(run.d.model_calls.length, 'call')}.`, sub: t.most === 2 ? `Two builders worked at the same time for ${minutes(t.two)} of the ${minutes(t.any)} of building.` : sub }
 }
 
-export const recordHead = (run: Run, rows: number): Head => ({ h1: `${count(rows, 'record')}. ${missingWords(run.d)}`, sub: 'Everything the app wrote down about this run, the newest first.' })
+export function recordHead(run: Run, rows: number): Head {
+  const out = leftOut(run)
+  const rest = out ? ` ${count(out, 'line')} that only ${out === 1 ? 'says' : 'say'} that an agent goes on or rests ${out === 1 ? 'is' : 'are'} left out; ${out === 1 ? 'it is' : 'they are'} in the file you can save.` : ''
+  return { h1: `${count(rows, 'record')}. ${missingWords(run.d)}`, sub: `The newest first.${rest}` }
+}

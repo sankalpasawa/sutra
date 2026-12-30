@@ -1,10 +1,10 @@
 /** The sums behind a run report: no minute counts twice, no number is made up, and long silences do not hide the work. */
-import type { Overview, RunDiagnostic } from '../api/diagnostics'
+import type { Overview, RunDiagnostic, StoppedBy } from '../api/diagnostics'
 import { adviceOf } from '../screens/reports/advice'
 import { againOf } from '../screens/reports/again'
 import { compareWords, linesOf, middleOf, pairsOf, sideOf } from '../screens/reports/compareRuns'
 import { axisOf, idleBuilders, lanesOf, together, waitedFor } from '../screens/reports/lanes'
-import { recordOf } from '../screens/reports/recordRows'
+import { missingWords, recordOf } from '../screens/reports/recordRows'
 import { at, firstTry, partsOf, readRun, stepTimes, testsOf, timeOf } from '../screens/reports/runModel'
 import { clip, heldUpBy, minutes, short, took, whose, whySentBack } from '../screens/reports/words'
 import live from '../test/fixtures/live/reports.json'
@@ -36,7 +36,10 @@ describe('time', () => {
   })
 
   it('tells the wait for you from a pause, and says nothing of a wait that is not in the record', () => {
-    const waited = paused(3600, (d) => Object.assign(d.totals, { wall_seconds: 4900, requester_wait_seconds: 3600 }))
+    const waited = paused(3600, (d) => {
+      Object.assign(d.totals, { wall_seconds: 4900, requester_wait_seconds: 3600 })
+      d.waits = [{ from: later(NOW.run.ended, -200), to: later(NOW.run.ended, 3400) }]
+    })
     expect(timeOf(readRun(waited))).toMatchObject({ you: 3600, pause: 22 })
     expect(timeOf(readRun(copy((d) => (d.totals.requester_wait_seconds = null)))).you).toBeNull()
   })
@@ -47,6 +50,19 @@ describe('time', () => {
     expect(axis.cuts.map((c) => c.label)).toEqual(['2 h without work'])
     expect(axis.x(at(NOW.run.started)!)).toBe(0)
     expect(axis.x(at(later(NOW.run.ended, 7200))!)).toBeCloseTo(100)
+  })
+
+  it('draws a wait that nobody ended, to the end of the run, and counts it to no step', () => {
+    const run = readRun(copy((d) => {
+      d.waits = [{ from: d.run.ended!, to: later(d.run.ended, 7200) }]
+      d.run.ended = later(d.run.ended, 7200)
+      Object.assign(d.totals, { wall_seconds: 8500, requester_wait_seconds: 7200 })
+    }))
+    expect(timeOf(run).you).toBe(7200)
+    expect(lanesOf(run).lanes[0]).toMatchObject({ who: { name: 'You' }, bars: [{ from: run.to - 7200, to: run.to }] })
+    expect(axisOf(run).cuts.map((c) => c.label)).toEqual(['2 h in which it waited for you'])
+    expect(Object.values(stepTimes(run)).reduce<number>((a, b) => a + (b ?? 0), 0)).toBe(1300)
+    expect(idleBuilders(run)).toEqual(idleBuilders(readRun(NOW)))
   })
 
   it('gives each builder a lane, with what it waited for', () => {
@@ -83,18 +99,39 @@ describe('work and money', () => {
     expect(firstTry(run)).toBeNull()
   })
 
+  it('counts nothing that an earlier run had finished', () => {
+    const run = readRun(copy((d) => (d.workflows[0]!.taken_over = true)))
+    expect(run.flows.map((w) => w.id)).not.toContain('W-1')
+    expect(testsOf(run)).toMatchObject({ ran: 6 })
+    expect(firstTry(run)).toEqual({ passed: 1, of: 2 })
+    expect(sideOf(run).workflows).toBe(3)
+    expect(recordOf(run).map((r) => r.text)).not.toContain('Began W1 Shop window')
+  })
+
+  it('puts the reason why the run ended before every other advice, and blames the plan for no lost connection', () => {
+    const first = (stopped_by: StoppedBy) => adviceOf(readRun(copy((d) => (d.run.stopped_by = stopped_by))))
+    expect(first('budget')[0]).toMatchObject({ title: 'Give it more money', why: 'It had $20.00 and ended before the work was done.', go: 'Begin with more money' })
+    expect(first('offline')[0]!.title).toBe('Look at your connection')
+    expect(first('signed_out')[0]!.title).toBe('Sign in to the model again')
+    for (const end of ['offline', 'signed_out', 'closed', 'budget'] as const) expect(first(end).map((a) => a.key)).not.toContain('cut')
+    expect(first('you')[0]!.key).toBe('again')
+    expect(first('fault').map((a) => a.why).join(' ')).not.toMatch(/right at once/)
+  })
+
   it('gives advice that comes from the record', () => {
     expect(adviceOf(readRun(NOW)).map((a) => a.key)).toEqual(['again', 'waits', 'model', 'cut', 'large', 'never'])
     expect(adviceOf(readRun(BEFORE)).map((a) => a.key)).not.toContain('again')
   })
 })
 
+/** What is different between the two, in the order of the page. */
+const LINES = ['Cost', 'Workflows', 'Passed at the first try', 'Calls', 'Tokens read and written', 'Tried again', 'Points still open']
 describe('two runs', () => {
   it('puts what is different first, and leaves out a line that one of them has no number for', () => {
     const [a, b] = [sideOf(readRun(NOW)), sideOf(readRun(BEFORE))]
     expect(compareWords(a, b)).toBe('It cost $0.35 more and took as long.')
     const lines = linesOf(a, b)
-    expect(lines.filter((l) => l.diff).map((l) => l.name)).toEqual(['Cost', 'Workflows', 'Passed at the first try', 'Calls'])
+    expect(lines.filter((l) => l.diff).map((l) => l.name)).toEqual(LINES)
     expect(linesOf({ ...a, tests: null }, b).map((l) => l.name)).not.toContain('Tests')
   })
 
@@ -123,6 +160,15 @@ describe('the list and the record', () => {
     expect(of('The rules of the house')).toEqual({ text: 'your answer, 36 min', yours: true })
     expect(of('A guide for new people')).toEqual({ text: 'the budget', yours: true })
     expect(of('A page for the bakery')).toBeNull()
+    const card = LIST.projects[0]!.runs[0]!
+    expect(heldUpBy({ ...card, stopped_by: 'you', waited_seconds: 11_580 })!.text).toBe('your answer, 3 h 13 min')
+    expect(heldUpBy({ ...card, stopped_by: 'you', waited_seconds: 0 })!.text).toBe('you stopped it')
+  })
+
+  it('says that nothing is missing only when nothing is', () => {
+    expect(missingWords(NOW)).toBe('2 things are not in the record.')
+    expect(missingWords(copy((d) => (d.gaps = [])))).toBe('1 thing is not in the record.')
+    expect(missingWords(copy((d) => Object.assign(d, { gaps: [], coverage: { dimensions: [], rows: [] } })))).toBe('None is missing.')
   })
 
   it('writes the record in the words of the app, the newest first, each with its number', () => {

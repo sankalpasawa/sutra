@@ -65,6 +65,7 @@ export function recordOf(run: Run): RecordRow[] {
   const { d } = run
   const names = flowNames(d)
   const had = new Map<string, string>()
+  const before = new Set(d.workflows.filter((w) => w.taken_over).map((w) => w.id))
   const rows: Array<Omit<RecordRow, 'no'>> = []
   const end: typeof rows = []
   for (const e of d.timeline) {
@@ -74,7 +75,7 @@ export function recordOf(run: Run): RecordRow[] {
       if (text) rows.push({ at: at(e.at), who: whose(e.who), text: line(text), whole: text, sort: 'message', fault: false })
       continue
     }
-    const said = eventText(e, names, had)
+    const said = before.has(e.who ?? '') ? null : eventText(e, names, had)
     if (said) (e.kind === 'run.ended' ? end : rows).push({ at: at(e.at), who: whose(e.who), text: said.text, sort: 'step', fault: said.fault ?? false })
   }
   for (const c of d.model_calls) {
@@ -91,11 +92,24 @@ export function recordOf(run: Run): RecordRow[] {
     .reverse()
 }
 
+/** How many events of the record have no line in the list: they only say that an agent goes on or rests. */
+export const leftOut = (run: Run): number => run.d.timeline.length - recordOf(run).filter((r) => r.sort === 'message' || r.sort === 'step').length
+
+/** What the app could not write down or could not check. */
+export function holesOf(d: RunDiagnostic): Array<{ what: string; text: string }> {
+  const thin = d.coverage.rows.flatMap((r) => {
+    const none = d.coverage.dimensions.filter((_, i) => r.cells[i] === 'miss')
+    return none.length ? [{ what: r.comp, text: `Not written down: ${none.join(', ')}.` }] : []
+  })
+  return [...d.gaps.map((g) => ({ what: g.area, text: g.text })), ...thin]
+}
+
 export type Show = 'all' | 'faults' | 'message' | 'call' | 'check' | 'file'
 export const isShown = (r: RecordRow, show: Show): boolean => show === 'all' || (show === 'faults' ? r.fault : show === 'message' ? r.sort === 'message' || r.sort === 'step' : r.sort === show)
 
 /** What the record does not hold, in words. */
 export function missingWords(d: RunDiagnostic): string {
   if (d.timeline_total > d.timeline.length) return `Only the first ${d.timeline.length.toLocaleString('en-US')} of ${count(d.timeline_total, 'event')} are listed.`
-  return d.gaps.length === 0 ? 'None is missing.' : `${count(d.gaps.length, 'thing')} could not be read or checked.`
+  const holes = holesOf(d).length
+  return holes === 0 ? 'None is missing.' : `${count(holes, 'thing')} ${holes === 1 ? 'is' : 'are'} not in the record.`
 }

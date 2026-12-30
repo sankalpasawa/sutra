@@ -26,12 +26,17 @@ export interface RunIssue {
   severity: Severity
 }
 
+/** How a point of the last check stands. The Reviewer's record says "did not pass" for the last two alike. */
+export type PointState = 'passed' | 'remark' | 'unchecked' | 'wrong'
+
 export interface RunCard {
   task_id: string
   run_id: string | null
   team_id: string
   team: string
   title: string
+  /** What was asked for. */
+  request?: string | null
   status: string
   outcome: string
   created_at: number | null
@@ -128,6 +133,8 @@ export interface WorkflowRow {
   outputs: string[]
   dependencies: string[]
   completion_check: string | null
+  /** It was finished when this run began, and this run did not touch it. */
+  taken_over?: boolean
   tries?: number | null
   tests?: { passed: number; failed: number; not_run: number } | null
   /** The tests that sent the work back to its builder. */
@@ -171,6 +178,7 @@ export interface CheckRow {
   group: string
   check: string
   verdict: string | null
+  state?: PointState | null
   pass: boolean | null
   note: string | null
   severity: string | null
@@ -208,6 +216,8 @@ export interface RunDiagnostic {
     stopped_by?: StoppedBy | null
     /** How many questions it asked you. */
     questions?: number | null
+    /** The run whose work this one took over: how many finished workflows were there, and how many this run built. */
+    goes_on_from?: { run_id: string; task_id: string | null; started_at: number | null; there: number; built: number } | null
     settings: Partial<Record<'artifact_library' | 'template_library' | 'run_templates' | 'auto_reuse' | 'memory', boolean>>
   }
   budget: { credits_used: number | null; credits_granted: number | null; usd_used: number | null; usd_limit: number | null; raises: number }
@@ -246,11 +256,15 @@ export interface RunDiagnostic {
     tokens_in: number | null
     tokens_out: number | null
     usd: number | null
+    /** The part of `usd` that the engine set aside for calls that were cut off and told no price. */
+    set_aside_usd?: number | null
     inference_seconds: number | null
     wall_seconds: number | null
     checks_seconds: number | null
     requester_wait_seconds: number | null
   }
+  /** From when to when it waited for you. */
+  waits?: { from: string; to: string }[]
   path: { id: string; label: string; tone: Tone; state: string; note: string }[]
   stages: StageRow[]
   model_calls: ModelCall[]
@@ -271,7 +285,7 @@ export interface RunDiagnostic {
   /** The last thing the Reviewer wrote about the result. */
   review_note?: string | null
   audit: { cycle: number | null; version: number | null; all_pass: boolean | null } | null
-  done_when: { item: unknown; criterion: string; pass: boolean | null }[]
+  done_when: { item: unknown; criterion: string; pass: boolean | null; state?: PointState | null }[]
   verification: Record<string, unknown> | null
   artifacts: { name: string; file: string | null; kind: string | null; deliverable: boolean; workflows: string[]; time: string | null; lifecycle: string[] }[]
   missing_artifacts: { name: string; workflow: string }[]

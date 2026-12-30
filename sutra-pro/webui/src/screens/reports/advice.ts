@@ -1,4 +1,4 @@
-import type { RunDiagnostic } from '../../api/diagnostics'
+import type { RunDiagnostic, StoppedBy } from '../../api/diagnostics'
 import { modelName } from '../settings/usage/usageWords'
 import { together, waitedFor } from './lanes'
 import { total } from './runModel'
@@ -14,6 +14,15 @@ export interface Advice {
   go?: string
 }
 const ENGINE = '/settings?group=engine'
+const HEALTH = { to: '/logs?tab=health', go: 'Open Health' }
+/** Why the run ended comes first: until that is put right, nothing else helps. */
+const ENDED: Record<Exclude<StoppedBy, 'you'>, (d: RunDiagnostic) => Omit<Advice, 'key'>> = {
+  budget: (d) => ({ title: 'Give it more money', why: `It had ${d.budget.usd_limit === null ? 'its budget' : usd(d.budget.usd_limit)} and ended before the work was done.`, to: ENGINE, go: 'Begin with more money' }),
+  signed_out: () => ({ title: 'Sign in to the model again', why: 'The model was signed out, so no call could be made any more.', to: '/settings?group=models', go: 'Look at your models' }),
+  offline: () => ({ title: 'Look at your connection', why: 'This computer could not reach the model.', ...HEALTH }),
+  closed: () => ({ title: 'Leave the app open while it works', why: 'The app was closed before the work was done.' }),
+  fault: () => ({ title: 'Look at Health', why: 'It broke off by itself. Health says whether something on this computer is in the way.', ...HEALTH }),
+}
 const LARGE = 150_000
 const LONG_WAIT = 300
 
@@ -24,13 +33,15 @@ const price = (dollars: number | null, seconds: number | null): string => [dolla
 export function adviceOf(run: Run): Advice[] {
   const d: RunDiagnostic = run.d
   const out: Advice[] = []
+  const end = d.run.stopped_by
+  if (end && end !== 'you') out.push({ key: end, ...ENDED[end](d) })
   const waited = d.totals.requester_wait_seconds ?? 0
   if (waited > 60) out.push({ key: 'you', title: 'Say what it asked you in your first words', why: `It waited ${minutes(waited)} for your answer. You can also choose what it may decide by itself.`, to: ENGINE, go: 'Choose it' })
   const again = run.flows.filter((w) => (w.tries ?? 1) > 1)
   if (again.length) {
     const known = again.flatMap((w) => run.repairs.get(w.id) ?? [])
     const cost = price(total(known.map((r) => r.usd)), total(known.map((r) => r.seconds)))
-    out.push({ key: 'again', title: `Say more about ${some(again.map((w) => w.id))}`, why: `${capital(inWords(again.length))} ${again.length === 1 ? 'workflow' : 'workflows'} needed more than one try.${cost ? ` The repairs took ${cost}.` : ''} Tell it what the failed tests found, and it is right at once.` })
+    out.push({ key: 'again', title: `Say more about ${some(again.map((w) => w.id))}`, why: `${capital(inWords(again.length))} ${again.length === 1 ? 'workflow' : 'workflows'} needed more than one try.${cost ? ` The repairs took ${cost}.` : ''} Tell it what the failed tests found.` })
   }
   const idle = run.flows.flatMap((w) => {
     const wait = waitedFor(run, w.id)
@@ -43,7 +54,8 @@ export function adviceOf(run: Run): Advice[] {
   const other = run.flows.filter((w) => w.off_plan_models.length > 0)
   if (other.length) out.push({ key: 'model', title: 'Look at your models', why: `${some(other.map((w) => w.id))} ran with ${listed([...new Set(other.flatMap((w) => w.off_plan_models.map(modelName)))])}, which was not planned. The planned model was perhaps not there.`, to: '/settings?group=models', go: 'Open Models' })
   const cut = d.model_calls.filter((c) => !c.ok)
-  if (cut.length) out.push({ key: 'cut', title: 'Look at the limits of your plan', why: `${capital(inWords(cut.length))} ${cut.length === 1 ? 'call' : 'calls'} did not finish.${price(null, total(cut.map((c) => c.seconds))) ? ` They took ${price(null, total(cut.map((c) => c.seconds)))}.` : ''}`, to: '/settings?group=usage', go: 'Open Usage' })
+  // where the end of the run says why its calls broke off, the plan has nothing to do with it
+  if (cut.length && (!end || end === 'fault')) out.push({ key: 'cut', title: 'See whether your plan reached a limit', why: `${capital(inWords(cut.length))} ${cut.length === 1 ? 'call' : 'calls'} did not finish${price(null, total(cut.map((c) => c.seconds))) ? `, after ${price(null, total(cut.map((c) => c.seconds)))}` : ''}. The record does not say why; a limit of your plan is one possible cause.`, to: '/settings?group=usage', go: 'Open Usage' })
   const large = d.model_calls.filter((c) => (c.tokens_in ?? 0) > LARGE)
   if (large.length) out.push({ key: 'large', title: 'Give it fewer and smaller files', why: `${capital(inWords(large.length))} ${large.length === 1 ? 'call' : 'calls'} read more than 150,000 tokens${large.length === 1 ? '' : ' each'}${total(large.map((c) => c.usd)) ? `, for ${usd(total(large.map((c) => c.usd))!)}${large.length === 1 ? '' : ' together'}` : ''}.` })
   const never = run.flows.filter((w) => ['held', 'blocked', 'registered'].includes(w.status ?? ''))

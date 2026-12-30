@@ -133,6 +133,10 @@
   .rr-work .k-tr > :nth-child(7) { display: none; }
   .rr-work .k-tr .k-ell { white-space: normal; }
 }
+/* six views and a panel leave little of the bar: the name of the run keeps its place, the way back stands in the menu */
+.k-screen:has(> .k-side) > .k-pg:has(.rr) > .k-tb > .k-row:has(.k-crumb) { display: none; }
+.k-pg:has(.rr) > .k-tb > .k-ttl { flex: 0 1 auto; min-width: 80px; }
+.rr-nos { display: flex; flex-wrap: wrap; gap: 0 10px; }
 @media (max-width: 1240px) {
   /* the page keeps its width, and the column at the right lies over it */
   .k-screen:has(.rr) > .k-side { position: absolute; inset: 0 0 0 auto; z-index: 10; max-width: 100%; box-shadow: var(--shadow); }
