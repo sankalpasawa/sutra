@@ -10,6 +10,7 @@
 
 Reads need no token, as everywhere; the write needs the launch token. Errors are the app's envelope.
 """
+from pathlib import Path
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -18,6 +19,7 @@ from pydantic import BaseModel, ConfigDict
 from sutra_app.orchestrator.api.deps import RedactedJSONResponse, require_token, services_of
 from sutra_app.orchestrator.db import run_blocking
 from sutra_app.orchestrator.errors import NotFound
+from sutra_app.orchestrator.run_figures import RunFiles
 from sutra_app.orchestrator.work import WorkService
 
 __all__ = ["build_router", "TagsBody"]
@@ -36,8 +38,11 @@ async def work_enabled(request: Request) -> None:
 
 
 def _service(request: Request) -> WorkService:
-    services = services_of(request)
-    return WorkService(services.db, redact=getattr(services.redact, "scrub", None), projects=bool(services.settings.nodes_v1), clock=services.clock)
+    """The service of one request. What it read of the run folders is kept with the app."""
+    services, state = services_of(request), request.app.state
+    if getattr(state, "run_files", None) is None:
+        state.run_files = RunFiles()
+    return WorkService(services.db, redact=getattr(services.redact, "scrub", None), projects=bool(services.settings.nodes_v1), clock=services.clock, data_dir=Path(services.settings.data_dir), files=state.run_files)
 
 
 def _json(request: Request, data: Any, status: int = 200) -> RedactedJSONResponse:

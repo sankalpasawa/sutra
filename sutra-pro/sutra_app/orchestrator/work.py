@@ -17,6 +17,7 @@ import re
 import sqlite3
 import unicodedata
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from sutra_app.orchestrator.budgets import chain_spend, project_spend
@@ -25,6 +26,7 @@ from sutra_app.orchestrator.errors import AppError, NotFound
 from sutra_app.orchestrator.models import PROJECT_FINAL
 from sutra_app.orchestrator.ids import Clock, SystemClock, iso_z
 from sutra_app.orchestrator.owner_words import hidden_text_refusal, refusal
+from sutra_app.orchestrator.run_figures import RunFiles, spent
 
 __all__ = ["WorkService", "TAG_MAX", "TAGS_PER_ITEM", "STATUS_WORDS", "STATES", "clean_tags"]
 
@@ -79,8 +81,10 @@ def clean_tags(raw: Any, redact: Callable[[str], str] | None = None) -> list[str
 
 
 class WorkService:
-    def __init__(self, db: Database, *, redact: Callable[[str], str] | None = None, projects: bool = False, clock: Clock | None = None) -> None:
+    def __init__(self, db: Database, *, redact: Callable[[str], str] | None = None, projects: bool = False, clock: Clock | None = None, data_dir: Path | None = None, files: RunFiles | None = None) -> None:
         self.db = db
+        self.data_dir = data_dir                # where the run folders are; without it the figures come from the rows alone
+        self.files = files or RunFiles()
         self.clock = clock or SystemClock()     # "now" for a project that has not ended (D611)
         self.redact = redact
         self.projects = projects                # the multi-agent nodes are on: projects are in the list and have a summary
@@ -92,6 +96,13 @@ class WorkService:
         conn = self.db.conn()
         conn.create_function("fold", 1, fold, deterministic=True)
         return conn
+
+    def _folder(self, home: str | None, run_id: str | None) -> Path | None:
+        return self.data_dir / home / "runs" / run_id if self.data_dir is not None and home and run_id else None
+
+    def _cost(self, folder: Path | None, reported: float | None) -> float | None:
+        """What a task cost, as its run report says it (`run_figures.spent`)."""
+        return spent(reported, self.files.usd(folder) if folder is not None else None)[0]
 
     def _filters(self, tag: str, q: str, status: str, state: str = "") -> tuple[str, tuple[str, list[Any]], tuple[str, list[Any]] | None]:
         """The ONE place the list's filters are written (`items` and `count` both read it): `(prefix, tasks, projects)`. `prefix` is the `WITH RECURSIVE chain` that finds every attempt of a project's
@@ -148,17 +159,17 @@ class WorkService:
 
     def items(self, *, tag: str = "", q: str = "", status: str = "", state: str = "", limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
         """Everything Sutra did, newest first: each `{kind, id, title, request, status, status_word, team, created_at, started_at, ended_at, usd, tags, link}`, a task's also with `dept` (its team's id, beside `team`, its name) and `archived` (that team was merged into another).
-        `request` is what the owner wrote (a project's is in its planner's task), `usd` what the provider reported at API prices (None when it reported nothing).
+        `request` is what the owner wrote (a project's is in its planner's task), `usd` what it cost at API prices (None when nobody reported anything). The length and the cost of a task are those of its run report (`run_figures`): `started_at` and `ended_at` are its first and its last moment there.
         The filters are `_filters`'; a task that is any attempt of a project's step is not listed on its own: it is under its project. The filtering and the paging are done by the database; only
         the page's own tags are read afterwards."""
         conn = self._conn()
         prefix, (task_where, task_args), project_filter = self._filters(tag, q, status, state)
         want = max(0, int(offset)) + max(1, min(int(limit), LIMIT_MAX))
         rows: list[dict[str, Any]] = []
-        sql = (prefix + "SELECT t.id AS id, t.title AS title, t.user_text AS request, t.status AS status, t.created_at AS created_at, t.started_at AS started_at, t.ended_at AS ended_at, COALESCE(o.name, t.dept_id) AS team, t.dept_id AS dept, o.state AS team_state "
-               "FROM tasks t LEFT JOIN org_nodes o ON o.id = t.dept_id WHERE 1 = 1" + task_where + " ORDER BY t.created_at DESC, t.id LIMIT ?")
+        sql = (prefix + "SELECT t.id AS id, t.title AS title, t.user_text AS request, t.status AS status, t.created_at AS created_at, t.started_at AS started_at, t.ended_at AS ended_at, COALESCE(o.name, t.dept_id) AS team, t.dept_id AS dept, o.state AS team_state, t.run_id AS run_id, d.home_dir AS home "
+               "FROM tasks t LEFT JOIN org_nodes o ON o.id = t.dept_id LEFT JOIN departments d ON d.id = t.dept_id WHERE 1 = 1" + task_where + " ORDER BY t.created_at DESC, t.id LIMIT ?")
         for r in conn.execute(sql, (*task_args, want)):
-            rows.append({"kind": "task", "id": r["id"], "title": r["title"], "request": r["request"], "status": r["status"], "created_at": r["created_at"], "started_at": r["started_at"], "ended_at": r["ended_at"], "team": r["team"], "dept": r["dept"], "archived": r["team_state"] == "archived",
+            rows.append({"kind": "task", "id": r["id"], "title": r["title"], "request": r["request"], "status": r["status"], "created_at": r["created_at"], "started_at": r["started_at"], "ended_at": r["ended_at"], "team": r["team"], "dept": r["dept"], "archived": r["team_state"] == "archived", "folder": self._folder(r["home"], r["run_id"]),
                          "link": f"/d/{r['dept']}/"})
         if project_filter is not None:
             project_where, project_args = project_filter
@@ -169,17 +180,22 @@ class WorkService:
         rows.sort(key=lambda r: (-int(r["created_at"]), r["id"]))
         page = rows[max(0, int(offset)): want]
         tags: dict[tuple[str, str], list[str]] = {}
-        spent: dict[str, float | None] = {r["id"]: project_spend(conn, r["id"])[1] or None for r in page if r["kind"] == "project"}
+        spent_usd: dict[str, float | None] = {r["id"]: project_spend(conn, r["id"])[1] or None for r in page if r["kind"] == "project"}
         ids = [r["id"] for r in page]
         for start in range(0, len(ids), 400):
             chunk = ids[start:start + 400]
-            spent.update({r["task_id"]: r["usd"] for r in conn.execute(f"SELECT task_id, sum(usd) AS usd FROM usage_ledger WHERE provider != 'stub' AND task_id IN ({','.join('?' * len(chunk))}) GROUP BY task_id", chunk)})
+            spent_usd.update({r["task_id"]: r["usd"] for r in conn.execute(f"SELECT task_id, sum(usd) AS usd FROM usage_ledger WHERE provider != 'stub' AND task_id IN ({','.join('?' * len(chunk))}) GROUP BY task_id", chunk)})
             for t in conn.execute(f"SELECT item_kind, item_id, tag FROM work_tags WHERE item_id IN ({','.join('?' * len(chunk))}) ORDER BY tag", chunk):
                 tags.setdefault((t["item_kind"], t["item_id"]), []).append(t["tag"])
+        for r in page:
+            if (folder := r.get("folder")) is not None:
+                began, last = self.files.times(folder)
+                r["began"], r["last"] = began, last if r["ended_at"] is not None else None
+                spent_usd[r["id"]] = self._cost(folder, spent_usd.get(r["id"]))
         return [{"kind": r["kind"], "id": r["id"], "title": r["title"], "request": r["request"][:REQUEST_CHARS], "status": r["status"], "status_word": STATUS_WORDS.get(r["status"], r["status"]), "team": r["team"],
                  **({"dept": r["dept"], "archived": r["archived"]} if r["kind"] == "task" else {}), "created_at": iso_z(r["created_at"]),
-                 "started_at": iso_z(r["started_at"]) if r["started_at"] is not None else None, "usd": round(spent[r["id"]], 6) if spent.get(r["id"]) else None,
-                 "ended_at": iso_z(r["ended_at"]) if r["ended_at"] is not None else None, "tags": tags.get((r["kind"], r["id"]), []), "link": r["link"]} for r in page]
+                 "started_at": r.get("began") or (iso_z(r["started_at"]) if r["started_at"] is not None else None), "usd": round(spent_usd[r["id"]], 6) if spent_usd.get(r["id"]) else None,
+                 "ended_at": r.get("last") or (iso_z(r["ended_at"]) if r["ended_at"] is not None else None), "tags": tags.get((r["kind"], r["id"]), []), "link": r["link"]} for r in page]
 
     def count(self, *, tag: str = "", q: str = "", status: str = "", state: str = "") -> int:
         """How many items `items` would list over all its pages for the same filters (the same `_filters`, the same chain exclusion, tasks and, with the nodes on, projects). No paging."""
@@ -195,15 +211,15 @@ class WorkService:
         """The same list without a state picked, in figures: `{states: {live, ask, done, stopped}, usd, since}`. `since` is when the first of them was asked for (None for an empty list)."""
         conn = self._conn()
         prefix, (task_where, task_args), project_filter = self._filters(tag, q, "")
-        rows = conn.execute(prefix + "SELECT t.status AS status, count(*) AS n, min(t.created_at) AS since, sum((SELECT sum(u.usd) FROM usage_ledger u WHERE u.task_id = t.id AND u.provider != 'stub')) AS usd "
-                            "FROM tasks t WHERE 1 = 1" + task_where + " GROUP BY t.status", task_args).fetchall()
-        found = [(r["status"], r["n"], r["since"], r["usd"] or 0.0) for r in rows]
+        rows = conn.execute(prefix + "SELECT t.status AS status, t.created_at AS since, t.run_id AS run_id, d.home_dir AS home, (SELECT sum(u.usd) FROM usage_ledger u WHERE u.task_id = t.id AND u.provider != 'stub') AS usd "
+                            "FROM tasks t LEFT JOIN departments d ON d.id = t.dept_id WHERE 1 = 1" + task_where, task_args).fetchall()
+        found = [(r["status"], r["since"], self._cost(self._folder(r["home"], r["run_id"]), r["usd"]) or 0.0) for r in rows]
         if project_filter is not None:
             project_where, project_args = project_filter
             for r in conn.execute("SELECT p.id AS id, p.status AS status, p.created_at AS since FROM projects p WHERE 1 = 1" + project_where, project_args).fetchall():
-                found.append((r["status"], 1, r["since"], project_spend(conn, r["id"])[1] or 0.0))
-        return {"states": {state: sum(n for status, n, _, _ in found if status in raw) for state, raw in STATES.items()},
-                "usd": round(sum(usd for _, _, _, usd in found), 6), "since": iso_z(min(since for _, _, since, _ in found)) if found else None}
+                found.append((r["status"], r["since"], project_spend(conn, r["id"])[1] or 0.0))
+        return {"states": {state: sum(status in raw for status, _, _ in found) for state, raw in STATES.items()},
+                "usd": round(sum(usd for _, _, usd in found), 6), "since": iso_z(min(since for _, since, _ in found)) if found else None}
 
     def all_tags(self) -> list[dict[str, Any]]:
         """Every tag in use with how many items carry it, most used first (for the page's filter)."""

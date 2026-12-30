@@ -8,7 +8,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-__all__ = ["CHECK_ROWS", "check_rows", "tries_of", "first_try", "stopped_by", "questions_asked", "review_note"]
+__all__ = ["CHECK_ROWS", "check_rows", "tries_of", "first_try", "stopped_by", "questions_asked", "review_note", "point_state"]
 
 CHECK_ROWS = 3000                          # the report keeps the first N check results (one run holds a few hundred)
 SENT_BACK = 5
@@ -73,7 +73,7 @@ def tries_of(workflow: dict[str, Any], rows: list[dict[str, Any]]) -> dict[str, 
 
 def first_try(workflows: list[dict[str, Any]]) -> dict[str, int] | None:
     """How many of the workflows that a builder had were right at once. None when no builder began."""
-    had = [w for w in workflows if w.get("tries") and w.get("status") != "superseded"]
+    had = [w for w in workflows if w.get("tries") and w.get("status") != "superseded" and not w.get("taken_over")]
     return {"passed": sum(w["tries"] == 1 and w["status"] == "done" for w in had), "of": len(had)} if had else None
 
 
@@ -85,9 +85,23 @@ def stopped_by(status: str, outcome: str) -> str | None:
     return found or ("you" if status == "cancelled" else "fault" if status == "crashed" else None)
 
 
-def questions_asked(summary: dict[str, Any]) -> int | None:
+def questions_asked(summary: dict[str, Any], clock: dict[str, Any]) -> int | None:
+    """How often the run asked the owner. The summary holds the questions that were answered; one more was asked when it waited to the last."""
     asked = summary.get("questions_to_user")
-    return len(asked) if isinstance(asked, list) else None
+    return len(asked) + int(clock["asks"] and len(clock["waits"]) > len(asked)) if isinstance(asked, list) else None
+
+
+def point_state(verdict: Any, passed: Any) -> str | None:
+    """How a point of the last check stands, in one of four words: 'passed', 'remark' (passed, with a remark), 'unchecked' (it could not be checked) or
+    'wrong'. The Reviewer writes `pass: false` for the last two alike. None when it says nothing."""
+    word = verdict.upper() if isinstance(verdict, str) else ""
+    if word in ("PASS", "PASS_WITH_WARNING"):
+        return "passed" if word == "PASS" else "remark"
+    if word in ("BLOCKED_BY_EVIDENCE", "TO_BE_CONFIRMED"):
+        return "unchecked"
+    if word:
+        return "passed" if passed is True else "wrong"
+    return None if not isinstance(passed, bool) else "passed" if passed else "wrong"
 
 
 def review_note(events: list[dict[str, Any]]) -> str | None:

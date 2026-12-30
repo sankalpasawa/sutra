@@ -3,6 +3,8 @@
 The reader builds every number from the tasks rows and the run folder, says "not recorded" (None) instead of 0, keeps recovered attempts and
 missing evidence apart from open failures, never reads a prompt or a reply, and writes nothing."""
 import json
+import shutil
+from datetime import datetime
 from pathlib import Path
 
 import pytest
@@ -253,7 +255,7 @@ def test_tries_come_from_the_attempts_and_the_checks_that_sent_the_work_back(tmp
 def test_the_card_counts_first_tries_waits_and_failed_checks_and_leaves_out_what_was_replaced(tmp_path):
     card = overview([diagnose_run(_task(), "Web", _write_tries(tmp_path / "run"))])["projects"][0]["runs"][0]
     assert card["first_try"] == {"passed": 1, "of": 3} and card["workflows"] == 4 and card["failed_checks"] == 1
-    assert card["waited_seconds"] is None and card["stopped_by"] is None
+    assert card["waited_seconds"] == 0 and card["stopped_by"] is None                              # its events hold the states of Identity: it did not wait
     bare = overview([diagnose_run(_task("crashed"), "Web", tmp_path / "missing")])["projects"][0]["runs"][0]
     assert bare["first_try"] is None and bare["stopped_by"] == "fault"
 
@@ -284,3 +286,135 @@ def test_a_builders_own_state_carries_its_workflow(tmp_path):
     with (folder / "events.jsonl").open("a", encoding="utf-8") as f:
         f.write("\n" + json.dumps({"t": "node", "at": "2026-12-01T10:02:00Z", "step": "W-1", "status": "fault", "detail": "held"}))
     assert [(r["who"], r["status"]) for r in diagnose_run(_task(), "Web", folder)["timeline"]][-1] == ("W-1", "fault")
+
+
+# ---- one truth for a run: how long, how long it waited, what it cost ------------------------------------------------------------------
+
+def _events(folder: Path, *rows: dict) -> None:
+    (folder / "events.jsonl").write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+
+
+def _asks(at: str, status: str = "waiting_on_you") -> dict:
+    return {"t": "node", "at": f"2026-12-01T{at}Z", "fn": "identity", "status": status}
+
+
+STARTED = {"t": "run.started", "at": "2026-12-01T10:00:00Z", "seed": "none"}
+ENDED = {"t": "run.ended", "at": "2026-12-01T14:00:00Z", "status": "stopped"}
+
+
+@pytest.mark.parametrize("last", [[ENDED], [_asks("13:59:57", "idle"), ENDED]])
+def test_the_wait_that_is_open_when_the_run_ends_counts_until_the_end(tmp_path, last):
+    folder = _write_run(tmp_path / "run", status="stopped")
+    _events(folder, STARTED, _asks("10:10:00"), _asks("10:12:00", "running"), _asks("11:00:00"), *last)
+    (folder / "timing.json").write_text(json.dumps({"wall_seconds": 3600.0, "requester_wait_seconds": 120.0, "checks_seconds": 7.0}), encoding="utf-8")
+    (folder / "summary.json").write_text(json.dumps({"questions_to_user": [{"kind": "send"}]}), encoding="utf-8")
+    d = diagnose_run(_task("stopped"), "Web", folder)
+    assert d["totals"]["wall_seconds"] == 14400 and d["totals"]["requester_wait_seconds"] == pytest.approx(120 + 10800, abs=3)
+    assert d["totals"]["checks_seconds"] == 7.0 and d["waits"][0] == {"from": "2026-12-01T10:10:00Z", "to": "2026-12-01T10:12:00Z"}
+    assert d["run"]["questions"] == 2                                                             # the one that nobody answered is a question too
+
+
+def test_a_run_that_broke_off_ends_at_its_last_sign_of_life_and_one_that_goes_on_has_no_end(tmp_path):
+    folder = _write_run(tmp_path / "run")
+    _events(folder, STARTED, {"t": "heartbeat", "at": "2026-12-01T10:30:00Z"})
+    broken = diagnose_run(_task("crashed", ended_at=999999), "Web", folder)
+    assert broken["totals"]["wall_seconds"] == 1800 and broken["run"]["ended"] == "2026-12-01T10:30:00Z"
+    assert broken["totals"]["requester_wait_seconds"] is None                                      # no state of Identity, and timing.json does not say
+    live = diagnose_run(_task("running", ended_at=None), "Web", folder)
+    assert live["totals"]["wall_seconds"] == 1800 and live["run"]["ended"] is None
+
+
+def _with_budget(folder: Path, **usd) -> Path:
+    (folder / "summary.json").write_text(json.dumps({"budget": {"usd": usd}}), encoding="utf-8")
+    return folder
+
+
+def test_the_amount_is_what_the_engine_counted_with_what_it_set_aside_for_calls_that_were_cut_off(tmp_path):
+    folder = _with_budget(_write_run(tmp_path / "run"), used=3.75, limit=4.0)
+    totals = diagnose_run(_task(), "Web", folder)["totals"]
+    assert totals["usd"] == 3.75 and totals["set_aside_usd"] == pytest.approx(2.0)
+    assert overview([diagnose_run(_task(), "Web", folder)])["projects"][0]["runs"][0]["usd"] == 3.75
+    early = diagnose_run(_task(), "Web", _with_budget(folder, used=1.0, limit=4.0))["totals"]     # an early engine did not count every call
+    assert early["usd"] == pytest.approx(1.75) and early["set_aside_usd"] is None
+
+
+def test_a_call_that_was_cut_off_and_told_its_price_counts(tmp_path):
+    folder = _write_run(tmp_path / "run")
+    _events(folder, STARTED, {"t": "usage", "at": "2026-12-01T10:02:00Z", "fn": "W-1", "step": "W-1", "model": "claude-opus-5-6", "usd": 0.5, "seconds": 3.0, "ok": False}, ENDED)
+    d = diagnose_run(_task(), "Web", folder)
+    assert d["totals"]["usd"] == 0.5 and d["models"][0]["usd"] == 0.5 and d["stages"][0]["usd"] == 0.5 and d["workflows"][0]["usd"] == 0.5
+
+
+# ---- a run that goes on from an earlier one --------------------------------------------------------------------------------------------
+
+def _local(iso: str) -> str:
+    return datetime.fromisoformat(iso).astimezone().replace(tzinfo=None).isoformat()
+
+
+def _continued(root: Path) -> Path:
+    """The earlier run built W-1 and W-2 and asked one thing; this one built W-3, asked nothing, and ended before its last check."""
+    before = _write_run(root / "j2-20261130-090000-aaaa")
+    atoms = lambda wid, tries: [{"id": f"{wid}.a1", "attempts": tries, "results": [{"pass": True}, {"pass": tries == 1}]}]
+    old = [{"id": "W-1", "name": "read", "status": "done", "atoms": atoms("W-1", 2), "outputs": ["read.txt"]}, {"id": "W-2", "name": "sum", "status": "failed", "atoms": atoms("W-2", 3)}]
+    summary = {"run": "20261130-090000-aaaa", "questions_to_user": [{"kind": "send"}], "budget": {"used": 100, "granted": 400, "usd": {"used": 9.0, "limit": 20.0}},
+               "audits": [{"cycle": 1, "verdicts": []}], "realization": {"proposal_brief": [{"name": "read"}, {"name": "never built"}]}}
+    (before / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+    (before / "workflows.json").write_text(json.dumps(old), encoding="utf-8")
+    folder = _write_run(root / "j2-20261201-100000-aaaa")                                          # its audits.json is the copy of the earlier one
+    _events(folder, {**STARTED, "seed": "rehydrated"},
+            {"t": "say", "at": "2026-12-01T10:00:01Z", "who": "system", "text": "Continuing from run j2-20261130-090000-aaaa: the team keeps its charter."},
+            {"t": "step", "at": "2026-12-01T10:00:01Z", "step": "W-1", "status": "filed"}, {"t": "step", "at": "2026-12-01T10:01:00Z", "step": "W-3", "status": "running"},
+            {"t": "usage", "at": "2026-12-01T10:02:00Z", "fn": "W-3", "step": "W-3", "usd": 1.5, "ok": True}, {**ENDED, "at": "2026-12-01T10:05:00Z"})
+    (folder / "workflows.json").write_text(json.dumps([*old, {"id": "W-3", "name": "page", "status": "done", "atoms": atoms("W-3", 1), "outputs": ["page.html"]}]), encoding="utf-8")
+    (folder / "summary.json").write_text(json.dumps({**summary, "run": "20261201-100000-aaaa", "budget": {"used": 130, "granted": 400, "usd": {"used": 1.5, "limit": 20.0}},
+                                                     "done_when": [{"item": 1, "criterion": "x", "pass": False}]}), encoding="utf-8")
+    check = lambda atom, at: {"atom": atom, "check": "c", "pass": False, "attempt": 1, "t": _local(at)}
+    (folder / "receipts.jsonl").write_text("\n".join(json.dumps(r) for r in [check("W-1.a1", "2026-11-30T09:10:00+00:00"), check("W-3.a1", "2026-12-01T10:03:00+00:00")]), encoding="utf-8")
+    files = [{"file": "read.txt", "time": _local("2026-12-01T10:00:00+00:00"), "workflows": ["W-1"]}, {"file": "page.html", "time": _local("2026-12-01T10:04:00+00:00"), "workflows": ["W-3"]}]
+    (folder / "artifacts.json").write_text(json.dumps({"rows": files}), encoding="utf-8")
+    return folder
+
+
+def test_a_run_that_goes_on_counts_what_it_did_itself_and_names_the_run_before_it(tmp_path):
+    task = _task("stopped", runs={"j2-20261130-090000-aaaa": {"id": "tsk_000000000009", "started_at": 5}})
+    d = diagnose_run(task, "Web", _continued(tmp_path))
+    assert d["run"]["goes_on_from"] == {"run_id": "j2-20261130-090000-aaaa", "task_id": "tsk_000000000009", "started_at": 5, "there": 1, "built": 1}
+    assert [w["taken_over"] for w in d["workflows"]] == [True, True, False]
+    assert [r["workflow"] for r in d["check_runs"]] == ["W-3"] and [a["file"] for a in d["artifacts"]] == ["page.html"] and d["missing_artifacts"] == []
+    assert d["run"]["questions"] == 0 and d["audit"] is None and d["checks"] == [] and d["done_when"][0]["pass"] is None
+    assert d["budget"]["credits_used"] is None and d["totals"]["usd"] == 1.5 and d["timing"]["by_step"] == [] and d["totals"]["checks_seconds"] is None
+    assert [s["name"] for s in d["plan"]["suggested"]] == ["page"]
+    assert not {"workflow_failed", "review_failed_checks", "build_retries"} & {f["rule"] for f in d["findings"]}
+    card = overview([d])["projects"][0]["runs"][0]
+    assert card["first_try"] == {"passed": 1, "of": 1} and card["workflows"] == 1 and card["failed_checks"] == 0
+
+
+def test_without_the_folder_of_the_run_before_it_nobody_says_how_many_questions_it_asked(tmp_path):
+    folder = _continued(tmp_path)
+    shutil.rmtree(tmp_path / "j2-20261130-090000-aaaa")
+    d = diagnose_run(_task("stopped"), "Web", folder)
+    assert d["run"]["questions"] is None and d["run"]["goes_on_from"]["there"] == 1 and d["run"]["goes_on_from"]["task_id"] is None
+
+
+# ---- the last check: the Reviewer decides, and a point has one of four words ------------------------------------------------------------
+
+def _audit(folder: Path, all_pass, *verdicts: tuple) -> dict:
+    rows = [{"id": f"F-{i}", "item": i, "criterion": f"point {i}", "verdict": v, "pass": p} for i, (v, p) in enumerate(verdicts, 1)]
+    (folder / "audits.json").write_text(json.dumps([{"cycle": 1, "all_pass": all_pass, "results": rows, "extra_issues": [{"title": "a remark", "verdict": "PASS_WITH_WARNING"}]}]), encoding="utf-8")
+    (folder / "summary.json").write_text(json.dumps({"done_when": [{"item": r["item"], "criterion": r["criterion"], "pass": r["pass"]} for r in rows]}), encoding="utf-8")
+    return diagnose_run(_task(), "Web", folder)
+
+
+def test_the_word_of_the_reviewer_decides_and_a_remark_is_no_fault(tmp_path):
+    d = _audit(_write_run(tmp_path / "run"), True, ("PASS", True), ("PASS_WITH_WARNING", True))
+    assert d["audit"]["all_pass"] is True and [c["state"] for c in d["checks"]] == ["passed", "remark", "remark"]
+    assert not [f for f in d["findings"] if f["rule"].startswith("review_")]
+
+
+def test_a_point_that_could_not_be_checked_is_not_a_point_that_is_wrong(tmp_path):
+    folder = _write_run(tmp_path / "run")
+    d = _audit(folder, False, ("PASS", True), ("BLOCKED_BY_EVIDENCE", False), ("TO_BE_CONFIRMED", False))
+    assert [c["state"] for c in d["checks"]][:3] == ["passed", "unchecked", "unchecked"] and [p["state"] for p in d["done_when"]] == ["passed", "unchecked", "unchecked"]
+    assert {f["rule"]: f["status"] for f in d["findings"] if f["rule"].startswith("review_")} == {"review_could_not_check": "Not verified"}
+    both = {f["rule"]: f["actual"] for f in _audit(folder, False, ("NEEDS_REVISION", False), ("BLOCKED_BY_EVIDENCE", False))["findings"]}
+    assert both["review_failed_checks"] == "F-1: point 1" and both["review_could_not_check"] == "F-2: point 2"

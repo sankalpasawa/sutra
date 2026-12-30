@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from orchestrator.projects_rig import PRig  # noqa: F401
 from orchestrator.test_projects_adopt import BASE, HEADERS, make_app
 
+from sutra_app.orchestrator.diagnostics import DiagnosticsReader
 from sutra_app.orchestrator.errors import AppError, NotFound
 from sutra_app.orchestrator.work import TAG_MAX, TAGS_PER_ITEM, WorkService, clean_tags
 
@@ -414,3 +415,25 @@ def test_a_final_project_with_no_end_time_does_not_grow_with_the_clock(rig, stat
     rig.sql("UPDATE projects SET status = ?, ended_at = NULL WHERE id = ?", status, pid)
     summary = WorkService(rig.t.db, projects=True, clock=At(start + 7200)).summary(pid)
     assert summary["minutes"] == 5 and "so far" not in used_line(summary) and "to the end" in used_line(summary)
+
+
+# ---- the length and the cost of a task are those of its run report (D896) --------------------------------------------------------------
+def test_work_says_the_same_length_and_the_same_amount_as_the_run_report(rig, settings):
+    task, run_id = rig.t.new("web", "A page for my cafe").id, "j2-20261201-100000-aaaa"
+    home = rig.t.db.conn().execute("SELECT home_dir FROM departments WHERE id = 'web'").fetchone()[0]
+    with rig.t.db.tx() as tx:
+        tx.conn.execute("UPDATE tasks SET status = 'crashed', run_id = ?, started_at = ?, ended_at = ? WHERE id = ?", (run_id, T0, T0 + 9000, task))
+        tx.conn.execute("INSERT INTO usage_ledger(at, provider, purpose, task_id, usd) VALUES (?, 'claude', 'agent_turn', ?, 17.29)", (T0, task))
+    folder = settings.data_dir / home / "runs" / run_id
+    folder.mkdir(parents=True)
+    events = [{"t": "run.started", "at": "2026-12-01T10:00:00Z"}, {"t": "usage", "at": "2026-12-01T10:05:00Z", "fn": "W-1", "usd": 17.29}, {"t": "usage", "at": "2026-12-01T10:09:00Z", "fn": "W-1", "ok": False},
+              {"t": "heartbeat", "at": "2026-12-01T10:30:00Z"}]
+    (folder / "events.jsonl").write_text("\n".join(json.dumps(e) for e in events), encoding="utf-8")
+    (folder / "summary.json").write_text(json.dumps({"run": run_id[3:], "budget": {"usd": {"used": 19.29}}}), encoding="utf-8")
+    work = WorkService(rig.t.db, data_dir=settings.data_dir)
+    row = work.items()[0]
+    report = DiagnosticsReader(rig.t.db, settings.data_dir).run(task)
+    assert (row["started_at"], row["ended_at"], row["usd"]) == ("2026-12-01T10:00:00Z", "2026-12-01T10:30:00Z", 19.29)
+    assert report["totals"]["wall_seconds"] == 1800 and report["totals"]["usd"] == row["usd"] == work.totals()["usd"]
+    (folder / "summary.json").write_text(json.dumps({"run": "another-run", "budget": {"usd": {"used": 50.0}}}), encoding="utf-8")
+    assert work.items()[0]["usd"] == 17.29                                                                                # the summary of an earlier run, copied in: not this run's
