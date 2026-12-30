@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
+import type { NeedsYouItem } from '../../../api/attention'
 import { fetchNodeChatSessions } from '../../../api/chat'
 import type { ChatSessionOut, ThreadMessage } from '../../../api/chat'
 import { setDecideForMe } from '../../../api/teamActions'
@@ -29,9 +30,9 @@ import { chatStatus } from './chatStatus'
 export function ChatSide({ seed, folded, onFold }: { seed: DraftSeed | null; folded: boolean; onFold: (folded: boolean) => void }): ReactElement {
   const { deptId, dept, run, state, chat, asks, archived, map, nest, hands, standing, go, expect } = useRun()
   const sessionId = typeof dept.session_id === 'string' && dept.session_id ? dept.session_id : undefined
-  const again = (): void => {
+  const again = (_: NeedsYouItem, __: string, text: string): void => {
     asks.reload()
-    expect()
+    expect(text)
   }
   const answers = useNeedsAnswers(again, asks.reload)
   const [old, setOld] = useState<ChatSessionOut | null>(null)

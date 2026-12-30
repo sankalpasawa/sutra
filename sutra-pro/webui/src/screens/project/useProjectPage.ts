@@ -113,7 +113,7 @@ export function useProjectPage(data: ProjectData, again: () => void): { project:
     const state = wholeState(snapshot, steps, teams)
     const whole: Run = {
       deptId: first?.dept_id ?? '', name, dept: teams.get(first?.id ?? '')?.dept ?? {}, run: undefined, state, chat: [], asks: NO_ASKS, archived, map: wholeMap(id, teams, names), mapError: '', nest, hands, standing, made: null,
-      view, go, setHeadline, ask, asked, reload, expect: reload, events, teamFiles, worked: snapshot.minutes ? snapshot.minutes * 60 : null,
+      view, go, setHeadline, ask, asked, reload, expect: reload, answered: '', events, teamFiles, worked: snapshot.minutes ? snapshot.minutes * 60 : null,
     }
     const runOf = (step: string): Run | null => {
       const t = teams.get(step), called = names.get(step)

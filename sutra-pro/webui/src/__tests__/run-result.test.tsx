@@ -176,11 +176,26 @@ describe('messages that wait for a yes', () => {
   it('after a no it says that nothing was sent; after the run for real, when it went out', async () => {
     const answer = (yes: boolean, more: object[] = []): string => [...SENDS, { type: 'send_approval', workflow: 'W-2', answer: yes ? 'yes' : 'no' }, ...more].map((x) => JSON.stringify(x)).join('\n')
     boot(list([]), { [read('receipts.jsonl')]: plain(answer(false)), [read('letter.md')]: plain('Dear') }, given)
-    expect(await screen.findByText('You said no. Nothing was sent.')).toBeInTheDocument()
+    expect(await screen.findByText('You said no. Nothing is sent.')).toBeInTheDocument()
     cleanup()
     h!.restore()
     boot(list([]), { [read('receipts.jsonl')]: plain(answer(true, [{ type: 'real_run', workflow: 'W-2', id: 'rr-2', t: '2026-12-01T09:30:00', exit: 0 }])), [read('letter.md')]: plain('Dear') }, { ...given, state: { status: 'waiting', outcome: 'Done' } })
     expect(await screen.findByText(/^Sent .* at 09:30\.$/)).toBeInTheDocument()
+  })
+
+  it.each([
+    ['Option 2', 'You said no. Nothing is sent.', 'You said no. Nothing is sent.'],
+    ['Better not today', 'You said no. Nothing is sent.', 'You said no. Nothing is sent.'],
+    ['Option 1', 'You said yes. 3 messages go out.', 'You said yes. The program fills in this text for each one.'],
+    ['yes, please', 'You said yes. 3 messages go out.', 'You said yes. The program fills in this text for each one.'],
+  ])('the answer that was just given (%s) is told before the record has it', async (answered, h1, foot) => {
+    const page = boot(list([]), { [read('receipts.jsonl')]: plain(SENDS.map((x) => JSON.stringify(x)).join('\n')), [read('letter.md')]: plain('Dear') }, given)
+    expect(await screen.findByText(/Nothing goes out before you say yes\./)).toBeInTheDocument()
+    page.now({ answered })
+    expect(page.setHeadline).toHaveBeenLastCalledWith(expect.objectContaining({ h1 }))
+    expect(screen.getByText(foot)).toBeInTheDocument()
+    page.now({ answered: '' }) // the run asks again
+    expect(page.setHeadline).toHaveBeenLastCalledWith(expect.objectContaining({ h1: '3 messages are ready to go out.' }))
   })
 
   it('the headline says how many went out, and nothing of the kind when the sending broke off', async () => {

@@ -245,6 +245,40 @@ describe('nothing ran yet', () => {
   })
 })
 
+describe('an answer to the messages that wait', () => {
+  const ASKED = { message_id: 41, session_id: 'cs_27a6fc733411', kind: 'question', dept_id: 'web-design', dept_name: 'sutra-pulse', text: 'Send it for real now?\nOption 1: Yes, send them\nOption 2: No, don\'t send', options: ['Yes, send them', "No, don't send"], asked_at: '2026-12-01T09:00:00Z', waiting_s: 5 }
+  const waits = { ...fixture, status: 'waiting', outcome: 'Paused', paused: { kind: 'send_approval', msg: 'Send it?', label: '', workflow: 'W-2', questions: [] } }
+  const SENDS = JSON.stringify({ type: 'real_data_dry_run', id: 'rr-1', workflow: 'W-2', preview: [{ via: 'Slack', to: 'Ann', count: 1 }] })
+  const answer = 'POST /api/chats/cs_27a6fc733411/messages'
+  const h1 = (): string => screen.getByRole('heading', { level: 1 }).textContent ?? ''
+  const open = async (taken: () => Response): Promise<{ asks: object[] }> => {
+    const now = { asks: [ASKED] as object[] }
+    mount('/team/web-design', {
+      ...served(waits), 'GET /api/departments/web-design': { ...DEPT, session_id: 'cs_27a6fc733411', last_status: 'running', live_task_id: 'tsk_0123456789ab' },
+      'GET /api/needs-you': () => now.asks, 'GET /api/artifact?name=receipts.jsonl&dept=web-design': () => new Response(SENDS), [answer]: () => ((now.asks = taken().ok ? [] : now.asks), taken()),
+    })
+    await waitFor(() => expect(h1()).toBe('1 message is ready to go out.'))
+    fireEvent.click(await screen.findByRole('radio', { name: /No, don't send/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Answer' }))
+    return now
+  }
+
+  it('is in the headline as soon as the team has it, and stays when the record that comes next still asks', async () => {
+    await open(() => new Response('{}', { status: 200 }))
+    await waitFor(() => expect(h1()).toBe('You said no. Nothing is sent.'))
+    const reads = (): number => h!.calls().filter((c) => c.url.startsWith('/api/state')).length, had = reads()
+    await waitFor(() => expect(reads()).toBeGreaterThan(had), { timeout: 4000 })
+    expect(h1()).toBe('You said no. Nothing is sent.')
+    expect(screen.queryByText(/Nothing goes out before you say yes/)).toBeNull()
+  })
+
+  it('that was refused changes nothing', async () => {
+    await open(() => errorEnvelope(500, 'internal', 'boom'))
+    expect(await screen.findAllByRole('alert')).not.toHaveLength(0)
+    expect(h1()).toBe('1 message is ready to go out.')
+  })
+})
+
 describe('a request that was taken', () => {
   const TASK = 'tsk_0123456789ab', none = (): Response => errorEnvelope(404, 'not_found', 'no such run')
   const dept = (last_status: string, more: object = {}): object => ({ ...DEPT, session_id: 'cs_27a6fc733411', last_status, last_task_id: TASK, live_task_id: ['starting', 'running'].includes(last_status) ? TASK : null, ...more })

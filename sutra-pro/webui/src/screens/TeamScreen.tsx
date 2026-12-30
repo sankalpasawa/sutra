@@ -62,6 +62,14 @@ function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWi
   const asks = useTeamAsks(deptId)
   const wide = useWide()
   const [words, setHeadline] = useState<{ h1: string; sub: string } | null>(null)
+  const [given, setGiven] = useState('')
+  const goOn = useCallback(
+    (answer = '') => {
+      setGiven(answer)
+      expect()
+    },
+    [expect],
+  )
 
   const ready = read.status === 'ready', works = ready && isRunning(read.state)
   const recorded = ready && (read.chat.length > 0 || read.state.saved !== '' || works)
@@ -138,8 +146,8 @@ function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWi
   const silent = useSilence() !== 0
   const worked = useWorked(deptId, state.runId, standing.kind, works, useMinute(works && !silent))
   const value = useMemo(
-    (): Run => ({ deptId, name, dept, run, state, chat, asks, archived: archived.archived, map, mapError: error, nest, hands, standing, made, view, go, setHeadline, ask, asked, reload: again, expect }),
-    [deptId, name, dept, run, state, chat, asks, archived.archived, map, error, nest, hands, standing, made, view, go, ask, asked, again, expect],
+    (): Run => ({ deptId, name, dept, run, state, chat, asks, archived: archived.archived, map, mapError: error, nest, hands, standing, made, view, go, setHeadline, ask, asked, reload: again, expect: goOn, answered: coming ? given : '' }),
+    [deptId, name, dept, run, state, chat, asks, archived.archived, map, error, nest, hands, standing, made, view, go, ask, asked, again, goOn, coming, given],
   )
 
   if (read.status === 'loading' || read.status === 'error') return <NotThere read={read} onRetry={reload} />

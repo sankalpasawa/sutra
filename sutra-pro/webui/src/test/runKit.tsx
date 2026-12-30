@@ -43,6 +43,8 @@ export interface Given {
   state?: Record<string, unknown>
   chat?: ChatRow[]
   asks?: NeedsYouItem[]
+  /** The answer that was just given. */
+  answered?: string
   /** null: the map is still read; with `mapError` it could not be. */
   flows?: MapWorkflow[] | null
   mapError?: string
@@ -99,7 +101,7 @@ export function mountRun(ui: ReactNode, given: Given = {}): Mounted {
       return {
         deptId: TEAM, name, dept, run: g.run, state, chat, asks: { items: asks, reload: m.asksReload }, archived: g.archived ?? false,
         map, mapError: g.mapError ?? '', nest, hands, standing: standingOf({ state, chat, asks, dept, name, nest, hands }), made: g.made ?? null,
-        view: now, go, setHeadline: m.setHeadline, asked, reload: m.reload, expect: m.expect,
+        view: now, go, setHeadline: m.setHeadline, asked, reload: m.reload, expect: m.expect, answered: g.answered ?? '',
         ask: (text) => {
           setAsked({ text })
           go({ side: 'chat', of: '' })

@@ -23,6 +23,9 @@ const COLS = [
 /** Texts that stand beside a program and are never a message. */
 const ABOUT_CODE = /^(readme|license|changelog)\b|^requirements.*\.txt$/i
 
+/** The first choice of the question, or words that begin with yes. The engine takes every other answer as a no. */
+const YES = /^\s*(?:yes\b|(?:option\s*)?1\s*[.:)]?\s*$)/i
+
 /** The files that the messages are written with: the pages and texts of the workflow that sends, and of the ones it reads. */
 export function wordsOf(nest: Nest | null, workflow: string): string[] {
   const flow = nest?.byId.get(workflow)?.flow
@@ -34,7 +37,7 @@ export function wordsOf(nest: Nest | null, workflow: string): string[] {
 
 /** What waits to go out, or went: to whom, by what, how many, and the words it is written with. */
 export function Outbox({ box }: { box: Box }): ReactElement {
-  const { deptId, run, nest, standing, go, setHeadline } = useRun()
+  const { deptId, run, nest, standing, answered, go, setHeadline } = useRun()
   const files = useMemo(() => wordsOf(nest, box.workflow), [nest, box.workflow])
   const [part, setPart] = useState<'words' | 'said'>('words')
   const [picked, setPicked] = useState('')
@@ -42,10 +45,17 @@ export function Outbox({ box }: { box: Box }): ReactElement {
   const from = nest?.byId.get(box.workflow)
   const id = box.real?.id || box.practice
   const shown = file && part === 'words' ? 'words' : 'said'
-  const waits = !box.real && box.answer !== 'no'
+  // the record has your answer only when the run has taken it
+  const answer = box.answer || (answered && (YES.test(answered) ? 'yes' : 'no'))
+  const one = box.total === 1, messages = several(box.total, 'message')
 
-  const h1 = waits ? `${several(box.total, 'message')} ${box.total === 1 ? 'is' : 'are'} ready to go out.` : box.real?.ok && standing.kind === 'ready' ? `${several(box.total, 'message')} went out.` : ''
-  const sub = waits ? 'The practice run sent nothing. This is what goes out.' : standing.sub
+  const [h1, sub] = box.real
+    ? [box.real.ok && standing.kind === 'ready' ? `${messages} went out.` : '', standing.sub]
+    : answer === 'yes'
+      ? [`You said yes. ${messages} ${one ? 'goes' : 'go'} out.`, `The program that sends ${one ? 'it' : 'them'} begins now.`]
+      : answer === 'no'
+        ? ['You said no. Nothing is sent.', 'The team goes on without sending.']
+        : [`${messages} ${one ? 'is' : 'are'} ready to go out.`, 'The practice run sent nothing. This is what goes out.']
   useEffect(() => {
     if (h1) setHeadline({ h1, sub })
     return () => setHeadline(null)
@@ -84,9 +94,11 @@ export function Outbox({ box }: { box: Box }): ReactElement {
         <p className="k-t13 k-m rr-foot">
           {box.real
             ? `${box.real.ok ? 'Sent' : 'It ran, but ended with an error,'} ${day(box.real.at)} at ${clock(box.real.at)}.`
-            : box.answer === 'no'
-              ? 'You said no. Nothing was sent.'
-              : 'This is the text that the program fills in for each one. Nothing goes out before you say yes.'}
+            : answer === 'no'
+              ? 'You said no. Nothing is sent.'
+              : answer === 'yes'
+                ? 'You said yes. The program fills in this text for each one.'
+                : 'This is the text that the program fills in for each one. Nothing goes out before you say yes.'}
         </p>
       </section>
     </div>

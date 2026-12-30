@@ -34,17 +34,17 @@ export interface CardHandlers {
 
 /** The answering of what waits for the owner: how far each answer is, and the writes behind a card's three ways to answer. The chat of a project and
  *  Attention both use it, so a question is answered the same way on both. `done` hears of every answer that was taken, to read the list again, and
- *  how the project stands after it (`decide`); `refused` of every other one, because a question that takes no answer may be settled by now. `missed` is the
+ *  how the project stands after it (`decide`) and which words it was; `refused` of every other one, because a question that takes no answer may be settled by now. `missed` is the
  *  question whose answer came too late, until `forget`, or until another answer is taken. An answer lets a run go on, so it is sent by the owner's press and
  *  by nothing else. */
-export function useNeedsAnswers(done: (item: NeedsYouItem, after: string) => void, refused: () => void): { cardProps: (item: NeedsYouItem) => CardHandlers; missed: NeedsYouItem | null; forget: () => void } {
+export function useNeedsAnswers(done: (item: NeedsYouItem, after: string, text: string) => void, refused: () => void): { cardProps: (item: NeedsYouItem) => CardHandlers; missed: NeedsYouItem | null; forget: () => void } {
   const [answers, setAnswers] = useState<Record<number, Answer>>({})
   const [missed, setMissed] = useState<NeedsYouItem | null>(null)
   const forget = useCallback(() => setMissed(null), [])
   const last = useRef(NO_LAST)
 
   const run = useCallback(
-    async (item: NeedsYouItem, send: () => Promise<string | void>): Promise<void> => {
+    async (item: NeedsYouItem, text: string, send: () => Promise<string | void>): Promise<void> => {
       if (isDoublePress(last.current, item.messageId)) return
       const say = (answer: Answer): void => setAnswers((a) => ({ ...a, [item.messageId]: answer }))
       say({ status: 'pending' })
@@ -54,7 +54,7 @@ export function useNeedsAnswers(done: (item: NeedsYouItem, after: string) => voi
         say({ status: 'done' })
         emptyBox(questionBox(item.messageId))
         setMissed(null)
-        done(item, after || '')
+        done(item, after || '', text)
       } catch (err) {
         say({ status: 'failed', error: errorWords(err) })
         if (cameLate(err)) setMissed(item)
@@ -66,9 +66,9 @@ export function useNeedsAnswers(done: (item: NeedsYouItem, after: string) => voi
 
   const cardProps = (item: NeedsYouItem): CardHandlers => ({
     answer: answers[item.messageId],
-    onOption: (i) => void run(item, () => answerQuestion(item, optionText(i))),
-    onSend: (text) => void run(item, () => answerQuestion(item, text)),
-    onDecide: (option) => void run(item, () => decide(item, option)),
+    onOption: (i) => void run(item, optionText(i), () => answerQuestion(item, optionText(i))),
+    onSend: (text) => void run(item, text, () => answerQuestion(item, text)),
+    onDecide: (option) => void run(item, option, () => decide(item, option)),
   })
 
   return { cardProps, missed, forget }
