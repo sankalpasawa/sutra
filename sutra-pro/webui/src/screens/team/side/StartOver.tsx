@@ -3,19 +3,14 @@ import type { ReactElement } from 'react'
 import { fetchChatTail } from '../../../api/chat'
 import type { ChatMessageFull } from '../../../api/chat'
 import { actionRefusal, endWaiting, resetTeam } from '../../../api/teamActions'
-import { IconButton } from '../../../components/ui/Button'
-import { Confirm } from '../../../components/ui/Dialog'
-import { Icon } from '../../../components/ui/Icon'
-import { Field } from '../../../components/ui/controls'
+import { StartOverWindow } from '../../start/StartOverWindow'
 import { useGate } from '../../start/useGate'
 import { emptyBox, keepRequest } from '../../../lib/keptRequest'
 import { sendRequest } from '../../../lib/sendRequest'
-import { listed } from '../../project/projectText'
 import { useRun } from '../RunContext'
 import { NotRead } from './parts'
 import { useRead } from './useRead'
 import { dollars, sentence } from './words'
-import '../../../styles/chat.css'
 
 interface Came {
   id: string
@@ -86,32 +81,21 @@ export function StartOver({ onClose }: { onClose: () => void }): ReactElement {
 
   return (
     <>
-      <Confirm
-        title="Start over?"
-        text={`The team plans your request again and builds it from the beginning. What is built now moves to the earlier runs.${usd === null ? '' : ` It may cost up to ${dollars(usd)}.`}`}
+      <StartOverWindow
+        says={`The team plans your request again and builds it from the beginning. What is built now moves to the earlier runs.${usd === null ? '' : ` It may cost up to ${dollars(usd)}.`}`}
         yes={gone.current ? 'Send it again' : 'Start over'}
+        text={text}
+        onText={setText}
+        files={files}
+        onRemove={(id) => setOut((was) => new Set(was).add(id))}
+        lost={lost}
         busy={busy}
         error={error}
         onYes={() => void start()}
         onClose={close}
       >
-        <Field label="Your request">
-          <textarea className="k-in" rows={3} aria-label="Your request" value={text} onChange={(e) => setText(e.target.value)} />
-        </Field>
         {read.status === 'failed' && <NotRead what="The files that came with it" more="Without them the team begins with the words alone." onRetry={again} />}
-        {files.length > 0 && (
-          <ul className="ch-files" aria-label="Files that go with it">
-            {files.map((f) => (
-              <li key={f.id}>
-                <Icon name="file" size={13} />
-                <span className="k-ell" title={f.name}>{f.name}</span>
-                <IconButton icon="x" small size={12} label={`Remove ${f.name}`} onClick={() => setOut((was) => new Set(was).add(f.id))} />
-              </li>
-            ))}
-          </ul>
-        )}
-        {lost.length > 0 && <p className="k-t13 k-m">{`${listed(lost)} came with it too, but ${lost.length === 1 ? 'is not kept any more and does' : 'are not kept any more and do'} not go along.`}</p>}
-      </Confirm>
+      </StartOverWindow>
       {gate}
     </>
   )
