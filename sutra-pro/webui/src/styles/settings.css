@@ -38,7 +38,9 @@
 .st-short .k-in { min-height: 32px; padding: 5px 10px; border-radius: var(--radius-sm); text-align: right; font-variant-numeric: tabular-nums; }
 .st-short .k-in.mid { padding: 5px 8px; text-align: center; }
 .st-part { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.st-part-head { display: flex; align-items: center; gap: 10px; min-height: 28px; }
+/* what stands beside the heading goes under it before the heading has too little room */
+.st-part-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 28px; }
+.st-part-head > .k-gr { flex-basis: 140px; }
 .st-part > .st-part-head + p { margin: -4px 0 4px; text-wrap: pretty; }
 .st-two { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 40px; }
 .st-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -69,8 +71,6 @@
 @media (max-width: 760px) {
   .st-row { flex-wrap: wrap; gap: 8px 16px; }
   .st-row > .k-gr { flex-basis: 260px; }
-  .st-part-head { flex-wrap: wrap; }
-  .st-part-head > .k-gr { flex-basis: 140px; }
 }
 
 /* the example of a notice */

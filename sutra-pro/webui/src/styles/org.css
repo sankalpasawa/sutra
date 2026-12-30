@@ -10,6 +10,7 @@
 .org-rows section + section { margin-top: 6px; }
 .org-rows .k-grp,
 .org-list > section .k-grp { padding: 0 10px; }
+.org-rows .k-grp { height: auto; min-height: 24px; padding-block: 3px; line-height: 18px; }
 .org-row { width: 100%; min-height: 32px; padding: 0 10px; border: 0; border-radius: var(--radius-sm); background: transparent; color: var(--fg); display: flex; align-items: center; gap: 10px; font: inherit; font-size: 14px; line-height: 20px; text-align: left; }
 .org-row:hover { background: var(--faint); }
 .org-row.two { padding-block: 5px; }
