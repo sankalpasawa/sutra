@@ -127,10 +127,12 @@ def _atom_outs(conn: sqlite3.Connection, rows: Sequence[sqlite3.Row]) -> list[At
 
 
 # A run that goes on from an earlier one shows that run's steps in its first seconds, ended already: they are opened and closed in one moment, and the same
-# step of the same project is in the log before (finding 616). A step that a run did itself was seen open first.
+# step of the same project is in the log before (finding 616). A step that a run did itself was seen open first. The earlier step is looked for by its key,
+# `<run_id>:<J2 id>`, once for each run of the project: through the whole log it would take longer with the square of its length.
 TAKEN_OVER = """a.schema = 'atom/1' AND a.ts_open = a.ts_closed AND EXISTS (
- SELECT 1 FROM atoms b WHERE b.id IN (SELECT e.atom_id FROM atom_ledger e WHERE +e.seq < l.seq AND substr(e.atom_id, instr(e.atom_id, ':')) = substr(a.id, instr(a.id, ':')))
- AND b.schema = 'atom/1' AND b.department_id = a.department_id AND b.goal = a.goal AND b.display = a.display)"""
+ SELECT 1 FROM tasks t JOIN atoms b ON b.id = t.run_id || substr(a.id, instr(a.id, ':')) JOIN atom_ledger e ON e.atom_id = b.id
+ WHERE t.dept_id = a.department_id AND e.seq < l.seq AND b.schema = 'atom/1' AND b.goal = a.goal AND b.display = a.display)"""
+LOG_ROWS = f"atom_ledger l LEFT JOIN atoms a ON a.id = l.atom_id WHERE NOT ({TAKEN_OVER})"
 
 
 class AtomStore:
@@ -169,7 +171,7 @@ class AtomStore:
 
     def log(self, *, node_id: str | None = None, after: int = 0, limit: int = 50) -> list[AtomLogRow]:
         """The Atom log in `seq` order, rows with a `seq` above `after`. A step that a run took over from an earlier one stands once, where it was done."""
-        where, args = ["l.seq > ?", f"NOT ({TAKEN_OVER})"], [max(0, int(after))]
+        where, args = ["l.seq > ?"], [max(0, int(after))]
         if node_id is not None:
             where.append("l.node_id = ?")
             args.append(node_id)
@@ -177,7 +179,7 @@ class AtomStore:
             "SELECT l.seq, l.atom_id, l.node_id, l.status, l.body, l.ts, n.label,"
             " json_extract(a.body, '$.verification') AS built, json_extract(a.body, '$.verify.checks') AS turned"
             " FROM atom_ledger l LEFT JOIN atoms a ON a.id = l.atom_id LEFT JOIN graph_nodes n ON n.id = l.node_id AND n.kind = 'step'"
-            f" WHERE {' AND '.join(where)} ORDER BY l.seq LIMIT ?",
+            f" WHERE NOT ({TAKEN_OVER}) AND {' AND '.join(where)} ORDER BY l.seq LIMIT ?",
             (*args, max(1, min(int(limit), ATOMS_LIMIT)))).fetchall()
         return [AtomLogRow(seq=r["seq"], atom_id=r["atom_id"], node_id=r["node_id"], status=r["status"], body=json.loads(r["body"]),
                            ts=iso_z(r["ts"]), checks=count(json.loads(r["built"] or "[]"), json.loads(r["turned"] or "[]")),

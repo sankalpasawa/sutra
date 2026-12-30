@@ -101,6 +101,7 @@ def test_info_names_the_version_schema_folders_sizes_and_counts(done):
     assert info["db_bytes"] >= settings.db_path.stat().st_size > 0
     assert info["free_bytes"] > 0 and info["uptime_s"] >= 0
     assert info["atom_log"] == {"rows": 1, "last_seq": 1} and info["usage_rows"] == 1
+    assert info["atom_log"]["rows"] == len(done.client.get("/api/atoms/log", params={"limit": 500}).json()), "the log counts what it shows"
     assert (info["connector"], info["engine"], info["offline"]) == ("auto", "fake", True)
 
 

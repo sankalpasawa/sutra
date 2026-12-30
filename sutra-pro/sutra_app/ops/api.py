@@ -40,6 +40,7 @@ from sutra_app.library.registry import REGISTRY
 from sutra_app.ops import backup, doctor, lock
 from sutra_app.ops.app_checks import app_checks
 from sutra_app.orchestrator.api.deps import TOKEN_HEADER, RedactedJSONResponse, require_token, services_of
+from sutra_app.orchestrator.atoms import LOG_ROWS
 from sutra_app.orchestrator.db import run_blocking
 from sutra_app.orchestrator.errors import AppError
 from sutra_app.orchestrator.ids import iso_z
@@ -155,7 +156,8 @@ def collect_info(services: Any) -> dict[str, Any]:
     db_path = settings.db_path
     db_bytes = sum(p.stat().st_size for p in (db_path, db_path.with_name(db_path.name + "-wal")) if p.exists())
     live = conn.execute(f"SELECT count(*) FROM tasks WHERE status IN ({','.join('?' * len(LIVE_STATUSES))})", LIVE_STATUSES).fetchone()[0]
-    atoms = conn.execute("SELECT count(*), coalesce(max(seq), 0) FROM atom_ledger").fetchone()
+    steps = conn.execute(f"SELECT count(*) FROM {LOG_ROWS}").fetchone()[0]
+    last_seq = conn.execute("SELECT coalesce(max(seq), 0) FROM atom_ledger").fetchone()[0]
     usage_rows = conn.execute("SELECT count(*) FROM usage_ledger").fetchone()[0]
     try:
         free = shutil.disk_usage(_nearest_existing(settings.data_dir)).free
@@ -168,7 +170,7 @@ def collect_info(services: Any) -> dict[str, Any]:
         "log_path": str(settings.log_path), "uptime_s": _uptime_s(settings.data_dir), "live_tasks": live,
         "engine_settings": _engine_settings_source(settings.data_dir),
         "connector": settings.connector, "engine": settings.engine, "offline": settings.offline, "port": settings.port,
-        "atom_log": {"rows": atoms[0], "last_seq": atoms[1]}, "usage_rows": usage_rows,
+        "atom_log": {"rows": steps, "last_seq": last_seq}, "usage_rows": usage_rows,
         "python": sys.version.split()[0], "platform": platform.platform(terse=True),
     }
 

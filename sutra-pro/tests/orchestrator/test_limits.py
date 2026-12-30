@@ -340,15 +340,16 @@ class OlderFile(Value):
     guard: OlderGuard = Field(default_factory=OlderGuard)
 
 
-def test_an_older_version_still_reads_the_limit_unless_the_mark_was_moved(tenv, limits):
+def test_an_older_version_still_reads_the_limit_also_when_the_mark_was_moved(tenv, limits):
     """Its classes refuse a key they do not know, and the limit would be gone with the whole file."""
-    limits.update(monthly_usd=25.0, guard_enabled=True)
+    assert limits.state()["guard"]["hold"] == GUARD_HOLD
+    limits.update(monthly_usd=25.0, guard_enabled=True, guard_hold=0.9)
     older = OlderFile.model_validate_json(limits.store.path.read_bytes())
     assert older.monthly_usd == 25.0 and older.guard.enabled is True
-    limits.update(guard_hold=0.9)
-    assert LimitsStore(limits.store.path).load().guard.hold == 0.9
-    limits.update(guard_hold=GUARD_HOLD)
-    assert OlderFile.model_validate_json(limits.store.path.read_bytes()).monthly_usd == 25.0
+    again = Limits(limits.store.path, tenv.db, quotas=limits.quotas, clock=tenv.clock)
+    assert again.state()["guard"]["hold"] == 0.9 and again.state()["spend"]["limit"] == 25.0
+    again.update(guard_enabled=False)
+    assert limits.state()["guard"]["hold"] == 0.9, "another choice leaves the mark as it is"
 
 
 def test_a_file_that_does_not_read_is_ignored_and_the_next_save_replaces_it(tenv, limits):
