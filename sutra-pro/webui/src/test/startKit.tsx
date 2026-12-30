@@ -1,13 +1,14 @@
 /** The pages a request is written on (Start, New project, a project where nothing runs) over the live harness: the reads they make, by exact
  *  `METHOD /path?query` key, and every write kept. Nothing here starts a run. */
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, renderHook, screen } from '@testing-library/react'
 import type { ReactElement } from 'react'
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { bootServed, routeFetch } from './liveHarness'
 import type { Harness, Json, RouteTable } from './liveHarness'
 import { sessionWire } from './fixtures/chatWire'
 import { SANDBOX_MAC } from './fixtures/sandbox'
 import { dept } from './sidebarKit'
+import { emptyBox, useKept } from '../lib/keptRequest'
 
 export const START_TYPES = [
   { name: 'website', label: 'Website', form: 'site', pin: true },
@@ -48,6 +49,7 @@ export const here = (): string => screen.getByTestId('here').textContent ?? ''
 export interface Page {
   net: Harness
   writes: () => Array<[string, unknown]>
+  /** Everything as it was, also the box that stays while the app is open. */
   close: () => void
 }
 /** `page` at `at`; every other address is an empty page. */
@@ -61,6 +63,7 @@ export function openPage(page: ReactElement, over: RouteTable = {}, at: string |
         <Route path={path} element={page} />
         <Route path="*" element={null} />
       </Routes>
+      <Link to="/">New</Link>
       <Here />
     </MemoryRouter>,
   )
@@ -70,6 +73,7 @@ export function openPage(page: ReactElement, over: RouteTable = {}, at: string |
     close: () => {
       net.restore()
       unboot()
+      emptyBox('')
     },
   }
 }
@@ -80,5 +84,11 @@ export const sendButton = (): HTMLElement => screen.getByRole('button', { name: 
 export const picker = (): HTMLInputElement => document.querySelector('input[type="file"]') as HTMLInputElement
 export const addFiles = (...files: File[]): void => void fireEvent.change(picker(), { target: { files } })
 export const csv = (name = 'prices.csv'): File => new File(['a,b'], name, { type: 'text/csv' })
+/** What waits in the box of a project: its words and the names of its files. */
+export const inBox = (project: string): { text: string; files: string[] } => {
+  const { result, unmount } = renderHook(() => [useKept(project, 'text', '')[0], useKept<File[] | null>(project, 'files', null)[0]] as const)
+  unmount()
+  return { text: result.current[0], files: (result.current[1] ?? []).map((f) => f.name) }
+}
 /** The base64 of csv()'s bytes. */
 export const CSV_B64 = 'YSxi'

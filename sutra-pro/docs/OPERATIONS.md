@@ -99,6 +99,8 @@ sutra-pro restore ~/Backups/sutra-pro-backup-20261104T180131Z.tar.gz
 - `backup` writes `sutra-pro-backup-<UTC>.tar.gz` (mode 600) into `<data>/backups/` (or `--to DIR`). It is safe while the server runs: the
   database is copied with SQLite's own backup call, so rows still in the write-ahead log are in it. `--no-runs` leaves every team's `runs/` out; the chart,
   chats, the Atom log and usage stay, because they are in the database.
+- In the app: Settings, About, **Keep a safe copy** makes the same backup in the default folder and says when the last one was made (`GET` and `POST /api/ops/backup`;
+  409 while one is being made).
 - A backup never holds `.env`, the lock files or `logs/`: it is meant to be copied around. `--include-env` is refused with that reason.
   Keep your `.env` somewhere safe yourself.
 - The default folder keeps the newest 7 backups. A backup written with `--to` is yours and is never rotated.
@@ -115,7 +117,7 @@ They only read; they never overwrite a file or fill a non-empty folder.
 
 ## 4. Upgrade
 
-0. Is there a newer release? Settings, About, **Check for updates** (or `sutra-pro update-check`) asks GitHub only when you press it (one request; a few more only when the first page of the release list holds no Sutra Pro release), and says "You have 0.1.0; 0.2.0 is out", "up to date" or "could not reach GitHub", with the page of the release and the one line for your kind of install. The server's check downloads and installs nothing, it is refused under `--offline`, and nothing else in the server contacts the internet by itself: the one thing that asks by itself is the DESKTOP app's own timer (about a minute after launch, then every 6 hours), through `POST /api/ops/update-plan` (the same answer plus the download of this platform; `auto: true` is refused with 409 `update_off`, and makes no request, while the owner's switch is off), and it is the only thing that downloads and installs (docs/RELEASE.md, Updates). The switch is Settings, About, **Check for updates automatically** (`GET` and `PUT /api/ops/update-setting`, default on, kept in the database's `meta` table with the last check line; the desktop app reports its progress to `POST /api/ops/update-status`). The command line and a browser-only start never check by themselves. `sutra-pro update-check --json` prints one JSON document; `sutra-pro update-check --data-dir D` reads the offline setting of another data folder.
+0. Is there a newer release? Settings, About, **Look now** (or `sutra-pro update-check`) asks GitHub only when you press it (one request; a few more only when the first page of the release list holds no Sutra Pro release), and says "You have 0.1.0; 0.2.0 is out", "up to date" or "could not reach GitHub", with the page of the release and the one line for your kind of install. The server's check downloads and installs nothing, it is refused under `--offline`, and nothing else in the server contacts the internet by itself: the one thing that asks by itself is the DESKTOP app's own timer (about a minute after launch, then every 6 hours), through `POST /api/ops/update-plan` (the same answer plus the download of this platform; `auto: true` is refused with 409 `update_off`, and makes no request, while the owner's switch is off), and it is the only thing that downloads and installs (docs/RELEASE.md, Updates). The switch is Settings, About, **Look for new versions by itself** (`GET` and `PUT /api/ops/update-setting`, default on, kept in the database's `meta` table with the last check line; the desktop app reports its progress to `POST /api/ops/update-status`). The command line and a browser-only start never check by themselves. `sutra-pro update-check --json` prints one JSON document; `sutra-pro update-check --data-dir D` reads the offline setting of another data folder.
 1. Stop it: `sutra-pro stop`.
 2. Back up: `sutra-pro backup`.
 3. Install the new version. A release: `uv tool install --reinstall <url of the new wheel>`. A checkout: pull and `uv pip install --python .venv/bin/python -e ".[dev]"`. The Mac app: replace it in Applications.
@@ -170,7 +172,7 @@ They are pages of **Settings and logs**, at the foot of the sidebar (`#/settings
 The late judge (J2's check of a workflow after the first plan; it is on by default) is billed like any other call: what it cost is the rows "Planning workflows" and "Judging workflows" of
 "Where it went", by kind of work.
 
-The same data is served by `GET /api/ops/info`, `/api/ops/doctor`, `/api/ops/usage?period=` and `/api/ops/diagnostics` (the last needs the `X-Sutra-Token` header), and by the older `/api/usage/summary?by=dept|fn|provider|day|atom|session|purpose` (with `since=` for a window) and `/api/atoms/log`.
+The same data is served by `GET /api/ops/info`, `/api/ops/doctor`, `/api/ops/usage?period=`, `/api/ops/backup` and `/api/ops/diagnostics` (the last needs the `X-Sutra-Token` header), and by the older `/api/usage/summary?by=dept|fn|provider|day|atom|session|purpose` (with `since=` for a window) and `/api/atoms/log`.
 
 ## 8. One instance per data folder
 

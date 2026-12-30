@@ -1,9 +1,9 @@
-import { ApiError } from '../../api/client'
-import { uploadAttachment } from '../../api/attachments'
-import type { FileCarry } from '../../api/attachments'
-import { projectSendRefusal } from '../../api/compose'
-import { readBase64 } from '../../api/newProject'
-import { sendToProjectWithBudget } from '../../api/runBudget'
+import { ApiError } from '../api/client'
+import { uploadAttachment } from '../api/attachments'
+import type { FileCarry } from '../api/attachments'
+import { projectSendRefusal } from '../api/compose'
+import { readBase64 } from '../api/newProject'
+import { sendToProjectWithBudget } from '../api/runBudget'
 
 /** Send a request to a project that exists: its files first, then its words. Throws one plain sentence when either did not arrive. */
 export async function sendRequest(project: { id: string; name: string }, text: string, files: ReadonlyArray<File>, usd: number | null): Promise<void> {

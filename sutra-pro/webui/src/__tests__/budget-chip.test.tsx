@@ -31,9 +31,12 @@ it('is not drawn before the usual budget is known, and shows that of its project
   expect(await screen.findByRole('button', { name: '$12 budget' })).toBeInTheDocument()
 })
 
-it('shows the $20 of the engine when the budget cannot be read', async () => {
+it('claims no amount when the budget cannot be read, and still offers some', async () => {
   open({ 'GET /api/engine/settings': () => errorEnvelope(500, 'internal', 'x') })
-  expect(await screen.findByRole('button', { name: '$20 budget' })).toBeInTheDocument()
+  fireEvent.click(await screen.findByRole('button', { name: 'Usual budget' }))
+  expect(screen.getByText(/could not be read just now\./)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('radio', { name: '$60' }))
+  expect(screen.getByRole('button', { name: '$60 budget' })).toBeInTheDocument()
 })
 
 it('gives an amount to the next request, and nothing for the usual one', async () => {
@@ -59,9 +62,12 @@ it('takes an amount of your own while you type, marks one it cannot take, and cl
   expect(screen.getByRole('alert')).toHaveTextContent('An amount from $1 to $10,000, please.')
   fireEvent.keyDown(own, { key: 'Enter' })
   expect(own).toBeInTheDocument() // a wrong amount does not close
-  expect(sent).toEqual([35])
+  expect(sent).toEqual([35, null]) // and the usual budget stands, never the last amount that was right on the way
   fireEvent.change(own, { target: { value: '40' } })
   fireEvent.keyDown(own, { key: 'Enter' })
   expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
   expect(chip).toHaveFocus()
+  fireEvent.click(chip)
+  fireEvent.change(screen.getByRole('textbox', { name: 'Your own amount in dollars' }), { target: { value: '' } })
+  expect(sent.at(-1)).toBeNull() // an emptied field is the usual budget
 })

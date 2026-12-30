@@ -16,6 +16,7 @@ vi.mock('../api/events', () => ({
 // had no importer outside this file and was removed; its behaviours are asserted here against the
 // mounted path instead, so nothing is tested that the app does not run.
 import { useLiveChat } from '../hooks/useLiveChat'
+import { changeUnsent } from '../lib/unsent'
 
 interface Call {
   method: string
@@ -58,7 +59,10 @@ beforeEach(() => {
     return Promise.resolve(json(500, { error: { code: 'internal', message: 'unexpected call in the test' } }))
   })
 })
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  changeUnsent('cs_x', () => [])
+})
 
 const msg = (over: Partial<ChatMessageOut>): ChatMessageOut => ({
   id: 1,

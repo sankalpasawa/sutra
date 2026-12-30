@@ -53,7 +53,7 @@ function Body({ part }: { part: Part }): ReactElement | null {
 }
 
 /** The files that went with a message, and what became of it when it has not arrived. */
-function Tail({ parts, onRetry }: { parts: Part[]; onRetry?: () => void }): ReactElement {
+function Tail({ parts, onRetry, onDrop }: { parts: Part[]; onRetry?: () => void; onDrop?: () => void }): ReactElement {
   const names = parts.flatMap((p) => (p.t === 'files' ? p.names : []))
   return (
     <>
@@ -72,9 +72,16 @@ function Tail({ parts, onRetry }: { parts: Part[]; onRetry?: () => void }): Reac
           <p key={i} className={`k-t12 ${p.tone === 'bad' ? 'k-bad' : 'k-m'}`} role={p.tone === 'bad' ? 'alert' : undefined}>
             {p.text}{' '}
             {p.retry && onRetry && (
-              <button type="button" className="k-lk blue" onClick={onRetry}>
-                Try again
-              </button>
+              <>
+                <button type="button" className="k-lk blue" onClick={onRetry}>
+                  Try again
+                </button>
+                {onDrop && (
+                  <button type="button" className="k-lk ch-drop" onClick={onDrop}>
+                    Take it out
+                  </button>
+                )}
+              </>
             )}
           </p>
         ) : null,
@@ -105,7 +112,7 @@ const Question = ({ asked, flows }: { asked: Asked; flows?: FlowNames }): ReactE
 
 /** One message of the chat: yours in a bubble at the right, an answer beside the face of whoever gave it, a note of the app itself as one quiet
  *  line. It draws what `messageParts` says; a message with nothing to show is not drawn. */
-export function Message({ m, speaker, hit = false, asked, words, flows, onRetry }: { m: FullMessage; speaker: Speaker; hit?: boolean; asked?: Asked; words?: string; flows?: FlowNames; onRetry: (id: string) => void }): ReactElement | null {
+export function Message({ m, speaker, hit = false, asked, words, flows, onRetry, onDrop }: { m: FullMessage; speaker: Speaker; hit?: boolean; asked?: Asked; words?: string; flows?: FlowNames; onRetry: (id: string) => void; onDrop: (id: string) => void }): ReactElement | null {
   const parts = messageParts(m)
   if (isBlank(parts)) return null
   const at = { 'data-mid': m.id, 'aria-current': hit ? ('true' as const) : undefined }
@@ -118,7 +125,7 @@ export function Message({ m, speaker, hit = false, asked, words, flows, onRetry 
             <ClampText text={words ?? m.text} lines={8} className="ch-plain" />
           </div>
         )}
-        <Tail parts={parts} onRetry={() => onRetry(m.id)} />
+        <Tail parts={parts} onRetry={() => onRetry(m.id)} onDrop={() => onDrop(m.id)} />
       </div>
     )
   const body = parts.filter((p) => p.t !== 'files' && p.t !== 'notice').map((p) => (p.t === 'text' ? { ...p, text: plainMessage(p.text, flows) } : p))

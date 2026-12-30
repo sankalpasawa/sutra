@@ -4,8 +4,8 @@ import { actionRefusal, resetTeam } from '../../../api/teamActions'
 import { Confirm } from '../../../components/ui/Dialog'
 import { Field } from '../../../components/ui/controls'
 import { useGate } from '../../start/useGate'
-import { dropRequest, keepRequest } from '../../start/keptRequest'
-import { sendRequest } from '../../start/sendRequest'
+import { emptyBox, keepRequest } from '../../../lib/keptRequest'
+import { sendRequest } from '../../../lib/sendRequest'
 import { useRun } from '../RunContext'
 
 /** "Start over?" with the request in it, to be sent again as it is or changed. The run of now moves to the earlier runs; then the request goes to the
@@ -29,10 +29,11 @@ export function StartOver({ onClose }: { onClose: () => void }): ReactElement {
       } catch (err) {
         return setError(actionRefusal('reset', err))
       }
-      keepRequest(deptId, { text: words, files: [] })
+      const usd = state.usd?.limit ?? null
+      keepRequest(deptId, words, usd)
       try {
-        await sendRequest({ id: deptId, name }, words, [], state.usd?.limit ?? null)
-        dropRequest(deptId)
+        await sendRequest({ id: deptId, name }, words, [], usd)
+        emptyBox(deptId)
         expect()
       } catch {
         // the request stands in the box of the empty page, which says that it is still there

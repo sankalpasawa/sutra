@@ -328,9 +328,12 @@ function Chat({
         <>
           <div className={`ch-scroll${home && foot ? ' low' : ''}`} ref={scroll} onScroll={onScroll} tabIndex={0}>
             <div className="ch-thread">
-              {chat.status === 'error' && (
-                <p className="k-t13 k-bad" role="alert">
-                  {chat.error ?? 'This chat could not be read.'}
+              {chat.error !== undefined && (
+                <p className="k-t13 k-bad" role="alert" title={chat.error}>
+                  This chat could not be read.{' '}
+                  <button type="button" className="k-lk blue" onClick={chat.reload}>
+                    Try again
+                  </button>
                 </p>
               )}
               {chat.status === 'ready' && chat.messages.length === 0 && !chat.live && <p className="ch-none">{chat.isAgentChat ? 'Nothing was said here yet.' : 'Nothing yet. Write the first line.'}</p>}
@@ -347,7 +350,7 @@ function Chat({
                 </Button>
               )}
               {chat.messages.slice(hidden).filter((m) => !home || footMessageId === undefined || m.id !== messageKey(footMessageId)).map((m) => (
-                <Message key={m.id} m={m} speaker={them} hit={hit !== '' && m.id === hit} asked={answers.questions.get(m.id)} words={answers.words.get(m.id)} flows={flows} onRetry={chat.retrySend} />
+                <Message key={m.id} m={m} speaker={them} hit={hit !== '' && m.id === hit} asked={answers.questions.get(m.id)} words={answers.words.get(m.id)} flows={flows} onRetry={chat.retrySend} onDrop={chat.dropSend} />
               ))}
               {chat.live && chat.live.state !== 'done' && <Answering turn={chat.live} speaker={them} onRetry={chat.retryTurn} />}
               {home && children}
@@ -364,7 +367,7 @@ function Chat({
               who={title}
               placeholder={hint}
               seed={home ? draftSeed : undefined}
-              writable={chat.canSend || chat.isAgentChat}
+              writable={shown && !session ? undefined : chat.canSend || chat.isAgentChat}
               note={chat.isAgentChat}
               replying={chat.replying}
               onSend={(text, files) => {

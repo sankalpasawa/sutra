@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import type { ReactElement } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { isArchivedTeam, sectionOfTeam, toSections } from '../api/sections'
 import { Button } from '../components/ui/Button'
 import { BudgetChip } from '../components/ui/BudgetChip'
+import { useHere } from '../hooks/useHere'
 import { useNewProject } from '../hooks/useNewProject'
 import { sectionsStore, useSectionsStore } from '../hooks/useSections'
 import { useTeamList } from '../hooks/useTeamList'
@@ -16,10 +17,10 @@ import { ProjectPick } from './start/ProjectPick'
 import { RequestBox } from './start/RequestBox'
 import { Welcome } from './start/Welcome'
 import { newFolderRoute } from './start/folderDrop'
-import { sendRequest } from './start/sendRequest'
+import { useKept } from '../lib/keptRequest'
+import { sendRequest } from '../lib/sendRequest'
 import { useDrop } from './start/useDrop'
-import { useGate } from './start/useGate'
-import { useRequestFiles } from './start/useRequestFiles'
+import { useRequest } from './start/useRequest'
 import { useRunOptions } from './start/useRunOptions'
 import '../styles/start-page.css'
 
@@ -33,41 +34,54 @@ export function StartScreen(): ReactElement {
   const navigate = useNavigate()
   const { state: given, key } = useLocation()
   const [params, setParams] = useSearchParams()
-  const [text, setText] = useState(() => saidOf(given))
-  const [pick, setPick] = useState('')
-  const [usd, setUsd] = useState<number | null>(null)
-  const [section, setSection] = useState<string | null>(params.get('section'))
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const { teams } = useTeamList()
+  const { text, setText, usd, setUsd, files, busy, error, setError, send, gate } = useRequest('')
+  const [pick, setPick] = useKept('', 'pick', '')
+  const [section, setSection] = useKept<string | null>('', 'section', null)
+  const { teams, status } = useTeamList()
   const { doc } = useSectionsStore()
-  const files = useRequestFiles()
   const options = useRunOptions(pick)
-  const { pass, gate } = useGate()
   const project = useNewProject()
-  const drop = useDrop(files.add, (path, count) => navigate(newFolderRoute(path, count), { state: { say: text } }))
+  const here = useHere()
+  const drop = useDrop(files.add, (path, count) => navigate(newFolderRoute(path, count)))
 
-  // the same page opened again from somewhere else: its words and its section
+  // what another page gave along (Find its words, the sidebar a section) goes into the box once, and out of the address: on the way back the box is as it was left
+  const said = saidOf(given)
   const wanted = params.get('section')
   useEffect(() => {
-    const said = saidOf(given)
+    if (!said && wanted === null) return
     if (said) setText(said)
-  }, [key, given])
-  useEffect(() => {
-    if (wanted === null) return
-    setSection(wanted)
-    setPick('')
-  }, [wanted, key])
+    if (wanted !== null) {
+      setSection(wanted)
+      setPick('')
+    }
+    setParams(
+      (now) => {
+        const next = new URLSearchParams(now)
+        next.delete('section')
+        return next
+      },
+      { replace: true, state: null },
+    )
+  }, [said, wanted, setText, setSection, setPick, setParams])
 
-  const { state: making } = project
+  // "New" pressed on the page of a project that waits: the next request. The one that waits stands in the box of its project
+  const { state: making, again } = project
+  const waits = useRef('')
   useEffect(() => {
-    if (making.phase === 'editing' && making.error) {
-      setError(making.error.message)
-      setBusy(false)
-    } else if (making.phase === 'done' && (making.made.start === 'sent' || (making.made.start === 'none' && making.made.files.every((f) => !f.problem)))) navigate(teamRoute(making.made.id))
+    if (making.phase !== 'done') waits.current = ''
+    else if (!waits.current) waits.current = key
+    else if (waits.current !== key) again()
+  }, [making.phase, key, again])
+  useEffect(() => {
+    if (making.phase === 'done' && (making.made.start === 'sent' || (making.made.start === 'none' && making.made.files.every((f) => !f.problem)))) navigate(teamRoute(making.made.id))
   }, [making, navigate])
 
   const mine = teams.filter((t) => !isArchivedTeam(doc, t.id))
+  // the project was picked before another page was looked at, and is gone since
+  const gone = pick !== '' && status === 'ready' && !mine.some((t) => t.id === pick)
+  useEffect(() => {
+    if (gone) setPick('')
+  }, [gone, setPick])
   const sections = toSections(doc)
   const inSection = pick ? sectionOfTeam(doc, pick) : (sections.find((s) => s.id === section)?.id ?? null)
   const choose = (id: string): void => {
@@ -75,23 +89,21 @@ export function StartScreen(): ReactElement {
     setError('')
   }
 
-  async function send(): Promise<void> {
-    if (busy || options.busy) return
+  async function go(): Promise<void> {
+    if (options.busy) return
     const brief = text.trim()
-    setBusy(true)
-    setError('')
-    project.dismissError()
-    try {
-      if (!(await pass())) return setBusy(false)
-      if (pick) {
-        await sendRequest({ id: pick, name: teams.find((t) => t.id === pick)?.name ?? pick }, brief, files.good, usd)
-        return navigate(teamRoute(pick))
-      }
-      project.create({ name: nameFromRequest(brief, teams.map((t) => t.name)), folder: '', access: null, brief, usd, files: files.good, section: inSection, ...options.held })
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'That did not work. Try again.')
-      setBusy(false)
+    if (pick) {
+      const sent = await send(() => sendRequest({ id: pick, name: teams.find((t) => t.id === pick)?.name ?? pick }, brief, files.good, usd))
+      if (sent && here.current) navigate(teamRoute(pick))
+      return
     }
+    let waiting = ''
+    await send(async () => {
+      const end = await project.create({ name: nameFromRequest(brief, teams.map((t) => t.name)), folder: '', access: null, brief, usd, files: files.good, section: inSection, ...options.held })
+      if (end.phase === 'editing') throw new Error(end.error?.message)
+      if (end.phase === 'done' && end.made.start !== 'sent') waiting = end.made.name
+    })
+    if (waiting && !here.current) setError(`${waiting} is made, but your request did not reach the team. It waits in the project.`)
   }
 
   if (making.phase === 'done' && making.made.start !== 'sent') return <Held made={making.made} busy={making.busy} onRetry={project.retry} onStart={project.start} />
@@ -117,14 +129,14 @@ export function StartScreen(): ReactElement {
         )}
         <div className="st-in">
           <h1 className="st-h1">What should we make next?</h1>
-          <RequestBox text={text} onText={setText} files={files} focus={!chat} busy={busy} error={error} onSend={() => void send()} placeholder={pick ? 'Say what this project should do next' : undefined}>
-            <ProjectPick teams={mine} pick={pick} onPick={choose} onName={() => navigate('/new', { state: { say: text } })} />
+          <RequestBox text={text} onText={setText} files={files} focus={!chat} busy={busy} error={error} onSend={() => void go()} placeholder={pick ? 'Say what this project should do next' : undefined}>
+            <ProjectPick teams={mine} pick={pick} onPick={choose} onName={() => navigate('/new')} />
             <BudgetChip key={pick} scope={pick} usd={usd} onChange={setUsd} />
             <OptionsPick options={options} sections={sections} section={inSection} onSection={(id) => (pick ? void sectionsStore.move(pick, id) : setSection(id))} />
           </RequestBox>
           <p className="k-t14 k-m" role={drop.note ? 'status' : undefined}>
             {drop.note || 'Or drop a folder here, to start from what you have.'}{' '}
-            <Link className="k-lk blue" to="/new" state={{ say: text }}>
+            <Link className="k-lk blue" to="/new">
               Choose one
             </Link>
           </p>

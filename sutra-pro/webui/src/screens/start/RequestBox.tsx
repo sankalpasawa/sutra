@@ -42,6 +42,12 @@ export function RequestBox({
     el.focus({ preventScroll: true })
     el.setSelectionRange(el.value.length, el.value.length)
   }, [focus])
+  // Send was off while the request was on its way, so the cursor has nowhere to go back to when it stays here
+  const was = useRef(busy)
+  useEffect(() => {
+    if (was.current && !busy && (document.activeElement === document.body || document.activeElement === null)) area.current?.focus({ preventScroll: true })
+    was.current = busy
+  }, [busy])
   const refused = files.list.filter((f) => f.problem)
   const said = error || refused.map((f) => `${f.file.name} is not taken along. ${f.problem}`).join(' ')
   const ready = text.trim() !== '' && !busy

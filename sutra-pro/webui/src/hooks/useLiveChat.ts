@@ -39,6 +39,8 @@ import { createLiveIntake, fromPartial } from '../components/chat/liveIntake'
 import type { IntakeAction, LiveEvent } from '../components/chat/liveIntake'
 import { toolKind } from '../components/chat/blocks'
 import type { BlockView } from '../components/chat/messageModel'
+import { changeUnsent, useUnsent } from '../lib/unsent'
+import type { UnsentLine } from '../lib/unsent'
 
 export type ChatStatus = 'loading' | 'ready' | 'error'
 
@@ -65,7 +67,9 @@ export type FullMessage = ReturnType<typeof mapChatMessageFull>
 
 export interface LiveChatView {
   status: ChatStatus
+  /** why the chat, or what it allows, could not be read; `reload` asks again. */
   error?: string
+  reload: () => void
   /** stored messages, oldest first (superseded retry replies filtered out), plus the owner's
    *  optimistic lines whose stored twin has not arrived yet. */
   messages: FullMessage[]
@@ -91,23 +95,16 @@ export interface LiveChatView {
   retryTurn: (messageId: number) => void
   /** retry a failed optimistic line (team/direct send that never reached the server). */
   retrySend: (id: string) => void
+  /** take a failed line away. */
+  dropSend: (id: string) => void
   /** pin the provider / model / effort (PUT /choice); refetches the pill after. */
   choose: (body: { provider: string | null; model?: string; effort?: Effort }) => Promise<void>
   providers?: ProvidersOut
   loadProviders: () => void
 }
 
-interface PendingLine {
-  key: string
-  text: string
-  via: 'team' | 'direct'
-  ask?: boolean
-  files?: ReadonlyArray<{ id: string; name: string }>
-  send: 'pending' | 'sent' | 'failed'
-  serverId?: number
-  error?: string
-}
-
+/** Every line of this visit has a key of its own. */
+let written = 0
 const errText = (err: unknown): string => (err instanceof ApiError || err instanceof Error ? err.message : 'Something went wrong')
 const CHAT_EVENTS = new Set(['chat.message', 'chat.choice', 'chat.archived'])
 const TERMINAL_TYPES = new Set(['turn.done', 'turn.stopped', 'turn.failed'])
@@ -248,13 +245,14 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
   const hasSession = !!sid
 
   const [stored, setStored] = useState<FullMessage[]>(() => (hasSession ? [] : (fallback as FullMessage[])))
-  const [pending, setPending] = useState<PendingLine[]>([])
+  const pending = useUnsent(sid)
   const [status, setStatus] = useState<ChatStatus>(() => (hasSession ? 'loading' : 'ready'))
   const [error, setError] = useState<string | undefined>(undefined)
+  const [closed, setClosed] = useState<string | undefined>(undefined) // why the session itself could not be read
+  const [asked, setAsked] = useState(0)
   const [session, setSession] = useState<ChatSessionOut | undefined>(undefined)
   const [providers, setProviders] = useState<ProvidersOut | undefined>(undefined)
   const [turn, dispatchTurn] = useReducer(turnReducer, null)
-  const keyRef = useRef(0)
   const readyRef = useRef(!hasSession)
   const intakeRef = useRef(sid ? createLiveIntake(sid) : null)
   const snapshotting = useRef(false)
@@ -263,7 +261,6 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
   useEffect(() => {
     if (!hasSession) {
       setStored(fallback as FullMessage[])
-      setPending([])
       setStatus('ready')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -276,6 +273,7 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
         setStored((page.messages as ChatMessageFull[]).map(mapChatMessageFull))
         readyRef.current = true
         setStatus('ready')
+        setError(undefined)
       })
       .catch((err: unknown) => {
         if (!alive()) return
@@ -314,6 +312,8 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
     dispatchTurn({ kind: 'clear' })
     setStatus('loading')
     setError(undefined)
+    setClosed(undefined)
+    changeUnsent(sid, (now) => now.filter((p) => p.send !== 'sent')) // the history that is read now has them
 
     reloadHistory(sid, isAlive)
     fetchChatSession(sid)
@@ -322,9 +322,7 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
         setSession(s)
         if (s.live) grabSnapshot(sid, isAlive) // attach to a turn already in flight
       })
-      .catch(() => {
-        /* best-effort: the composer stays usable */
-      })
+      .catch((err: unknown) => alive && setClosed(errText(err)))
 
     const unsubscribe = subscribeEvents((e) => {
       if (!alive) return
@@ -367,7 +365,7 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
       alive = false
       unsubscribe()
     }
-  }, [sid, reloadHistory, grabSnapshot])
+  }, [sid, asked, reloadHistory, grabSnapshot])
 
   // drop the live turn once its settled reply has landed in the stored history.
   useEffect(() => {
@@ -375,46 +373,51 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
   }, [turn, stored])
 
   /* ---- sends ---- */
-  const postTeam = useCallback(
-    (key: string, text: string, files?: PendingLine['files']) => {
-      if (!sid) return
-      sendChatMessage(sid, text, files)
-        .then((res) => setPending((prev) => prev.map((p) => (p.key === key ? { ...p, send: 'sent', serverId: res.message_id } : p))))
-        .catch((err: unknown) => setPending((prev) => prev.map((p) => (p.key === key ? { ...p, send: 'failed', error: errText(err) } : p))))
+  const mark = useCallback(
+    (key: string, what: Partial<UnsentLine>): void => {
+      if (sid) changeUnsent(sid, (now) => now.map((p) => (p.key === key ? { ...p, ...what } : p)))
     },
     [sid],
+  )
+  const postTeam = useCallback(
+    (line: UnsentLine) => {
+      if (!sid) return
+      sendChatMessage(sid, line.text, line.files).then(
+        (res) => mark(line.key, { send: 'sent', serverId: res.message_id }),
+        (err: unknown) => mark(line.key, { send: 'failed', error: errText(err) }),
+      )
+    },
+    [sid, mark],
   )
 
   const postAsk = useCallback(
-    (key: string, body: DirectPost, ask: boolean) => {
+    (line: UnsentLine) => {
       if (!sid) return
-      postDirect(sid, body, ask ? 'ask' : 'do')
-        .then((res) => setPending((prev) => prev.map((p) => (p.key === key ? { ...p, send: 'sent', serverId: res.message_id ?? undefined } : p))))
-        .catch((err: unknown) => setPending((prev) => prev.map((p) => (p.key === key ? { ...p, send: 'failed', error: errText(err) } : p))))
+      const body: DirectPost = { text: line.text, attachments: line.files?.map((f) => f.id), names: line.files?.map((f) => f.name), client_id: line.key.replace(/[^A-Za-z0-9_-]/g, '') + Math.random().toString(36).slice(2, 10) }
+      postDirect(sid, body, line.ask ? 'ask' : 'do').then(
+        (res) => mark(line.key, { send: 'sent', serverId: res.message_id ?? undefined }),
+        (err: unknown) => mark(line.key, { send: 'failed', error: errText(err) }),
+      )
     },
-    [sid],
+    [sid, mark],
+  )
+  const post = useCallback((line: UnsentLine): void => (line.via === 'team' ? postTeam(line) : postAsk(line)), [postTeam, postAsk])
+  const add = useCallback(
+    (line: Omit<UnsentLine, 'key' | 'send'>): void => {
+      if (!sid || !line.text) return
+      const next: UnsentLine = { ...line, key: `p-${(written += 1)}`, send: 'pending' }
+      changeUnsent(sid, (now) => [...now, next])
+      post(next)
+    },
+    [sid, post],
   )
 
-  const sendToTeam = useCallback(
-    (raw: string, files?: PendingLine['files']) => {
-      const text = raw.trim()
-      if (!text || !sid) return
-      const key = `p-${keyRef.current++}`
-      setPending((prev) => [...prev, { key, text, via: 'team', files, send: 'pending' }])
-      postTeam(key, text, files)
-    },
-    [sid, postTeam],
-  )
+  const sendToTeam = useCallback((raw: string, files?: UnsentLine['files']) => add({ text: raw.trim(), via: 'team', files }), [add])
 
   const askModel = useCallback(
-    (raw: string, opts: { ask?: boolean; attachments?: string[]; names?: string[] } = {}) => {
-      const text = raw.trim()
-      if (!text || !sid) return
-      const key = `p-${keyRef.current++}`
-      setPending((prev) => [...prev, { key, text, via: 'direct', ask: opts.ask, send: 'pending' }])
-      postAsk(key, { text, attachments: opts.attachments, names: opts.names, client_id: key.replace(/[^A-Za-z0-9_-]/g, '') + Math.random().toString(36).slice(2, 10) }, opts.ask === true)
-    },
-    [sid, postAsk],
+    (raw: string, opts: { ask?: boolean; attachments?: string[]; names?: string[] } = {}) =>
+      add({ text: raw.trim(), via: 'direct', ask: opts.ask === true, files: opts.attachments?.map((id, i) => ({ id, name: opts.names?.[i] ?? '' })) }),
+    [add],
   )
 
   const steer = useCallback(
@@ -441,16 +444,20 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
 
   const retrySend = useCallback(
     (id: string) => {
-      setPending((prev) => {
-        const line = prev.find((p) => p.key === id)
-        if (!line) return prev
-        if (line.via === 'team') postTeam(id, line.text, line.files)
-        else postAsk(id, { text: line.text, client_id: id.replace(/[^A-Za-z0-9_-]/g, '') + Math.random().toString(36).slice(2, 10) }, line.ask === true)
-        return prev.map((p) => (p.key === id ? { ...p, send: 'pending', error: undefined } : p))
-      })
+      const line = pending.find((p) => p.key === id)
+      if (!line) return
+      mark(id, { send: 'pending', error: undefined })
+      post(line)
     },
-    [postTeam, postAsk],
+    [pending, mark, post],
   )
+  const dropSend = useCallback(
+    (id: string) => {
+      if (sid) changeUnsent(sid, (now) => now.filter((p) => p.key !== id))
+    },
+    [sid],
+  )
+  const reload = useCallback(() => setAsked((n) => n + 1), [])
 
   const loadProviders = useCallback(() => {
     if (!sid) return
@@ -489,7 +496,8 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
 
   return {
     status,
-    error,
+    error: error ?? closed,
+    reload,
     messages,
     session,
     live: turn,
@@ -503,6 +511,7 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
     stop,
     retryTurn,
     retrySend,
+    dropSend,
     choose,
     providers,
     loadProviders,

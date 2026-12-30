@@ -15,18 +15,18 @@ import { Held } from './new/Held'
 import { OptionsPick } from './start/OptionsPick'
 import { RequestBox } from './start/RequestBox'
 import { folderBasename, folderSeed } from './start/folderDrop'
+import { useKept } from '../lib/keptRequest'
 import { useDrop } from './start/useDrop'
-import { useGate } from './start/useGate'
-import { useRequestFiles } from './start/useRequestFiles'
+import { useRequest } from './start/useRequest'
 import { useRunOptions } from './start/useRunOptions'
 import '../styles/start-page.css'
 
 /** New project: its name, where its files live and what the team may do there, and a first request that may stay empty. The project is made without
  *  a model call; only a first request starts work, and what it needs (Claude, the closed room) is asked for before anything is made. A folder that
- *  was dropped on Start arrives in the address (`?folder=&name=&files=`), the words of the box in the state of the page. */
+ *  was dropped on Start arrives in the address (`?folder=&name=&files=`); the box is the one of Start, with all that stands in it. */
 export function NewProjectScreen(): ReactElement {
   const navigate = useNavigate()
-  const { search, state: given } = useLocation()
+  const { search } = useLocation()
   const [seed] = useState(() => folderSeed(search))
   const [name, setName] = useState(seed?.name ?? '')
   const [own, setOwn] = useState(seed !== null)
@@ -34,15 +34,11 @@ export function NewProjectScreen(): ReactElement {
   const [count, setCount] = useState<number | null>(seed?.files ?? null)
   const [access, setAccess] = useState<Access>('edit')
   const [typing, setTyping] = useState(false)
-  const [brief, setBrief] = useState(() => String((given as { say?: string } | null)?.say ?? ''))
-  const [usd, setUsd] = useState<number | null>(null)
-  const [section, setSection] = useState<string | null>(null)
-  const [asking, setAsking] = useState(false)
+  const { text: brief, setText: setBrief, usd, setUsd, files, busy, send, gate } = useRequest('')
+  const [section, setSection] = useKept<string | null>('', 'section', null)
   const nameBox = useRef<HTMLInputElement>(null)
   const { doc } = useSectionsStore()
-  const files = useRequestFiles()
   const options = useRunOptions('')
-  const { pass, gate } = useGate()
   const { state, create, start, retry, dismissError } = useNewProject()
 
   const take = (path: string, n: number | null): void => {
@@ -57,12 +53,12 @@ export function NewProjectScreen(): ReactElement {
   useEffect(() => nameBox.current?.focus(), [])
   useEffect(() => {
     if (state.phase === 'editing' && state.error?.field === 'name') nameBox.current?.focus()
-    if (state.phase === 'done' && (state.made.start === 'sent' || (state.made.start === 'none' && state.made.files.every((f) => !f.problem)))) navigate(teamRoute(state.made.id))
+    if (state.phase !== 'done') return
+    if (state.made.start === 'sent' || (state.made.start === 'none' && state.made.files.every((f) => !f.problem))) navigate(teamRoute(state.made.id))
   }, [state, navigate])
 
   if (state.phase === 'done' && state.made.start !== 'sent') return <Held made={state.made} busy={state.busy} onRetry={retry} onStart={start} />
 
-  const busy = asking || state.phase === 'working'
   const error = state.phase === 'editing' ? state.error : null
   const ready = canCreate({ name, folder: own ? folder : '', access, editingFolder: own && !folder.trim(), brief, busy })
 
@@ -80,10 +76,11 @@ export function NewProjectScreen(): ReactElement {
   }
   async function submit(): Promise<void> {
     if (!ready) return
-    setAsking(true)
-    const go = brief.trim() === '' || (await pass())
-    setAsking(false)
-    if (go) create({ name, folder: own ? folder.trim() : '', access: own ? access : null, brief, usd: brief.trim() ? usd : null, files: files.good, section, ...options.held })
+    const first = brief.trim() !== ''
+    await send(async () => {
+      const end = await create({ name, folder: own ? folder.trim() : '', access: own ? access : null, brief, usd: first ? usd : null, files: files.good, section, ...options.held })
+      if (end.phase === 'editing') throw new Error(end.error?.message) // it stands at its own field here
+    }, first)
   }
 
   const example = isWindows() ? 'D:\\Work\\Bookings' : '~/Documents/Bookings'
@@ -133,11 +130,10 @@ export function NewProjectScreen(): ReactElement {
                 className="k-row nw-path"
                 onSubmit={(e: FormEvent<HTMLFormElement>) => {
                   e.preventDefault()
-                  const path = String(new FormData(e.currentTarget).get('path') ?? '').trim()
-                  if (path) take(path, null)
+                  if (folder.trim()) take(folder.trim(), null)
                 }}
               >
-                <input className="k-in" name="path" aria-label="The full path of the folder" placeholder={`The full path, like ${example}`} defaultValue={folder} maxLength={FOLDER_CHARS} autoComplete="off" spellCheck={false} autoFocus={typing} />
+                <input className="k-in" name="path" aria-label="The full path of the folder" placeholder={`The full path, like ${example}`} value={folder} onChange={(e) => (setTyping(true), setFolder(e.target.value), setCount(null), dismissError())} maxLength={FOLDER_CHARS} autoComplete="off" spellCheck={false} autoFocus={typing} />
                 {desktopFolderPicker() && (
                   <Button icon="folder" onClick={() => void chooseFolder()}>
                     Choose

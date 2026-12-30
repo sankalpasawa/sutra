@@ -245,10 +245,9 @@ const cents = (x: number): number => Math.round(x * 100) / 100
 export const budgetPresets = (def: number): number[] => [...new Set([def, def * 3, def * 6].map((n) => Math.min(cents(n), BUDGET_MAX)))]
 
 /** GET /api/engine/settings[?dept=] → the effective usd_budget of the scope ('' = every team), the chip's default.
- *  Falls back to 20 (the engine default) when the field is missing or unreadable. */
-export async function fetchUsdBudget(scope: string): Promise<number> {
+ *  null when the answer does not say it. */
+export async function fetchUsdBudget(scope: string): Promise<number | null> {
   const s = await api.get<EngineSettings>(enginePath(scope))
   const v = s?.effective?.usd_budget
-  const n = typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null
-  return n ?? 20
+  return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null
 }

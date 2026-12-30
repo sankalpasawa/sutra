@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useHere } from '../../hooks/useHere'
 import { useNewProject } from '../../hooks/useNewProject'
 import type { MadeProject } from '../../hooks/useNewProject'
 import { teamRoute } from '../../lib/routes'
 import { nameFromRequest } from '../new/words'
-import { sendRequest } from '../start/sendRequest'
+import { sendRequest } from '../../lib/sendRequest'
 
 export interface StartOrder {
   /** The recipe's name: a new project gets it. */
@@ -24,6 +25,7 @@ export interface StartOrder {
 export function useRecipeStart(): { busy: boolean; error: string; held: { made: MadeProject; busy: boolean } | null; send: (order: StartOrder) => Promise<void>; retry: (name: string) => void; start: () => void } {
   const navigate = useNavigate()
   const { state, create, retry, start, dismissError } = useNewProject()
+  const here = useHere()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -40,18 +42,18 @@ export function useRecipeStart(): { busy: boolean; error: string; held: { made: 
       setError('')
       dismissError()
       if (!order.project) {
-        create({ name: nameFromRequest(order.title, order.taken), folder: '', access: null, brief: order.text, usd: order.usd, files: order.files })
+        void create({ name: nameFromRequest(order.title, order.taken), folder: '', access: null, brief: order.text, usd: order.usd, files: order.files })
         return
       }
       try {
         await sendRequest(order.project, order.text, order.files, order.usd)
-        navigate(teamRoute(order.project.id))
+        if (here.current) navigate(teamRoute(order.project.id))
       } catch (err) {
         setError(err instanceof Error ? err.message : 'That did not work. Try again.')
         setBusy(false)
       }
     },
-    [create, dismissError, navigate],
+    [create, dismissError, navigate, here],
   )
   return { busy, error, held: state.phase === 'done' && state.made.start !== 'sent' ? { made: state.made, busy: state.busy } : null, send, retry, start }
 }

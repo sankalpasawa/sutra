@@ -1,10 +1,10 @@
 /** The New project form, and the page of a project whose first request waits. Every write is compared whole. */
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { NewProjectScreen } from '../screens/NewProjectScreen'
-import { dropRequest, keptRequest } from '../screens/start/keptRequest'
+import { emptyBox } from '../lib/keptRequest'
 import { errorEnvelope } from '../test/liveHarness'
 import type { RouteTable } from '../test/liveHarness'
-import { CSV_B64, addFiles, csv, here, openPage, say, words } from '../test/startKit'
+import { CSV_B64, addFiles, csv, here, inBox, openPage, say, words } from '../test/startKit'
 import type { Page } from '../test/startKit'
 
 let p: Page
@@ -33,7 +33,7 @@ afterEach(async () => {
   cleanup()
   p.close()
   delete (window as unknown as { sutraDesktop?: unknown }).sutraDesktop
-  dropRequest('menu')
+  emptyBox('menu')
   expect(stray).toEqual([])
 })
 
@@ -98,12 +98,11 @@ describe('the folder', () => {
     expect(screen.getByRole('radio', { name: /Users.me.cafe-site/ })).toBeChecked()
   })
 
-  it('that was dropped on Start arrives in the address, with the words of the box', async () => {
-    await open({}, { pathname: '/new', search: '?folder=%2FUsers%2Fme%2Fcafe-site&name=cafe-site&files=24', state: { say: 'a booking page' } })
+  it('that was dropped on Start arrives in the address', async () => {
+    await open({}, '/new?folder=%2FUsers%2Fme%2Fcafe-site&name=cafe-site&files=24')
     expect(name()).toHaveValue('cafe-site')
     expect(screen.getByText('/Users/me/cafe-site, 24 files')).toBeInTheDocument()
     expect(screen.getByRole('radio', { name: 'Read and change' })).toBeChecked()
-    expect(words()).toHaveValue('a booking page')
   })
 
   it('that is refused says why at the folder', async () => {
@@ -182,7 +181,15 @@ describe('a request that waits', () => {
     fireEvent.click(button('Open the project'))
     expect(here()).toBe('/team/menu')
     expect(sent()).toBe(false)
-    expect(keptRequest('menu')).toMatchObject({ text: 'A summer menu', files: [{ name: 'prices.csv' }] })
+    expect(inBox('menu')).toEqual({ text: 'A summer menu', files: ['prices.csv'] })
+  })
+
+  it('that was refused says why in plain words', async () => {
+    await open({ 'POST /api/teams': team('menu', 'Menu'), 'POST /api/say?dept=menu': () => errorEnvelope(409, 'busy', 'menu is working') })
+    call('Menu')
+    say('A summer menu')
+    fireEvent.click(button('Create and start'))
+    expect(await screen.findByText('Menu is working. Wait for it or stop it.')).toBeInTheDocument()
   })
 
   it('that was refused can be sent again, the same words to the same project', async () => {

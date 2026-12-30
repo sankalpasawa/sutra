@@ -34,7 +34,8 @@ export function Composer({
   who: string
   placeholder: string
   seed?: DraftSeed
-  writable: boolean
+  /** Undefined while it is not known: the box takes words and keeps them, and Send waits. */
+  writable: boolean | undefined
   /** A note to an agent: words only. */
   note?: boolean
   replying: boolean
@@ -79,11 +80,11 @@ export function Composer({
     }
   }, [text, seed, writable]) // the box may not exist yet when the words arrive (the chat is still loading): it takes focus when it does
 
-  if (!writable) return <p className="ch-read">This chat can be read, not written in.</p>
+  if (writable === false) return <p className="ch-read">This chat can be read, not written in.</p>
 
   const most = note ? MAX_NOTE : MAX_MESSAGE_CHARS
   const tooLong = text.length > most
-  const ready = text.trim() !== '' && !tooLong && !uploading
+  const ready = writable === true && text.trim() !== '' && !tooLong && !uploading
   const send = (): void => {
     if (!ready) return
     onSend(text.trim(), files)

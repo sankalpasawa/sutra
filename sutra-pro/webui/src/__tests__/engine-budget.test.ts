@@ -45,9 +45,9 @@ describe('fetchUsdBudget (fetch stubbed)', () => {
     expect(await fetchUsdBudget('pulse')).toBe(50)
   })
 
-  it('falls back to the engine default (20) when the field is missing', async () => {
+  it('does not make up a number when the answer has none', async () => {
     stubFetch({ defaults: {}, global: {}, effective: {}, editable: [], locked: [] })
-    expect(await fetchUsdBudget('')).toBe(20)
+    expect(await fetchUsdBudget('')).toBeNull()
   })
 
   it('passes the team scope as ?dept=', async () => {

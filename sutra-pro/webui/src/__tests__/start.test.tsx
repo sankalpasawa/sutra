@@ -1,9 +1,13 @@
 /** Start: one box, a project for it, and the request on its way. Every write is compared whole. */
-import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { useState } from 'react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { NewProjectScreen } from '../screens/NewProjectScreen'
 import { StartScreen } from '../screens/StartScreen'
+import { emptyBox } from '../lib/keptRequest'
 import { errorEnvelope } from '../test/liveHarness'
 import type { RouteTable } from '../test/liveHarness'
-import { CSV_B64, addFiles, csv, engine, here, openPage, say, sendButton, words } from '../test/startKit'
+import { CSV_B64, SETUP, addFiles, csv, engine, here, inBox, openPage, say, sendButton, words } from '../test/startKit'
 import type { Page } from '../test/startKit'
 
 let p: Page
@@ -23,6 +27,7 @@ afterEach(async () => {
   const stray = p.net.unmatched()
   cleanup()
   p.close()
+  emptyBox('menu')
   expect(stray).toEqual([])
 })
 
@@ -42,6 +47,65 @@ describe('the box', () => {
   it('takes the words that another page gave it', async () => {
     await open({}, { pathname: '/', state: { say: 'a booking page' } })
     expect(words()).toHaveValue('a booking page')
+  })
+
+  it('keeps what stands in it while other pages are looked at; New project has it too, and it is empty once the request is sent', async () => {
+    function Pages(): JSX.Element {
+      const [at, go] = useState('start')
+      return (
+        <>
+          <button onClick={() => go('start')}>see Start</button>
+          <button onClick={() => go('new')}>see New project</button>
+          <button onClick={() => go('')}>see another page</button>
+          {at === 'start' && <StartScreen />}
+          {at === 'new' && <NewProjectScreen />}
+        </>
+      )
+    }
+    const see = (page: string): void => void fireEvent.click(screen.getByRole('button', { name: `see ${page}` }))
+    const allThere = async (): Promise<void> => {
+      expect(await screen.findByRole('button', { name: '$60 budget' })).toBeInTheDocument()
+      expect(words()).toHaveValue('Make a summer menu')
+      expect(screen.getByRole('list', { name: 'Files that go with it' })).toHaveTextContent('prices.csv')
+    }
+    p = openPage(<Pages />, { ...made('menu', 'Summer menu'), 'POST /api/teams/menu/files': { id: 'f1' } })
+    fireEvent.click(await screen.findByRole('button', { name: '$20 budget' }))
+    fireEvent.click(screen.getByRole('radio', { name: '$60' }))
+    say('Make a summer menu')
+    addFiles(csv())
+    see('New project')
+    await allThere()
+    see('another page')
+    see('Start')
+    await allThere()
+    fireEvent.click(sendButton())
+    await waitFor(() => expect(here()).toBe('/team/menu'))
+    render(
+      <MemoryRouter>
+        <StartScreen />
+      </MemoryRouter>,
+    )
+    expect(await screen.findByRole('button', { name: '$20 budget' })).toBeInTheDocument()
+    expect(words()).toHaveValue('')
+    expect(screen.queryByRole('list', { name: 'Files that go with it' })).not.toBeInTheDocument()
+  })
+
+  it('takes what another page gave along once: on the way back the box is as it was left', async () => {
+    p = openPage(<StartScreen />, {}, { pathname: '/', search: '?section=sec_hr0001', state: { say: 'a booking page' } })
+    await waitFor(() => expect(words()).toHaveValue('a booking page'))
+    expect(here()).toBe('/')
+  })
+
+  it('has its words and its cursor again when the window of a gate is closed', async () => {
+    await open({ [SETUP]: { ready: false, providers: {} }, 'GET /api/connectors/setup?refresh=true': { ready: false, providers: {} } })
+    say('Make a summer menu')
+    fireEvent.click(sendButton())
+    const gate = await screen.findByRole('dialog')
+    fireEvent.click(within(gate).getByRole('button', { name: 'Not now' }))
+    await waitFor(() => expect(words()).toHaveFocus())
+    expect(words()).toHaveValue('Make a summer menu')
+    expect(sendButton()).toBeEnabled()
+    expect(p.writes()).toEqual([])
   })
 
   it('shows a file that cannot go, says why, and lets it be taken out', async () => {
@@ -105,6 +169,53 @@ describe('a request without a project', () => {
     fireEvent.click(sendButton())
     expect(await screen.findByRole('heading', { level: 1, name: 'The project is made. One file is missing.' })).toBeInTheDocument()
     expect(p.writes().map(([call]) => call)).not.toContain('POST /api/say?dept=menu')
+    // "New" on this page: the next request. This one waits in the box of its project
+    fireEvent.click(screen.getByRole('link', { name: 'New' }))
+    await waitFor(() => expect(words()).toHaveValue(''))
+    expect(inBox('menu')).toEqual({ text: 'Make a summer menu', files: ['prices.csv'] })
+  })
+
+  /** Start, and a way off it and back while a request is on its way. */
+  function Leave(): JSX.Element {
+    const [on, set] = useState(true)
+    return (
+      <>
+        <button onClick={() => set(!on)}>{on ? 'leave' : 'come back'}</button>
+        {on && <StartScreen />}
+      </>
+    )
+  }
+  const go = (way: 'leave' | 'come back'): void => void fireEvent.click(screen.getByRole('button', { name: way }))
+
+  it('is on its way when the owner leaves and comes back: it is not sent twice, and then the box is empty', async () => {
+    let answer = (): void => undefined
+    p = openPage(<Leave />, { ...made('menu', 'Summer menu'), 'POST /api/teams': () => new Promise<Response>((done) => (answer = () => done(new Response(JSON.stringify({ team: { id: 'menu', name: 'Summer menu' }, folder: '~/x', access: 'edit' }), { headers: { 'Content-Type': 'application/json' } })))) })
+    say('Make a summer menu')
+    fireEvent.click(sendButton())
+    await waitFor(() => expect(p.writes()).toHaveLength(1))
+    go('leave')
+    go('come back')
+    expect(words()).toHaveValue('Make a summer menu')
+    expect(sendButton()).toBeDisabled()
+    await act(async () => answer())
+    await waitFor(() => expect(words()).toHaveValue(''))
+    expect(p.writes().map(([call]) => call)).toEqual(['POST /api/teams', 'POST /api/say?dept=menu'])
+    expect(here()).toBe('/') // whoever has gone on is not taken away from where they are
+  })
+
+  it('that did not reach the team after the owner left waits in its project, and Start says so', async () => {
+    let refuse = (): void => undefined
+    p = openPage(<Leave />, { ...made('menu', 'Summer menu'), 'POST /api/teams/menu/files': () => new Promise<Response>((done) => (refuse = () => done(errorEnvelope(500, 'internal', 'The disk is full.')))) })
+    say('Make a summer menu')
+    addFiles(csv())
+    fireEvent.click(sendButton())
+    await waitFor(() => expect(p.writes()).toHaveLength(2))
+    go('leave')
+    await act(async () => refuse())
+    await waitFor(() => expect(inBox('menu')).toEqual({ text: 'Make a summer menu', files: ['prices.csv'] }))
+    go('come back')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Summer menu is made, but your request did not reach the team. It waits in the project.')
+    expect(words()).toHaveValue('')
   })
 })
 
@@ -165,7 +276,7 @@ describe('which project', () => {
     const rows = within(screen.getByRole('menu')).getAllByRole('menuitemradio').map((r) => r.querySelector('.k-gr')!.textContent)
     expect(rows.slice(1)).toEqual(['Inbox agent', 'Landing page'])
     fireEvent.click(screen.getByRole('menuitem', { name: /Name it, or use a folder you have/ }))
-    expect(here()).toBe('/new {"say":"a booking page"}')
+    expect(here()).toBe('/new')
   })
 })
 
@@ -204,14 +315,25 @@ describe('the options', () => {
     ])
   })
 
-  it('a choice made before a project was picked is kept in that project, and the request cannot overtake it', async () => {
-    let answer: (() => void) | undefined
-    await open({ 'POST /api/output?dept=p1': () => new Promise<Response>((done) => (answer = () => done(new Response('{"output":"website"}', { headers: { 'Content-Type': 'application/json' } })))), 'POST /api/say?dept=p1': { ok: true } })
+  it('of a project are its own: to pick one changes nothing in it', async () => {
+    await open()
     options()
     await waitFor(() => expect(make().options).toHaveLength(3))
     fireEvent.change(make(), { target: { value: 'website' } })
     options()
     await pick('Landing page')
+    options()
+    await waitFor(() => expect(make()).toHaveValue('auto'))
+    expect(p.writes()).toEqual([])
+  })
+
+  it('a choice for a project of yours is kept in it at once, and the request cannot overtake it', async () => {
+    let answer: (() => void) | undefined
+    await open({ 'POST /api/output?dept=p1': () => new Promise<Response>((done) => (answer = () => done(new Response('{"output":"website"}', { headers: { 'Content-Type': 'application/json' } })))), 'POST /api/say?dept=p1': { ok: true } })
+    await pick('Landing page')
+    options()
+    await waitFor(() => expect(make().options).toHaveLength(3))
+    fireEvent.change(make(), { target: { value: 'website' } })
     say('Add a price list')
     await waitFor(() => expect(answer).toBeDefined())
     fireEvent.click(sendButton())

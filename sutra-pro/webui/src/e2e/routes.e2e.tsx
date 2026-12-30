@@ -15,7 +15,7 @@ import { junkIn } from '../test/junkText'
 import { E2E_ON } from './setup'
 
 /** What RouteErrorBoundary shows when a screen throws (components/RouteErrorBoundary.tsx). */
-const CRASH = /This screen hit a snag/i
+const CRASH = /This page could not be shown/i
 
 const ROUTES: { path: string; feature: string; expect: RegExp }[] = [
   { path: '/', feature: 'Start (org chat + composer)', expect: /What should we make next\?/i },
@@ -27,7 +27,7 @@ const ROUTES: { path: string; feature: string; expect: RegExp }[] = [
   { path: '/vault', feature: 'Vault', expect: /Vault|note|document/i },
   { path: '/settings', feature: 'Settings & logs', expect: /Settings/i },
   { path: '/logs', feature: 'Work log', expect: /Work log/i },
-  { path: '/raw', feature: 'Raw AI chat debugger', expect: /Raw AI chat/i },
+  { path: '/raw', feature: 'Raw chat', expect: /Raw chat|Every word between the app and the models/i },
   { path: '/new', feature: 'New project', expect: /project/i },
   { path: '/chat/cs_org', feature: 'Chat page (org session)', expect: /./ },
   // the native team page: any team there is, or the honest "no team called" page on a fresh install (never a crash)

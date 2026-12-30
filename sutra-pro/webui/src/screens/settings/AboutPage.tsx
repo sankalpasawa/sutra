@@ -2,6 +2,8 @@ import { useState } from 'react'
 import type { ReactElement } from 'react'
 import { bytesText, fetchOpsInfo } from '../../api/logs'
 import type { OpsInfo } from '../../api/logs'
+import { fetchSafeCopy, makeSafeCopy } from '../../api/safeCopy'
+import type { SafeCopy } from '../../api/safeCopy'
 import { failureWords } from '../../api/settings'
 import { checkForUpdate, saveUpdateSetting, UPDATE_REFUSED } from '../../api/updates'
 import type { UpdateCheck, UpdateSetting } from '../../api/updates'
@@ -16,18 +18,19 @@ import { CopyIt } from './CopyIt'
 import { Part, problemOf, Ready, Said, Setting } from './pieces'
 import { SettingsFrame } from './SettingsFrame'
 
-const BACKUP = 'sutra-pro backup'
 /** The states of the last look that say a newer version is there (sutra_app/ops/update_state.py). */
 const NEWER = ['available', 'downloading', 'ready', 'tell_only', 'installing']
 
 const loaded = <T,>(s: Loaded<T>): T | null => (s.status === 'ready' ? s.data : null)
 
+const onDay = (at: string | number, now: Date): string => (day(at, now) === 'today' ? `today at ${when(at, now)}` : when(at, now))
+/** Pure: what a safe copy holds, and when the last one was made. */
+export const copyWords = (c: SafeCopy | null, now: Date = new Date()): string => `Projects, chats and settings in one file, without your keys. ${c ? `The last one is from ${onDay(c.at, now)} (${bytesText(c.bytes)}). It is in the folder backups of the data folder.` : 'There is none yet.'}`
 /** Pure: when it last looked for a newer version, in words. */
 export function lookedWords(s: UpdateSetting | null, now: Date = new Date()): string {
   const at = s?.last?.at ?? null
   if (at === null) return 'It has not looked for a newer one yet.'
-  const on = day(at, now)
-  return `Looked for a newer one ${on === 'today' ? `today at ${when(at, now)}` : when(at, now)}.`
+  return `Looked for a newer one ${onDay(at, now)}.`
 }
 
 function headline(info: OpsInfo | null, s: UpdateSetting | null, found: UpdateCheck | null): { h1: string; sub: string } {
@@ -43,8 +46,6 @@ const facts = (i: OpsInfo): Array<readonly [string, string]> => [
   ['Data folder', i.dataDir ?? 'not known'],
   ['Database', `${i.schema === null ? 'not known' : `version ${i.schema}`}${i.schema !== null && i.schemaExpected !== null && i.schema !== i.schemaExpected ? `, and the app expects ${i.schemaExpected}` : ', in order'}, ${bytesText(i.dbBytes)}`],
   ['Free on the disk', bytesText(i.freeBytes)],
-  ['Connector', i.connector ?? 'not known'],
-  ['Engine', i.engine ?? 'not known'],
   ['Network', i.offline ? 'offline: nothing leaves this computer' : 'only this computer can open the app'],
   ['System', [i.platform, i.python && `Python ${i.python}`].filter(Boolean).join(', ') || 'not known'],
 ]
@@ -60,6 +61,8 @@ const Out = ({ to, children }: { to: string; children: string }): ReactElement =
 export function AboutPage(): ReactElement {
   const info = useLiveData(fetchOpsInfo)
   const setting = useUpdateSetting()
+  const copy = useLiveData(fetchSafeCopy)
+  const maker = useWriter()
   const w = useWriter()
   const [found, setFound] = useState<UpdateCheck | null>(null)
   const i = loaded(info.state)
@@ -88,6 +91,16 @@ export function AboutPage(): ReactElement {
       'auto',
     )
   }
+  const makeCopy = (): void => {
+    void maker.run(
+      makeSafeCopy,
+      () => {
+        void copy.reload()
+        return 'The copy is made.'
+      },
+      (err) => failureWords(err, 'The copy could not be made. Look at the free room on the disk, then try again.', { 409: 'A copy is being made already.' }),
+    )
+  }
   const said = found ? found.error || [found.said, found.newer ? found.how : ''].filter(Boolean).join(' ') : s?.last?.message || 'It asks where the new versions are published, and downloads nothing.'
   const rows = i ? facts(i) : []
   return (
@@ -113,17 +126,10 @@ export function AboutPage(): ReactElement {
                 <Out to={found.notesUrl}>Read it</Out>
               </Setting>
             )}
-            <Setting
-              label="Keep a safe copy"
-              hint={
-                <>
-                  Projects, chats and settings in one file, without your keys. Run <code className="st-code">{BACKUP}</code> in a terminal; it goes into the folder backups of the data folder, and the app may stay open.
-                </>
-              }
-            >
-              <CopyIt look="outline" text={BACKUP}>
-                Copy the command
-              </CopyIt>
+            <Setting label="Keep a safe copy" hint={copy.state.status === 'ready' ? copyWords(copy.state.data) : 'Projects, chats and settings in one file, without your keys.'} error={problemOf(maker.note)}>
+              <Button icon="download" disabled={maker.busy} onClick={makeCopy}>
+                {maker.busy ? 'Making it…' : 'Make one'}
+              </Button>
             </Setting>
           </div>
         )}
@@ -134,6 +140,7 @@ export function AboutPage(): ReactElement {
         </Ready>
       </Part>
       <Said note={w.note} />
+      <Said note={maker.note} />
     </SettingsFrame>
   )
 }

@@ -1,9 +1,11 @@
 import { Component } from 'react'
 import type { ErrorInfo, ReactNode } from 'react'
+import { Button } from './ui/Button'
+import { Disclosure } from './ui/Disclosure'
+import { Failed } from './ui/States'
 
-/** Keeps one broken screen from taking down the whole app: on a render error it
- *  shows a recoverable message instead of a black screen, and the shell stays put.
- *  (Deck + master brief: Sutra Pro stays usable, with graceful fallbacks.) */
+/** Keeps one broken page from taking down the whole app: the page says so, with a way on, and the sidebar stays. What the program said is there for
+ *  whoever is asked for help. */
 export class RouteErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   state: { error: Error | null } = { error: null }
 
@@ -16,17 +18,21 @@ export class RouteErrorBoundary extends Component<{ children: ReactNode }, { err
   }
 
   render(): ReactNode {
-    if (this.state.error) {
-      return (
-        <div className="screen-error" role="alert">
-          <h2 className="bric">This screen hit a snag</h2>
-          <p>{this.state.error.message || 'Something went wrong rendering this view.'}</p>
-          <button type="button" className="btn" onClick={() => this.setState({ error: null })}>
-            Try again
-          </button>
+    if (!this.state.error) return this.props.children
+    return (
+      <section className="k-pg" aria-label="This page could not be shown">
+        <div className="k-bd">
+          <Failed title="This page could not be shown" text="Something in it went wrong. Nothing of your work is lost." onRetry={() => this.setState({ error: null })}>
+            {/* a page whose own file did not arrive comes only with the whole app */}
+            <Button look="ghost" onClick={() => window.location.reload()}>
+              Load the app again
+            </Button>
+          </Failed>
+          <Disclosure title="What the program said">
+            <p className="k-t13 k-m k-wrap">{String(this.state.error)}</p>
+          </Disclosure>
         </div>
-      )
-    }
-    return this.props.children
+      </section>
+    )
   }
 }

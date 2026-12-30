@@ -90,13 +90,27 @@ describe('Settings, About', () => {
     expect(screen.queryByRole('switch')).toBeNull()
   })
 
-  it('copies the command of the safe copy', async () => {
-    const writeText = vi.fn(async () => undefined)
-    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+  it('makes a safe copy when you ask, and says when the last one was made', async () => {
+    let last: { at: string; bytes: number } | null = null
+    const h = await open({ 'GET /api/ops/backup': () => new Response(JSON.stringify({ last }), { headers: { 'Content-Type': 'application/json' } }), 'POST /api/ops/backup': () => new Response(JSON.stringify({ last: (last = { at: new Date().toISOString(), bytes: 3_250_000 }) }), { headers: { 'Content-Type': 'application/json' } }) })
+    expect(await screen.findByText(/There is none yet\./)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Make one' }))
+    expect(await screen.findByText(/The last one is from today at \d\d:\d\d \(3\.\d MB\)\. It is in the folder backups/)).toBeTruthy()
+    expect(writes(h).map((c) => `${c.method} ${c.url}`)).toEqual(['POST /api/ops/backup'])
+  })
+
+  it.each([
+    [409, 'A copy is being made already.'],
+    [500, 'The copy could not be made. Look at the free room on the disk, then try again.'],
+  ])('says why no copy was made (%s)', async (status, why) => {
+    await open({ 'POST /api/ops/backup': () => errorEnvelope(status, 'no', 'x') })
+    fireEvent.click(await screen.findByRole('button', { name: 'Make one' }))
+    expect((await screen.findByRole('alert')).textContent).toBe(why)
+  })
+
+  it('names no part of the engine by the word of its settings', async () => {
     await open()
-    fireEvent.click(await screen.findByRole('button', { name: 'Copy the command' }))
-    expect(writeText).toHaveBeenCalledWith('sutra-pro backup')
-    expect(await screen.findByRole('button', { name: 'Copied' })).toBeTruthy()
-    vi.unstubAllGlobals()
+    expect(await screen.findByText('Database')).toBeTruthy()
+    for (const word of ['Connector', 'Engine']) expect(screen.queryAllByText(word).filter((e) => e.closest('dl, table, .k-kv'))).toEqual([])
   })
 })

@@ -63,7 +63,7 @@ export function StartRecipe({ recipe, projects, home, busy, error, onStart, onCl
   const [texts, setTexts] = useState(() => needs.map(() => ''))
   const [files, setFiles] = useState<Array<File | null>>(() => needs.map(() => null))
   const [project, setProject] = useState(home)
-  const [usual, setUsual] = useState<number | null>(null)
+  const [usual, setUsual] = useState<number | null | undefined>(undefined) // undefined while it is being read, null when it could not be
   const [money, setMoney] = useState('')
   const [own, setOwn] = useState('')
   const [more, setMore] = useState('')
@@ -72,10 +72,10 @@ export function StartRecipe({ recipe, projects, home, busy, error, onStart, onCl
 
   useEffect(() => {
     let alive = true
-    setUsual(null)
+    setUsual(undefined)
     fetchUsdBudget(project).then(
       (n) => alive && setUsual(n),
-      () => alive && setUsual(20),
+      () => alive && setUsual(null),
     )
     return () => {
       alive = false
@@ -86,13 +86,14 @@ export function StartRecipe({ recipe, projects, home, busy, error, onStart, onCl
   const problemOf = (file: File | null): string => (file ? problems[files.filter(Boolean).indexOf(file)] : '')
   const answers = needs.map((_, i) => files[i]?.name ?? texts[i].trim())
   const wrong = needs.map((_, i) => problemOf(files[i]) || (tried && !answers[i] ? 'The recipe needs this.' : ''))
-  const usd = money === OWN ? parseBudget(own) : money ? Number(money) : usual
+  const usd = money === OWN ? parseBudget(own) : money ? Number(money) : null // null is the usual budget
+  const noMoney = money === OWN && usd === null
   const text = requestText(recipe.title, recipe.body, answers.map((a, i) => a || `[${needs[i].label}]`), more)
   const change = <T,>(list: readonly T[], i: number, v: T): T[] => list.map((x, k) => (k === i ? v : x))
 
   const start = (): void => {
     setTried(true)
-    if (answers.some((a) => !a) || problems.some(Boolean) || usd === null) {
+    if (answers.some((a) => !a) || problems.some(Boolean) || noMoney) {
       requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"], .k-field:has([role="alert"]) button')?.focus())
       return
     }
@@ -122,9 +123,9 @@ export function StartRecipe({ recipe, projects, home, busy, error, onStart, onCl
           <Field label="Project">
             <Select label="Project" value={project} onChange={setProject} options={[...projects.filter((p) => p.id === home), { id: NEW, name: 'A new project' }, ...projects.filter((p) => p.id !== home)].map((p) => ({ value: p.id, label: p.name }))} />
           </Field>
-          <Field label="Budget" error={money === OWN && tried && usd === null ? 'An amount from $1 to $10,000, please.' : undefined}>
-            <Select label="Budget" disabled={usual === null} value={money || String(usual ?? '')} onChange={(v) => setMoney(v)} options={[...budgetPresets(usual ?? 20).map((n) => ({ value: String(n), label: fmtUsd(n) })), { value: OWN, label: 'My own amount' }]} />
-            {money === OWN && <input className="k-in" inputMode="decimal" autoComplete="off" autoFocus aria-label="Your own amount in dollars" aria-invalid={(tried && usd === null) || undefined} placeholder="$1 to $10,000" value={own} onChange={(e) => setOwn(e.target.value)} />}
+          <Field label="Budget" error={tried && noMoney ? 'An amount from $1 to $10,000, please.' : undefined}>
+            <Select label="Budget" disabled={usual === undefined} value={money || String(usual ?? '')} onChange={(v) => setMoney(v)} options={[...(usual == null ? [{ value: '', label: 'Your usual budget' }] : []), ...budgetPresets(usual ?? 20).map((n) => ({ value: String(n), label: fmtUsd(n) })), { value: OWN, label: 'My own amount' }]} />
+            {money === OWN && <input className="k-in" inputMode="decimal" autoComplete="off" autoFocus aria-label="Your own amount in dollars" aria-invalid={(tried && noMoney) || undefined} placeholder="$1 to $10,000" value={own} onChange={(e) => setOwn(e.target.value)} />}
           </Field>
         </div>
         <Field

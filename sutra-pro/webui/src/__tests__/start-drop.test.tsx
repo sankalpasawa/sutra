@@ -82,12 +82,12 @@ describe('while something is dragged over the page', () => {
 })
 
 describe('a dropped folder', () => {
-  it('opens the New project form with its path, its name, the number of its files, and the words so far', async () => {
+  it('opens the New project form with its path, its name and the number of its files', async () => {
     desktop(() => '/Users/me/cafe-site')
     await start()
     say('a booking page')
     fireEvent.drop(words(), drag(folder('cafe-site', { 'index.html': null, img: { 'a.png': null, 'b.png': null } })))
-    await waitFor(() => expect(here()).toBe('/new?folder=%2FUsers%2Fme%2Fcafe-site&name=cafe-site&files=3 {"say":"a booking page"}'))
+    await waitFor(() => expect(here()).toBe('/new?folder=%2FUsers%2Fme%2Fcafe-site&name=cafe-site&files=3'))
   })
   it('that cannot be counted still starts the project, and of several the first counts', async () => {
     desktop((f: File) => `C:\\work\\${f.name}`)

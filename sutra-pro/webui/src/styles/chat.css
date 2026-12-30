@@ -41,6 +41,7 @@
 .ch-files li:has(.iconbtn) { padding-right: 0; }
 
 .ch-new { position: absolute; left: 50%; bottom: 84px; translate: -50% 0; background: var(--pop); box-shadow: var(--shadow); }
+.ch-drop { margin-left: 10px; color: var(--muted); }
 .ch-read { flex: none; margin: 0; padding: 16px; font-size: 13px; line-height: 18px; color: var(--muted); }
 .ch-box { flex: none; width: 100%; max-width: 752px; margin: 0 auto; padding: 0 16px 16px; display: flex; flex-direction: column; gap: 8px; }
 .ch-write { display: flex; align-items: flex-end; gap: 6px; padding: 7px 8px 7px 14px; border: 1px solid var(--field-edge); border-radius: 14px; background: var(--card); }

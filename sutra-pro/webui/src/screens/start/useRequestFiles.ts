@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { checkFiles } from '../../api/newProject'
+import { useKept } from '../../lib/keptRequest'
 
 export interface RequestFiles {
   /** Every chosen file, and why it cannot go along ('' when it can). */
@@ -8,12 +9,12 @@ export interface RequestFiles {
   good: File[]
   add: (files: File[]) => void
   remove: (index: number) => void
-  clear: () => void
 }
 
-/** The files of a request. They wait in the page until it is sent: only then is it known which project they belong to. */
-export function useRequestFiles(first: File[] = []): RequestFiles {
-  const [files, setFiles] = useState(first)
+const NONE: File[] = []
+/** The files of a request, in the box of `project`. They wait there until it is sent: only then is it known which project they belong to. */
+export function useRequestFiles(project: string): RequestFiles {
+  const [files, setFiles] = useKept(project, 'files', NONE)
   return useMemo(() => {
     const problems = checkFiles(files)
     const list = files.map((file, i) => ({ file, problem: problems[i] }))
@@ -22,7 +23,6 @@ export function useRequestFiles(first: File[] = []): RequestFiles {
       good: list.filter((f) => !f.problem).map((f) => f.file),
       add: (more) => more.length > 0 && setFiles((now) => [...now, ...more]),
       remove: (index) => setFiles((now) => now.filter((_, i) => i !== index)),
-      clear: () => setFiles([]),
     }
-  }, [files])
+  }, [files, setFiles])
 }

@@ -8,6 +8,7 @@ import io
 import json
 import logging
 import sys
+import tarfile
 import time
 import zipfile
 from datetime import datetime, timezone
@@ -27,6 +28,7 @@ from sutra_app.main import create_app
 from sutra_app.ops import api as ops_api
 from sutra_app.ops import doctor
 from sutra_app.orchestrator import schema
+from sutra_app.orchestrator.ids import iso_z
 from sutra_app.orchestrator.limits import month_start
 from sutra_app.orchestrator.testing.fake_engine import FakeLauncher
 from sutra_app.orchestrator.testing.scripted import ScriptedConnector
@@ -520,8 +522,34 @@ def test_a_secret_in_a_json_answer_is_redacted_like_every_other_route(tmp_path, 
     assert FAKE_TOKEN not in found.text
 
 
+def test_a_safe_copy_is_made_on_request_and_the_newest_one_is_told(done):
+    data = done.app.state.services.settings.data_dir
+    assert done.client.get("/api/ops/backup").json() == {"last": None}
+    assert done.client.post("/api/ops/backup").status_code == 401 and not (data / "backups").exists()      # a write needs the token
+    answer = done.client.post("/api/ops/backup", headers=HEADERS)
+    made = list((data / "backups").glob("sutra-pro-backup-*.tar.gz"))
+    assert answer.status_code == 200 and len(made) == 1
+    assert answer.json() == done.client.get("/api/ops/backup").json() == {"last": {"at": iso_z(made[0].stat().st_mtime), "bytes": made[0].stat().st_size}}
+    with tarfile.open(made[0]) as archive:
+        names = archive.getnames()
+    assert "db.sqlite3" in names and "MANIFEST.json" in names and not [n for n in names if n.endswith(".env")]
+
+
+def test_one_safe_copy_at_a_time_and_a_failed_one_says_why(world, monkeypatch):
+    with ops_api._copying:
+        assert world.client.post("/api/ops/backup", headers=HEADERS).status_code == 409
+
+    def full(settings):
+        raise ops_api.backup.BackupError("the backup could not be written: No space left on device")
+
+    monkeypatch.setattr(ops_api.backup, "create_backup", full)
+    refused = world.client.post("/api/ops/backup", headers=HEADERS)
+    assert refused.status_code == 500 and "No space left on device" in refused.json()["error"]["message"]
+    assert not ops_api._copying.locked()                                                                    # the next one may try
+
+
 def test_the_router_is_exported_and_create_app_mounts_it(world):
     assert world.app.state.ops_api is True
-    assert {r.path for r in ops_api.router.routes} == {"/api/ops/info", "/api/ops/doctor", "/api/ops/usage", "/api/ops/diagnostics"}
-    assert all(r.methods == {"GET"} for r in ops_api.router.routes)
+    assert sorted((r.path, *r.methods) for r in ops_api.router.routes) == [
+        ("/api/ops/backup", "GET"), ("/api/ops/backup", "POST"), ("/api/ops/diagnostics", "GET"), ("/api/ops/doctor", "GET"), ("/api/ops/info", "GET"), ("/api/ops/usage", "GET")]
     assert logging.getLogger("sutra_app.ops.api") is ops_api.log

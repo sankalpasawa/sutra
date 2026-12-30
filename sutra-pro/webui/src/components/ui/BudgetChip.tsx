@@ -8,29 +8,30 @@ import { Seg } from './controls'
 
 /** What one request may use, in dollars at API prices (D423): the usual amounts, or one of your own. It goes with the NEXT request only;
  *  `onChange(null)` means the usual budget, so nothing is sent for it. The usual budget is the one the scope would run with
- *  (GET /api/engine/settings, `effective.usd_budget`); until it is known the chip is not drawn, so it never shows a guess. */
+ *  (GET /api/engine/settings, `effective.usd_budget`). Until it is read the chip is not drawn; when it cannot be read it says so, and offers the amounts
+ *  around the engine's own default. */
 export function BudgetChip({ scope = '', usd, onChange }: { scope?: string; usd: number | null; onChange: (usd: number | null) => void }): ReactElement | null {
-  const [usual, setUsual] = useState<number | null>(null)
+  const [usual, setUsual] = useState<number | null | undefined>(undefined)
   const [own, setOwn] = useState('')
   useEffect(() => {
     let alive = true
     fetchUsdBudget(scope).then(
       (d) => alive && setUsual(d),
-      () => alive && setUsual(20),
+      () => alive && setUsual(null),
     )
     return () => {
       alive = false
     }
   }, [scope])
 
-  if (usual === null) return null
+  if (usual === undefined) return null
   const now = usd ?? usual
-  const amounts = budgetPresets(usual)
+  const amounts = budgetPresets(usual ?? 20)
   const wrong = own.trim() !== '' && parseBudget(own) === null
   const take = (n: number): void => onChange(n === usual ? null : n)
 
   return (
-    <Popover label="Budget for this request" width={336} align="start" className="pad" trigger={(p) => <Chip icon="coin" {...p}>{`${fmtUsd(now)} budget`}</Chip>}>
+    <Popover label="Budget for this request" width={336} align="start" className="pad" trigger={(p) => <Chip icon="coin" {...p}>{now === null ? 'Usual budget' : `${fmtUsd(now)} budget`}</Chip>}>
       {(close) => (
         <>
           <span className="k-b6">Budget for this request</span>
@@ -56,7 +57,8 @@ export function BudgetChip({ scope = '', usd, onChange }: { scope?: string; usd:
               onChange={(e) => {
                 setOwn(e.target.value)
                 const n = parseBudget(e.target.value)
-                if (n !== null) take(n)
+                if (n === null) onChange(null) // an emptied field, or one with a fault, is the usual budget
+                else take(n)
               }}
               onKeyDown={(e) => {
                 if (e.key !== 'Enter') return
@@ -74,7 +76,8 @@ export function BudgetChip({ scope = '', usd, onChange }: { scope?: string; usd:
             <Link className="k-lk blue" to="/settings?group=engine">
               Your usual budget
             </Link>{' '}
-            is {fmtUsd(usual)}.{usd !== null && ` You chose ${fmtUsd(usd)} for this one.`} The team asks before it goes over.
+            {usual === null ? 'could not be read just now.' : `is ${fmtUsd(usual)}.`}
+            {usd !== null && ` You chose ${fmtUsd(usd)} for this one.`} The team asks before it goes over.
           </p>
           <p className="k-t13 k-m">Counted at API prices. Your plan covers it, so nothing is billed.</p>
         </>

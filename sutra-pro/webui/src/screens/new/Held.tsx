@@ -7,7 +7,6 @@ import { Page } from '../../components/ui/Page'
 import { ACCESS_SAYS, fileSize } from '../../api/newProject'
 import type { MadeProject } from '../../hooks/useNewProject'
 import { teamRoute } from '../../lib/routes'
-import { keepRequest } from '../start/keptRequest'
 import '../../styles/start-page.css'
 
 const count = (n: number): string => (n === 1 ? 'One file is' : `${n} files are`)
@@ -19,10 +18,6 @@ export function Held({ made, busy, onRetry, onStart }: { made: MadeProject; busy
   const missing = made.files.filter((f) => f.problem)
   const there = made.files.filter((f) => !f.problem)
   const refused = made.start === 'failed'
-  const open = (): void => {
-    keepRequest(made.id, { text: made.brief, files: missing.map((f) => f.file) })
-    navigate(teamRoute(made.id))
-  }
   const row = (state: State, head: string, text: string, again?: () => void): ReactElement => (
     <li key={head}>
       <Mark state={state} />
@@ -55,7 +50,7 @@ export function Held({ made, busy, onRetry, onStart }: { made: MadeProject; busy
           {refused && row('bad', 'Your request', made.startError)}
         </ul>
         <div className="nw-foot">
-          <Button look={made.brief ? 'ghost' : 'primary'} onClick={open}>
+          <Button look={made.brief ? 'ghost' : 'primary'} onClick={() => navigate(teamRoute(made.id))}>
             Open the project
           </Button>
           {made.brief && (

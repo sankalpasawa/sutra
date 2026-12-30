@@ -1,11 +1,13 @@
-"""The owner console's routes (work package GAP-CONSOLE, gaps G11 and G12): health, usage by period, diagnostics.
+"""The owner console's routes (work package GAP-CONSOLE, gaps G11 and G12): health, usage by period, diagnostics, and the safe copy (D896).
 
     GET /api/ops/info                              version, schema, data folder, sizes, uptime, live tasks, engine settings source
     GET /api/ops/doctor[?refresh=1]                the doctor's checks (no model call), cached 30 s
     GET /api/ops/usage?period=today|7d|30d|all&include_stub=0|1     totals, providers, days, teams, functions, purposes, top ten atoms by cost
     GET /api/ops/diagnostics                       a zip for a bug report; needs the X-Sutra-Token header although it is a GET
+    GET /api/ops/backup                            the newest safe copy in <data>/backups: {last: {at, bytes} | null}
+    POST /api/ops/backup                           makes one, as `sutra-pro backup` does, and answers the same; 409 while one is being made
 
-All four are reads and answer in the usual error envelope. `router` is mounted by `create_app` when this module exists
+All but the last are reads, and all answer in the usual error envelope. `router` is mounted by `create_app` when this module exists
 (`main._mount_ops_api`). The usage route exists because the period picker of the console needs one report for a period in one request (totals, the basis of
 each dollar figure, the team names, the dearest atoms); the by-purpose rows are the store's own (`UsageStore.summary("purpose", since=...)`, the same rows
 as `GET /api/usage/summary?by=purpose&since=`, D159). Every other panel of the console reads the orchestrator's existing routes.
@@ -34,15 +36,15 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, Query, Request, Response
 
 from sutra_app.library.registry import REGISTRY
-from sutra_app.ops import doctor, lock
-from sutra_app.orchestrator.api.deps import TOKEN_HEADER, RedactedJSONResponse, services_of
+from sutra_app.ops import backup, doctor, lock
+from sutra_app.orchestrator.api.deps import TOKEN_HEADER, RedactedJSONResponse, require_token, services_of
 from sutra_app.orchestrator.db import run_blocking
 from sutra_app.orchestrator.errors import AppError
 from sutra_app.orchestrator.ids import iso_z
 from sutra_app.orchestrator.limits import month_start
 from sutra_app.orchestrator.models import LIVE_STATUSES
 
-__all__ = ["router", "build_router", "collect_info", "usage_report", "build_diagnostics", "tail_lines", "scrub_text", "period_start",
+__all__ = ["router", "build_router", "collect_info", "usage_report", "build_diagnostics", "tail_lines", "scrub_text", "period_start", "last_backup",
            "PERIODS", "DOCTOR_TTL_S", "LOG_TAIL_LINES", "TOP_ATOMS"]
 
 log = logging.getLogger(__name__)
@@ -376,6 +378,31 @@ def build_diagnostics(services: Any, info: dict[str, Any], doctor_report: dict[s
     return buffer.getvalue()
 
 
+# ---- the safe copy -------------------------------------------------------------------------------------------------------------
+
+_copying = threading.Lock()                        # one at a time: a second would read and hash the same folder again
+
+
+def last_backup(settings: Any) -> dict[str, Any]:
+    """`{last: {at, bytes}}` of the newest backup in the default folder, `{last: None}` when there is none."""
+    found = [path.stat() for path in backup.backups_dir(settings).glob(backup.BACKUP_GLOB)]
+    newest = max(found, key=lambda status: status.st_mtime, default=None)
+    return {"last": None if newest is None else {"at": iso_z(newest.st_mtime), "bytes": newest.st_size}}
+
+
+def make_backup(settings: Any) -> dict[str, Any]:
+    if not _copying.acquire(blocking=False):
+        raise AppError("busy", "A copy is being made already")
+    try:
+        backup.create_backup(settings)
+    except backup.BackupError as exc:
+        log.warning("the backup failed: %s", exc)
+        raise AppError("internal", f"The copy could not be made: {exc}") from None
+    finally:
+        _copying.release()
+    return last_backup(settings)
+
+
 # ---- the router ----------------------------------------------------------------------------------------------------------------
 
 def build_router() -> APIRouter:
@@ -411,6 +438,16 @@ def build_router() -> APIRouter:
         stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime(now))
         return Response(body, media_type="application/zip",
                         headers={"Content-Disposition": f'attachment; filename="sutra-pro-diagnostics-{stamp}.zip"', "Cache-Control": "no-store"})
+
+    @api.get("/backup", summary="The newest safe copy in the data folder")
+    async def get_backup(request: Request) -> RedactedJSONResponse:
+        settings = services_of(request).settings
+        return _json(request, await run_blocking(lambda: last_backup(settings)))
+
+    @api.post("/backup", summary="Make a safe copy: the database, the projects, the library and the settings, without the keys", dependencies=[Depends(require_token)])
+    async def post_backup(request: Request) -> RedactedJSONResponse:
+        settings = services_of(request).settings
+        return _json(request, await run_blocking(lambda: make_backup(settings)))
 
     return api
 

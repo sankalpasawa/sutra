@@ -45,6 +45,7 @@ export function settingsRoutes(over: RouteTable = {}): RouteTable {
     'GET /api/engine/settings': wireEngineSettings(''),
     'GET /api/engine/sandbox': SANDBOX_MAC, // the Engine group's live Sandbox card (D571)
     'GET /api/ops/update-setting': wireUpdateSetting,
+    'GET /api/ops/backup': { last: null },
     'GET /api/ops/doctor': DOCTOR_OK, // the index at the left marks Health
     'GET /api/ops/info': opsInfo(0, 0),
     'GET /api/ops/usage?period=month&include_stub=0': usageWire('month', false),

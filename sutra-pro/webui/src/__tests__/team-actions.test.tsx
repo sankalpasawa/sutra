@@ -7,7 +7,8 @@ import { RenameProject } from '../screens/team/side/RenameProject'
 import { StartOver } from '../screens/team/side/StartOver'
 import { StopRun } from '../screens/team/side/StopRun'
 import { useGoOn } from '../screens/team/run/useGoOn'
-import { keptRequest, dropRequest } from '../screens/start/keptRequest'
+import { emptyBox } from '../lib/keptRequest'
+import { inBox } from '../test/startKit'
 import { errorEnvelope, routeFetch } from '../test/liveHarness'
 import type { Harness, RouteTable } from '../test/liveHarness'
 import { SANDBOX_MAC } from '../test/fixtures/sandbox'
@@ -19,7 +20,7 @@ const net = (routes: RouteTable = {}): void => {
 }
 afterEach(() => {
   cleanup()
-  dropRequest(TEAM)
+  emptyBox(TEAM)
   expect(h?.unmatched() ?? []).toEqual([])
   h?.restore()
   h = null
@@ -205,7 +206,7 @@ describe('Start over', () => {
     ])
     expect(page.expect).toHaveBeenCalled()
     expect(page.reload).toHaveBeenCalled()
-    expect(keptRequest(TEAM)).toBeUndefined()
+    expect(inBox(TEAM).text).toBe('')
   })
 
   it('refused because a run is going on: it says so, and the request is not sent', async () => {
@@ -222,7 +223,7 @@ describe('Start over', () => {
     const { page, dialog } = open(() => (closed += 1))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Start over' }))
     await waitFor(() => expect(closed).toBe(1))
-    expect(keptRequest(TEAM)?.text).toBe('Build a page')
+    expect(inBox(TEAM).text).toBe('Build a page')
     expect(page.expect).not.toHaveBeenCalled()
     expect(page.reload).toHaveBeenCalled()
   })

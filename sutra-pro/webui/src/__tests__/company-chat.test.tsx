@@ -51,11 +51,17 @@ it('shows what was said, and sends a line to the team', async () => {
   expect(within(chat).getByText('ship the menu')).toBeInTheDocument()
 })
 
-it('says that it cannot be read, in the words of the server, and takes nothing then', async () => {
+it('says that it cannot be read, with a way to try again, and sends nothing then', async () => {
   const down = () => errorEnvelope(503, 'unavailable', 'The chat store is down.')
   const chat = await open({ [SESSION]: down, [MESSAGES]: down })
-  expect(await within(chat).findByRole('alert')).toHaveTextContent('The chat store is down.')
-  expect(screen.queryByPlaceholderText('Ask anything, or tell the team a change…')).not.toBeInTheDocument()
+  const said = await within(chat).findByRole('alert')
+  expect(said).toHaveTextContent('This chat could not be read. Try again')
+  expect(said).toHaveAttribute('title', 'The chat store is down.')
+  const line = await box()
+  fireEvent.change(line, { target: { value: 'ship the menu' } })
+  fireEvent.submit(line.closest('form')!)
+  expect(p.writes()).toEqual([])
+  expect(line).toHaveValue('ship the menu')
 })
 
 it('that was archived can be read only', async () => {

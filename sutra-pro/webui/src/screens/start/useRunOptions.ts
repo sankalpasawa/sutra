@@ -3,6 +3,7 @@ import { ApiError } from '../../api/client'
 import { AUTO_VALUE, fetchOutputSettings, optionsFor, pinOutput } from '../../api/output'
 import type { OutputTypeRow } from '../../api/output'
 import { fetchDecideDefault, saveDecideDefault } from '../../api/startDecide'
+import { useKept } from '../../lib/keptRequest'
 
 const FAILED = 'That was not kept. Try again.'
 const STARTED = 'This project has made something already. Say in your request what it should make now.'
@@ -22,13 +23,15 @@ export interface RunOptions {
   held: { output: string | null; decide: boolean | null }
 }
 
-/** The options of the next request. With a project (`dept`) a choice is kept in that project at once (POST /api/output, POST /api/settings); without
- *  one it is held here, and kept in the project that is picked or made. */
+const NONE: RunOptions['held'] = { output: null, decide: null }
+
+/** The options of the next request. With a project (`dept`) they are the project's own, and a choice is kept in it at once (POST /api/output, POST
+ *  /api/settings); without one a choice is held here for the project that will be made. To pick a project changes nothing in it. */
 export function useRunOptions(dept: string): RunOptions {
   const [types, setTypes] = useState<OutputTypeRow[]>([])
   const [output, showOutput] = useState(AUTO_VALUE)
   const [decide, showDecide] = useState<boolean | null>(null)
-  const [held, setHeld] = useState<RunOptions['held']>({ output: null, decide: null })
+  const [held, setHeld] = useKept('', 'held', NONE)
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
   const scope = useRef(dept)
@@ -74,24 +77,20 @@ export function useRunOptions(dept: string): RunOptions {
       (s) => {
         if (!alive) return
         setTypes(s.types)
-        if (dept && held.output !== null && held.output !== s.output) void keepOutput(dept, held.output, s.output)
-        else showOutput(dept ? s.output : (held.output ?? s.output))
+        showOutput(dept ? s.output : (held.output ?? s.output))
       },
       () => undefined, // the types could not be read: "Let the team decide" is still true
     )
     fetchDecideDefault(dept).then(
       (on) => {
-        if (!alive) return
-        if (dept && held.decide !== null && held.decide !== on) void keepDecide(dept, held.decide)
-        else showDecide(dept ? on : (held.decide ?? on))
+        if (alive) showDecide(dept ? on : (held.decide ?? on))
       },
       () => alive && showDecide(null),
     )
-    if (dept) setHeld({ output: null, decide: null })
     return () => {
       alive = false
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a choice that was held is given to the project once, when it is picked
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- what is held is read when the project changes, not at every choice
   }, [dept])
 
   return {
