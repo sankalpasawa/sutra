@@ -6,6 +6,7 @@ import json
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from orchestrator.test_chat_store import msg
 from orchestrator.test_graph_store import World
 from orchestrator.test_tasks import ask, tenv  # noqa: F401  (tenv is a fixture used by name)
 
@@ -72,6 +73,25 @@ def test_the_owners_own_stop_is_never_listed_and_a_stop_the_owner_did_not_ask_fo
     [item] = HeadsUp(db).items(NOW)
     assert (item.task_id, item.kind, item.tone, item.retry) == (closed, "problem", "stop", True)
     assert item.text == 'Sales was working on "Quote" when the app closed'
+
+
+def test_a_run_that_ended_with_a_question_nobody_answered_says_what_it_had_asked(db, clock):
+    world, chats = World(db, clock), ChatStore(db)
+    stop = put(world, 1, "web", "stopped", ended=NOW - HOUR, outcome="Stopped: budget reached", title="Menu")
+    crash = put(world, 2, "sales", "crashed", ended=NOW - 2 * HOUR, title="Quote")
+
+    def say(node: str, task: str, text: str, **over):
+        sid = world.session_of[node]
+        with db.tx() as tx:
+            return chats.post(tx, sid, msg(sid, text, task_id=task, **over))
+    say("web", stop, "Which currency?", kind="question")
+    last = say("web", stop, "Which colours?\n   Option 1: Green\n   Option 2: Blue", kind="question")
+    shown = {i.task_id: i.model_dump(mode="json") for i in HeadsUp(db).items(NOW)}
+    assert shown[stop]["asked"] == "Which colours?" and "asked" not in shown[crash]              # the newest one, without its options
+    answer = say("web", stop, "Green", who="user")
+    with db.tx() as tx:
+        chats.mark_answered(tx, last.id, answer.id)
+    assert {i.task_id: i.asked for i in HeadsUp(db).items(NOW)} == {stop: "Which currency?", crash: None}
 
 
 def test_a_crash_while_the_app_was_closed_reads_that_way(db, clock):

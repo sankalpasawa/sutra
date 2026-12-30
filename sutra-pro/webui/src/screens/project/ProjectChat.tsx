@@ -10,8 +10,9 @@ import { LiveChat } from '../../components/chat/LiveChat'
 import { Button } from '../../components/ui/Button'
 import { ClampText } from '../../components/ui/ClampText'
 import { Mark } from '../../components/ui/Mark'
-import { errorWords } from '../../hooks/useNeedsAnswers'
+import { NO_LAST, errorWords, isDoublePress } from '../../hooks/useNeedsAnswers'
 import { JOB } from '../../lib/faces'
+import { emptyBox, questionBox } from '../../lib/keptRequest'
 import { teamRoute } from '../../lib/routes'
 import { FlowName } from '../team/run/FlowName'
 import { DecideSwitch } from '../team/side/DecideSwitch'
@@ -29,6 +30,7 @@ export function ProjectChat(): ReactElement {
   const { view, go, asked, archived, nest, state } = whole
   const [later, setLater] = useState<ReadonlySet<string>>(new Set())
   const [sent, setSent] = useState<Record<string, Sending>>({})
+  const last = useRef(NO_LAST)
   // not before it is known whose chat this is: the chat is made anew with it, and an answer that is half written would be gone
   const open = archived || !ready ? [] : asks, now = open.find((a) => !later.has(a.key))
 
@@ -43,17 +45,20 @@ export function ProjectChat(): ReactElement {
   const shut = node ? whyNoWords(snapshot.project.status, isActive(node), archived, name) : ''
 
   async function send(a: ProjectAsk, act: () => Promise<unknown>): Promise<void> {
+    if (isDoublePress(last.current, a.key)) return
     const say = (how: Sending): void => setSent((s) => ({ ...s, [a.key]: how }))
     say({ status: 'pending' })
     try {
       await act()
+      last.current = { key: a.key, at: performance.now() }
       say({ status: 'done' })
+      if (a.item) emptyBox(questionBox(a.item.messageId))
       // what the team says to the answer is said in its own chat
       if (chats.includes(a.step)) setChat(a.step)
-      reload()
     } catch (err) {
       say({ status: 'failed', error: errorWords(err) })
     }
+    reload() // after a refused one too: it may be settled by now
   }
 
   const { words, face } = run && run.run === undefined ? chatStatus(run.state, run.chat, waits ? [{ messageId: 0, kind: 'question', text: '' }] : []) : { words: 'Nothing is running', face: 'idle' as const }
@@ -73,7 +78,7 @@ export function ProjectChat(): ReactElement {
           show={show}
           sending={sent[now.key]}
           onOption={(i) => void send(now, () => answerStepQuestion(id, now.item!.messageId, i + 1))}
-          onSend={(text) => void send(now, () => answerQuestion(now.item!.sessionId, text))}
+          onSend={(text) => void send(now, () => answerQuestion(now.item!, text))}
           onDecide={(choice) => void send(now, () => decide(now.item!, choice))}
           onLater={put(now)}
         />

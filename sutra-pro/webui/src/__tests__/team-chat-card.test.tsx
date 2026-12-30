@@ -79,7 +79,7 @@ describe('the open question at the foot of the chat', () => {
     fireEvent.click(within(q).getByRole('radio', { name: 'Green' }))
     expect(posts()).toEqual([]) // a choice is no answer yet
     fireEvent.click(within(q).getByRole('button', { name: 'Answer' }))
-    await waitFor(() => expect(posts()).toEqual([{ method: 'POST', url: '/api/chats/cs_ask000000001/messages', body: { text: 'Option 2' } }]))
+    await waitFor(() => expect(posts()).toEqual([{ method: 'POST', url: '/api/chats/cs_ask000000001/messages', body: { text: 'Option 2', answers: 41 } }]))
     expect(await screen.findByText('Your answer is with the team.')).toBeInTheDocument()
     expect(page.asksReload).toHaveBeenCalled()
     expect(page.expect).toHaveBeenCalled()
@@ -90,7 +90,7 @@ describe('the open question at the foot of the chat', () => {
     const q = await card()
     fireEvent.change(within(q).getByRole('textbox', { name: 'Your answer' }), { target: { value: 'Warm yellow' } })
     fireEvent.click(within(q).getByRole('button', { name: 'Answer' }))
-    await waitFor(() => expect(posts()).toEqual([{ method: 'POST', url: '/api/chats/cs_ask000000001/messages', body: { text: 'Warm yellow' } }]))
+    await waitFor(() => expect(posts()).toEqual([{ method: 'POST', url: '/api/chats/cs_ask000000001/messages', body: { text: 'Warm yellow', answers: 41 } }]))
   })
 
   it('money: the Budget Manager asks, an option says what it adds, and it still sends its own number', async () => {
@@ -101,7 +101,7 @@ describe('the open question at the foot of the chat', () => {
     expect(within(q).getByRole('radio', { name: /^Add and keep going/ }).closest('label')).toHaveTextContent('Adds $5 to the budget')
     fireEvent.click(within(q).getByRole('radio', { name: /^Add and keep going/ }))
     fireEvent.click(within(q).getByRole('button', { name: 'Answer' }))
-    await waitFor(() => expect(posts()).toEqual([{ method: 'POST', url: '/api/chats/cs_ask000000001/messages', body: { text: 'Option 1' } }]))
+    await waitFor(() => expect(posts()).toEqual([{ method: 'POST', url: '/api/chats/cs_ask000000001/messages', body: { text: 'Option 1', answers: 41 } }]))
   })
 
   it('an approval says what a yes would start, has no box for words, and answers the card it belongs to', async () => {

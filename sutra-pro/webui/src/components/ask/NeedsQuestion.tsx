@@ -6,6 +6,7 @@ import { splitQuestion } from './splitQuestion'
 import { cardOptions, questionBody, raiseAnswer, raiseFromText, raiseStopped } from '../../api/attention'
 import type { NeedsYouItem } from '../../api/attention'
 import { parseBudget } from '../../api/engineSettings'
+import { questionBox, useKept } from '../../lib/keptRequest'
 import { decisionOption } from '../../screens/project/decisionOptions'
 import { ANSWERS, REVIEW_ANSWERS } from '../../screens/project/projectText'
 
@@ -42,7 +43,8 @@ export function NeedsQuestion({
   const given = cardOptions(item)
   // only a team's own question is ever about money: the engine writes the "[adds $Z]" mark on its options (D423)
   const asked = approval ? null : raiseFromText(item.text)
-  const [amount, setAmount] = useState('')
+  const box = questionBox(item.messageId)
+  const [amount, setAmount] = useKept(box, 'amount', '')
   const [wrong, setWrong] = useState('')
   const adds = (item.adds ?? []).map((a) => a.name)
 
@@ -88,7 +90,8 @@ export function NeedsQuestion({
 
   return (
     <Question
-      key={item.messageId}
+      key={box}
+      box={box}
       who={asked !== null ? { kind: 'priority', line: raiseStopped(item.text) ? 'The Budget Manager stopped the work for this.' : 'The Budget Manager waits for this.' } : { kind: 'identity', line: 'The Chief of Staff waits for this.' }}
       from={from}
       show={show}

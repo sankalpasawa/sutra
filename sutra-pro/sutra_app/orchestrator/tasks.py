@@ -890,33 +890,38 @@ class TaskService:
 
     # ---- the owner writes to a department -------------------------------------------------------------------------------------
 
-    def deliver(self, session_id: str, text: str, input_files: Sequence[dict] = ()) -> Delivery:
-        """The owner's line in a department or division chat. Function, step, org and archived chats are read-only (403)."""
+    def deliver(self, session_id: str, text: str, input_files: Sequence[dict] = (), answers: int | None = None) -> Delivery:
+        """The owner's line in a department or division chat. Function, step, org and archived chats are read-only (403). `answers`: the question it is for (`_deliver`)."""
         found = self.db.conn().execute("SELECT kind, node_id, status FROM chat_sessions WHERE id = ?", (session_id,)).fetchone()
         if found is None:
             raise NotFound("that chat")
         if found["status"] != "active" or found["kind"] not in ("department", "division"):
             raise ReadOnly()
         if found["kind"] == "department":
-            return self.deliver_to_department(found["node_id"], text, input_files=input_files)
+            return self._deliver(found["node_id"], text, input_files=input_files, answers=answers)
         dept = self.db.conn().execute("SELECT department_id FROM graph_nodes WHERE id = ?", (found["node_id"],)).fetchone()
         if dept is None or dept["department_id"] is None:
             raise NotFound("that team")
-        return self.deliver_to_department(dept["department_id"], text, scope_id=found["node_id"], input_files=input_files)
+        return self._deliver(dept["department_id"], text, scope_id=found["node_id"], input_files=input_files, answers=answers)
 
-    def deliver_to_department(self, dept_id: str, text: str, *, scope_id: str | None = None, settings: dict | None = None, input_files: Sequence[dict] = ()) -> Delivery:
-        """`input_files` (D451): [{id, name}] of files in the attachment store that go with this request; they are copied into the run's folder. A team waiting for the owner takes words only."""
-        return self._deliver(dept_id, text, scope_id=scope_id, settings=settings, input_files=input_files)
+    def deliver_to_department(self, dept_id: str, text: str, *, scope_id: str | None = None, settings: dict | None = None, input_files: Sequence[dict] = (), start: bool = False) -> Delivery:
+        """`input_files` (D451): [{id, name}] of files in the attachment store that go with this request; they are copied into the run's folder. A team waiting for the owner takes words only.
+        `start` (D896): a request that begins a run and is nothing else: raises Busy while the team works or waits for an answer."""
+        return self._deliver(dept_id, text, scope_id=scope_id, settings=settings, input_files=input_files, start=start)
 
     def answer_waiting(self, dept_id: str, text: str) -> Delivery:
         """An ANSWER to the team's open question and nothing else (D415): when the team has no task that waits for the owner this raises Busy ("not open any more") and makes no task, where
         `deliver_to_department` would make a follow-up. The engine's protocol keeps its own signature."""
         return self._deliver(dept_id, text, answer_only=True)
 
-    def _deliver(self, dept_id: str, text: str, *, scope_id: str | None = None, settings: dict | None = None, answer_only: bool = False, input_files: Sequence[dict] = ()) -> Delivery:
+    def _deliver(self, dept_id: str, text: str, *, scope_id: str | None = None, settings: dict | None = None, answer_only: bool = False, input_files: Sequence[dict] = (),
+                 answers: int | None = None, start: bool = False) -> Delivery:
         """What the engine's `POST /api/say` calls. Strips the text. A team waiting for the owner gets it as an answer (or as an
         override when it starts with the override key); a working team is 409 `busy`; with no live task a follow-up is created
-        and scheduled. Raises `Busy`."""
+        and scheduled. `answers` (D896): the message id of the question it answers; it is taken as the answer to that question, still
+        open, or refused, so a page that is behind can never say yes to another question. `start` (D896): the words begin a run, or
+        are refused. Raises `Busy`."""
+        answer_only = answer_only or answers is not None
         body = (text or "").strip()
         if not body:
             raise validation_error([violation("text", "empty", "write something first")])
@@ -935,6 +940,8 @@ class TaskService:
             override = self._override_command(body)
             if live is not None and live.run_id is not None and (Path(self.store.run_dir_of(live)) / "inbox.closed").exists():
                 raise Busy(FINISHING_NOTE)      # D809: the run is over and reads its inbox no more; an aside, an answer or an override written now was lost
+            if start and live is not None:
+                raise Busy()
             if override is not None:
                 if live is None or live.status != "waiting_user":
                     self._post(tx, sid, role="system", who="sutra", kind="note", text=OVERRIDE_BUSY_NOTE, task_id=live.id if live else None)
@@ -943,7 +950,7 @@ class TaskService:
                     raise validation_error([violation("text", "empty_override", "an override needs a command after the key")])
                 else:
                     result = self._answer(tx, live, sid, "Owner override sent", {"kind": "override", "cmd": override}, answered=False)
-            elif live is not None and live.status == "waiting_user":
+            elif live is not None and live.status == "waiting_user" and (answers is None or answers in [q["id"] for q in self._open_questions(tx.conn, sid, live.id)]):
                 if snapshot:                                 # an answer takes words only in this release (D451, OQ-6): never dropped silently, refused whole
                     said_no = "Files cannot go with an answer to a team's question yet. Add the file to the project (Files), then answer."
                     raise validation_error([violation("files", "no_files_in_answers", said_no)], said_no)

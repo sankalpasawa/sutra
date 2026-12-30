@@ -24,6 +24,7 @@ from pydantic import StringConstraints, model_serializer
 
 from sutra_app.library.base import Value
 from sutra_app.library.types import clip
+from sutra_app.orchestrator.chats import trailing_options
 from sutra_app.orchestrator.db import Database
 from sutra_app.orchestrator.ids import iso_z
 from sutra_app.orchestrator.nodes_store import is_node_task, project_of_task
@@ -55,13 +56,15 @@ class HeadsUpOut(Value):
     since_s: Count
     retry: bool = False                                                 # Try again is offered
     project_id: Annotated[str, StringConstraints(pattern=r"^prj_[0-9a-f]{12}$")] | None = None     # the project this task is a step of (nodes on): the row opens the project's page (D412)
+    asked: Annotated[str, StringConstraints(max_length=600)] | None = None                         # a problem that ended with a question nobody answered: the question (D896)
 
     @model_serializer(mode="wrap")
     def _project_only_when_there_is_one(self, handler: Any) -> dict[str, Any]:
-        """A row of an ordinary task keeps the wire shape it always had: no `project_id` key."""
+        """A row of an ordinary task keeps the wire shape it always had: no `project_id` key, and no `asked` where nothing was asked."""
         data = handler(self)
-        if data.get("project_id") is None:
-            data.pop("project_id", None)
+        for key in ("project_id", "asked"):
+            if data.get(key) is None:
+                data.pop(key, None)
         return data
 
 
@@ -121,6 +124,12 @@ class HeadsUp:
     def _of_a_step(conn: sqlite3.Connection, task_id: str) -> bool:
         return is_node_task(conn, task_id)
 
+    @staticmethod
+    def _asked(conn: sqlite3.Connection, task_id: str) -> str | None:
+        """The newest question of the task that nobody answered, without its options."""
+        row = conn.execute("SELECT text FROM chat_messages WHERE task_id = ? AND kind = 'question' AND answered_by IS NULL ORDER BY id DESC LIMIT 1", (task_id,)).fetchone()
+        return (_one_line(trailing_options(row["text"])[0], 600) or None) if row is not None else None
+
     def _item(self, conn: sqlite3.Connection, r: sqlite3.Row, now: int) -> HeadsUpOut | None:
         status = r["status"]
         team = _one_line(r["name"] or r["dept_id"], 200)
@@ -158,8 +167,8 @@ class HeadsUp:
                 return None
             text = (f'{team} was working on "{title}" when the app closed' if by == "app" or app_closed
                     else f'{team} stopped before it finished "{title}"')
-            return HeadsUpOut(kind="problem", tone="stop", text=text, retry=not step, **ended, **base)
+            return HeadsUpOut(kind="problem", tone="stop", text=text, retry=not step, asked=self._asked(conn, r["id"]), **ended, **base)
         if self._replaced(conn, r):                                            # crashed
             return None
         text = f'{team} was working on "{title}" when the app closed' if app_closed else f'{team} was interrupted on "{title}"'      # D788: plain, not alarming
-        return HeadsUpOut(kind="problem", tone="stop", text=text, retry=not step, **ended, **base)
+        return HeadsUpOut(kind="problem", tone="stop", text=text, retry=not step, asked=self._asked(conn, r["id"]), **ended, **base)

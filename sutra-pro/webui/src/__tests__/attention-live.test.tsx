@@ -30,9 +30,10 @@ describe('the rows of the wire', () => {
   it('a permission of a project carries where it is answered', () => {
     expect(mapNeedsYou(permission() as never).approval).toEqual({ projectId: PROJECT, title: 'Close the books', approvalId: 'apr_1', about: 'connector', item: '' })
   })
-  it('a finished step keeps its project, an ordinary run has none', () => {
+  it('a finished step keeps its project, an ordinary run has none, and a stopped one keeps what it had asked', () => {
     expect(mapHeadsUp(finished(1, { project_id: PROJECT }) as never).projectId).toBe(PROJECT)
-    expect(mapHeadsUp(stopped() as never).projectId).toBeNull()
+    expect(mapHeadsUp(stopped() as never)).toMatchObject({ projectId: null, asked: '' })
+    expect(mapHeadsUp(stopped({ asked: 'Which colours?' }) as never).asked).toBe('Which colours?')
   })
   it('the options are taken off the end of the question, and are counted from 1', () => {
     expect(questionBody('Keep working?\nOption 1: Yes\nOption 2: No')).toBe('Keep working?')
@@ -61,8 +62,8 @@ describe('the writes', () => {
   const at = { sessionId: 'cs_org', messageId: 70 }
   const of = (about: string, item = '') => ({ ...at, approval: { projectId: PROJECT, title: '', approvalId: 'apr_1', about, item } })
 
-  it('a question is answered in its own chat', async () => {
-    expect(await sent(() => answerQuestion('cs_dept_inbox', 'Option 2'))).toEqual(['/api/chats/cs_dept_inbox/messages', { text: 'Option 2' }])
+  it('a question is answered in its own chat, and the answer names it', async () => {
+    expect(await sent(() => answerQuestion({ sessionId: 'cs_dept_inbox', messageId: 42 }, 'Option 2'))).toEqual(['/api/chats/cs_dept_inbox/messages', { text: 'Option 2', answers: 42 }])
   })
   it('a change of the Agent Org is a choice in the chat of the company', async () => {
     expect(await sent(() => decide(at, 'Approve'))).toEqual(['/api/chats/cs_org/messages', { text: 'Approve', choice: { message_id: 70, option: 'Approve' } }])
@@ -91,7 +92,7 @@ describe('answering on the page', () => {
     needs = [change()]
     press('Answer')
     expect(await screen.findByRole('heading', { name: 'Add a new team, Pulse, to your org?' })).toBeInTheDocument()
-    expect(posts(h)).toEqual([{ method: 'POST', url: '/api/chats/cs_dept_inbox/messages', body: { text: 'Option 2' } }])
+    expect(posts(h)).toEqual([{ method: 'POST', url: '/api/chats/cs_dept_inbox/messages', body: { text: 'Option 2', answers: 42 } }])
     expect(screen.getByRole('heading', { level: 1, name: '1 thing needs you.' })).toBeInTheDocument()
     expect(screen.getByText('Your answer is with the team. Inbox digest goes on.')).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'The open one' })).toHaveFocus()
@@ -102,14 +103,14 @@ describe('answering on the page', () => {
     await screen.findByRole('radio', { name: /Keep working/ })
     fireEvent.keyDown(document.body, { key: '1' })
     fireEvent.keyDown(document.body, { key: 'Enter' })
-    await waitFor(() => expect(posts(h)[0]?.body).toEqual({ text: 'Option 1' }))
+    await waitFor(() => expect(posts(h)[0]?.body).toEqual({ text: 'Option 1', answers: 42 }))
   })
 
   it('a question without options takes the words of the owner', async () => {
     const h = await openAttention([question({ text: 'What headline should the page use?', options: [] })], [], { 'POST /api/chats/cs_dept_inbox/messages': {} })
     fireEvent.change(await screen.findByRole('textbox', { name: /your answer/i }), { target: { value: 'A plain one' } })
     press('Answer')
-    await waitFor(() => expect(posts(h)[0]?.body).toEqual({ text: 'A plain one' }))
+    await waitFor(() => expect(posts(h)[0]?.body).toEqual({ text: 'A plain one', answers: 42 }))
   })
 
   it('a refused answer says why and stays open', async () => {

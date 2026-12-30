@@ -35,6 +35,21 @@ describe('a run that stopped', () => {
     expect(await screen.findByRole('alert')).not.toBeEmptyDOMElement()
   })
 
+  it('says what it had asked when it ended, in words and without the choices', async () => {
+    await openAttention([], [stopped({ asked: '**Q1.** Which colours?' })])
+    expect((await screen.findByText('It had asked')).nextElementSibling).toHaveTextContent('Which colours?')
+  })
+
+  it('leaves the list when it was started again, and the next one opens', async () => {
+    let heads = [stopped(), stopped({ task_id: 'tsk_0000000000aa', dept_name: 'Books', title: 'Close the books' })]
+    await openAttention([], () => heads, { [`POST /api/tasks/${TASK}/continue`]: () => ((heads = heads.slice(1)), {}) })
+    expect(await screen.findByText('Sort the inbox by sender')).toBeInTheDocument()
+    press('Continue from where it stopped')
+    expect(await screen.findByText('Close the books')).toBeInTheDocument()
+    expect(where()).toBe('/attention?open=ttsk_0000000000aa')
+    expect(screen.queryByText('This one is over')).toBeNull()
+  })
+
   it('a step of a larger project is not started from here', async () => {
     await openAttention([], [stopped({ retry: false, project_id: PLAN })])
     expect(await screen.findByRole('link', { name: 'Open it' })).toHaveAttribute('href', `/project/${PLAN}`)
@@ -65,6 +80,14 @@ it('a limit that holds new runs back can be let go here', async () => {
   expect(await screen.findByRole('heading', { name: 'New runs wait for a limit.' })).toBeInTheDocument()
   press('Let them go on')
   await waitFor(() => expect(posts(h).map((p) => p.url)).toEqual(['/api/limits/continue']))
+})
+
+it('a month that is used up says what to do about it, and no press lets work go on', async () => {
+  await openAttention([], [], { 'GET /api/limits': { spend: { limit: 400, spent: 401.2, pct: 1.003, level: 'over' }, guard: { enabled: true, level: 'ok', holding: false } } }, '/attention?open=limit')
+  expect(await screen.findByRole('heading', { name: 'The limit of this month is used up. New work waits.' })).toBeInTheDocument()
+  expect(screen.getByText('$401 of $400 are used this month. Raise the limit, or wait for the next month.')).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Let them go on' })).toBeNull()
+  expect(screen.getByRole('link', { name: 'Open the limits' })).toHaveAttribute('href', '/settings?group=usage')
 })
 
 describe('finished work', () => {

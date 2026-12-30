@@ -29,7 +29,7 @@ export function ChatSide({ seed, folded, onFold }: { seed: DraftSeed | null; fol
     asks.reload()
     expect()
   }
-  const answers = useNeedsAnswers(again)
+  const answers = useNeedsAnswers(again, asks.reload)
   const [later, setLater] = useState<ReadonlySet<number>>(new Set())
   const [old, setOld] = useState<ChatSessionOut | null>(null)
   const earlier = useEarlierChats(run ? undefined : deptId, sessionId)
@@ -71,7 +71,7 @@ export function ChatSide({ seed, folded, onFold }: { seed: DraftSeed | null; fol
       This chat is {then(run)}. To say something, <Link to={teamRoute(deptId)}>go back to now</Link>.
     </p>
   ) : now && card && !old ? (
-    <div className="k-cd ask ch-ask">
+    <div className="k-cd ask ch-ask" key={now.messageId}>
       <NeedsQuestion
         item={now}
         sending={card.answer}

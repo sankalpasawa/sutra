@@ -241,6 +241,19 @@ def test_only_department_questions_count_and_they_are_listed_oldest_first(db, wo
     assert chats.needs_you()[0].dept_name == "Sales"
 
 
+def test_a_question_waits_only_while_the_run_that_asked_it_does(db, world, chats):
+    """D896: a run that was stopped, crashed or ended reads no answer any more; its question stays in the chat and waits for nobody."""
+    task = world.task(1, "web", "waiting_user")
+    a = post(db, chats, world.session_of["web"], QUESTION, kind="question", task_id=task)
+    assert [n.message_id for n in chats.needs_you()] == [a.id] and chats.needs_you_count() == 1
+    world.sql("UPDATE tasks SET status = 'running' WHERE id = ?", task)                       # another question of it can still be open
+    assert chats.needs_you_count() == 1
+    for status in ("stopped", "crashed", "done", "done_with_open_items", "cancelled"):
+        world.sql("UPDATE tasks SET status = ?, started_at = 2, ended_at = 5 WHERE id = ?", status, task)
+        assert chats.needs_you() == [] and chats.needs_you_count() == 0, status
+    assert chats.messages(world.session_of["web"])[-1].answered_by is None
+
+
 def test_a_question_of_a_project_the_owner_deleted_is_not_needs_you(db, world, chats):
     a = post(db, chats, world.session_of["sales"], QUESTION, kind="question")
     post(db, chats, world.session_of["web"], "Second?", kind="question")

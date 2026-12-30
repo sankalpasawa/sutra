@@ -62,7 +62,7 @@ function Line({ entry: e, on, elapsedMs, onOpen }: { entry: Entry; on: boolean; 
     case 'ask':
       return <ListRow on={on} onOpen={onOpen} sign={<Mark state="ask" label="needs you" />} head={askLine(e.item)} title={askLine(e.item)} sub={askedBy(e.item)} end={since(e.item.waitingS)} />
     case 'limit':
-      return <ListRow on={on} onOpen={onOpen} sign={<Mark state={e.holding ? 'stop' : 'wait'} />} head={e.holding ? 'New runs wait for a limit' : 'A limit is near'} sub="Usage and limits" />
+      return <ListRow on={on} onOpen={onOpen} sign={<Mark state={e.news.waits ? 'stop' : 'wait'} />} head={e.news.head.replace(/\.$/, '')} title={e.news.head} sub="Usage and limits" />
     case 'stopped':
       return <ListRow on={on} onOpen={onOpen} sign={<Mark state="stop" label="stopped" />} head={whyStopped(e.row)} sub={e.row.deptName || 'A project'} end={day(e.row.at)} />
     case 'quiet':

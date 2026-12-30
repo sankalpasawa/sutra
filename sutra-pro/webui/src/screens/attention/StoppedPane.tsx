@@ -1,8 +1,9 @@
 import type { ReactElement } from 'react'
 import { useState } from 'react'
-import { retryTask } from '../../api/attention'
+import { questionBody, retryTask } from '../../api/attention'
 import type { HeadsUpRow } from '../../api/attention'
 import { continueGuard } from '../../api/limits'
+import type { LimitNews } from '../../api/limits'
 import { actionRefusal, continueTask } from '../../api/teamActions'
 import { Button, LinkButton } from '../../components/ui/Button'
 import { Mark } from '../../components/ui/Mark'
@@ -67,6 +68,12 @@ export function StoppedPane({ row, aside, onStarted, onLetBe }: { row: HeadsUpRo
       <dl className="k-t13 at-what">
         <dt className="k-m">You asked for</dt>
         <dd>{row.title}</dd>
+        {row.asked && (
+          <>
+            <dt className="k-m">It had asked</dt>
+            <dd>{questionBody(row.asked)}</dd>
+          </>
+        )}
         {row.outcome && !known && (
           <>
             <dt className="k-m">What it said</dt>
@@ -121,15 +128,15 @@ export function QuietPane({ row, elapsedMs }: { row: HeadsUpRow; elapsedMs: numb
 }
 
 /** A limit of yours or of your plan that is near, or that holds new runs back. */
-export function LimitPane({ line, holding, onGoOn }: { line: string; holding: boolean; onGoOn: () => void }): ReactElement {
+export function LimitPane({ news, onGoOn }: { news: LimitNews; onGoOn: () => void }): ReactElement {
   const { busy, refused, press } = usePress()
   return (
     <>
-      <h2 className="at-h">{holding ? 'New runs wait for a limit.' : 'A limit is near.'}</h2>
-      <p className="k-t14 k-f2 k-wrap">{line}</p>
+      <h2 className="at-h">{news.head}</h2>
+      <p className="k-t14 k-f2 k-wrap">{news.line}</p>
       <Refused text={refused} />
       <div className="k-row at-acts">
-        {holding && (
+        {news.plan && (
           <Button
             look="primary"
             icon="play"

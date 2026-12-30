@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { fetchResults } from '../../api/results'
 import type { Result } from '../../api/results'
-import { needsYouLimitLine } from '../../api/limits'
+import { limitNews } from '../../api/limits'
 import { useAttention } from '../../hooks/useAttention'
 import type { AttentionState } from '../../hooks/useAttention'
 import { useLimits } from '../../hooks/useSettings'
@@ -13,6 +13,8 @@ const NONE: readonly never[] = []
 
 export interface AttentionList {
   state: AttentionState
+  /** Everything was read once: what is not in the lists now is not on Attention any more. */
+  complete: boolean
   reload: () => void
   /** ms since the lists were read: added to what each row has waited. */
   elapsedMs: number
@@ -30,13 +32,13 @@ export interface AttentionList {
 export function useAttentionList(): AttentionList {
   const { state, reload, elapsedMs } = useAttention()
   const limits = useLimits()
-  const [results, setResults] = useState<readonly Result[]>(NONE)
+  const [results, setResults] = useState<readonly Result[] | null>(null)
   const [letBe, keep] = useState(readLetBe)
   useEffect(() => {
     let alive = true
     fetchResults().then(
       (all) => alive && setResults(all),
-      () => undefined, // the work of the last day is there without them
+      () => alive && setResults(NONE), // the work of the last day is there without them
     )
     return () => {
       alive = false
@@ -55,20 +57,21 @@ export function useAttentionList(): AttentionList {
 
   const data = state.status === 'ready' ? state.data : null
   const limit = limits.state.status === 'ready' ? limits.state.data : null
-  const line = needsYouLimitLine(limit)
   const lists = useMemo(() => {
     const heads = data?.heads ?? NONE
+    const news = limit && limitNews(limit)
     const stopped = heads.filter((h) => h.kind === 'problem').map((row): Entry & { kind: 'stopped' | 'quiet' } => ({ key: taskKey(row.taskId), kind: 'stopped', row }))
     const quiet = heads.filter((h) => h.kind === 'quiet').map((row): Entry => ({ key: taskKey(row.taskId), kind: 'quiet', row }))
     return {
       asks: [...(data?.needs ?? NONE)]
         .sort((a, b) => (a.waitingS ?? 0) - (b.waitingS ?? 0))
         .map((item): Entry => ({ key: askKey(item.messageId), kind: 'ask', item })),
-      headsUp: [...(line ? [{ key: LIMIT_KEY, kind: 'limit' as const, line, holding: limit?.guard.holding === true }] : []), ...stopped.filter((e) => !letBe.has(e.row.taskId)), ...quiet],
-      finished: data ? finishedWork(heads, results).map((done): Entry => ({ key: taskKey(done.taskId), kind: 'finished', done })) : [],
+      headsUp: [...(news ? [{ key: LIMIT_KEY, kind: 'limit' as const, news }] : []), ...stopped.filter((e) => !letBe.has(e.row.taskId)), ...quiet],
+      finished: data ? finishedWork(heads, results ?? NONE).map((done): Entry => ({ key: taskKey(done.taskId), kind: 'finished', done })) : [],
       aside: stopped.filter((e) => letBe.has(e.row.taskId)),
     }
-  }, [data, results, letBe, line, limit])
+  }, [data, results, letBe, limit])
 
-  return { state, reload, elapsedMs, ...lists, setLetBe, rereadLimits: () => void limits.reload() }
+  const complete = data !== null && results !== null && limits.state.status !== 'loading'
+  return { state, complete, reload, elapsedMs, ...lists, setLetBe, rereadLimits: () => void limits.reload() }
 }

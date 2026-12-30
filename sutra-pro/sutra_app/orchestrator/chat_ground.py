@@ -33,6 +33,7 @@ from typing import Any
 from sutra_app.connectors.egress import scan
 from sutra_app.connectors.workdir import INSTRUCTIONS_MAX, Folder, grounding_text
 from sutra_app.library.types import clip
+from sutra_app.orchestrator.chats import STILL_ASKED
 from sutra_app.orchestrator.db import Database
 from sutra_app.orchestrator.ids import iso_z
 from sutra_app.orchestrator.notes import OwnerNotes
@@ -171,7 +172,7 @@ class ChatGround:
             lines.append(f"- and {len(teams) - TEAMS_SHOWN} more teams.")
         waiting = [r["name"] for r in conn.execute(
             "SELECT DISTINCT o.name FROM chat_messages m JOIN chat_sessions s ON s.id = m.session_id JOIN org_nodes o ON o.id = s.node_id"
-            " WHERE m.kind = 'question' AND m.answered_by IS NULL AND s.kind = 'department' ORDER BY o.name")]
+            " WHERE m.kind = 'question' AND m.answered_by IS NULL AND s.kind = 'department'" + STILL_ASKED + " ORDER BY o.name")]
         if waiting:
             lines.append("Teams waiting for the owner's answer: " + ", ".join(_line(n, 80) for n in waiting[:NAMES_SHOWN]) + ".")
         return lines
@@ -187,7 +188,7 @@ class ChatGround:
         if divisions:
             lines.append("Its divisions: " + ", ".join(_line(n, 80) for n in divisions[:NAMES_SHOWN]) + ".")
         lines += self._tasks(conn, "dept_id", node["id"], "the team")
-        question = conn.execute("SELECT text FROM chat_messages WHERE session_id = ? AND kind = 'question' AND answered_by IS NULL ORDER BY id DESC LIMIT 1",
+        question = conn.execute("SELECT m.text FROM chat_messages m WHERE m.session_id = ? AND m.kind = 'question' AND m.answered_by IS NULL" + STILL_ASKED + " ORDER BY m.id DESC LIMIT 1",
                                 (session_id,)).fetchone()
         if question is not None:
             lines.append(f"The team is waiting for the owner's answer to: {_line(question['text'], QUESTION_CHARS)}")

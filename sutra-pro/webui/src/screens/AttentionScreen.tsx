@@ -1,14 +1,14 @@
 import type { ReactElement } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import type { NeedsYouItem } from '../api/attention'
 import { cardOptions } from '../api/attention'
 import { Button, LinkButton } from '../components/ui/Button'
 import { Face } from '../components/ui/Face'
 import { Page } from '../components/ui/Page'
 import { Failed, Nothing, Waiting } from '../components/ui/States'
 import { useSaid } from '../components/ui/useSaid'
-import { tellAnswered } from '../hooks/useAttention'
+import { tellAnswered, tellStarted } from '../hooks/useAttention'
 import { useNeedsAnswers } from '../hooks/useNeedsAnswers'
 import { useNoticeOffer } from '../hooks/useNotifications'
 import { useTeamList } from '../hooks/useTeamList'
@@ -16,6 +16,7 @@ import { howLong } from '../lib/when'
 import { AskPane, Keys } from './attention/AskPane'
 import { AttentionList } from './attention/AttentionList'
 import { DonePane } from './attention/DonePane'
+import { GonePane } from './attention/GonePane'
 import { LimitPane, QuietPane, StoppedPane } from './attention/StoppedPane'
 import { after, askKey, askedBy } from './attention/entries'
 import type { Entry } from './attention/entries'
@@ -25,7 +26,8 @@ import '../styles/attention.css'
 const TYPING = 'textarea, select, input, [role="dialog"], [role="menu"], [role="listbox"]'
 
 /** Attention: everything that waits for you, one at a time. The list is at the left, the open one at the right with all there is to decide it by.
- *  When you have answered, the next one opens, and a line says what goes on now. */
+ *  What is open stays open until you leave it: one that arrives meanwhile stands in the list. When you have answered, the next one opens, and a line
+ *  says what goes on now. */
 export function AttentionScreen(): ReactElement {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
@@ -35,19 +37,27 @@ export function AttentionScreen(): ReactElement {
   const { said, say } = useSaid()
 
   const entries = [...asks, ...headsUp, ...finished, ...aside]
-  const wanted = params.get('open')
-  const open = entries.find((e) => e.key === wanted) ?? asks[0] ?? headsUp[0] ?? null
+  const wanted = params.get('open') || null
+  const first = (asks[0] ?? headsUp[0])?.key ?? null
+  const open = entries.find((e) => e.key === (wanted ?? first)) ?? null
   const show = useCallback((key: string | null) => setParams(key ? { open: key } : {}, { replace: true }), [setParams])
+  useEffect(() => {
+    if (!wanted && first) show(first)
+  }, [wanted, first, show])
 
-  const taken = (item: NeedsYouItem): void => {
-    const next = after(askKey(item.messageId), asks)
-    setLast(askedBy(item))
-    show(next?.key ?? null)
-    pane.current?.focus() // the card that had the focus is gone
-    tellAnswered(item.messageId)
-  }
   const pane = useRef<HTMLElement>(null)
-  const { cardProps } = useNeedsAnswers(taken)
+  /** One leaves the list and the next one opens, in one step: in between, the page would say that it was settled somewhere else. */
+  const leave = (key: string, others: readonly Entry[], gone: () => void): void => {
+    flushSync(() => {
+      show(after(key, others)?.key ?? null)
+      gone()
+    })
+    pane.current?.focus() // the card that had the focus is gone
+  }
+  const { cardProps } = useNeedsAnswers((item) => {
+    setLast(askedBy(item))
+    leave(askKey(item.messageId), asks, () => tellAnswered(item.messageId))
+  }, reload)
 
   // the arrows walk through the list, unless they already mean something where the focus is
   useEffect(() => {
@@ -68,10 +78,6 @@ export function AttentionScreen(): ReactElement {
   const oldest = Math.max(0, ...asks.map((e) => (e.kind === 'ask' ? (e.item.waitingS ?? 0) : 0))) + lists.elapsedMs / 1000
   const atWork = useTeamList().teams.filter((t) => t.tone === 'making').length
 
-  const started = (words: string): void => {
-    say(words)
-    reload()
-  }
   const opened = (e: Entry): ReactElement => {
     switch (e.kind) {
       case 'ask': {
@@ -79,7 +85,7 @@ export function AttentionScreen(): ReactElement {
         return <AskPane item={e.item} card={cardProps(e.item)} onLater={next ? () => show(next.key) : undefined} />
       }
       case 'limit':
-        return <LimitPane line={e.line} holding={e.holding} onGoOn={lists.rereadLimits} />
+        return <LimitPane news={e.news} onGoOn={lists.rereadLimits} />
       case 'quiet':
         return <QuietPane row={e.row} elapsedMs={lists.elapsedMs} />
       case 'stopped':
@@ -87,7 +93,10 @@ export function AttentionScreen(): ReactElement {
           <StoppedPane
             row={e.row}
             aside={aside.includes(e)}
-            onStarted={started}
+            onStarted={(words) => {
+              say(words)
+              leave(e.key, [...asks, ...headsUp], () => tellStarted(e.row.taskId))
+            }}
             onLetBe={(on) => {
               lists.setLetBe(e.row.taskId, on)
               if (on) show(after(e.key, [...asks, ...headsUp])?.key ?? null)
@@ -95,10 +104,19 @@ export function AttentionScreen(): ReactElement {
           />
         )
       case 'finished':
-        return <DonePane done={e.done} onStarted={started} />
+        return (
+          <DonePane
+            done={e.done}
+            onStarted={(words) => {
+              say(words)
+              reload()
+            }}
+          />
+        )
     }
   }
 
+  const settled = wanted !== null && !open && <GonePane of={wanted} complete={lists.complete} onNext={first ? () => show(first) : undefined} />
   const n = asks.length
   const calm = (
     <Nothing title="All clear" text="Questions, approvals and problems land here, from every project." sign={<Face kind="identity" size={56} state="wait" move="thread" />}>
@@ -141,13 +159,13 @@ export function AttentionScreen(): ReactElement {
           <Failed title="What needs you could not be read" text="Sutra Pro did not answer. Nothing is lost." onRetry={reload} />
         </div>
       ) : entries.length === 0 ? (
-        <div className="at-alone">{calm}</div>
+        <div className="at-alone">{settled || calm}</div>
       ) : (
         <div className="at">
           <AttentionList lists={lists} open={open?.key} onOpen={show} offer={offer} />
           <section className="at-pane" aria-label="The open one" ref={pane} tabIndex={-1}>
-            <div className="at-one" key={open?.key}>
-              {open ? opened(open) : calm}
+            <div className="at-one" key={open?.key ?? wanted}>
+              {open ? opened(open) : settled || calm}
             </div>
             <Keys options={open?.kind === 'ask' ? cardOptions(open.item).length : null} />
           </section>

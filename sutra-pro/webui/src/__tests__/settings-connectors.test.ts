@@ -1,8 +1,7 @@
 import { ApiError } from '../api/client'
 import { cancelCodexSignIn, connState, fetchConnectors, mapConnector, mapQuota, pollCodexSignIn, saveCliPath, startCodexSignIn, testConnector, testWords } from '../api/connectors'
-import { limitNews, mapLimits, needsYouLimitLine } from '../api/limits'
+import { limitNews, mapLimits } from '../api/limits'
 import type { LiveProvider } from '../api/connectors'
-import type { LimitsState } from '../api/limits'
 
 const NOW = Math.floor(Date.now() / 1000)
 
@@ -70,23 +69,6 @@ describe('testWords', () => {
   it('states who answered, how fast, the model, tokens and cost', () => {
     const line = testWords({ provider: 'claude', model: 'sonnet', seconds: 1.2, tokensIn: 7, tokensOut: 3, usd: 0.0012, reply: 'ok' })
     expect(line).toBe('Claude answered in 1.2s on sonnet (10 tokens, $0.00).')
-  })
-})
-
-describe('needsYouLimitLine', () => {
-  const base: LimitsState = {
-    spend: { limit: null, spent: 0, pct: null, level: 'none', line: '', unpricedCalls: 0, month: '', day: 4, days: 31 },
-    guard: { enabled: true, hold: 80, level: 'ok', holding: false, line: '', continued: false },
-  }
-  it('leads with the holding window and points at Settings when runs are waiting', () => {
-    const l = needsYouLimitLine({ ...base, guard: { ...base.guard, level: 'hold', holding: true, line: 'Claude 5-hour window is at 82%, resets in 40 min' } })
-    expect(l).toBe('Claude 5-hour window is at 82%, resets in 40 min. New team runs wait. Let them go on in Settings, Usage and limits.')
-  })
-  it('shows a plain line at warn/hold, the spend line when over, and nothing when all is well', () => {
-    expect(needsYouLimitLine({ ...base, guard: { ...base.guard, level: 'warn', line: 'Weekly window is at 74%' } })).toBe('Weekly window is at 74%.')
-    expect(needsYouLimitLine({ ...base, spend: { ...base.spend, level: 'over', line: "This month's limit is used up" } })).toBe("This month's limit is used up")
-    expect(needsYouLimitLine(base)).toBe('')
-    expect(needsYouLimitLine(null)).toBe('')
   })
 })
 

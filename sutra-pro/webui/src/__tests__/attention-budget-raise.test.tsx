@@ -116,7 +116,7 @@ describe('the dollar raise on a needs-you card (served app)', () => {
     fireEvent.change(await other(), { target: { value: '25' } })
     answer()
     await waitFor(() => expect(posts()).toHaveLength(1))
-    expect(posts()[0]).toEqual({ method: 'POST', url: '/api/chats/cs_dept_sorting/messages', body: { text: 'Add $25 and keep going' } })
+    expect(posts()[0]).toEqual({ method: 'POST', url: '/api/chats/cs_dept_sorting/messages', body: { text: 'Add $25 and keep going', answers: 48 } })
   })
 
   it('takes the suggested amount as one of the options', async () => {
@@ -125,7 +125,7 @@ describe('the dollar raise on a needs-you card (served app)', () => {
     fireEvent.click((await screen.findAllByRole('radio'))[0])
     answer()
     await waitFor(() => expect(posts()).toHaveLength(1))
-    expect(posts()[0].body).toEqual({ text: 'Option 1' })
+    expect(posts()[0].body).toEqual({ text: 'Option 1', answers: 48 })
   })
 
   it('sends nothing for an amount that is not dollars or is too large, and marks the box', async () => {

@@ -8,7 +8,7 @@ import type { ApprovalDecision } from './project'
  *
  *    GET  /api/needs-you                              the open questions and approvals, oldest first (chats.py `needs_you`)
  *    GET  /api/heads-up                               runs that stopped, went quiet or finished in the last day (headsup.py)
- *    POST /api/chats/{sid}/messages                   {text, choice?}: a question is answered in its team's chat, a change of the Agent Org by a choice
+ *    POST /api/chats/{sid}/messages                   {text, answers}: the question a team asked, in its chat; {text, choice}: a change of the Agent Org
  *    POST /api/projects/{id}/approvals/{approval}     {decision}: a permission that a project asks for
  *    POST /api/projects/{id}/system/{item}/check|skip a permission of the computer
  *    POST /api/tasks/{id}/retry                       a stopped run once more, from the start
@@ -165,6 +165,8 @@ export interface HeadsUpRow {
   retry: boolean
   /** the project this task is a step of (nodes on), else null — opens its page. */
   projectId: string | null
+  /** what it had asked you when it ended, and nobody had answered; '' when nothing. */
+  asked: string
 }
 
 /** Wire shape of HeadsUpOut (headsup.py:44-66); `project_id` omitted when absent. */
@@ -182,6 +184,7 @@ interface HeadsUpOut {
   since_s?: number
   retry?: boolean
   project_id?: string
+  asked?: string
 }
 
 const HEADS_KINDS: HeadsUpKind[] = ['problem', 'quiet', 'finished']
@@ -205,6 +208,7 @@ export function mapHeadsUp(r: HeadsUpOut): HeadsUpRow {
     sinceS: typeof r.since_s === 'number' ? r.since_s : 0,
     retry: Boolean(r.retry),
     projectId: typeof r.project_id === 'string' ? r.project_id : null,
+    asked: String(r.asked ?? ''),
   }
 }
 
@@ -219,9 +223,10 @@ export async function fetchHeadsUp(): Promise<HeadsUpRow[]> {
 /** The words that choose the i-th option of a question; the server counts from 1. */
 export const optionText = (index: number): string => `Option ${index + 1}`
 
-/** Answers a team's question in its chat: `text` is `optionText(i)` for an option, or the owner's own words. */
-export async function answerQuestion(sessionId: string, text: string): Promise<void> {
-  await api.post(`/api/chats/${encodeURIComponent(sessionId)}/messages`, { text })
+/** Answers a team's question in its chat: `text` is `optionText(i)` for an option, or the owner's own words. It names the question, so the server takes
+ *  it for that one, still open, or refuses it: a page that is behind never says yes to another question. */
+export async function answerQuestion({ sessionId, messageId }: Pick<NeedsYouItem, 'sessionId' | 'messageId'>, text: string): Promise<void> {
+  await api.post(`/api/chats/${encodeURIComponent(sessionId)}/messages`, { text, answers: messageId })
 }
 
 /** Answers an approval with one of its options, on the route that takes it: a project's permission has its own, a change of the Agent Org is a

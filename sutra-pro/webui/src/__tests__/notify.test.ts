@@ -35,6 +35,7 @@ const head = (over: Partial<HeadsUpRow>): HeadsUpRow => ({
   status: 'crashed',
   text: 'Sorting broke',
   outcome: '',
+  asked: '',
   at: '',
   sinceS: 0,
   retry: true,

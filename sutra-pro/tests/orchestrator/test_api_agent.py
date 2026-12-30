@@ -132,6 +132,16 @@ def test_bad_bodies_and_unknown_chats(renv, auth):
         error_of(client.post("/api/chats/cs_org/messages", json={"text": "x", "choice": {"message_id": 1, "option": "a"}}, headers=auth), 422, "validation")
 
 
+def test_an_answer_names_its_question_and_is_refused_when_that_one_is_not_open(renv, auth):
+    session = renv.one("SELECT chat_session_id FROM graph_nodes WHERE id = 'sales'")
+    before = len(renv.messages(session))
+    with TestClient(make_app(renv), base_url="http://127.0.0.1:8780") as client:
+        assert "not open any more" in error_of(post(client, session, "Option 1", auth, answers=7), 409, "busy")["message"]
+        error_of(post(client, session, "Option 1", auth, answers=0), 422, "validation")
+        error_of(post(client, "cs_org", "Option 1", auth, answers=7), 422, "validation")          # a card in the org chat has its own way
+    assert len(renv.messages(session)) == before and renv.one("SELECT count(*) FROM tasks") == 0
+
+
 def test_function_step_and_archived_chats_are_read_only(renv, auth):
     function_session = renv.one("SELECT chat_session_id FROM graph_nodes WHERE id = 'web.identity'")
     task = renv.new("web", "Some work")

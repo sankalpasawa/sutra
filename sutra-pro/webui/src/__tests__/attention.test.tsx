@@ -42,7 +42,7 @@ describe('the list', () => {
     await openAttention([question(), change()], [])
     await list()
     fireEvent.keyDown(screen.getByRole('textbox', { name: /your own answer/i }), { key: 'ArrowDown' })
-    expect(where()).toBe('/attention')
+    expect(where()).toBe('/attention?open=q42')
   })
 
   it('finished work is paged by eight; what waits is never paged', async () => {

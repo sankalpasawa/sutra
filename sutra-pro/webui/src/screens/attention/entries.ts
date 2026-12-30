@@ -1,5 +1,6 @@
 import { questionBody } from '../../api/attention'
 import type { HeadsUpRow, NeedsYouItem } from '../../api/attention'
+import type { LimitNews } from '../../api/limits'
 import type { Result } from '../../api/results'
 import { splitQuestion } from '../../components/ask/splitQuestion'
 import { agentOrgRoute, routeOfRef } from '../../lib/routes'
@@ -22,7 +23,7 @@ export interface Finished {
 /** One line of the list. Its key stands in the address (`?open=`), so a notice and a link open the same thing. */
 export type Entry =
   | { key: string; kind: 'ask'; item: NeedsYouItem }
-  | { key: string; kind: 'limit'; line: string; holding: boolean }
+  | { key: string; kind: 'limit'; news: LimitNews }
   | { key: string; kind: 'stopped' | 'quiet'; row: HeadsUpRow }
   | { key: string; kind: 'finished'; done: Finished }
 

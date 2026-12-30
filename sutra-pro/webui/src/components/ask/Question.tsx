@@ -7,6 +7,7 @@ import { Face } from '../ui/Face'
 import { Kbd } from '../ui/controls'
 import { Mark } from '../ui/Mark'
 import type { FaceKind } from '../../lib/faces'
+import { useKept } from '../../lib/keptRequest'
 import '../../styles/ask.css'
 
 export interface QuestionOption {
@@ -27,8 +28,10 @@ export interface Sending {
 
 /** The one card for every question a team asks: the same in a project's chat and on Attention (`big`: there the numbers choose and Enter
  *  answers). Who waits and for what, the question, why it is asked, the options, a box for the owner's own words, Later and Answer. Nothing is
- *  sent before Answer is pressed. It only draws: whoever holds the question sends the answer. */
+ *  sent before Answer is pressed; Enter counts only for what was chosen or typed in this card, so a key that is held or pressed twice takes no
+ *  suggestion. What is typed stays in its `box` until it is answered. It only draws: whoever holds the question sends the answer. */
 export function Question({
+  box,
   who,
   from,
   show,
@@ -45,6 +48,8 @@ export function Question({
   onLater,
   children,
 }: {
+  /** Where the words that are typed and not sent are kept (lib/keptRequest). */
+  box: string
   who?: { kind: FaceKind; no?: number; line: string }
   from?: ReactNode
   /** Where what the question is about can be seen. */
@@ -65,7 +70,8 @@ export function Question({
 }): ReactElement {
   const suggested = options.findIndex((o) => o.suggested)
   const [picked, setPicked] = useState(suggested)
-  const [words, setWords] = useState('')
+  const [words, setWords] = useKept(box, 'text', '')
+  const [chosen, setChosen] = useState(false)
   const name = useId()
   const off = disabled || sending.status === 'pending'
   const reply: Reply | null = words.trim() ? { text: words.trim() } : picked >= 0 ? { index: picked } : null
@@ -75,16 +81,17 @@ export function Question({
   const pick = (i: number): void => {
     setPicked(i)
     setWords('')
+    setChosen(true)
   }
 
   useEffect(() => {
     if (!big || off) return
     const onKey = (e: KeyboardEvent): void => {
       const at = e.target instanceof HTMLElement ? e.target : null
-      if (e.ctrlKey || e.metaKey || e.altKey || at?.closest('[role="dialog"], [role="menu"], textarea, select, input:not([type="radio"])')) return
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || at?.closest('[role="dialog"], [role="menu"], textarea, select, input:not([type="radio"])')) return
       const i = Number(e.key) - 1
       if (options[i]) pick(i)
-      else if (e.key === 'Enter' && !at?.closest('button, a')) answer()
+      else if (e.key === 'Enter' && chosen && !at?.closest('button, a')) answer()
       else return
       e.preventDefault()
     }
@@ -152,11 +159,14 @@ export function Question({
           disabled={off}
           aria-label={own}
           placeholder={own}
-          onChange={(e) => setWords(e.target.value)}
+          onChange={(e) => {
+            setWords(e.target.value)
+            setChosen(true)
+          }}
           onKeyDown={(e) => {
             if (e.key !== 'Enter' || e.shiftKey) return
             e.preventDefault()
-            answer()
+            if (!e.repeat) answer()
           }}
         />
       )}

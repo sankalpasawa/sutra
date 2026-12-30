@@ -35,6 +35,8 @@ export function tellAnswered(messageId: number): void {
   needsFeed.drop((i) => i.messageId === messageId)
   headsFeed.reload()
 }
+/** A run that had stopped was started again: its row leaves at once. */
+export const tellStarted = (taskId: string): void => headsFeed.drop((h) => h.taskId === taskId)
 
 /** How many questions and approvals wait, for the sidebar, the title of the window and the pages: one list, so they never say two numbers. 0 until the
  *  first read ends. */

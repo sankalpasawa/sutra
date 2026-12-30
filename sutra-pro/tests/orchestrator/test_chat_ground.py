@@ -94,6 +94,14 @@ def test_an_answered_question_is_not_listed(world):
     assert "waiting for the owner's answer" not in text_of(world, "web")
 
 
+def test_a_question_of_a_run_that_is_over_is_not_listed(world):
+    task = world.task(1, "web", "waiting_user")
+    ask(world, "web", "Which colours?", task=task)
+    assert "waiting for the owner's answer" in text_of(world, "web") and "waiting for the owner's answer: Web." in text_of(world, "root")
+    ended(world, task, "stopped", "Stopped: budget reached")
+    assert "waiting for the owner's answer" not in text_of(world, "web") + text_of(world, "root")
+
+
 def test_a_division_chat_reads_the_tasks_scoped_to_it_and_names_its_team(world):
     purpose(world, "leads", "Finds new customers")
     scoped = world.task(1, "sales", "done", scope="leads", title="Call list")

@@ -150,15 +150,3 @@ export function limitNews({ spend, guard }: LimitsState): LimitNews | null {
   if (spend.level === 'warn') return { waits: false, plan: false, head: `${Math.floor((spend.pct ?? 0) * 100)} % of the limit of this month is used.`, line: `${used}. New work waits when it is used up.`, start: '' }
   return null
 }
-
-/** Pure: one short line for the Needs-you strip when a plan window is near or at its limit, '' otherwise. The guard's own
- *  `line` carries the window and its reset; `holding` means new team runs are waiting. */
-export function needsYouLimitLine(limits: LimitsState | null): string {
-  if (!limits) return ''
-  const g = limits.guard
-  if (g.holding) return `${g.line}. New team runs wait. Let them go on in Settings, Usage and limits.`
-  if (g.level === 'hold' || g.level === 'warn') return `${g.line}.`
-  const s = limits.spend
-  if (s.level === 'over') return s.line
-  return ''
-}

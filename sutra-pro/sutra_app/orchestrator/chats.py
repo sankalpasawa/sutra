@@ -40,7 +40,7 @@ from sutra_app.orchestrator.models import (
 from sutra_app.orchestrator.records import ChatMessage, ChatSession
 from sutra_app.orchestrator.waiting import ask_state
 
-__all__ = ["ChatStore", "ChatTranscripts", "RESUME_MESSAGES", "TURN_PHASES", "PROVIDERS", "STEER_REF", "ASK_REF", "parse_options"]
+__all__ = ["ChatStore", "ChatTranscripts", "RESUME_MESSAGES", "TURN_PHASES", "PROVIDERS", "STEER_REF", "ASK_REF", "STILL_ASKED", "parse_options"]
 
 log = logging.getLogger(__name__)
 RESUME_MESSAGES = 20
@@ -50,6 +50,8 @@ PROVIDERS = ("claude", "codex", "stub", "")
 STEER_REF = "steer:"            # the src_ref prefix of the owner's note to an agent (api/agent_chats.py): the one marker, since MessageMeta is J2's closed key set
 # A message in a session of a project the owner deleted (`departments.hidden_at`, D426): it waits for nobody, so it is not Needs you.
 _NOT_DELETED = " AND m.session_id NOT IN (SELECT id FROM chat_sessions WHERE node_id IN (SELECT id FROM departments WHERE hidden_at IS NOT NULL))"
+# A question waits for the owner while the run that asked it does. When that run is over nobody waits, and an answer would be a new run (D896).
+STILL_ASKED = " AND (m.task_id IS NULL OR m.task_id IN (SELECT id FROM tasks WHERE status IN ('starting','running','waiting_user')))"
 ASK_REF = "ask:"                # the src_ref prefix of the owner's question to a function and of its answer (agent_ask.py); the tail says which: `ask:<id>`, `ask:<id>:records`, `ask:<id>:model`
 # A question is answered by the owner line stored in its `answered_by`. An approval or choice card has no stored value: pressing one of its buttons
 # stores the owner's line as `choice:<card id>` (TurnRunner._store_user_line), and that line answered the card. Both are read here, from the rows,
@@ -416,8 +418,8 @@ class ChatStore:
     # ---- needs you -------------------------------------------------------------------------------------------------
 
     def needs_you(self, *, now: int | None = None) -> list[NeedsYouOut]:
-        """What waits for the owner, oldest first: every unanswered question in a department session (Identity's text,
-        verbatim, with its `Option N:` lines as options) and every approval card whose chart change is still pending. With `now`
+        """What waits for the owner, oldest first: every unanswered question in a department session whose run is not over (Identity's
+        text, verbatim, with its `Option N:` lines as options) and every approval card whose chart change is still pending. With `now`
         (epoch seconds, the server's clock) each item also says how long it has waited and whether that is past 24 h (`stale`)."""
         conn = self.db.conn()
         out: list[NeedsYouOut] = []
@@ -431,7 +433,7 @@ class ChatStore:
         for r in conn.execute(
                 "SELECT m.id, m.session_id, m.text, m.at, s.node_id, o.name FROM chat_messages m JOIN chat_sessions s ON s.id = m.session_id"
                 " LEFT JOIN org_nodes o ON o.id = s.node_id WHERE m.kind = 'question' AND m.answered_by IS NULL AND s.kind = 'department'"
-                + _NOT_DELETED + " ORDER BY m.id"):
+                + STILL_ASKED + _NOT_DELETED + " ORDER BY m.id"):
             out.append(NeedsYouOut(
                 message_id=r["id"], session_id=r["session_id"], kind="question", dept_id=r["node_id"], dept_name=r["name"] or r["node_id"],
                 text=r["text"], options=parse_options(r["text"]), asked_at=iso_z(r["at"]), **age(r["at"])))
@@ -463,7 +465,7 @@ class ChatStore:
     def _count_in(conn: sqlite3.Connection) -> int:
         questions = conn.execute(
             "SELECT count(*) FROM chat_messages m JOIN chat_sessions s ON s.id = m.session_id"
-            " WHERE m.kind = 'question' AND m.answered_by IS NULL AND s.kind = 'department'" + _NOT_DELETED).fetchone()[0]
+            " WHERE m.kind = 'question' AND m.answered_by IS NULL AND s.kind = 'department'" + STILL_ASKED + _NOT_DELETED).fetchone()[0]
         approvals = conn.execute(
             "SELECT count(*) FROM chat_messages m WHERE m.kind = 'card' AND json_extract(m.card_json, '$.type') = 'approval'"
             " AND json_extract(m.card_json, '$.change_id') IN (SELECT id FROM chart_changes WHERE status = 'pending_approval')").fetchone()[0]

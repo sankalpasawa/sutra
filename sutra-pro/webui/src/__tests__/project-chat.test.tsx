@@ -47,7 +47,7 @@ describe('a question of a team', () => {
     const q = await card()
     fireEvent.change(within(q).getByRole('textbox'), { target: { value: 'The garden' } })
     fireEvent.click(within(q).getByRole('button', { name: /^(Send|Answer)/ }))
-    await waitFor(() => expect(writes(h)).toEqual(['POST /api/chats/cs_ask1/messages {"text":"The garden"}']))
+    await waitFor(() => expect(writes(h)).toEqual(['POST /api/chats/cs_ask1/messages {"text":"The garden","answers":41}']))
   })
   it('an answer that is refused says why and can be sent again', async () => {
     await openProject('', { ...asks({ questions: [QUESTION] }), [`POST ${P}/questions/41/answer`]: () => errorEnvelope(409, 'conflict', 'That was answered already.') })

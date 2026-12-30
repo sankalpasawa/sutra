@@ -377,6 +377,41 @@ def test_an_answer_goes_to_the_waiting_team_and_the_question_is_answered(tenv):
     assert tenv.chats.needs_you() == []
 
 
+def test_an_answer_that_names_its_question_is_taken_for_that_one_only(tenv):
+    """D896: the page sends the message id of the question it shows, so a yes that was meant for one question can never be taken for another."""
+    task = tenv.started()
+    sid = tenv.graph.get("web").chat_session_id
+    ask(tenv, task)
+    first = dept_messages(tenv)[-1].id
+    assert tenv.service.deliver(sid, "Option 1", answers=first).delivered == "answer"
+    ask(tenv, task, "Delete the old pages?\nOption 1: Yes\nOption 2: No", say_id=2)
+    second = dept_messages(tenv)[-1].id
+    before = len(dept_messages(tenv))
+    with pytest.raises(Busy, match="not open any more"):
+        tenv.service.deliver(sid, "Option 1", answers=first)                       # the page still showed the first question
+    assert tenv.status(task) == "waiting_user" and len(dept_messages(tenv)) == before
+    assert [json.loads(line)["text"] for line in (tenv.run_dir(task) / "inbox.jsonl").read_text().splitlines()] == ["Option 1"]
+    assert tenv.service.deliver(sid, "Option 2", answers=second).delivered == "answer"
+
+
+@pytest.mark.parametrize("since", ["works", "over"])
+def test_an_answer_whose_question_is_settled_is_refused_and_never_an_aside_or_a_new_run(tenv, since):
+    task = tenv.started()
+    sid = tenv.graph.get("web").chat_session_id
+    ask(tenv, task)
+    question = dept_messages(tenv)[-1].id
+    if since == "works":
+        tenv.service.deliver_to_department("web", "Sweet Bean")
+    else:
+        tenv.write_events(task, ev("run.ended", status="stopped", outcome="Stopped: budget reached"))
+        tenv.drain(task)
+    asked = pick(tenv, task)
+    before, tasks = len(dept_messages(tenv)), tenv.one("SELECT count(*) FROM tasks")
+    with pytest.raises(Busy, match="not open any more"):
+        tenv.service.deliver(sid, "Option 1", answers=question)
+    assert len(dept_messages(tenv)) == before and tenv.one("SELECT count(*) FROM tasks") == tasks and asked == []      # nothing stored, no run, no model call
+
+
 def test_a_line_to_a_working_team_is_an_aside_identity_answers_and_every_agent_reads(tenv):
     """D698 (was: a working team is 409 busy): the owner's line, the inbox line `aside`, and the words under "*owner" in the node-context file."""
     task = tenv.started()
@@ -416,6 +451,26 @@ def pick(tenv, answer=None):
         return answer(calls) if callable(answer) else answer
     tenv.service.follows_of = follows_of
     return calls
+
+
+@pytest.mark.parametrize("state", ["waits", "works", "free"])
+def test_words_that_begin_a_run_are_never_an_answer_nor_a_note(tenv, state):
+    """D896: a recipe started in a project that waits was stored as the answer to its open question; in one that works it became a note. No run began."""
+    task = tenv.started()
+    if state == "waits":
+        ask(tenv, task)
+    if state == "free":
+        tenv.write_events(task, ev("run.ended", status="done", outcome="Done."))
+        tenv.drain(task)
+        pick(tenv, None)
+        assert tenv.service.deliver_to_department("web", "Use my recipe", start=True).delivered == "follow_up"
+        return
+    before, status = len(dept_messages(tenv)), tenv.status(task)
+    with pytest.raises(Busy):
+        tenv.service.deliver_to_department("web", "Use my recipe", start=True)
+    assert len(dept_messages(tenv)) == before and tenv.status(task) == status and tenv.one("SELECT count(*) FROM tasks") == 1
+    inbox = tenv.run_dir(task) / "inbox.jsonl"
+    assert not inbox.exists() or inbox.read_text() == ""
 
 
 def test_no_live_task_makes_a_follow_up_that_continues_from_the_old_run(tenv):

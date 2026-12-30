@@ -2,7 +2,7 @@ import { useCallback, useSyncExternalStore } from 'react'
 import { clearDraft, loadDraft, saveDraft } from './draft'
 
 /** What stands in a box and is not sent: the words, the files, the budget, the choices, and whether it is on its way. Every project has its own box, and
- *  so has every chat; Start and New project share the one of no project (''). It lives as long as the app is open, not as long as the page that shows it:
+ *  so has every chat and every question; Start and New project share the one of no project (''). It lives as long as the app is open, not as long as the page that shows it:
  *  a request can be written in two visits, and the answer to one that was sent counts wherever the owner is by then. Its words, and the files that the
  *  server already holds ('refs'), are also there when the app is opened again (lib/draft). */
 const box = new Map<string, unknown>()
@@ -14,6 +14,8 @@ const watch = (f: () => void): (() => void) => {
   return () => void told.delete(f)
 }
 const draft = (place: string): string => place || 'request'
+/** The box of a question that a team asked: the owner's own words, not sent yet. */
+export const questionBox = (messageId: number | string): string => `ask-${messageId}`
 function open(place: string): void {
   if (opened.has(place)) return
   opened.add(place)

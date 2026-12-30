@@ -529,6 +529,18 @@
        "title": "Include"
       },
       "description": "archived: add the sessions of merged-away nodes"
+     },
+     {
+      "name": "own",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "only the chats the owner writes in, not the agents' own",
+       "default": false,
+       "title": "Own"
+      },
+      "description": "only the chats the owner writes in, not the agents' own"
      }
     ],
     "responses": {
