@@ -37,6 +37,8 @@ interface Flight {
 
 /** How long new circles take to their places. */
 const GROW = 700
+/** How long the words take to be there or not, once the picture stands. */
+const SETTLE = 140
 /** A single circle does not fill the picture. */
 const ALONE = 0.55
 
@@ -58,6 +60,7 @@ export class Stage {
   private open: OpenFiles | null = null
   private openT = 0
   private lineT = 0
+  private still = 1
   private there = false
   private hover: Placed | null = null
   private tip: Placed | null = null
@@ -155,7 +158,9 @@ export class Stage {
     const want = this.open ? 1 : 0
     if (this.openT !== want) this.openT = clamp(this.openT + (want ? dt : -dt) / 300, 0, 1)
     if (this.there && this.lineT < 1) this.lineT = Math.min(1, this.lineT + dt / 640)
-    return Boolean(this.grow || this.flight) || this.turn < 1 || this.openT !== want || (this.there && this.lineT < 1)
+    const moves = Boolean(this.grow || this.flight)
+    this.still = clamp(this.still + (moves ? -dt : dt) / SETTLE, 0, 1)
+    return moves || this.still < 1 || this.turn < 1 || this.openT !== want || (this.there && this.lineT < 1)
   }
 
   /* ---------- what is given from outside ---------- */
@@ -252,7 +257,7 @@ export class Stage {
   }
   private look(): Look {
     const still = this.flight !== null
-    return { ...this.box, cam: this.cam, focus: this.focus, from: this.from, turn: this.turn, hover: still ? null : this.hover, tip: still ? null : this.tip, tap: still ? null : this.tap, picked: this.at.byId.get(this.picked) ?? null, plan: this.plan, open: this.open, openT: this.openT, lineT: this.lineT }
+    return { ...this.box, cam: this.cam, focus: this.focus, from: this.from, turn: this.turn, hover: still ? null : this.hover, tip: still ? null : this.tip, tap: still ? null : this.tap, picked: this.at.byId.get(this.picked) ?? null, plan: this.plan, open: this.open, openT: this.openT, lineT: this.lineT, still: this.still }
   }
   private stand(n: Placed): void {
     this.hover = this.tip = this.tap = null
@@ -307,6 +312,7 @@ export class Stage {
   zoom = (f: number): void => this.glide(this.nearer(f, this.box.cx, this.box.cy), 260)
   wheel(f: number, px: number, py: number): void {
     this.flight = null
+    this.still = 0
     this.hover = this.tip = this.tap = null
     this.cam = this.nearer(f, px, py)
     this.refocus(px, py)

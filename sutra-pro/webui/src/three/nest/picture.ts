@@ -62,6 +62,8 @@ export interface Look {
   /** How far the files are laid open, and how far their lines have come, 0 to 1. */
   openT: number
   lineT: number
+  /** 0 while the picture moves, 1 when it stands. */
+  still: number
 }
 
 export interface Named {
@@ -158,6 +160,9 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
   const out: Picture = { level: [], inside: [], rims: [], faces: [], signs: [], files: [], heart: null, tip: null, veil: v.focus.depth > 0 || turn < 1 }
   const sx = (x: number): number => v.cx + (x - cam.x) * cam.k
   const sy = (y: number): number => v.cy + (y - cam.y) * cam.k
+  /** Names, tags and marks come softly while the picture moves; once it stands, each is there or it is not, whatever size its circle has. */
+  const settled = (o: number): number => o + (Math.round(o) - o) * v.still
+  const step = (a: number, b: number, F: number): number => settled(smooth(a, b, F))
   const mix = (f: (n: Placed | null) => number): number => f(v.from) * (1 - turn) + f(v.focus) * turn
   const openNode = v.open && v.openT > 0 ? at.byId.get(v.open.id) : undefined
   const far = v.open?.far === true
@@ -171,7 +176,7 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
   const node = (n: Placed, up: number): void => {
     const x = sx(n.X), y = sy(n.Y), F = n.R * cam.k, over = up * n.seen
     if (F < 0.4 || over < 0.01 || x + F < -20 || x - F > v.W + 20 || y + F < -20 || y - F > v.H + 20) return
-    const whole = n.depth === 0, o = openness(n, F, fit), s = n.c.state
+    const whole = n.depth === 0, o = settled(openness(n, F, fit)), s = n.c.state
     const light = openNode && !(far ? lit.has(n.c.id) : within(n, openNode)) ? dim : 1
     const back = mix((f) => beside(n, f)) * (lit.has(n.c.id) ? 1 - v.openT : 1) // a circle beside the one you stand in steps back, and its words go
     const a = over * light * (1 - 0.62 * back), t = over * light * (1 - back)
@@ -189,9 +194,9 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
     else if (o < 0.6) closed(n, x, y, F, a * (1 - smooth(0.04, 0.5, o)), t * (1 - smooth(0.02, 0.3, o)))
     // an open circle keeps its name on its edge: the ones right inside the circle you stand in, then every larger one
     if (!whole && o > 0.35 && !far) {
-      const need = Math.max(smooth(54, 58, F), smooth(30, 34, F) * mix((f) => (f === n.parent ? 1 : 0))) * t * (light < 1 ? 1 - v.openT : 1) * smooth(0.35, 0.65, o)
+      const need = Math.max(step(54, 58, F), step(30, 34, F) * mix((f) => (f === n.parent ? 1 : 0))) * t * (light < 1 ? 1 - v.openT : 1) * smooth(0.35, 0.65, o)
       // at the whole view the lowest ones wear it below, which leaves the middle free
-      const low = n.depth === 1 && n.Y > 420 ? 1 - smooth(fit * 0.52, fit * 0.56, F) : 0
+      const low = n.depth === 1 && n.Y > 420 ? 1 - step(fit * 0.52, fit * 0.56, F) : 0
       const high = y - F - 7 * smooth(fit * 0.6, fit * 0.95, F)
       const label = { id: n.c.id, tag: n.c.tag, name: n.c.name, x, done: s === 'done', F }
       if (need * low > 0.02) labels.push({ ...label, y: y + F + 5, o: need * low, low: true })
@@ -204,8 +209,8 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
   const hole = holeOf(at)
   const heart = (n: Placed, x: number, y: number, F: number, a: number): void => {
     const alone = n.kids.length === 0
-    const room = alone ? 1 : n.kids[0]!.crowded ? 0 : smooth(44, 50, hole * cam.k) * smooth(150, 180, F)
-    const o = a * room * (1 - smooth(fit * 1.06, fit * 1.34, F))
+    const room = alone ? 1 : n.kids[0]!.crowded ? 0 : step(44, 50, hole * cam.k) * step(150, 180, F)
+    const o = a * room * (1 - step(fit * 1.06, fit * 1.34, F))
     if (o > 0.02) out.heart = { x, y, o, alone }
   }
 
@@ -225,7 +230,7 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
     if (n.kids.length) g.ring(x, y, F - 4, v.plan ? 'fg' : line, 1, 0.4 * a) // it holds others: a second edge
     // the mark: in the middle while the circle is small, on its edge once the name needs the middle
     const first = mix((f) => (f === n.parent || f === n ? 1 : 0)) * (openNode && openNode !== n ? 1 - v.openT : 1)
-    const near = first * smooth(27, 32, F) + (1 - first) * smooth(37, 39.5, F)
+    const near = first * step(27, 32, F) + (1 - first) * step(37, 39.5, F)
     const rim = (F + (s === 'live' ? 4 : 0)) * near, mx = x + Math.cos(RIM) * rim, my = y + Math.sin(RIM) * rim
     if (s === 'done') g.mark('done', mx, my, Math.min(9, F * 0.6), a)
     else if ((s === 'stop' || s === 'off') && F > 12) g.mark(s, mx, my, 8, a)
@@ -246,15 +251,15 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
     const { size, lines } = setName(c.name, F, large, sits ? 2 : F < 40 ? 3 : 4)
     const small = F < (team ? 44 : 74) && lines.length > 2 // a long name takes the room of the two small lines
     const roomy = v.plan && lines.length === 1 && F > 38 // nothing else stands in a circle of a plan
-    const tagO = c.tag === '' || small ? 0 : roomy ? 1 : smooth(56, 60, F)
-    const wordO = c.word === '' || small ? 0 : roomy ? 1 : team ? smooth(34, 40, F) : smooth(48, 56, F)
+    const tagO = c.tag === '' || small ? 0 : roomy ? 1 : step(56, 60, F)
+    const wordO = c.word === '' || small ? 0 : roomy ? 1 : team ? step(34, 40, F) : step(48, 56, F)
     if (o > 0.02) {
       const name: InName = { id: c.id, tag: c.tag, name: c.name, x, y, o, size, lines, tagO, word: c.word, wordO, tone: s === 'ask' || s === 'bad' ? s : '', sits, no: c.builder }
       out.inside.push(name)
     }
-    const show = c.files > 0 && !v.plan ? o * smooth(50, 58, F) : 0
+    const show = c.files > 0 && !v.plan ? o * step(50, 58, F) : 0
     if (show > 0.02) {
-      const k = Math.min(DIAMONDS, c.files), wordF = smooth(100, 120, F), py = y + F * (sits ? 0.84 : 0.7), w = (wide(c.fileWord, 12, 500) + 9) * wordF
+      const k = Math.min(DIAMONDS, c.files), wordF = step(100, 120, F), py = y + F * (sits ? 0.84 : 0.7), w = (wide(c.fileWord, 12, 500) + 9) * wordF
       const half = k * 7.5, left = x - w / 2, hotNow = v.tap === n
       if (wordF > 0.02 || hotNow) pill(left - half - 9, py, half * 2 + 18 + w, hotNow ? 0.14 * show : 0.055 * wordF * show)
       for (let i = 0; i < k; i++) g.diamond(left + (i - (k - 1) / 2) * 15, py, s === 'done' || s === 'off', show)

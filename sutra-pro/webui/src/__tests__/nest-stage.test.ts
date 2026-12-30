@@ -201,6 +201,22 @@ describe('the picture of circles in circles', () => {
     expect(Object.fromEntries(stage.picture.inside.map((n) => [n.id, n.sits > 0]))).toEqual({ w: true, t: false })
   })
 
+  it('once the picture stands, a name, a tag and a mark is there or it is not, at every size; on the way they come softly', () => {
+    const half = (): number[] => {
+      const { inside, files, rims } = stage.picture
+      return [...inside.flatMap((n) => [n.o, n.tagO, n.wordO]), ...files.flatMap((f) => [f.o, f.wordO]), ...rims.map((r) => r.o)].filter((o) => o > 0.01 && o < 0.99)
+    }
+    for (let n = 1; n <= 70; n++) {
+      make(circle('all', Array.from({ length: n }, (_, i) => circle(`w${i}`, i % 3 ? [] : [circle(`w${i}.1`), circle(`w${i}.2`)], { files: 3, fileWord: '3 files', state: 'done' }))))
+      expect(half(), `${n} circles`).toEqual([])
+    }
+    stage.setAt('w3')
+    let soft = 0
+    while (frame()) soft += half().length
+    expect(soft).toBeGreaterThan(0)
+    expect(half()).toEqual([])
+  })
+
   it('a thousand circles are worked out in a few milliseconds', () => {
     const kids = (id: string, n: number, of: (i: string) => NestCircle): NestCircle[] => Array.from({ length: n }, (_, i) => of(`${id}.${i}`))
     make(circle('all', kids('w', 8, (a) => circle(a, kids(a, 8, (b) => circle(b, kids(b, 16, (c) => circle(c))))))))
