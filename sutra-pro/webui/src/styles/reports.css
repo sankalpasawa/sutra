@@ -136,6 +136,12 @@
 /* six views and a panel leave little of the bar: the name of the run keeps its place, the way back stands in the menu */
 .k-screen:has(> .k-side) > .k-pg:has(.rr) > .k-tb > .k-row:has(.k-crumb) { display: none; }
 .k-pg:has(.rr) > .k-tb > .k-ttl { flex: 0 1 auto; min-width: 80px; }
+@media (max-width: 1400px) {
+  .k-screen:has(> .k-side) > .k-pg:has(.rr) > .k-tb > .k-tabs > .k-tab { padding: 0 8px; }
+}
+@media (max-width: 800px) {
+  .k-pg:has(.rr) > .k-tb > .k-tabs > .k-tab { padding: 0 8px; }
+}
 .rr-nos { display: flex; flex-wrap: wrap; gap: 0 10px; }
 @media (max-width: 1240px) {
   /* the page keeps its width, and the column at the right lies over it */
@@ -146,7 +152,7 @@
   .k-pg:has(.rr) > .k-tb > .k-row:has(.k-crumb) { display: none; }
   .rr-two { gap: 28px 32px; }
   /* what a table leaves out here stands in the panel of the line, or on the report itself */
-  .rr-runs .k-tr { grid-template-columns: minmax(0, 1fr) 110px 68px 56px 56px; }
+  .rr-runs .k-tr { grid-template-columns: minmax(0, 1fr) 100px 106px 64px 56px; }
   .rr-runs .k-tr > :nth-child(n + 6) { display: none; }
   .rr-again .k-tr { grid-template-columns: minmax(0, 1fr) 64px 84px 214px; }
 }
@@ -162,6 +168,7 @@
   .rr-step-mark > i { display: none; }
   .rr-runs .k-tr { grid-template-columns: minmax(0, 1fr) 68px 56px; }
   .rr-runs .k-tr > :is(:nth-child(2), :nth-child(4)) { display: none; }
+  .rr-runs .k-tr > :nth-child(3) * { white-space: normal; }
   .rr-again .k-tr { grid-template-columns: minmax(0, 1fr) 60px; padding-block: 8px; }
   .rr-again .k-tr > :nth-child(3) { display: none; }
   .rr-again .k-tr > :nth-child(4) { grid-column: 1 / -1; justify-self: start; }
