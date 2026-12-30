@@ -1,16 +1,12 @@
 /** Wire-shaped answers for the Settings groups, shaped exactly like the backend's (see api/settings.ts and api/engineSettings.ts),
  *  for the live harness (`../liveHarness`; `../openSettings` serves them). Test-only: the app reads them over the network. */
-import type {
-  LiveAttention,
-  LiveLimits,
-  LiveModelInfo,
-  LiveNotes,
-  LivePolicy,
-  LiveProvider,
-  LiveRecurring,
-  LiveRun,
-  LiveWorkdir,
-} from '../../api/settings'
+import type { LiveProvider } from '../../api/connectors'
+import type { LiveLimits } from '../../api/limits'
+import type { LiveModelInfo, LivePolicy } from '../../api/models'
+import type { LiveNotes } from '../../api/notes'
+import type { LiveAttention } from '../../api/notices'
+import type { LiveRecurring, LiveRun } from '../../api/recurring'
+import type { LiveWorkdir } from '../../api/workdir'
 import type { EngineSettings, EngineValue } from '../../api/engineSettings'
 import type { LiveSetting } from '../../api/updates'
 

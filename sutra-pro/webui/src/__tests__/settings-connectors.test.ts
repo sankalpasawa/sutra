@@ -1,18 +1,8 @@
 import { ApiError } from '../api/client'
-import {
-  cancelCodexSignIn,
-  connState,
-  fetchConnectors,
-  mapConnector,
-  mapQuota,
-  needsYouLimitLine,
-  pollCodexSignIn,
-  saveCliPath,
-  startCodexSignIn,
-  testConnector,
-  testWords,
-} from '../api/settings'
-import type { LimitsState, LiveProvider } from '../api/settings'
+import { cancelCodexSignIn, connState, fetchConnectors, mapConnector, mapQuota, pollCodexSignIn, saveCliPath, startCodexSignIn, testConnector, testWords } from '../api/connectors'
+import { needsYouLimitLine } from '../api/limits'
+import type { LiveProvider } from '../api/connectors'
+import type { LimitsState } from '../api/limits'
 
 const NOW = Math.floor(Date.now() / 1000)
 

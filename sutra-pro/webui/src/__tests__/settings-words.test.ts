@@ -1,6 +1,7 @@
 /** The sentences of the Settings pages: each one is made from what the server said, and says nothing it did not. */
 import type { UsageReport } from '../api/logs'
-import type { LimitsState, RecurringTask } from '../api/settings'
+import type { LimitsState } from '../api/limits'
+import type { RecurringTask } from '../api/recurring'
 import type { SetupJob, SetupProviderInfo } from '../api/cliSetup'
 import { changeWords, belowOf, ENGINE_GROUPS, lockedRows, safetyWords, shownIn, storedFrom, strangers } from '../screens/settings/engine/engineGroups'
 import type { FieldWords } from '../screens/settings/engine/engineGroups'

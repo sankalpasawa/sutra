@@ -9,8 +9,9 @@
  *  The caller shows `phase`, `start`, `code`/`url`, and the terminal `reason`; when `phase` reaches 'signed_in' it should
  *  reload the connectors. */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { cancelCodexSignIn, failureWords, pollCodexSignIn, SIGN_IN_REFUSED, startCodexSignIn } from '../api/settings'
-import type { SignInStart } from '../api/settings'
+import { cancelCodexSignIn, pollCodexSignIn, SIGN_IN_REFUSED, startCodexSignIn } from '../api/connectors'
+import { failureWords } from '../api/settings'
+import type { SignInStart } from '../api/connectors'
 
 /** How often a pending sign-in is checked (the server throttles its own CLI probe; this is the page's cadence). */
 export const POLL_MS = 2500

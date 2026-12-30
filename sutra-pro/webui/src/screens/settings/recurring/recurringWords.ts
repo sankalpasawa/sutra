@@ -1,4 +1,4 @@
-import type { Every, LiveSchedule, RecurringBody, RecurringDraft, RecurringRun, RecurringTask } from '../../../api/settings'
+import type { Every, LiveSchedule, RecurringBody, RecurringDraft, RecurringRun, RecurringTask } from '../../../api/recurring'
 import type { State } from '../../../components/ui/Mark'
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']

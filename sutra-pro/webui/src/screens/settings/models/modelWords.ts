@@ -1,5 +1,5 @@
-import { CONN_STATE_LABEL } from '../../../api/settings'
-import type { ConnectorDetail } from '../../../api/settings'
+import { CONN_STATE_LABEL } from '../../../api/connectors'
+import type { ConnectorDetail } from '../../../api/connectors'
 import type { SetupJob, SetupProviderInfo } from '../../../api/cliSetup'
 import type { State } from '../../../components/ui/Mark'
 import { clock } from '../../../lib/when'

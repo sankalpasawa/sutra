@@ -13,7 +13,7 @@ import type { ApiError as ApiErrorType } from '../api/client'
 // the client keeps the tab's token and tabHeal keeps its one-heal-per-window guard, both at module level: every test loads fresh copies
 let ApiError: typeof import('../api/client').ApiError
 let api: typeof import('../api/client').api
-let saveWorkdir: typeof import('../api/settings').saveWorkdir
+let saveWorkdir: typeof import('../api/workdir').saveWorkdir
 
 /** The new server's refusal of a token the old server minted (401 bad_token; the launch token is the one sutra_app/webhost/boot.py injects). */
 const BAD_TOKEN = { error: { code: 'bad_token', message: 'that key is not this launch’s key' } }
@@ -90,7 +90,7 @@ const WORKDIR_OK = { path: '~/Work/atlas', usable: true, problem: null, access: 
 beforeEach(async () => {
   vi.resetModules()
   ;({ ApiError, api } = await import('../api/client'))
-  ;({ saveWorkdir } = await import('../api/settings'))
+  ;({ saveWorkdir } = await import('../api/workdir'))
 })
 afterEach(() => vi.unstubAllGlobals())
 

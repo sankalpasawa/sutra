@@ -1,5 +1,5 @@
 import { api } from './client'
-import type { Access } from './settings'
+import type { Access } from './workdir'
 
 /** One project that works in a folder of its own: GET /api/teams/folders (sutra_app/orchestrator/api/teams.py), a read. */
 export interface ProjectFolder {

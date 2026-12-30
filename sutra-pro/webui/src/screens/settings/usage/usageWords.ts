@@ -1,6 +1,6 @@
 import { money, purposeName } from '../../../api/logs'
 import type { UsageReport, UsageSums } from '../../../api/logs'
-import type { LimitsState } from '../../../api/settings'
+import type { LimitsState } from '../../../api/limits'
 import { isJob, JOB } from '../../../lib/faces'
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']

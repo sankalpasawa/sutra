@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTeamList } from './useTeamList'
-import {
-  fetchAttentionPrefs,
-  fetchConnectors,
-  fetchLimits,
-  fetchModels,
-  fetchNotes,
-  fetchRecurring,
-  fetchWorkdir,
-} from '../api/settings'
-import type { AttentionPrefs, ConnectorDetail, LimitsState, ModelsData, NotesData, RecurringTask, Team, Workdir } from '../api/settings'
+import { fetchConnectors } from '../api/connectors'
+import { fetchLimits } from '../api/limits'
+import { fetchModels } from '../api/models'
+import { fetchNotes } from '../api/notes'
+import { fetchAttentionPrefs } from '../api/notices'
+import { fetchRecurring } from '../api/recurring'
+import { fetchWorkdir } from '../api/workdir'
+import type { ConnectorDetail } from '../api/connectors'
+import type { LimitsState } from '../api/limits'
+import type { ModelsData } from '../api/models'
+import type { NotesData } from '../api/notes'
+import type { AttentionPrefs } from '../api/notices'
+import type { RecurringTask, Team } from '../api/recurring'
+import type { Workdir } from '../api/workdir'
 import { fetchEngineSettings } from '../api/engineSettings'
 import type { EngineSettings } from '../api/engineSettings'
 import { fetchUpdateSetting } from '../api/updates'
