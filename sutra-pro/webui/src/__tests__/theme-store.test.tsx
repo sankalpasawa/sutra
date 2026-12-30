@@ -189,8 +189,8 @@ describe('the ground of the page, for the desktop window', () => {
       os.restore()
     }
   })
-  it('index.html has the place for it', () => {
-    expect(indexHtml).toMatch(/<meta name="theme-color" content="#[0-9a-f]{6}" \/>/)
+  it('index.html has the place for it, and names no colour before the pick is known', () => {
+    expect(indexHtml).toContain('<meta name="theme-color" content="" />')
   })
 })
 
