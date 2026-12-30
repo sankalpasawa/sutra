@@ -6,7 +6,8 @@ fresh `J2Run`, so the team keeps its charter, workflows, findings and files and 
 Otherwise it raises `RehydrateRefused(reason)` and the host starts a fresh run with the old files under `upstream/<old run id>/`
 (a refusal is not an error). Nothing is written until the source has been read and checked, and a copy that fails half-way is undone.
 
-Allowed (all of them, or the run is refused): the source `summary.json` says it ended (`done`, `done_with_open_items`, `stopped` or `crashed`: D787); its `chat.jsonl`
+Allowed (all of them, or the run is refused): the source ended (`done`, `done_with_open_items`, `stopped` or `crashed`: D787), as its `summary.json` says; a run whose process
+was ended hard (a power cut) wrote none and counts as crashed, by what it published last (`_ending`), and a file that was cut off with it is mended (`_state`); its `chat.jsonl`
 header says an output that never builds stages (project work, a folder); the run ran as one product (below);
 `goal.json` and `workflows.json` exist and can be read. Realization on or off is NOT a condition: the pause once seen with realization on was
 J2's mock reply without `estimated_resources` (the validator found every workflow free and refused it), not a defect here. A run saved
@@ -15,7 +16,7 @@ its report, and the page, document and section readers that continuing it would 
 
 What happens, in this order:
   1. `check_source(src_dir)` reads and checks the source (writes nothing);
-  2. the source's JSON and JSONL files (not the host's own: task, settings, events, trace, inbox, snapshot, live) and its
+  2. the source's JSON and JSONL files (not the host's own: task, settings, events, trace, inbox, snapshot, live; and not `summary.json`, which says how the earlier run ended) and its
      `site/` and `artifacts/` trees are copied into the new run folder, so the files J2 appends to (chat, calls, receipts)
      continue where the old run stopped;
   3. these `J2Run` attributes are set, and no others: chat (the copied `chat.jsonl` without its header), goal, stamped,
@@ -41,13 +42,14 @@ from pathlib import Path
 from . import forms
 from .events import END_STATUSES
 
-__all__ = ["RehydrateRefused", "check_source", "rehydrate", "continuing_line", "resuming_line", "fresh_line", "HOST_FILES", "RUN_TREES",
+__all__ = ["RehydrateRefused", "has_work", "check_source", "rehydrate", "continuing_line", "resuming_line", "fresh_line", "HOST_FILES", "RUN_TREES",
            "RESTORED", "RESTORED_REALIZATION", "RESTORED_TYPE", "PRE_D840_REFUSED",
            "STAGES_REFUSED"]
 
 HOST_FILES = ("task.json", "settings.json", "snapshot.json", "live.json", "events.jsonl", "trace.jsonl", "inbox.jsonl",
               "choices.json", "node_context.json",           # the server's notes to a run's agents (D131, D132): plumbing, never a follow-up's seed
               "deliverable.json",                             # what the host recorded at the end of a run for the team's chat (D135)
+              "export.json",                                  # and what it saved into the project's folder (D428): the new run writes its own
               "agent_live.json",                              # the live view of an agent's call (D133); also kept out of a builder's writes (P21, D245)
               "run.stdout.log", "run.stderr.log")             # D780: the engine process's own output, written whenever the engine prints (a warning mid-build too)
 RUN_TREES = ("site", "artifacts", "workflow_templates", "workflow_skills", "template_choice")      # P152 (D628): a workflow template is kept on disk only; P195 (D679): so is what a builder was given of its skills; P298 (D819): so is a workflow's template pick
@@ -119,14 +121,29 @@ def _optional(src: Path, name: str, default, kind):
     return _json(src, name, "", kind) if (src / name).is_file() else default
 
 
+def _state(src: Path, name: str, kind, shown: dict, mended: dict, missing: str = ""):
+    """A file of the run's state; one without `missing` need not be there. J2 writes it into the old one, so a hard end in that moment leaves half a file:
+    then what the run showed last stands in for it, and `mended` keeps that for the new run's folder."""
+    if not missing and not (src / name).is_file():
+        return kind()
+    try:
+        return _json(src, name, missing, kind)
+    except RehydrateRefused:
+        rows = shown.get(name.removesuffix(".json"))
+        if not (src / name).is_file() or not isinstance(rows, kind) or (missing and not rows):
+            raise
+        mended[name] = rows
+        return rows
+
+
 def _jsonl(src: Path, name: str) -> list:
-    """The lines of a JSONL file that parse as objects (J2 skips the others); no file is no lines."""
+    """The lines of a JSONL file that parse as objects (J2 skips the others; one can be cut off inside of a letter); no file is no lines."""
     path = src / name
     if not path.is_file() or path.is_symlink():
         return []
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except (OSError, UnicodeDecodeError):
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
         raise RehydrateRefused(f"{name} cannot be read") from None
     rows = []
     for line in lines:
@@ -140,11 +157,12 @@ def _jsonl(src: Path, name: str) -> list:
 
 
 def _files(src: Path) -> list:
-    """Paths (relative, POSIX) to copy: top-level JSON and JSONL files that are not the host's, and the files of the trees."""
+    """Paths (relative, POSIX) to copy: top-level JSON and JSONL files that are not the host's, and the files of the trees. Not `summary.json`: the new run writes its own,
+    and one that is ended hard before that would be told by how the earlier run ended ("is ready")."""
     found = []
     for entry in sorted(os.scandir(src), key=lambda e: e.name):
         if entry.is_file(follow_symlinks=False) and entry.name.endswith((".json", ".jsonl")) \
-                and entry.name not in HOST_FILES and not entry.name.startswith("."):
+                and entry.name not in (*HOST_FILES, "summary.json") and not entry.name.startswith("."):
             found.append(entry.name)
     for tree in RUN_TREES:
         base = src / tree
@@ -215,6 +233,42 @@ def _plain_name(value) -> bool:
     return isinstance(value, str) and bool(value) and value == os.path.basename(value) and value not in (".", "..")
 
 
+def has_work(src: Path) -> bool:
+    """A run with a charter and workflows holds work that another run can go on with (D787)."""
+    return (src / "goal.json").is_file() and (src / "workflows.json").is_file()
+
+
+def _answered(chat: list) -> list:
+    """The questions of a run and what was answered, as its chat has them: a pause of the engine and the next line of the owner."""
+    found, waits = [], None
+    for row in chat:
+        if row.get("pause"):
+            waits = row
+        elif waits is not None and row.get("who") == "user":
+            found.append({"kind": waits["pause"], "asked": [str(waits.get("text") or "")], "answer": str(row.get("text") or "")})
+            waits = None
+    return found
+
+
+def _known(src: Path, name: str) -> dict:
+    """A file that a run can go on without: nothing when it is not there or cannot be read. A power cut can leave zeros in the place of any file of the last seconds."""
+    try:
+        return _optional(src, name, {}, dict)
+    except RehydrateRefused:
+        return {}
+
+
+def _ending(src: Path, chat: list, shown: dict) -> dict:
+    """How the run ended, as its `summary.json` has it. A run whose process was ended hard (a power cut, a restart of Windows by itself) wrote none; if it had gone on from
+    an earlier run, the summary beside it may be that one's (runs from before D896 copied it). Then what the run showed last and its chat stand in for it. Nothing is written into the old folder."""
+    cut_off = shown.get("status") == "running" or bool(shown.get("paused"))
+    if (src / "summary.json").is_file() and not cut_off:
+        return _json(src, "summary.json", "summary.json cannot be read", dict)
+    return {"status": "crashed", "outcome": "Crashed: the app was closed while it ran.", "output_type": shown.get("output"),
+            "budget": {"used": shown.get("spent"), "granted": shown.get("budget")}, "ai_calls": shown.get("calls"),
+            "cycles": shown.get("cycle"), "site_versions": shown.get("versions"), "questions_to_user": _answered(chat)}
+
+
 def check_source(src_dir) -> dict:
     """Read and check the earlier run's folder. Returns the records `rehydrate` needs; raises `RehydrateRefused` otherwise.
     Writes nothing. A run that stopped or crashed is continued like one that finished (D787: the owner's Continue and a
@@ -222,11 +276,11 @@ def check_source(src_dir) -> dict:
     src = Path(src_dir)
     if not src.is_dir() or src.is_symlink():
         raise RehydrateRefused("the earlier run's folder is not there")
-    summary = _json(src, "summary.json", "the earlier run left no summary, so it never finished", dict)
+    chat, shown, mended = _jsonl(src, "chat.jsonl"), _known(src, "snapshot.json"), {}
+    summary = _ending(src, chat, shown)
     status = summary.get("status")
     if status not in END_STATUSES:
         raise RehydrateRefused(f"the earlier run did not finish ({status or 'no status'})")
-    chat = _jsonl(src, "chat.jsonl")
     if not chat or not chat[0].get("meta"):
         raise RehydrateRefused("the earlier run's chat.jsonl has no header")
     j2, j2_types = _types()
@@ -234,27 +288,27 @@ def check_source(src_dir) -> dict:
         raise RehydrateRefused(PRE_D840_REFUSED)
     if any(src.glob("stage-*.json")):      # D591: a product and then a send
         raise RehydrateRefused(STAGES_REFUSED)
-    kind = j2.saved_output(str(src))
+    named = _known(src, "deliverables.json").get("deliverables")      # written with the plan, long before the end
+    kind = j2.output_type(chat[0].get("output") or summary.get("output_type") or (named[0] if isinstance(named, list) and named else None))
     if not _continuable(kind, src):      # R2.1: an output that never builds stages: project work, a folder
         raise RehydrateRefused("the earlier run's output is neither a folder nor a host output, so it can't be continued")
-    single = kind
-    goal = _json(src, "goal.json", "the earlier run has no charter (goal.json)", dict)
-    workflows = _json(src, "workflows.json", "the earlier run has no workflows (workflows.json)", list)
+    goal = _state(src, "goal.json", dict, shown, mended, "the earlier run has no charter (goal.json)")
+    workflows = _state(src, "workflows.json", list, shown, mended, "the earlier run has no workflows (workflows.json)")
     files = _files(src)
-    files += [f for f in _output_files(src, single) if f not in files]
-    audits = _optional(src, "audits.json", [], list)
+    files += [f for f in _output_files(src, kind) if f not in files]
+    audits = _state(src, "audits.json", list, shown, mended)
     return {
-        "summary": summary, "chat": [m for m in chat if not m.get("meta")], "goal": goal, "workflows": workflows,
-        "conflicts": _optional(src, "conflicts.json", [], list),
+        "summary": summary, "kind": kind, "chat": [m for m in chat if not m.get("meta")], "goal": goal, "workflows": workflows,
+        "conflicts": _state(src, "conflicts.json", list, shown, mended), "mended": mended,
         "audits": [a for a in audits if isinstance(a, dict) and a.get("kind") != "recheck"],      # a board re-check is no audit
         "sections": _optional(src, "sections.json", {}, dict), "sites": _sites(src), "receipts": _jsonl(src, "receipts.jsonl"), "calls_logged": _jsonl(src, "calls.jsonl"),
-        "realization": _optional(src, "realization.json", None, dict), "files": files,
+        "realization": _known(src, "realization.json") or None, "files": files,
     }
 
 
 # ---- bringing it back -------------------------------------------------------------------------------------------------
-def _copy(src: Path, dst: Path, files: list) -> None:
-    """Copy the files into the new run folder; on a failure undo what was copied (a half-restored folder would mislead a
+def _copy(src: Path, dst: Path, files: list, mended: dict) -> None:
+    """Copy the files into the new run folder, the mended ones whole; on a failure undo what was copied (a half-restored folder would mislead a
     fresh start) and refuse."""
     copied = []
     try:
@@ -262,8 +316,13 @@ def _copy(src: Path, dst: Path, files: list) -> None:
         for rel in files:
             target = dst / rel
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(src / rel, target)
+            if rel in mended:
+                target.write_text(json.dumps(mended[rel], indent=2, ensure_ascii=False), encoding="utf-8")
+            else:
+                shutil.copyfile(src / rel, target)
             copied.append(target)
+            if rel.endswith(".jsonl"):
+                _drop_half_line(target)
     except OSError as exc:
         for target in reversed(copied):
             try:
@@ -277,6 +336,19 @@ def _copy(src: Path, dst: Path, files: list) -> None:
                 except OSError:
                     pass
         raise RehydrateRefused(f"the earlier files could not be copied ({exc.strerror or type(exc).__name__})") from None
+
+
+def _drop_half_line(path: Path) -> None:
+    """A last line that a hard end cut off goes: what the run appends next would be glued to it, and neither could be read."""
+    data = path.read_bytes()
+    whole, _, last = data.rpartition(b"\n")
+    if not last:
+        return
+    try:
+        json.loads(last)
+        path.write_bytes(data + b"\n")
+    except ValueError:
+        path.write_bytes(whole + b"\n" if whole else b"")
 
 
 def restore_documents(run, src_dir) -> None:
@@ -314,7 +386,7 @@ def rehydrate(run, src_dir) -> dict:
         raise ValueError("rehydrate continues a run that has not started: this one already holds a chat")
     rec = check_source(src_dir)
     src, summary = Path(src_dir), rec["summary"]
-    _copy(src, Path(run.dir), rec["files"])
+    _copy(src, Path(run.dir), rec["files"], rec["mended"])
     budget = summary.get("budget") if isinstance(summary.get("budget"), dict) else {}
     first_user = next((m.get("text") for m in rec["chat"] if m.get("who") == "user"), "")
     run.chat = rec["chat"]
@@ -342,7 +414,7 @@ def rehydrate(run, src_dir) -> dict:
         run.real_asked = True           # the plan's blocking facts were asked in the earlier run
     restore_documents(run, src)      # D472
     if run.out is None:                     # a single stage: the run is the earlier run's type (nothing is chosen for it: there is no default type)
-        run._apply_output(j2.saved_output(str(src)))
+        run._apply_output(rec["kind"])
     folder_version(run, summary)      # D776
     return {"source": Path(src_dir).name, "files": len(rec["files"]), "messages": len(run.chat),
             "workflows": len(run.past_workflows) + len(run.workflows), "sites": len(run.sites), "realization": rec["realization"] is not None}

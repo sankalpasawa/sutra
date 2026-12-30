@@ -1270,7 +1270,7 @@ class TaskService:
         earlier = attempts.chain(tx.conn, old.id)
         number = attempts.attempt_of(earlier[-1]) + 1
         note = attempts.brief(tx.conn, earlier, number, run_dir=lambda dept, run: self.store.runs_dir_in(tx.conn, dept) / run,
-                              scrub=lambda text: scan(self.redact(text), replace=True)[0])
+                              scrub=lambda text: scan(self.redact(text), replace=True)[0], resumed=resume)
         base = earlier[0]["framing"].strip()
         framing = f"{clip(base, 20_000 - len(note) - 2)}\n\n{note}" if base else note          # the brief is never the part cut
         return self._insert(

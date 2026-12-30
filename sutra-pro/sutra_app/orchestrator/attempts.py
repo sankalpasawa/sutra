@@ -12,7 +12,8 @@ as "Context from the team lead: ..." before the owner's words (engine/host/loop.
 Facts only, each read from a record that code wrote: the task row (status and outcome), the run folder's `summary.json` (`done_when[].pass`,
 `limits_hit`, `to_be_confirmed`, `questions_to_user`; J2's `_write_summary`, code only), the task's atoms (closed or not) and, for a crash, the tail of
 `run.stderr.log`. Nothing an agent says in the chat is taken for a fact, and nothing is guessed. A retry starts fresh (no seed, no files of the old run), so the brief says what
-the earlier attempts showed and that none of it counts as done in the new run; it never marks a check met. What the owner answered to a question
+the earlier attempts showed and that none of it counts as done in the new run; it never marks a check met. One that goes on from the run before it (`resumed`) is told that this
+one's work stands, unless the host could not take it over: the host says which of the two it is in the run's first line. What the owner answered to a question
 about the work goes along word for word, so that nobody is asked twice; an answer about money, a limit or a send was for that run alone.
 A run whose program was killed has no summary: its questions and answers are then read from `chat.jsonl`. A missing or unreadable file is
 skipped; every text goes through `scrub` (the app's redactor and the egress credential shapes).
@@ -180,14 +181,16 @@ def _block(conn: sqlite3.Connection, row: sqlite3.Row, run_dir: Callable[[str, s
 
 
 def brief(conn: sqlite3.Connection, earlier: Sequence[sqlite3.Row], number: int, *, run_dir: Callable[[str, str], Path | None],
-          scrub: Callable[[str], str] = lambda text: text) -> str:
+          scrub: Callable[[str], str] = lambda text: text, resumed: bool = False) -> str:
     """The paragraph attempt `number` is given about `earlier` (oldest first); "" when there is none. The owner's answers stand last. Without them at most BRIEF_CHARS: the newest
     attempt is filled first, line by whole line, then the one before it; what does not fit is left out, and dropped attempts are named."""
     if not earlier:
         return ""
-    head = (f"This is attempt {number} of this request. It starts fresh: nothing an earlier attempt made is in this run, so make and check "
-            "everything again here.")
-    foot = "Use this to avoid what stopped the earlier attempts. None of it counts as done or checked in this run."
+    fresh = "nothing an earlier attempt made is in this run, so make and check everything again here."
+    head = f"This is attempt {number} of this request. " + (
+        f"If the first line of this run says that it continues the run before it, what that run made and checked is here and stands. If it says that a new run starts, {fresh}"
+        if resumed else f"It starts fresh: {fresh}")
+    foot = "Use this to avoid what stopped the earlier attempts." + ("" if resumed else " None of it counts as done or checked in this run.")
     reserve = 60                                                      # room for the note that names the attempts left out
     budget = BRIEF_CHARS - len(head) - len(foot) - 2 - reserve
     kept: list[str] = []

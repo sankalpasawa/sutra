@@ -63,6 +63,16 @@ def test_attempt_two_is_told_how_attempt_one_ended_what_its_audit_met_and_what_w
     assert (row.seed_from, row.settings, attempt_in(tenv.db.conn(), new.id)) == (None, {"J2_MEMORY": "0"}, 2)     # the J2 keys are untouched
 
 
+def test_an_attempt_that_goes_on_is_not_told_to_make_everything_again(tenv):
+    """D896: "It starts fresh" stood in the same run whose first line said that the team keeps its workflows and files. Only the host knows whether it could take them over."""
+    first = tenv.started()
+    write(tenv, first, "summary.json", json.dumps(SUMMARY))
+    tenv.projector.mark_ended(first, "crashed", "ModelError: quota")
+    framing = spec_of(tenv, tenv.run(tenv.service.retry(first, resume=True)).id).framing
+    assert framing.startswith("This is attempt 2 of this request. If the first line of this run says that it continues the run before it, what that run made and checked is here and stands.")
+    assert "It starts fresh" not in framing and "None of it counts" not in framing and "Attempt 1 crashed: ModelError: quota" in framing
+
+
 def test_attempt_three_lists_both_earlier_attempts_once_and_the_briefs_do_not_pile_up(tenv):
     first = tenv.started(framing="Base framing.")
     tenv.projector.mark_ended(first, "crashed", "first failure")

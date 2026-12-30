@@ -591,7 +591,7 @@ def groups(d, m=None):
     rec = []
     if has("receipts.jsonl"):
         rs = []
-        with open(os.path.join(d, "receipts.jsonl"), encoding="utf-8") as fh:
+        with open(os.path.join(d, "receipts.jsonl"), encoding="utf-8", errors="replace") as fh:      # P326 (D896)
             for x in fh:
                 try:
                     rs.append(json.loads(x))
@@ -693,7 +693,7 @@ def _run_type(d):
 def _made_by(d, by):
     """{file name as a check named it: [workflow ids]}: the workflows whose checks (receipts.jsonl) named a file."""
     out = {}
-    for line in (open(os.path.join(d, "receipts.jsonl"), encoding="utf-8") if os.path.isfile(os.path.join(d, "receipts.jsonl")) else []):
+    for line in (open(os.path.join(d, "receipts.jsonl"), encoding="utf-8", errors="replace") if os.path.isfile(os.path.join(d, "receipts.jsonl")) else []):      # P326 (D896)
         try:
             r = json.loads(line)
         except ValueError:
@@ -730,7 +730,7 @@ def _deliverable_extras(d):
     conds = [c for c in _read(d, "conditions.json", []) or [] if isinstance(c, dict)]
     recs, runs = [], []
     if os.path.isfile(os.path.join(d, "receipts.jsonl")):
-        for line in open(os.path.join(d, "receipts.jsonl"), encoding="utf-8"):
+        for line in open(os.path.join(d, "receipts.jsonl"), encoding="utf-8", errors="replace"):      # P326 (D896)
             try:
                 r = json.loads(line)
             except ValueError:

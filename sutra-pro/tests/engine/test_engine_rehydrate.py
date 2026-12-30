@@ -186,7 +186,7 @@ def test_a_classic_follow_up_reaches_done_with_one_more_workflow(j2, finished, n
 
 
 def test_the_files_are_copied_and_the_hosts_own_are_not(j2, finished, new_run):
-    for name in ("task.json", "settings.json", "events.jsonl", "inbox.jsonl", "trace.jsonl", "snapshot.json", "live.json"):
+    for name in ("task.json", "settings.json", "events.jsonl", "inbox.jsonl", "trace.jsonl", "snapshot.json", "live.json", "export.json"):
         (Path(finished.dir) / name).write_text("OLD RUN'S " + name)
     (Path(finished.dir) / ".hidden.json").write_text("{}")
     (Path(finished.dir) / "upstream").mkdir()
@@ -197,9 +197,10 @@ def test_the_files_are_copied_and_the_hosts_own_are_not(j2, finished, new_run):
     old = tree_sha(Path(finished.dir))
     for name, text in HOST_SENTINELS.items():
         assert (Path(follow.dir) / name).read_text() == text, f"{name} belongs to the new run"
-    for gone in ("snapshot.json", "live.json", ".hidden.json", "upstream/x.json", "report.md"):
+    for gone in ("snapshot.json", "live.json", "export.json", ".hidden.json", "upstream/x.json", "report.md"):
         assert gone not in new, gone
-    for name in ("chat.jsonl", "calls.jsonl", "receipts.jsonl", "goal.json", "workflows.json", "summary.json", "audits.json",
+    assert "summary.json" not in new, "D896: how the earlier run ended is no word about this one, which may be ended hard before it writes its own"
+    for name in ("chat.jsonl", "calls.jsonl", "receipts.jsonl", "goal.json", "workflows.json", "audits.json",
                  "deliverables.json"):      # D627: no run writes style.json now; D840: nor sections.json or site/ on the one path
         assert new[name] == old[name], f"{name} is copied byte for byte"
     made = [n for n in old if n.startswith(deliverable(finished.dir) + "/")]      # D840: the deliverable's folder, where site/ was
@@ -370,9 +371,101 @@ def edit_json(path: Path, **changes):
     path.write_text(json.dumps(data))
 
 
-def test_an_unfinished_source_is_refused(j2, source, new_run):
+QUESTION = "@Requester One thing first.\nWhere are you?"
+# what a run publishes while it works (`views.live_state`), with other numbers than the summary of the run it may have gone on from
+AT_WORK = {"status": "running", "paused": None, "outcome": None, "output": "product", "spent": 77, "budget": 1300, "cycle": 4, "versions": 3, "calls": 900}
+
+
+def ended_hard(source, **shown):
+    """The folder as a power cut leaves it: what the run published last, a question that was answered, and a line that was cut off while it was written."""
+    (source / "snapshot.json").write_text(json.dumps({**AT_WORK, **shown}))
+    with open(source / "chat.jsonl", "a", encoding="utf-8") as f:
+        f.write(json.dumps({"id": 900, "who": "identity", "text": QUESTION, "pause": "info"}) + "\n")
+        f.write(json.dumps({"id": 901, "who": "user", "text": "Indiranagar"}) + "\n")
+        f.write('{"id": 902, "who": "sys')
+
+
+@pytest.mark.parametrize("summary", ["none", "of the run before"])
+def test_a_run_that_was_ended_hard_goes_on_from_what_it_left(j2, source, new_run, summary):
+    """D896: it wrote no summary. Beside a run that had gone on from another lies the summary of that one, which says nothing about this one."""
+    built = [w["id"] for w in json.loads((source / "workflows.json").read_text(encoding="utf-8")) if w["status"] == "done"]
+    if summary == "none":
+        (source / "summary.json").unlink()
+    ended_hard(source)
+    follow = new_run()
+    follow.rehydrate(source)
+    assert (follow.spent, follow.budget, follow.cycle, follow.calls) == (77, 1300, 4, 900)
+    assert follow.outcome.startswith("Crashed") and follow.request == BREW_LAB and follow.output == "product"
+    assert follow.decisions == [{"kind": "info", "asked": [QUESTION], "answer": "Indiranagar"}]
+    say(follow, CHANGE)
+    assert follow.outcome.startswith("Done")
+    assert built and built == [w["id"] for w in follow.workflows if w["status"] == "done"][:len(built)], "what was built stays, under its name"
+    assert CHANGE in [row.get("text") for row in lines(follow.dir, "chat.jsonl")], "the line that was cut off is gone, and the next one stands on its own"
+
+
+@pytest.mark.parametrize("name", ["goal.json", "workflows.json", "audits.json", "conflicts.json"])
+def test_half_a_file_of_a_run_that_was_ended_hard_is_mended_from_what_it_showed_last(j2, source, new_run, name):
+    """D896: J2 writes these files into the old ones, so the end can come in the middle of one."""
+    text = (source / name).read_text(encoding="utf-8") if (source / name).is_file() else "[]"
+    ended_hard(source, **{Path(name).stem: json.loads(text)})
+    (source / name).write_text(text[:len(text) // 2 or 1], encoding="utf-8")
+    follow = new_run()
+    follow.rehydrate(source)
+    assert json.loads((Path(follow.dir) / name).read_text(encoding="utf-8")) == json.loads(text), "and the new run has it whole"
+    assert (source / name).read_text(encoding="utf-8") == text[:len(text) // 2 or 1], "nothing is written into the old folder"
+
+
+def test_a_run_goes_on_without_what_the_power_cut_left_as_zeros(j2, source, new_run):
+    """D896: the summary was never written, and what the run showed last is the file that is written most often. The plan still names what is made; the record of how it was judged is not needed."""
     (source / "summary.json").unlink()
-    assert refused(new_run(), source) == "the earlier run left no summary, so it never finished"
+    for name in ("snapshot.json", "realization.json"):
+        (source / name).write_bytes(bytes(400))
+    built = [w["id"] for w in json.loads((source / "workflows.json").read_text(encoding="utf-8")) if w["status"] == "done"]
+    follow = new_run()
+    assert follow.rehydrate(source)["realization"] is False
+    assert follow.output == "product" and [w["id"] for w in follow.workflows if w["status"] == "done"] == built != []
+
+
+def test_half_a_plan_that_was_never_shown_is_refused(j2, source, new_run):
+    ended_hard(source, workflows=[])
+    (source / "workflows.json").write_text('[{"id": "W-1"', encoding="utf-8")
+    assert refused(new_run(), source) == "workflows.json cannot be read"
+
+
+@pytest.mark.parametrize("name", ["chat.jsonl", "calls.jsonl", "receipts.jsonl"])
+def test_a_line_that_was_cut_off_inside_of_a_letter_is_left_out(j2, source, new_run, name):
+    """D896: "é" has two bytes, a letter of Hindi or Japanese three."""
+    before = len(lines(source, name))
+    with open(source / name, "ab") as f:
+        f.write('{"id": 903, "text": "café'.encode()[:-1])
+    follow = new_run()
+    follow.rehydrate(source)
+    assert len(lines(follow.dir, name)) == before
+    assert len(j2._jsonl(str(source), name)) == before, "the page of the earlier run and the list of the team's runs read it with this"
+
+
+def test_a_run_that_was_ended_while_it_waited_for_an_answer_goes_on_too(j2, source, new_run):
+    (source / "summary.json").unlink()
+    ended_hard(source, status="waiting", paused={"kind": "info"}, outcome="Paused: Identity is waiting on the Requester (facts).")
+    follow = new_run()
+    follow.rehydrate(source)
+    assert follow.outcome.startswith("Crashed") and follow.paused is None and follow.done
+
+
+def test_a_run_that_ended_by_itself_is_told_by_its_summary(j2, source, new_run):
+    """What it published last says that it was over: nothing stands in for the summary."""
+    (source / "snapshot.json").write_text(json.dumps({**AT_WORK, "status": "waiting", "outcome": "Done: all of it."}))
+    kept = json.loads((source / "summary.json").read_text(encoding="utf-8"))
+    follow = new_run()
+    follow.rehydrate(source)
+    assert (follow.spent, follow.budget, follow.outcome) == (kept["budget"]["used"], kept["budget"]["granted"], kept["outcome"])
+
+
+def test_a_run_that_was_ended_hard_before_it_had_a_plan_is_refused_in_its_own_words(j2, source, new_run):
+    (source / "summary.json").unlink()
+    (source / "workflows.json").unlink()
+    ended_hard(source)
+    assert refused(new_run(), source) == "the earlier run has no workflows (workflows.json)"
 
 
 @pytest.mark.parametrize("status,reason", [("running", "the earlier run did not finish (running)"),
@@ -430,6 +523,7 @@ def test_a_run_that_chose_no_type_is_refused_as_having_no_page_and_no_chain(j2, 
     summary = json.loads((source / "summary.json").read_text())
     summary.pop("output_type", None)
     (source / "summary.json").write_text(json.dumps(summary))
+    (source / "deliverables.json").unlink()      # the planner writes it when it chooses
     assert refused(new_run(), source) == "the earlier run's output is neither a folder nor a host output, so it can't be continued"
 
 
@@ -497,7 +591,7 @@ def test_a_source_without_its_charter_or_workflows_is_refused(j2, source, new_ru
     assert refused(new_run(), source) == reason
 
 
-@pytest.mark.parametrize("name", ["goal.json", "workflows.json", "summary.json", "sections.json", "realization.json"])
+@pytest.mark.parametrize("name", ["goal.json", "workflows.json", "summary.json", "sections.json"])
 def test_an_unreadable_file_is_refused(j2, source, new_run, name):
     (source / name).write_text("{not json")
     assert refused(new_run(), source) == f"{name} cannot be read"

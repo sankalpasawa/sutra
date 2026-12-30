@@ -100,9 +100,9 @@ def test_a_graceful_quit_posts_no_stopped_card_for_the_attempt_the_project_resta
     assert node["attempt"] == 2 and node["task_id"] != tasks["a1"] and rig.project(reservation.project_id)["status"] == "running"
     lines = org_lines(rig)
     stopped_cards = [c for kind, _, c in lines if c and c.get("type") == "done" and c["task_id"] == tasks["a1"]]
-    assert stopped_cards == [], "no 'Your Web team stopped' for an attempt that starts again"
-    notes = [text for kind, text, _ in lines if kind == "note" and "starts again" in text]
-    assert len(notes) == 1 and "The app was closed" in notes[0] and f"/p/{reservation.project_id}" in notes[0] and "stopped on request" not in notes[0]
+    assert stopped_cards == [], "no 'Your Web team stopped' for an attempt that a new one took over"
+    [note] = [text for kind, text, _ in lines if kind == "note" and "The app was closed" in text]
+    assert note.startswith("The app was closed while \u201c") and note.endswith(f"\u201d ran. It had no plan yet, so it begins again. /p/{reservation.project_id}")      # D896
     rig.start()
     rig.go(node["task_id"])
     rig.finish(node["task_id"], outcome="Done: the page is built")

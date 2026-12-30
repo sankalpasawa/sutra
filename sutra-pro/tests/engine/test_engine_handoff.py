@@ -90,6 +90,15 @@ def test_the_plumbing_names_cover_what_the_servers_upstream_listing_leaves_out()
     assert set(orchestrator_tasks.RUN_FOLDER_INTERNALS) <= set(handoff.NOT_HANDED_ON)
 
 
+def test_what_a_later_step_of_the_end_writes_is_not_handed_on(tmp_path):
+    """D896: the export writes its record after the hand-off. A run that had gone on from an earlier one held that one's record: it was named with a size that no longer held when the server
+    looked, so the results of the whole step were refused and made again."""
+    from sutra_app.engine.host.export import RECORD
+    folder = run_folder(tmp_path, out__txt="x")
+    (folder / RECORD).write_text("{}")
+    assert [f["path"] for f in handoff.build(folder, NODE, "done", "ok")["files"]] == ["out.txt"]
+
+
 def test_the_default_steps_of_a_node_carry_the_hand_off_and_those_of_any_other_run_are_unchanged(tmp_path, monkeypatch):
     monkeypatch.setattr(finish, "STEPS", ())                                   # the J2 steps are tested elsewhere: only the node step differs
     node_dir, plain_dir = tmp_path / "n", tmp_path / "p"

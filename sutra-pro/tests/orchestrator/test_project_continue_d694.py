@@ -43,6 +43,45 @@ def test_a_stopped_project_continues_each_step_from_its_own_run(rig):
     assert [r["action"] for r in rig.audit("project.continued")] == ["project.continued"]
 
 
+@pytest.mark.parametrize("status, outcome", [("crashed", "the app was closed while it ran"), ("stopped", "the app was closed")])
+@pytest.mark.parametrize("planned", [True, False])
+def test_a_step_that_the_closing_of_the_app_cut_off_goes_on_without_being_asked(rig, status, outcome, planned):
+    """D896: closing the app in the evening cost each team of a project its plan and all that it had built. A new attempt that nobody asked for keeps them like the owner's Continue,
+    and the project's story says whether there was anything to keep."""
+    _, tasks = rig.request([("a1", "web", []), ("a2", "sales", [])])
+    rig.start()
+    rig.go(tasks["a1"])
+    old = rig.t.row(tasks["a1"])
+    if planned:
+        for name in ("goal.json", "workflows.json"):
+            (rig.t.run_dir(old.id) / name).write_text("{}", encoding="utf-8")
+    rig.sql("UPDATE tasks SET status = ?, outcome = ? WHERE id = ?", status, outcome, old.id)
+    rig.t.run(rig.projects.reconcile_projects())
+    [row] = rig.audit("node.restarted")
+    assert seed_of(rig, row["ref"]) == old.run_id and rig.t.row(row["ref"]).parent_task_id == old.id
+    assert row["reason"] == f"the app was closed while it ran. {'It goes on with what it has' if planned else 'It had no plan yet, so it begins again'}"
+
+
+def test_a_step_that_broke_off_by_itself_is_made_again_from_the_start(rig):
+    """D694: going on from the state that broke it would break it again, and the one new attempt would be spent."""
+    _, tasks = rig.request([("a1", "web", []), ("a2", "sales", [])])
+    rig.start()
+    rig.go(tasks["a1"])
+    rig.finish(tasks["a1"], status="crashed", outcome="Crashed: KeyError: 'atom'")
+    [row] = rig.audit("node.retry")
+    assert "KeyError" in row["reason"] and seed_of(rig, row["ref"]) is None
+
+
+def test_a_step_whose_results_were_refused_is_made_again_from_the_start(rig):
+    """It had ended by itself: going on from it would hand in the same results."""
+    _, tasks = rig.request([("a1", "web", []), ("a2", "sales", [])])
+    rig.start()
+    rig.go(tasks["a1"])
+    rig.finish(tasks["a1"], status="done", handoff=False)
+    [row] = rig.audit("node.retry")
+    assert "its results were not accepted" in row["reason"] and seed_of(rig, row["ref"]) is None
+
+
 def test_a_project_that_still_runs_or_finished_cannot_be_continued(rig):
     reservation, tasks = rig.request([("a1", "web", []), ("a2", "sales", [])])
     rig.start()

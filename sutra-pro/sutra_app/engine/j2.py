@@ -4350,7 +4350,7 @@ def _read(d, name, default=None):
 def _jsonl(d, name):
     out = []
     try:
-        with open(os.path.join(d, name), encoding="utf-8") as f:
+        with open(os.path.join(d, name), encoding="utf-8", errors="replace") as f:      # P326 (D896): the last line can end inside of a letter
             for ln in f:
                 try:
                     out.append(json.loads(ln))

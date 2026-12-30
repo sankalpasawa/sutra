@@ -26,6 +26,7 @@ from sutra_app.orchestrator.errors import AppError, NotFound
 from sutra_app.engine.host.handoff import ACCEPTED_FILE, HANDOFF_FILE
 from sutra_app.engine.host.toollog import log_path, read_log, summarize
 from sutra_app.engine.host.toolscrub import blank_tool_inputs
+from sutra_app.engine.rehydrate import has_work
 from sutra_app.orchestrator.handoff_intake import Accepted, HandoffRefused, read_handoff, write_accepted
 from sutra_app.engine import llm
 from sutra_app.orchestrator.models import PROJECT_FINAL, ProjectOut
@@ -46,7 +47,8 @@ WAIT_MESSAGES_SQL = ("SELECT m.task_id AS task_id, m.id AS id, m.kind AS kind, m
 LOST_LEASE = "went quiet: no sign of life"
 APP_CLOSED = "the app was closed"
 APP_CLOSED_WHY = "the app was closed while it ran"
-MAX_RESTARTS = 2                                   # a node that the closing of the app ended gets a fresh attempt that does not use up its one retry, at most this many times (D314)
+KEPT, NOT_KEPT = "It goes on with what it has", "It had no plan yet, so it begins again"      # what the closing of the app left of a step's run
+MAX_RESTARTS = 2                                   # a node that the closing of the app ended gets a new attempt that does not use up its one retry, at most this many times (D314)
 NODE_ERROR_WHY = "following this step failed, so it was ended"
 PERMISSION_RESTART = "the computer allowed it, so the step starts again"
 NEEDS_SYSTEM_PERMISSION = "your computer did not allow it"       # why a node ended when the computer refused a file (MAN-15)
@@ -719,7 +721,7 @@ class Conductor:
         restarts = self._restarts(tx, node["id"])
         closed = why.startswith(APP_CLOSED_WHY)
         if closed and restarts < MAX_RESTARTS:
-            action = "node.restarted"                                        # the app closing is not the node's failure: a fresh attempt that spends no retry (D314)
+            action = "node.restarted"                                        # the app closing is not the node's failure: a new attempt that spends no retry (D314)
         elif node["attempt"] - restarts <= retries:
             action = "node.retry"
         else:
@@ -747,11 +749,16 @@ class Conductor:
 
     def _retry(self, tx: Tx, node: sqlite3.Row, why: str, *, action: str = "node.retry", resume: bool = False) -> None:
         """A new attempt of the node in the transaction that ends the old one (D305c): the node's `task_id` points at the new task, the attempt number goes up, its dependants wait for the new task,
-        and the grant is the one it had (frozen). The old task stays in `tasks` as the new one's parent."""
+        and the grant is the one it had (frozen). The old task stays in `tasks` as the new one's parent. `resume` (D694) continues the old attempt's run from its folder. So does the new attempt
+        of a run that the closing of the app cut off (D896). One that broke off by itself is made again from the start: its own state would break it again. So is one whose results were refused."""
         old_task = node["task_id"]
         if node["slice_credits"] is not None and slice_left(node["slice_credits"], chain_spend(tx.conn, old_task)[0]) <= 0:
             raise AppError("busy", "That step used up all its credits, so it is not tried again")         # never a full fresh slice (D324)
-        new = self.tasks.retry_in(tx, old_task, force=True, resume=resume)      # D694: `resume` continues the old attempt's run from its folder
+        old = self.tasks.store.row_in(tx.conn, old_task)
+        if why.startswith(APP_CLOSED_WHY) and node["role"] == "worker" and old is not None and old.run_id:
+            resume = True
+            why = f"{why}. {KEPT if has_work(self.tasks.store.runs_dir_in(tx.conn, old.dept_id) / old.run_id) else NOT_KEPT}"
+        new = self.tasks.retry_in(tx, old_task, force=True, resume=resume)
         tx.conn.execute("UPDATE tasks SET lane = (SELECT lane FROM tasks WHERE id = ?) WHERE id = ?", (old_task, new.id))      # a step keeps its lane for every attempt: a retry, a restart, a send-back (PB-5)
         self._audit_tools(tx, node)                                                 # what the attempt that ended did, before the node points at the new task (MAN-14)
         now = tx.now()

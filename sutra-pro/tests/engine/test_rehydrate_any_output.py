@@ -113,7 +113,7 @@ def test_rehydrate_restores_it_from_the_files_it_copied(j2, tmp_path, monkeypatc
     (src / "tool" / "main.py").write_text("print(1)")
     new.mkdir()
     rec = {"summary": {"site_versions": 3}, "files": ["tool/main.py"], "chat": [], "goal": {}, "workflows": [], "conflicts": [], "audits": [], "sections": [], "style": None, "sites": [],
-           "calls_logged": [], "receipts": [], "realization": None}
+           "calls_logged": [], "receipts": [], "realization": None, "mended": {}}
     monkeypatch.setattr(rh, "check_source", lambda src_dir: rec)      # D787: no `resume`, every ended run is continued
     monkeypatch.setattr(rh, "restore_documents", lambda run, src: None)
     run = SimpleNamespace(chat=[], status="idle", goal=None, dir=str(new), budget=0, past_workflows=[], out={"output": "folder"})

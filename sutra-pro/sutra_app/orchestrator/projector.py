@@ -530,9 +530,11 @@ class Projector:
             if step is not None:
                 project_id = step["id"]
                 if step["current"] != row.id and step["status"] not in PROJECT_FINAL:      # D611: the one list of the statuses a project has ended in
-                    # this attempt was replaced by a fresh one while the project goes on (a close of the app, a retry, a send-back): no "stopped" card for it, one plain line that says so
-                    again = "The app was closed, so" if (text.lower().startswith("the app was closed") or text.lower().startswith("stopped: stopped on request")) else "This try ended, so"
-                    note = f"{again} the step \u201c{clip(row.title, 120)}\u201d starts again. /p/{project_id}"
+                    # this attempt was replaced by a new one while the project goes on (a close of the app, a retry, a send-back): no "stopped" card for it, one plain line that says so
+                    said = tx.conn.execute("SELECT reason FROM node_audit WHERE ref = ? AND action LIKE 'node.%' ORDER BY seq DESC LIMIT 1", (step["current"],)).fetchone()
+                    closed, _, then = (said["reason"] if said is not None else "").partition(". ")      # the conductor's own words (`_retry`): what was cut off goes on, or begins again
+                    note = f"The app was closed while \u201c{clip(row.title, 120)}\u201d ran. {then or 'It begins again'}. /p/{project_id}" if closed.startswith("the app was closed") else \
+                        f"This try ended, so \u201c{clip(row.title, 120)}\u201d starts again. /p/{project_id}"
                     self._post(batch, ORG_SESSION_ID, who="sutra", kind="note", text=note, src_ref=f"{batch.run}#again", at=ended_at)
                     session = self._session_of(tx, row.dept_id)
                     if left is not None and session is not None and row.run_id:

@@ -375,7 +375,8 @@ class Host:
         if source.is_symlink() or not source.is_dir() or source == self.paths.run_dir:
             return None
         found = None
-        for name, pick in (("chat.jsonl", lambda row: row.get("output")), ("summary.json", lambda row: row.get("output_type"))):
+        for name, pick in (("chat.jsonl", lambda row: row.get("output")), ("summary.json", lambda row: row.get("output_type")),
+                           ("snapshot.json", lambda row: row.get("output"))):          # a run that was ended hard left no summary
             try:
                 text = (source / name).read_text(encoding="utf-8")
                 row = json.loads(text.splitlines()[0]) if name == "chat.jsonl" else json.loads(text)
@@ -579,9 +580,7 @@ class Host:
         """D787: a run that ended before it had a charter and workflows (stopped at its first question or while planning) holds no
         work to continue, so the follow-up continues the run that one came from (its own `seed_from`), back along the chain until a
         run has both. Only runs of this department, never a link, never this run; the chain is followed at most 20 steps."""
-        def has_work(run: Path) -> bool:
-            return (run / "goal.json").is_file() and (run / "workflows.json").is_file()
-
+        from ..rehydrate import has_work
         start, seen = source, {source}
         for _ in range(20):
             if has_work(source):

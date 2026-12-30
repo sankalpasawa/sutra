@@ -42,7 +42,7 @@ MAX_BYTES = 64 * 1024                            # the largest hand-off file the
 NOT_HANDED_ON = frozenset({
     "task.json", "inbox.jsonl", "events.jsonl", "trace.jsonl", "snapshot.json", "live.json", "settings.json", "run.stdout.log", "run.stderr.log", "choices.json", "agent_live.json", "inbox.closed",
     "deliverable.json", HANDOFF_FILE, ACCEPTED_FILE, CHANGES_FILE, "verdict.json", "needs.json", "chat.jsonl", "calls.jsonl", "summary.json", "status.json", "node_context.json", "tools.jsonl",   # G23: the tool log is the host's own
-
+    "export.json",                               # the step after the hand-off writes it (finish.STEPS), so a size named here would no longer hold when the server looks
 })
 
 
