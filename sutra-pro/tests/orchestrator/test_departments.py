@@ -202,8 +202,8 @@ def test_a_team_leaves_the_project_with_the_first_work_of_its_own(built, store):
 
     def of() -> dict:
         return {r.id: r.project_id for r in store.standing()}
-    add_task(built, 1, "web", "done", created=5)                            # its own work from before the project: the step is still to come
-    assert of() == {"web": site, "sales": site}
+    assert of() == {"web": site, "sales": site}                             # planned, and nothing has a task yet
+    add_task(built, 1, "web", "done", created=5)                            # its own work from before the project
     step(1, site, add_task(built, 2, "web", "crashed", created=11))
     step(2, site, add_task(built, 3, "sales", "blocked", created=11))    # a step that waits for the other team
     assert of() == {"web": site, "sales": site}
@@ -217,15 +217,32 @@ def test_a_team_leaves_the_project_with_the_first_work_of_its_own(built, store):
 
 
 def test_a_team_stands_in_the_project_that_it_works_for_until_that_work_is_over(built, store):
-    """A newer project has the same teams and has not begun: over the page of a team stands the project of the run that the page shows."""
-    bakery, hotel = "prj_000000000001", "prj_000000000002"
-    for project, at in ((bakery, 10), (hotel, 30)):
-        built.sql("INSERT INTO projects(id, title, caps_json, created_at) VALUES (?,'Site',?,?)", project, json.dumps({"plan": [{"ref": t, "dept": t} for t in ("web", "sales")]}), at)
-    for n, (team, status) in enumerate((("web", "waiting_user"), ("sales", "blocked")), 1):
-        built.sql("INSERT INTO agent_nodes(id, project_id, task_id, role, runtime, created_at) VALUES (?,?,?,'worker','engine',?)", f"nd_{n}", bakery, add_task(built, n, team, status, created=11), n)
-    assert {r.id: r.project_id for r in store.standing()} == {"web": bakery, "sales": bakery}
-    built.sql("UPDATE tasks SET status = 'done' WHERE dept_id = 'web'")
-    assert {r.id: r.project_id for r in store.standing()} == {"web": hotel, "sales": bakery}
+    """A second project has the same teams. Its tasks are made with it, also while it waits for your yes: they move no team, and the row of the team speaks of the run that its page shows."""
+    bakery, hotel, nodes = "prj_000000000001", "prj_000000000002", iter(range(1, 9))
+
+    def project(prj: str, status: str, at: int, **tasks: str) -> None:
+        built.sql("INSERT INTO projects(id, title, status, caps_json, created_at) VALUES (?,'Site',?,?,?)", prj, status, json.dumps({"plan": [{"ref": t, "dept": t} for t in tasks]}), at)
+        for team, state in tasks.items():
+            n = next(nodes)
+            built.sql("INSERT INTO agent_nodes(id, project_id, task_id, role, runtime, created_at) VALUES (?,?,?,'worker','engine',?)", f"nd_{n}", prj, add_task(built, n, team, state, created=at), at)
+
+    def of() -> dict:
+        assert {r.id: r.project_id for r in store.standing()} == {r.id: r.project_id for r in store.listing()}
+        return {r.id: (r.project_id, r.last_status) for r in store.listing()}
+    project(hotel, "awaiting_approval", 5, web="queued", sales="blocked")
+    assert of() == {"web": (hotel, "queued"), "sales": (hotel, "blocked")}              # it has nothing else
+    built.sql("DELETE FROM agent_nodes")
+    built.sql("DELETE FROM tasks")
+    built.sql("DELETE FROM projects")
+    project(bakery, "running", 10, web="waiting_user", sales="blocked")
+    project(hotel, "awaiting_approval", 30, web="queued", sales="blocked")
+    assert of() == {"web": (bakery, "waiting_user"), "sales": (bakery, "blocked")}
+    built.sql("UPDATE tasks SET status = 'done' WHERE dept_id = 'web' AND created_at = 10")
+    assert of() == {"web": (bakery, "done"), "sales": (bakery, "blocked")}
+    built.sql("UPDATE projects SET status = 'running' WHERE id = ?", hotel)                 # you said yes
+    assert of() == {"web": (hotel, "queued"), "sales": (bakery, "blocked")}               # the other team has still to do its part of the first one
+    built.sql("UPDATE tasks SET status = 'done' WHERE created_at = 10")
+    assert of() == {"web": (hotel, "queued"), "sales": (hotel, "blocked")}
 
 
 # ---- I4 ------------------------------------------------------------------------------------------------------------------------

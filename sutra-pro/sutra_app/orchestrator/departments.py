@@ -37,6 +37,8 @@ __all__ = ["DepartmentStore", "ENGINE_OWNED", "MIRROR_NAME"]
 log = logging.getLogger(__name__)
 ENGINE_OWNED = ("engine.json", "page.json", "memory")      # a folder that holds one of these is the engine's: sweep never touches it
 MIRROR_NAME = "department.json"
+#: A task that never began: taken back before its turn, or made with a project that still waits for your yes.
+_ASIDE = "(tasks.status = 'cancelled' OR EXISTS (SELECT 1 FROM agent_nodes n JOIN projects p ON p.id = n.project_id WHERE n.task_id = tasks.id AND p.status = 'awaiting_approval'))"
 _DEPT_ID = re.compile(DEPT_ID_RE)
 
 
@@ -125,8 +127,8 @@ class DepartmentStore:
 
     @staticmethod
     def _projects(conn: sqlite3.Connection) -> dict[str, sqlite3.Row]:
-        """By team, the project of several teams that its newest work is a part of. Work that it began by itself after that project is its own; a step that has no task yet is still to come,
-        and until the work before it is over the team stands where that work belongs."""
+        """By team, the project of several teams that the work it is at is a part of: the work under way, else what it waits to begin with, else the newest that is over. Work of its own is in none.
+        What never began moves no team (`_ASIDE`); a plan alone counts only for a team that has no task at all."""
         shared: dict[str, sqlite3.Row] = {}
         found: dict[str, sqlite3.Row] = {}
         for row in conn.execute("SELECT id, title, caps_json, created_at FROM projects ORDER BY created_at DESC, rowid DESC"):
@@ -135,16 +137,19 @@ class DepartmentStore:
                 shared[row["id"]] = row
                 for dept_id in teams:
                     found.setdefault(dept_id, row)
+        at: dict[str, tuple[int, str | None]] = {}
         for task in conn.execute(
-                "SELECT t.dept_id, t.created_at, t.status, n.project_id FROM tasks t LEFT JOIN agent_nodes n ON n.task_id = t.id"
-                " WHERE NOT EXISTS (SELECT 1 FROM tasks o WHERE o.dept_id = t.dept_id AND (o.created_at, o.rowid) > (t.created_at, t.rowid))"):
-            newest = found.get(task["dept_id"])
-            if newest is None or (task["created_at"] < newest["created_at"] and task["status"] in TERMINAL_STATUSES):
-                continue
-            if task["project_id"] in shared:
-                found[task["dept_id"]] = shared[task["project_id"]]
+                f"SELECT dept_id, status, {_ASIDE} AS aside, (SELECT project_id FROM agent_nodes WHERE task_id = tasks.id) AS project_id FROM tasks ORDER BY created_at DESC, rowid DESC"):
+            waits = task["status"] in ("blocked", "queued")
+            rank = 3 if task["aside"] else 1 if waits else 2 if task["status"] in TERMINAL_STATUSES else 0
+            best = at.get(task["dept_id"])
+            if best is None or rank < best[0] or (rank == best[0] == 1 and best[1] in shared and task["project_id"] in shared):      # of two projects that it waits in, the older comes first
+                at[task["dept_id"]] = (rank, task["project_id"])
+        for dept_id, (_, project_id) in at.items():
+            if project_id in shared:
+                found[dept_id] = shared[project_id]
             else:
-                del found[task["dept_id"]]
+                found.pop(dept_id, None)
         return found
 
     def _out(self, conn: sqlite3.Connection, dept_id: str, projects: dict[str, sqlite3.Row]) -> DepartmentOut:
@@ -154,7 +159,7 @@ class DepartmentStore:
         live = conn.execute(
             f"SELECT id FROM tasks WHERE dept_id = ? AND status IN ({marks}) ORDER BY created_at DESC, rowid DESC LIMIT 1",
             (dept_id, *LIVE_STATUSES)).fetchone()
-        last = conn.execute("SELECT id, status, outcome, settings_json FROM tasks WHERE dept_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1", (dept_id,)).fetchone()
+        last = conn.execute(f"SELECT id, status, outcome, settings_json FROM tasks WHERE dept_id = ? ORDER BY {_ASIDE}, created_at DESC, rowid DESC LIMIT 1", (dept_id,)).fetchone()
         ended = conn.execute("SELECT run_id, settings_json, outcome FROM tasks WHERE dept_id = ? AND run_id IS NOT NULL AND status IN ('stopped','crashed') ORDER BY created_at DESC, rowid DESC LIMIT 50", (dept_id,)).fetchall()
         chips: list[FunctionChip] = []
         for fn in FUNCTIONS:
