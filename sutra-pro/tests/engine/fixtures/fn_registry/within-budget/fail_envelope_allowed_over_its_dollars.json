@@ -1,0 +1,22 @@
+{
+ "args": [],
+ "evidence": {
+  "turn": {
+   "function": "priority",
+   "kind": "envelope"
+  },
+  "posted": [
+   {
+    "id": 6,
+    "who": "priority",
+    "text": "Spent $21.30 of $20. Runs now.",
+    "envelope": "allowed",
+    "auto": true
+   }
+  ]
+ },
+ "expect": {
+  "ok": false,
+  "evidence": "allowed with $21.30 of $20 used"
+ }
+}

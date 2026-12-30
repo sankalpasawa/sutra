@@ -88,9 +88,11 @@ NO_FINDING_NOTE: Final = "Audit filed no finding for this item."
 NO_EVIDENCE_NOTE: Final = "Marked PASS with no evidence"
 CODE_HANDOFF: Final = "Hand-off by code"
 J2_STRINGS: Final = (CHARTER_ACCEPTED, REJECTED_PREFIX, KEPT_PRICE, KEPT_PRICE_TAIL, OVER_BUDGET_NOTE, "Budget {self.spent}/{self.budget} used",
+                     "Spent {fmt_usd(self.usd_used)} of {fmt_usd(self.usd_limit)}",
                      NO_FINDING_NOTE, NO_EVIDENCE_NOTE, CODE_HANDOFF)
 
-_BUDGET_USED_RE: Final = re.compile(r"Budget (\d+)/(\d+) used")
+# the two forms of `J2Run._spent_words`: credits, or dollars when the run counts those
+_BUDGET_USED_RE: Final = re.compile(r"Budget (?P<spent>\d+)/(?P<budget>\d+) used|Spent \$(?P<usd>[\d,]+(?:\.\d+)?) of \$(?P<limit>[\d,]+(?:\.\d+)?)")
 _LEFT_RE: Final = re.compile(r"(\d+) left")
 _REMAINING_RE: Final = re.compile(r"remaining budget (\d+)")
 _TABLE_COST_RE: Final = re.compile(r"\(cost (\d+),")
@@ -472,8 +474,11 @@ def within_budget(ev: Evidence, args: tuple[str, ...]) -> Outcome:
         m = _BUDGET_USED_RE.search(str(post.get("text") or ""))
         if not m:
             return _missing("the allowed post names no budget")
-        spent, budget = int(m.group(1)), int(m.group(2))
-        return _ok(f"allowed, budget {spent}/{budget} used") if spent <= budget else _fail(f"allowed with budget {spent}/{budget} used")
+        if m["usd"]:
+            said, fits = f"${m['usd']} of ${m['limit']} used", float(m["usd"].replace(",", "")) <= float(m["limit"].replace(",", ""))
+        else:
+            said, fits = f"budget {m['spent']}/{m['budget']} used", int(m["spent"]) <= int(m["budget"])
+        return _ok(f"allowed, {said}") if fits else _fail(f"allowed with {said}")
     if kind not in ("price", "ruling", "proposal"):
         return _na("no price or envelope in this turn")
     reply = ev.reply
