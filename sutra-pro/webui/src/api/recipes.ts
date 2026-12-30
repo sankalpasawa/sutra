@@ -44,6 +44,9 @@ export interface LiveRecipe {
   body: Partial<RecipeBody>
   versions: LiveRecipeVersion[]
   updated_at: string | null
+  used?: number
+  last_used?: string | null
+  last_time?: { at: string; usd: number | null; seconds: number } | null
 }
 
 /** POST /api/recipes (201), PUT /{id}, POST /{id}/revert, POST /{id}/copy (201): recipes.py:209, :233, :250, :264. */
@@ -65,17 +68,6 @@ export interface RecipeImported {
   draft: true
 }
 
-/** POST /api/recipes/{id}/start: 202 {message_id, turn, duplicate: false, client_id, recipe}
- *  (Accepted, models.py:587-589), or {duplicate: true, message_id, client_id} for a send that was
- *  stored before (api/recipes.py:141-154). */
-export interface RecipeStartAnswer {
-  duplicate: boolean
-  message_id: number | null
-  client_id: string
-  turn?: 'started' | 'queued'
-  recipe?: string
-}
-
 /** What a save sends: CreateIn / RecipeIn (api/recipes.py:32-40). */
 export interface RecipePayload {
   title: string
@@ -92,7 +84,9 @@ export interface RecipeCard {
   archived: boolean
   version: number
   overview: string
-  updatedAt: string | null
+  /** How often it was started, and when last. */
+  used: number
+  lastUsed: string | null
 }
 
 export interface RecipeList {
@@ -120,7 +114,12 @@ export interface RecipeDetail {
   readingOld: boolean
   body: RecipeBody
   versions: RecipeVersionRow[]
-  updatedAt: string | null
+  used: number
+  lastUsed: string | null
+  /** What the newest finished start cost; null when none has finished. */
+  lastTime: { usd: number | null; seconds: number } | null
+  /** The project it was kept from, as its first version says; null for any other. */
+  origin: string | null
 }
 
 /** The editor's fields: each list part is one line per item. */
@@ -151,16 +150,6 @@ export const LIMITS = {
   blank: 300,
   markdown: 30_000,
 } as const
-
-export type ListPart = 'procedure' | 'specifications' | 'advice' | 'forbidden'
-
-/** The list parts in reading order, with the owner's words for each (as the old page said them). */
-export const LIST_PARTS: ReadonlyArray<{ key: ListPart; label: string; ordered: boolean }> = [
-  { key: 'procedure', label: 'Steps, in order', ordered: true },
-  { key: 'specifications', label: 'The result must be like this', ordered: false },
-  { key: 'advice', label: 'Good to know', ordered: false },
-  { key: 'forbidden', label: 'Never do these', ordered: false },
-]
 
 /** A recipe id the server can answer: `rcp_` + 12 hex, or a starter's `starter-<slug>` (recipes.py:44-45). */
 export const RECIPE_ID = /^(rcp_[0-9a-f]{12}|starter-[a-z0-9-]{1,60})$/
@@ -195,6 +184,11 @@ export function normalizeBody(raw: unknown): RecipeBody {
   }
 }
 
+const usedOf = (r: Record<string, unknown>): { used: number; lastUsed: string | null } => ({ used: posInt(r.used) ?? 0, lastUsed: str(r.last_used) || null })
+
+/** The note of the first version of a recipe that was kept from a project. */
+export const originNote = (project: string): string => `From ${project}`.slice(0, LIMITS.note)
+
 function toCard(r: Record<string, unknown>): RecipeCard {
   return {
     id: str(r.id),
@@ -203,7 +197,7 @@ function toCard(r: Record<string, unknown>): RecipeCard {
     archived: r.status === 'archived',
     version: posInt(r.version) ?? 1,
     overview: str(r.overview).trim(),
-    updatedAt: typeof r.updated_at === 'string' && r.updated_at ? r.updated_at : null,
+    ...usedOf(r),
   }
 }
 
@@ -240,7 +234,9 @@ export function mapRecipe(raw: LiveRecipe): RecipeDetail {
     readingOld: kind === 'own' && shown !== current,
     body: normalizeBody(raw.body),
     versions,
-    updatedAt: typeof raw.updated_at === 'string' && raw.updated_at ? raw.updated_at : null,
+    ...usedOf({ ...raw }),
+    lastTime: isObj(raw.last_time) && typeof raw.last_time.seconds === 'number' ? { seconds: raw.last_time.seconds, usd: typeof raw.last_time.usd === 'number' ? raw.last_time.usd : null } : null,
+    origin: /^From (.+)$/.exec(versions.find((v) => v.version === 1)?.note ?? '')?.[1] ?? null,
   }
 }
 
@@ -309,33 +305,19 @@ export function splitBlanks(text: string): BlankPart[] {
   return out
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-
-/** "28 Nov 2026" in the viewer's time zone; '' for no date. */
-export function shortDate(iso: string | null): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return ''
-  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`
-}
-
-/** "28 Nov 2026, 09:12" in the viewer's time zone; '' for no date. */
-export function dateTime(iso: string | null): string {
-  const day = shortDate(iso)
-  if (!day || !iso) return day
-  const d = new Date(iso)
-  return `${day}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
-}
-
-/** One id per Start form, so a second press of the same form starts nothing twice (the server
- *  answers `duplicate`). StartIn.client_id is ^[A-Za-z0-9_-]{8,64}$ (api/recipes.py:65). */
-export function newClientId(): string {
-  const c = globalThis.crypto
-  if (c && typeof c.randomUUID === 'function') return c.randomUUID()
-  const bytes = new Uint8Array(12)
-  if (c && typeof c.getRandomValues === 'function') c.getRandomValues(bytes)
-  else for (let i = 0; i < bytes.length; i += 1) bytes[i] = Math.floor(Math.random() * 256)
-  return `r${Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')}`
+/** The request a start sends: the words of the recipe with the owner's answers in them, and what they added for this time. It is the text the
+ *  server writes for the same recipe (recipes.py `_compose`), so its first line is how a start is found and counted again. */
+export function requestText(title: string, body: RecipeBody, answers: readonly string[], more = ''): string {
+  const fill = (line: string): string => splitBlanks(line).map((p) => (p.kind === 'text' ? p.text : (answers[p.n - 1] ?? '').trim())).join('')
+  const part = (head: string, items: readonly string[], sign = (_: number): string => '-'): string[] => (items.length ? [head, ...items.map((x, i) => `${sign(i)} ${fill(x)}`)] : [])
+  return [
+    `Use my recipe “${title}”. ${fill(body.overview)}`.trim(),
+    ...part('Do these steps in order:', body.procedure, (i) => `${i + 1}.`),
+    ...part('The result must be like this:', body.specifications),
+    ...part('Good to know:', body.advice),
+    ...part('Never do these:', body.forbidden),
+    ...(more.trim() ? [`This time also: ${more.trim()}`] : []),
+  ].join('\n')
 }
 
 /** The recipe as a Markdown file (GET, no token; Content-Disposition: attachment). */
@@ -423,12 +405,6 @@ export const copyRecipe = (id: string): Promise<RecipeSaved> => send('POST', `${
 /** POST /api/recipes/import {markdown} → a draft; nothing is saved (api/recipes.py:93-100). */
 export const importRecipe = (markdown: string): Promise<RecipeImported> =>
   send('POST', '/api/recipes/import', { markdown })
-
-/** POST /api/recipes/{id}/start {blanks, client_id} (api/recipes.py:141-154). The recipe becomes a
- *  request in the org chat, planned and asked like any request: this spends model quota, so only
- *  the owner's own press of Start calls it. */
-export const startRecipe = (id: string, blanks: string[], clientId: string): Promise<RecipeStartAnswer> =>
-  send('POST', `${at(id)}/start`, { blanks, client_id: clientId })
 
 /** POST /api/projects/{id}/save-as-recipe {} → {title, body, draft: true} (api/recipes.py:156-159).
  *  A DRAFT made by code from a finished project: its title, and the titles of its steps as the

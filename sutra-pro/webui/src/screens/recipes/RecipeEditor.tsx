@@ -1,319 +1,143 @@
-import type { ChangeEvent, FormEvent, ReactElement, ReactNode } from 'react'
 import { useEffect, useRef, useState } from 'react'
-import { Icon } from '../../components/ui/Icon'
-import {
-  LIMITS,
-  LIST_PARTS,
-  createRecipe,
-  formFromRecipe,
-  importRecipe,
-  normalizeBody,
-  payloadFromForm,
-  toLines,
-  updateRecipe,
-} from '../../api/recipes'
+import type { ReactElement } from 'react'
+import { draftFromText } from '../../api/recipeDraft'
+import { LIMITS } from '../../api/recipes'
 import type { RecipeForm } from '../../api/recipes'
-import { failure } from './RecipeView'
+import { Button } from '../../components/ui/Button'
+import { Confirm } from '../../components/ui/Dialog'
+import { Field } from '../../components/ui/controls'
+import { Page } from '../../components/ui/Page'
+import { StepRows } from './StepRows'
+import { formProblems } from './words'
+import type { FormProblems } from './words'
 
-/** A labelled field with an optional hint and a count against the server's limit. */
-function Field({
-  id,
-  label,
-  hint,
-  count,
-  children,
-}: {
-  id: string
-  label: string
-  hint?: ReactNode
-  count?: { n: number; max: number; unit: string }
-  children: ReactNode
-}): ReactElement {
-  const over = count ? count.n > count.max : false
-  return (
-    <div className="rcp-field">
-      <div className="rcp-field-head">
-        <label htmlFor={id}>{label}</label>
-        {count && (
-          <span className={`rcp-count${over ? ' over' : ''}`} aria-live={over ? 'polite' : undefined}>
-            {count.n} of {count.max} {count.unit}
-          </span>
-        )}
-      </div>
-      {hint && (
-        <p className="rcp-hint" id={`${id}-hint`}>
-          {hint}
-        </p>
-      )}
-      {children}
-    </div>
-  )
+export interface EditorSays {
+  crumb: { label: string; to: string }
+  title: string
+  h1: string
+  sub: string
 }
 
-const ROWS: Record<string, number> = { procedure: 7, specifications: 3, advice: 3, forbidden: 3 }
+const same = (a: RecipeForm, b: RecipeForm): boolean => (Object.keys(a) as Array<keyof RecipeForm>).every((k) => a[k].trim() === b[k].trim())
+const why = (err: unknown): string => (err instanceof Error && err.message ? err.message : 'That did not work. Try again.')
 
-/** Write a new recipe, change one (a new version), or read an imported draft and save it. What
- *  the server refuses is shown in its own words and the form keeps what was typed. */
-export function RecipeEditor({
-  recipeId,
-  heading,
-  initial,
-  draft,
-  draftNote,
-  nextVersion,
-  onSaved,
-  onCancel,
-  onDirty,
-}: {
-  /** The recipe being changed; null for a new one. */
-  recipeId: string | null
-  heading: string
-  initial: RecipeForm
-  /** It came from a file, or from a finished project: nothing is saved yet. */
-  draft: boolean
-  /** The sentence for this kind of draft; the file wording when it is left out. */
-  draftNote?: string
-  nextVersion: number | null
-  onSaved: (id: string) => void
-  onCancel: () => void
-  onDirty: (dirty: boolean) => void
-}): ReactElement {
-  const [form, setForm] = useState<RecipeForm>(initial)
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
-  const start = useRef(JSON.stringify(initial))
-  const dirty = draft || JSON.stringify(form) !== start.current
-
-  useEffect(() => {
-    onDirty(dirty)
-  }, [dirty, onDirty])
-
-  const set =
-    (key: keyof RecipeForm) =>
-    (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>): void => {
-      const v = e.target.value
-      setForm((prev) => ({ ...prev, [key]: v }))
-    }
-
-  const submit = (e: FormEvent): void => {
-    e.preventDefault()
-    if (saving) return
-    const payload = payloadFromForm(form)
-    if (!payload.title) {
-      setError('Give the recipe a name.')
-      return
-    }
-    if (payload.body.procedure.length === 0) {
-      setError('A recipe needs at least one step.')
-      return
-    }
-    setSaving(true)
-    setError('')
-    ;(recipeId ? updateRecipe(recipeId, payload) : createRecipe(payload))
-      .then((made) => onSaved(made.id))
-      .catch((err: unknown) => {
-        setError(failure(err))
-        setSaving(false)
-      })
-  }
-
-  const needLines = toLines(form.needs).length
-
-  return (
-    <form className="rcp-form" onSubmit={submit} aria-labelledby="rcp-form-title" noValidate>
-      <h2 id="rcp-form-title" className="bric rcp-view-title">
-        {heading}
-      </h2>
-      {draft && (
-        <p className="rcp-note">
-          {draftNote ??
-            'This is a draft read from your file. Read it, change what you like, then save it. Nothing is saved yet.'}
-        </p>
-      )}
-      {nextVersion !== null && (
-        <p className="rcp-hint">
-          Saving makes version {nextVersion}. The earlier versions stay, and you can go back to any of them.
-        </p>
-      )}
-
-      <Field id="rcp-f-title" label="Name" count={{ n: form.title.trim().length, max: LIMITS.title, unit: 'characters' }}>
-        <input id="rcp-f-title" value={form.title} onChange={set('title')} maxLength={LIMITS.title} required />
-      </Field>
-
-      <Field
-        id="rcp-f-overview"
-        label="What it is for"
-        hint="One short paragraph."
-        count={{ n: form.overview.trim().length, max: LIMITS.overview, unit: 'characters' }}
-      >
-        <textarea
-          id="rcp-f-overview"
-          value={form.overview}
-          onChange={set('overview')}
-          maxLength={LIMITS.overview}
-          rows={3}
-          aria-describedby="rcp-f-overview-hint"
-        />
-      </Field>
-
-      {LIST_PARTS.map((p) => (
-        <Field
-          key={p.key}
-          id={`rcp-f-${p.key}`}
-          label={p.label}
-          hint={p.key === 'procedure' ? 'One step per line. At least one.' : 'One per line.'}
-          count={{ n: toLines(form[p.key]).length, max: LIMITS[p.key], unit: 'lines' }}
-        >
-          <textarea
-            id={`rcp-f-${p.key}`}
-            value={form[p.key]}
-            onChange={set(p.key)}
-            rows={ROWS[p.key]}
-            required={p.key === 'procedure'}
-            aria-describedby={`rcp-f-${p.key}-hint`}
-          />
-        </Field>
-      ))}
-
-      <Field
-        id="rcp-f-needs"
-        label="What it asks you for when you start"
-        hint={
-          <>
-            One per line. In the other parts, <code>$1</code> stands for the first answer, <code>$2</code> for the
-            second; write <code>$$</code> for a dollar sign.
-          </>
-        }
-        count={{ n: needLines, max: LIMITS.needs, unit: 'things' }}
-      >
-        <textarea
-          id="rcp-f-needs"
-          value={form.needs}
-          onChange={set('needs')}
-          rows={2}
-          aria-describedby="rcp-f-needs-hint"
-        />
-      </Field>
-
-      <Field id="rcp-f-note" label={recipeId ? 'What changed (optional)' : 'A note for this version (optional)'}>
-        <input id="rcp-f-note" value={form.note} onChange={set('note')} maxLength={LIMITS.note} />
-      </Field>
-
-      {error && (
-        <p className="rcp-error" role="alert">
-          {error}
-        </p>
-      )}
-      <div className="rcp-actions">
-        <button type="submit" className="btn primary" disabled={saving}>
-          {saving ? 'Saving…' : 'Save'}
-        </button>
-        <button type="button" className="btn ghost" onClick={onCancel} disabled={saving}>
-          Cancel
-        </button>
-      </div>
-    </form>
-  )
-}
-
-/** Read a recipe file (Markdown: `# Title`, then `## Overview`, `## Procedure` ...) into a DRAFT:
- *  the server reads its shape and saves nothing (POST /api/recipes/import). */
-export function RecipeImport({
-  onDraft,
-  onCancel,
-}: {
-  onDraft: (form: RecipeForm) => void
-  onCancel: () => void
-}): ReactElement {
+/** A recipe that is being written: a new one, a draft from a run, or a change to one of yours. `kept` holds the words while you look at another page. */
+export function RecipeEditor({ says, start, first, version, paste, onKeep, onSave, onLeave }: { says: EditorSays; start: RecipeForm; first: RecipeForm; version: number | null; paste: boolean; onKeep: (form: RecipeForm | null) => void; onSave: (form: RecipeForm) => Promise<void>; onLeave: () => void }): ReactElement {
+  const [form, setForm] = useState(start)
   const [text, setText] = useState('')
-  const [fileName, setFileName] = useState('')
-  const [reading, setReading] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [asked, setAsked] = useState(false)
+  const [wrong, setWrong] = useState<FormProblems>({})
   const [error, setError] = useState('')
-  const fileInput = useRef<HTMLInputElement>(null)
+  const body = useRef<HTMLDivElement>(null)
+  const changed = !same(form, first)
 
-  const pick = (e: ChangeEvent<HTMLInputElement>): void => {
-    const file = e.target.files?.[0]
-    e.target.value = '' // the same file can be picked again
-    if (!file) return
-    file
-      .text()
-      .then((t) => {
-        if (t.length > LIMITS.markdown) {
-          setError(`That file is too long for a recipe: the most is ${LIMITS.markdown.toLocaleString()} characters.`)
-          return
-        }
-        setText(t)
-        setFileName(file.name)
-        setError('')
-      })
-      .catch(() => setError('That file could not be read.'))
+  useEffect(() => onKeep(changed ? form : null), [form, changed, onKeep])
+  useEffect(() => {
+    if (!changed) return
+    const stay = (e: BeforeUnloadEvent): void => e.preventDefault()
+    window.addEventListener('beforeunload', stay)
+    return () => window.removeEventListener('beforeunload', stay)
+  }, [changed])
+
+  const put = (part: Partial<RecipeForm>): void => {
+    setForm((f) => ({ ...f, ...part }))
+    setWrong((w) => Object.fromEntries(Object.entries(w).filter(([k]) => !(k in part))))
   }
-
-  const submit = (e: FormEvent): void => {
-    e.preventDefault()
-    if (reading || !text.trim()) return
-    setReading(true)
+  const save = async (): Promise<void> => {
+    const problems = formProblems(form)
+    setWrong(problems)
     setError('')
-    importRecipe(text)
-      .then((d) => onDraft(formFromRecipe(d.title, normalizeBody(d.body))))
-      .catch((err: unknown) => {
-        setError(failure(err))
-        setReading(false)
-      })
+    if (Object.keys(problems).length > 0) {
+      requestAnimationFrame(() => body.current?.querySelector<HTMLElement>('[role="alert"]')?.closest('.k-field')?.querySelector<HTMLElement>('input, textarea')?.focus())
+      return
+    }
+    setBusy(true)
+    try {
+      await onSave(form)
+    } catch (err) {
+      setError(why(err))
+      setBusy(false)
+    }
+  }
+  const sort = async (): Promise<void> => {
+    setError('')
+    try {
+      const draft = await draftFromText(text)
+      setForm((f) => ({ ...f, ...Object.fromEntries(Object.entries(draft).filter(([, words]) => words)) }))
+      setWrong({})
+      setText('')
+    } catch (err) {
+      setError(why(err))
+    }
   }
 
+  const area = (part: 'specifications' | 'advice' | 'forbidden' | 'needs', label: string, rows: number, hint?: string, ph = 'One on each line'): ReactElement => (
+    <Field label={label} hint={hint} error={wrong[part]}>
+      <textarea className="k-in rc-area" rows={rows} aria-label={label} aria-invalid={wrong[part] ? true : undefined} placeholder={ph} value={form[part]} onChange={(e) => put({ [part]: e.target.value })} />
+    </Field>
+  )
   return (
-    <form className="rcp-form" onSubmit={submit} aria-labelledby="rcp-import-title">
-      <h2 id="rcp-import-title" className="bric rcp-view-title">
-        Read a recipe file
-      </h2>
-      <p className="rcp-hint">
-        A file made with “Save as a file”, or any Markdown file with a <code># Title</code> line and a{' '}
-        <code>## Procedure</code> part. Sutra Pro shows it to you as a draft first: nothing is saved until you press Save.
-      </p>
-      <div className="rcp-file-row">
-        <input
-          ref={fileInput}
-          type="file"
-          accept=".md,.markdown,.txt,text/markdown,text/plain"
-          hidden
-          tabIndex={-1}
-          onChange={pick}
-        />
-        <button type="button" className="btn" onClick={() => fileInput.current?.click()}>
-          <Icon name="file" size={15} />
-          Choose a file…
-        </button>
-        {fileName && <span className="rcp-file-name">{fileName}</span>}
-      </div>
-      <Field
-        id="rcp-import-text"
-        label="Or paste it here"
-        count={{ n: text.length, max: LIMITS.markdown, unit: 'characters' }}
-      >
-        <textarea
-          id="rcp-import-text"
-          className="rcp-mono"
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          maxLength={LIMITS.markdown}
-          rows={12}
-          placeholder={'# My recipe\n\n## Overview\nWhat it is for.\n\n## Procedure\n1. The first step.'}
-        />
-      </Field>
+    <Page
+      label={says.title}
+      crumbs={[says.crumb]}
+      title={says.title}
+      h1={says.h1}
+      sub={says.sub}
+      actions={
+        <>
+          <Button look="ghost" onClick={() => (changed ? setAsked(true) : onLeave())}>
+            Cancel
+          </Button>
+          <Button look="primary" disabled={busy} onClick={() => void save()}>
+            Save
+          </Button>
+        </>
+      }
+    >
       {error && (
-        <p className="rcp-error" role="alert">
+        <p className="k-t14 k-bad" role="alert">
           {error}
         </p>
       )}
-      <div className="rcp-actions">
-        <button type="submit" className="btn primary" disabled={reading || !text.trim()}>
-          {reading ? 'Reading…' : 'Read it'}
-        </button>
-        <button type="button" className="btn ghost" onClick={onCancel} disabled={reading}>
-          Cancel
-        </button>
+      {paste && (
+        <div className="k-cd rc-paste">
+          <div className="k-gr k-col">
+            <span className="k-t14 k-b5">Do you have it written down?</span>
+            <textarea className="k-in rc-area" rows={2} maxLength={LIMITS.markdown} aria-label="A text to make the recipe from" placeholder="Paste a text, a mail or a list. It is sorted into the fields below, and nothing is saved yet." value={text} onChange={(e) => setText(e.target.value)} />
+          </div>
+          <Button disabled={!text.trim()} onClick={() => void sort()}>
+            Sort it in
+          </Button>
+        </div>
+      )}
+      <div className="rc-form" ref={body}>
+        <div className="k-col">
+          <Field label="Name" error={wrong.title}>
+            <input className="k-in" aria-label="Name" aria-invalid={wrong.title ? true : undefined} maxLength={LIMITS.title} placeholder="Pay of the month" value={form.title} onChange={(e) => put({ title: e.target.value })} />
+          </Field>
+          <Field label="What it is for" error={wrong.overview}>
+            <textarea className="k-in rc-area" rows={2} aria-label="What it is for" maxLength={LIMITS.overview} placeholder="One or two sentences" value={form.overview} onChange={(e) => put({ overview: e.target.value })} />
+          </Field>
+          <Field label="Steps, in order" error={wrong.procedure}>
+            <StepRows steps={form.procedure.split('\n')} onChange={(steps) => put({ procedure: steps.join('\n') })} />
+          </Field>
+        </div>
+        <div className="k-col">
+          {area('needs', 'What it asks you for', 2, 'In the steps, $1 stands for the first answer and $2 for the second. Write $$ for a dollar sign.')}
+          {area('specifications', 'The result must be like this', 3, 'The Reviewer checks every line.', 'One check on each line')}
+          {area('advice', 'Good to know', 2)}
+          {area('forbidden', 'Never do this', 2)}
+        </div>
       </div>
-    </form>
+      {version !== null && (
+        <div className="k-row rc-note">
+          <span className="k-t14">What changed in this version?</span>
+          <input className="k-in" aria-label="What changed in this version?" placeholder="You can leave this empty" maxLength={LIMITS.note} value={form.note} onChange={(e) => put({ note: e.target.value })} />
+          <span className="k-t13 k-m">Version {version} stays under Earlier versions.</span>
+        </div>
+      )}
+      {asked && <Confirm title="Leave without saving?" text="What you wrote here is not kept." yes="Leave" no="Keep writing" bad onYes={onLeave} onClose={() => setAsked(false)} />}
+    </Page>
   )
 }

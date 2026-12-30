@@ -13,6 +13,8 @@ interface LiveRecipeRow {
   version: number
   overview: string
   updated_at: string | null
+  used: number
+  last_used: string | null
 }
 
 const NEVER_CHANGE = ['Do not change, create or delete any file in the folder.', 'Do not run anything that changes the folder.']
@@ -124,9 +126,12 @@ export const OWN: Array<LiveRecipe & { bodies?: Record<number, RecipeBody> }> = 
     versions: [
       { version: 3, note: 'asks which month', created_at: '2026-11-28T09:12:00Z', sha256: 'c3' },
       { version: 2, note: 'shorter', created_at: '2026-11-14T16:40:00Z', sha256: 'b2' },
-      { version: 1, note: 'first version', created_at: '2026-11-02T10:05:00Z', sha256: 'a1' },
+      { version: 1, note: 'From Landing page', created_at: '2026-11-02T10:05:00Z', sha256: 'a1' },
     ],
     updated_at: '2026-11-28T09:12:00Z',
+    used: 2,
+    last_used: '2026-11-29T09:12:00Z',
+    last_time: { at: '2026-11-29T09:12:00Z', usd: 6.04, seconds: 1800 },
   },
   {
     id: 'rcp_5f4e3d2c1b0a',
@@ -177,6 +182,8 @@ const toRow = (r: LiveRecipe): LiveRecipeRow => ({
   version: r.current_version ?? r.version,
   overview: r.body.overview ?? '',
   updated_at: r.updated_at,
+  used: r.used ?? 0,
+  last_used: r.last_used ?? null,
 })
 
 /** GET /api/recipes[?archived=1], as the server orders it: the owner's, then the starters (never
@@ -196,6 +203,8 @@ export function manyOwnRows(count: number, prefix: string, status: 'active' | 'a
     version: 1,
     overview: `What ${prefix} ${i + 1} does.`,
     updated_at: '2026-11-20T10:00:00Z',
+    used: 0,
+    last_used: null,
   }))
 }
 
@@ -212,4 +221,14 @@ export function recipeById(id: string, version?: number | null): LiveRecipe | nu
   if (!version || version === recipe.current_version) return recipe
   const body = bodies?.[version]
   return body ? { ...recipe, version, body } : null
+}
+
+/** Every read the Recipes page makes for these recipes, by exact `METHOD /path?query`. */
+export function recipeReads(): Record<string, object> {
+  const table: Record<string, object> = { 'GET /api/recipes': recipeRows(false), 'GET /api/recipes?archived=1': recipeRows(true) }
+  for (const r of [...OWN, ...STARTERS]) {
+    table[`GET /api/recipes/${r.id}`] = recipeById(r.id) as LiveRecipe
+    for (const { version } of r.versions) if (version !== r.current_version) table[`GET /api/recipes/${r.id}?version=${version}`] = recipeById(r.id, version) as LiveRecipe
+  }
+  return table
 }

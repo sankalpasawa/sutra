@@ -1,0 +1,57 @@
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useNewProject } from '../../hooks/useNewProject'
+import type { MadeProject } from '../../hooks/useNewProject'
+import { teamRoute } from '../../lib/routes'
+import { nameFromRequest } from '../new/words'
+import { sendRequest } from '../start/sendRequest'
+
+export interface StartOrder {
+  /** The recipe's name: a new project gets it. */
+  title: string
+  text: string
+  files: File[]
+  /** The project that does it; null for a new one. */
+  project: { id: string; name: string } | null
+  /** The names a new project cannot have. */
+  taken: string[]
+  /** The dollars of this start; null for the usual budget. */
+  usd: number | null
+}
+
+/** Sends what a recipe became as the first request of a new project, or as the next one of a project that exists, and opens that project. It is the
+ *  way every request goes (Start), so a file that did not arrive holds a new project back: `held` is then that project. */
+export function useRecipeStart(): { busy: boolean; error: string; held: { made: MadeProject; busy: boolean } | null; send: (order: StartOrder) => Promise<void>; retry: (name: string) => void; start: () => void } {
+  const navigate = useNavigate()
+  const { state, create, retry, start, dismissError } = useNewProject()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    if (state.phase === 'editing' && state.error) {
+      setError(state.error.message)
+      setBusy(false)
+    } else if (state.phase === 'done' && state.made.start === 'sent') navigate(teamRoute(state.made.id))
+  }, [state, navigate])
+
+  const send = useCallback(
+    async (order: StartOrder): Promise<void> => {
+      setBusy(true)
+      setError('')
+      dismissError()
+      if (!order.project) {
+        create({ name: nameFromRequest(order.title, order.taken), folder: '', access: null, brief: order.text, usd: order.usd, files: order.files })
+        return
+      }
+      try {
+        await sendRequest(order.project, order.text, order.files, order.usd)
+        navigate(teamRoute(order.project.id))
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'That did not work. Try again.')
+        setBusy(false)
+      }
+    },
+    [create, dismissError, navigate],
+  )
+  return { busy, error, held: state.phase === 'done' && state.made.start !== 'sent' ? { made: state.made, busy: state.busy } : null, send, retry, start }
+}

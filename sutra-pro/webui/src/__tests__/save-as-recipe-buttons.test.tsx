@@ -117,11 +117,11 @@ function withRecipes(screenUnderTest: React.ReactElement, at: string) {
 }
 
 /** The editor, prefilled from the draft the server answered. */
-async function expectPrefilledEditor(from: string): Promise<void> {
-  expect(await screen.findByRole('heading', { name: `New recipe from ${from}` })).toBeInTheDocument()
+async function expectPrefilledEditor(): Promise<void> {
+  expect(await screen.findByRole('heading', { level: 1, name: 'Keep this run as a recipe.' })).toBeInTheDocument()
   expect(screen.getByLabelText('Name')).toHaveValue('Close the books')
   expect(screen.getByLabelText('What it is for')).toHaveValue('Saved from a finished project.')
-  expect(screen.getByLabelText('Steps, in order')).toHaveValue('Gather the numbers\nWrite the summary\nSend it to the board')
+  expect(screen.getAllByRole('textbox', { name: /^Step \d+$/ }).map((x) => (x as HTMLInputElement).value)).toEqual(['Gather the numbers', 'Write the summary', 'Send it to the board'])
   expect(screen.getByLabelText('The result must be like this')).toHaveValue('One page, no jargon')
 }
 
@@ -133,13 +133,13 @@ describe('"Save as a recipe" on a finished project (ProjectHeader)', () => {
 
     await waitFor(() => expect(callTo('POST', `/api/projects/${PROJECT}/save-as-recipe`)).toBeTruthy())
     expect(callTo('POST', `/api/projects/${PROJECT}/save-as-recipe`)).toMatchObject({ body: {}, token: expect.any(String) })
-    await expectPrefilledEditor('this project')
+    await expectPrefilledEditor()
   })
 
   it('is the only write the press makes: nothing is saved and no run is started', async () => {
     withRecipes(<ProjectHeader snapshot={snapshot()} reload={vi.fn()} />, `/project/${PROJECT}`)
     fireEvent.click(await screen.findByRole('button', { name: 'Save as a recipe' }))
-    await expectPrefilledEditor('this project')
+    await expectPrefilledEditor()
 
     expect(calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.url}`)).toEqual([`POST /api/projects/${PROJECT}/save-as-recipe`])
   })
@@ -164,7 +164,7 @@ describe('saveAsRecipe reads the one shape the route answers', () => {
 })
 
 describe('"Save as recipe" on a finished run (Attention)', () => {
-  it('POSTs the finished run’s project and opens the editor, named after that run', async () => {
+  it('POSTs the finished run’s project and opens the editor', async () => {
     withRecipes(<AttentionScreen />, '/attention')
 
     // "Finished lately" is closed until opened
@@ -173,8 +173,7 @@ describe('"Save as recipe" on a finished run (Attention)', () => {
 
     await waitFor(() => expect(callTo('POST', `/api/projects/${PROJECT}/save-as-recipe`)).toBeTruthy())
     expect(callTo('POST', `/api/projects/${PROJECT}/save-as-recipe`)).toMatchObject({ body: {}, token: expect.any(String) })
-    // AttentionScreen passes the run's name as `recipeDraftFrom`
-    await expectPrefilledEditor('Work 1')
+    await expectPrefilledEditor()
   })
 
   it('says so and stays put when the server refuses the draft', async () => {

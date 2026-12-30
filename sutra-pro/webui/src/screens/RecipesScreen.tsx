@@ -1,352 +1,278 @@
 import '../styles/recipes.css'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
-import { Icon } from '../components/ui/Icon'
-import { Pagination } from '../components/ui/Pagination'
-import { EMPTY_FORM, formFromRecipe, shortDate } from '../api/recipes'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { draftFromText, recipeDraftFrom } from '../api/recipeDraft'
+import { EMPTY_FORM, LIMITS, archiveRecipe, copyRecipe, createRecipe, formFromRecipe, originNote, payloadFromForm, revertRecipe, updateRecipe } from '../api/recipes'
 import type { RecipeCard, RecipeForm } from '../api/recipes'
-import { recipeDraftFrom } from '../api/recipeDraft'
-import { pageSlice, usePagedList } from '../hooks/usePagedList'
+import { isArchivedTeam } from '../api/sections'
+import { Button } from '../components/ui/Button'
+import { Page } from '../components/ui/Page'
+import { Failed, Nothing, Waiting } from '../components/ui/States'
+import { Toast } from '../components/ui/Toast'
 import { useRecipeDetail, useRecipeList } from '../hooks/useRecipes'
-import { BlankLine, RecipeView } from './recipes/RecipeView'
-import { RecipeEditor, RecipeImport } from './recipes/RecipeEditor'
+import { useSectionsStore } from '../hooks/useSections'
+import { useTeamList } from '../hooks/useTeamList'
+import { teamRoute } from '../lib/routes'
+import { Held } from './new/Held'
+import { RecipeEditor } from './recipes/RecipeEditor'
+import { RecipeList } from './recipes/RecipeList'
+import { RecipeReader } from './recipes/RecipeReader'
+import { RecipeVersions } from './recipes/RecipeVersions'
+import { StartRecipe } from './recipes/StartRecipe'
+import { NEW_KEY, dropWords, keepWords, keptWords } from './recipes/keptWords'
+import { useRecipeStart } from './recipes/useRecipeStart'
+import { useGate } from './start/useGate'
 
-type Pane =
-  | { kind: 'none' }
-  | { kind: 'view'; id: string; version: number | null }
-  | {
-      kind: 'edit'
-      id: string | null
-      heading: string
-      form: RecipeForm
-      draft: boolean
-      nextVersion: number | null
-      /** Shown instead of the "read from your file" line, for a draft that came from elsewhere. */
-      draftNote?: string
-      /** Bumped for each fresh draft so a second one re-mounts the editor with its own words. */
-      seq?: number
-    }
-  | { kind: 'import' }
+/** How long a recipe that was put away can be taken back at the foot of the window. */
+export const UNDO_MS = 10_000
+const why = (err: unknown): string => (err instanceof Error && err.message ? err.message : 'That did not work. Try again.')
+/** A new recipe begins with room for two steps. */
+const BLANK: RecipeForm = { ...EMPTY_FORM, procedure: '\n' }
 
-/** The owner's recipes are listed this many to a page (the four starters always fit on one). */
-const RECIPES_PER_PAGE = 25
-
-const NEW_RECIPE: Pane = { kind: 'edit', id: null, heading: 'New recipe', form: EMPTY_FORM, draft: false, nextVersion: null }
-
-function RecipeCardRow({ r, selected, onOpen }: { r: RecipeCard; selected: boolean; onOpen: (id: string) => void }): ReactElement {
-  return (
-    <li>
-      <button
-        type="button"
-        className={`rcp-card${selected ? ' sel' : ''}`}
-        aria-current={selected ? 'true' : undefined}
-        onClick={() => onOpen(r.id)}
-      >
-        <span className="rcp-card-top">
-          <span className="rcp-card-title">{r.title}</span>
-          {r.kind === 'own' && <span className="rcp-ver">v{r.version}</span>}
-        </span>
-        {r.overview && (
-          <span className="rcp-card-ov">
-            <BlankLine text={r.overview} />
-          </span>
-        )}
-        <span className="rcp-card-meta">
-          {r.kind === 'starter' ? 'Ships with Sutra Pro' : r.updatedAt ? `Changed ${shortDate(r.updatedAt)}` : 'Yours'}
-        </span>
-      </button>
-    </li>
-  )
-}
-
-/** Recipes — the ways of working the owner saves and starts again (Devin parity DV-3). In the
- *  served app everything comes from /api/recipes: the owner's recipes (in use, or put away), the
- *  four starters that ship with Sutra Pro, each recipe's versions; writes are the owner's own
- *  presses. Starting one sends it as a request, planned and asked like any request. With the
- *  server's Recipes switch off it says so, and shows nothing else. */
+/** Recipes: work you can start again. The address says what is open: `?recipe=<id>[&version=<n>]`, `?edit=<id>`, `?new=1`. A finished run that is saved
+ *  as a recipe arrives as a draft in the router state and opens in the editor. */
 export function RecipesScreen(): ReactElement {
-  const [archived, setArchived] = useState(false)
-  const list = useRecipeList(archived)
-  const [pane, setPaneState] = useState<Pane>({ kind: 'none' })
-  const viewing = pane.kind === 'view' ? pane : null
-  const detail = useRecipeDetail(viewing?.id ?? null, viewing?.version ?? null)
-  const dirty = useRef(false)
-  const paneRef = useRef<HTMLElement>(null)
-  const seq = useRef(0)
-  const nextSeq = (): number => (seq.current += 1)
-
-  /** A draft handed over by another screen ("Save as a recipe" on a finished project or run): the
-   *  server already made it (POST /api/projects/{id}/save-as-recipe), nothing is saved yet, so it
-   *  opens here in the editor prefilled and the owner keeps it with Save (POST /api/recipes). */
-  const location = useLocation()
   const navigate = useNavigate()
-  const incoming = useMemo(() => recipeDraftFrom(location.state), [location.state])
-  const [draftFrom, setDraftFrom] = useState<string | null>(null)
-  useEffect(() => {
-    if (!incoming) return
-    dirty.current = false
-    setArchived(false) // a kept draft is in use
-    setDraftFrom(incoming.from)
-    setPaneState({
-      kind: 'edit',
-      id: null,
-      heading: `New recipe from ${incoming.from}`,
-      form: incoming.form,
-      draft: true,
-      nextVersion: null,
-      draftNote: `This is a draft Sutra Pro wrote from ${incoming.from}. Read it, change what you like, then save it. Nothing is saved yet.`,
-      seq: nextSeq(),
-    })
-    // The draft is in hand: clear it from the history entry so a reload or Back does not re-open it.
-    navigate(`${location.pathname}${location.search}`, { replace: true, state: null })
-  }, [incoming, navigate, location.pathname, location.search])
+  const { state: given } = useLocation()
+  const [params, setParams] = useSearchParams()
+  const { teams } = useTeamList()
+  const { doc } = useSectionsStore()
+  const list = useRecipeList(false)
+  const away = useRecipeList(true)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [open, setOpen] = useState<'' | 'start' | 'versions'>('')
+  const [undo, setUndo] = useState<{ id: string; title: string } | null>(null)
+  const { pass, gate } = useGate()
+  const starting = useRecipeStart()
+  const file = useRef<HTMLInputElement>(null)
 
-  /** Move to another pane; a form with unsaved words asks first. */
-  const go = (next: Pane): void => {
-    if (dirty.current && !window.confirm('Leave without saving? What you typed is not kept.')) return
-    dirty.current = false
-    setPaneState(next)
+  const ready = list.status === 'ready' ? list : null
+  const gone = away.status === 'ready' ? away.own : []
+  const editing = params.get('edit')
+  const writing = params.get('new') === '1'
+  const asked = editing ?? params.get('recipe')
+  const chosen = writing ? null : (asked ?? ready?.own[0]?.id ?? ready?.starters[0]?.id ?? null)
+  const version = Number(params.get('version')) || null
+  const detail = useRecipeDetail(chosen, editing ? null : version)
+  const recipe = detail.status === 'ready' && detail.recipe.id === chosen ? detail.recipe : null
+
+  // a finished run that was saved as a recipe: its draft moves into the editor, and out of the history entry
+  useEffect(() => {
+    const draft = recipeDraftFrom(given)
+    if (!draft) return
+    keepWords(NEW_KEY, { form: draft.form, first: draft.form, from: draft.from || 'a finished run' })
+    navigate('/recipes?new=1', { replace: true, state: null })
+  }, [given, navigate])
+
+  useEffect(() => {
+    if (!undo) return
+    const t = setTimeout(() => setUndo(null), UNDO_MS)
+    return () => clearTimeout(t)
+  }, [undo])
+
+  const go = (to: Record<string, string>, replace = false): void => {
+    setError('')
+    setOpen('')
+    setParams(to, { replace })
   }
-  const onDirty = useCallback((d: boolean) => {
-    dirty.current = d
-  }, [])
-
-  const paneKey =
-    pane.kind === 'view'
-      ? `view:${pane.id}:${pane.version ?? 'current'}`
-      : pane.kind === 'edit'
-        ? `edit:${pane.id ?? 'new'}:${pane.draft}:${pane.seq ?? 0}`
-        : pane.kind
-  useEffect(() => {
-    const el = paneRef.current
-    if (!el || paneKey === 'none') return
-    el.scrollTop = 0
-    el.focus({ preventScroll: true })
-  }, [paneKey])
-
-  const refresh = (): void => {
+  const reload = (): void => {
     list.reload()
+    away.reload()
     detail.reload()
   }
-  const openRecipe = (id: string, version: number | null = null): void => go({ kind: 'view', id, version })
+  /** One write: the server's own sentence when it refuses. */
+  const run = async (write: () => Promise<void>): Promise<void> => {
+    setBusy(true)
+    setError('')
+    try {
+      await write()
+    } catch (err) {
+      setError(why(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const setAway = (r: { id: string; title: string }, on: boolean): Promise<void> =>
+    run(async () => {
+      await archiveRecipe(r.id, on)
+      setUndo(on ? { id: r.id, title: r.title } : null)
+      if (on) go({})
+      reload()
+    })
+  const read = (picked: File): Promise<void> =>
+    run(async () => {
+      const text = await picked.text()
+      if (text.length > LIMITS.markdown) throw new Error(`${picked.name} is too long for a recipe: the most is ${LIMITS.markdown.toLocaleString()} characters.`)
+      const form = await draftFromText(text)
+      keepWords(NEW_KEY, { form, first: BLANK, from: '' })
+      go({ new: '1' })
+    })
 
-  const ready = list.status === 'ready'
-  const own = ready ? list.own : []
-  // Only the owner's own recipes can pass a page; the page is kept here (not in the address) and restarts at 1 when the
-  // In use / Put away choice changes the rows.
-  const paged = usePagedList({ total: ready ? own.length : null, defaultSize: RECIPES_PER_PAGE, mode: 'state', resetOn: [archived] })
-  const starters = ready && !archived ? list.starters : []
-  const openId = viewing?.id ?? (pane.kind === 'edit' ? pane.id : null)
+  const key = editing ?? NEW_KEY
+  const words = keptWords(key)
+  const first = editing ? (recipe ? formFromRecipe(recipe.title, recipe.body) : null) : (words?.first ?? BLANK)
+  const from = words?.from ?? ''
+  const onKeep = useCallback(
+    (form: RecipeForm | null) => {
+      if (form && first) keepWords(key, { form, first, from })
+      else if (!from) dropWords(key)
+    },
+    // the words the editor began with do not change while it is open
+    [key, from, first === null],
+  )
 
-  let body: ReactElement
-  if (pane.kind === 'import') {
-    body = (
-      <RecipeImport
-        onCancel={() => go({ kind: 'none' })}
-        onDraft={(form) =>
-          setPaneState({
-            kind: 'edit',
-            id: null,
-            heading: 'New recipe from a file',
-            form,
-            draft: true,
-            nextVersion: null,
-            seq: nextSeq(),
-          })
-        }
-      />
-    )
-  } else if (pane.kind === 'edit') {
-    const back: Pane = pane.id ? { kind: 'view', id: pane.id, version: null } : { kind: 'none' }
-    body = (
+  if (starting.held) return <Held made={starting.held.made} busy={starting.held.busy} onRetry={starting.retry} onStart={starting.start} />
+
+  if ((writing || editing) && first && list.status !== 'off') {
+    const home = teams.find((t) => t.name === from)
+    const leave = (id: string | null): void => {
+      dropWords(key)
+      go(id ? { recipe: id } : {})
+    }
+    return (
       <RecipeEditor
-        key={paneKey}
-        recipeId={pane.id}
-        heading={pane.heading}
-        initial={pane.form}
-        draft={pane.draft}
-        draftNote={pane.draftNote}
-        nextVersion={pane.nextVersion}
-        onDirty={onDirty}
-        onCancel={() => go(back)}
-        onSaved={(id) => {
-          dirty.current = false
-          setDraftFrom(null)
-          if (!pane.id) setArchived(false) // a new recipe is in use
-          setPaneState({ kind: 'view', id, version: null })
-          refresh()
-        }}
-      />
-    )
-  } else if (pane.kind === 'view') {
-    const r = detail.status === 'ready' ? detail.recipe : null
-    const current = r && r.id === pane.id && (pane.version ?? r.currentVersion) === r.shownVersion ? r : null
-    body = current ? (
-      <RecipeView
-        key={current.id}
-        recipe={current}
-        onClose={() => go({ kind: 'none' })}
-        onOpen={(id, version) => {
-          if (id !== current.id) setArchived(false) // a copy is in use
-          openRecipe(id, version)
-        }}
-        onChanged={refresh}
-        onEdit={() =>
-          go({
-            kind: 'edit',
-            id: current.id,
-            heading: `Change “${current.title}”`,
-            form: formFromRecipe(current.title, current.body),
-            draft: false,
-            nextVersion: current.currentVersion + 1,
-          })
+        key={key}
+        says={
+          editing
+            ? { crumb: { label: 'Recipes', to: '/recipes' }, title: recipe?.title ?? '', h1: 'Change the recipe.', sub: 'It holds from the next start on.' }
+            : from
+              ? { crumb: home ? { label: home.name, to: teamRoute(home.id) } : { label: 'Recipes', to: '/recipes' }, title: 'Save as a recipe', h1: 'Keep this run as a recipe.', sub: 'Filled in from what the team did. Read it once, and change what you like.' }
+              : { crumb: { label: 'Recipes', to: '/recipes' }, title: 'New recipe', h1: 'Write a recipe.', sub: 'Only the name and one step are needed. Or open a finished run and choose “Save as a recipe”.' }
         }
+        start={words?.form ?? first}
+        first={first}
+        version={editing ? (recipe?.currentVersion ?? null) : null}
+        paste={!editing && !from}
+        onKeep={onKeep}
+        onLeave={() => leave(editing)}
+        onSave={async (form) => {
+          const payload = payloadFromForm(form)
+          const saved = editing ? await updateRecipe(editing, payload) : await createRecipe({ ...payload, note: from && home ? originNote(from) : payload.note })
+          reload()
+          leave(saved.id)
+        }}
       />
-    ) : detail.status === 'missing' ? (
-      <div className="rcp-pane-state" role="alert">
-        <h2 className="bric">That recipe is not here</h2>
-        <p>It may have been a version that does not exist. Pick another one from the list.</p>
-        <button type="button" className="btn" onClick={() => go({ kind: 'none' })}>
-          Close
-        </button>
-      </div>
-    ) : detail.status === 'error' ? (
-      <div className="rcp-pane-state" role="alert">
-        <h2 className="bric">This recipe could not load</h2>
-        <p>Sutra Pro did not answer as expected. Try again in a moment.</p>
-        <button type="button" className="btn" onClick={detail.reload}>
-          Try again
-        </button>
-      </div>
-    ) : (
-      <div className="rcp-pane-state" role="status" aria-busy="true">
-        Opening the recipe…
-      </div>
-    )
-  } else {
-    body = (
-      <div className="rcp-pane-state rcp-pane-idle">
-        <h2 className="bric">Pick a recipe</h2>
-        <p>
-          Open one to read its steps, start it or change it. A recipe is not a script: starting it writes a request in
-          plain words, and Sutra Pro plans it and asks what it needs to, like anything else you ask.
-        </p>
-        <p>Starters ship with Sutra Pro and cannot be changed. Make a copy of one to make it yours.</p>
-      </div>
     )
   }
 
-  return (
-    <div className="rcp">
-      <div className="topbar rcp-top">
-        <div>
-          <h1 className="bric">Recipes</h1>
-          <div className="sub">
-            Ways of working you save and start again. Starting one sends it to Sutra Pro as a request in plain words,
-            planned and asked about like any other.
-          </div>
-        </div>
-        {list.status !== 'off' && (
-          <div className="rcp-top-acts">
-            <button type="button" className="btn" onClick={() => go({ kind: 'import' })} disabled={!ready}>
-              <Icon name="file" size={15} />
-              Read a file
-            </button>
-            <button type="button" className="btn primary" onClick={() => go(NEW_RECIPE)} disabled={!ready}>
-              <Icon name="plus" size={15} />
-              New recipe
-            </button>
+  const mine = teams.filter((t) => !isArchivedTeam(doc, t.id)).map((t) => ({ id: t.id, name: t.name }))
+  const home = recipe?.origin ? (mine.find((t) => t.name === recipe.origin) ?? null) : null
+  const body = (): ReactElement => {
+    if (list.status === 'loading') return <Waiting label="Loading the recipes" />
+    if (list.status === 'error') return <Failed title="Your recipes could not be read" text="Sutra Pro did not answer. Nothing is lost." onRetry={list.reload} />
+    if (list.status === 'off' || !ready)
+      return (
+        <Nothing title="Recipes are switched off" text="This copy of Sutra Pro was started without them. They come on with the switch SUTRA_RECIPES_V1=1 when it starts." />
+      )
+    return (
+      <div className="rc-split">
+        <RecipeList own={ready.own} starters={ready.starters} away={gone} on={chosen ?? ''} onOpen={(id) => go({ recipe: id })} onBack={(r: RecipeCard) => setAway(r, false)} />
+        {recipe ? (
+          <RecipeReader
+            key={recipe.id}
+            recipe={recipe}
+            team={home}
+            busy={busy}
+            acts={{
+              start: () => setOpen('start'),
+              change: () => go({ edit: recipe.id }),
+              copy: () =>
+                void run(async () => {
+                  const made = await copyRecipe(recipe.id)
+                  reload()
+                  go({ edit: made.id })
+                }),
+              versions: () => setOpen('versions'),
+              putAway: () => void setAway(recipe, true),
+              bringBack: () => void setAway(recipe, false),
+              goBack: () => back(recipe.id, recipe.shownVersion),
+              current: () => go({ recipe: recipe.id }),
+            }}
+          />
+        ) : (
+          <div className="rc-read">
+            {detail.status === 'missing' ? (
+              <Nothing title="That recipe is not here" text="It may be gone, or it never had this version. Pick another one from the list." />
+            ) : detail.status === 'error' ? (
+              <Failed title="This recipe could not be read" text="Sutra Pro did not answer. Nothing is lost." onRetry={detail.reload} />
+            ) : (
+              chosen && <Waiting label="Loading the recipe" />
+            )}
           </div>
         )}
       </div>
-
-      {list.status === 'off' ? (
-        <div className="rcp-off" role="status">
-          <h2 className="bric">Recipes are switched off</h2>
-          <p>
-            This copy of Sutra Pro was started without Recipes, so there is nothing to show here. They come on with the{' '}
-            <code>SUTRA_RECIPES_V1=1</code> switch when Sutra Pro starts.
-          </p>
-          {draftFrom && (
-            <p className="rcp-note">
-              The draft written from {draftFrom} cannot be kept while Recipes are switched off. Turn them on and save it
-              again.
+    )
+  }
+  const back = (id: string, to: number): void =>
+    void run(async () => {
+      await revertRecipe(id, to)
+      go({ recipe: id })
+      reload()
+    })
+  return (
+    <>
+      <Page
+        label="Recipes"
+        title="Recipes"
+        h1="Work you can start again."
+        sub="A recipe keeps the steps and the checks of a run that went well."
+        flush
+        fixed
+        actions={
+          ready && (
+            <>
+              <input
+                ref={file}
+                type="file"
+                hidden
+                tabIndex={-1}
+                aria-label="A recipe file"
+                accept=".md,.markdown,.txt,text/markdown,text/plain"
+                onChange={(e) => {
+                  const picked = e.target.files?.[0]
+                  e.target.value = ''
+                  if (picked) void read(picked)
+                }}
+              />
+              <Button look="ghost" icon="upload" disabled={busy} onClick={() => file.current?.click()}>
+                Open a file
+              </Button>
+              <Button icon="plus" onClick={() => go({ new: '1' })}>
+                New recipe
+              </Button>
+            </>
+          )
+        }
+        banner={
+          error && (
+            <p className="k-t14 k-bad rc-error" role="alert">
+              {error}
             </p>
-          )}
-        </div>
-      ) : (
-        <div className={`rcp-body${pane.kind === 'none' ? '' : ' has-pane'}`}>
-          <aside className="rcp-list" aria-label="Your recipes and the starters">
-            <div className="rcp-seg" role="group" aria-label="Which recipes">
-              <button type="button" className={archived ? '' : 'on'} aria-pressed={!archived} onClick={() => setArchived(false)}>
-                In use
-              </button>
-              <button type="button" className={archived ? 'on' : ''} aria-pressed={archived} onClick={() => setArchived(true)}>
-                Put away
-              </button>
-            </div>
-
-            {list.status === 'loading' && (
-              <div className="rcp-loading" aria-busy="true" aria-label="Loading your recipes">
-                <div className="rcp-skel" />
-                <div className="rcp-skel" />
-                <div className="rcp-skel" />
-              </div>
-            )}
-            {list.status === 'error' && (
-              <div className="rcp-list-state" role="alert">
-                <p>Your recipes could not load right now.</p>
-                <button type="button" className="btn" onClick={list.reload}>
-                  Try again
-                </button>
-              </div>
-            )}
-
-            {ready && (
-              <>
-                <div className="rcp-grouphd">
-                  <h2 className="bric" tabIndex={-1} data-paged-heading>
-                    {archived ? 'Put away' : 'Yours'}
-                  </h2>
-                  <span className="rcp-n">{own.length}</span>
-                </div>
-                {own.length > 0 ? (
-                  <ul className="rcp-cards" aria-label={archived ? 'Recipes put away' : 'Your recipes'}>
-                    {pageSlice(own, paged).map((r) => (
-                      <RecipeCardRow key={r.id} r={r} selected={r.id === openId} onOpen={(id) => openRecipe(id)} />
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="rcp-empty">
-                    {archived
-                      ? 'Nothing is put away. A recipe you put away waits here until you bring it back.'
-                      : 'You have no recipes yet. Make one, read one from a file, or copy a starter below.'}
-                  </p>
-                )}
-                <Pagination list={paged} label={archived ? 'Recipes put away' : 'Your recipes'} />
-                {starters.length > 0 && (
-                  <>
-                    <div className="rcp-grouphd">
-                      <h2 className="bric">Starters</h2>
-                      <span className="rcp-n">{starters.length}</span>
-                    </div>
-                    <ul className="rcp-cards" aria-label="Starter recipes">
-                      {starters.map((r) => (
-                        <RecipeCardRow key={r.id} r={r} selected={r.id === openId} onOpen={(id) => openRecipe(id)} />
-                      ))}
-                    </ul>
-                  </>
-                )}
-              </>
-            )}
-          </aside>
-
-          <section className="rcp-pane" ref={paneRef} tabIndex={-1} aria-label="Recipe">
-            <div className="rcp-pane-inner">{body}</div>
-          </section>
-        </div>
+          )
+        }
+      >
+        {body()}
+      </Page>
+      {recipe && open === 'start' && (
+        <StartRecipe
+          recipe={recipe}
+          projects={mine}
+          home={home?.id ?? ''}
+          busy={starting.busy}
+          error={starting.error}
+          onClose={() => setOpen('')}
+          onStart={(order) => void pass().then((go) => (go ? starting.send(order) : undefined))}
+        />
       )}
-    </div>
+      {recipe && open === 'versions' && <RecipeVersions recipe={recipe} busy={busy} onRead={(v) => go({ recipe: recipe.id, ...(v === recipe.currentVersion ? {} : { version: String(v) }) })} onBack={(v) => back(recipe.id, v)} onClose={() => setOpen('')} />}
+      {undo && (
+        <Toast text={`“${undo.title}” is put away.`}>
+          <Button onClick={() => void setAway(undo, false)}>Undo</Button>
+        </Toast>
+      )}
+      {gate}
+    </>
   )
 }

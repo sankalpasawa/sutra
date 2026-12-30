@@ -14,6 +14,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom'
 import { recipeDraftFrom } from '../api/recipeDraft'
 import { saveAsRecipe } from '../api/recipes'
 import { RecipesScreen } from '../screens/RecipesScreen'
+import { NEW_KEY, dropWords } from '../screens/recipes/keptWords'
 
 const PROJECT = 'prj_9f8e7d6c5b4a'
 const SAVED_ID = 'rcp_0123456789ab'
@@ -90,8 +91,13 @@ function renderRecipes(state: unknown) {
   )
 }
 
+const steps = (): string[] => screen.getAllByRole('textbox', { name: /^Step \d+$/ }).map((x) => (x as HTMLInputElement).value)
+
 describe('Save a finished project as a recipe', () => {
-  afterEach(() => vi.unstubAllGlobals())
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    dropWords(NEW_KEY)
+  })
 
   it('POSTs /api/projects/{id}/save-as-recipe {} with the token, and opens the editor prefilled from the draft', async () => {
     const f = stubFetch(served)
@@ -101,14 +107,14 @@ describe('Save a finished project as a recipe', () => {
     expect(callOf(f, `/api/projects/${PROJECT}/save-as-recipe`, 'POST')).toEqual({ body: {}, token: expect.any(String) })
     expect(draft).toMatchObject({ title: 'Close the books', draft: true })
 
-    renderRecipes({ recipeDraft: draft, recipeDraftFrom: 'this project' })
+    renderRecipes({ recipeDraft: draft, recipeDraftFrom: 'Year end' })
 
-    expect(await screen.findByRole('heading', { name: 'New recipe from this project' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Keep this run as a recipe.' })).toBeInTheDocument()
     expect(screen.getByLabelText('Name')).toHaveValue('Close the books')
     expect(screen.getByLabelText('What it is for')).toHaveValue('Saved from a finished project.')
-    expect(screen.getByLabelText('Steps, in order')).toHaveValue('Gather the numbers\nWrite the summary\nSend it to the board')
+    expect(steps()).toEqual(['Gather the numbers', 'Write the summary', 'Send it to the board'])
     expect(screen.getByLabelText('The result must be like this')).toHaveValue('One page, no jargon')
-    expect(screen.getByText(/draft Sutra Pro wrote from this project/)).toBeInTheDocument()
+    expect(screen.getByText(/Filled in from what the team did/)).toBeInTheDocument()
 
     // The draft is in hand: the history entry no longer carries it, so a reload does not re-open it.
     await waitFor(() => expect(screen.getByTestId('router-state')).toHaveTextContent('null'))
@@ -119,7 +125,7 @@ describe('Save a finished project as a recipe', () => {
     const draft = await saveAsRecipe(PROJECT)
     renderRecipes({ recipeDraft: draft })
 
-    expect(await screen.findByRole('heading', { name: 'New recipe from this project' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Keep this run as a recipe.' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(callOf(f, '/api/recipes', 'POST')).toBeTruthy())
@@ -149,25 +155,33 @@ describe('Save a finished project as a recipe', () => {
     const draft = await saveAsRecipe(PROJECT)
     renderRecipes({ recipeDraft: draft, recipeDraftFrom: 'this run' })
 
-    expect(await screen.findByRole('heading', { name: 'New recipe from this run' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Keep this run as a recipe.' })).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Closing the books, monthly' } })
-    fireEvent.change(screen.getByLabelText('Steps, in order'), { target: { value: 'Gather the numbers\n\nWrite it up' } })
-    fireEvent.change(screen.getByLabelText('A note for this version (optional)'), { target: { value: 'from the April run' } })
+    fireEvent.change(screen.getByLabelText('Step 2'), { target: { value: '  ' } })
+    fireEvent.change(screen.getByLabelText('Step 3'), { target: { value: 'Write it up' } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
 
     await waitFor(() => expect(callOf(f, '/api/recipes', 'POST')).toBeTruthy())
     expect(callOf(f, '/api/recipes', 'POST').body).toMatchObject({
       title: 'Closing the books, monthly',
-      body: { procedure: ['Gather the numbers', 'Write it up'] }, // the blank line is dropped, as the server requires
-      note: 'from the April run',
+      body: { procedure: ['Gather the numbers', 'Write it up'] }, // the empty step is left out, as the server requires
     })
+  })
+
+  it('Save remembers the project it came from in the first version, when a project of that name exists', async () => {
+    const f = stubFetch((url, method) => (url === '/api/departments' ? { status: 200, body: [{ id: 'year-end', name: 'Year end', node_status: 'idle' }] } : served(url, method)))
+    renderRecipes({ recipeDraft: DRAFT, recipeDraftFrom: 'Year end' })
+    expect(await screen.findByRole('link', { name: 'Year end' })).toHaveAttribute('href', '/team/year-end')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(callOf(f, '/api/recipes', 'POST')).toBeTruthy())
+    expect(callOf(f, '/api/recipes', 'POST').body).toMatchObject({ note: 'From Year end' })
   })
 
   it('opens no editor without a draft, and ignores state that is not one', async () => {
     const f = stubFetch(served)
     renderRecipes({ from: '/project/prj_1' })
 
-    expect(await screen.findByRole('heading', { name: 'Pick a recipe' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'Work you can start again.' })).toBeInTheDocument()
     expect(screen.queryByLabelText('Name')).toBeNull()
     expect(f.mock.calls.every(([, init]) => String(init?.method ?? 'GET') === 'GET')).toBe(true)
 
@@ -180,16 +194,15 @@ describe('Save a finished project as a recipe', () => {
       procedure: '',
       needs: '',
     })
-    expect(recipeDraftFrom({ recipeDraft: DRAFT })?.from).toBe('this project')
+    expect(recipeDraftFrom({ recipeDraft: DRAFT })?.from).toBe('')
   })
 
-  it('says the draft cannot be kept while Recipes are switched off, and shows no editor', async () => {
+  it('says that Recipes are switched off when they are, and shows no editor', async () => {
     stubFetch((url, method) => (method === 'POST' && url.endsWith('/save-as-recipe') ? { status: 200, body: DRAFT } : { status: 404, body: { detail: 'Not Found' } }))
     const draft = await saveAsRecipe(PROJECT)
     renderRecipes({ recipeDraft: draft })
 
     expect(await screen.findByRole('heading', { name: 'Recipes are switched off' })).toBeInTheDocument()
-    expect(await screen.findByText(/draft written from this project cannot be kept/)).toBeInTheDocument()
     expect(screen.queryByLabelText('Name')).toBeNull()
   })
 })

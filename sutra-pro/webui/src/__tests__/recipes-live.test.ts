@@ -11,13 +11,12 @@ import {
   importRecipe,
   mapRecipe,
   mapRecipeList,
-  newClientId,
   normalizeBody,
   payloadFromForm,
   refusalWords,
+  requestText,
   revertRecipe,
   splitBlanks,
-  startRecipe,
   updateRecipe,
 } from '../api/recipes'
 import type { LiveRecipe } from '../api/recipes'
@@ -28,7 +27,7 @@ const RID = 'rcp_0123456789ab'
 
 /** Rows shaped like RecipeService.list (sutra_app/orchestrator/recipes.py:169-176). */
 const ROWS = [
-  { id: RID, title: 'Menu', kind: 'own', status: 'active', version: 3, overview: 'Write the menu in $1 words.', updated_at: '2026-11-28T09:12:00Z' },
+  { id: RID, title: 'Menu', kind: 'own', status: 'active', version: 3, overview: 'Write the menu in $1 words.', updated_at: '2026-11-28T09:12:00Z', used: 4, last_used: '2026-11-29T09:12:00Z' },
   { id: 'rcp_ba9876543210', title: 'Tidy docs', kind: 'own', status: 'active', version: 1, overview: '', updated_at: '2026-10-20T08:30:00Z' },
   { id: 'starter-explain-this-folder', title: 'Explain this folder', kind: 'starter', status: 'active', version: 1, overview: 'A plain guide.', updated_at: null },
   { id: '../etc/passwd', title: 'Not a recipe', kind: 'own', status: 'active', version: 1, overview: '', updated_at: null },
@@ -50,9 +49,10 @@ describe('mapRecipeList', () => {
       archived: false,
       version: 3,
       overview: 'Write the menu in $1 words.',
-      updatedAt: '2026-11-28T09:12:00Z',
+      used: 4,
+      lastUsed: '2026-11-29T09:12:00Z',
     })
-    expect(list.starters[0]).toMatchObject({ kind: 'starter', version: 1, updatedAt: null })
+    expect(list.starters[0]).toMatchObject({ kind: 'starter', version: 1, used: 0, lastUsed: null })
   })
 
   it('leaves out a row whose id the server could never answer, and reads a put-away row as archived', () => {
@@ -104,7 +104,7 @@ describe('mapRecipe', () => {
 
   it('reads a starter: version 1, no history, never "an earlier version"', () => {
     const s = mapRecipe({ ...raw, id: 'starter-weekly-folder-health', kind: 'starter', version: 1, current_version: undefined, versions: [], updated_at: null })
-    expect(s).toMatchObject({ kind: 'starter', shownVersion: 1, currentVersion: 1, readingOld: false, versions: [], updatedAt: null })
+    expect(s).toMatchObject({ kind: 'starter', shownVersion: 1, currentVersion: 1, readingOld: false, versions: [], lastUsed: null, lastTime: null, origin: null })
   })
 
   it('fills in parts the wire left out, dropping empty lines but keeping every need in its place', () => {
@@ -185,11 +185,17 @@ describe('refusalWords', () => {
   })
 })
 
-describe('newClientId', () => {
-  it("fits StartIn.client_id and differs per form", () => {
-    const a = newClientId()
-    expect(a).toMatch(/^[A-Za-z0-9_-]{8,64}$/)
-    expect(newClientId()).not.toBe(a)
+describe('requestText', () => {
+  const body = normalizeBody({ overview: 'The pay of $1.', procedure: ['Read $2', 'It costs $$5'], specifications: ['Adds up'], advice: ['Ask first'], forbidden: ['Never send it'], needs: [{ label: 'Month' }, { label: 'File' }] })
+
+  it('is the text the server writes for the same recipe (recipes.py _compose), so its start is found and counted', () => {
+    expect(requestText('Pay', body, ['May', 'hours.csv'])).toBe(
+      ['Use my recipe “Pay”. The pay of May.', 'Do these steps in order:', '1. Read hours.csv', '2. It costs $5', 'The result must be like this:', '- Adds up', 'Good to know:', '- Ask first', 'Never do these:', '- Never send it'].join('\n'),
+    )
+  })
+
+  it('leaves out a part that is empty, and ends with what is wanted this time', () => {
+    expect(requestText('Pay', { ...body, overview: '', specifications: [], advice: [], forbidden: [] }, ['May', 'x'], ' In euros. ')).toBe('Use my recipe “Pay”.\nDo these steps in order:\n1. Read x\n2. It costs $5\nThis time also: In euros.')
   })
 })
 
@@ -265,25 +271,16 @@ describe('the routes (fetch served by the live harness: exact URLs, nothing reac
     ])
   })
 
-  it('wires Start to its route with the blanks and the form’s one client id', async () => {
-    h = routeFetch({
-      [`POST /api/recipes/${RID}/start`]: { message_id: 9, turn: 'queued', duplicate: false, client_id: 'form-id-0001', recipe: 'Menu' },
-    })
-    const reply = await startRecipe(RID, ['twenty'], 'form-id-0001')
-    expect(writes(h)).toEqual([{ method: 'POST', url: `/api/recipes/${RID}/start`, body: { blanks: ['twenty'], client_id: 'form-id-0001' } }])
-    expect(reply).toMatchObject({ duplicate: false, turn: 'queued' })
-  })
-
   it("rejects with the server's own sentence, or says plainly that Sutra Pro is not there", async () => {
     h = routeFetch({
-      [`POST /api/recipes/${RID}/start`]: () => errorEnvelope(422, 'validation', '“Words”: That line is empty.'),
+      [`POST /api/recipes/${RID}/revert`]: () => errorEnvelope(422, 'validation', 'There is no version 9.'),
       [`POST /api/recipes/${RID}/copy`]: () => {
         throw new TypeError('Failed to fetch')
       },
     })
-    const refused = startRecipe(RID, [''], 'form-id-0001')
+    const refused = revertRecipe(RID, 9)
     await expect(refused).rejects.toBeInstanceOf(ApiError)
-    await expect(refused).rejects.toMatchObject({ status: 422, message: '“Words”: That line is empty.' })
+    await expect(refused).rejects.toMatchObject({ status: 422, message: 'There is no version 9.' })
     await expect(copyRecipe(RID)).rejects.toMatchObject({ status: 0, message: UNREACHABLE })
   })
 
