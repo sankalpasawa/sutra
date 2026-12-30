@@ -209,6 +209,26 @@ describe('the message box', () => {
     expect(loadDraft('cs_x').files).toEqual([])
   })
 
+  it('takes out also what is still on its way: it does not come back when it is stored, and the next file goes in', async () => {
+    const held: Array<() => void> = []
+    vi.stubGlobal('fetch', async (_: string, init: RequestInit) => {
+      const { name } = JSON.parse(String(init.body)) as { name: string }
+      if (name === '8.csv') await new Promise<void>((go) => void held.push(go))
+      return new Response(JSON.stringify({ ...PRICES, id: name, name }), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    })
+    composer()
+    choose(...Array.from({ length: 10 }, (_, i) => file(`${i}.csv`)))
+    await waitFor(() => expect(held).toHaveLength(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Take all out' }))
+    expect(screen.getByRole('button', { name: 'Add files' })).toBeEnabled()
+    choose(file('next.csv'))
+    await waitFor(() => expect(names()).toEqual(['next.csv']))
+    held[0]()
+    await new Promise((go) => setTimeout(go, 30))
+    expect(names()).toEqual(['next.csv'])
+    expect(loadDraft('cs_x').files.map((f) => f.name)).toEqual(['next.csv'])
+  })
+
   it('takes the same file once, however often it is chosen', async () => {
     uploads()
     composer()

@@ -66,8 +66,8 @@ export function Composer({
 }): ReactElement {
   const [text, setText] = useKept(sid, 'text', '')
   const [files, setFiles] = useKept<readonly AttachmentRef[]>(sid, 'refs', NONE)
-  /** On their way to the server. */
-  const [coming, setComing] = useKept<readonly File[]>(sid, 'coming', NONE)
+  /** On their way to the server. One that is taken out meanwhile is not put in when it is stored. */
+  const [coming, setComing] = useKept<readonly { file: File; out: boolean }[]>(sid, 'coming', NONE)
   const [refused, setRefused] = useKept<readonly Refused[]>(sid, 'refused', NONE)
   const area = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
@@ -109,18 +109,20 @@ export function Composer({
   /** Those that can go are stored at once, the others stay in the list in red with the reason. */
   async function add(chosen: File[]): Promise<void> {
     if (chosen.length === 0) return
-    const problems = checkFiles([...files, ...coming, ...chosen], MAX_REQUEST_FILES).slice(files.length + coming.length)
-    const good = chosen.filter((_, i) => !problems[i])
+    const problems = checkFiles([...files, ...coming.map((c) => c.file), ...chosen], MAX_REQUEST_FILES).slice(files.length + coming.length)
+    const good = chosen.filter((_, i) => !problems[i]).map((file) => ({ file, out: false }))
     setRefused((now) => [...now, ...chosen.flatMap((f, i) => (problems[i] ? [{ name: f.name, size: f.size, why: problems[i] }] : []))])
     setComing((now) => [...now, ...good])
-    for (const file of good) {
+    for (const one of good) {
+      const { file } = one
+      if (one.out) continue
       try {
         const ref = await uploadAttachment(`/api/chats/${encodeURIComponent(sid)}/attachments`, file)
-        setFiles((now) => (now.some((f) => f.id === ref.id) ? now : [...now, ref])) // the same file chosen twice goes once
+        if (!one.out) setFiles((now) => (now.some((f) => f.id === ref.id) ? now : [...now, ref])) // the same file chosen twice goes once
       } catch (err) {
-        setRefused((now) => [...now, { name: file.name, size: file.size, why: 'not stored', says: err instanceof Error ? err.message : undefined }])
+        if (!one.out) setRefused((now) => [...now, { name: file.name, size: file.size, why: 'not stored', says: err instanceof Error ? err.message : undefined }])
       }
-      setComing((now) => now.filter((f) => f !== file))
+      setComing((now) => now.filter((c) => c !== one))
     }
   }
 
@@ -147,6 +149,8 @@ export function Composer({
     ),
   })
   const takeAllOut = (): void => {
+    coming.forEach((c) => (c.out = true))
+    setComing(NONE)
     setFiles(NONE)
     setRefused(NONE)
     area.current?.focus() // the button that was pressed goes away
