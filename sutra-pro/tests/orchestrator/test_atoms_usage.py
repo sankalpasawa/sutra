@@ -342,13 +342,15 @@ def test_a_step_that_a_run_took_over_stands_once_in_the_log_where_it_was_done(db
     """Finding 616: a run that goes on from an earlier one sees its steps for the first time when they are closed already."""
     apply(db, atoms, view_event(step, "open"), task=task)
     apply(db, atoms, view_event(step, "closed", ts_closed=5060), task=task)
+    apply(db, atoms, view_event(step, "closed", vid="W-1.a3", ts_closed=5070), task=task)
     later = "j2-20261202-100000-bbbb"
     apply(db, atoms, view_event(step, "closed", ts_open=9000, ts_closed=9000), run=later, task=task)                       # taken over
     apply(db, atoms, view_event(step, "closed", vid="W-1.a2", ts_open=9000, ts_closed=9000), run=later, task=task)        # done in one second, by this run
-    apply(db, atoms, view_event(step, "open", vid="W-1.a3", ts_open=9000), run=later, task=task)
+    apply(db, atoms, view_event(step, "open", vid="W-1.a3", ts_open=9000), run=later, task=task)                          # done again
     apply(db, atoms, view_event(step, "closed", vid="W-1.a3", ts_open=9000, ts_closed=9090), run=later, task=task)
-    assert [(e.seq, e.atom_id, e.ts) for e in atoms.log()] == [(1, f"{RUN}:W-1.a1", iso_z(5060)), (3, f"{later}:W-1.a2", iso_z(9000)), (4, f"{later}:W-1.a3", iso_z(9090))]
-    assert [e.seq for e in atoms.log(after=1, limit=1)] == [3] and row(world, f"{later}:W-1.a1")["display"] == "closed"
+    assert [(e.seq, e.atom_id, e.ts) for e in atoms.log()] == [
+        (1, f"{RUN}:W-1.a1", iso_z(5060)), (2, f"{RUN}:W-1.a3", iso_z(5070)), (4, f"{later}:W-1.a2", iso_z(9000)), (5, f"{later}:W-1.a3", iso_z(9090))]
+    assert [e.seq for e in atoms.log(after=2, limit=1)] == [4] and row(world, f"{later}:W-1.a1")["display"] == "closed"
 
 
 def test_the_log_cannot_be_updated_or_deleted(db, world, atoms):
