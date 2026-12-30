@@ -84,13 +84,13 @@ function Line({ entry: e, on, elapsedMs, onOpen }: { entry: Entry; on: boolean; 
   const since = (s: number | null): string => (s === null ? '' : howLong(s + elapsedMs / 1000))
   switch (e.kind) {
     case 'ask':
-      return <ListRow on={on} onOpen={onOpen} sign={<Mark state="ask" label="needs you" />} head={askLine(e.item)} title={askLine(e.item)} sub={e.item.kind === 'question' ? whose(e.item, true) : askedBy(e.item)} end={since(e.item.waitingS)} />
+      return <ListRow on={on} onOpen={onOpen} sign={<Mark state="ask" label="needs you" />} head={askLine(e.item)} title={askLine(e.item)} sub={e.item.kind === 'question' ? whose(e.item) : askedBy(e.item)} end={since(e.item.waitingS)} />
     case 'limit':
       return <ListRow on={on} onOpen={onOpen} sign={<Mark state={e.news.waits ? 'stop' : 'wait'} />} head={e.news.head.replace(/\.$/, '')} title={e.news.head} sub="Usage and limits" />
     case 'stopped':
       return <ListRow on={on} onOpen={onOpen} sign={<Mark state="stop" label="stopped" />} head={askedBefore(e.row) ? askLine({ text: e.row.asked }) : whyStopped(e.row)} sub={whose(e.row)} end={day(e.row.at)} />
     case 'quiet':
-      return <ListRow on={on} onOpen={onOpen} sign={<Mark state="wait" label="waiting" />} head="It has gone quiet" sub={whose(e.row, true)} end={since(e.row.sinceS)} />
+      return <ListRow on={on} onOpen={onOpen} sign={<Mark state="wait" label="waiting" />} head="It has gone quiet" sub={whose(e.row)} end={since(e.row.sinceS)} />
     case 'finished':
       return <ListRow on={on} onOpen={onOpen} sign={<Mark state="done" label="done" />} head={e.done.title} title={e.done.title} sub={`${whose(e.done)}${e.done.withOpen ? ', has open points' : ''}`} end={day(e.done.at)} />
   }

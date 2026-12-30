@@ -123,7 +123,7 @@ export function QuietPane({ row, elapsedMs }: { row: HeadsUpRow; elapsedMs: numb
     <>
       <p className="k-row k-t12 at-from">
         <Mark state="wait" size={14} />
-        {whose(row, true)}
+        {whose(row)}
       </p>
       <h2 className="at-h">It has gone quiet.</h2>
       <p className="k-t14 k-f2 k-wrap">There was no sign of work for {howLong(row.sinceS + elapsedMs / 1000)}. A long step can look like this. Open it to see what it does, or to stop it.</p>

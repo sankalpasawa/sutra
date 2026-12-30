@@ -37,6 +37,7 @@ from sutra_app.orchestrator.models import (
     NeedsYouOut,
     ResumeInfo,
 )
+from sutra_app.orchestrator.nodes_store import project_of_task
 from sutra_app.orchestrator.records import ChatMessage, ChatSession
 from sutra_app.orchestrator.waiting import ask_state
 
@@ -437,12 +438,12 @@ class ChatStore:
             return {"waiting_s": waited, "stale": stale}
 
         for r in conn.execute(
-                "SELECT m.id, m.session_id, m.text, m.at, s.node_id, o.name FROM chat_messages m JOIN chat_sessions s ON s.id = m.session_id"
+                "SELECT m.id, m.session_id, m.task_id, m.text, m.at, s.node_id, o.name FROM chat_messages m JOIN chat_sessions s ON s.id = m.session_id"
                 " LEFT JOIN org_nodes o ON o.id = s.node_id WHERE m.kind = 'question' AND m.answered_by IS NULL AND s.kind = 'department'"
                 + STILL_ASKED + _NOT_DELETED + " ORDER BY m.id"):
             out.append(NeedsYouOut(
                 message_id=r["id"], session_id=r["session_id"], kind="question", dept_id=r["node_id"], dept_name=r["name"] or r["node_id"],
-                text=r["text"], options=parse_options(r["text"]), asked_at=iso_z(r["at"]), **age(r["at"])))
+                text=r["text"], options=parse_options(r["text"]), asked_at=iso_z(r["at"]), project_id=project_of_task(conn, r["task_id"]) if r["task_id"] else None, **age(r["at"])))
         for r in conn.execute(
                 "SELECT m.id, m.session_id, m.card_json, m.at, c.status, (SELECT group_concat(o.name, ', ') FROM json_each(c.result_json, '$.added') a JOIN org_nodes o ON o.id = a.value"
                 " WHERE o.kind = 'department') AS made FROM chat_messages m JOIN chart_changes c ON c.id = json_extract(m.card_json, '$.change_id') WHERE m.kind = 'card'"

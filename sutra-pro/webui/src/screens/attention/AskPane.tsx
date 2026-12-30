@@ -25,7 +25,7 @@ export function AskPane({ item, card, onLater }: { item: NeedsYouItem; card: Car
   const { facts, failed, again } = useRunFacts(item.kind === 'question' ? item.deptId : null)
   const impact = useRead(async () => (item.changeId ? fetchImpact(item.changeId) : null), item.changeId ?? '')
   const whose = useWhose(), permission = item.approval
-  const by = item.kind === 'question' ? whose(item, true) : permission?.step || askedBy(item)
+  const by = item.kind === 'question' ? whose(item) : permission?.step || askedBy(item)
   const box = facts?.outbox && facts.outbox !== 'unread' ? facts.outbox : null
   // the words of the question say it before the run is read, so the answers never move under the pointer
   const sends = facts ? facts.outbox !== null : sendsOut(item)

@@ -805,11 +805,12 @@ class NeedsYouOut(Value):
     change_id: ChangeId | None = None       # an approval's change, and the projects it would start (D427): both left out when there are none
     adds: Annotated[list[ProposedAdd], Field(max_length=8)] = []
     approval: NeedsYouApproval | None = None   # a node_approval's project and question; left out for the other kinds
+    project_id: ProjectId | None = None     # a question's project, when the run that asks is a step of one: its team can be in a newer one as well (D896)
 
     @model_serializer(mode="wrap")
     def _change_only_for_approvals(self, handler: Any) -> dict[str, Any]:
         data = handler(self)
-        for key in ("change_id", "approval"):
+        for key in ("change_id", "approval", "project_id"):
             if data.get(key) is None:
                 data.pop(key, None)
         if not data.get("adds"):

@@ -29,7 +29,7 @@ from sutra_app.orchestrator.db import Database
 from sutra_app.orchestrator.errors import NotFound
 from sutra_app.orchestrator.headsup import closed_by_app
 from sutra_app.orchestrator.ids import Clock, SystemClock, iso_z
-from sutra_app.orchestrator.models import LIVE_STATUSES, DepartmentOut, DeptRow, FunctionChip, RunRef, StandingOut
+from sutra_app.orchestrator.models import LIVE_STATUSES, TERMINAL_STATUSES, DepartmentOut, DeptRow, FunctionChip, RunRef, StandingOut
 from sutra_app.orchestrator.run_figures import RunFiles, spent
 
 __all__ = ["DepartmentStore", "ENGINE_OWNED", "MIRROR_NAME"]
@@ -125,7 +125,8 @@ class DepartmentStore:
 
     @staticmethod
     def _projects(conn: sqlite3.Connection) -> dict[str, sqlite3.Row]:
-        """By team, the project of several teams that its newest work is a part of. Work that it began by itself after that project is its own; a step that has no task yet is still to come."""
+        """By team, the project of several teams that its newest work is a part of. Work that it began by itself after that project is its own; a step that has no task yet is still to come,
+        and until the work before it is over the team stands where that work belongs."""
         shared: dict[str, sqlite3.Row] = {}
         found: dict[str, sqlite3.Row] = {}
         for row in conn.execute("SELECT id, title, caps_json, created_at FROM projects ORDER BY created_at DESC, rowid DESC"):
@@ -135,10 +136,10 @@ class DepartmentStore:
                 for dept_id in teams:
                     found.setdefault(dept_id, row)
         for task in conn.execute(
-                "SELECT t.dept_id, t.created_at, n.project_id FROM tasks t LEFT JOIN agent_nodes n ON n.task_id = t.id"
+                "SELECT t.dept_id, t.created_at, t.status, n.project_id FROM tasks t LEFT JOIN agent_nodes n ON n.task_id = t.id"
                 " WHERE NOT EXISTS (SELECT 1 FROM tasks o WHERE o.dept_id = t.dept_id AND (o.created_at, o.rowid) > (t.created_at, t.rowid))"):
             newest = found.get(task["dept_id"])
-            if newest is None or task["created_at"] < newest["created_at"]:
+            if newest is None or (task["created_at"] < newest["created_at"] and task["status"] in TERMINAL_STATUSES):
                 continue
             if task["project_id"] in shared:
                 found[task["dept_id"]] = shared[task["project_id"]]

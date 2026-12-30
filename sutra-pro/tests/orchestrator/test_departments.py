@@ -216,6 +216,18 @@ def test_a_team_leaves_the_project_with_the_first_work_of_its_own(built, store):
     assert of() == {"web": None, "sales": None}
 
 
+def test_a_team_stands_in_the_project_that_it_works_for_until_that_work_is_over(built, store):
+    """A newer project has the same teams and has not begun: over the page of a team stands the project of the run that the page shows."""
+    bakery, hotel = "prj_000000000001", "prj_000000000002"
+    for project, at in ((bakery, 10), (hotel, 30)):
+        built.sql("INSERT INTO projects(id, title, caps_json, created_at) VALUES (?,'Site',?,?)", project, json.dumps({"plan": [{"ref": t, "dept": t} for t in ("web", "sales")]}), at)
+    for n, (team, status) in enumerate((("web", "waiting_user"), ("sales", "blocked")), 1):
+        built.sql("INSERT INTO agent_nodes(id, project_id, task_id, role, runtime, created_at) VALUES (?,?,?,'worker','engine',?)", f"nd_{n}", bakery, add_task(built, n, team, status, created=11), n)
+    assert {r.id: r.project_id for r in store.standing()} == {"web": bakery, "sales": bakery}
+    built.sql("UPDATE tasks SET status = 'done' WHERE dept_id = 'web'")
+    assert {r.id: r.project_id for r in store.standing()} == {"web": hotel, "sales": bakery}
+
+
 # ---- I4 ------------------------------------------------------------------------------------------------------------------------
 
 def test_a_healthy_chart_has_no_department_problems(store):

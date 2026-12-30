@@ -254,6 +254,18 @@ def test_a_question_waits_only_while_the_run_that_asked_it_does(db, world, chats
     assert chats.messages(world.session_of["web"])[-1].answered_by is None
 
 
+def test_a_question_names_the_project_of_the_run_that_asks_it(db, world, chats):
+    """D896: a newer project can have the same teams; a question belongs to the one whose run asks. Of an ordinary run it names none."""
+    bakery, hotel, task = "prj_000000000001", "prj_000000000002", world.task(1, "web", "waiting_user")
+    for n, (project, step) in enumerate(((bakery, task), (hotel, None)), 1):
+        world.sql("INSERT INTO projects(id, title, created_at) VALUES (?,'Site',?)", project, n)
+        world.sql("INSERT INTO agent_nodes(id, project_id, task_id, role, runtime, created_at) VALUES (?,?,?,'worker','engine',?)", f"nd_{n:012x}", project, step, n)
+    post(db, chats, world.session_of["web"], QUESTION, kind="question", task_id=task)
+    post(db, chats, world.session_of["sales"], QUESTION, kind="question")
+    asks, alone = (need.model_dump(mode="json") for need in chats.needs_you())
+    assert asks["project_id"] == bakery and "project_id" not in alone
+
+
 def test_a_question_of_a_project_the_owner_deleted_is_not_needs_you(db, world, chats):
     a = post(db, chats, world.session_of["sales"], QUESTION, kind="question")
     post(db, chats, world.session_of["web"], "Second?", kind="question")
