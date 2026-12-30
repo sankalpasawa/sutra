@@ -1,6 +1,8 @@
 import type { WorkItem, WorkState, WorkTotals } from '../../api/work'
 import type { State } from '../../components/ui/Mark'
-import { clock, day, howLong } from '../../lib/when'
+import { runNames } from '../../lib/runNames'
+import { clock, day } from '../../lib/when'
+import { minutes } from '../reports/words'
 
 export const STATE_NAMES: Record<WorkState, string> = { live: 'At work', ask: 'Needs you', done: 'Done', stopped: 'Stopped' }
 export const usd = (n: number): string => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
@@ -12,11 +14,20 @@ export function markOf(item: WorkItem): State {
   return item.state
 }
 
-/** From its start to its end, or to now while it goes on; '' when it never started. */
+/** What each piece of work is called, by its key, with its time when another one of that day has the same name. */
+export function namesOf(items: readonly WorkItem[], now: Date = new Date()): ReadonlyMap<string, { name: string; at: string }> {
+  const names = runNames(items.map((i) => ({ id: i.key, title: i.title, request: i.request, at: i.createdAt })), now)
+  return new Map(items.map((i) => {
+    const { name, when } = names.get(i.key)!
+    return [i.key, { name, at: when === day(i.createdAt, now) ? '' : clock(i.createdAt) }]
+  }))
+}
+
+/** From its start to its end, or to now while it goes on, as the run report writes it; '' when it never started. */
 export function tookOf(item: WorkItem, now: number = Date.now()): string {
   const from = Date.parse(item.startedAt ?? '')
   const to = item.endedAt ? Date.parse(item.endedAt) : item.state === 'live' || item.state === 'ask' ? now : NaN
-  return Number.isFinite(from) && Number.isFinite(to) ? howLong((to - from) / 1000) : ''
+  return Number.isFinite(from) && Number.isFinite(to) ? minutes((to - from) / 1000) : ''
 }
 
 const DAY = 86_400_000

@@ -21,9 +21,11 @@ const states = (): HTMLElement => screen.getByRole('radiogroup', { name: 'Which 
 const tagMenu = (): HTMLElement => screen.getByRole('combobox', { name: 'Tag' })
 
 /** The recorded report of a run that ended, as the report of each task here. */
-const record = recorded['/api/diagnostics/runs/tsk_00000000b001'] as unknown as Json
+const record = recorded['/api/diagnostics/runs/tsk_00000000b001'] as unknown as { run: Record<string, unknown> }
 const MENU = 'tsk_3f9a1c2b7d10', WEDDING = 'tsk_8b2e44d0a6c1', DRIVE = 'tsk_c01d5e9f2a33'
-const records: RouteTable = Object.fromEntries([MENU, WEDDING, DRIVE].map((id) => [`GET /api/diagnostics/runs/${id}`, record]))
+/** The same of a run that the closing of the app ended. */
+const STOPPED = { ...record, run: { ...record.run, status: 'stopped', stopped_by: 'closed' } } as unknown as Json
+const records: RouteTable = Object.fromEntries([MENU, WEDDING, DRIVE].map((id) => [`GET /api/diagnostics/runs/${id}`, record as unknown as Json]))
 
 async function openSix(extra: RouteTable = {}, entry?: string): Promise<Harness> {
   const h = await openWork({ ...six(), ...records, ...extra }, { entry })
@@ -41,7 +43,7 @@ describe('the list', () => {
     expect(menu.getByText('18 min')).toBeInTheDocument()
     expect(menu.getByText('$1.40')).toBeInTheDocument()
     expect(within(row('Tidy the shared drive')).getByRole('img', { name: 'Did not finish' })).toBeInTheDocument()
-    expect(within(row('Onboarding flow spec')).getByText('open points')).toBeInTheDocument()
+    expect(within(row('Onboarding flow spec')).getByText('2 open points')).toBeInTheDocument()
     expect(within(row('Q3 pricing website')).getByText('Several teams')).toBeInTheDocument()
   })
 
@@ -166,15 +168,63 @@ describe('one that stands open', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
-  it('work that stopped can go on, or be started from again', async () => {
-    await openSix({}, `/work?open=task%3A${DRIVE}`)
+  it('work that stopped says what ended it, goes on, or is started new with its request in a box', async () => {
+    const h = await openSix({ [`GET /api/diagnostics/runs/${DRIVE}`]: STOPPED, 'GET /api/connectors/setup': { ready: true, providers: {} }, 'POST /api/tasks': { id: 'tsk_00000000beef', dept_id: 'ops', status: 'running' } }, `/work?open=task%3A${DRIVE}`)
     const p = within(panel())
-    expect(p.getByText('Did not finish.')).toBeInTheDocument()
+    expect(await p.findByText('Did not finish: the app was closed.')).toBeInTheDocument()
     expect(p.getByRole('button', { name: 'Go on' })).toBeInTheDocument()
-    const again = p.getByRole('button', { name: 'Start from this' })
+    expect(p.queryByRole('button', { name: 'Start from this' })).toBeNull() // the server refuses it for a run that did not finish
+    const again = p.getByRole('button', { name: 'Start it new' })
     fireEvent.click(again)
     expect(again).toHaveAttribute('aria-expanded', 'true')
-    expect(p.getAllByRole('textbox').length).toBeGreaterThan(1)
+    const box = p.getByRole('textbox', { name: 'What you want' })
+    expect(box).toHaveValue('Tidy the shared drive. Put what is older than a year in one folder.')
+    fireEvent.change(box, { target: { value: 'Only the photos' } })
+    fireEvent.click(again)
+    fireEvent.click(again)
+    expect(p.getByRole('textbox', { name: 'What you want' })).toHaveValue('Only the photos')
+    fireEvent.click(p.getByRole('button', { name: 'Start' }))
+    await waitFor(() => expect(h.calls().filter((c) => c.method === 'POST').map((c) => [c.url, c.body])).toEqual([['/api/tasks', { dept_id: SIX[5].dept, text: 'Only the photos' }]]))
+  })
+
+  it('a request that the list has only the beginning of is not put in the box', async () => {
+    await openSix({ 'GET /api/work?limit=25': [{ ...SIX[5], request: 'x'.repeat(2000) }] }, `/work?open=task%3A${DRIVE}`)
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Start it new' }))
+    expect(within(panel()).getByRole('textbox', { name: 'What you want' })).toHaveValue('')
+    expect(within(panel()).getByRole('button', { name: 'Start' })).toBeDisabled()
+  })
+
+  it('only work that finished is started from', async () => {
+    await openSix({}, `/work?open=task%3A${MENU}`)
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Start from this' }))
+    expect(within(panel()).getByRole('textbox', { name: 'What should be different' })).toBeInTheDocument()
+    expect(within(panel()).queryByRole('button', { name: 'Go on' })).toBeNull()
+  })
+
+  const checked = async (points: Json, status: string): Promise<string> => {
+    await openSix({ [`GET /api/diagnostics/runs/${MENU}`]: { ...record, run: { ...record.run, status }, done_when: points } as unknown as Json }, `/work?open=task%3A${MENU}`)
+    const step = within(await within(panel()).findByRole('list', { name: 'The steps' })).getByText(/^Checked/).closest('li') as HTMLElement
+    return `${within(step).getByRole('img').getAttribute('aria-label')}: ${step.querySelector('.k-gr')?.textContent}`
+  }
+  const WRONG = { id: 'D-1', text: 'a', pass: false, state: 'wrong' }
+  const UNSEEN = { id: 'D-2', text: 'b', pass: false, state: 'unchecked' }
+  it('the step "Checked" is red only for a point that is not right', async () => {
+    expect(await checked([WRONG, UNSEEN], 'done_with_open_items')).toMatch(/^something did not pass: Checked: 1 point not right, 1 point could not be checked/)
+  })
+  it('a point that could not be checked is not red', async () => {
+    expect(await checked([UNSEEN], 'done_with_open_items')).toMatch(/^not everything could be checked: Checked: 1 point could not be checked/)
+  })
+  it('a check that began in a run that stopped is where it stopped', async () => {
+    expect(await checked([], 'stopped')).toMatch(/^stopped here: Checked/)
+  })
+
+  it('two of one name and day are told apart by their time, and the panel says when it was asked', async () => {
+    const twin = (id: string, at: string): Record<string, unknown> => ({ ...SIX[1], id, created_at: at, started_at: at })
+    await openSix({ 'GET /api/work?limit=25': [twin(MENU, '2020-05-03T10:20:00'), twin(WEDDING, '2020-05-03T08:05:00'), SIX[5]] }, '/work')
+    expect(within(list()).getByText('10:20')).toBeInTheDocument()
+    const early = within(list()).getByText('08:05')
+    fireEvent.click(early.closest('[role="row"]')?.querySelector('button') as HTMLElement)
+    expect(within(panel()).getByText('3 May 2020, 08:05')).toBeInTheDocument()
   })
 })
 

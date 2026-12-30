@@ -5,7 +5,8 @@ import { Pager } from '../../components/ui/Pager'
 import { GroupHead, Row, Table } from '../../components/ui/lists'
 import type { PagedList } from '../../hooks/usePagedList'
 import { when } from '../../lib/when'
-import { groupsOf, markOf, tookOf, usd, whenOf } from './words'
+import { count } from '../reports/words'
+import { groupsOf, markOf, namesOf, tookOf, usd, whenOf } from './words'
 
 const COLS = [
   { name: 'What you asked for', width: 'minmax(0, 1fr)' },
@@ -20,6 +21,7 @@ const BESIDE = [COLS[0]!, COLS[1]!, COLS[5]!]
 /** The list, by day. Beside an open item it keeps the name, the project and the time. */
 export function WorkList({ items, pager, open, onOpen, onTag }: { items: readonly WorkItem[]; pager: PagedList; open: string; onOpen: (key: string) => void; onTag: (tag: string) => void }): ReactElement {
   const narrow = open !== ''
+  const names = namesOf(items)
   return (
     <>
       <div className={`wk${narrow ? ' beside' : ''}`}>
@@ -28,7 +30,7 @@ export function WorkList({ items, pager, open, onOpen, onTag }: { items: readonl
             <div role="rowgroup" aria-label={g.name} key={g.name}>
               <GroupHead n={g.n ?? undefined}>{g.name}</GroupHead>
               {g.items.map((item) => (
-                <Row key={item.key} on={item.key === open} onOpen={() => onOpen(item.key)} cells={cellsOf(item, narrow, onTag)} />
+                <Row key={item.key} on={item.key === open} onOpen={() => onOpen(item.key)} cells={cellsOf(item, names.get(item.key)!, narrow, onTag)} />
               ))}
             </div>
           ))}
@@ -39,15 +41,16 @@ export function WorkList({ items, pager, open, onOpen, onTag }: { items: readonl
   )
 }
 
-function cellsOf(item: WorkItem, narrow: boolean, onTag: (tag: string) => void): ReactElement[] {
+function cellsOf(item: WorkItem, { name: called, at: clock }: { name: string; at: string }, narrow: boolean, onTag: (tag: string) => void): ReactElement[] {
   const project = item.kind === 'project' ? 'Several teams' : item.team
   const name = (
     <span className="k-row wk-name" key="name">
       <Mark state={markOf(item)} label={item.statusWord} />
-      <span className="k-b5 k-ell" title={item.title}>
-        {item.title}
+      <span className="k-b5 k-ell" title={called}>
+        {called}
       </span>
-      {item.status === 'done_with_open_items' && <span className="k-t13 k-ask">open points</span>}
+      {clock && whenOf(item.createdAt) !== clock && <span className="k-t13 k-m wk-at">{clock}</span>}
+      {item.status === 'done_with_open_items' && <span className="k-t13 k-ask">{item.openPoints > 0 ? count(item.openPoints, 'open point') : 'open points'}</span>}
     </span>
   )
   const team = (

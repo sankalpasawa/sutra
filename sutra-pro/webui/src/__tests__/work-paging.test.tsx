@@ -28,8 +28,8 @@ describe('numbered pages over the server', () => {
     expect(h.calls().map((c) => `${c.method} ${c.url}`).sort()).toEqual(['GET /api/work/count', TAGS, 'GET /api/work?limit=25'])
     expect(titles()).toHaveLength(25)
     expect(titles()[0]).toBe('Project 1')
-    expect(pages()).toHaveTextContent('1 to 25 of 230')
-    expect(pages()).toHaveTextContent('1 of 10')
+    expect(pages().parentElement).toHaveTextContent('1 to 25 of 230')
+    expect(within(pages()).getByRole('button', { name: /10/ })).toBeInTheDocument()
     expect(h.unmatched()).toEqual([])
   })
 
@@ -39,7 +39,7 @@ describe('numbered pages over the server', () => {
     next()
     await waitFor(() => expect(titles()[0]).toBe('Project 26'))
     expect(reads(h)).toContain('GET /api/work?limit=25&offset=25')
-    expect(pages()).toHaveTextContent('26 to 50 of 230')
+    expect(pages().parentElement).toHaveTextContent('26 to 50 of 230')
     expect(where()).toBe('/work?page=2')
   })
 
@@ -62,7 +62,7 @@ describe('numbered pages over the server', () => {
     release(slice(225, 230))
     await waitFor(() => expect(titles()[0]).toBe('Project 226'))
     expect(titles()).toHaveLength(5)
-    expect(pages()).toHaveTextContent('226 to 230 of 230')
+    expect(pages().parentElement).toHaveTextContent('226 to 230 of 230')
     await waitFor(() => expect(where()).toBe('/work?page=10'))
   })
 
@@ -90,7 +90,7 @@ describe('the filters are in the address', () => {
   it('page 2 of a filtered list carries the filters and the offset, and the address keeps all four', async () => {
     await openWork({ ...filtered, [`GET /api/work?${FILTERED}&limit=25&offset=25`]: slice(25, 50) }, { entry: `/work?${FILTERED}&page=2` })
     await waitFor(() => expect(titles()[0]).toBe('Project 26'))
-    expect(pages()).toHaveTextContent('26 to 50 of 230')
+    expect(pages().parentElement).toHaveTextContent('26 to 50 of 230')
     expect(where()).toBe(`/work?${FILTERED}&page=2`)
   })
 
@@ -124,5 +124,5 @@ it('an older answer never replaces a newer one: page 2 that answers after the wa
   release(slice(25, 50))
   await new Promise((r) => setTimeout(r, 50))
   expect(titles()[0]).toBe('Project 1')
-  expect(pages()).toHaveTextContent('1 to 25 of 230')
+  expect(pages().parentElement).toHaveTextContent('1 to 25 of 230')
 })

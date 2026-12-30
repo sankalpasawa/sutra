@@ -15,12 +15,14 @@ import { Nothing, Waiting } from '../../components/ui/States'
 import { KeyValue } from '../../components/ui/lists'
 import { reportRoute, teamRoute } from '../../lib/routes'
 import { Again } from '../attention/Again'
-import { capital, count, listed } from '../reports/words'
+import { when } from '../../lib/when'
+import { WHY, capital, count, listed } from '../reports/words'
 import { useGate } from '../start/useGate'
 import { useRead } from '../team/side/useRead'
 import { ProjectSteps, RunSteps } from './HowItWent'
+import { StartNew } from './StartNew'
 import { TagBox } from './TagBox'
-import { markOf, tookOf, usd } from './words'
+import { markOf, namesOf, tookOf, usd } from './words'
 
 interface Tools {
   tags: readonly WorkTag[]
@@ -28,10 +30,12 @@ interface Tools {
   onStarted: (words: string) => void
 }
 
+const nameOf = (item: WorkItem): string => namesOf([item]).get(item.key)!.name
+
 /** One piece of work beside the list: what you asked for, how it went, its tags and its figures, and the ways on. */
 export function WorkPanel({ item, onClose, ...tools }: Tools & { item: WorkItem | null; onClose: () => void }): ReactElement {
   return (
-    <SidePanel label="The open one" title={item?.title ?? 'Work'} sign={item && <Mark state={markOf(item)} size={18} label={item.statusWord} />} onClose={onClose}>
+    <SidePanel label="The open one" title={item ? nameOf(item) : 'Work'} sign={item && <Mark state={markOf(item)} size={18} label={item.statusWord} />} onClose={onClose}>
       {!item ? <Nothing left title="It is not on this page of the list" text="Find it by its words, or turn the page." /> : item.kind === 'task' ? <Task item={item} {...tools} /> : <Project item={item} {...tools} />}
     </SidePanel>
   )
@@ -44,10 +48,11 @@ const Part = ({ title, children }: { title: string; children: ReactNode }): Reac
   </section>
 )
 
-const Asked = ({ item }: { item: WorkItem }): ReactElement => (
+/** What you wrote, when its name does not say all of it, and how it stands: with what ended it (`why`) when its record knows. */
+const Asked = ({ item, why = '' }: { item: WorkItem; why?: string }): ReactElement => (
   <div className="k-col wk-asked">
-    {item.request && item.request !== item.title && <ClampText text={`“${item.request}”`} lines={5} className="k-t14 k-f2 k-wrap" />}
-    {(item.state !== 'done' || item.status !== 'done') && <p className="k-t13 k-m">{item.statusWord}.</p>}
+    {item.request && item.request.replace(/\.$/, '') !== nameOf(item) && <ClampText text={`“${item.request}”`} lines={5} className="k-t14 k-f2 k-wrap" />}
+    {(item.state !== 'done' || item.status !== 'done') && <p className="k-t13 k-m">{why ? `${item.statusWord}: ${why}` : item.statusWord}.</p>}
   </div>
 )
 
@@ -58,7 +63,7 @@ function Task({ item, tags, onSaveTags, onStarted }: Tools & { item: WorkItem })
   const run = d?.run.run_id ?? undefined
   return (
     <>
-      <Asked item={item} />
+      <Asked item={item} why={item.state === 'stopped' && d?.run.stopped_by ? WHY[d.run.stopped_by] : ''} />
       <div className="k-row wk-acts">
         {item.dept && (
           <LinkButton look="primary" to={teamRoute(item.dept, item.state === 'done' ? { run, tab: 'result' } : {})}>
@@ -69,11 +74,11 @@ function Task({ item, tags, onSaveTags, onStarted }: Tools & { item: WorkItem })
         {item.state === 'stopped' && <GoOn item={item} onStarted={onStarted} />}
         {item.dept && (item.state === 'done' || item.state === 'stopped') && (
           <Button icon="redo" on={again} aria-expanded={again} onClick={() => setAgain(!again)}>
-            Start from this
+            {item.state === 'done' ? 'Start from this' : 'Start it new'}
           </Button>
         )}
       </div>
-      {again && <Again deptId={item.dept} deptName={item.team} taskId={item.id} onStarted={onStarted} />}
+      {again && (item.state === 'done' ? <Again deptId={item.dept} deptName={item.team} taskId={item.id} onStarted={onStarted} /> : <StartNew item={item} onStarted={onStarted} />)}
       {read.status === 'loading' && <Waiting rows={4} label="Loading how it went" />}
       {d && (
         <Part title="How it went">
@@ -124,6 +129,7 @@ function Facts({ item, d }: { item: WorkItem; d: RunDiagnostic | null }): ReactE
         width={72}
         rows={[
           item.kind === 'project' ? ['Project', 'Several teams'] : item.team !== '' && ['Project', item.dept ? <Link className="k-lk blue" to={teamRoute(item.dept)}>{item.team}</Link> : item.team],
+          item.createdAt !== '' && ['Asked', when(item.createdAt)],
           took !== '' && ['Took', took],
           cost !== null && ['Cost', `${usd(cost)}${limit !== null ? ` of $${limit.toLocaleString('en-US')}` : ''}`],
           files > 0 && ['Made', count(files, 'file')],

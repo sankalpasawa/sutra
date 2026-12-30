@@ -23,7 +23,7 @@ export interface WorkItem {
   kind: WorkKind
   id: string
   title: string
-  /** What you wrote, at most 2,000 characters; '' when the row has none (a project of several teams). */
+  /** What you wrote, at most REQUEST_MAX characters; '' when the row has none (a project of several teams). */
   request: string
   status: string
   /** The server's owner words for the status. */
@@ -40,6 +40,8 @@ export interface WorkItem {
   endedAt: string | null
   /** At API prices; null when nothing was reported. */
   usd: number | null
+  /** The points of what you asked for that are still open; 0 when none is, and when the record does not say. */
+  openPoints: number
   tags: string[]
   /** The React route that opens it: a task opens its team's page (`/team/:deptId`), a project its plan page; null when the
    *  task names no valid team. */
@@ -88,6 +90,8 @@ export interface WorkSummary {
 
 /** The router's page cap. */
 export const WORK_LIMIT_MAX = 200
+/** The most of a request that a row carries: one of this length is cut. */
+export const REQUEST_MAX = 2000
 /** A tag is 1..30 characters and an item has at most 8. */
 export const TAG_MAX = 30
 export const TAGS_PER_ITEM = 8
@@ -167,6 +171,7 @@ export function mapWorkItem(row: unknown): WorkItem | null {
     createdAt: typeof row.created_at === 'string' ? row.created_at : '',
     startedAt: typeof row.started_at === 'string' && row.started_at ? row.started_at : null,
     usd: typeof row.usd === 'number' && Number.isFinite(row.usd) && row.usd > 0 ? row.usd : null,
+    openPoints: count(row.open_points),
     endedAt: typeof row.ended_at === 'string' && row.ended_at ? row.ended_at : null,
     tags: Array.isArray(row.tags) ? row.tags.map(line).filter(Boolean) : [],
     route: kind === 'project' ? projectRoute(id) : dept ? teamRoute(dept) : null,

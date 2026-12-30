@@ -5,7 +5,7 @@
 .wk .k-grp { height: auto; padding: 12px 12px 2px; font-weight: 500; color: var(--fg2); }
 .wk .k-grp .n { font-weight: 400; color: var(--muted); }
 .wk-name { width: 100%; min-width: 0; gap: 8px; text-align: left; }
-.wk-name > .k-ask { flex: none; margin-left: 2px; }
+.wk-name > :is(.k-ask, .wk-at) { flex: none; margin-left: 2px; }
 .wk-line { display: block; }
 .wk-cell-tags { gap: 5px; overflow: hidden; }
 .wk-cell-tags .k-tg { flex: none; border: 0; cursor: pointer; }
@@ -16,6 +16,8 @@
 .wk-asked:empty { display: none; }
 .wk-acts { gap: 8px; flex-wrap: wrap; }
 .wk-refused { flex-basis: 100%; }
+.wk-new { display: flex; flex-direction: column; gap: 10px; }
+.wk-new textarea { field-sizing: content; min-height: 72px; max-height: 40vh; }
 .wk-part { gap: 8px; }
 .wk-steps, .wk-tags { margin: 0; padding: 0; list-style: none; }
 .wk-steps li { display: flex; align-items: flex-start; gap: 10px; padding: 5px 0; font-size: 14px; line-height: 20px; }
