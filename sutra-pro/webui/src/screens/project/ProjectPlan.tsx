@@ -17,13 +17,12 @@ import { capital, dollars, several } from '../team/side/words'
 import { useProject } from './ProjectContext'
 import { TeamPlan } from './TeamPlan'
 import { FINAL, POLICY_WORDS, clean, word } from './projectText'
-import { BOX, flowOf } from './teamFlow'
+import { BOX, flowOf, nameColumn } from './teamFlow'
 
 const COLS = [
-  { name: 'Team', width: 'minmax(112px, 1.7fr)' },
   { name: 'Built', width: '146px' },
   { name: 'Begins after', width: 'minmax(120px, 1fr)' },
-  { name: 'Reads', width: 'minmax(0, 1.1fr)' },
+  { name: 'Reads', width: 'minmax(0, 2fr)' },
   { name: 'May change', width: 'minmax(84px, 0.8fr)' },
   { name: 'Spent', width: '60px', right: true },
   { name: <span className="sr-only">Stop</span>, width: '32px' },
@@ -54,7 +53,7 @@ function Teams(): ReactElement {
   return (
     <div className="run-plan pj-plan">
       {steps.length > 1 && <Flow />}
-      <Table label="Every team" cols={COLS}>
+      <Table label="Every team" cols={[{ name: 'Team', width: nameColumn(longest(steps, names)) }, ...COLS]}>
         {steps.map((n) => {
           const c = circle(n), places = (n.scope ?? []).map(clean).filter(Boolean)
           return (
@@ -122,10 +121,12 @@ const Long = ({ text, mono }: { text: string; mono?: boolean }): ReactElement =>
   </span>
 )
 
+const longest = (steps: readonly ProjectNode[], names: ReadonlyMap<string, string>): number => Math.max(0, ...steps.map((n) => names.get(n.id)?.length ?? 0))
+
 /** Each team as a box, with a line from every team that it waits for. */
 function Flow(): ReactElement {
   const { steps, names, whole: { nest, go } } = useProject()
-  const { boxes, lines, width, height, wide } = flowOf(steps, Math.max(0, ...steps.map((n) => names.get(n.id)?.length ?? 0)))
+  const { boxes, lines, width, height, wide } = flowOf(steps, longest(steps, names))
   return (
     <div className="pj-flow" role="group" aria-label="Which team waits for which">
       <div style={{ width, height }}>

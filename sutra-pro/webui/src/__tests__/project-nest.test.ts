@@ -9,7 +9,7 @@ import { listOfTeams } from '../screens/project/filesOfTeams'
 import { buildProjectNest, projectHands, split, stepNames, stepsOf, under, waitsOf } from '../screens/project/projectNest'
 import type { TeamPart } from '../screens/project/projectNest'
 import { readProjectView } from '../screens/project/projectView'
-import { BOX, flowOf } from '../screens/project/teamFlow'
+import { BOX, flowOf, nameColumn } from '../screens/project/teamFlow'
 import { file, flow } from '../test/runKit'
 import { LAUNCH, PAGES, WORDS, projectSnapshot } from '../test/fixtures/project/wire'
 
@@ -137,6 +137,8 @@ describe('the plan as columns', () => {
   it('a box is as wide as the longest name asks for, up to a limit, and the lines begin at its edge', () => {
     const two = [step('words'), step('pages', 'words')]
     expect(flowOf(two, 5).wide).toBe(BOX.w)
+    // so is the column of the names under them: short names leave the room to what the teams read
+    expect([5, 24, 80].map(nameColumn)).toEqual(['minmax(112px, 128px)', 'minmax(112px, 210px)', `minmax(112px, ${BOX.most}px)`])
     const long = flowOf(two, 26)
     expect(long.wide).toBeGreaterThan(240)
     expect(long.lines[0]!.d.startsWith(`M${long.wide} `)).toBe(true)

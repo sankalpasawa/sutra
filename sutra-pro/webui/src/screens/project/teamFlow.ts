@@ -18,6 +18,8 @@ export interface Flow {
 /** A box is as wide as the longest name asks for, from `w` to `most`. */
 export const BOX = { w: 190, most: 290, h: 58 }
 const AROUND = 58, LETTER = 7.6
+/** The column of the names in the table under it: as wide as the longest name asks for, never more. What is left goes to what the teams read. */
+export const nameColumn = (letters: number): string => `minmax(112px, ${Math.min(BOX.most, Math.max(128, Math.round(28 + letters * LETTER)))}px)`
 const ROW = 88
 /** Between two columns: as much as the page has room for, and never so little that a line cannot be followed. */
 const GAP = { most: 182, least: 56 }

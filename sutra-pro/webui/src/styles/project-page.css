@@ -58,6 +58,10 @@
 }
 /* Pause stands beside Stop here: on a narrow window the views give up their pictures for it, and the mark gives way to the name (the headline says the same) */
 .pj-acts { display: contents; }
+/* the name of the project before the way back, which stands in the sidebar too */
+@media (max-width: 1360px) {
+  .k-tb:has(.pj-acts) > .k-row:has(.k-crumb) { display: none; }
+}
 @media (max-width: 900px) {
   .k-tb:has(.pj-acts) > .k-badge,
   .k-tb:has(.pj-acts) .k-tab > .icon { display: none; }
