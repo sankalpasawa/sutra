@@ -120,6 +120,7 @@ export function AgentOrgScreen(): ReactElement {
   return (
     <Page
       label="Agent Org"
+      shows={view}
       title="Agent Org"
       flush={view === 'map' && org.status === 'ready' && !empty}
       fixed={view === 'map' && org.status === 'ready' && !empty}

@@ -1,5 +1,7 @@
 import type { ReactElement, ReactNode } from 'react'
+import { motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
+import { useEnter, useFade } from '../../motion/transitions'
 import { Icon } from './Icon'
 import { IconButton } from './Button'
 
@@ -36,7 +38,7 @@ export const TopBar = ({ crumbs = [], title, badge, tabs, actions }: TopBarProps
 )
 
 /** A page of the app: its bar, the one sentence that says how things stand, its tools, its body, and one column at the right (`right`: a
- *  SidePanel or a chat). `flush` takes the room around the body away, `fixed` lets the body scroll inside its own parts. */
+ *  SidePanel or a chat). `flush` takes the room around the body away, `fixed` lets the body scroll inside its own parts. `shows` names the tab that is open. */
 export function Page({
   label,
   h1,
@@ -48,6 +50,7 @@ export function Page({
   right,
   flush,
   fixed,
+  shows,
   children,
   ...bar
 }: TopBarProps & {
@@ -62,8 +65,10 @@ export function Page({
   right?: ReactNode
   flush?: boolean
   fixed?: boolean
+  shows?: string
   children: ReactNode
 }): ReactElement {
+  const fade = useFade(shows)
   return (
     <div className="k-screen">
       <section className="k-pg" aria-label={label}>
@@ -79,7 +84,9 @@ export function Page({
           </div>
         )}
         {tools && <div className="k-tools">{tools}</div>}
-        <div className={`k-bd${flush ? ' flush' : ''}${fixed ? ' fix' : ''}`}>{children}</div>
+        <motion.div animate={fade} className={`k-bd${flush ? ' flush' : ''}${fixed ? ' fix' : ''}`}>
+          {children}
+        </motion.div>
         {foot}
       </section>
       {right}
@@ -87,16 +94,21 @@ export function Page({
   )
 }
 
-/** What stands at the right of a page: one panel at a time, as wide as the chat. */
-export const SidePanel = ({ label, title, sign, actions, onClose, foot, children }: { label: string; title: ReactNode; sign?: ReactNode; actions?: ReactNode; onClose?: () => void; foot?: ReactNode; children: ReactNode }): ReactElement => (
-  <aside className="k-side" aria-label={label}>
-    <header>
-      {sign}
-      <span className="k-gr k-ell">{title}</span>
-      {actions}
-      {onClose && <IconButton icon="x" label="Close" onClick={onClose} />}
-    </header>
-    <div className="k-in-s">{children}</div>
-    {foot}
-  </aside>
-)
+/** What stands at the right of a page: one panel at a time, as wide as the chat. It comes in from the right, and fades when it shows something else (`label`). */
+export function SidePanel({ label, title, sign, actions, onClose, foot, children }: { label: string; title: ReactNode; sign?: ReactNode; actions?: ReactNode; onClose?: () => void; foot?: ReactNode; children: ReactNode }): ReactElement {
+  const fade = useFade(label)
+  return (
+    <motion.aside {...useEnter('right')} className="k-side" aria-label={label}>
+      <header>
+        {sign}
+        <span className="k-gr k-ell">{title}</span>
+        {actions}
+        {onClose && <IconButton icon="x" label="Close" onClick={onClose} />}
+      </header>
+      <motion.div animate={fade} className="k-in-s">
+        {children}
+      </motion.div>
+      {foot}
+    </motion.aside>
+  )
+}

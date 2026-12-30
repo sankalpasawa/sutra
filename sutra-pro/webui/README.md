@@ -62,7 +62,7 @@ webui/
     screens/            # one component per route (Start, Project, Attention, Agent Org, Vault, Library, Work, Recipes, Logs, Settings, Raw chat, ...)
     components/         # chat/ (the live chat engine), node/ (node drawer), org/, shell/ (sidebar, layouts), ui/ (Icon, Pill, ...), common/
     three/              # Three.js graph and spatial views + their fallbacks (WebGLBoundary)
-    motion/             # Framer Motion tokens and AnimatedOutlet
+    motion/             # Framer Motion: how what comes in moves, and the setting for it
     styles/             # tokens (light + dark), base, shell, per-screen css
     lib/theme.ts        # light/dark (data-theme + localStorage)
     e2e/                # the e2e gate
@@ -137,9 +137,9 @@ The design shows a little more than the record and the routes of the server hold
 
 - **Router** — `react-router-dom` v6 with **HashRouter** (routes live in the URL fragment, so the server serves one page and needs no catch-all). Nested layout
   routes keep the shell mounted while only the main pane changes.
-- **Animation** — **Framer Motion**. `<MotionConfig reducedMotion="user">` wraps the app, so every animation respects `prefers-reduced-motion`.
-  `src/motion/transitions.ts` holds the shared tokens; `AnimatedOutlet` animates route changes; the active tab indicator slides via a shared `layoutId`;
-  modals and drawers use `AnimatePresence`.
+- **Animation** — **Framer Motion**. `motion/Movement.tsx` wraps the app: it gives every movement its time, and follows Settings, Look (all, a little, none; without a
+  pick `prefers-reduced-motion`). `motion/transitions.ts` has the two ways to move: `useEnter` for what is mounted (a page, `SidePanel`, `Dialog`, `Menu`, `Popover`), and
+  `useFade` for what stays and shows something else (the body under the tabs: `shows` of `Page`), so a canvas and a scroll place are kept. What leaves is gone at once.
 
 ## Live data
 

@@ -1,6 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode, RefObject } from 'react'
+import type { KeyboardEvent, ReactElement, ReactNode, RefObject } from 'react'
 import { createPortal } from 'react-dom'
+import { motion } from 'framer-motion'
+import type { MotionStyle } from 'framer-motion'
+import { useEnter } from '../../motion/transitions'
 import { FOCUSABLE } from './focusable'
 
 export interface TriggerProps {
@@ -46,7 +49,8 @@ export function Popover({
   const button = useRef<HTMLButtonElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
-  const [at, setAt] = useState<CSSProperties>({ left: 0, top: 0 })
+  const enter = useEnter() // it only fades: its place, and that of a second menu, are measured while it comes in
+  const [at, setAt] = useState<MotionStyle>({ left: 0, top: 0 })
 
   const close = (back = false): void => {
     setOpen(false)
@@ -98,7 +102,8 @@ export function Popover({
       {trigger({ ref: button, onClick: () => setOpen((o) => !o), 'aria-haspopup': role, 'aria-expanded': open })}
       {open &&
         createPortal(
-          <div
+          <motion.div
+            {...enter}
             ref={box}
             className={`k-mn ${className}`}
             role={role}
@@ -116,7 +121,7 @@ export function Popover({
             }}
           >
             {children(close)}
-          </div>,
+          </motion.div>,
           document.body,
         )}
     </>

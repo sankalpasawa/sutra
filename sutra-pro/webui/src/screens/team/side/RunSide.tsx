@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef } from 'react'
 import type { KeyboardEvent, ReactElement, ReactNode } from 'react'
+import { motion } from 'framer-motion'
 import { useRun } from '../RunContext'
 import { useWide } from '../run/useWide'
+import { useFade } from '../../../motion/transitions'
 import { ActivityPanel } from './ActivityPanel'
 import { AgentPanel } from './AgentPanel'
 import { ChatSide } from './ChatSide'
@@ -16,6 +18,8 @@ export function SideFrame({ children }: { children: (close: () => void, ask: (te
   const { view, go, ask: say } = useRun()
   const wide = useWide()
   const detail = view.side !== '' && view.side !== 'chat'
+
+  const fade = useFade(detail ? undefined : view.side || 'folded') // a detail comes in by itself (SidePanel)
 
   // what a detail stands in for: the chat as it was before it opened
   const home = useRef<'chat' | ''>(detail ? (wide ? 'chat' : '') : (view.side as 'chat' | ''))
@@ -71,9 +75,9 @@ export function SideFrame({ children }: { children: (close: () => void, ask: (te
   }
 
   return (
-    <div className="rs" ref={box} tabIndex={-1} onKeyDown={onKeyDown}>
+    <motion.div animate={fade} className="rs" ref={box} tabIndex={-1} onKeyDown={onKeyDown}>
       {children(close, ask)}
-    </div>
+    </motion.div>
   )
 }
 

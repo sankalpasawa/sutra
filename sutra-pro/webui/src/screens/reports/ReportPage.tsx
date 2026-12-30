@@ -146,6 +146,7 @@ export function ReportPage({ task, tab, beside }: { task: string; tab: ReportTab
         label="Run report"
         crumbs={CRUMBS}
         title={title}
+        shows={tab}
         tabs={<Tabs label="The report" items={TABS} on={tab} onPick={(key) => go({ tab: key })} />}
         actions={<Menu label="More for this report" items={items} trigger={(p) => <IconButton icon="more" label="Another run, save, what was said" {...p} />} />}
         h1={head.h1}

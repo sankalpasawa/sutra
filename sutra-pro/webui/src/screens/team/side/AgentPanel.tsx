@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import type { ReactElement } from 'react'
+import { motion } from 'framer-motion'
 import { fetchAgentCounters } from '../../../api/agentCounters'
 import type { AgentCounters } from '../../../api/agentCounters'
 import { fetchActivity } from '../../../api/agentStory'
@@ -20,6 +21,7 @@ import type { FlowNames } from '../../../lib/addressed'
 import { faceOf, isJob } from '../../../lib/faces'
 import { rawRoute } from '../../../lib/routes'
 import { clock, when } from '../../../lib/when'
+import { useEnter } from '../../../motion/transitions'
 import { useRun } from '../RunContext'
 import type { Run } from '../RunContext'
 import { toolIcon } from '../run/Strip'
@@ -78,6 +80,7 @@ function Agent({ who, onClose }: { who: string; onClose: () => void }): ReactEle
   const { deptId, state, nest, hands, go } = run
   const [terminal, setTerminal] = useState(false)
   const wasTerminal = useRef(false)
+  const enter = useEnter('right')
   const stamp = `${who}|${stampOf(state)}|${state.live.find((l) => l.key === who)?.tool ?? ''}`
   const did = useRead(() => fetchActivity(deptId, run.run ?? state.runId, who), stamp)
   const agents = useRead(() => fetchTeamAgents(deptId, run.run), stamp)
@@ -119,7 +122,8 @@ function Agent({ who, onClose }: { who: string; onClose: () => void }): ReactEle
 
   if (terminal)
     return (
-      <aside
+      <motion.aside
+        {...enter}
         className="k-side"
         aria-label={`${name}, terminal`}
         onKeyDown={(e) => {
@@ -134,7 +138,7 @@ function Agent({ who, onClose }: { who: string; onClose: () => void }): ReactEle
           <IconButton icon="x" label="Close" onClick={onClose} />
         </header>
         <AgentSession deptId={deptId} agent={who} runId={run.run} variant="panel" mode="terminal" agentState={agent?.state} />
-      </aside>
+      </motion.aside>
     )
 
   const rows = did.read.status === 'ready' ? did.read.data : []

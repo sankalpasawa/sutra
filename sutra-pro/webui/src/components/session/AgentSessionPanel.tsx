@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react'
 import type { KeyboardEvent, ReactElement, ReactNode } from 'react'
+import { motion } from 'framer-motion'
 import type { TeamAgent } from '../../api/chat'
 import { JOB, faceOf, isJob } from '../../lib/faces'
+import { useEnter } from '../../motion/transitions'
 import { Face } from '../ui/Face'
 import { AgentSession } from './AgentSession'
 import { fmtCost, fmtCount, fmtStarted } from './format'
@@ -80,8 +82,9 @@ export function AgentSessionPanel({
   const calls = u && typeof u.calls === 'number' ? String(u.calls) : ''
 
   return (
-    <div className="as-overlay" onMouseDown={onClose}>
-      <aside
+    <motion.div {...useEnter()} className="as-overlay" onMouseDown={onClose}>
+      <motion.aside
+        {...useEnter('right')}
         className={`as-dialog${aside ? ' has-aside' : ''}`}
         role="dialog"
         aria-modal="true"
@@ -116,7 +119,7 @@ export function AgentSessionPanel({
         <div className="as-dialog-main">
           <AgentSession sessionId={agent.session_id} agentState={agent.state} variant="panel" onClose={onClose} />
         </div>
-      </aside>
-    </div>
+      </motion.aside>
+    </motion.div>
   )
 }

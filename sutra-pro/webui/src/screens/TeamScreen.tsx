@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
+import { motion } from 'framer-motion'
 import { useParams, useSearchParams } from 'react-router-dom'
 import type { DepartmentWire } from '../api/orgTeams'
 import type { DraftSeed } from '../components/chat/Composer'
@@ -14,6 +15,7 @@ import { useArchivedBanner } from '../hooks/useArchivedBanner'
 import { useHeld } from '../hooks/useSettings'
 import { HEARTBEAT_RUNNING_MS, useArtifacts, useRunMap, useTeamDept, useTeamRun, useWorked } from '../hooks/useTeamRun'
 import { teamRoute } from '../lib/routes'
+import { useFade } from '../motion/transitions'
 import { RunContext } from './team/RunContext'
 import type { Run, RunTab, RunView } from './team/RunContext'
 import { around, buildNest, enter } from './team/map/nest'
@@ -143,6 +145,7 @@ function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWi
     onDept()
   }, [reload, readMap, onDept])
 
+  const fade = useFade(view.tab)
   const silent = useSilence() !== 0
   const worked = useWorked(deptId, state.runId, standing.kind, works, useMinute(works && !silent))
   const value = useMemo(
@@ -172,9 +175,9 @@ function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWi
               <Headline standing={standing} words={view.tab === 'map' || view.tab === 'result' ? words : null} usd={state.usd} worked={worked} since={goesOn(chat)} />
               {comes === 'turn' && <StartWaits asking={false} limit={held} />}
               {(view.tab !== 'map' || !nest || enter(nest, nest.root, view.at) !== nest.root) && <StopNote />}
-              <div className="run-body" data-tab={view.tab}>
+              <motion.div animate={fade} className="run-body" data-tab={view.tab}>
                 {fresh ? <MapView /> : view.tab === 'result' ? <ResultView /> : view.tab === 'page' ? <PageView /> : view.tab === 'plan' ? <PlanView /> : view.tab === 'files' ? <FilesView /> : <MapView />}
-              </div>
+              </motion.div>
               {strip && <Strip live={works || fresh} />}
             </>
           ) : (

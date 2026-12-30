@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react'
+import { motion } from 'framer-motion'
 import { useParams } from 'react-router-dom'
 import { ArchivedBanner } from '../components/ArchivedBanner'
 import { NotThere, Whole } from '../components/NotThere'
@@ -6,6 +7,7 @@ import { Waiting } from '../components/ui/States'
 import { useArchivedBanner } from '../hooks/useArchivedBanner'
 import { useProjectDetail } from '../hooks/useProjectDetail'
 import type { ProjectData } from '../hooks/useProjectDetail'
+import { useFade } from '../motion/transitions'
 import { ProjectBar } from './project/ProjectBar'
 import { ProjectContext } from './project/ProjectContext'
 import { ProjectFiles } from './project/ProjectFiles'
@@ -35,6 +37,7 @@ function OneProject({ data, reload }: { data: ProjectData; reload: () => void })
   const { project, hasPage, words } = useProjectPage(data, reload)
   const archived = useArchivedBanner()
   const { whole, name, names, ready, lost } = project, { view, standing, state } = whole
+  const fade = useFade(view.tab)
   // the sentence, the step, the tabs and the chat are all worked out from the teams: none of them is said before they are read
   if (!ready) return <Whole><Waiting rows={6} label="Loading what the teams did" /></Whole>
   return (
@@ -46,9 +49,9 @@ function OneProject({ data, reload }: { data: ProjectData; reload: () => void })
             <ArchivedBanner archived={archived.archived} note={archived.note} />
             <Headline standing={standing} words={view.tab === 'map' ? words : null} usd={state.usd} worked={whole.worked ?? null} />
             {lost.length > 0 && <div className="pj-lost"><NotRead what={listed(lost.map((step) => names.get(step) as string))} more="The numbers here are without it." onRetry={project.reload} /></div>}
-            <div className="run-body" data-tab={view.tab}>
+            <motion.div animate={fade} className="run-body" data-tab={view.tab}>
               {view.tab === 'page' ? <ProjectPage /> : view.tab === 'plan' ? <ProjectPlan /> : view.tab === 'files' ? <ProjectFiles /> : <MapView />}
-            </div>
+            </motion.div>
             <Strip live={standing.kind === 'working' || standing.kind === 'asks'} />
           </section>
           <ProjectSide />

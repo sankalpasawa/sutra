@@ -1,8 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode } from 'react'
+import type { KeyboardEvent, ReactElement, ReactNode } from 'react'
+import { motion } from 'framer-motion'
+import type { MotionStyle } from 'framer-motion'
 import { Link } from 'react-router-dom'
 import type { FaceKind } from '../../lib/faces'
 import { Face } from './Face'
+import { useEnter } from '../../motion/transitions'
 import { FOCUSABLE } from './focusable'
 import { Icon } from './Icon'
 import type { IconName } from './Icon'
@@ -176,7 +179,7 @@ const SECOND = 200
 
 function Second({ label, items, beside, close, back }: { label: string; items: ReadonlyArray<Entry>; beside: () => HTMLElement | null; close: (back?: boolean) => void; back: () => void }): ReactElement {
   const box = useRef<HTMLDivElement>(null)
-  const [at, setAt] = useState<CSSProperties>({ left: 0, top: 0 })
+  const [at, setAt] = useState<MotionStyle>({ left: 0, top: 0 })
   useLayoutEffect(() => {
     const b = beside()?.closest('.k-mn')?.getBoundingClientRect()
     const y = beside()?.getBoundingClientRect().top ?? 0
@@ -186,9 +189,9 @@ function Second({ label, items, beside, close, back }: { label: string; items: R
     // eslint-disable-next-line react-hooks/exhaustive-deps -- placed once, when it opens
   }, [])
   return (
-    <div ref={box} className="k-mn" role="menu" aria-label={label} style={{ width: SECOND, ...at }}>
+    <motion.div {...useEnter()} ref={box} className="k-mn" role="menu" aria-label={label} style={{ width: SECOND, ...at }}>
       <Items items={items} close={close} back={back} />
-    </div>
+    </motion.div>
   )
 }
 

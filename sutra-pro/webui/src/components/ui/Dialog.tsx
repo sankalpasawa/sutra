@@ -1,5 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react'
-import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode } from 'react'
+import type { KeyboardEvent, ReactElement, ReactNode } from 'react'
+import { motion } from 'framer-motion'
+import type { MotionStyle } from 'framer-motion'
+import { useEnter } from '../../motion/transitions'
 import { Button, IconButton } from './Button'
 import { FOCUSABLE } from './focusable'
 import './dialog.css'
@@ -44,8 +47,8 @@ export function Dialog({ title, onClose, width, foot, bare, children }: { title:
   }
 
   return (
-    <div className={`dlg-overlay${bare ? ' bare' : ''}`} onKeyDown={onKeyDown} onMouseDown={(e) => bare && e.target === e.currentTarget && onClose()}>
-      <div className="dlg-box" role="dialog" aria-modal="true" {...(bare ? { 'aria-label': title } : { 'aria-labelledby': titleId })} tabIndex={-1} ref={box} style={width ? ({ '--dlg-w': `${width}px` } as CSSProperties) : undefined}>
+    <motion.div {...useEnter()} className={`dlg-overlay${bare ? ' bare' : ''}`} onKeyDown={onKeyDown} onMouseDown={(e) => bare && e.target === e.currentTarget && onClose()}>
+      <motion.div {...useEnter('below')} className="dlg-box" role="dialog" aria-modal="true" {...(bare ? { 'aria-label': title } : { 'aria-labelledby': titleId })} tabIndex={-1} ref={box} style={(width ? { '--dlg-w': `${width}px` } : {}) as MotionStyle}>
         {!bare && (
           <div className="dlg-head">
             <h2 id={titleId} className="dlg-title">
@@ -56,8 +59,8 @@ export function Dialog({ title, onClose, width, foot, bare, children }: { title:
         )}
         {children}
         {foot && <div className="dlg-acts">{foot}</div>}
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   )
 }
 

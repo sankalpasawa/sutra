@@ -72,6 +72,7 @@ export function LibraryPage({ tab, h1, sub, tools, right, onClose, children }: {
     <div className="k-screen lb" ref={box} onKeyDown={keys}>
       <Page
         label="Library"
+        shows={tab}
         title="Library"
         tabs={<Tabs label="Shelves" on={tab} items={LIBRARY_TABS.map((t) => ({ ...t, icon: ICONS[t.key], count: counts[t.key] }))} onPick={(next) => to({ tab: next, q: undefined, origin: undefined, standing: undefined, kind: undefined, team: undefined, entry: undefined, family: undefined, read: undefined })} />}
         actions={

@@ -1,12 +1,14 @@
 import '../../styles/settings.css'
 import { useEffect, useRef } from 'react'
 import type { ReactElement, ReactNode } from 'react'
+import { motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
 import { settingsNav } from '../../components/shell/nav'
 import type { SettingsPage } from '../../components/shell/nav'
 import { Icon } from '../../components/ui/Icon'
 import { Mark } from '../../components/ui/Mark'
 import { Page } from '../../components/ui/Page'
+import { useEnter } from '../../motion/transitions'
 import { useIndexCounts } from './useIndexCounts'
 import type { IndexCounts } from './useIndexCounts'
 
@@ -93,7 +95,7 @@ export function SettingsFrame({
       <div className="st-split">
         <Index on={on} />
         <div className="st-main">
-          <div className="st-scroll">
+          <motion.div {...useEnter()} className="st-scroll">
             <div className={`st-body ${size}`}>
               {h1 !== undefined && (
                 <div className="st-head">
@@ -107,7 +109,7 @@ export function SettingsFrame({
               {tools && <div className="st-tools">{tools}</div>}
               {children}
             </div>
-          </div>
+          </motion.div>
           {foot}
         </div>
       </div>

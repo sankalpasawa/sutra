@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react'
 import type { ReactElement } from 'react'
+import { motion } from 'framer-motion'
 import { markParts } from '../../api/rawchat'
+import { useEnter } from '../../motion/transitions'
 
 const Words = ({ text, needle }: { text: string; needle: string }): ReactElement => (
   <>{markParts(text, needle).map((p, i) => (p.mark ? <mark key={i}>{p.text}</mark> : p.text))}</>
@@ -19,7 +21,8 @@ export function Lines({ label, text, needle = '', follow }: { label: string; tex
     if (follow && atEnd.current && box.current) box.current.scrollTop = box.current.scrollHeight
   }, [follow, text])
   return (
-    <div
+    <motion.div
+      {...useEnter()}
       ref={box}
       className="k-cb rc-lines"
       role="region"
@@ -35,6 +38,6 @@ export function Lines({ label, text, needle = '', follow }: { label: string; tex
           {needle ? <Words text={l} needle={needle} /> : l}
         </div>
       ))}
-    </div>
+    </motion.div>
   )
 }
