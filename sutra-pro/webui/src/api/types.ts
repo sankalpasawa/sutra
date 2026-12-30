@@ -2,18 +2,17 @@
  *  HTTP (architecture doc). These mirror the concept deck; exact API payloads
  *  are reconciled in the backend-wiring chunk. */
 
-/** Maps to the sidebar status dot: running=green, attention=amber, idle=grey. */
-export type ProjectStatus = 'running' | 'attention' | 'idle'
-
 export interface Project {
   /** Opaque id from the backend. */
   id: string
   name: string
-  status: ProjectStatus
   /** The state as the server says it (`done`, `failed`, …). */
-  state?: string
+  state: string
+  paused: boolean
   /** How many teams its plan gives work to. */
-  teams?: number
+  teams: number
+  /** How many of its questions and permissions wait for you. */
+  waiting: number
   /** Optional user section this project is filed under. */
   sectionId?: string
 }

@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { errorEnvelope, routeFetch } from './liveHarness'
 import type { Harness, Json, RouteTable } from './liveHarness'
 
-export const dept = (id: string, name: string, node_status = 'idle') => ({ id, name, purpose: '', node_status, live_task_id: null, last_status: null, session_id: null, functions: [] })
+export const dept = (id: string, name: string, node_status = 'idle') => ({ id, name, purpose: '', node_status, live_task_id: null, last_status: null, session_id: null, project_id: null as string | null, functions: [] })
 export const TEAMS = [dept('p1', 'Landing page'), dept('p2', 'Inbox agent'), dept('p3', 'Hiring plan')]
 export const CLIENTS = 'sec_cl0001'
 export const INTERNAL = 'sec_in0002'

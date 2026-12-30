@@ -40,7 +40,7 @@ describe('fetchProjects reads every page', () => {
     const got = await fetchProjects()
     expect(reads()).toEqual(['GET /api/projects', 'GET /api/projects?limit=200&offset=50'])
     expect(got).toHaveLength(60)
-    expect(got[0]).toEqual({ id: 'prj_000000000060', name: 'Plan 60', status: 'running', state: 'running', teams: 0 })
+    expect(got[0]).toEqual({ id: 'prj_000000000060', name: 'Plan 60', state: 'running', paused: false, teams: 0, waiting: 0 })
     expect(got[59].name).toBe('Plan 1')
   })
 

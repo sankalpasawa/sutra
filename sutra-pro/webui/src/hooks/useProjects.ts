@@ -1,35 +1,10 @@
-import { useEffect, useState } from 'react'
-import type { Project } from '../api/types'
 import { fetchProjects } from '../api/live'
-import { subscribeEvents } from '../api/events'
+import type { Project } from '../api/types'
+import { createFeed } from './feed'
+import type { FeedState } from './feed'
 
-/** Project-level invalidations that should refetch the list + status dots. */
-const REFETCH_ON = new Set(['project.created', 'project.updated', 'node.updated'])
+const feed = createFeed<Project>({ read: fetchProjects, events: ['project.created', 'project.updated', 'node.updated', 'needs_you.changed'] })
 
-/** The projects (sidebar, Agent Org map): starts empty and fills from GET /api/projects, refetching on
- *  SSE invalidations. A failed read leaves the list as it was (empty at first) — never a sample project.
- *  Only the sidebar's plans group reads it (Sidebar.tsx). */
-export function useProjects(): { projects: Project[] } {
-  const [projects, setProjects] = useState<Project[]>([])
-
-  useEffect(() => {
-    let alive = true
-    const load = (): void => {
-      fetchProjects()
-        .then((p) => {
-          if (alive) setProjects(p)
-        })
-        .catch(() => {})
-    }
-    load()
-    const unsubscribe = subscribeEvents((e) => {
-      if (REFETCH_ON.has(e.type)) load()
-    }, ['project', 'node'])
-    return () => {
-      alive = false
-      unsubscribe()
-    }
-  }, [])
-
-  return { projects }
-}
+/** The projects that the company planned, the newest first: one list for the sidebar and Start, read again when one of them moves, begins to wait for you
+ *  or has its answer. A failed read leaves the list as it was, and never shows a sample project. */
+export const useProjects = (): FeedState<Project> => feed.use()

@@ -2,7 +2,6 @@ import { api } from './client'
 import type {
   AppInfo,
   Project,
-  ProjectStatus,
   Usage,
 } from './types'
 
@@ -14,15 +13,8 @@ interface ProjectOut {
   paused?: boolean
   budget_usd?: number | null
   created_at?: string
-  /** Its limits, and the plan once there is one: a step names the team that does it. */
-  caps?: { plan?: ReadonlyArray<{ dept?: string | null }> | null } | null
-}
-
-/** The backend's 8 project statuses → the sidebar's 3 status dots. */
-export function mapStatus(status: string, paused: boolean): ProjectStatus {
-  if (paused || status === 'awaiting_approval') return 'attention'
-  if (status === 'running' || status === 'planning' || status === 'reviewing') return 'running'
-  return 'idle' // done, done_with_open_items, stopped, failed
+  teams?: number
+  waiting?: number
 }
 
 /** The size of the page `GET /api/projects` answers when no `limit` is sent (api/projects.py `limit: int = 50`). A full first page means there may be more. */
@@ -56,9 +48,10 @@ export async function fetchProjects(): Promise<Project[]> {
   return all.map((r) => ({
     id: r.id,
     name: r.title?.trim() || 'Untitled project',
-    status: mapStatus(r.status, Boolean(r.paused)),
     state: r.status,
-    teams: new Set((r.caps?.plan ?? []).flatMap((step) => step.dept || [])).size,
+    paused: r.paused === true,
+    teams: r.teams ?? 0,
+    waiting: r.waiting ?? 0,
   }))
 }
 

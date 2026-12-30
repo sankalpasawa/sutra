@@ -10,7 +10,7 @@ import type { MenuEntry } from '../ui/Menu'
 import { Popover } from '../ui/Popover'
 import { Kbd } from '../ui/controls'
 import { DeleteProject, NameBox } from './projectParts'
-import { tailOf } from './projectRows'
+import { isOpen, tailOf } from './projectRows'
 import type { ProjectRow } from './projectRows'
 import { teamState } from './teamState'
 import { MAX_SECTIONS, TOO_MANY_SECTIONS, cleanSectionName, groupProjects, isArchivedOnItsOwn, sectionOfTeam } from '../../api/sections'
@@ -34,8 +34,8 @@ const projects = (n: number): string => `${n} ${n === 1 ? 'project' : 'projects'
  *
  *    Studio            3    a section: press its name to fold it, "..." to rename, archive or delete it
  *      a project      ...   Open, Rename, Move to a section, Archive, Delete
- *    No section        4    the projects of several teams (`plans`, page `/project/<id>`: the server has no way to file, rename or archive one), then every
- *                           project in no section, newest first, every row (D724)
+ *    No section        4    the projects of several teams (`plans`, page `/project/<id>`: the server has no way to file, rename or archive one; their teams
+ *                           stand inside of them, projectRows.ts), then every project in no section, newest first, every row (D724)
  *    + New section
  *    Archived          2    opens a list: each one can be opened, brought back or deleted
  *
@@ -235,7 +235,7 @@ export function SidebarProjects({ teams, plans = [], teamsStatus, reload }: { te
 
   const plan = (p: ProjectRow): ReactElement => (
     <div key={p.id} className="sb-line">
-      <NavLink to={p.to} title={`${p.name}: ${p.word}`} className={({ isActive }) => `projrow${isActive ? ' active' : ''}`}>
+      <NavLink to={p.to} title={`${p.name}: ${p.word}`} className={`projrow${isOpen(p, pathname) ? ' active' : ''}`}>
         <Mark state={p.state} size={14} label={p.word} />
         {label(p.name)}
       </NavLink>

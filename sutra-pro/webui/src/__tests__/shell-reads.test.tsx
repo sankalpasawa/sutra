@@ -7,7 +7,7 @@ import { errorEnvelope, routeFetch, type Harness } from '../test/liveHarness'
  *  project event) and the attention count (GET /api/needs-you). A failed read leaves the list empty and the count at 0: there is no
  *  sample project and no sample number to fall back to. */
 
-const PLAN = { id: 'prj_0a1b2c3d4e5f', title: 'Launch plan', status: 'running', paused: false, created_at: '2026-12-01T09:00:00Z' }
+const PLAN = { id: 'prj_0a1b2c3d4e5f', title: 'Launch plan', status: 'running', paused: false, teams: 3, waiting: 0, created_at: '2026-12-01T09:00:00Z' }
 const PLAN2 = { id: 'prj_1b2c3d4e5f60', title: 'Pricing page', status: 'awaiting_approval', paused: false, created_at: '2026-12-02T09:00:00Z' }
 
 let net: Harness
@@ -22,15 +22,26 @@ describe('useProjects', () => {
     let rows: unknown[] = [PLAN]
     net = routeFetch({ 'GET /api/projects': () => rows as object })
     const { result } = renderHook(() => useProjects())
-    expect(result.current.projects).toEqual([]) // nothing before the first answer, never a sample project
-    await waitFor(() => expect(result.current.projects).toEqual([{ id: PLAN.id, name: 'Launch plan', status: 'running', state: 'running', teams: 0 }]))
+    expect(result.current.rows).toEqual([]) // nothing before the first answer, never a sample project
+    await waitFor(() => expect(result.current.rows).toEqual([{ id: PLAN.id, name: 'Launch plan', state: 'running', paused: false, teams: 3, waiting: 0 }]))
     expect(net.streams()).toEqual(['/api/events'])
 
     rows = [PLAN2, PLAN]
     act(() => net.emit('project.created', {}))
-    await waitFor(() => expect(result.current.projects.map((p) => p.id)).toEqual([PLAN2.id, PLAN.id]))
-    expect(result.current.projects[0].status).toBe('attention') // awaiting approval shows as "needs you"
+    await waitFor(() => expect(result.current.rows.map((p) => p.id)).toEqual([PLAN2.id, PLAN.id]))
     expect(net.calls().map((c) => `${c.method} ${c.url}`)).toEqual(['GET /api/projects', 'GET /api/projects'])
+  })
+
+  it('reads again when something begins to wait for you or is answered, once however many parts of the page show the list', async () => {
+    let waiting = 0
+    net = routeFetch({ 'GET /api/projects': () => [{ ...PLAN, waiting }] })
+    const { result } = renderHook(() => [useProjects(), useProjects()] as const)
+    await waitFor(() => expect(result.current[1].rows[0]?.waiting).toBe(0))
+    for (waiting of [1, 0]) {
+      act(() => net.emit('needs_you.changed', {}))
+      await waitFor(() => expect(result.current[0].rows[0]?.waiting).toBe(waiting))
+    }
+    expect(net.calls()).toHaveLength(3)
   })
 
   it('stays empty when GET /api/projects fails: no sample project', async () => {
@@ -38,7 +49,7 @@ describe('useProjects', () => {
     const { result } = renderHook(() => useProjects())
     await waitFor(() => expect(net.calls()).toHaveLength(1))
     await act(async () => {})
-    expect(result.current.projects).toEqual([])
+    expect(result.current.rows).toEqual([])
   })
 })
 

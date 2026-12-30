@@ -82,7 +82,7 @@ export function StartScreen(): ReactElement {
   }, [making, navigate])
 
   const mine = teams.filter((t) => !isArchivedTeam(doc, t.id))
-  const plans = shownPlans(useProjects().projects)
+  const plans = shownPlans(useProjects().rows)
   const team = teams.find((t) => t.id === pick)
   // the project was picked before another page was looked at, and is gone since
   const gone = pick !== '' && status === 'ready' && !mine.some((t) => t.id === pick)

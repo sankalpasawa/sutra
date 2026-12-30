@@ -10,7 +10,7 @@ import { UndoToast } from '../ui/Toast'
 import { FindDialog } from './FindDialog'
 import { primaryNav } from './nav'
 import { SidebarProjects } from './SidebarProjects'
-import { rowOfTeam, shownPlans } from './projectRows'
+import { isOpen, placed, rowOfTeam } from './projectRows'
 import type { ProjectRow } from './projectRows'
 import { ThemeToggle } from './ThemeToggle'
 import { useProjects } from '../../hooks/useProjects'
@@ -58,9 +58,9 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
   const [peeking, setPeeking] = useState(false)
   const [finding, setFinding] = useState(false)
   const teams = useTeamList()
-  const { projects } = useProjects()
-  const plans = useMemo(() => shownPlans(projects), [projects])
+  const projects = useProjects()
   const { doc, undo } = useSectionsStore()
+  const { plans, alone } = useMemo(() => placed(projects.rows, teams.teams, doc, projects.status === 'loading'), [projects, teams.teams, doc])
   const waiting = useNeedsYouCount()
   const location = useLocation()
   const rail = useRef<HTMLElement>(null)
@@ -165,7 +165,7 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
             <span className="label">{item.label}</span>
           </NavLink>
         ))}
-        <SidebarProjects teams={teams.teams} plans={plans} teamsStatus={teams.status} reload={teams.reload} />
+        <SidebarProjects teams={alone} plans={plans} teamsStatus={teams.status} reload={teams.reload} />
       </div>
       <div className="sidebar-foot">
         <NavLink to="/settings" className={cls(location.pathname === '/logs' ? 'navrow active' : 'navrow')}>
@@ -185,8 +185,8 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
   )
   const strip = (): ReactElement => {
     // the project that is open, those that need you or are at work, then the newest
-    const rank = (r: ProjectRow): number => (location.pathname === r.to ? 0 : r.state === 'ask' ? 1 : r.state === 'live' ? 2 : 3)
-    const shown = [...teams.teams.filter((t) => !isArchivedTeam(doc, t.id)).map(rowOfTeam), ...plans]
+    const rank = (r: ProjectRow): number => (isOpen(r, location.pathname) ? 0 : r.state === 'ask' ? 1 : r.state === 'live' ? 2 : 3)
+    const shown = [...alone.filter((t) => !isArchivedTeam(doc, t.id)).map(rowOfTeam), ...plans]
       .map((t, i) => ({ t, i }))
       .sort((a, b) => rank(a.t) - rank(b.t) || a.i - b.i)
       .slice(0, room)
@@ -199,7 +199,7 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
         {iconLink('/attention', 'Attention', 'bell', count)}
         <hr />
         {shown.map(({ t }) => (
-          <NavLink key={t.id} to={t.to} className={cls('iconbtn')} aria-label={`${t.name}: ${t.word}`} title={`${t.name}: ${t.word}`}>
+          <NavLink key={t.id} to={t.to} className={`iconbtn${isOpen(t, location.pathname) ? ' active' : ''}`} aria-label={`${t.name}: ${t.word}`} title={`${t.name}: ${t.word}`}>
             <Mark state={t.state} size={14} />
           </NavLink>
         ))}

@@ -87,9 +87,9 @@ export function FindDialog({ teams, plans = [], waiting, onClose }: { teams: Tea
       ...settingsNav.flatMap((g) => g.pages.map((p) => ({ key: p.to, sign: sign(p.icon), head: p.label, sub: (p.to === USAGE && spent) || (p.to === ENGINE ? 'how the teams work' : g.group), to: p.to }))),
     ]
     if (words.length === 0) {
-      const lately = readIds(RECENT_KEY).flatMap((id) => all.filter((t) => t.id === id))
+      const lately = readIds(RECENT_KEY).flatMap((id) => all.filter((t) => t.id === id)), apart = all.filter((t) => !plans.some((p) => p.inside?.includes(t.to)))
       return [
-        { name: lately.length ? 'Opened lately' : 'Projects', hits: (lately.length ? lately : all).slice(0, 4).map(project) },
+        { name: lately.length ? 'Opened lately' : 'Projects', hits: (lately.length ? lately : apart).slice(0, 4).map(project) },
         { name: 'Go to', hits: pages.filter((p) => FIRST.has(p.key)) },
         { name: 'Do', hits: [{ key: 'new', sign: sign('plus'), head: 'New project', sub: 'say what you want', to: '/' }] },
       ]

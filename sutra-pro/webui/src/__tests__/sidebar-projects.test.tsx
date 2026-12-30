@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { CLIENTS, INTERNAL, START, TEAMS, dept, mountSidebar, refuse, sec, wire } from '../test/sidebarKit'
 import type { Server } from '../test/sidebarKit'
 
+const SITE = 'prj_0a1b2c3d4e5f'
 let s: Server
 const mount = async (o: Parameters<typeof mountSidebar>[0] = {}): Promise<void> => void (s = await mountSidebar(o))
 const head = (name: string): HTMLElement => screen.getByRole('button', { name })
@@ -61,15 +62,71 @@ describe('the list', () => {
   })
 
   it('keeps every plan that works or waits, and only the five newest that ended', async () => {
-    const plan = (i: number, status: string) => ({ id: `prj_${String(i).padStart(12, '0')}`, title: `Plan ${i}`, status, paused: false, caps: { plan: [{ dept: 'p1' }, { dept: 'p2' }] } })
-    await mount({ plans: [...Array.from({ length: 7 }, (_, i) => plan(i, 'done')), plan(7, 'running')] })
-    expect(names(group('No section')).filter((n) => n.startsWith('Plan'))).toEqual(['Plan 0', 'Plan 1', 'Plan 2', 'Plan 3', 'Plan 4', 'Plan 7'])
+    const plan = (i: number, status: string, paused = false) => ({ id: `prj_${String(i).padStart(12, '0')}`, title: `Plan ${i}`, status, paused, teams: 2, waiting: 0 })
+    await mount({ plans: [...Array.from({ length: 7 }, (_, i) => plan(i, 'done')), plan(7, 'running'), plan(8, 'running', true)] })
+    expect(names(group('No section')).filter((n) => n.startsWith('Plan'))).toEqual(['Plan 0', 'Plan 1', 'Plan 2', 'Plan 3', 'Plan 4', 'Plan 7', 'Plan 8'])
+    expect(screen.getByRole('link', { name: /Plan 8/ })).toHaveAttribute('title', 'Plan 8: Paused')
   })
 
   it('leaves out a plan that ended without giving work to several teams: it has nothing to show, or its one team stands there', async () => {
-    const plan = (title: string, status: string, caps: object) => ({ id: `prj_${title.toLowerCase().padEnd(12, '0')}`, title, status, paused: false, caps })
-    await mount({ plans: [plan('Unplanned', 'stopped', {}), plan('Single', 'done', { plan: [{ dept: 'p1' }, { dept: 'p1' }, { dept: null }] }), plan('Fresh', 'planning', {})] })
+    const plan = (title: string, status: string, teams: number) => ({ id: `prj_${title.toLowerCase().padEnd(12, '0')}`, title, status, paused: false, teams, waiting: 0 })
+    await mount({ plans: [plan('Unplanned', 'stopped', 0), plan('Single', 'done', 1), plan('Fresh', 'planning', 0)] })
     expect(names(group('No section'))).toEqual(['Fresh', 'Hiring plan', 'Landing page'])
+  })
+
+  it('a project in which a question waits says so, and says how it stands again once it is answered', async () => {
+    let waiting = 1
+    await mount({ over: { 'GET /api/projects': () => [{ id: SITE, title: 'Website', status: 'running', paused: false, teams: 2, waiting }] } })
+    await waitFor(() => expect(screen.getByRole('link', { name: /Website/ })).toHaveAttribute('title', 'Website: Needs your answer'))
+    waiting = 0
+    act(() => s.h.emit('needs_you.changed', {}))
+    await waitFor(() => expect(screen.getByRole('link', { name: /Website/ })).toHaveAttribute('title', 'Website: Being made'))
+  })
+
+  it('a team that waits for a permission of its project needs you too, and the other teams do not', async () => {
+    await mount({ over: { 'GET /api/needs-you': [{ dept_id: null, approval: { depts: ['p1'] } }] } })
+    await waitFor(() => expect(screen.getByRole('link', { name: /Landing page/ })).toHaveAttribute('title', 'Landing page: Needs your answer'))
+    expect(screen.getByRole('link', { name: /Hiring plan/ })).toHaveAttribute('title', 'Hiring plan: Not started yet')
+  })
+
+  describe('the teams of a project of several teams', () => {
+    const site = (over: object = {}) => ({ id: SITE, title: 'Website', status: 'running', paused: false, teams: 3, waiting: 0, ...over })
+    const rows = TEAMS.map((t) => ({ ...t, project_id: SITE }))
+
+    it('stand inside of it, and one that you filed stays where you put it; the counts and the strip agree', async () => {
+      await mount({ ready: false, rows, plans: [site()] })
+      await screen.findByText('Website')
+      expect(names(group('No section'))).toEqual(['Website'])
+      expect(within(group('No section')).getByLabelText('1 project')).toBeInTheDocument()
+      expect(names(group('Clients'))).toEqual(['Inbox agent'])
+    })
+
+    it('light its row while the page of one of them is open', async () => {
+      await mount({ ready: false, rows, plans: [site()], at: '/team/p1' })
+      await waitFor(() => expect(screen.getByRole('link', { name: /Website/ })).toHaveClass('active'))
+      expect(names(group('No section'))).toEqual(['Website'])
+    })
+
+    it('stand on their own again once the project has no row, and when the projects cannot be read', async () => {
+      const gone = Array.from({ length: 5 }, (_, i) => site({ id: `prj_00000000000${i}`, title: `Plan ${i}`, status: 'done' }))
+      await mount({ rows, plans: [...gone, site({ status: 'done' })] })
+      expect(names(group('No section')).slice(5)).toEqual(['Hiring plan', 'Landing page'])
+      cleanup()
+      s.h.restore()
+      await mount({ rows, over: { 'GET /api/projects': refuse(500, 'no') } })
+      expect(names(group('No section'))).toEqual(['Hiring plan', 'Landing page'])
+    })
+
+    it('are found by their name in Find, which lists the project and not them before you type', async () => {
+      await mount({ ready: false, rows, plans: [site()], over: { 'GET /api/limits': refuse(500, 'no'), 'GET /api/find?q=Landing': { teams: [], messages: [] }, 'GET /api/vault/search?q=Landing&offset=0&limit=6': { documents: [] } } })
+      await screen.findByText('Website')
+      fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+      const list = within(screen.getByRole('dialog', { name: 'Find' })).getByRole('group', { name: 'Projects' })
+      expect(within(list).getAllByRole('option').map((o) => o.textContent)).toEqual([expect.stringContaining('Inbox agent'), expect.stringContaining('Website')])
+      fireEvent.change(screen.getByRole('combobox'), { target: { value: 'Landing' } })
+      expect(screen.getByRole('option', { name: /Landing page/ })).toBeInTheDocument()
+      expect(await screen.findByText('1 found')).toBeInTheDocument()
+    })
   })
 
   it('says that projects come here when there is none', async () => {
