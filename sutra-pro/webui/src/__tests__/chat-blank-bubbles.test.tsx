@@ -1,8 +1,8 @@
 /** No empty bubble, ever: <LiveChat> mounted on the served path (LIVE, real fetch table by EXACT url, SSE frames pushed in).
  *  Every stored shape of the brief's table is stored in one chat; no drawn message may hold nothing but its face and its time,
  *  and a message with nothing to show is not drawn at all. The live turn (rows 15-19) is driven with `chat.partial` and
- *  `chat.live` frames. Nothing here starts a run or a model call: every URL is a GET. */
-import { act, render, screen, waitFor } from '@testing-library/react'
+ *  `chat.live` frames. Nothing here starts a run or a model call: the one write is the stop. */
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { routeFetch } from '../test/liveHarness'
 import type { Harness, RouteTable } from '../test/liveHarness'
@@ -17,6 +17,7 @@ let h: Harness
 const table = (messages: ChatMessageFull[]): RouteTable => ({
   [`GET /api/chats/${SID}`]: sessionWire({ id: SID, kind: 'department', node_id: 'web-design' }),
   [`GET /api/chats/${SID}/messages?after=0&limit=200`]: { messages, next_after: messages.at(-1)?.id ?? 0 },
+  [`POST /api/chats/${SID}/direct/stop`]: { session_id: SID, stopped: true },
 })
 
 async function mount(messages: ChatMessageFull[]): Promise<HTMLElement> {
@@ -178,5 +179,12 @@ describe('the live turn: one line that says it is working, and a finished agent 
     partial({ who: 'Audit', delta: '', reset: true, done: true })
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop the answer' })).toBeNull())
     expect(root.querySelector('[aria-live]')).toBeNull()
+  })
+
+  it('"Stop the answer" asks the server to stop this chat, once', async () => {
+    await mount([])
+    partial({ who: 'Audit', delta: 'Working on it', reset: true })
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop the answer' }))
+    await waitFor(() => expect(h.calls().filter((c) => c.method === 'POST').map((c) => c.url)).toEqual([`/api/chats/${SID}/direct/stop`]))
   })
 })
