@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactElement, Ref } from 'react'
 import { Icon } from '../../components/ui/Icon'
 import { useMotion } from '../../lib/theme'
@@ -10,12 +10,10 @@ import type { OpenFiles } from './picture'
 import { Stage } from './stage'
 import type { Host, Inset } from './stage'
 import { forgetWidths } from './text'
+import { useCanvas } from './useCanvas'
 import { usePointer } from './usePointer'
 import { ZoomButtons, zoomKey } from './ZoomButtons'
 import './nest.css'
-
-// Three.js is a chunk of its own: it is fetched when the first picture is drawn.
-const NestCanvas = lazy(() => import('./NestCanvas'))
 
 export interface NestControls {
   /** Lights the circle that is pointed at in a list beside the picture ('' for none). */
@@ -176,9 +174,10 @@ export function NestScene(p: NestSceneProps): ReactElement {
     e.stopPropagation()
   }
 
+  const [NestCanvas, fetchAgain] = useCanvas()
   const list = <NestList tree={p.tree} at={p.picked || p.at} onStep={(id) => p.onStep(id, false)} onOpen={p.onOpen} onFiles={p.onFiles} onShown={p.onList} />
   return (
-    <WebGLBoundary fallback={list}>
+    <WebGLBoundary fallback={list} onAgain={fetchAgain}>
       <div
         ref={box}
         className="nest"

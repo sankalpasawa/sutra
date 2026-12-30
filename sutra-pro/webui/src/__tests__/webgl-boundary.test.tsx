@@ -1,8 +1,10 @@
 /** A picture that could not be drawn says so over what stands in its place, and is drawn again when the owner asks. */
 import { fireEvent, render, screen } from '@testing-library/react'
+import { Suspense } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { NestList } from '../three/nest/NestList'
 import type { NestCircle } from '../three/nest/circle'
+import { refetchable } from '../three/nest/useCanvas'
 import { WebGLBoundary } from '../three/WebGLBoundary'
 
 const one = (id: string, over: Partial<NestCircle> = {}): NestCircle => ({ id, name: id, tag: '', state: 'done', word: 'ready', done: 0, total: 1, files: 0, fileWord: '', kids: [], ...over })
@@ -30,6 +32,30 @@ describe('a picture that could not be drawn', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show it again' }))
     expect(screen.getByText('The circles')).toBeInTheDocument()
     expect(shown).toHaveBeenLastCalledWith(false)
+    vi.restoreAllMocks()
+  })
+
+  it('whose part did not arrive is fetched again by the press, also where it opens later', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const load = vi.fn().mockRejectedValueOnce(new Error('the app was closed')).mockResolvedValue({ default: () => <p>The circles</p> })
+    const usePart = refetchable(load)
+    const Picture = (): JSX.Element => {
+      const [Part, again] = usePart()
+      return (
+        <WebGLBoundary fallback={null} onAgain={again}>
+          <Suspense fallback={null}>
+            <Part />
+          </Suspense>
+        </WebGLBoundary>
+      )
+    }
+    const { unmount } = render(<Picture />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Show it again' }))
+    expect(await screen.findByText('The circles')).toBeInTheDocument()
+    unmount()
+    render(<Picture />)
+    expect(await screen.findByText('The circles')).toBeInTheDocument()
+    expect(load).toHaveBeenCalledTimes(2)
     vi.restoreAllMocks()
   })
 })

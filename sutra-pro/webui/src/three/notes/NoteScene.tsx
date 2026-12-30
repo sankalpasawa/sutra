@@ -1,17 +1,15 @@
-import { lazy, Suspense, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Suspense, useCallback, useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import type { KeyboardEvent, ReactElement, ReactNode, Ref } from 'react'
 import { useMotion } from '../../lib/theme'
 import { ZoomButtons, zoomKey } from '../nest/ZoomButtons'
 import type { Inset } from '../nest/stage'
+import { useCanvas } from '../nest/useCanvas'
 import { usePointer } from '../nest/usePointer'
 import { WebGLBoundary } from '../WebGLBoundary'
 import type { NoteMap } from './noteMap'
 import { NoteStage } from './noteStage'
 import '../nest/nest.css'
 import './notes.css'
-
-// Three.js is a chunk of its own: it is fetched when the first picture is drawn.
-const Paper = lazy(() => import('../nest/NestCanvas'))
 
 export interface NoteControls {
   /** Names the note that is pointed at in a list beside the picture ('' for none). */
@@ -81,8 +79,9 @@ export function NoteScene({ map, label, width, height, inset, picked = '', lit =
     e.preventDefault()
   }
 
+  const [Paper, fetchAgain] = useCanvas()
   return (
-    <WebGLBoundary fallback={fallback}>
+    <WebGLBoundary fallback={fallback} onAgain={fetchAgain}>
       <div
         ref={box}
         className={`nm${still ? ' still' : ''}`}
