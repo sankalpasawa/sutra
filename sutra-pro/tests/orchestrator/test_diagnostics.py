@@ -12,6 +12,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from orchestrator.test_chart_store import Env
 
+from sutra_app.orchestrator import run_before
 from sutra_app.orchestrator.api import diagnostics as diagnostics_api
 from sutra_app.orchestrator.api.deps import install_error_handlers, redacted_response_class
 from sutra_app.orchestrator.diagnostics import diagnose_run, fingerprint, overview, read_folder
@@ -396,6 +397,26 @@ def test_without_the_folder_of_the_run_before_it_nobody_says_how_many_questions_
     shutil.rmtree(tmp_path / "j2-20261130-090000-aaaa")
     d = diagnose_run(_task("stopped"), "Web", folder)
     assert d["run"]["questions"] is None and d["run"]["goes_on_from"]["there"] == 1 and d["run"]["goes_on_from"]["task_id"] is None
+
+
+def test_a_run_that_only_got_the_files_of_an_earlier_one_began_anew():
+    said = {"t": "say", "who": "system", "text": "Continuing from run j2-20261130-090000-aaaa: the team keeps its charter."}
+    events = lambda seed: {"events.jsonl": [{"t": "run.started", "seed": seed}, said]}
+    assert run_before.goes_on_from(events("rehydrated")) == "j2-20261130-090000-aaaa" and run_before.goes_on_from(events("files")) is None
+
+
+def test_a_run_that_broke_off_before_its_own_summary_shows_nothing_of_the_earlier_one(tmp_path):
+    folder = _continued(tmp_path)
+    shutil.copy(tmp_path / "j2-20261130-090000-aaaa" / "summary.json", folder / "summary.json")      # the copy that it began with
+    rec = {"events.jsonl": [], "summary.json": json.loads((folder / "summary.json").read_text(encoding="utf-8"))}
+    assert run_before.own_record(rec, folder, "j2-20261130-090000-aaaa")["summary.json"] == {"done_when": []}
+
+
+def test_what_this_run_worked_on_again_was_not_taken_over():
+    flow = {"id": "W-1", "status": "done"}
+    assert run_before.taken_over(flow, [{"t": "step", "step": "W-1", "status": "filed"}, {"t": "usage", "fn": "W-2", "step": "W-2"}, {"t": "step", "step": "W-2", "status": "running"}])
+    assert not run_before.taken_over(flow, [{"t": "usage", "fn": "W-1"}]) and not run_before.taken_over(flow, [{"t": "step", "step": "W-1", "status": "running"}])
+    assert not run_before.taken_over({"id": "W-1", "status": "running"}, [])                          # it was not finished
 
 
 # ---- the last check: the Reviewer decides, and a point has one of four words ------------------------------------------------------------

@@ -63,6 +63,14 @@ def test_an_unknown_workflow_is_404_and_a_file_outside_the_run_is_not_read(api):
     assert api(files(**{"workflows.json": [out]}), "/api/workflow?id=W-2").json()["lines"] == {}
 
 
+def test_a_file_that_the_record_names_outside_of_the_run_is_not_read(api, fake_services):
+    outside = fake_services.data_dir / "departments" / "web" / "runs" / "secret.txt"
+    outside.parent.mkdir(parents=True, exist_ok=True)
+    outside.write_text("one\ntwo\n", encoding="utf-8")
+    rows = "".join(json.dumps({"workflow": "W-2", "file": f, "size": 1}) + "\n" for f in ("rules.py", "../secret.txt"))
+    assert api(files(**{"workflow_artifacts.jsonl": rows}), "/api/workflow?id=W-2").json()["lines"] == {"rules.py": 3, "../secret.txt": None}
+
+
 PRICED = {"t": "10:00:05", "who": "priority", "text": "@W-2 Budget check: within limits.", "auto": True}      # a line of the Budget Manager: it answers nobody
 
 
@@ -76,6 +84,11 @@ def test_decisions_are_the_questions_the_team_answered_itself_and_what_the_plan_
     got = api(files(**{"chat.jsonl": "".join(json.dumps(x) + "\n" for x in chat), "realization.json": plan}), "/api/decisions").json()["decisions"]
     assert got == [{"id": "answer-3", "kind": "answer", "t": "10:00:03", "text": "Monday", "about": "Which day starts a week?", "workflow": ""},
                    {"id": "fact-0", "kind": "fact", "t": "", "text": "nine to five", "about": "the opening hours", "workflow": "W-2"}]
+
+
+def test_only_a_question_of_identity_is_answered_in_your_place(api):
+    chat = [{"meta": True}, {"id": 2, "t": "10:00:02", "who": "priority", "text": "May it cost more?", "pause": "budget"}, {"id": 3, "t": "10:00:03", "who": "user", "text": "Yes", "auto": True}]
+    assert api(files(**{"chat.jsonl": "".join(json.dumps(x) + "\n" for x in chat)}), "/api/decisions").json() == {"decisions": []}
 
 
 def test_a_team_without_a_run_decided_nothing(fake_services):
@@ -104,3 +117,10 @@ def test_a_file_that_was_changed_in_the_project_folder_is_read_as_it_is_there_an
         return client.get("/api/your-file", params={"dept": "web", "run": ref.run_id, "name": name})
     assert get("price.py").json() == {"name": "price.py", "text": "two\n"}
     assert [get(name).status_code for name in ("rules.py", "secret.txt", "../project/secret.txt", "")] == [404] * 4
+    # the list lies in the folder of the project, where the programs of a team can write: a path in it that leads out is not read either
+    (tmp_path / "outside.txt").write_text("no", encoding="utf-8")
+    listed = folder.joinpath(*export.MANIFEST_PARTS)
+    manifest = json.loads(listed.read_text(encoding="utf-8"))
+    manifest["files"]["../outside.txt"] = "0" * 64
+    listed.write_text(json.dumps(manifest), encoding="utf-8")
+    assert "../outside.txt" in export.folder_changed(run_dir, ref.run_id)["files"] and get("../outside.txt").status_code == 404

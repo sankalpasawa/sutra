@@ -85,7 +85,7 @@ def test_a_workflow_names_the_files_of_its_plan_before_it_begins(run):
 def test_the_pieces_of_a_cut_are_a_group_and_a_workflow_kept_whole_is_none(run):
     rows = [wf("W-1", "wording"), wf("W-2", "email"), wf("W-3", "message"), wf("W-4", "send"), wf("W-5", "wording", revises="W-1", cycle=2)]
     plan = {"rounds": [{"round": 0, "changes": [{"workflow": "message", "remedy": "opened, 5 checkable parts: cut (R8)", "pieces": ["wording", "email", "message"]},
-                                                {"workflow": "send", "remedy": "opened, 4 checkable parts: kept whole: one result"}]}, {"round": 1, "changes": None}]}
+                                                {"workflow": "send", "remedy": "opened, 4 checkable parts: kept whole: one result", "pieces": ["send"]}]}, {"round": 1, "changes": None}]}
     m, _ = run(rows, plan=plan)
     assert m["groups"] == [{"id": "in:W-3", "name": "message", "workflow": "W-3", "holds": ["W-1", "W-2", "W-3"]}]
 

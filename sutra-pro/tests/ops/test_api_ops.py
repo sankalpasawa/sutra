@@ -7,6 +7,7 @@ with SQL at times the test chooses, and `usage_report` is called with a fixed "n
 import io
 import json
 import logging
+import os
 import sys
 import tarfile
 import time
@@ -611,6 +612,15 @@ def test_a_safe_copy_is_made_on_request_and_the_newest_one_is_told(done):
     with tarfile.open(made[0]) as archive:
         names = archive.getnames()
     assert "db.sqlite3" in names and "MANIFEST.json" in names and not [n for n in names if n.endswith(".env")]
+
+
+def test_of_several_safe_copies_the_newest_is_told(done):
+    folder = done.app.state.services.settings.data_dir / "backups"
+    folder.mkdir()
+    for name, at in (("a", 100), ("b", 300), ("c", 200)):
+        (folder / f"sutra-pro-backup-{name}.tar.gz").write_bytes(b"x")
+        os.utime(folder / f"sutra-pro-backup-{name}.tar.gz", (at, at))
+    assert done.client.get("/api/ops/backup").json()["last"]["at"] == iso_z(300)
 
 
 def test_the_command_that_brings_a_copy_back_is_the_one_of_this_install(monkeypatch):

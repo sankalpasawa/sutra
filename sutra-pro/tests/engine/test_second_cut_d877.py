@@ -117,7 +117,7 @@ def test_the_change_row_names_the_pieces_of_a_cut_and_of_nothing_else(monkeypatc
     monkeypatch.setattr(R, "from_inside", lambda reply, folder: reply)
     broken = cut(row("Lost", (1,), file="one.x"), row("Big", (2,), file="big.x"))["splits"]
     sound = cut(row("One", (1,), file="one.x"), row("Big", (2,), ("One",), "big.x"))["splits"]
-    whole = [{"workflow": "Reader", "whole": "one result", "workflows": []}]
+    whole = [{"workflow": "Reader", "whole": "one result", "workflows": [{"name": "Reader"}]}]      # one piece is no cut
     refused = cut(row("Reader", (4,), file="lost.x"), row("Small", (), (), "small.x"), workflow="Small")["splits"]
     replies = [{"splits": broken + sound + whole + refused}, {"splits": refused}]
     s = R.Session.__new__(R.Session)
