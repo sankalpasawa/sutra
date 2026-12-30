@@ -67,6 +67,10 @@ describe('one word and one sentence', () => {
     expect(says({ made: [flow('W-1'), flow('W-2')], nodes: { [LAUNCH]: { state: 'done' } }, pages: idle }).slice(0, 2)).toEqual(['Working', 'The work is being checked.'])
     expect(says({ nodes: { [LAUNCH]: { state: 'done' } }, pages: idle })[1]).toBe('The next work is being handed out.')
   })
+  it('a team at work whose page could not be read is not taken for built', () => {
+    const f = facts({ words: [flow('W-1')], made: [], nodes: { [LAUNCH]: { state: 'done' } }, pages: null })
+    expect(projectStanding({ ...f, lost: [PAGES] }).h1).toBe('Pages is at work.')
+  })
   it('a question counts the workflows that wait, and says that the rest goes on', () => {
     const pages = teamState({ ...TEAM.pages, state: { ...TEAM.pages.state, paused: { kind: 'fact', msg: 7, workflow: 'W-2', questions: [{ question: QUESTION.text, options: [] }] } } })
     expect(says({ over: { questions: [QUESTION] }, pages })).toEqual(['Needs you', '1 of 4 workflows needs you.', '3 are built. Everything that does not wait for your answer goes on.'])

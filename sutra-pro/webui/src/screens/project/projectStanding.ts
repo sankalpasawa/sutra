@@ -126,7 +126,8 @@ export function projectStanding(f: Facts): Standing {
   const plans = working.filter((n) => (nest.byId.get(n.id)?.total ?? 0) === 0 && !lost.includes(n.id))
   if (crew > 0) return say('working', 'live', 'Working', `${several(crew, 'builder')} ${crew === 1 ? 'is' : 'are'} at work.`, `${loss}${built} Nothing needs you.`)
   if (plans.length > 0) return say('working', 'live', 'Working', `${listed(plans.map((n) => names.get(n.id) as string))} ${plans.length === 1 ? 'plans its' : 'plan their'} work.`, `${loss}${built} Nothing needs you.`)
-  // all of it is built and a team is still at work: its Reviewer has it
-  if (step === 3 && working.length > 0) return say('working', 'live', 'Working', 'The work is being checked.', `${loss}${built}`)
-  return say('working', 'live', 'Working', working.some((n) => lost.includes(n.id)) ? `${listed(working.map((n) => names.get(n.id) as string))} ${working.length === 1 ? 'is' : 'are'} at work.` : working.length ? 'The next work is being handed out.' : 'The next team is about to begin.', `${loss}${built}`)
+  const unread = working.some((n) => lost.includes(n.id))
+  // all of it is built and a team is still at work: its Reviewer has it. A team that could not be read may still be building
+  if (step === 3 && working.length > 0 && !unread) return say('working', 'live', 'Working', 'The work is being checked.', `${loss}${built}`)
+  return say('working', 'live', 'Working', unread ? `${listed(working.map((n) => names.get(n.id) as string))} ${working.length === 1 ? 'is' : 'are'} at work.` : working.length ? 'The next work is being handed out.' : 'The next team is about to begin.', `${loss}${built}`)
 }
