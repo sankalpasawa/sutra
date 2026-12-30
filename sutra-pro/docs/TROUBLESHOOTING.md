@@ -45,9 +45,9 @@ Each entry: what you see, what the app did about it, what you do.
 - **Do:** Retry starts a fresh run (it does not resume the broken one); the new run is told how the earlier attempts ended, which done-when items their audit had met, what they left open and the end of a crash's error log. Look at `run.stderr.log` and `trace.jsonl` in the run folder. A run that went silent for 30 seconds is flagged on its step node; the server settles it at the next start.
 
 ### F8 The app was closed while teams worked
-- **You see:** after the next start, the team chat offers to continue; the node is dashed "left open".
-- **The app:** live runs were stopped cleanly (the work so far is kept), or, after a crash of the server itself, settled at the next start.
-- **Do:** press **Go on** on the team's page; the next run starts from the old records. No data is lost either way (see [OPERATIONS.md](OPERATIONS.md), section 2).
+- **You see:** after the next start, the team's page says "The app was closed while it ran." and offers **Go on**. The teams of a project of several teams go on by themselves, and the company's chat says so.
+- **The app:** live runs were stopped cleanly, or, after a crash of the server itself or a power cut, settled at the next start. The plan and what was built stay; what was in the middle of being built is done again.
+- **Do:** press **Go on** on the page of a team that works alone; the next run starts from the old records. For a project of several teams there is nothing to do, except to answer a question that stood open: it is asked again. No data is lost either way (see [OPERATIONS.md](OPERATIONS.md), section 2).
 - **A request you had just sent in the org chat:** if the app stopped before Sutra answered it, the bubble comes back marked as failed with Retry, and Sutra says "The app stopped before I finished your request. Please try again." Press Retry (it runs your newest request again), or send it again. Check the org chart first when the request was about changing it: a change made before the stop stays.
 
 ### F9 A bad line in a run's event file
