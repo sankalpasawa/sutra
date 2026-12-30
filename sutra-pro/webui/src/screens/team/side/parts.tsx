@@ -35,14 +35,14 @@ export const Did = ({ at, icon, now, note, children }: { at: string; icon: IconN
 )
 
 /** One thing that a workflow has to meet. */
-export const CheckRow = ({ check }: { check: FlowCheck }): ReactElement => (
-  <li className="rs-check">
+export const CheckRow = ({ check, as: Box = 'li' }: { check: FlowCheck; as?: 'li' | 'div' }): ReactElement => (
+  <Box className="rs-check">
     <Mark state={check.met === null ? 'next' : check.met ? 'done' : 'bad'} size={15} label={check.met === null ? 'not run yet' : check.met ? 'passed' : 'failed'} />
     <span className="k-gr k-wrap">
       {check.text}
       {check.note && <span className="k-t13 k-m rs-note">{check.note}</span>}
     </span>
-  </li>
+  </Box>
 )
 
 /** One line about a file or a workflow, pressed to go there. */
@@ -77,7 +77,7 @@ export const FlowLine = ({ n, end, onOpen }: { n: NestNode; end?: ReactNode; onO
 export const Diamond = ({ made }: { made?: boolean }): ReactElement => <i className={`rs-dia${made ? ' made' : ''}`} aria-hidden="true" />
 
 /** A list under its small name. Past `most` lines the rest waits behind "N more". */
-export function Group({ name, most = 5, children }: { name: string; most?: number; children: readonly ReactElement[] }): ReactElement | null {
+export function Group({ name, most = 4, children }: { name: string; most?: number; children: readonly ReactElement[] }): ReactElement | null {
   const [all, setAll] = useState(false)
   if (children.length === 0) return null
   const shown = all || children.length <= most ? children.length : most - 1
@@ -86,7 +86,7 @@ export function Group({ name, most = 5, children }: { name: string; most?: numbe
       <span className="k-t12 k-m">{name}</span>
       <ul>
         {children.slice(0, shown)}
-        {shown < children.length && <Line sign={<Icon name="dots" size={14} />} words={`${children.length - shown} more`} onOpen={() => setAll(true)} />}
+        {shown < children.length && <Line sign={<Icon name="more" size={14} />} words={`${children.length - shown} more`} onOpen={() => setAll(true)} />}
       </ul>
     </div>
   )

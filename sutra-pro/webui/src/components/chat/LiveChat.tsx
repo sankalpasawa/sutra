@@ -148,7 +148,7 @@ function Chat({
   const who = (a: TeamAgent): string => (a.kind === 'function' ? (isJob(a.agent) ? JOB[a.agent] : a.label) : builder(a))
   const them: Speaker = home || !agent ? speaker : { kind: faceOf(agent.agent) ?? 'builder', no: numbers[agent.agent] }
   const title = home || !agent ? (home && name) || chat.session?.title || name || 'Chat' : who(agent)
-  const line = home ? status : agent ? (agent.kind === 'function' && isJob(agent.agent) ? ABOUT[agent.agent] : agent.title || agent.label) : 'An older chat'
+  const line = chat.live ? 'Is writing to you' : home ? status : agent ? (agent.kind === 'function' && isJob(agent.agent) ? ABOUT[agent.agent] : agent.title || agent.label) : 'An older chat'
 
   const talk = (a: TeamAgent): MenuItem => ({
     label: who(a),

@@ -9,7 +9,7 @@
  *  is usable it says so (`parsed: false`) and the view shows the raw text exactly as before: nothing is ever hidden, and the Raw tab is untouched.
  */
 
-import { BACKSTAGE, FUNCTION_PERSON, PERSONAS } from '../../screens/team/persona'
+import { JOB, isJob } from '../../lib/faces'
 
 /** One message of the call: `to` is who it is for ("You", "Priority", "W-4"), null when the call does not say. */
 export interface ReadableMessage {
@@ -65,16 +65,12 @@ const words = (s: string): string => {
 
 // ---------------------------------------------------------------- who
 
-/** The name the app shows for a role, with the agent's own name after it until the naming is settled: "Nora (Audit)", "Planner
- *  (Adaptation)". The Requester is "You"; a builder is its step ("W-14 Builder" -> "W-14"); an unknown role is shown as written. */
+/** The name the app shows for a role: its job ("audit" is the Reviewer). The Requester is "You"; a builder is its step ("W-14 Builder" -> "W-14"); an unknown role is shown as written. */
 export function who(role: string): string {
   const t = role.trim()
   const k = t.toLowerCase()
   if (k === 'you' || k.startsWith('requester')) return 'You'
-  const person = FUNCTION_PERSON[k]
-  if (person) return `${PERSONAS[person].name} (${words(k)})`
-  const back = BACKSTAGE[k]
-  if (back) return `${back.name} (${words(k)})`
+  if (isJob(k)) return JOB[k]
   const step = /^W-\d+\b/.exec(t)
   if (step) return step[0]
   return t

@@ -5,6 +5,7 @@ import { useCallSessions } from '../../hooks/useCallSessions'
 import { RING_EVENTS, useSessionFeed } from '../../hooks/useSessionFeed'
 import type { SessionFeed } from '../../hooks/useSessionFeed'
 import { SLOP, distance } from '../chat/scroll'
+import { JOB, faceOf, isJob } from '../../lib/faces'
 import { CopyButton } from '../ui/CopyButton'
 import { ConversationView, noneKept } from './ConversationView'
 import { RawView, matchTotal, rawLine, withheldText } from './RawView'
@@ -208,10 +209,9 @@ export function AgentSession({
   // ---- the header
   const ready = status === 'ready'
   const resolvedAgent = feed.resolved?.agent
-  const name = resolvedAgent?.label || feed.agent?.name || 'Claude session'
+  const key = resolvedAgent?.agent ?? ''
+  const name = isJob(key) ? JOB[key] : resolvedAgent?.label || feed.agent?.name || 'Claude session'
   const model = resolvedAgent?.effective?.model || feed.meta?.model || turns.find((t) => t.footer.model)?.footer.model || ''
-  const role = resolvedAgent?.kind || feed.agent?.kind || ''
-  const chip = [role, model].filter(Boolean).join(' · ')
   const state: SessionState | null = !ready ? null : feed.live ? 'running' : endedState(resolvedAgent?.state ?? agentState)
   const resume = feed.resume ? resumeCommand(feed.resume.cwd, feed.resume.session_id) : null
   const sid = feed.resolved?.sid ?? null
@@ -286,7 +286,8 @@ export function AgentSession({
     <section className={`agent-session as-${variant}`} aria-label="Claude session" data-mode={mode}>
       <SessionHeader
         name={name}
-        chip={chip}
+        face={faceOf(key || feed.agent?.name)}
+        chip={model}
         state={state}
         mode={mode}
         onMode={changeMode}

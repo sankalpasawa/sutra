@@ -1,8 +1,8 @@
 /** What the right column of a run asks the record for: one workflow with its checks and how it was made, and what the team decided without asking.
  *
- *    GET /api/workflow?dept=&id=W-3[&run=]     GET /api/decisions?dept=[&run=]
+ *    GET /api/workflow?dept=&id=W-3[&run=]     GET /api/decisions?dept=[&run=]     GET /api/your-file?dept=&name=[&run=]
  *
- *  Both read the run's own records and change nothing. */
+ *  They read and change nothing. */
 import { api, ApiError } from './client'
 import { deptOf } from './project'
 import type { ProjectRow } from './project'
@@ -142,4 +142,10 @@ export async function fetchEarlier(dept: string): Promise<EarlierRun[]> {
 function startedAt(id: string): string {
   const m = /^j2-(\d{4})(\d\d)(\d\d)-(\d\d)(\d\d)(\d\d)/.exec(id)
   return m ? `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}` : ''
+}
+
+/** A file of the run as you changed it in the project folder; only for a file that the run says you changed (`folder_changed`). */
+export async function fetchYourFile(dept: string, name: string, run?: string): Promise<string> {
+  const raw = await api.get<unknown>(`/api/your-file?dept=${enc(dept)}&name=${enc(name)}${ofRun(run)}`)
+  return isObj(raw) ? str(raw.text) : ''
 }

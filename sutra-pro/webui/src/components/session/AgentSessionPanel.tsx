@@ -1,8 +1,8 @@
 import { useEffect, useRef } from 'react'
 import type { KeyboardEvent, ReactElement, ReactNode } from 'react'
 import type { TeamAgent } from '../../api/chat'
-import { colorOfAgent } from '../../screens/project/agentCopy'
-import { Avatar } from '../ui/Avatar'
+import { JOB, faceOf, isJob } from '../../lib/faces'
+import { Face } from '../ui/Face'
 import { AgentSession } from './AgentSession'
 import { fmtCost, fmtCount, fmtStarted } from './format'
 import { agentStateWords, useLiveAgentRow } from './liveAgentRow'
@@ -71,6 +71,7 @@ export function AgentSessionPanel({
     }
   }
 
+  const name = isJob(agent.agent) ? JOB[agent.agent] : agent.label
   const eff = agent.effective ?? {}
   const model = [eff.provider, eff.model, eff.effort].filter(Boolean).join(' · ')
   const u = agent.usage
@@ -84,7 +85,7 @@ export function AgentSessionPanel({
         className={`as-dialog${aside ? ' has-aside' : ''}`}
         role="dialog"
         aria-modal="true"
-        aria-label={`${agent.label} session`}
+        aria-label={`${name}, session`}
         tabIndex={-1}
         ref={panelRef}
         onKeyDown={onKeyDown}
@@ -92,9 +93,9 @@ export function AgentSessionPanel({
       >
         <div className="as-facts">
           <div className="as-facts-head">
-            <Avatar initials={(agent.label.charAt(0) || '?').toUpperCase()} color={colorOfAgent(agent.agent)} size={28} />
-            <h2 className="as-facts-title trunc" title={agent.label}>
-              {agent.label}
+            <Face kind={faceOf(agent.agent) ?? 'builder'} size={28} />
+            <h2 className="as-facts-title trunc" title={name}>
+              {name}
             </h2>
           </div>
           {unlisted && (
@@ -103,7 +104,6 @@ export function AgentSessionPanel({
             </p>
           )}
           <dl className="as-facts-list">
-            <Fact label="Role" value={agent.kind === 'step' ? 'Step' : 'Function'} />
             <Fact label="State" value={agentStateWords(agent.state ?? '')} />
             <Fact label="Model" value={model} />
             <Fact label="Calls" value={calls} />

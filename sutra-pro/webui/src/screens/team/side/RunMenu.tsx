@@ -15,6 +15,7 @@ import { sectionsStore, useSectionsStore } from '../../../hooks/useSections'
 import { useTeamList } from '../../../hooks/useTeamList'
 import { knowsRoute, reportRoute } from '../../../lib/routes'
 import { useRun } from '../RunContext'
+import { flowsIn } from '../map/nest'
 import { StartOver } from './StartOver'
 
 const BUSY = 'It is at work. Stop it first.'
@@ -22,7 +23,7 @@ const BUSY = 'It is at work. Stop it first.'
 /** The "…" of a run's bar, with everything that can be done with the project, and the questions before something is lost. `onRename` puts a box in the
  *  place of the project's name (RenameProject). */
 export function RunMenu({ onRename }: { onRename: () => void }): ReactElement {
-  const { deptId, name, run, state, chat, made, standing, archived, go, reload } = useRun()
+  const { deptId, name, run, state, chat, made, nest, standing, archived, go, reload } = useRun()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const sections = useSectionsStore()
@@ -32,16 +33,17 @@ export function RunMenu({ onRename }: { onRename: () => void }): ReactElement {
 
   const begun = chat.length > 0 || state.saved !== ''
   const working = state.status === 'running'
-  const files = made?.deliverables ?? []
-  const count = files.length + (made?.records ?? 0)
+  const results = made?.deliverables ?? []
+  // the folder is opened at a file of the run: a result, or while there is none, what a workflow has written
+  const first = results[0]?.file || results[0]?.name || (nest ? flowsIn(nest.root).flatMap((n) => n.flow?.files ?? [])[0]?.path : undefined)
+  const any = first !== undefined || (made?.records ?? 0) > 0
   const at = sectionOfTeam(sections.doc, deptId)
   const away = isArchivedOnItsOwn(sections.doc, deptId)
   const ofRun = run ?? state.runId
 
   async function openFolder(): Promise<void> {
-    const first = files[0]
     if (!first) return
-    const answer = await showArtifactInFolder(deptId, first.file || first.name, ofRun)
+    const answer = await showArtifactInFolder(deptId, first, ofRun)
     if (!answer.ok) setNote(answer.error || 'The folder could not be opened.')
   }
   async function copyFolder(): Promise<void> {
@@ -83,15 +85,15 @@ export function RunMenu({ onRename }: { onRename: () => void }): ReactElement {
     begun && { label: 'All activity', icon: 'pulse', onPick: () => go({ side: 'activity', of: '' }) },
     begun && { label: 'Run report', sub: 'Time, money and faults', icon: 'chart', onPick: () => void report() },
     '-',
-    begun && { label: 'Open the folder', icon: 'open', off: files.length ? undefined : 'Nothing is made yet', onPick: () => void openFolder() },
+    begun && { label: 'Open the folder', icon: 'open', off: first ? undefined : 'Nothing is made yet', onPick: () => void openFolder() },
     { label: 'Copy the folder’s path', icon: 'copy', onPick: () => void copyFolder() },
-    begun && { label: 'Download all files', sub: count > 1 ? `${count} files in one zip` : undefined, icon: 'download', off: count ? undefined : 'Nothing is made yet', onPick: () => window.location.assign(archiveHref(deptId, run)) },
+    begun && { label: 'Download all files', icon: 'download', off: any ? undefined : 'Nothing is made yet', onPick: () => window.location.assign(archiveHref(deptId, run)) },
     begun && { label: 'Save as a recipe', icon: 'recipe', off: standing.kind === 'ready' ? undefined : 'When the work is finished', onPick: () => void recipe() },
     !archived && '-',
     begun && !archived && run === undefined && { label: 'Start over', icon: 'redo', off: working ? BUSY : undefined, onPick: () => setAsking('over') },
     !archived && (away
       ? { label: 'Bring back from the archive', icon: 'archive', onPick: () => void sectionsStore.unarchiveTeam(deptId, `${name} is back.`) }
-      : { label: 'Archive', sub: 'You can bring it back', icon: 'archive', off: working ? BUSY : undefined, onPick: () => void sectionsStore.archiveTeam(deptId, `${name} is in the archive.`) }),
+      : { label: 'Archive', icon: 'archive', off: working ? BUSY : undefined, onPick: () => void sectionsStore.archiveTeam(deptId, `${name} is in the archive.`) }),
     !archived && { label: 'Delete…', icon: 'trash', bad: true, off: working ? BUSY : undefined, onPick: () => setAsking('delete') },
   ]
 

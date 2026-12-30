@@ -2,11 +2,12 @@ import type { ReactElement, ReactNode } from 'react'
 import { useDisclosure } from '../../hooks/useDisclosure'
 import { CopyButton } from '../ui/CopyButton'
 import { Icon } from '../ui/Icon'
+import type { IconName } from '../ui/Icon'
 import { DiffView } from './DiffView'
 import { fmtDuration } from './format'
 import type { ToolBlock, ToolKind, ToolOutput, ToolStatus } from './sessionModel'
 
-const BADGE: Record<ToolKind, string> = { read: 'R', edit: 'E', run: '$', search: 'S', web: 'W', other: 'T' }
+const SIGN: Record<ToolKind, IconName> = { read: 'file', edit: 'pen', run: 'term', search: 'search', web: 'globe', other: 'wand' }
 
 const STATUS_WORDS: Record<ToolStatus, string> = {
   running: 'Running',
@@ -82,7 +83,7 @@ export function ToolCard({ tool }: { tool: ToolBlock }): ReactElement {
     <div className={`as-tool as-kind-${tool.toolKind}${tool.status === 'failed' ? ' as-tool-failed' : ''}`} data-status={tool.status} data-open={d.open ? 'true' : 'false'}>
       <button type="button" className="as-row as-head" {...d.buttonProps}>
         <span className="as-badge" aria-hidden="true">
-          {BADGE[tool.toolKind]}
+          <Icon name={SIGN[tool.toolKind]} size={14} />
         </span>
         <span className="as-main as-main-tool">
           <span className="as-tool-name">{tool.name || 'Tool'}</span>
@@ -133,7 +134,7 @@ export function OrphanCard({ toolUseId, output, cut }: { toolUseId: string; outp
     <div className={`as-tool as-orphan${output.isError ? ' as-tool-failed' : ''}`} data-open={d.open ? 'true' : 'false'}>
       <button type="button" className="as-row as-head" {...d.buttonProps}>
         <span className="as-badge" aria-hidden="true">
-          &larr;
+          <Icon name="back" size={14} />
         </span>
         <span className="as-main trunc" title={`Result of call ${toolUseId}`}>
           Result of call {toolUseId} <span className="as-faint">(the call is in an earlier page)</span>

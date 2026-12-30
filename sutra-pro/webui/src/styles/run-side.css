@@ -13,6 +13,9 @@
 .rs-check { display: flex; align-items: flex-start; gap: 10px; font-size: 14px; line-height: 20px; }
 .rs-check + .rs-check { margin-top: 8px; }
 .rs-check > svg { margin-top: 2px; flex: none; }
+/* what went wrong stands first, each fault in its own box */
+.rs-faults { display: flex; flex-direction: column; gap: 8px; }
+.rs-faults > li { padding: 9px 11px; }
 .rs-did { display: flex; align-items: flex-start; gap: 9px; font-size: 14px; line-height: 20px; color: var(--fg2); }
 .rs-did + .rs-did { margin-top: 9px; }
 .rs-did > .icon { margin-top: 3px; flex: none; color: var(--muted); }
@@ -33,7 +36,8 @@ button.rs-line:hover > .k-gr { text-decoration: underline; text-underline-offset
 .rs-asked li { display: flex; flex-direction: column; gap: 3px; padding: 10px 0; font-size: 14px; line-height: 20px; border-top: 1px solid var(--border); }
 .rs-asked li:first-child { margin-top: 6px; }
 
-.rs-who { gap: 16px; }
+.rs-who { gap: 14px; }
+.rs-who > :first-child { margin: -6px 0 -8px -8px; }
 .rs-coming { gap: 12px; padding: 6px 0; }
 .rs-coming > :nth-child(2) { width: 70%; }
 .rs-coming > :nth-child(3) { width: 46%; }

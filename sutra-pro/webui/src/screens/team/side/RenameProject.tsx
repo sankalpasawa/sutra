@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { TEAM_NAME_CHARS, cleanTeamName, renameErrorWords, renameTeam, teamNameProblem } from '../../../api/teams'
+import { Kbd } from '../../../components/ui/controls'
 import { useTeamList } from '../../../hooks/useTeamList'
 import { useRun } from '../RunContext'
 
@@ -69,7 +70,11 @@ export function RenameProject({ onDone }: { onDone: () => void }): ReactElement 
         }}
       />
       <span id="rs-rename-says" role={error ? 'alert' : undefined} className={`k-t12 ${error ? 'k-bad' : 'k-m'}`}>
-        {error || 'Enter keeps it'}
+        {error || (
+          <>
+            <Kbd>Enter</Kbd> keeps it
+          </>
+        )}
       </span>
     </span>
   )

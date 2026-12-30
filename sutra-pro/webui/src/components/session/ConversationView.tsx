@@ -133,7 +133,7 @@ function SystemPrompt({ text }: { text: string }): ReactElement {
     <div className="as-sysprompt" data-open={d.open ? 'true' : 'false'}>
       <button type="button" className="as-row as-head" {...d.buttonProps}>
         <span className="as-badge" aria-hidden="true">
-          S
+          <Icon name="note" size={14} />
         </span>
         <span className="as-main trunc">System prompt</span>
         <span className="as-end">
@@ -247,7 +247,7 @@ function OriginalCall({ system, prompt, reply }: { system: string | null; prompt
   )
 }
 
-/** "Asha (Identity) → Nora (Audit)": who wrote it and, when it says, who it is for. */
+/** "Chief of Staff → Reviewer": who wrote it and, when it says, who it is for. */
 const fromTo = (from: string, to: string | null): string => (to === null ? who(from) : `${who(from)} → ${who(to)}`)
 
 /** What woke the agent: the latest chat message, its task, or the checks its last try failed. Drawn on the other side, like a message to it. */

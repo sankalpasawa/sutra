@@ -56,7 +56,9 @@ function Flow({ n, nest, onClose, onAsk }: { n: NestNode; nest: Nest; onClose: (
   const others = n.parent?.kind === 'versions' ? n.parent.kids.filter((k) => k !== n) : []
   const checks = detail?.checks ?? []
   const known = checks.length > 0 ? { passed: checks.filter((c) => c.met === true).length, all: checks.length } : { passed: n.flow?.checks.passed ?? 0, all: n.flow?.checks.run ?? 0 }
-  const now = standsNow(n, hand, waitsFor(n, nest), Date.now() / 1000)
+  const now = standsNow(n, hand, waitsFor(n, nest), Date.now() / 1000, state.live.some((l) => l.key === n.id))
+  const wrong = n.state === 'bad' ? checks.filter((c) => c.met === false) : []
+  const rest = checks.filter((c) => !wrong.includes(c))
   const purpose = sentence(detail?.purpose || n.flow?.purpose || '')
 
   return (
@@ -92,16 +94,28 @@ function Flow({ n, nest, onClose, onAsk }: { n: NestNode; nest: Nest; onClose: (
 
       {read.status === 'failed' && <NotRead what="Its checks" onRetry={again} />}
       {read.status === 'loading' && <Coming label="Loading its checks" />}
+      {wrong.length > 0 && (
+        <Part title="What went wrong" end={<span className="k-num k-t12 k-m">{`${wrong.length} of ${known.all}`}</span>}>
+          <ul className="rs-faults">
+            {wrong.map((c) => (
+              <li key={c.text} className="k-cd">
+                <CheckRow as="div" check={c} />
+              </li>
+            ))}
+          </ul>
+        </Part>
+      )}
       {known.all > 0 && (
         <Part title="It is done when" end={<span className="k-num k-t12 k-m">{`${known.passed} of ${known.all}`}</span>}>
-          {checks.length > 0 ? (
+          {rest.length > 0 ? (
             <ul>
-              {checks.map((c) => (
+              {rest.map((c) => (
                 <CheckRow key={c.text} check={c} />
               ))}
             </ul>
           ) : (
-            read.status === 'ready' && <p className="k-t13 k-m">{`${several(known.passed, 'check')} passed. The record does not name them.`}</p>
+            read.status === 'ready' &&
+            wrong.length === 0 && <p className="k-t13 k-m">{`${several(known.passed, 'check')} passed. The record does not name them.`}</p>
           )}
         </Part>
       )}

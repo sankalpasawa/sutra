@@ -12,8 +12,8 @@ export function ThinkingRow({ block }: { block: ThinkingBlock }): ReactElement {
   if (!block.expandable) {
     return (
       <div className="as-row as-think as-think-empty" data-kind="thinking">
-        <span className="as-badge as-badge-think" aria-hidden="true">
-          &hellip;
+        <span className="as-badge" aria-hidden="true">
+          <Icon name="more" size={14} />
         </span>
         <span className="as-main trunc">
           {block.label} <span className="as-faint">{THINKING_NOT_KEPT}</span>
@@ -25,8 +25,8 @@ export function ThinkingRow({ block }: { block: ThinkingBlock }): ReactElement {
   return (
     <div className="as-think" data-kind="thinking" data-open={d.open ? 'true' : 'false'}>
       <button type="button" className="as-row as-head" {...d.buttonProps}>
-        <span className="as-badge as-badge-think" aria-hidden="true">
-          &hellip;
+        <span className="as-badge" aria-hidden="true">
+          <Icon name="more" size={14} />
         </span>
         <span className="as-main trunc">{block.label}</span>
         <span className="as-end">
