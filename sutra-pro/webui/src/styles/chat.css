@@ -41,6 +41,8 @@
 .ch-files .icon { flex: none; color: var(--muted); }
 .ch-files li:has(.iconbtn) { padding-right: 0; }
 .ch-files li.bad { max-width: 280px; border-color: var(--bad); white-space: nowrap; }
+/* all of them: the list scrolls in its place, so that what sends them stays in the window */
+.ch-files.open { max-height: 22vh; overflow-y: auto; }
 
 .ch-new { position: relative; z-index: 1; height: 0; }
 .ch-new .btn { position: absolute; left: 50%; bottom: 12px; translate: -50% 0; background: var(--pop); box-shadow: var(--shadow); }

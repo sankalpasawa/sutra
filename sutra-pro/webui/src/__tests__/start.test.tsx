@@ -123,6 +123,27 @@ describe('the box', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(list()).toHaveLength(2)
   })
+
+  it('with many files shows the first few and one line for the rest, those that cannot go first; all of them come, and go, with one press', async () => {
+    await open()
+    const list = (): Array<string | null> => within(screen.getByRole('list', { name: 'Files that go with it' })).getAllByRole('listitem').map((l) => l.textContent)
+    addFiles(...Array.from({ length: 7 }, (_, i) => csv(`f${i}.csv`)))
+    expect(list()).toHaveLength(7) // one more is no line of its own
+    addFiles(...Array.from({ length: 12 }, (_, i) => csv(`g${i}.csv`)), new File(['x'], 'plan.xlsx'))
+    expect(list()).toEqual(['plan.xlsxsave it as CSV or PDF', ...[0, 1, 2, 3, 4].map((i) => `f${i}.csv3 bytes`)])
+    const more = screen.getByRole('button', { name: 'and 14 more, 42 bytes' })
+    expect(more).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(more)
+    expect(list()).toHaveLength(20)
+    fireEvent.click(screen.getByRole('button', { name: 'Take g3.csv out' }))
+    expect(list()).not.toContain('g3.csv3 bytes')
+    fireEvent.click(screen.getByRole('button', { name: 'Show fewer' }))
+    expect(list()).toHaveLength(6)
+    fireEvent.click(screen.getByRole('button', { name: 'Take all out' }))
+    expect(screen.queryByRole('list', { name: 'Files that go with it' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(words()).toHaveFocus()
+  })
 })
 
 describe('a request without a project', () => {

@@ -9,6 +9,7 @@ export interface RequestFiles {
   good: File[]
   add: (files: File[]) => void
   remove: (index: number) => void
+  clear: () => void
 }
 
 const NONE: File[] = []
@@ -25,6 +26,7 @@ export function useRequestFiles(project: string, most?: number): RequestFiles {
       good: list.filter((f) => !f.problem).map((f) => f.file),
       add: (more) => more.length > 0 && setFiles((now) => more.reduce((all, f) => (all.some((x) => same(x, f)) ? all : [...all, f]), now)),
       remove: (index) => setFiles((now) => now.filter((_, i) => i !== index)),
+      clear: () => setFiles(NONE),
     }
   }, [files, setFiles, most])
 }

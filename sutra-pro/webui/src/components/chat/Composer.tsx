@@ -7,6 +7,8 @@ import { MAX_REQUEST_FILES, checkFiles } from '../../api/newProject'
 import { emptyBox, useKept } from '../../lib/keptRequest'
 import { Button, IconButton } from '../ui/Button'
 import { Icon } from '../ui/Icon'
+import { FileList } from './FileList'
+import type { FileRow } from './FileList'
 
 /** Words to start the message box with, from outside the chat ("Ask about it"). Make a NEW object for every ask: one object is applied once (a
  *  box that mounts again does not take it again), and the same words asked twice are two asks. Nothing is sent: the owner reads, finishes and
@@ -24,6 +26,7 @@ const NONE: readonly never[] = []
 /** A file that does not go along: why, in a few words, and the server's sentence when it was the server that refused it. */
 interface Refused {
   name: string
+  size: number
   why: string
   says?: string
 }
@@ -108,17 +111,45 @@ export function Composer({
     if (chosen.length === 0) return
     const problems = checkFiles([...files, ...coming, ...chosen], MAX_REQUEST_FILES).slice(files.length + coming.length)
     const good = chosen.filter((_, i) => !problems[i])
-    setRefused((now) => [...now, ...chosen.flatMap((f, i) => (problems[i] ? [{ name: f.name, why: problems[i] }] : []))])
+    setRefused((now) => [...now, ...chosen.flatMap((f, i) => (problems[i] ? [{ name: f.name, size: f.size, why: problems[i] }] : []))])
     setComing((now) => [...now, ...good])
     for (const file of good) {
       try {
         const ref = await uploadAttachment(`/api/chats/${encodeURIComponent(sid)}/attachments`, file)
         setFiles((now) => (now.some((f) => f.id === ref.id) ? now : [...now, ref])) // the same file chosen twice goes once
       } catch (err) {
-        setRefused((now) => [...now, { name: file.name, why: 'not stored', says: err instanceof Error ? err.message : undefined }])
+        setRefused((now) => [...now, { name: file.name, size: file.size, why: 'not stored', says: err instanceof Error ? err.message : undefined }])
       }
       setComing((now) => now.filter((f) => f !== file))
     }
+  }
+
+  const stored = (f: AttachmentRef): FileRow => ({
+    size: f.size,
+    row: (
+      <li key={f.id} title={f.name}>
+        <Icon name="file" size={13} />
+        <span className="k-ell">{f.name}</span>
+        <IconButton icon="x" small size={12} label={`Remove ${f.name}`} onClick={() => setFiles((prev) => prev.filter((x) => x.id !== f.id))} />
+      </li>
+    ),
+  })
+  const not = (f: Refused, i: number): FileRow => ({
+    size: f.size,
+    bad: true,
+    row: (
+      <li key={`${f.name}-${i}`} className="bad" title={f.name}>
+        <Icon name="file" size={13} />
+        <span className="k-ell">{f.name}</span>
+        <span className="k-m">{f.why}</span>
+        <IconButton icon="x" small size={12} label={`Remove ${f.name}`} onClick={() => setRefused((prev) => prev.filter((x) => x !== f))} />
+      </li>
+    ),
+  })
+  const takeAllOut = (): void => {
+    setFiles(NONE)
+    setRefused(NONE)
+    area.current?.focus() // the button that was pressed goes away
   }
 
   return (
@@ -135,25 +166,7 @@ export function Composer({
         void add(pasted)
       }}
     >
-      {files.length + refused.length > 0 && (
-        <ul className="ch-files" aria-label="Files that go with it">
-          {files.map((f) => (
-            <li key={f.id} title={f.name}>
-              <Icon name="file" size={13} />
-              <span className="k-ell">{f.name}</span>
-              <IconButton icon="x" small size={12} label={`Remove ${f.name}`} onClick={() => setFiles((prev) => prev.filter((x) => x.id !== f.id))} />
-            </li>
-          ))}
-          {refused.map((f, i) => (
-            <li key={`${f.name}-${i}`} className="bad" title={f.name}>
-              <Icon name="file" size={13} />
-              <span className="k-ell">{f.name}</span>
-              <span className="k-m">{f.why}</span>
-              <IconButton icon="x" small size={12} label={`Remove ${f.name}`} onClick={() => setRefused((prev) => prev.filter((x) => x !== f))} />
-            </li>
-          ))}
-        </ul>
-      )}
+      <FileList className="ch-files" files={[...files.map(stored), ...refused.map(not)]} onClear={takeAllOut} />
       <div className="ch-write">
         <textarea
           ref={area}

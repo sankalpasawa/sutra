@@ -5,6 +5,8 @@ import { Icon } from '../../components/ui/Icon'
 import { notTaken, pastedFiles } from '../../api/attachments'
 import { tooLong } from '../../api/newProject'
 import { fileSize } from '../../lib/words'
+import { FileList } from '../../components/chat/FileList'
+import type { FileRow } from '../../components/chat/FileList'
 import type { RequestFiles } from './useRequestFiles'
 
 /** The one box a request is written in: on Start, in the New project form, and in a project where nothing runs. Its words, its files, and in
@@ -62,6 +64,32 @@ export function RequestBox({
   const long = tooLong(text)
   const said = long || error || notTaken(files.list.filter((f) => f.problem).map((f) => f.file.name))
   const ready = text.trim() !== '' && !long && !busy && !held
+  const kept = (f: { name: string; size: number }): ReactElement => (
+    <li key={f.name} title={f.name}>
+      <Icon name="file" size={12} />
+      <span className="k-ell">{f.name}</span>
+      <span className="k-m k-t12">{fileSize(f.size)}</span>
+    </li>
+  )
+  const chosen = ({ file, problem }: RequestFiles['list'][number], i: number): FileRow => {
+    const why = problem || (late.includes(file) ? 'not read' : '')
+    return {
+      size: file.size,
+      bad: why !== '',
+      row: (
+        <li key={`${file.name}-${i}`} className={why ? 'bad' : undefined} title={file.name}>
+          <Icon name="file" size={12} />
+          <span className="k-ell">{file.name}</span>
+          <span className="k-m k-t12">{why || fileSize(file.size)}</span>
+          <IconButton icon="x" size={12} label={`Take ${file.name} out`} disabled={busy} onClick={() => files.remove(i)} />
+        </li>
+      ),
+    }
+  }
+  const takeAllOut = (): void => {
+    files.clear()
+    area.current?.focus({ preventScroll: true }) // the button that was pressed goes away
+  }
 
   return (
     <form
@@ -95,28 +123,7 @@ export function RequestBox({
           else onEnter?.()
         }}
       />
-      {files.list.length + there.length > 0 && (
-        <ul className="rq-files" aria-label="Files that go with it">
-          {there.map((f) => (
-            <li key={f.name} title={f.name}>
-              <Icon name="file" size={12} />
-              <span className="k-ell">{f.name}</span>
-              <span className="k-m k-t12">{fileSize(f.size)}</span>
-            </li>
-          ))}
-          {files.list.map(({ file, problem }, i) => {
-            const why = problem || (late.includes(file) ? 'not read' : '')
-            return (
-              <li key={`${file.name}-${i}`} className={why ? 'bad' : undefined} title={file.name}>
-                <Icon name="file" size={12} />
-                <span className="k-ell">{file.name}</span>
-                <span className="k-m k-t12">{why || fileSize(file.size)}</span>
-                <IconButton icon="x" size={12} label={`Take ${file.name} out`} disabled={busy} onClick={() => files.remove(i)} />
-              </li>
-            )
-          })}
-        </ul>
-      )}
+      <FileList className="rq-files" files={[...there.map((f) => ({ size: f.size, row: kept(f) })), ...files.list.map(chosen)]} busy={busy} onClear={files.list.length > 0 ? takeAllOut : undefined} />
       {said && (
         <p className="k-t13 k-bad" role="alert">
           {said}

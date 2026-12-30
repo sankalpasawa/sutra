@@ -199,10 +199,14 @@ describe('the message box', () => {
     choose(file('0.csv'))
     await waitFor(() => expect(names()).toEqual(['0.csv']))
     choose(...Array.from({ length: 10 }, (_, i) => file(`${i + 1}.csv`)))
-    await waitFor(() => expect(names()).toHaveLength(11))
-    expect(names().at(-1)).toBe('10.csvonly 10 go along')
+    await waitFor(() => expect(screen.getByRole('button', { name: /^and 5 more/ })).toBeInTheDocument())
+    expect(names()).toEqual(['10.csvonly 10 go along', '0.csv', '1.csv', '2.csv', '3.csv', '4.csv'])
     await waitFor(() => expect(screen.getByRole('button', { name: 'Add files' })).toBeEnabled())
     expect(loadDraft('cs_x').files).toHaveLength(10)
+    fireEvent.click(screen.getByRole('button', { name: 'Take all out' }))
+    expect(names()).toEqual([])
+    expect(area()).toHaveFocus()
+    expect(loadDraft('cs_x').files).toEqual([])
   })
 
   it('takes the same file once, however often it is chosen', async () => {
