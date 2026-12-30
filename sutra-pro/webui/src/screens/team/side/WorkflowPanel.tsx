@@ -1,7 +1,7 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import type { ReactElement } from 'react'
 import { fetchFlow } from '../../../api/runPanels'
-import type { FlowAsk, FlowDetail, UsedTemplate } from '../../../api/runPanels'
+import type { FlowAsk, FlowDetail, UsedSkill, UsedTemplate } from '../../../api/runPanels'
 import { Button, LinkButton } from '../../../components/ui/Button'
 import { Face } from '../../../components/ui/Face'
 import { Fold } from '../../../components/ui/Fold'
@@ -12,7 +12,9 @@ import { Failed, Nothing } from '../../../components/ui/States'
 import { KeyValue, Wf } from '../../../components/ui/lists'
 import { isJob } from '../../../lib/faces'
 import { libraryRoute, rawRoute } from '../../../lib/routes'
+import { STANDING, skillTitle } from '../../library/words'
 import { useRun } from '../RunContext'
+import { unanswered } from '../files/QuestionsOpen'
 import { through } from '../map/nest'
 import type { Nest, NestNode } from '../map/nest'
 import { atIt } from '../run/hands'
@@ -55,6 +57,8 @@ function Flow({ n, nest, onClose, onAsk }: { n: NestNode; nest: Nest; onClose: (
   const hand = hands.get(n.id)
   const busy = atIt(hands, n.id)
   const { made, from, readers } = through(nest, n)
+  const finished = n.state === 'done' || n.state === 'off'
+  const plans = finished || n.state === 'bad' ? [] : (n.flow?.plans ?? []).filter((p) => !made.some((f) => f.path === p))
   const open = (to: NestNode): void => go({ side: 'workflow', of: to.id })
   const others = n.parent?.kind === 'versions' ? n.parent.kids.filter((k) => k !== n) : []
   const checks = detail?.checks ?? []
@@ -124,7 +128,7 @@ function Flow({ n, nest, onClose, onAsk }: { n: NestNode; nest: Nest; onClose: (
         </Part>
       )}
 
-      {(made.length > 0 || from.length > 0 || readers.length > 0) && (
+      {(made.length > 0 || plans.length > 0 || from.length > 0 || readers.length > 0) && (
         <Part
           title="Its files"
           end={
@@ -136,14 +140,19 @@ function Flow({ n, nest, onClose, onAsk }: { n: NestNode; nest: Nest; onClose: (
           <Group name="Makes">
             {made.map((f) => {
               const lines = detail?.lines[f.path]
-              return <Line key={f.path} sign={<Diamond made />} words={base(f.path)} title={f.path} end={lines === undefined ? undefined : several(lines, 'line')} onOpen={() => go({ tab: 'files', file: f.path })} />
+              return <Line key={f.path} sign={<Diamond made={finished} />} words={base(f.path)} title={f.path} end={lines === undefined ? undefined : several(lines, 'line')} onOpen={() => go({ tab: 'files', file: f.path })} />
             })}
+          </Group>
+          <Group name="Will make">
+            {plans.map((p) => (
+              <Line key={p} sign={<Diamond />} words={base(p)} title={p} />
+            ))}
           </Group>
           <Group name="Made from">
             {from.map(({ path, by }) => (
               <Line
                 key={`${by.id} ${path}`}
-                sign={<Diamond />}
+                sign={<Diamond made={by.state === 'done' || by.state === 'off'} />}
                 words={path ? base(path) : <Wf tag={by.tag} name={by.name} />}
                 title={path || `${by.tag} ${by.name}`}
                 end={path ? <Wf tag={by.tag} name={by.name} /> : 'which file is not recorded'}
@@ -179,12 +188,31 @@ function Flow({ n, nest, onClose, onAsk }: { n: NestNode; nest: Nest; onClose: (
   )
 }
 
-const DID: Readonly<Record<string, string>> = { reused: 'used as it was', extended: 'made to fit', created: 'made for this', generic: 'the general one' }
+const DID: Readonly<Record<string, string>> = { reused: 'used as it was', extended: 'made to fit', created: 'made for this', generic: 'the general one', own: 'Made for this workflow' }
 const HowTemplate = ({ t }: { t: UsedTemplate }): ReactElement => (
   <>
-    {t.name ? t.action ? <a href={`#${libraryRoute({ tab: 'templates', entry: t.version === null ? t.name : `${t.name}@${t.version}` })}`}>{t.name}</a> : t.name : 'None'}
-    {DID[t.action] && `, ${DID[t.action]}`}
+    {t.action === 'own' ? DID.own : t.name ? t.action ? <a href={`#${libraryRoute({ tab: 'templates', entry: t.version === null ? t.name : `${t.name}@${t.version}` })}`}>{t.name}</a> : t.name : 'None'}
+    {t.name && DID[t.action] && `, ${DID[t.action]}`}
     {t.reason && <span className="k-t13 k-m rs-note">{t.reason}</span>}
+    {t.files.map((f) => (
+      <span key={f.path} className="k-t13 k-m rs-note" title={[f.path, ...f.checks].join('\n')}>
+        {base(f.path)}
+        {f.checks.length > 0 && `: ${[...f.checks.slice(0, 2), ...(f.checks.length > 2 ? [`${f.checks.length - 2} more`] : [])].join('; ')}`}
+      </span>
+    ))}
+  </>
+)
+
+/** A skill of the library leads there, with how it stood when the workflow had it. */
+const Skills = ({ skills }: { skills: readonly UsedSkill[] }): ReactElement => (
+  <>
+    {skills.map((s, i) => (
+      <Fragment key={s.name}>
+        {i > 0 && ', '}
+        {s.version === null ? s.name : <a href={`#${libraryRoute({ tab: 'skills', entry: s.name })}`}>{skillTitle(s.name)}</a>}
+        {s.standing in STANDING && ` (${STANDING[s.standing as keyof typeof STANDING].word})`}
+      </Fragment>
+    ))}
   </>
 )
 
@@ -201,7 +229,7 @@ function Made({ detail, cost, going, said }: { detail: FlowDetail | null; cost: 
         rows={[
           on !== '' && ['Runs on', on],
           how?.template != null && ['Template', <HowTemplate key="t" t={how.template} />] as const,
-          !!how?.skills.length && [how.skills.length === 1 ? 'Skill' : 'Skills', how.skills.join(', ')],
+          !!how?.skills.length && [how.skills.length === 1 ? 'Skill' : 'Skills', <Skills key="s" skills={how.skills} />] as const,
           cost ? ['Cost', `${dollars(cost)}${going ? ' so far' : ''}`] : null,
           how?.reason ? ['Why so', how.reason] : null,
           way ? ['The way', way] : null,
@@ -239,7 +267,7 @@ function Asked({ rows, me, nest, onOpen }: { rows: readonly FlowAsk[]; me: strin
             <li key={r.id}>
               <span className="k-t13 k-m">{mine(r.askedBy) ? <>It asked {other(r.to)}</> : <>{other(r.askedBy)} asked it</>}</span>
               <span className="k-wrap">{r.question}</span>
-              <span className="k-f2 k-wrap">{r.answer || 'No answer yet.'}</span>
+              <span className="k-f2 k-wrap">{r.answer || unanswered(r.status)}</span>
             </li>
           ))}
         </ul>

@@ -4,7 +4,7 @@ import { CROWD, around, buildNest, enter, flowsIn, leave, pathTo, stateOfKids, t
 import type { Nest, NestNode, Now } from '../screens/team/map/nest'
 
 const flow = (id: string, o: Partial<MapWorkflow> = {}): MapWorkflow => ({
-  id, name: `Name of ${id}`, status: 'done', box: '', atoms: 'closed', checks: { passed: 3, run: 3 }, reads: [], out: [], purpose: '', covers: [], method: '', stage: 'build', cycle: 1, later: '', revises: '', files: [], given: [], ...o,
+  id, name: `Name of ${id}`, status: 'done', box: '', atoms: 'closed', checks: { passed: 3, run: 3 }, reads: [], out: [], purpose: '', covers: [], method: '', stage: 'build', cycle: 1, later: '', revises: '', plans: [], files: [], given: [], ...o,
 })
 const file = (path: string) => ({ path, size: 10, t: '' })
 const quiet: Now = { busy: new Set(), asks: new Set(), live: false }

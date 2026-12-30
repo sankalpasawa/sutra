@@ -94,7 +94,7 @@ export function RunMenu({ onRename }: { onRename: () => void }): ReactElement {
     begun && !archived && run === undefined && { label: 'Start over', icon: 'redo', off: working ? BUSY : undefined, onPick: () => setAsking('over') },
     !archived && (away
       ? { label: 'Bring back from the archive', icon: 'archive', onPick: () => void sectionsStore.unarchiveTeam(deptId, `${name} is back.`) }
-      : { label: 'Archive', icon: 'archive', off: working ? BUSY : undefined, onPick: () => void sectionsStore.archiveTeam(deptId, `${name} is in the archive.`) }),
+      : { label: 'Archive', sub: 'You can bring it back', icon: 'archive', off: working ? BUSY : undefined, onPick: () => void sectionsStore.archiveTeam(deptId, `${name} is in the archive.`) }),
     !archived && { label: 'Delete…', icon: 'trash', bad: true, off: working ? BUSY : undefined, onPick: () => setAsking('delete') },
   ]
 

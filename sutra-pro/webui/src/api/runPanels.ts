@@ -27,13 +27,23 @@ export interface FlowAsk {
   to: string
   question: string
   answer: string
+  /** Where it stands without one: open, refused, unanswered, routed to somebody. */
+  status: string
 }
-/** The template of a workflow. `action`: reused, extended, created, generic or none, as the record says it; '' for one that belongs to this run alone. */
+/** The template of a workflow. `action`: reused, extended, created, generic or none, as the record says it, `own` for one that was made for it; '' for one that belongs to this run alone. */
 export interface UsedTemplate {
   name: string
   version: number | null
   action: string
   reason: string
+  /** What it asks of each file, in plain words; only of a template that was made for this workflow. */
+  files: Array<{ path: string; checks: string[] }>
+}
+/** A skill that a workflow had. `standing`: how it stood then ("provisional", "proven"), '' for one that is not on trial. */
+export interface UsedSkill {
+  name: string
+  version: number | null
+  standing: string
 }
 export interface FlowDetail {
   id: string
@@ -41,7 +51,7 @@ export interface FlowDetail {
   /** How the plan says it is to be done, '' when it says nothing. */
   method: string
   checks: FlowCheck[]
-  how: { model: string; effort: string; skills: string[]; reason: string; template: UsedTemplate | null } | null
+  how: { model: string; effort: string; skills: UsedSkill[]; reason: string; template: UsedTemplate | null } | null
   asked: FlowAsk[]
   /** How long each file is that it wrote; a file that is no text has none. */
   lines: Readonly<Record<string, number>>
@@ -49,11 +59,20 @@ export interface FlowDetail {
 
 const named = (v: unknown): string => (isObj(v) ? str(v.name) : str(v))
 
+const OWN = /^W-\S+ template v\d+$/
+/** "paged-services v1 (provisional)" */
+const skillOf = (text: string): UsedSkill => {
+  const [, name = text, version, standing = ''] = /^(\S+) v(\d+)(?: \((\w+)\))?$/.exec(text) ?? []
+  return { name, version: version ? Number(version) : null, standing }
+}
+
 function templateOf(how: Record<string, unknown>): UsedTemplate | null {
   const lib = isObj(how.library) ? how.library : null
-  if (lib && (str(lib.template) || str(lib.reason))) return { name: str(lib.template), version: typeof lib.version === 'number' ? lib.version : null, action: str(lib.action), reason: str(lib.reason) }
-  // a plan that wanted no template writes "none"
-  return named(how.template) && named(how.template) !== 'none' ? { name: named(how.template), version: null, action: '', reason: '' } : null
+  const files = list(isObj(how.workflow_template) ? how.workflow_template.files : null).flatMap((f) => (isObj(f) && str(f.path) ? [{ path: str(f.path), checks: list(f.checks).map(str).filter(Boolean) }] : []))
+  if (lib && (str(lib.template) || str(lib.reason))) return { name: str(lib.template), version: typeof lib.version === 'number' ? lib.version : null, action: str(lib.action), reason: str(lib.reason), files }
+  // a plan that wanted no template writes "none"; one that was made for the workflow has the engine's number for a name ("W-6 template v1")
+  const name = named(how.template), own = OWN.test(name)
+  return name && name !== 'none' ? { name: own ? '' : name, version: null, action: own ? 'own' : '', reason: '', files } : null
 }
 
 export function mapFlow(raw: unknown): FlowDetail | null {
@@ -64,8 +83,8 @@ export function mapFlow(raw: unknown): FlowDetail | null {
     purpose: str(raw.purpose),
     method: str(raw.method),
     checks: list(raw.checks).flatMap((c): FlowCheck[] => (isObj(c) && str(c.text) ? [{ text: str(c.text), met: typeof c.met === 'boolean' ? c.met : null, note: str(c.note) }] : [])),
-    how: how && { model: str(how.model), effort: str(how.effort), skills: list(how.skills).map(named).filter(Boolean), reason: str(how.reason), template: templateOf(how) },
-    asked: list(raw.asked).flatMap((e): FlowAsk[] => (isObj(e) && str(e.question) ? [{ id: str(e.id), askedBy: str(e.asked_by), to: str(e.to), question: str(e.question), answer: str(e.answer) }] : [])),
+    how: how && { model: str(how.model), effort: str(how.effort), skills: list(how.skills).map(named).filter(Boolean).map(skillOf), reason: str(how.reason), template: templateOf(how) },
+    asked: list(raw.asked).flatMap((e): FlowAsk[] => (isObj(e) && str(e.question) ? [{ id: str(e.id), askedBy: str(e.asked_by), to: str(e.to), question: str(e.question), answer: str(e.answer), status: str(e.status) }] : [])),
     lines: Object.fromEntries(Object.entries(isObj(raw.lines) ? raw.lines : {}).filter((x): x is [string, number] => typeof x[1] === 'number')),
   }
 }

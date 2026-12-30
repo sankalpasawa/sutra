@@ -73,17 +73,17 @@ export const FlowLine = ({ n, end, onOpen }: { n: NestNode; end?: ReactNode; onO
   <Line sign={<Mark state={n.state} size={14} />} words={<Wf tag={n.tag} name={n.name} />} end={end} title={`${n.tag} ${n.name}`} onOpen={onOpen} />
 )
 
-/** The sign of a file: filled where it is made, hollow where it is only read. */
+/** The sign of a file: filled when it is finished, hollow while it is being made or only planned. */
 export const Diamond = ({ made }: { made?: boolean }): ReactElement => <i className={`rs-dia${made ? ' made' : ''}`} aria-hidden="true" />
 
 /** A list under its small name. Past `most` lines the rest waits behind "N more". */
-export function Group({ name, most = 4, children }: { name: string; most?: number; children: readonly ReactElement[] }): ReactElement | null {
+export function Group({ name, most = 4, children }: { name?: string; most?: number; children: readonly ReactElement[] }): ReactElement | null {
   const [all, setAll] = useState(false)
   if (children.length === 0) return null
   const shown = all || children.length <= most ? children.length : most - 1
   return (
     <div className="rs-group">
-      <span className="k-t12 k-m">{name}</span>
+      {name && <span className="k-t12 k-m">{name}</span>}
       <ul>
         {children.slice(0, shown)}
         {shown < children.length && <Line sign={<Icon name="more" size={14} />} words={`${children.length - shown} more`} onOpen={() => setAll(true)} />}

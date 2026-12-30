@@ -68,7 +68,7 @@ export const teamState = (t: TeamWire): Record<string, unknown> => ({ status: 'i
 export function teamRoutes(t: TeamWire): RouteTable {
   const none = (): Response => new Response('{"error":"no run"}', { status: 404, headers: { 'Content-Type': 'application/json' } })
   const run = t.flows.length > 0, d = `dept=${t.id}`, made = t.flows.flatMap(([id, , , files = []]) => files.map((file) => ({ id, file })))
-  const workflows = t.flows.map(([id, name, status, files = [], reads = []]) => ({ id, name, status, box: '', atoms: status === 'done' ? 'done' : '', checks: status === 'done' ? { passed: 3, run: 3 } : { passed: 0, run: 0 }, reads, out: [], purpose: '', stage: 'build', cycle: 1, later: '', revises: '', files: files.map((path) => ({ path, size: 10, t: '' })), given: [] }))
+  const workflows = t.flows.map(([id, name, status, files = [], reads = []]) => ({ id, name, status, box: '', atoms: status === 'done' ? 'done' : '', checks: status === 'done' ? { passed: 3, run: 3 } : { passed: 0, run: 0 }, reads, out: [], purpose: '', stage: 'build', cycle: 1, later: '', revises: '', plans: [], files: files.map((path) => ({ path, size: 10, t: '' })), given: [] }))
   const chat = `cs_dept_${t.id}`
   return {
     [`GET /api/departments/${t.id}`]: { id: t.id, name: t.name, purpose: '', node_status: 'idle', live_task_id: null, last_status: null, session_id: chat, functions: [] },

@@ -22,10 +22,14 @@ export function whoOn(id: string, nest: Nest | null): string {
 
 /** What came back: the answer, else where the question stands. */
 export function answerWords(q: BoardQuestion, nest: Nest | null): string {
-  if (q.answer) return `${sentence(q.answer)}${q.answeredBy && q.answeredBy !== q.to ? ` From ${whoOn(q.answeredBy, nest)}.` : ''}`
-  if (/^routed to/i.test(q.status)) return 'It went to the Chief of Staff, who answers it or asks you.'
-  if (q.status === 'refused') return 'It was turned down.'
-  if (q.status === 'unanswered') return 'Nobody could answer it.'
+  return q.answer ? `${sentence(q.answer)}${q.answeredBy && q.answeredBy !== q.to ? ` From ${whoOn(q.answeredBy, nest)}.` : ''}` : unanswered(q.status)
+}
+
+/** Where a question stands that has no answer. */
+export function unanswered(status: string): string {
+  if (/^routed to/i.test(status)) return 'It went to the Chief of Staff, who answers it or asks you.'
+  if (status === 'refused') return 'It was turned down.'
+  if (status === 'unanswered') return 'Nobody could answer it.'
   return 'No answer yet.'
 }
 

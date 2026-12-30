@@ -35,16 +35,16 @@ describe('one workflow of the record', () => {
     expect(mapFlow(RAW)).toEqual({
       id: 'W-4', purpose: 'Send the mail', method: 'Write it by hand',
       checks: [{ text: 'It sends', met: true, note: '' }, { text: 'It retries', met: false, note: 'It gave up' }, { text: 'It is fast', met: null, note: '' }],
-      how: { model: 'claude-opus-5-6', effort: 'high', skills: ['mail', 'python'], reason: 'It is hard', template: { name: 'mailer', version: 3, action: 'extended', reason: 'Close to it' } },
-      asked: [{ id: 'e1', askedBy: 'W-4', to: 'identity', question: 'To whom?', answer: '' }],
+      how: { model: 'claude-opus-5-6', effort: 'high', skills: [{ name: 'mail', version: null, standing: '' }, { name: 'python', version: null, standing: '' }], reason: 'It is hard', template: { name: 'mailer', version: 3, action: 'extended', reason: 'Close to it', files: [] } },
+      asked: [{ id: 'e1', askedBy: 'W-4', to: 'identity', question: 'To whom?', answer: '', status: '' }],
       lines: { 'app/mail.py': 120 },
     })
     expect(mapFlow({ id: 'W-1' })).toMatchObject({ checks: [], how: null, asked: [], lines: {} })
     expect(mapFlow('no')).toBeNull()
   })
   it('a template that belongs to this run alone has no version and no action; a refused one keeps its reason', () => {
-    expect(mapFlow({ id: 'W-1', how: { template: { name: 'mail_step' } } })?.how?.template).toEqual({ name: 'mail_step', version: null, action: '', reason: '' })
-    expect(mapFlow({ id: 'W-1', how: { library: { template: '', action: 'none', reason: 'Nothing fits' } } })?.how?.template).toEqual({ name: '', version: null, action: 'none', reason: 'Nothing fits' })
+    expect(mapFlow({ id: 'W-1', how: { template: { name: 'mail_step' } } })?.how?.template).toEqual({ name: 'mail_step', version: null, action: '', reason: '', files: [] })
+    expect(mapFlow({ id: 'W-1', how: { library: { template: '', action: 'none', reason: 'Nothing fits' } } })?.how?.template).toEqual({ name: '', version: null, action: 'none', reason: 'Nothing fits', files: [] })
   })
   it('asks for the run that is shown; one the record does not have is null, a broken server is an error', async () => {
     net({
@@ -98,11 +98,16 @@ const nestOf = (flows: ReturnType<typeof flow>[], busy: string[] = [], groups: n
 describe('the versions of a run', () => {
   const nest = nestOf([flow('W-1', { files: [file('a.md'), file('b.md')] }), flow('W-2', { files: [file('b.md')] }), flow('W-3', { cycle: 3, status: 'registered', atoms: '', checks: { passed: 0, run: 0 } })])
   it('one for each round of the plan, the newest first, numbered without gaps, with its files counted once', () => {
-    const v = versionsOf(nest, new Map([['W-1', hand(1, 0, 100)], ['W-2', hand(2, 0, 250)]]), new Map([[3, 'Make it blue']]))
-    expect(v.map((x) => [x.no, x.files, x.at, x.what])).toEqual([[2, 0, null, 'Make it blue.'], [1, 2, 250, 'Name of W-1, Name of W-2.']])
+    const v = versionsOf(nest, new Map([['W-1', hand(1, 50, 100)], ['W-2', hand(2, 120, 250)]]), new Map([[3, 'Make it blue']]))
+    expect(v.map((x) => [x.no, x.files, x.at, x.what])).toEqual([[2, 0, null, 'Make it blue.'], [1, 2, 50, 'Name of W-1, Name of W-2.']])
   })
   it('a round that says nothing of itself is told by what it built', () => {
     expect(versionsOf(nest, new Map(), new Map())[0]!.what).toBe('Nothing of it is built yet.')
+  })
+  it('one that the Reviewer asked for says how many things came back, unless you asked for a change', () => {
+    const { sentBack } = mapTeamState({ audits: [{ cycle: 2, results: [{ pass: false }, { pass: true }, { pass: false }] }] })
+    expect(versionsOf(nest, new Map(), new Map(), sentBack)[0]!.what).toBe('The Reviewer sent 2 things back.')
+    expect(versionsOf(nest, new Map(), new Map([[3, 'Make it blue']]), sentBack)[0]!.what).toBe('Make it blue.')
   })
   it('an older version says what it made and which one took its place, never that it is not built yet', () => {
     const later = nestOf([flow('W-1', { name: 'Letter', status: 'superseded', later: 'W-2', files: [file('a.md')] }), flow('W-2', { name: 'Letter', cycle: 2, status: 'superseded', later: 'W-3' }), flow('W-3', { name: 'Letter', cycle: 3, files: [file('a.md')] })])

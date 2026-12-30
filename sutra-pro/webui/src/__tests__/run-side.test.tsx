@@ -21,7 +21,7 @@ const FLOW = {
   id: 'W-3', purpose: 'Read the mail', method: 'By hand',
   checks: [{ text: 'It reads', met: true, note: '' }, { text: 'It is quick', met: null, note: '' }],
   how: { model: 'claude-opus-5-6', effort: 'high', skills: ['mail'], reason: '', library: { template: 'reader', version: 2, action: 'reused', reason: 'It fits' } },
-  asked: [{ id: 'e1', asked_by: 'W-3', to: 'identity', question: 'Which mailbox?', answer: 'The first' }, { id: 'e2', asked_by: 'W-1', to: 'W-3', question: 'Is it ready?', answer: '' }],
+  asked: [{ id: 'e1', asked_by: 'W-3', to: 'identity', question: 'Which mailbox?', answer: 'The first' }, { id: 'e2', asked_by: 'W-1', to: 'W-3', question: 'Is it ready?', answer: '', status: 'refused' }],
   lines: { 'app/read.py': 120 },
 }
 /** W1 is built, W3 is at work by Builder 2 and reads W1, W4 waits for W3. */
@@ -136,7 +136,7 @@ describe('a workflow', () => {
     expect(part(p, 'How it is made')).toHaveTextContent('used as it was')
     fireEvent.click(within(p).getByRole('button', { name: /^What it asked, and told/ }))
     expect(p).toHaveTextContent('It asked the Chief of Staff')
-    expect(p).toHaveTextContent('No answer yet.')
+    expect(p).toHaveTextContent('Is it ready?It was turned down.')
     clean(p)
     fireEvent.click(within(p).getByRole('button', { name: /^read.py/ }))
     fireEvent.click(within(p).getByRole('button', { name: 'See it on the map' }))
@@ -155,6 +155,26 @@ describe('a workflow', () => {
     page.now({ flows: flows.map((f) => ({ ...f, covers: [] })) })
     expect(p).toHaveTextContent('Write read.py.')
     expect(part(p, 'Why it was needed')).toHaveTextContent('Nothing reads the mail')
+  })
+
+  it('says which files it will make, and the sign of a file is full only when it is finished', async () => {
+    const flows = GIVEN.flows!.map((f) => (f.id === 'W-3' ? { ...f, plans: ['app/read.py', 'app/test_read.py'] } : f))
+    open({ flows, view: { side: 'workflow', of: 'W-3' } }, { [URL]: FLOW })
+    const files = part(await panel('W3 Read the mail'), 'Its files')
+    expect(files).toHaveTextContent('Will maketest_read.pyMade from')
+    expect(Array.from(files.querySelectorAll('.rs-dia')).map((x) => x.classList.contains('made'))).toEqual([false, false, true])
+  })
+
+  it('a template that was made for it says what it asks of each file; a skill leads to the library and says how it stood', async () => {
+    const how = { model: 'opus', skills: ['paged-services v1 (provisional)', 'mail'], template: 'W-3 template v1', workflow_template: { label: 'W-3 template v1', files: [{ path: 'app/read.py', format: 'text', checks: ['It has a title', 'It has a date', 'It has a sender', 'It is short'] }] } }
+    open({ view: { side: 'workflow', of: 'W-3' } }, { [URL]: { ...FLOW, how } })
+    const p = await panel('W3 Read the mail')
+    await within(p).findByText('It reads')
+    const made = part(p, 'How it is made')
+    expect(made).toHaveTextContent('TemplateMade for this workflowread.py: It has a title; It has a date; 2 more')
+    expect(made).toHaveTextContent('SkillsPaged services (on trial), mail')
+    expect(within(made).getByRole('link', { name: 'Paged services' })).toHaveAttribute('href', '#/library?entry=paged-services&tab=skills')
+    expect(made).not.toHaveTextContent(/template v1|provisional/)
   })
 
   it('one that nobody began because something it needs is not built says that, without red and without a failed check', async () => {

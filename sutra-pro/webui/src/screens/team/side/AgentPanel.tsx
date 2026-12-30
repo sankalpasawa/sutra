@@ -5,6 +5,7 @@ import type { AgentCounters } from '../../../api/agentCounters'
 import { fetchActivity } from '../../../api/agentStory'
 import type { LogMark, LogRow } from '../../../api/agentStory'
 import { fetchTeamAgents } from '../../../api/chat'
+import { fetchCalls } from '../../../api/rawchat'
 import type { TeamAgent } from '../../../api/chat'
 import type { AgentKey } from '../../../api/types'
 import { AgentSession } from '../../../components/session/AgentSession'
@@ -22,7 +23,7 @@ import { clock } from '../../../lib/when'
 import { useRun } from '../RunContext'
 import type { Run } from '../RunContext'
 import { toolIcon } from '../run/Strip'
-import { Coming, Did, Foot, Line, NotRead, Part } from './parts'
+import { Coming, Did, Foot, Group, Line, NotRead, Part } from './parts'
 import { useRead } from './useRead'
 import { capital, dollars, lasting, nameOf, runsOn, several, stampOf } from './words'
 
@@ -73,9 +74,10 @@ function Agent({ who, onClose }: { who: string; onClose: () => void }): ReactEle
   const { deptId, state, nest, hands, go } = run
   const [terminal, setTerminal] = useState(false)
   const wasTerminal = useRef(false)
-  const stamp = `${who}|${stampOf(state)}`
+  const stamp = `${who}|${stampOf(state)}|${state.live.find((l) => l.key === who)?.tool ?? ''}`
   const did = useRead(() => fetchActivity(deptId, run.run ?? state.runId, who), stamp)
   const agents = useRead(() => fetchTeamAgents(deptId, run.run), stamp)
+  const kept = useRead(() => fetchCalls({ dept: deptId, run: run.run ?? state.runId, fn: who, limit: 1 }), stamp)
   const counters = useRead(() => (isJob(who) ? fetchAgentCounters(deptId, run.run) : Promise.resolve(null)), stamp)
 
   const name = nameOf(who, hands) || 'Someone of the team'
@@ -90,15 +92,19 @@ function Agent({ who, onClose }: { who: string; onClose: () => void }): ReactEle
   const all = hand ? [...hands.values()].filter((h) => h.builder === hand.builder).reduce((n, h) => n + h.usd, 0) : 0
   const words = Math.round(((agent?.usage?.tokens_in ?? 0) * 0.75) / 1000) * 1000
   const kind = faceOf(who) ?? 'builder'
+  const made = kept.read.status === 'ready' ? kept.read.data.fns.find((f) => f.fn === who) : undefined
+  const lost = !live && made !== undefined && made.unkept >= made.calls // no word of it was kept, so there is no session to open
 
   const foot = (
     <Foot>
       <LinkButton look="ghost" icon="code" to={rawRoute({ team: deptId, run: run.run ?? state.runId, fn: who })}>
         Every word of it
       </LinkButton>
-      <Button icon="term" autoFocus={wasTerminal.current} onClick={() => setTerminal(true)}>
-        Open in a terminal
-      </Button>
+      {!lost && (
+        <Button icon="term" autoFocus={wasTerminal.current} onClick={() => setTerminal(true)}>
+          Open in a terminal
+        </Button>
+      )}
     </Foot>
   )
 
@@ -191,11 +197,11 @@ function Agent({ who, onClose }: { who: string; onClose: () => void }): ReactEle
 
       {before.length > 0 && (
         <Part title="Built before" end={<span className="k-num k-t12 k-m">{several(before.length, 'workflow')}</span>}>
-          <ul>
-            {before.slice(-5).reverse().map((n) => (
+          <Group most={5}>
+            {[...before].reverse().map((n) => (
               <Line key={n.id} sign={null} words={<Wf tag={n.tag} name={n.name} />} end={clock(hands.get(n.id)?.to)} onOpen={() => go({ side: 'agent', of: n.id })} />
             ))}
-          </ul>
+          </Group>
         </Part>
       )}
     </SidePanel>

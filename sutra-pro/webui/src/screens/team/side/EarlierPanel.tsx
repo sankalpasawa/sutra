@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { ReactElement } from 'react'
 import { fetchEarlier, fetchRounds } from '../../../api/runPanels'
 import type { EarlierRun } from '../../../api/runPanels'
+import type { TeamState } from '../../../api/teamRun'
 import { Button } from '../../../components/ui/Button'
 import { Icon } from '../../../components/ui/Icon'
 import { Mark } from '../../../components/ui/Mark'
@@ -22,14 +23,14 @@ export interface Version {
   no: number
   flows: NestNode[]
   files: number
-  /** When its last workflow was finished (Unix seconds); null while none is. */
+  /** When its first workflow began (Unix seconds); null while none has. */
   at: number | null
-  /** What this round was asked for, or what it built when that is the plan itself; then the version that took its place. */
+  /** What this round was asked for: your change, or what the Reviewer sent back; of the plan itself what it built. Then the version that took its place. */
   what: string
 }
 
 /** The versions of a run: one per round of the plan, the newest first. The first round is the plan, each later one a change of yours or of the Reviewer. */
-export function versionsOf(nest: Nest, hands: ReadonlyMap<string, Hand>, asked: ReadonlyMap<number, string>): Version[] {
+export function versionsOf(nest: Nest, hands: ReadonlyMap<string, Hand>, asked: ReadonlyMap<number, string>, sentBack: TeamState['sentBack'] = new Map()): Version[] {
   const rounds = new Map<number, NestNode[]>()
   for (const n of flowsIn(nest.root)) {
     const c = n.flow?.cycle ?? 1
@@ -41,10 +42,11 @@ export function versionsOf(nest: Nest, hands: ReadonlyMap<string, Hand>, asked: 
     flows.every((n) => n.state === 'off') ? Math.max(...flows.map((n) => order.findIndex(([c]) => c === (nest.byId.get(n.flow?.later ?? '')?.flow?.cycle ?? NaN)) + 1)) : 0
   return order
     .map(([cycle, flows], i): Version => {
-      const ends = flows.map((n) => hands.get(n.id)?.to).filter((t): t is number => typeof t === 'number')
+      const begins = flows.map((n) => hands.get(n.id)?.from).filter((t): t is number => typeof t === 'number')
       const names = flows.filter((n) => n.state === 'done' || (n.state === 'off' && n.flow?.files.length)).map((n) => n.name)
       const built = names.length === 0 ? `Nothing of it ${i === order.length - 1 ? 'is built yet' : 'was built'}.` : `${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}.`
-      return { no: i + 1, flows, files: new Set(flows.flatMap((n) => n.flow?.files.map((f) => f.path) ?? [])).size, at: ends.length ? Math.max(...ends) : null, what: [asked.get(cycle) ? sentence(asked.get(cycle)!) : built, after(flows) > i + 1 ? `Version ${after(flows)} took its place.` : ''].filter(Boolean).join(' ') }
+      const back = sentBack.get(cycle - 1) ?? 0
+      return { no: i + 1, flows, files: new Set(flows.flatMap((n) => n.flow?.files.map((f) => f.path) ?? [])).size, at: begins.length ? Math.min(...begins) : null, what: [asked.get(cycle) ? sentence(asked.get(cycle)!) : back ? `The Reviewer sent ${several(back, 'thing')} back.` : built, after(flows) > i + 1 ? `Version ${after(flows)} took its place.` : ''].filter(Boolean).join(' ') }
     })
     .reverse()
 }
@@ -64,13 +66,13 @@ export function EarlierPanel({ onClose }: { onClose: () => void }): ReactElement
   const stamp = `${run ?? ''}|${stampOf(state)}`
   const rounds = useRead(() => fetchRounds(deptId, run), stamp)
   const runs = useRead(() => fetchEarlier(deptId), stamp)
-  const versions = nest ? versionsOf(nest, hands, rounds.read.status === 'ready' ? rounds.read.data : new Map()) : []
+  const versions = nest ? versionsOf(nest, hands, rounds.read.status === 'ready' ? rounds.read.data : new Map(), state.sentBack) : []
   const now = run ?? state.runId
   const earlier = runs.read.status === 'ready' ? runs.read.data.filter((r) => r.id !== now) : []
   return (
     <SidePanel label="Earlier versions and runs" sign={<Icon name="history" size={16} />} title="Earlier versions" onClose={onClose}>
       {chooser}
-      {(!nest || versions.length > 0) && <p className="k-t13 k-m">Each change you ask for makes a new version. Its files take the place of the ones before.</p>}
+      {(!nest || versions.length > 0) && <p className="k-t13 k-m">A change that you ask for makes a new version, and so does work that the Reviewer sends back. Its files take the place of the ones before.</p>}
       {nest ? (
         <ul className="rs-cards">
           {versions.map((v, i) => (
