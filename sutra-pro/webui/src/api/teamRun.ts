@@ -204,6 +204,9 @@ export function mapChatRow(raw: unknown): ChatRow | null {
   }
 }
 
+/** What an agent does now, in the engine's words; the tools it has through a server carry a name for machines ("mcp__page__run_command"). */
+const toolWords = (tool: string): string => tool.replace(/\bmcp__\w+?__(\w+)/g, (_, name: string) => name.replace(/_/g, ' '))
+
 function mapPaused(raw: unknown): PausedAsk | null {
   if (!isObj(raw)) return null
   return {
@@ -258,7 +261,7 @@ export function mapTeamState(raw: unknown): TeamState {
     partsDone: num(studio.done),
     partsTotal: num(studio.total),
     live: Object.entries(live)
-      .map(([key, e]) => ({ key, since: isObj(e) ? num(e.since) : 0, step: isObj(e) ? num(e.step) : 0, tool: isObj(e) ? str(e.tool) : '' }))
+      .map(([key, e]) => ({ key, since: isObj(e) ? num(e.since) : 0, step: isObj(e) ? num(e.step) : 0, tool: isObj(e) ? toolWords(str(e.tool)) : '' }))
       .sort((a, b) => a.since - b.since),
     total: num(r.total),
     decideForMe: r.decide_for_me === true,

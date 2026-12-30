@@ -1,45 +1,19 @@
+import { plainMessage } from '../lib/addressed'
 import { api } from './client'
 import { parseBudget } from './engineSettings'
-import { FAILED, addProjectFile, fileLine, readBase64 } from './newProject'
-import type { Access } from './newProject'
+import { answerApproval, systemCheck, systemSkip } from './project'
+import type { ApprovalDecision } from './project'
 
-/* ============================================================================
- * Attention — the owner's front door: what waits for them (needs-you), what
- * happened to the teams lately (heads-up), and answering a card in place.
+/** Attention: what waits for the owner, what happened to the teams lately, and the answers.
  *
- * Backend (all under prefix /api):
- *   GET  /api/needs-you                     sutra_app/orchestrator/api/chat.py:80-84
- *        -> NeedsYouOut[]                    model  sutra_app/orchestrator/models.py:707-728
- *                                            built  sutra_app/orchestrator/chats.py:406-440
- *   GET  /api/heads-up                       sutra_app/orchestrator/api/chat.py:85-89
- *        -> HeadsUpOut[]                      model+logic sutra_app/orchestrator/headsup.py:44-66, 87-101
- *   POST /api/chats/{sid}/messages           sutra_app/orchestrator/api/agent.py:78-93
- *        {text, choice?}                      body ChatPost      models.py:565-577
- *                                             choice ChatChoice  models.py:553-555
- *   POST /api/tasks/{id}/retry               sutra_app/orchestrator/api/tasks.py:156 (doc :12)
+ *    GET  /api/needs-you                              the open questions and approvals, oldest first (chats.py `needs_you`)
+ *    GET  /api/heads-up                               runs that stopped, went quiet or finished in the last day (headsup.py)
+ *    POST /api/chats/{sid}/messages                   {text, choice?}: a question is answered in its team's chat, a change of the Agent Org by a choice
+ *    POST /api/projects/{id}/approvals/{approval}     {decision}: a permission that a project asks for
+ *    POST /api/projects/{id}/system/{item}/check|skip a permission of the computer
+ *    POST /api/tasks/{id}/retry                       a stopped run once more, from the start
  *
- * A needs-you item is answered in place through the chat it belongs to — the exact
- * path the old front door used (home.js answerFront / decideFront): a team question
- * is delivered to that team's chat, a card is answered with a choice reply in its
- * chat. The owner never has to leave Attention. `session_id` is on every item; the
- * backend resolves the rest. These POSTs RESUME a run / start a task, so they are
- * never called against a live server here (see the screen + RULE 7); tests stub fetch.
- *
- * Two answers are not a plain reply:
- *   D423 a dollar raise — a budget question carries its suggested amount in a
- *        "[adds $Z]" tail (j2.py:2658); the owner may type their own and it rides in
- *        the answer text the engine parses (j2.py:108 USD_RAISE_TEXT).
- *   D427 a named project — an approval that would START a project is named first and
- *        the name, the owner's folder and what the team may do there ride with the real decision:
- *   POST /api/chart/changes/{change_id}/decision {approve, names:{ref: name}, folder?, access?}
- *        sutra_app/orchestrator/api/agent.py:100-107; DecisionIn agent.py:35-44;
- *        _checked_names agent.py:46-60; the card's `adds` models.py:287-290, 719,
- *        filled from the approval card in chats.py:426-433. Its answer names the project
- *        it made (ChangeResult.ids_by_ref, models.py:125), which the screen opens.
- *   D451 the files of that project then go, one by one, to
- *   POST /api/teams/{project}/files {name, content_b64}
- *        sutra_app/orchestrator/api/project_context.py:137-144 (UploadIn api/chat_v2.py:85-87).
- * ========================================================================== */
+ *  An answer lets a run go on, so it is sent by the owner's press and by nothing else; tests stub fetch. */
 
 /* ----------------------------- needs-you ---------------------------------- */
 
@@ -70,14 +44,23 @@ export interface NeedsYouItem {
   stale: boolean
   /** an approval's chart change (approvals only). */
   changeId: string | null
-  /** The projects a yes would start (D427, models.py:719) — the owner names each one first. Like
-   *  the wire (models.py:721-727), the key is absent when the card starts nothing; read it through
-   *  `namedAdd`, which is what the card asks. */
+  /** The projects a yes would start; absent when it starts none. */
   adds?: ProposedAdd[]
+  /** The project and the permission behind a `node_approval`. */
+  approval?: ProjectApproval
+}
+
+/** `about` is what is asked (tier, scope, review, system, ...); `item` names the permission of the computer when it is about one. */
+export interface ProjectApproval {
+  projectId: string
+  title: string
+  approvalId: string
+  about: string
+  item: string
 }
 
 /** One project an approval would start: the change's ref and the name it suggests
- *  (ProposedAdd, models.py:287-290). The owner types the real name before it is made. */
+ *  (ProposedAdd, models.py:287-290). */
 export interface ProposedAdd {
   ref: string
   name: string
@@ -97,6 +80,7 @@ interface NeedsYouOut {
   stale?: boolean
   change_id?: string | null
   adds?: Array<{ ref?: string; name?: string }>
+  approval?: { project_id?: string; title?: string; approval_id?: string; about?: string; item?: string } | null
 }
 
 const NEEDS_KINDS: NeedsYouKind[] = ['question', 'approval', 'node_approval']
@@ -123,6 +107,9 @@ export function mapNeedsYou(r: NeedsYouOut): NeedsYouItem {
     stale: Boolean(r.stale),
     changeId: r.change_id ?? null,
     ...(adds.length > 0 ? { adds } : {}),
+    ...(r.approval?.project_id && r.approval.approval_id
+      ? { approval: { projectId: r.approval.project_id, title: r.approval.title ?? '', approvalId: r.approval.approval_id, about: r.approval.about ?? '', item: r.approval.item ?? '' } }
+      : {}),
   }
 }
 
@@ -134,16 +121,13 @@ export async function fetchNeedsYou(): Promise<NeedsYouItem[]> {
 
 const OPTION_LINE = /^\s*Option\s+\d+\s*[:).\-]/i
 
-/** The engine begins what it tells you with your address. */
-const withoutYou = (text: string): string => text.replace(/^\s*@Requester\b[\s:,]*/i, '').trim()
-
 /** The question as the owner reads it: the trailing run of "Option N: ..." lines is
  *  the buttons (chats.py trailing_options, D401), so it is dropped from the body. */
 export function questionBody(text: string): string {
   const lines = (text ?? '').replace(/\s+$/, '').split('\n')
   let end = lines.length
   while (end > 0 && OPTION_LINE.test(lines[end - 1])) end -= 1
-  return withoutYou(lines.slice(0, end).join('\n')) || withoutYou(text ?? '')
+  return plainMessage(lines.slice(0, end).join('\n')).trim() || plainMessage(text ?? '').trim()
 }
 
 /** The choices that a question ends with, as the engine wrote them, without their numbers. */
@@ -231,9 +215,6 @@ export async function fetchHeadsUp(): Promise<HeadsUpRow[]> {
 }
 
 /* ------------------------------- writes ----------------------------------- */
-/* All three RESUME a run / start a task. RULE 7: never invoked against a live
- * server (the screen is the only caller and it is read-only in that sense);
- * tests call them with a stubbed fetch only. */
 
 /** The 1-based label the backend expects for the i-th option button (home.js
  *  answerFront: "Option " + (i+1); chats.py numbers options from 1). */
@@ -246,28 +227,14 @@ export async function answerQuestion(sessionId: string, text: string): Promise<v
   await api.post(`/api/chats/${encodeURIComponent(sessionId)}/messages`, { text })
 }
 
-/** The fixed org (root) chat session id (models.py:1206). Every org-level decision — a
- *  chart approval and a multi-agent project's node_approval — is answered here, the way the
- *  old front door did (home.js send → cs_org): a choice posted to a department's own node
- *  session routes to TaskService.deliver, which has no choice parameter and drops it. */
-export const ORG_SESSION = 'cs_org'
-
-/** The session a card's decision must be posted to: the org session for a node_approval
- *  (its own `session_id` is a node session that would silently drop the choice), otherwise
- *  the session the card names (a chart approval already carries cs_org). */
-export function decideSession(item: { kind: NeedsYouKind; sessionId: string }): string {
-  return item.kind === 'node_approval' ? ORG_SESSION : item.sessionId
-}
-
-/** Decide a card (approval / node_approval) in place by its option label: a choice
- *  reply in its chat — POST /api/chats/{sid}/messages {text, choice:{message_id,
- *  option}} (ChatPost.choice = ChatChoice, models.py:553-555, 567). ChatChoice.option
- *  takes the option's id or its label text. Pass decideSession(item) as the session. */
-export async function decideCard(sessionId: string, messageId: number, option: string): Promise<void> {
-  await api.post(`/api/chats/${encodeURIComponent(sessionId)}/messages`, {
-    text: option,
-    choice: { message_id: messageId, option },
-  })
+/** Answers an approval with one of its options, on the route that takes it: a project's permission has its own, a change of the Agent Org is a
+ *  choice in the company's chat. */
+export async function decide(item: Pick<NeedsYouItem, 'sessionId' | 'messageId' | 'approval'>, option: string): Promise<void> {
+  const a = item.approval
+  if (!a) await api.post(`/api/chats/${encodeURIComponent(item.sessionId)}/messages`, { text: option, choice: { message_id: item.messageId, option } })
+  else if (option === 'check_again') await systemCheck(a.projectId, a.item)
+  else if (option === 'skip') await systemSkip(a.projectId, a.item)
+  else await answerApproval(a.projectId, a.approvalId, option as ApprovalDecision)
 }
 
 /** Heads-up "Try again": POST /api/tasks/{id}/retry (tasks.py:156) — a fresh task
@@ -275,102 +242,6 @@ export async function decideCard(sessionId: string, messageId: number, option: s
 export async function retryTask(taskId: string): Promise<void> {
   await api.post(`/api/tasks/${encodeURIComponent(taskId)}/retry`)
 }
-
-/** What the owner chose in the "Name it…" box besides the name — the same two things the old
- *  Create project box sent with a yes (create_project.js:42-51, :215, :182-194). */
-export interface NamedProjectExtras {
-  /** A folder of the owner's own; '' (or absent) leaves the server to make Documents/Sutra Pro/<name>. */
-  folder?: string
-  /** What the team may do there. Sent only with a folder, as the old box sent it; the server's own
-   *  default is "edit" (DecisionIn.access, agent.py:43). */
-  access?: Access | null
-  /** Files the new project keeps (D451): uploaded once it exists. */
-  files?: readonly File[]
-}
-
-/** The body of the decision a "Name it…" yes posts. Pure, so a test can read it without a fetch:
- *  `folder`/`access` ride only when the owner picked a folder (DecisionIn agent.py:35-44, checked in
- *  `_checked_names` agent.py:46-60 — a folder that cannot be used is the 422 `folder`). */
-export function decisionBody(
-  ref: string,
-  name: string,
-  extras: NamedProjectExtras = {},
-): { approve: true; names: Record<string, string>; folder?: string; access?: Access } {
-  const folder = (extras.folder ?? '').trim()
-  return {
-    approve: true,
-    names: { [ref]: name.trim() },
-    ...(folder ? { folder, access: extras.access === 'read' ? ('read' as const) : ('edit' as const) } : {}),
-  }
-}
-
-/** The project a decision made for this ref: ChangeResult.ids_by_ref (models.py:125), which is what
- *  the old box opened (create_project.js:216). '' when the change named none. */
-export function projectIdOf(answer: unknown, ref: string): string {
-  const root = answer !== null && typeof answer === 'object' ? (answer as { ids_by_ref?: unknown }) : {}
-  const ids = root.ids_by_ref !== null && typeof root.ids_by_ref === 'object' ? (root.ids_by_ref as Record<string, unknown>) : {}
-  const id = ids[ref]
-  return typeof id === 'string' ? id : ''
-}
-
-/** What the "Name it…" box ends with: the project the yes started, how many of its files went in,
- *  and a sentence for each that did not (the project stands either way, create_project.js:222-226). */
-export interface NamedProjectOutcome {
-  projectId: string
-  added: number
-  /** "<file>: <the server's sentence>" per file that could not be added. */
-  failed: string[]
-}
-
-/** What the box says when the project was made but a file was not (create_project.js:91). */
-export const filesFailedWords = (failed: readonly string[]): string =>
-  `The project was made. These files could not be added: ${failed.join(' ')}`
-
-/** D427 + D451, "Name it…": say yes to the change, name the project it starts, give it the owner's
- *  folder and what the team may do there — all in the one call the old box made —
- *  POST /api/chart/changes/{change_id}/decision {approve:true, names:{ref: name}, folder?, access?}
- *  (agent.py:100-107; the names and the folder are checked before the change waits its turn,
- *  _checked_names agent.py:46-60, so a taken name is 409 `name_taken` and a bad folder a 422
- *  `folder`). Each waiting file then goes to POST /api/teams/{project}/files
- *  (project_context.py:137-144), one by one, as create_project.js:182-194 did: a file that cannot be
- *  added does NOT undo the project, so its sentence comes back beside the project's id.
- *  This STARTS a project — RULE 7: wired here, reached only by the owner's click; tests stub fetch. */
-export async function nameAndApprove(
-  changeId: string,
-  ref: string,
-  name: string,
-  extras: NamedProjectExtras = {},
-): Promise<NamedProjectOutcome> {
-  const answer = await api.post<unknown>(
-    `/api/chart/changes/${encodeURIComponent(changeId)}/decision`,
-    decisionBody(ref, name, extras),
-  )
-  const projectId = projectIdOf(answer, ref)
-  let added = 0
-  const failed: string[] = []
-  for (const file of extras.files ?? []) {
-    try {
-      if (!projectId) throw new Error(FAILED)
-      await addProjectFile(projectId, file.name, await readBase64(file))
-      added += 1
-    } catch (err) {
-      failed.push(fileLine(file.name, err instanceof Error && err.message ? err.message : FAILED))
-    }
-  }
-  return { projectId, added, failed }
-}
-
-/** The project an approval would start (front_door.js addOf): its first `adds` entry,
- *  with the change the decision is posted to. Null when the card starts nothing, so the
- *  card keeps its plain Approve button. */
-export function namedAdd(item: NeedsYouItem): { changeId: string; ref: string; name: string } | null {
-  if (item.kind !== 'approval' || !item.changeId) return null
-  const add = (item.adds ?? [])[0]
-  return add ? { changeId: item.changeId, ref: add.ref, name: add.name } : null
-}
-
-/** How long a project name may be (create_project.js NAME_CHARS; Name, models.py). */
-export const NAME_CHARS = 80
 
 /* ------------------------- D423: the dollar raise ------------------------- */
 

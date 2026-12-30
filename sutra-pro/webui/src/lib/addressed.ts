@@ -29,10 +29,20 @@ export function receiver(to: string, flows: FlowNames = {}): string {
   return /^W-/.test(to) ? [to.replace('-', ''), flows[to]].filter(Boolean).join(' ') : ''
 }
 
+/** The team writes about you as "the Requester". */
+const YOU: ReadonlyArray<readonly [RegExp, string]> = [
+  [/\b[Tt]he Requester(?:'|’)s\b/g, 'your'],
+  [/\b[Tt]he Requester is\b/g, 'you are'],
+  [/\b[Tt]he Requester was\b/g, 'you were'],
+  [/\b[Tt]he Requester has\b/g, 'you have'],
+  [/\b(?:[Tt]he )?Requester\b/g, 'you'],
+]
+const aboutYou = (text: string): string => YOU.reduce((t, [was, now]) => t.replace(was, now), text).replace(/(^|[.!?]\s+)you/g, (_, before: string) => `${before}You`)
+
 /** A message as the owner reads it. */
 export function plainMessage(text: string, flows?: FlowNames): string {
   const { to, text: words } = addressed(text)
-  const said = words.replace(INSIDE, (_, before: string, job: string | undefined, flow: string | undefined) => before + receiver(job ? job.toLowerCase() : flow!, flows))
+  const said = (/\bRequester\b/.test(words) ? aboutYou(words) : words).replace(INSIDE, (_, before: string, job: string | undefined, flow: string | undefined) => before + receiver(job ? job.toLowerCase() : flow!, flows))
   const who = receiver(to, flows)
   return who ? `To ${who}: ${said}` : said
 }

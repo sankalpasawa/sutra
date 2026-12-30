@@ -22,6 +22,7 @@ describe('whom a message is for', () => {
     expect(plainMessage('@W-3 Builder Go ahead', FLOWS)).toBe('To W3 Read the mail: Go ahead')
     expect(plainMessage('@W-9 Go ahead', FLOWS)).toBe('To W9: Go ahead')
     expect(plainMessage('@Audit Please look, then tell @W-3 Builder and @Adaptation.', FLOWS)).toBe('To the Reviewer: Please look, then tell W3 Read the mail and the Planner.')
+    expect(plainMessage("@Requester The Requester's answer came. The Requester has said it, so tell the Requester.")).toBe('Your answer came. You have said it, so tell you.')
     expect(plainMessage('Mail me@audit.example or run npx @audit-tool/x', FLOWS)).toContain('me@audit.example')
     expect([receiver('you'), receiver('')]).toEqual(['', ''])
   })

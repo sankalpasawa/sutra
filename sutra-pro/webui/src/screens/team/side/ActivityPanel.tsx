@@ -63,11 +63,12 @@ function Everything(): ReactElement {
   const [shown, setShown] = useState(PAGE)
   const events = useMemo(() => eventsOf({ state, chat, nest, hands }), [state, chat, nest, hands])
   const open = (n: NestNode): void => go({ side: 'workflow', of: n.id })
-  if (events.length === 0 && state.live.length === 0) return <p className="k-t13 k-m">Nothing has happened yet.</p>
+  const busy = state.status === 'running' ? state.live : []
+  if (events.length === 0 && busy.length === 0) return <p className="k-t13 k-m">Nothing has happened yet.</p>
   return (
     <div>
       <ul>
-        {state.live.map((l) => {
+        {busy.map((l) => {
           const n = nest?.byId.get(l.key)
           const who = nameOf(l.key, hands)
           return (

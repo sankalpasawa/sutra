@@ -80,7 +80,7 @@ function Agent({ who, onClose }: { who: string; onClose: () => void }): ReactEle
   const name = nameOf(who, hands) || 'Someone of the team'
   const hand = hands.get(who)
   const flow = nest?.byId.get(who) ?? null
-  const live = state.live.find((l) => l.key === who)
+  const live = state.status === 'running' ? state.live.find((l) => l.key === who) : undefined
   const agent: TeamAgent | undefined = agents.read.status === 'ready' && Array.isArray(agents.read.data) ? agents.read.data.find((a) => a.agent === who) : undefined
   const before = hand ? [...hands].filter(([id, h]) => h.builder === hand.builder && id !== who && nest?.byId.get(id)?.state === 'done').map(([id]) => nest!.byId.get(id)!) : []
   const mine = state.calls.filter((c) => c.fn === who)

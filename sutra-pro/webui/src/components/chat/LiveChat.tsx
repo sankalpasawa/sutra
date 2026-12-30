@@ -71,8 +71,9 @@ export interface LiveChatProps {
   draftSeed?: DraftSeed
   /** Shown after the last message. */
   children?: ReactNode
-  /** In the place of the message box: the open question. */
+  /** In the place of the message box: the open question, and the id of its message, which then does not stand in the thread as well. */
   foot?: ReactNode
+  footMessageId?: number
   /** The team's run is working: the words go to the run, where the Chief of Staff answers at once and every agent reads them at its next step
    *  (D698). There is no choice of where they go. */
   teamWorking?: boolean
@@ -128,6 +129,7 @@ function Chat({
   draftSeed,
   children,
   foot,
+  footMessageId,
   teamWorking = false,
 }: LiveChatProps & { shown?: string; other: { sid: string; message?: number; agent?: TeamAgent } | null; open: (sid: string, message?: number, agent?: TeamAgent) => void; name: string }): ReactElement {
   const home = shown === sid
@@ -344,7 +346,7 @@ function Chat({
                   Earlier messages
                 </Button>
               )}
-              {chat.messages.slice(hidden).map((m) => (
+              {chat.messages.slice(hidden).filter((m) => !home || footMessageId === undefined || m.id !== messageKey(footMessageId)).map((m) => (
                 <Message key={m.id} m={m} speaker={them} hit={hit !== '' && m.id === hit} asked={answers.questions.get(m.id)} words={answers.words.get(m.id)} flows={flows} onRetry={chat.retrySend} />
               ))}
               {chat.live && chat.live.state !== 'done' && <Answering turn={chat.live} speaker={them} onRetry={chat.retryTurn} />}

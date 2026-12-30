@@ -46,7 +46,8 @@ export function standsNow(n: NestNode, hand: Hand | undefined, waitsFor: readonl
       return hand?.to ? `${who} built it in ${lasting(hand.seconds)}.` : 'It is built.'
     case 'bad':
       if (busy) return failed > 0 ? `${who} is fixing ${several(failed, 'fault')} now.` : `${who} is fixing it now.`
-      return failed > 0 ? `${several(failed, 'check')} of it failed.` : 'It did not pass its checks.'
+      if (failed > 0) return `${several(failed, 'check')} of it failed.`
+      return n.flow?.checks.passed ? 'It failed, although the checks that ran had passed.' : 'It did not pass its checks.'
     case 'ask':
       return 'It waits for your answer.'
     case 'stop':

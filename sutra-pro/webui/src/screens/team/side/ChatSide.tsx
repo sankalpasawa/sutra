@@ -102,6 +102,7 @@ export function ChatSide({ seed, folded, onFold }: { seed: DraftSeed | null; fol
       draftSeed={seed ?? undefined}
       teamWorking={isRunning(state) && !frozen && !isAsking(state, chat, asks.items)}
       foot={foot}
+      footMessageId={now && !old ? now.messageId : undefined}
     >
       {sessionId === undefined && !run && <p className="ch-none">The {JOB.identity} has no chat with this project yet. It starts with the first thing you ask for.</p>}
       {!now && open.length > 0 && (

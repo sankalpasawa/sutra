@@ -10,6 +10,7 @@ import { Mark } from '../../../components/ui/Mark'
 import { SidePanel } from '../../../components/ui/Page'
 import { Failed, Nothing } from '../../../components/ui/States'
 import { KeyValue, Wf } from '../../../components/ui/lists'
+import { isJob } from '../../../lib/faces'
 import { libraryRoute, rawRoute } from '../../../lib/routes'
 import { useRun } from '../RunContext'
 import { through } from '../map/nest'
@@ -56,7 +57,7 @@ function Flow({ n, nest, onClose, onAsk }: { n: NestNode; nest: Nest; onClose: (
   const others = n.parent?.kind === 'versions' ? n.parent.kids.filter((k) => k !== n) : []
   const checks = detail?.checks ?? []
   const known = checks.length > 0 ? { passed: checks.filter((c) => c.met === true).length, all: checks.length } : { passed: n.flow?.checks.passed ?? 0, all: n.flow?.checks.run ?? 0 }
-  const now = standsNow(n, hand, waitsFor(n, nest), Date.now() / 1000, state.live.some((l) => l.key === n.id))
+  const now = standsNow(n, hand, waitsFor(n, nest), Date.now() / 1000, state.status === 'running' && state.live.some((l) => l.key === n.id))
   const wrong = n.state === 'bad' ? checks.filter((c) => c.met === false) : []
   const rest = checks.filter((c) => !wrong.includes(c))
   const purpose = sentence(detail?.purpose || n.flow?.purpose || '')
@@ -212,7 +213,7 @@ function Asked({ rows, me, nest, onOpen }: { rows: readonly FlowAsk[]; me: strin
         <Wf tag={n.tag} name={n.name} />
       </button>
     ) : (
-      <>{nameOf(id, hands) || 'the team'}</>
+      <>{isJob(id) ? `the ${nameOf(id, hands)}` : nameOf(id, hands) || 'the team'}</>
     )
   }
   return (
