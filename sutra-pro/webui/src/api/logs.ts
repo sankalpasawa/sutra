@@ -1,18 +1,253 @@
-/** The app's own facts, the doctor's checks, and what was used. The wire shapes are the backend's own; every mapper here is
- *  pure (src/__tests__/logs-live.test.ts, usage-live.test.ts).
+/** Logs & diagnostics: the Atom log, the doctor's health checks, the app's own facts and
+ *  the diagnostics zip. The wire shapes are the backend's own; every mapper here is pure
+ *  and unit-tested (src/__tests__/logs-live.test.ts).
  *
- *    GET /api/ops/info                sutra_app/ops/api.py (collect_info)
- *    GET /api/ops/doctor[?refresh=1]  sutra_app/ops/api.py (doctor_answer; Check and Report.to_dict in ops/doctor.py), cached 30 s server-side */
+ *  Routes (all four are reads):
+ *    GET /api/atoms/log?node_id=&after=&limit=
+ *        sutra_app/orchestrator/api/atoms.py:44-51 -> AtomStore.log (orchestrator/atoms.py:160-170):
+ *        AtomLogRow[] (orchestrator/models.py:673-681) in `seq` order, only rows with seq > after,
+ *        limit 1..500. `body` is the library LedgerRow (library/atom.py:742-768). The log is
+ *        append-only (orchestrator/schema.py:130-135), so it can only be read forward.
+ *    GET /api/ops/info                sutra_app/ops/api.py:374-377 (collect_info :145-167)
+ *    GET /api/ops/doctor[?refresh=1]  sutra_app/ops/api.py:379-382 (doctor_answer :185-199; Check and
+ *                                     Report.to_dict in ops/doctor.py:54-91), cached 30 s server-side
+ *    GET /api/ops/diagnostics         sutra_app/ops/api.py:391-403: a zip, and the X-Sutra-Token header
+ *                                     is required although it is a GET (require_header_token :78-89)
+ *
+ *  Newest first over a forward-only log (the old console's way, ui/static/js/console_view.js:17-18):
+ *  read the newest LOG_WINDOW seqs (the last seq comes from /api/ops/info's `atom_log`), show them
+ *  newest first, and read the window below when the pager asks for a page past the loaded rows. A node filter goes to the server (it must
+ *  cover the whole log) and keeps the newest LOG_KEEP rows of that node. */
 import { api, ApiError } from './client'
 import { agentOrgRoute, isTeamId, teamRoute } from '../lib/routes'
 import type { TeamAgent } from '../lib/routes'
 
-export const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
-export const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null)
-export const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
-export const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.filter(isObj) : [])
-export const texts = (v: unknown): string[] =>
+// ---------------------------------------------------------------- the Atom log
+
+/** The four words a log row can end in (models.py:679). */
+export type AtomLogStatus = 'closed' | 'verify_failed' | 'abandoned' | 'refused'
+export const ATOM_LOG_STATUSES: readonly AtomLogStatus[] = ['closed', 'verify_failed', 'abandoned', 'refused']
+
+export interface AtomLogEntry {
+  seq: number
+  atomId: string
+  nodeId: string
+  /** one of ATOM_LOG_STATUSES; any other word is kept as sent */
+  status: string
+  /** the row's time as the server wrote it (ISO, UTC) */
+  ts: string
+  /** epoch milliseconds of the row's time, or null when it carries none */
+  at: number | null
+  goal: string
+  /** the check that decided the row (`verify.template`), null when none ran */
+  check: string | null
+  exitCode: number | null
+  /** close attempts used, 0 to MAX_TRIES */
+  attempt: number | null
+  model: string | null
+  effort: string | null
+  touches: string[]
+  relevance: string | null
+  relevanceSource: string | null
+  reason: string | null
+  departmentId: string | null
+  sessionId: string | null
+}
+
+/** Rows read per request: the route's own limit (atoms.py:49). */
+export const LOG_FETCH = 500
+/** Seqs in the first window and in each "load older" step (console_view.js:49). */
+export const LOG_WINDOW = 1000
+/** The page sizes of the table (25 by default; the pager's "Rows" menu). */
+export const LOG_PAGE_SIZES: readonly number[] = [25, 50, 100]
+/** The most rows a whole read keeps: a node filter keeps its newest this many (console_view.js:52). */
+export const LOG_KEEP = 5000
+/** Close attempts an atom may use (MAX_ATTEMPTS, sutra_app/library/atom.py:45). */
+export const MAX_TRIES = 3
+
+const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
+const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null)
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+const texts = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim() !== '') : []
+const isoSeconds = (ms: number): string => new Date(ms).toISOString().replace(/\.\d{3}Z$/, 'Z')
+
+/** One log row as the table shows it; null for a row without a usable seq. Every field is the
+ *  row's own (no defaults are made up): a missing value stays null or empty. */
+export function mapAtomLogRow(raw: unknown): AtomLogEntry | null {
+  if (!isObj(raw)) return null
+  const seq = num(raw.seq)
+  if (seq === null || seq < 1 || !Number.isInteger(seq)) return null
+  const body = isObj(raw.body) ? raw.body : {}
+  const verify = isObj(body.verify) ? body.verify : null
+  const ts = text(raw.ts) ?? ''
+  const parsed = ts ? Date.parse(ts) : Number.NaN
+  const bodyTs = num(body.ts)
+  const at = Number.isFinite(parsed) ? parsed : bodyTs !== null ? bodyTs * 1000 : null
+  return {
+    seq,
+    atomId: text(raw.atom_id) ?? text(body.atom_id) ?? '',
+    nodeId: text(raw.node_id) ?? text(body.node_id) ?? '',
+    status: text(raw.status) ?? text(body.status) ?? '',
+    ts: ts || (at !== null ? isoSeconds(at) : ''),
+    at,
+    goal: text(body.goal) ?? '',
+    check: verify ? text(verify.template) : null,
+    exitCode: verify ? num(verify.exit_code) : null,
+    attempt: num(body.attempt),
+    model: text(body.model),
+    effort: text(body.effort),
+    touches: texts(body.touches),
+    relevance: text(body.relevance),
+    relevanceSource: text(body.relevance_source),
+    reason: text(body.reason),
+    departmentId: text(body.department_id),
+    sessionId: text(body.session_id),
+  }
+}
+
+/** The union of two row lists by seq, in seq order (a row seen twice is kept once). */
+export function mergeRows(a: AtomLogEntry[], b: AtomLogEntry[]): AtomLogEntry[] {
+  const bySeq = new Map<number, AtomLogEntry>()
+  for (const r of a) bySeq.set(r.seq, r)
+  for (const r of b) bySeq.set(r.seq, r)
+  return [...bySeq.values()].sort((x, y) => x.seq - y.seq)
+}
+
+/** YYYY-MM-DD of an epoch-ms moment in this computer's time zone (what a date input holds). */
+export function localDay(ms: number): string {
+  const d = new Date(ms)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+// ---------------------------------------------------------------- reading the log
+
+async function fetchLogPage(after: number, nodeId: string, limit: number): Promise<unknown[]> {
+  const q = new URLSearchParams({ after: String(after), limit: String(limit) })
+  if (nodeId) q.set('node_id', nodeId)
+  const raw = await api.get<unknown>(`/api/atoms/log?${q.toString()}`)
+  return Array.isArray(raw) ? raw : []
+}
+
+export interface ReadOptions {
+  /** read rows with a seq above this one */
+  after: number
+  /** only this node's rows ('' for all) */
+  nodeId?: string
+  /** stop at this seq (rows above it are already loaded) */
+  until?: number
+  /** keep at most the newest this many rows */
+  keep?: number
+}
+
+/** Read forward from `after` in pages of LOG_FETCH until a short page, `until`, or a page that does
+ *  not move on. Keeps the newest `keep` rows; `dropped` counts the older ones it let go. */
+export async function readAtomLog(o: ReadOptions): Promise<{ rows: AtomLogEntry[]; dropped: number }> {
+  const keep = o.keep ?? LOG_KEEP
+  const nodeId = o.nodeId ?? ''
+  let cursor = Math.max(0, Math.floor(o.after))
+  let rows: AtomLogEntry[] = []
+  let dropped = 0
+  for (;;) {
+    const page = await fetchLogPage(cursor, nodeId, LOG_FETCH)
+    let last = cursor
+    for (const raw of page) {
+      const row = mapAtomLogRow(raw)
+      if (!row || row.seq <= cursor) continue // the route sends only seq > after; anything else is not trusted
+      last = Math.max(last, row.seq)
+      if (o.until === undefined || row.seq <= o.until) rows.push(row)
+    }
+    if (rows.length > keep) {
+      dropped += rows.length - keep
+      rows = rows.slice(rows.length - keep)
+    }
+    if (page.length < LOG_FETCH || last <= cursor) break
+    if (o.until !== undefined && last >= o.until) break
+    cursor = last
+  }
+  return { rows, dropped }
+}
+
+export interface AtomLogWindow {
+  /** seq order */
+  rows: AtomLogEntry[]
+  /** the loaded rows are the ones above this seq (0: from the start) */
+  after: number
+  canLoadOlder: boolean
+  /** older rows a whole read did not keep (more than LOG_KEEP) */
+  dropped: number
+  /** rows in the whole log, or in this node's log, when known */
+  total: number | null
+}
+
+/** The first load. No node: the newest LOG_WINDOW seqs, found from /api/ops/info's last seq.
+ *  A node, or a server that does not say its last seq: the whole log read forward, the newest
+ *  LOG_KEEP rows kept. */
+export async function loadAtomLog(nodeId: string): Promise<AtomLogWindow> {
+  if (!nodeId) {
+    const info = await fetchOpsInfo().catch(() => null)
+    const counts = info?.atomLog ?? null
+    if (counts) {
+      const after = Math.max(0, counts.lastSeq - LOG_WINDOW)
+      const { rows } = await readAtomLog({ after })
+      const fresh = rows.filter((r) => r.seq > counts.lastSeq).length
+      return { rows, after, canLoadOlder: after > 0, dropped: 0, total: counts.rows + fresh }
+    }
+  }
+  const { rows, dropped } = await readAtomLog({ after: 0, nodeId })
+  return { rows, after: 0, canLoadOlder: false, dropped, total: rows.length + dropped }
+}
+
+/** The LOG_WINDOW seqs below a window that starts above `after`. */
+export async function loadOlderAtomLog(after: number): Promise<{ rows: AtomLogEntry[]; after: number; canLoadOlder: boolean }> {
+  const from = Math.max(0, after - LOG_WINDOW)
+  const { rows } = await readAtomLog({ after: from, until: after })
+  return { rows, after: from, canLoadOlder: from > 0 }
+}
+
+/** Rows newer than `seq` (the newest loaded), for a live refresh. */
+export async function loadNewerAtomLog(seq: number, nodeId: string): Promise<AtomLogEntry[]> {
+  return (await readAtomLog({ after: seq, nodeId })).rows
+}
+
+// ---------------------------------------------------------------- one step
+
+/** One check of a step (ViewCheck, sutra_app/library/atom.py): `met` is null when it did not run. */
+export interface StepCheck {
+  method: string
+  met: boolean | null
+  evidence: string
+}
+/** What the app keeps of one step beyond its row: GET /api/atoms/{id} (AtomOut, orchestrator/models.py). */
+export interface Step {
+  owner: string | null
+  checks: StepCheck[]
+  constraints: string[]
+  notes: string
+  /** seconds from its beginning to its end; null when it has not ended */
+  tookS: number | null
+  calls: number
+  usd: number | null
+}
+
+export function mapStep(raw: unknown): Step {
+  const o = isObj(raw) ? raw : {}
+  const body = isObj(o.body) ? o.body : {}
+  const usage = isObj(o.usage) ? o.usage : {}
+  const open = Date.parse(text(o.ts_open) ?? '')
+  const closed = Date.parse(text(o.ts_closed) ?? '')
+  return {
+    owner: text(body.owner),
+    checks: (Array.isArray(body.verification) ? body.verification : []).filter(isObj).map((c) => ({ method: text(c.method) ?? text(c.template) ?? '', met: typeof c.met === 'boolean' ? c.met : null, evidence: text(c.evidence) ?? '' })),
+    constraints: texts(body.constraints),
+    notes: text(body.notes) ?? '',
+    tookS: closed >= open ? (closed - open) / 1000 : null,
+    calls: num(usage.calls) ?? 0,
+    usd: num(usage.usd),
+  }
+}
+
+export const fetchStep = async (atomId: string): Promise<Step> => mapStep(await api.get<unknown>(`/api/atoms/${encodeURIComponent(atomId)}`))
 
 // ---------------------------------------------------------------- the app's facts
 
@@ -133,7 +368,7 @@ function countChecks(checks: DoctorCheck[]): Record<CheckStatus, number> {
 
 export function mapDoctor(raw: unknown): DoctorReport {
   const o = isObj(raw) ? raw : {}
-  const checks: DoctorCheck[] = list(o.checks).map((c) => ({
+  const checks: DoctorCheck[] = (Array.isArray(o.checks) ? o.checks : []).filter(isObj).map((c) => ({
     id: text(c.id) ?? '',
     title: text(c.title) ?? text(c.id) ?? 'Check',
     status: text(c.status) ?? '',
@@ -212,9 +447,56 @@ export function errorText(err: unknown, what: string): string {
   return `${what} could not load.`
 }
 
+export const DIAGNOSTICS_FALLBACK_NAME = 'sutra-pro-diagnostics.zip'
+
+/** The file name from the response's Content-Disposition (`attachment; filename="sutra-pro-
+ *  diagnostics-20261204T101500Z.zip"`, ops/api.py:401-403); a plain fallback otherwise. */
+export function diagnosticsFileName(header: string | null): string {
+  const m = header ? /filename="([^"]+)"/.exec(header) : null
+  return m && /^[A-Za-z0-9._-]{1,120}$/.test(m[1]) ? m[1] : DIAGNOSTICS_FALLBACK_NAME
+}
+
+/** GET /api/ops/diagnostics with the launch token in the header (the route refuses it otherwise:
+ *  401 bad_token). A refusal throws the server's own words. */
+export async function fetchDiagnostics(): Promise<{ blob: Blob; fileName: string }> {
+  const res = await fetch('/api/ops/diagnostics', { headers: { 'X-Sutra-Token': api.token }, cache: 'no-store' })
+  if (!res.ok) {
+    let words = `the app answered ${res.status}`
+    try {
+      const body: unknown = await res.json()
+      const message = isObj(body) && isObj(body.error) ? text(body.error.message) : null
+      if (message) words = message
+    } catch {
+      // not JSON: keep the status
+    }
+    throw new Error(words)
+  }
+  return { blob: await res.blob(), fileName: diagnosticsFileName(res.headers.get('content-disposition')) }
+}
+
+/** Hand a blob to the browser as a download under `fileName`. */
+export function saveBlob(blob: Blob, fileName: string, doc: Document = document): void {
+  const url = URL.createObjectURL(blob)
+  const a = doc.createElement('a')
+  a.href = url
+  a.setAttribute('download', fileName)
+  a.rel = 'noopener'
+  a.style.display = 'none'
+  doc.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => {
+    try {
+      URL.revokeObjectURL(url)
+    } catch {
+      // the page is gone
+    }
+  }, 10_000)
+}
+
 // ================================================================ usage & cost (the owner console)
 //
-// What Settings, Usage shows.
+// The Usage tab of the Logs screen (the old server UI's console_view.js usage + connectors panels).
 //
 //   GET /api/ops/usage?period=today|7d|month|all&include_stub=0|1
 //       sutra_app/ops/api.py:379-382 (usage_report :261-305): one report for the period —
@@ -222,6 +504,11 @@ export function errorText(err: unknown, what: string): string {
 //       per day of the server's computer (`from_day` to `to_day`), per team and function, per purpose (the dearest first, D159), and the ten
 //       atoms that cost most. A sum is null when every row's part is null (Codex reports tokens,
 //       not dollars). Stub rows (test runs) are left out unless include_stub.
+//   GET /api/connectors/status
+//       sutra_app/connectors/api.py:207-215 -> Router.status (RouterStatus, connectors/router.py:169-173):
+//       {mode, policy, providers: ProviderStatus[]}. ProviderStatus (router.py:154-167) carries
+//       installed, signed_in, health (HealthState, health.py:63-68), quota (Quota, models.py:92-104)
+//       with its windows (QuotaWindow, models.py:82-90: `used` is a 0..1 fraction), and today's counts.
 
 // ---------------------------------------------------------------- the period picker
 
@@ -304,6 +591,11 @@ export interface UsageReport {
   atoms: UsageAtom[]
 }
 
+const list = (v: unknown): Record<string, unknown>[] =>
+  Array.isArray(v) ? v.filter(isObj) : []
+const strList = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x.trim() !== '') : []
+
 export function mapUsage(raw: unknown): UsageReport {
   const o = isObj(raw) ? raw : {}
   const period = asPeriod(text(o.period))
@@ -317,8 +609,8 @@ export function mapUsage(raw: unknown): UsageReport {
     providers: list(o.providers).map((p) => ({
       key: text(p.key) ?? '',
       ...sumsOf(p),
-      usdBasis: texts(p.usd_basis),
-      billing: texts(p.billing),
+      usdBasis: strList(p.usd_basis),
+      billing: strList(p.billing),
       notional: p.notional === true,
     })),
     days: list(o.days).map((d) => ({ key: text(d.key) ?? '', ...sumsOf(d) })),
@@ -364,17 +656,18 @@ export async function fetchUsage(period: UsagePeriod, includeStub: boolean): Pro
 
 // ---------------------------------------------------------------- usage/connectors in words
 
-/** 12.5 → "$12.50", 0.0031 → "$0.0031", null → "no figure". */
+/** 12.5 → "$12.50", 0.0031 → "$0.0031", null → "no figure" (console_view.js:61-64). */
 export function money(usd: number | null): string {
   if (usd === null) return 'no figure'
   return `$${usd >= 0.01 || usd === 0 ? usd.toFixed(2) : usd.toFixed(4)}`
 }
-/** A token count grouped with commas, "none" for null. */
+/** A token count grouped with commas, "none" for null (console_view.js:65). */
 export function tokensText(n: number | null): string {
   return n === null ? 'none' : n.toLocaleString('en-US')
 }
 
-/** What a call was for, in the owner's words (D159). */
+
+/** What a call was for, in the owner's words (D159, console_view.js:50-52). */
 export const PURPOSE_WORDS: Record<string, string> = {
   agent_turn: 'Agents at work',
   plan: 'Planning workflows',
