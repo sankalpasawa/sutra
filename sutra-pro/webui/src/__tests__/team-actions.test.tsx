@@ -2,6 +2,7 @@
  *  after the click that asks for it, and a refusal is said in plain words where the click was. */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
+import { setDecideForMe } from '../api/teamActions'
 import { DecideSwitch } from '../screens/team/side/DecideSwitch'
 import { RenameProject } from '../screens/team/side/RenameProject'
 import { StartOver } from '../screens/team/side/StartOver'
@@ -42,7 +43,7 @@ describe('Decide for me', () => {
         return { ok: true, decide_for_me: true } // it says that the switch is still on
       },
     })
-    render(<DecideSwitch deptId={TEAM} value disabled={false} />)
+    render(<DecideSwitch value disabled={false} save={(on) => setDecideForMe(TEAM, on)} />)
     expect(sw()).toBeChecked()
     fireEvent.click(sw())
     expect(sw()).not.toBeChecked() // the click shows at once
@@ -54,7 +55,7 @@ describe('Decide for me', () => {
 
   it('the engine says off: the switch is off', async () => {
     net({ [SETTINGS]: { ok: true, decide_for_me: false } })
-    render(<DecideSwitch deptId={TEAM} value disabled={false} />)
+    render(<DecideSwitch value disabled={false} save={(on) => setDecideForMe(TEAM, on)} />)
     fireEvent.click(sw())
     await waitFor(() => expect(writes()).toHaveLength(1))
     expect(sw()).not.toBeChecked()
@@ -62,7 +63,7 @@ describe('Decide for me', () => {
 
   it('a refused change puts the switch back and says why', async () => {
     net({ [SETTINGS]: () => errorEnvelope(500, 'boom', 'boom') })
-    render(<DecideSwitch deptId={TEAM} value disabled={false} />)
+    render(<DecideSwitch value disabled={false} save={(on) => setDecideForMe(TEAM, on)} />)
     fireEvent.click(sw())
     expect(await screen.findByText('The setting did not change. Try again.')).toBeInTheDocument()
     expect(sw()).toBeChecked()
