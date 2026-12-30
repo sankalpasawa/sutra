@@ -24,11 +24,11 @@ import type { Again } from './again'
 import { ENDING, heldUpBy, markOf, minutes } from './words'
 
 const AGAIN = [{ name: 'What came up again', width: 'minmax(0,1fr)' }, { name: 'In', width: '80px' }, { name: 'Time lost', width: '100px', right: true }, { name: '', width: '226px', right: true }]
-/** With `clock` a day has a time beside it, and takes the room for it from the names. */
-const runCols = (clock: boolean): ComponentProps<typeof Table>['cols'] => [
+/** With `clock` a day has a time beside it, and takes the room for it from the names; the `whens` of another year have that as well. */
+const runCols = (whens: readonly string[], clock = whens.some((w) => w.includes(':'))): ComponentProps<typeof Table>['cols'] => [
   { name: 'Run', width: 'minmax(0,1fr)' },
   { name: 'Project', width: clock ? '110px' : '122px' },
-  { name: 'When', width: clock ? '106px' : '62px' },
+  { name: 'When', width: `${(clock ? 106 : 62) + (whens.some((w) => / \d{4}/.test(w)) ? 38 : 0)}px` },
   { name: 'Took', width: '70px', right: true },
   { name: 'Cost', width: '56px', right: true },
   { name: 'First try', width: '56px', right: true },
@@ -190,7 +190,7 @@ export function ReportsPage(): ReactElement {
                   </Nothing>
                 ) : (
                   <div className={`st-table rr-runs${two ? ' choosing' : ''}`} ref={top} tabIndex={-1}>
-                    <Table label="Runs, the newest first" cols={runCols(shown.some((r) => names.get(r.task_id)!.when.includes(':')))}>
+                    <Table label="Runs, the newest first" cols={runCols(shown.map((r) => names.get(r.task_id)!.when))}>
                       {shown.map(row)}
                     </Table>
                   </div>
