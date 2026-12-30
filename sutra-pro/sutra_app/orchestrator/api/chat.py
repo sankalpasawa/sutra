@@ -84,7 +84,7 @@ def build_router() -> APIRouter:
             for file in (f for m in page for f in m.attachments if store is not None):
                 file["kept"] = store.get(file["id"]) is not None
             tasks = getattr(services_of(request), "tasks", None)
-            return with_answers(services_of(request).db.conn(), tasks.run_folder, page) if tasks is not None else page
+            return with_answers(services_of(request).db.conn(), tasks.store.run_folder, page) if tasks is not None else page
         found = await run_blocking(read)
         return respond(request, MessagePage(messages=found, next_after=found[-1].id if found else after))
 
@@ -98,7 +98,7 @@ def build_router() -> APIRouter:
         services = services_of(request)
         now = services.clock.now()
         tasks = getattr(services, "tasks", None)
-        lane = HeadsUp(services.db, nodes=getattr(services, "projects", None) is not None, **({"folder_of": tasks.run_folder} if tasks is not None else {}))
+        lane = HeadsUp(services.db, nodes=getattr(services, "projects", None) is not None, **({"folder_of": tasks.store.run_folder} if tasks is not None else {}))
         return respond(request, await run_blocking(lambda: lane.items(now)))
 
     return router
