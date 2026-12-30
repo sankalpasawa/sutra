@@ -32,11 +32,3 @@ export function needsYou(s: TeamState, chat: ChatRow[], asks: TeamAsks = []): Op
 /** A question is open for the owner (a saved run never waits). */
 export const isAsking = (s: TeamState, chat: ChatRow[], asks: TeamAsks = []): boolean => needsYou(s, chat, asks).length > 0 && s.status !== 'running' && !s.saved
 
-/** The chat box's placeholder follows the run (j2_ui.html sChat :1297): a question open, ready, working, else a plain prompt. A saved
- *  run has none of its own (its chat is the team's live one), so it keeps the chat's default. */
-export function chatPlaceholder(s: TeamState, chat: ChatRow[], asks: TeamAsks = []): string | undefined {
-  if (s.saved) return undefined
-  if (isAsking(s, chat, asks)) return 'Or type your answer here…'
-  if (isReady(s)) return 'Ask for a change…'
-  return s.status === 'running' ? 'Ask anything, or tell the team a change…' : 'Write a message…'      // D698: the box stays open while the team works
-}

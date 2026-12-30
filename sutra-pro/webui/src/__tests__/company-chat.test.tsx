@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-libra
 import { StartScreen } from '../screens/StartScreen'
 import { sendOrgMessage } from '../api/orgChat'
 import { errorEnvelope } from '../test/liveHarness'
-import type { RouteTable } from '../test/liveHarness'
+import type { Json, RouteTable } from '../test/liveHarness'
 import { sessionWire } from '../test/fixtures/chatWire'
 import { engine, here, openPage } from '../test/startKit'
 import type { Page } from '../test/startKit'
@@ -35,6 +35,14 @@ it('opens from Start, is in the address, and folds away again', async () => {
   expect(here()).toBe('/?chat=1')
   await box()
   expect(p.writes()).toEqual([])
+})
+
+it('is the one chat of the company: its menu offers no other, and no list of chats is read for it', async () => {
+  const chat = await open({ 'GET /api/chats/cs_org/providers': { providers: [], chosen: null, effective: { provider: 'claude', model: 'opus', effort: 'high' } } as unknown as Json })
+  await box()
+  fireEvent.click(within(chat).getByRole('button', { name: /^Chief of Staff/ }))
+  expect((await screen.findAllByRole('menuitem')).map((i) => i.textContent)).toEqual(['Look something up in this chat', 'Every word of itits raw session, step by step'])
+  expect(p.net.calls().filter((c) => /\/api\/chats(\?|$)/.test(c.url))).toEqual([])
 })
 
 it('shows what was said, and sends a line to the team', async () => {

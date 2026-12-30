@@ -634,35 +634,6 @@
     "live_call": null,
     "truncated": false
   },
-  "/api/chats?include=archived": [
-    {
-      "id": "cs_org",
-      "node_id": "root",
-      "kind": "org",
-      "title": "Sutra",
-      "writable": true,
-      "status": "active",
-      "last_message_id": 7
-    },
-    {
-      "id": "cs_dept_web-design",
-      "node_id": "web-design",
-      "kind": "department",
-      "title": "sutra-pulse",
-      "writable": true,
-      "status": "active",
-      "last_message_id": 3
-    },
-    {
-      "id": "cs_org_2025",
-      "node_id": "root",
-      "kind": "org",
-      "title": "Plans for last year",
-      "writable": false,
-      "status": "archived",
-      "last_message_id": 12
-    }
-  ],
   "/api/chats/cs_org/providers": {
     "providers": [
       {

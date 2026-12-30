@@ -1,17 +1,17 @@
-/** The composer's draft store (components/chat/draft.ts) and the Composer that uses it.
+/** What is written and not sent (lib/draft.ts), and the message box that keeps it (lib/keptRequest.ts).
  *
- *  A draft is per-chat, per-viewer and lives only in this browser's localStorage (migration of
- *  sutra_app/ui/static/js/chat_draft.js). These tests assert the stored shape, the 14-day expiry, the
- *  30-chat prune, and that the Composer really writes/restores/clears through it — break the wiring
- *  (stop saving on change, stop loading on mount, stop clearing on send) and they fail.
+ *  One draft for each chat, in this browser only: the words, and the files that the server already holds. The tests hold the stored shape, the 14 days,
+ *  the 30 newest, and that the box really writes, shows again and clears it, also after the window was closed.
  */
-import { fireEvent, render, screen } from '@testing-library/react'
-import { clearDraft, loadDraft, loadMode, saveDraft, saveMode } from '../components/chat/draft'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { AttachmentRef } from '../api/chat'
 import { Composer } from '../components/chat/Composer'
+import { clearDraft, loadDraft, saveDraft } from '../lib/draft'
 
 const KEY = (sid: string): string => `sutra:draft:${sid}`
-const MODE_KEY = (sid: string): string => `sutra:mode:${sid}`
 const DAY = 24 * 60 * 60 * 1000
+const words = (text: string): { text: string; files: AttachmentRef[] } => ({ text, files: [] })
+const PRICES: AttachmentRef = { id: 'at1', name: 'prices.csv', kind: 'text', size: 3 } as AttachmentRef
 
 /** A real Storage, in memory. This runner's `window.localStorage` is an empty object with none of
  *  the Storage methods (Node's own web storage shadows jsdom's), so the draft store has to be given
@@ -52,144 +52,147 @@ afterEach(() => {
 
 /* ---------------- the store ---------------- */
 
-describe('draft.ts', () => {
-  it('saves under sutra:draft:<sid> with a timestamp and loads it back', () => {
-    saveDraft('cs_x', 'half a thought')
-    const raw = window.localStorage.getItem(KEY('cs_x'))
-    expect(raw).toBeTruthy()
-    const parsed = JSON.parse(raw as string) as { t: string; at: number }
-    expect(parsed.t).toBe('half a thought')
-    expect(typeof parsed.at).toBe('number')
-    expect(loadDraft('cs_x')).toBe('half a thought')
+describe('a draft', () => {
+  it('is kept under the name of its chat with its time, words and files, and is read back', () => {
+    saveDraft('cs_x', { text: 'half a thought', files: [PRICES] })
+    const kept = JSON.parse(localStorage.getItem(KEY('cs_x')) ?? '') as { t: string; f: unknown; at: number }
+    expect(kept).toEqual({ t: 'half a thought', f: [PRICES], at: expect.any(Number) as number })
+    expect(loadDraft('cs_x')).toMatchObject({ text: 'half a thought', files: [PRICES] })
   })
 
-  it('keeps one draft per chat, and an empty draft clears instead of storing blank', () => {
-    saveDraft('cs_a', 'for A')
-    saveDraft('cs_b', 'for B')
-    expect(loadDraft('cs_a')).toBe('for A')
-    expect(loadDraft('cs_b')).toBe('for B')
-
-    saveDraft('cs_a', '   ')
-    expect(window.localStorage.getItem(KEY('cs_a'))).toBeNull()
-    expect(loadDraft('cs_a')).toBe('')
-    expect(loadDraft('cs_b')).toBe('for B')
-  })
-
-  it('clearDraft removes only that chat', () => {
-    saveDraft('cs_a', 'for A')
-    saveDraft('cs_b', 'for B')
+  it('is one for each chat, and an empty one is none', () => {
+    saveDraft('cs_a', words('for A'))
+    saveDraft('cs_b', words('for B'))
+    expect([loadDraft('cs_a').text, loadDraft('cs_b').text]).toEqual(['for A', 'for B'])
+    saveDraft('cs_a', words('   '))
+    expect(localStorage.getItem(KEY('cs_a'))).toBeNull()
+    expect(loadDraft('cs_a')).toEqual(words(''))
     clearDraft('cs_a')
-    expect(window.localStorage.getItem(KEY('cs_a'))).toBeNull()
-    expect(loadDraft('cs_b')).toBe('for B')
+    expect(loadDraft('cs_b').text).toBe('for B')
   })
 
-  it('drops a draft older than the 14-day TTL, and removes the stale key', () => {
-    window.localStorage.setItem(KEY('cs_old'), JSON.stringify({ t: 'stale', at: Date.now() - 15 * DAY }))
-    window.localStorage.setItem(KEY('cs_fresh'), JSON.stringify({ t: 'fresh', at: Date.now() - 13 * DAY }))
-    expect(loadDraft('cs_old')).toBe('')
-    expect(window.localStorage.getItem(KEY('cs_old'))).toBeNull()
-    expect(loadDraft('cs_fresh')).toBe('fresh')
+  it('of files without words is a draft too', () => {
+    saveDraft('cs_a', { text: '', files: [PRICES] })
+    expect(loadDraft('cs_a').files).toEqual([PRICES])
   })
 
-  it('ignores a key that is not the stored shape (and clears it)', () => {
-    window.localStorage.setItem(KEY('cs_junk'), 'not json')
-    expect(loadDraft('cs_junk')).toBe('')
-    expect(window.localStorage.getItem(KEY('cs_junk'))).toBeNull()
-    window.localStorage.setItem(KEY('cs_noat'), JSON.stringify({ t: 'x' }))
-    expect(loadDraft('cs_noat')).toBe('')
+  it('goes after 14 days', () => {
+    localStorage.setItem(KEY('cs_old'), JSON.stringify({ t: 'stale', at: Date.now() - 15 * DAY }))
+    localStorage.setItem(KEY('cs_fresh'), JSON.stringify({ t: 'fresh', at: Date.now() - 13 * DAY }))
+    expect(loadDraft('cs_old').text).toBe('')
+    expect(localStorage.getItem(KEY('cs_old'))).toBeNull()
+    expect(loadDraft('cs_fresh').text).toBe('fresh')
   })
 
-  it('refuses a session id that is not an opaque chat id (no key written, nothing read)', () => {
-    saveDraft('../etc/passwd', 'nope')
-    expect(window.localStorage.length).toBe(0)
-    expect(loadDraft('../etc/passwd')).toBe('')
+  it('that is no draft is thrown away', () => {
+    localStorage.setItem(KEY('cs_junk'), 'not json')
+    localStorage.setItem(KEY('cs_noat'), JSON.stringify({ t: 'x' }))
+    expect([loadDraft('cs_junk').text, loadDraft('cs_noat').text]).toEqual(['', ''])
+    expect(localStorage.getItem(KEY('cs_junk'))).toBeNull()
   })
 
-  it('prunes to the 30 newest chats on save, oldest first', () => {
+  it('has a plain name: nothing is written or read under any other', () => {
+    saveDraft('../etc/passwd', words('nope'))
+    expect(localStorage.length).toBe(0)
+    expect(loadDraft('../etc/passwd').text).toBe('')
+  })
+
+  it('stays while it is one of the 30 newest', () => {
     const now = Date.now()
-    for (let i = 0; i < 31; i += 1) {
-      // at ascending: cs_00 is the oldest
-      window.localStorage.setItem(KEY(`cs_${String(i).padStart(2, '0')}`), JSON.stringify({ t: `d${i}`, at: now - (31 - i) * 1000 }))
-    }
-    expect(window.localStorage.length).toBe(31)
-
-    saveDraft('cs_new', 'the newest')
-
-    const keys = Array.from({ length: window.localStorage.length }, (_, i) => window.localStorage.key(i) as string).filter((k) => k.startsWith('sutra:draft:'))
-    expect(keys).toHaveLength(30)
-    expect(loadDraft('cs_new')).toBe('the newest')
-    // the two oldest went, the newest of the pre-existing ones stayed
-    expect(window.localStorage.getItem(KEY('cs_00'))).toBeNull()
-    expect(window.localStorage.getItem(KEY('cs_01'))).toBeNull()
-    expect(loadDraft('cs_30')).toBe('d30')
-  })
-
-  it('stores the composer mode per chat, with the same TTL', () => {
-    saveMode('cs_x', 'team')
-    expect(JSON.parse(window.localStorage.getItem(MODE_KEY('cs_x')) as string).m).toBe('team')
-    expect(loadMode('cs_x')).toBe('team')
-    saveMode('cs_x', 'nonsense' as unknown as 'team')
-    expect(loadMode('cs_x')).toBe('team')
-    window.localStorage.setItem(MODE_KEY('cs_old'), JSON.stringify({ m: 'direct', at: Date.now() - 15 * DAY }))
-    expect(loadMode('cs_old')).toBe('')
+    for (let i = 0; i < 31; i += 1) localStorage.setItem(KEY(`cs_${String(i).padStart(2, '0')}`), JSON.stringify({ t: `d${i}`, at: now - (31 - i) * 1000 }))
+    saveDraft('cs_new', words('the newest'))
+    expect(localStorage.length).toBe(30)
+    expect(loadDraft('cs_new').text).toBe('the newest')
+    expect([localStorage.getItem(KEY('cs_00')), localStorage.getItem(KEY('cs_01'))]).toEqual([null, null])
+    expect(loadDraft('cs_30').text).toBe('d30')
   })
 })
 
-/* ---------------- the Composer that uses it ---------------- */
+/* ---------------- the message box ---------------- */
 
-const composer = (sid: string | undefined, onSend = vi.fn()): { onSend: ReturnType<typeof vi.fn>; rendered: ReturnType<typeof render> } => ({
-  onSend,
-  rendered: render(<Composer sid={sid} who="Pulse" placeholder="Say something" writable replying={false} onSend={onSend} onStop={vi.fn()} />),
-})
-
-describe('Composer draft persistence', () => {
-  it('writes what the owner types into this chat’s draft, and restores it on a later mount', () => {
-    const first = composer('cs_x')
-    fireEvent.change(screen.getByLabelText('Message Pulse'), { target: { value: 'half a thought' } })
-    expect(loadDraft('cs_x')).toBe('half a thought')
-
-    first.rendered.unmount()
-    composer('cs_x')
-    expect((screen.getByLabelText('Message Pulse') as HTMLTextAreaElement).value).toBe('half a thought')
+const composer = (sid = 'cs_x', Box: typeof Composer = Composer): ReturnType<typeof vi.fn> => {
+  const onSend = vi.fn()
+  render(<Box sid={sid} who="Pulse" placeholder="Say something" known replying={false} onSend={onSend} onStop={vi.fn()} />)
+  return onSend
+}
+const area = (): HTMLTextAreaElement => screen.getByLabelText('Message Pulse')
+const type = (text: string): void => void fireEvent.change(area(), { target: { value: text } })
+const names = (): Array<string | null> => screen.queryAllByRole('listitem').map((l) => l.textContent)
+const choose = (...files: File[]): void => void fireEvent.change(document.querySelector('input[type="file"]') as HTMLInputElement, { target: { files } })
+const file = (name: string): File => new File(['a,b'], name, { type: 'text/csv' })
+/** Every file is taken, but not one named "bad". */
+const uploads = (): unknown =>
+  vi.stubGlobal('fetch', (_: string, init: RequestInit) => {
+    const { name } = JSON.parse(String(init.body)) as { name: string }
+    const no = name.startsWith('bad')
+    return Promise.resolve(new Response(JSON.stringify(no ? { error: { code: 'unsupported', message: `${name} cannot be read.` } } : { ...PRICES, id: name, name }), { status: no ? 415 : 200, headers: { 'Content-Type': 'application/json' } }))
   })
 
-  it('D638: never cuts a pasted brief: the box has no maxLength, and an 8,289-character brief is sent whole', () => {
-    const { onSend } = composer('cs_x')
-    const area = screen.getByLabelText('Message Pulse') as HTMLTextAreaElement
-    expect(area.hasAttribute('maxlength')).toBe(false)
+describe('the message box', () => {
+  afterEach(() => void vi.unstubAllGlobals())
+
+  it('shows the words again when the chat is opened again, each chat its own', () => {
+    composer('cs_a')
+    type('for A')
+    cleanup()
+    composer('cs_b')
+    expect(area()).toHaveValue('')
+    type('for B')
+    cleanup()
+    composer('cs_a')
+    expect(area()).toHaveValue('for A')
+    expect([loadDraft('cs_a').text, loadDraft('cs_b').text]).toEqual(['for A', 'for B'])
+  })
+
+  it('has the words and the files again after the window was closed', async () => {
+    uploads()
+    composer()
+    type('compare these')
+    choose(file('prices.csv'), file('bad.exe'), file('old prices.csv'))
+    // one that is refused does not take the others with it
+    expect(await screen.findByRole('alert')).toHaveTextContent('bad.exe cannot be read.')
+    expect(names()).toEqual(['prices.csv', 'old prices.csv'])
+    cleanup()
+    vi.resetModules()
+    const onSend = composer('cs_x', (await import('../components/chat/Composer')).Composer)
+    expect(area()).toHaveValue('compare these')
+    expect(names()).toEqual(['prices.csv', 'old prices.csv'])
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    expect(onSend).toHaveBeenCalledWith('compare these', [expect.objectContaining({ name: 'prices.csv' }), expect.objectContaining({ name: 'old prices.csv' })])
+    expect(localStorage.length).toBe(0)
+  })
+
+  it('a file that is still on its way arrives in the box of its chat, also when another page is open by then', async () => {
+    let arrive = (): void => undefined
+    vi.stubGlobal('fetch', () => new Promise((done) => (arrive = () => done(new Response(JSON.stringify(PRICES), { headers: { 'Content-Type': 'application/json' } })))))
+    composer()
+    type('compare these')
+    choose(file('prices.csv'))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeDisabled())
+    await act(async () => {})
+    cleanup()
+    await act(async () => arrive())
+    await waitFor(() => expect(loadDraft('cs_x').files).toEqual([PRICES]))
+    composer()
+    expect(names()).toEqual(['prices.csv'])
+    expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled()
+  })
+
+  it('never cuts a long text: the box has no maxLength, and 8,289 characters go out whole (D638)', () => {
+    const onSend = composer()
+    expect(area()).not.toHaveAttribute('maxlength')
     const brief = 'Build Pulse. '.repeat(700).slice(0, 8289)
-    fireEvent.change(area, { target: { value: brief } })
-    fireEvent.keyDown(area, { key: 'Enter' })
+    type(brief)
+    fireEvent.keyDown(area(), { key: 'Enter' })
     expect(onSend).toHaveBeenCalledWith(brief.trim(), [])
   })
 
-  it('clears the draft once the line is sent', () => {
-    const { onSend } = composer('cs_x')
-    const area = screen.getByLabelText('Message Pulse')
-    fireEvent.change(area, { target: { value: 'ship it' } })
-    expect(loadDraft('cs_x')).toBe('ship it')
-
-    fireEvent.keyDown(area, { key: 'Enter' })
+  it('is empty once the line is sent', () => {
+    const onSend = composer()
+    type('ship it')
+    fireEvent.keyDown(area(), { key: 'Enter' })
     expect(onSend).toHaveBeenCalledWith('ship it', [])
-    expect(loadDraft('cs_x')).toBe('')
-    expect((area as HTMLTextAreaElement).value).toBe('')
-  })
-
-  it('keeps each chat’s draft apart, and writes none without a session id', () => {
-    const a = composer('cs_a')
-    fireEvent.change(screen.getByLabelText('Message Pulse'), { target: { value: 'for A' } })
-    a.rendered.unmount()
-
-    const b = composer('cs_b')
-    expect((screen.getByLabelText('Message Pulse') as HTMLTextAreaElement).value).toBe('')
-    fireEvent.change(screen.getByLabelText('Message Pulse'), { target: { value: 'for B' } })
-    b.rendered.unmount()
-
-    expect(loadDraft('cs_a')).toBe('for A')
-    expect(loadDraft('cs_b')).toBe('for B')
-
-    composer(undefined)
-    fireEvent.change(screen.getByLabelText('Message Pulse'), { target: { value: 'nowhere' } })
-    expect(window.localStorage.length).toBe(2)
+    expect(loadDraft('cs_x').text).toBe('')
+    expect(area()).toHaveValue('')
   })
 })

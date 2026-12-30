@@ -365,7 +365,7 @@ describe('what changed', () => {
 
 describe('before there is anything, and when nothing answers', () => {
   it('no team yet: one way on, to a new project', async () => {
-    await mount('/agent-org', { 'GET /api/departments': [], 'GET /api/chart/standing': [], 'GET /api/chats': [chat('org', 0)], 'GET /api/chart': { version: 1, nodes: [] } })
+    await mount('/agent-org', { 'GET /api/departments': [], 'GET /api/chart/standing': [], 'GET /api/chats?own=true': [chat('org', 0)], 'GET /api/chart': { version: 1, nodes: [] } })
     expect(await screen.findByText('A team comes with your first project')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'New project' })).toHaveAttribute('href', '/new')
   })

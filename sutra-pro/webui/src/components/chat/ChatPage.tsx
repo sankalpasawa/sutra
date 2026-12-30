@@ -20,7 +20,7 @@ export function ChatPage(): ReactElement {
   useEffect(() => {
     let alive = true
     fetchChats().then(
-      (all) => alive && setChats(all.filter((c) => c.status === 'active' && c.kind in ORDER)),
+      (all) => alive && setChats(all),
       () => undefined,
     )
     fetchNeedsYou().then(

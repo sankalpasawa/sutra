@@ -114,7 +114,7 @@ describe('useLiveChat — the team send (served app)', () => {
 
     // sync act: the optimistic line lands immediately; the POST resolves a microtask later
     act(() => {
-      result.current.sendToTeam('Add tests')
+      result.current.say('Add tests')
     })
     expect(result.current.messages.at(-1)).toMatchObject({ role: 'user', text: 'Add tests', send: 'pending' })
     expect(calls.some((c) => c.method === 'POST' && c.url === '/api/chats/cs_x/messages' && (c.body as { text: string }).text === 'Add tests')).toBe(true)
@@ -148,7 +148,7 @@ describe('useLiveChat — the team send (served app)', () => {
     await waitFor(() => expect(result.current.status).toBe('ready'))
 
     await act(async () => {
-      result.current.sendToTeam('ship it')
+      result.current.say('ship it')
     })
     await waitFor(() => expect(result.current.messages.at(-1)).toMatchObject({ send: 'failed', error: 'No provider is ready. Sign in to one in Settings.' }))
 
@@ -177,8 +177,8 @@ describe('useLiveChat — the team send (served app)', () => {
     expect(result.current.canAskModel).toBe(false)
 
     act(() => {
-      result.current.sendToTeam('a line that goes nowhere')
-      result.current.askModel('nor does this one', { ask: true })
+      result.current.say('a line that goes nowhere')
+      result.current.say('nor does this one', [], 'ask')
     })
     expect(result.current.messages.map((m) => m.text)).toEqual(['Hello'])
     expect(calls).toEqual([])

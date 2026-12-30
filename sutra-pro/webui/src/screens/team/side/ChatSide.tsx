@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
-import { fetchChats } from '../../../api/chat'
+import { fetchNodeChatSessions } from '../../../api/chat'
 import type { ChatSessionOut, ThreadMessage } from '../../../api/chat'
+import { setDecideForMe } from '../../../api/teamActions'
 import { NeedsQuestion } from '../../../components/ask/NeedsQuestion'
 import type { DraftSeed } from '../../../components/chat/Composer'
 import { LiveChat } from '../../../components/chat/LiveChat'
@@ -14,12 +15,10 @@ import { teamRoute } from '../../../lib/routes'
 import { day } from '../../../lib/when'
 import { Link } from 'react-router-dom'
 import { useRun } from '../RunContext'
-import { chatPlaceholder, isAsking, isRunning } from '../phase'
+import { isRunning } from '../phase'
 import { beganAt, dater } from '../run/hands'
 import { DecideSwitch } from './DecideSwitch'
 import { chatStatus } from './chatStatus'
-
-const EARLIER = 12
 
 /** The chat of a project, at the right of its page: with the Chief of Staff, on the project's own chat. The open question stands at its foot, in the
  *  place of the message box, until it is answered or put off with Later. A saved run shows what was said in it, and takes no words. */
@@ -62,7 +61,7 @@ export function ChatSide({ seed, folded, onFold }: { seed: DraftSeed | null; fol
             sub: earlier.length === 1 ? 'One' : `${earlier.length}, the latest first`,
             icon: 'history' as const,
             itemsLabel: 'Earlier chats of this project',
-            items: earlier.slice(0, EARLIER).map((c) => ({ label: c.title, on: c.id === old?.id, onPick: () => setOld(c) })),
+            items: earlier.map((c) => ({ label: c.title, on: c.id === old?.id, onPick: () => setOld(c) })),
           },
         ]
       : []),
@@ -93,14 +92,13 @@ export function ChatSide({ seed, folded, onFold }: { seed: DraftSeed | null; fol
       who={old ? undefined : JOB.identity}
       state={old ? 'idle' : face}
       status={old ? 'An earlier chat' : words}
-      side={old || run ? undefined : <DecideSwitch deptId={deptId} value={state.decideForMe} disabled={frozen} />}
+      side={old || run ? undefined : <DecideSwitch value={state.decideForMe} disabled={frozen} save={(on) => setDecideForMe(deptId, on)} />}
       menu={menu}
       fold={{ folded, onFold }}
       numbers={numbers}
       flows={flows}
-      placeholder={chatPlaceholder(state, chat, asks.items)}
+      words={open.length > 0 ? 'chat' : isRunning(state) ? 'team' : undefined}
       draftSeed={seed ?? undefined}
-      teamWorking={isRunning(state) && !frozen && !isAsking(state, chat, asks.items)}
       foot={foot}
       footMessageId={now && !old ? now.messageId : undefined}
     >
@@ -129,8 +127,8 @@ function useEarlierChats(deptId: string | undefined, now: string | undefined): C
   useEffect(() => {
     if (!deptId) return
     let alive = true
-    fetchChats(true).then(
-      (all) => alive && Array.isArray(all) && setChats(all.filter((c) => (c.node_id === deptId || c.filed_under === deptId) && c.kind !== 'function' && c.kind !== 'step').sort((a, b) => b.last_message_id - a.last_message_id)),
+    fetchNodeChatSessions(deptId).then(
+      (all) => alive && Array.isArray(all) && setChats([...all].sort((a, b) => b.last_message_id - a.last_message_id)),
       () => undefined,
     )
     return () => {

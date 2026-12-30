@@ -3,14 +3,17 @@
  *  screen, so a card that asks something links there. Links are React Router `<Link to>` built from lib/routes.ts
  *  (and hitlink.ts for a chat); a card whose link has no target draws none. A card of an unknown type is a muted
  *  "Card (<type>)" line, never blank. The words come from api/chatCards.ts `parseCard`, which has already made every
- *  field a plain string. */
+ *  field a plain string. What the engine or a broken program wrote about itself is not among them: it is in the project's Raw chat. */
 import type { ReactElement, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { ChatCard } from '../../api/chatCards'
 import { agentOrgRoute, projectRoute, teamRoute } from '../../lib/routes'
-import { isSandboxRefusal } from '../../lib/sandboxRefusal'
+import { SANDBOX_REFUSAL_MARK, isSandboxRefusal } from '../../lib/sandboxRefusal'
+import { stopWords, textOf } from '../../screens/project/projectText'
 import { SandboxCard } from '../sandbox/SandboxCard'
 import { ClampText } from '../ui/ClampText'
+import { Mark } from '../ui/Mark'
+import type { State } from '../ui/Mark'
 import { Markdown } from './markdown'
 import { chatHitHref } from './hitlink'
 import '../../styles/chat-cards.css'
@@ -50,6 +53,27 @@ function doneHeadline(name: string, status: string): string {
   }
 }
 
+/** How it ended, in the words of the project's own page. */
+function endWords(status: string, outcome: string): string {
+  if (isSandboxRefusal(outcome)) return `T${outcome.slice(outcome.indexOf(SANDBOX_REFUSAL_MARK) + 1)}`
+  if (status === 'crashed') return 'Something went wrong, and it stopped. What was built is kept.'
+  if (status !== 'stopped' && status !== 'cancelled') return /\bW-\d/.test(outcome) ? '' : textOf(outcome)
+  const why = stopWords(outcome, null)
+  return why && `${why}.`
+}
+
+/** A request as a title: the server cuts it after 60 letters and does not say so (textutil.py `one_line_title`). */
+const titled = (t: string): string => (t.length > 50 && !/[.!?…]$/.test(t) ? `${t}…` : t)
+
+/** One step of an agent: its sign and, unless it is done, what became of it. */
+const STEP: Record<string, [State, string]> = {
+  opened: ['live', 'at work'],
+  closed: ['done', ''],
+  verify_failed: ['bad', 'did not pass'],
+  refused: ['bad', 'refused'],
+  abandoned: ['stop', 'given up'],
+}
+
 /** Where a task or done card opens: its project's page, else its team's. */
 function workLink(projectId: string, deptId: string): { to: string; label: string } | null {
   if (projectId.trim() !== '') return { to: projectRoute(projectId), label: 'Open the project' }
@@ -72,12 +96,15 @@ function List({ items, ordered = false, label }: { items: string[]; ordered?: bo
   )
 }
 
-function Card({ type, title, link, children }: { type: string; title: string; link?: { to: string; label: string } | null; children?: ReactNode }): ReactElement {
+const ANSWER = { to: ATTENTION_ROUTE, label: 'Answer in Attention' }
+
+function Card({ type, title, link, answered = false, children }: { type: string; title: string; link?: { to: string; label: string } | null; answered?: boolean; children?: ReactNode }): ReactElement {
   return (
     <div className="cc" data-card={type}>
       <div className="cc-title">{title}</div>
       {children}
-      {link && (
+      {answered && <div className="cc-meta">Answered.</div>}
+      {link && !(answered && link === ANSWER) && (
         <Link className="cc-link" to={link.to}>
           {link.label}
         </Link>
@@ -86,40 +113,43 @@ function Card({ type, title, link, children }: { type: string; title: string; li
   )
 }
 
-export function ChatCardView({ card }: { card: ChatCard }): ReactElement {
+export function ChatCardView({ card, answered = false }: { card: ChatCard; answered?: boolean }): ReactElement {
   switch (card.type) {
     case 'task':
       return (
         <Card type="task" title={`${team(card.deptName)} is on it`} link={workLink(card.projectId, card.deptId)}>
-          {card.title && <div className="cc-text">{card.title}</div>}
+          {card.title && <div className="cc-text">{titled(card.title)}</div>}
           {STATUS_WORD[card.status] && <div className="cc-meta">{STATUS_WORD[card.status]}</div>}
         </Card>
       )
-    case 'done':
+    case 'done': {
+      const end = endWords(card.status, card.outcome)
       return (
         <Card type="done" title={doneHeadline(card.deptName, card.status)} link={workLink(card.projectId, card.deptId)}>
-          {card.title && <div className="cc-text">{card.title}</div>}
-          {card.outcome.trim() !== '' && (
+          {card.title && <div className="cc-text">{titled(card.title)}</div>}
+          {end && (
             <div className="cc-text">
-              <ClampText text={card.outcome}>{card.outcome}</ClampText>
+              <ClampText text={end}>{end}</ClampText>
             </div>
           )}
           {isSandboxRefusal(card.outcome) && <SandboxCard />}
         </Card>
       )
+    }
     case 'team_chat': {
       const name = card.name.trim() === '' ? 'A team' : card.name.trim()
       return (
         <Card
           type="team_chat"
-          title={card.about === 'question' ? `${name} has a question for you` : `Started ${name}`}
+          title={card.about === 'question' ? `${name} ${answered ? 'had' : 'has'} a question for you` : `Started ${name}`}
+          answered={card.about === 'question' && answered}
           link={card.sessionId.trim() !== '' ? { to: chatHitHref(card.sessionId), label: 'Open its chat' } : null}
         />
       )
     }
     case 'needs_you':
       return (
-        <Card type="needs_you" title={`${card.deptName.trim() === '' ? 'A team' : card.deptName.trim()} has a question for you`} link={{ to: ATTENTION_ROUTE, label: 'Answer in Attention' }}>
+        <Card type="needs_you" title={`${card.deptName.trim() === '' ? 'A team' : card.deptName.trim()} has a question for you`} link={ANSWER} answered={answered}>
           {card.text.trim() !== '' && (
             <div className="cc-text">
               <ClampText text={card.text}>{card.text}</ClampText>
@@ -130,7 +160,7 @@ export function ChatCardView({ card }: { card: ChatCard }): ReactElement {
       )
     case 'approval':
       return (
-        <Card type="approval" title={card.question.trim() || 'A decision is waiting for you'} link={{ to: ATTENTION_ROUTE, label: 'Answer in Attention' }}>
+        <Card type="approval" title={card.question.trim() || 'A decision is waiting for you'} link={ANSWER} answered={answered}>
           <List items={card.options} />
           <List items={card.impact} label="A yes would" />
           <List items={card.adds} label="It would start" />
@@ -138,19 +168,19 @@ export function ChatCardView({ card }: { card: ChatCard }): ReactElement {
       )
     case 'choice':
       return (
-        <Card type="choice" title={card.question.trim() || 'A choice is waiting for you'} link={{ to: ATTENTION_ROUTE, label: 'Answer in Attention' }}>
+        <Card type="choice" title={card.question.trim() || 'A choice is waiting for you'} link={ANSWER} answered={answered}>
           <List items={card.options} />
         </Card>
       )
     case 'node_approval':
       return (
-        <Card type="node_approval" title={card.question.trim() || 'A step is waiting for your yes or no'} link={{ to: ATTENTION_ROUTE, label: 'Answer in Attention' }}>
+        <Card type="node_approval" title={card.question.trim() || 'A step is waiting for your yes or no'} link={ANSWER} answered={answered}>
           <List items={card.options} />
         </Card>
       )
     case 'system_permission':
       return (
-        <Card type="system_permission" title={card.label.trim() || 'A step needs a permission of this computer'} link={{ to: ATTENTION_ROUTE, label: 'Answer in Attention' }}>
+        <Card type="system_permission" title={card.label.trim() || 'A step needs a permission of this computer'} link={ANSWER} answered={answered}>
           <List items={card.steps} ordered />
         </Card>
       )
@@ -197,22 +227,18 @@ export function ChatCardView({ card }: { card: ChatCard }): ReactElement {
       )
     case 'answer_sources':
       return <Card type="answer_sources" title={`Sources: ${card.checked} checked, ${card.missing} could not be found`} />
-    case 'atom':
+    case 'atom': {
+      const [state, became] = STEP[card.outcome] ?? STEP.closed
       return (
-        <Card type="atom" title={card.label.trim() || 'A step of the work'}>
-          {card.goal.trim() !== '' && <div className="cc-text">{card.goal}</div>}
-          {card.rows.length > 0 && (
-            <dl className="cc-rows">
-              {card.rows.map((r, i) => (
-                <div key={i}>
-                  <dt>{r.label}</dt>
-                  <dd>{r.text}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </Card>
+        <div className="cc-step" data-card="atom">
+          <Mark state={state} size={15} label={became ? undefined : 'done'} />
+          <span className="k-gr k-wrap">
+            {card.goal.trim() || 'A step of the work'}
+            {became && <span className="k-m">, {became}</span>}
+          </span>
+        </div>
       )
+    }
     default:
       return (
         <div className="cc cc-other" data-card="other">

@@ -67,7 +67,7 @@ describe('the column', () => {
   const F1 = { [`GET /api/workflow?dept=${TEAM}&id=W-1`]: { id: 'W-1', checks: [] } }
 
   it('takes the focus when something opens; Escape and the cross close it, and the focus goes back to what opened it', async () => {
-    const page = open({ view: { side: '' } }, { ...F1, 'GET /api/chats?include=archived': [] })
+    const page = open({ view: { side: '' } }, { ...F1, [`GET /api/chats?node_id=${TEAM}&include=archived&own=true`]: [] })
     const opener = screen.getByRole('button', { name: 'opener' })
     for (const shut of [(p: HTMLElement) => fireEvent.keyDown(p, { key: 'Escape' }), (p: HTMLElement) => fireEvent.click(within(p).getByRole('button', { name: 'Close' }))]) {
       opener.focus()
@@ -246,7 +246,7 @@ describe('all activity, and what the team decided', () => {
   const MEMORY = `/api/teams/${TEAM}/memory`
 
   it('a decision: what it was about, Keep it writes it into what the team remembers, Change it begins a sentence in the chat', async () => {
-    const page = open({ view: { side: 'decisions' } }, { [`GET /api/decisions?dept=${TEAM}`]: DECIDED, [`GET ${MEMORY}`]: { entries: [] }, [`POST ${MEMORY}`]: { n: 1, text: '', source: 'you', at: '', ref: '', on: true }, 'GET /api/chats?include=archived': [], [`GET /api/teams/${TEAM}/agents`]: [], 'GET /api/chats/cs_27a6fc733411': () => errorEnvelope(404, 'x', 'x'), 'GET /api/chats/cs_27a6fc733411/messages?after=0&limit=200': { messages: [], next_after: 0 } })
+    const page = open({ view: { side: 'decisions' } }, { [`GET /api/decisions?dept=${TEAM}`]: DECIDED, [`GET ${MEMORY}`]: { entries: [] }, [`POST ${MEMORY}`]: { n: 1, text: '', source: 'you', at: '', ref: '', on: true }, [`GET /api/chats?node_id=${TEAM}&include=archived&own=true`]: [], [`GET /api/teams/${TEAM}/agents`]: [], 'GET /api/chats/cs_27a6fc733411': () => errorEnvelope(404, 'x', 'x'), 'GET /api/chats/cs_27a6fc733411/messages?after=0&limit=200': { messages: [], next_after: 0 } })
     const p = await panel('All activity')
     const [first, second] = await within(p).findAllByRole('listitem')
     expect(first).toHaveTextContent('English.Nobody had said: The language.')

@@ -23,13 +23,16 @@ const gate = (path: string): string[] => {
 const ROUTES = [
   {
     path: '/team/web-design',
-    heading: 'Take the decisions for me',
-    urls: ['/api/departments/web-design', '/api/state?dept=web-design&since=0', '/api/artifacts?dept=web-design', '/api/artifacts/groups?dept=web-design', '/api/artifact?name=graph.json&dept=web-design'],
+    heading: 'Reading your request.',
+    urls: [
+      '/api/departments/web-design', '/api/state?dept=web-design&since=0', '/api/state?dept=web-design&since=6', '/api/map?dept=web-design', '/api/artifacts?dept=web-design',
+      '/api/chats?node_id=web-design&include=archived&own=true', '/api/chats/cs_dept_web-design', '/api/chats/cs_dept_web-design/messages?after=0&limit=200', '/api/teams/web-design/agents',
+    ],
   },
   {
     path: '/agent-org',
     heading: '1 team: 1 waits for you.',
-    urls: ['/api/chart/standing', '/api/chart', '/api/chart/notes', '/api/chart/changes?limit=500&newest=true', '/api/chats', '/api/ops/usage?period=month&include_stub=0'],
+    urls: ['/api/chart/standing', '/api/chart', '/api/chart/notes', '/api/chart/changes?limit=500&newest=true', '/api/chats?own=true', '/api/ops/usage?period=month&include_stub=0'],
   },
 ] as const
 

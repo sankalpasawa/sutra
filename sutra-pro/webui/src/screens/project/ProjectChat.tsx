@@ -13,7 +13,6 @@ import { Mark } from '../../components/ui/Mark'
 import { errorWords } from '../../hooks/useNeedsAnswers'
 import { JOB } from '../../lib/faces'
 import { teamRoute } from '../../lib/routes'
-import { chatPlaceholder } from '../team/phase'
 import { FlowName } from '../team/run/FlowName'
 import { DecideSwitch } from '../team/side/DecideSwitch'
 import { chatStatus } from '../team/side/chatStatus'
@@ -97,7 +96,7 @@ export function ProjectChat(): ReactElement {
       fold={{ folded: view.side === '', onFold: (folded) => go({ side: folded ? '' : 'chat', of: '' }) }}
       numbers={numbers}
       flows={flows}
-      placeholder={run ? chatPlaceholder(run.state, run.chat, []) : undefined}
+      words={waits ? 'chat' : node && isActive(node) ? 'team' : undefined}
       draftSeed={asked ?? undefined}
       foot={card || (shut && <p className="ch-read">{shut}</p>)}
       footMessageId={now?.item?.kind === 'question' ? now.item.messageId : undefined}
@@ -116,7 +115,7 @@ export function ProjectChat(): ReactElement {
       )}
       {node && run && !shut && !isActive(node) && (
         <p className="ch-none">
-          What you write now is new work of {name}. Follow it on <Link to={teamRoute(run.deptId)} className="k-lk blue">its own page</Link>.
+          New work for {name} stands on <Link to={teamRoute(run.deptId)} className="k-lk blue">its own page</Link>.
         </p>
       )}
       {!now && open.length > 0 && (

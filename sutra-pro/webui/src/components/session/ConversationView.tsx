@@ -3,6 +3,7 @@ import type { ReactElement, ReactNode } from 'react'
 import { PAGE_LIMIT, fetchTranscript, reasonCopy } from '../../api/sessionFeed'
 import type { TranscriptLiveCall } from '../../api/sessionFeed'
 import { useDisclosure } from '../../hooks/useDisclosure'
+import { beforeAgain } from '../../lib/again'
 import { Markdown } from '../chat/markdown'
 import { ClampText } from '../ui/ClampText'
 import { Icon } from '../ui/Icon'
@@ -197,7 +198,7 @@ function DrillCard({ sid, call }: { sid: string; call: number }): ReactElement {
       )}
       {state.status === 'error' && (
         <p className="as-note" role="alert">
-          {state.message}{' '}
+          {beforeAgain(state.message)}{' '}
           <button type="button" className="as-link" onClick={open}>
             Try again
           </button>

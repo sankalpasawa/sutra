@@ -23,3 +23,19 @@ it('says that the page could not be shown, with a way on; the words of the progr
   expect(screen.getByText('Here again')).toBeInTheDocument()
   quiet.mockRestore()
 })
+
+it('a page whose own file did not arrive has only the way that works: the browser would give the same answer to a second try', () => {
+  const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+  const Page = (): JSX.Element => {
+    throw new TypeError('Failed to fetch dynamically imported module: http://localhost/webui/assets/AttentionScreen-1.js')
+  }
+  render(
+    <RouteErrorBoundary>
+      <Page />
+    </RouteErrorBoundary>,
+  )
+  expect(screen.getByRole('alert')).toHaveTextContent('Its file did not arrive. Nothing of your work is lost.')
+  expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull()
+  expect(screen.getByRole('button', { name: 'Load the app again' })).toBeInTheDocument()
+  quiet.mockRestore()
+})

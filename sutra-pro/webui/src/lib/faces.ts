@@ -24,6 +24,15 @@ export function faceOf(who: string | null | undefined): FaceKind | undefined {
   return /^w-?\d/.test(key) ? 'builder' : WHOSE[key]
 }
 
+/** What a chat is called. The server names the chat of an agent by its key ("Identity · Build a page", "W-2 · The menu"): here it has its job, as
+ *  everywhere, and the one chat of the company its own name. */
+export function chatName(sid: string, title: string): string {
+  if (sid === 'cs_org') return 'Company chat'
+  const [key, ...about] = title.split(' · ')
+  const who = faceOf(key), of = about.join(' · ')
+  return who && of ? `${who === 'builder' ? 'Builder' : JOB[who]}, ${of}` : title
+}
+
 /** The outline of each face and the height its eyes sit at. Its colour is the token `--face-<kind>`. */
 export const FACE: Record<FaceKind, { d: string; eyes: number }> = {
   identity: { d: 'M24 0a24 24 0 1 0 0 48a24 24 0 1 0 0-48Z', eyes: 24 },

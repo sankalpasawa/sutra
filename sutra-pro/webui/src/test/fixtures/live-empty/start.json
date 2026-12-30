@@ -69,16 +69,5 @@
     "meta": null,
     "live_call": null,
     "truncated": false
-  },
-  "/api/chats?include=archived": [
-    {
-      "id": "cs_org",
-      "node_id": "root",
-      "kind": "org",
-      "title": "Sutra",
-      "writable": true,
-      "status": "active",
-      "last_message_id": 1
-    }
-  ]
+  }
 }

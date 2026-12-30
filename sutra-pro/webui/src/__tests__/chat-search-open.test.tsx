@@ -74,7 +74,7 @@ beforeEach(() => {
     if (method === 'GET' && url.startsWith('/api/chats/search')) return Promise.resolve(json(200, { results }))
     if (method === 'GET' && url === '/api/needs-you') return Promise.resolve(json(200, []))
     if (method === 'GET' && url.startsWith('/api/chats?')) return Promise.resolve(json(200, [sessionOut('cs_a'), sessionOut('cs_b')]))
-    if (method === 'GET' && url === '/api/chats') return Promise.resolve(json(200, [sessionOut('cs_a'), sessionOut('cs_b')]))
+    if (method === 'GET' && url === '/api/chats?own=true') return Promise.resolve(json(200, [sessionOut('cs_a'), sessionOut('cs_b')]))
     const page = /^\/api\/chats\/([^/?]+)\/messages/.exec(url)
     if (method === 'GET' && page) {
       const rows = history[decodeURIComponent(page[1])] ?? []

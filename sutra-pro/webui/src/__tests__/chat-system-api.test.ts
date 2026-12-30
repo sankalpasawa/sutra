@@ -64,12 +64,11 @@ describe('chat system api — exact wire shapes', () => {
     expect(ref.kind).toBe('text')
   })
 
-  it('postDirect POSTs /direct with the mode query and the body (chat_v2.py:240-287)', async () => {
+  it('postDirect POSTs /direct, the mode in the body, where the server reads it (chat_v2.py, AskRoute)', async () => {
     next = json(202, { message_id: 9, turn: 'started', generation_id: 'g1', attempt_no: 1 })
-    const res = await postDirect('cs_a', { text: 'ship it', attachments: ['x'], names: ['f.txt'], client_id: 'abcd1234' }, 'ask')
-    expect(calls[0].method).toBe('POST')
-    expect(calls[0].url).toBe('/api/chats/cs_a/direct?mode=ask')
-    expect(calls[0].body).toEqual({ text: 'ship it', attachments: ['x'], names: ['f.txt'], client_id: 'abcd1234' })
+    const body = { text: 'how far is it?', attachments: ['x'], names: ['f.txt'], client_id: 'abcd1234', mode: 'ask' as const }
+    const res = await postDirect('cs_a', body)
+    expect(calls[0]).toEqual({ method: 'POST', url: '/api/chats/cs_a/direct', body })
     expect(res.generation_id).toBe('g1')
   })
 
@@ -102,7 +101,7 @@ describe('chat system api — exact wire shapes', () => {
     await fetchChats()
     next = json(200, { providers: [], chosen: null, kind: 'org', agent: null, own: null, effective: {} })
     await fetchProviders('cs_org')
-    expect(calls[0].url).toBe('/api/chats')
+    expect(calls[0].url).toBe('/api/chats?own=true')
     expect(calls[1].url).toBe('/api/chats/cs_org/providers')
   })
 })

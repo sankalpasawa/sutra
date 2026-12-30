@@ -48,7 +48,7 @@ const PLAN = 'prj_0a1b2c3d4e5f'
 const RUN = ['/api/departments/web-design', '/api/state?dept=web-design&since=0', '/api/state?dept=web-design&since=6', '/api/map?dept=web-design', '/api/artifacts?dept=web-design']
 /** The order of the workflows, which the plan and a finished run read. */
 const GRAPH = '/api/artifact?name=graph.json&dept=web-design'
-const RUN_CHAT = ['/api/chats?include=archived', '/api/chats/cs_dept_web-design', '/api/chats/cs_dept_web-design/messages?after=0&limit=200', '/api/teams/web-design/agents']
+const RUN_CHAT = ['/api/chats?node_id=web-design&include=archived&own=true', '/api/chats/cs_dept_web-design', '/api/chats/cs_dept_web-design/messages?after=0&limit=200', '/api/teams/web-design/agents']
 
 /** What the page of a project of several teams reads whatever it shows: the project's own record, what each team did, and the chat of the first team that has one. */
 const PLAN_TEAMS = ['studio-site', 'bean-there', 'web-design']
@@ -60,7 +60,7 @@ const PROJECT = [
 ]
 
 /** What every view of the Agent Org reads. */
-const ORG = ['/api/chart/standing', '/api/chart', '/api/chart/notes', '/api/chart/changes?limit=500&newest=true', '/api/chats', '/api/ops/usage?period=month&include_stub=0']
+const ORG = ['/api/chart/standing', '/api/chart', '/api/chart/notes', '/api/chart/changes?limit=500&newest=true', '/api/chats?own=true', '/api/ops/usage?period=month&include_stub=0']
 
 interface RouteCase {
   /** the address inside the router */
@@ -75,7 +75,7 @@ interface RouteCase {
 
 const ROUTE_URLS: RouteCase[] = [
   { path: '/', heading: 'What should we make next?', shows: '$20 budget', urls: ['/api/ops/welcome', '/api/engine/settings'] },
-  { path: '/?chat=1', heading: 'What should we make next?', shows: 'Yes. I am asking the web team to start on it.', urls: ['/api/ops/welcome', '/api/engine/settings', '/api/chats?include=archived', '/api/chats/cs_org', '/api/chats/cs_org/messages?after=0&limit=200'] },
+  { path: '/?chat=1', heading: 'What should we make next?', shows: 'Yes. I am asking the web team to start on it.', urls: ['/api/ops/welcome', '/api/engine/settings', '/api/chats/cs_org', '/api/chats/cs_org/messages?after=0&limit=200'] },
   { path: '/attention', heading: '1 thing needs you.', shows: /The team has used the whole budget for this run/, urls: ['/api/limits', '/api/results', '/api/state?dept=web-design&since=1000000000', '/api/map?dept=web-design'] },
   {
     path: '/agent-org',
@@ -127,7 +127,7 @@ const ROUTE_URLS: RouteCase[] = [
     urls: ['/api/chart/standing', '/api/runlist?dept=web-design', '/api/calls?dept=web-design&offset=0&limit=50&order=new', '/api/call?dept=web-design&id=2'],
   },
   { path: '/new', heading: 'Name it, and say where its files live.', shows: 'A folder I already have', urls: ['/api/engine/settings'] },
-  { path: '/chat/cs_org', shows: 'Yes. I am asking the web team to start on it.', urls: ['/api/chats', '/api/chats/cs_org', '/api/chats/cs_org/messages?after=0&limit=200'] },
+  { path: '/chat/cs_org', shows: 'Yes. I am asking the web team to start on it.', urls: ['/api/chats?own=true', '/api/chats/cs_org', '/api/chats/cs_org/messages?after=0&limit=200'] },
   {
     path: '/team/web-design',
     shows: 'Reading your request.',
@@ -146,7 +146,10 @@ const ROUTE_URLS: RouteCase[] = [
       '/api/departments/quarterly-report',
       '/api/state?dept=quarterly-report&since=0',
       '/api/artifacts?dept=quarterly-report',
-      '/api/artifact?name=summary.json&dept=quarterly-report',
+      '/api/map?dept=quarterly-report',
+      '/api/chats?node_id=quarterly-report&include=archived&own=true',
+      '/api/teams/quarterly-report/agents',
+      '/api/artifact?name=receipts.jsonl&dept=quarterly-report',
       '/api/artifacts/groups?dept=quarterly-report',
       '/api/run-output?dept=quarterly-report&id=rr-quarter-1',
       '/api/run-output/result?dept=quarterly-report&id=rr-quarter-1&limit=250003&offset=350000',
@@ -156,7 +159,7 @@ const ROUTE_URLS: RouteCase[] = [
     // a team that builds a page: its Page tab reads the run, what it made, and the page's own source (for the parts a change can be asked of)
     path: '/team/bean-there?tab=page',
     shows: 'Ask for a change to the page',
-    urls: ['/api/departments/bean-there', '/api/state?dept=bean-there&since=0', '/api/artifacts?dept=bean-there', '/api/artifacts/groups?dept=bean-there', '/api/state?dept=bean-there&since=1', '/api/artifact?name=site%2Findex.html&dept=bean-there'],
+    urls: ['/api/departments/bean-there', '/api/state?dept=bean-there&since=0', '/api/artifacts?dept=bean-there', '/api/map?dept=bean-there', '/api/chats?node_id=bean-there&include=archived&own=true', '/api/teams/bean-there/agents', '/api/state?dept=bean-there&since=1', '/api/artifact?name=site%2Findex.html&dept=bean-there'],
   },
   { path: `/project/${PLAN}`, heading: PLAN_HEADING, shows: 'Gmail to Slack digest agent', urls: PROJECT },
   { path: `/project/${PLAN}?tab=plan`, heading: PLAN_HEADING, shows: 'what studio-site made', urls: [...PROJECT, '/api/teams/studio-site/files', '/api/teams/bean-there/files'] },

@@ -4,7 +4,7 @@ import { fetchTeamAgents } from '../../api/chat'
 import type { ChatSessionOut, TeamAgent, ThreadMessage } from '../../api/chat'
 import { useLiveChat } from '../../hooks/useLiveChat'
 import type { FlowNames } from '../../lib/addressed'
-import { JOB, faceOf, isJob } from '../../lib/faces'
+import { JOB, chatName, faceOf, isJob } from '../../lib/faces'
 import type { AgentKey } from '../../api/types'
 import { AgentSession } from '../session/AgentSession'
 import { AgentSessionPanel } from '../session/AgentSessionPanel'
@@ -14,7 +14,7 @@ import type { FaceState } from '../ui/Face'
 import { Icon } from '../ui/Icon'
 import { Menu } from '../ui/Menu'
 import type { MenuEntry, MenuItem } from '../ui/Menu'
-import { Seg, Switch } from '../ui/controls'
+import { Switch } from '../ui/controls'
 import { ChatRuns } from './ChatRuns'
 import { ChatSearch } from './ChatSearch'
 import { Composer } from './Composer'
@@ -22,8 +22,6 @@ import type { DraftSeed } from './Composer'
 import { Answering, Message } from './Message'
 import type { Speaker } from './Message'
 import { answersIn } from './asked'
-import { loadMode, saveMode } from './draft'
-import type { ComposerMode } from './draft'
 import { messageKey } from './hitlink'
 import { distance, lastId, newCount, pillLabel } from './scroll'
 import '../../styles/session.css'
@@ -67,20 +65,21 @@ export interface LiveChatProps {
   onOpenChat?: (sid: string, messageId?: number) => void
   /** Land on one message instead of the newest: scroll to it and mark it. */
   focusMessageId?: number
-  placeholder?: string
+  /** Who takes the words: the team, that is at work with this chat (`team`, and always so in the company's chat); the chat itself, while the team waits
+   *  for an answer to its own question (`chat`); else the chat itself, with a button that gives them to the team. */
+  words?: 'team' | 'chat'
   draftSeed?: DraftSeed
   /** Shown after the last message. */
   children?: ReactNode
   /** In the place of the message box: the open question, and the id of its message, which then does not stand in the thread as well. */
   foot?: ReactNode
   footMessageId?: number
-  /** The team's run is working: the words go to the run, where the Chief of Staff answers at once and every agent reads them at its next step
-   *  (D698). There is no choice of where they go. */
-  teamWorking?: boolean
 }
 
 /** The one chat of the app: at the right of a project, of the company, in the drawer of an agent, and as a page of its own. A face and a name
- *  with one menu (whom to talk to, look something up, what it runs on), what was said, and the message box. */
+ *  with one menu (whom to talk to, look something up, what it runs on), what was said, and the message box. The words go to the team's run while it
+ *  works (D698). Where nothing runs the model of the chat answers, and a new run starts only with "Let the team do it": a question costs no run. With
+ *  "Ask only" that model changes nothing. */
 export function LiveChat(props: LiveChatProps): ReactElement {
   const { sid, onOpenChat, fold, focusMessageId } = props
   const [other, setOther] = useState<{ sid: string; message?: number; agent?: TeamAgent } | null>(null)
@@ -113,7 +112,6 @@ function Chat({
   open,
   name,
   sid,
-  variant = 'team',
   speaker = { kind: 'identity' },
   state,
   status,
@@ -125,12 +123,11 @@ function Chat({
   flows,
   fallback = [],
   focusMessageId,
-  placeholder,
+  words,
   draftSeed,
   children,
   foot,
   footMessageId,
-  teamWorking = false,
 }: LiveChatProps & { shown?: string; other: { sid: string; message?: number; agent?: TeamAgent } | null; open: (sid: string, message?: number, agent?: TeamAgent) => void; name: string }): ReactElement {
   const home = shown === sid
   const chat = useLiveChat(shown, home ? fallback : [])
@@ -138,11 +135,6 @@ function Chat({
   const [look, setLook] = useState<Look>('chat')
   const [wide, setWide] = useState(false)
   const [ask, setAsk] = useState(false)
-  // the company's chat plans a request into projects; every other chat answers here when it can
-  const opening: ComposerMode = variant === 'org' || !chat.canAskModel ? 'team' : 'direct'
-  const [picked, setPicked] = useState<ComposerMode | ''>(() => (shown ? loadMode(shown) : ''))
-  const choice = chat.canAskModel && !chat.isAgentChat && !teamWorking
-  const mode: ComposerMode = choice ? picked || opening : 'team'
 
   /* ---- who is on the other side ---- */
   const [agents, setAgents] = useState<TeamAgent[]>([])
@@ -155,7 +147,7 @@ function Chat({
   const builder = (a: TeamAgent): string => (numbers[a.agent] ? `Builder ${numbers[a.agent]}` : 'Builder')
   const who = (a: TeamAgent): string => (a.kind === 'function' ? (isJob(a.agent) ? JOB[a.agent] : a.label) : builder(a))
   const them: Speaker = home || !agent ? speaker : { kind: faceOf(agent.agent) ?? 'builder', no: numbers[agent.agent] }
-  const title = home || !agent ? (home && name) || chat.session?.title || name || 'Chat' : who(agent)
+  const title = home || !agent ? (home && name) || (chat.session && chatName(chat.session.id, chat.session.title)) || name || 'Chat' : who(agent)
   const line = chat.live ? 'Is writing to you' : home ? status : agent ? (agent.kind === 'function' && isJob(agent.agent) ? ABOUT[agent.agent] : agent.title || agent.label) : 'An older chat'
 
   const talk = (a: TeamAgent): MenuItem => ({
@@ -244,9 +236,12 @@ function Chat({
   // the raw session is read again whenever the chat moves
   const moved = `${session?.live?.seq ?? ''}:${lastId(chat.messages)}:${chat.live?.state ?? ''}:${chat.live?.blocks.length ?? 0}`
 
+  const takes = chat.canAskModel ? (sid === 'cs_org' ? 'team' : home ? words : undefined) : 'team'
   const hint = chat.isAgentChat
     ? `A note for the ${title}, read at the next step…`
-    : (home && placeholder) || (mode === 'team' ? 'Tell the team what to do next…' : ask ? 'Ask a question. Nothing is changed…' : 'Ask anything, or tell the team a change…')
+    : ask
+      ? 'Ask a question. Nothing is changed…'
+      : 'Ask anything, or tell the team a change…'
 
   return (
     <aside className={`chat${fold ? ' col' : ''}`} aria-label={(home && name) || agent ? `Chat with the ${title}` : `Chat, ${title}`}>
@@ -264,27 +259,8 @@ function Chat({
             shown !== undefined && { label: 'Every word of it', sub: 'its raw session, step by step', icon: 'code', onPick: () => setLook('session') },
             shown !== undefined && !chat.isAgentChat && '-',
             shown !== undefined && !chat.isAgentChat && 'This chat runs on',
-            shown !== undefined && !chat.isAgentChat && { node: <ChatRuns providers={chat.providers} load={chat.loadProviders} onChoose={(b) => void chat.choose(b)} /> },
-            choice && {
-              node: (
-                <>
-                  <Seg
-                    small
-                    label="Where your words go"
-                    value={mode}
-                    options={[
-                      { value: 'direct', label: 'Answered here' },
-                      { value: 'team', label: 'To the team' },
-                    ]}
-                    onChange={(m: ComposerMode) => {
-                      setPicked(m)
-                      if (shown) saveMode(shown, m)
-                    }}
-                  />
-                  {mode === 'direct' && <Switch label="Ask only, change nothing" checked={ask} onChange={setAsk} />}
-                </>
-              ),
-            },
+            shown !== undefined && !chat.isAgentChat && { node: <ChatRuns providers={chat.providers} load={chat.loadProviders} onChoose={chat.choose} /> },
+            chat.canAskModel && chat.providers?.ask === true && { node: <Switch label="Ask only, change nothing" title="It answers from the files, and nothing is changed." checked={ask} onChange={setAsk} /> },
           ]}
           trigger={(p) => (
             <button
@@ -353,32 +329,50 @@ function Chat({
                 <Message key={m.id} m={m} speaker={them} hit={hit !== '' && m.id === hit} asked={answers.questions.get(m.id)} words={answers.words.get(m.id)} flows={flows} onRetry={chat.retrySend} onDrop={chat.dropSend} />
               ))}
               {chat.live && chat.live.state !== 'done' && <Answering turn={chat.live} speaker={them} onRetry={chat.retryTurn} />}
+              {chat.trouble && (
+                <p className="k-t12 k-bad" role="alert">
+                  {chat.trouble}
+                </p>
+              )}
               {home && children}
             </div>
           </div>
           {pill && (
-            <Button small icon="down" className="ch-new" onClick={toNewest}>
-              {pill}
-            </Button>
+            <div className="ch-new">
+              <Button small icon="down" onClick={toNewest}>
+                {pill}
+              </Button>
+            </div>
           )}
-          {(home && foot) || (
-            <Composer
-              sid={shown}
-              who={title}
-              placeholder={hint}
-              seed={home ? draftSeed : undefined}
-              writable={shown && !session ? undefined : chat.canSend || chat.isAgentChat}
-              note={chat.isAgentChat}
-              replying={chat.replying}
-              onSend={(text, files) => {
-                if (chat.isAgentChat) chat.steer(text)
-                else if (mode === 'team') chat.sendToTeam(text, files)
-                else chat.askModel(text, { ask, attachments: files.map((f) => f.id), names: files.map((f) => f.name) })
-                setParked(false)
-              }}
-              onStop={chat.stop}
-            />
-          )}
+          {(home && foot) ||
+            (chat.isAgentChat && !words ? (
+              <p className="ch-read">A note reaches it only while its run works.</p>
+            ) : shown === undefined || (session && !chat.canSend && !chat.isAgentChat) ? (
+              <p className="ch-read">This chat can be read, not written in.</p>
+            ) : (
+              <Composer
+                sid={shown}
+                who={title}
+                placeholder={hint}
+                seed={home ? draftSeed : undefined}
+                known={session !== undefined}
+                note={chat.isAgentChat}
+                replying={chat.replying}
+                onSend={(text, files) => {
+                  chat.say(text, files, ask ? 'ask' : takes === 'team' ? 'team' : 'chat')
+                  setParked(false)
+                }}
+                onTeam={
+                  takes || ask || chat.isAgentChat
+                    ? undefined
+                    : (text, files) => {
+                        chat.say(text, files, 'team')
+                        setParked(false)
+                      }
+                }
+                onStop={chat.stop}
+              />
+            ))}
         </>
       )}
       {wide && agent && <AgentSessionPanel agent={agent} deptId={deptId} onClose={() => setWide(false)} />}

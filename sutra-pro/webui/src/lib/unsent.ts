@@ -4,8 +4,8 @@ import { useSyncExternalStore } from 'react'
 export interface UnsentLine {
   key: string
   text: string
-  via: 'team' | 'direct'
-  ask?: boolean
+  /** To the team, to the model of this chat (`ask`: which then changes nothing), or as a note to one agent. */
+  via: 'team' | 'chat' | 'ask' | 'note'
   files?: ReadonlyArray<{ id: string; name: string }>
   send: 'pending' | 'sent' | 'failed'
   serverId?: number

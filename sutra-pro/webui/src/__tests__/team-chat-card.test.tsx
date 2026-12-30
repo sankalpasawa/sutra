@@ -28,7 +28,7 @@ afterEach(() => {
   h = null
 })
 function open(given: Given = {}, routes: RouteTable = {}): Mounted {
-  h = routeFetch({ 'GET /api/chats?include=archived': [], 'GET /api/teams/web-design/agents': [], ...chatReads(SID), ...routes })
+  h = routeFetch({ 'GET /api/chats?node_id=web-design&include=archived&own=true': [], 'GET /api/teams/web-design/agents': [], ...chatReads(SID), ...routes })
   return mountRun(<RunSide />, { state: { status: 'waiting', step: 4 }, ...given })
 }
 const chat = (): Promise<HTMLElement> => screen.findByRole('complementary', { name: 'Chat with the Chief of Staff' })
@@ -47,7 +47,7 @@ describe('who the chat is with', () => {
   })
 
   it('a project that has no chat yet says so and offers no box to write in', async () => {
-    h = routeFetch({ 'GET /api/chats?include=archived': [], 'GET /api/teams/web-design/agents': [] })
+    h = routeFetch({ 'GET /api/chats?node_id=web-design&include=archived&own=true': [], 'GET /api/teams/web-design/agents': [] })
     mountRun(<RunSide />, { dept: { session_id: null }, state: { status: 'waiting' } })
     expect(await screen.findByText('The Chief of Staff has no chat with this project yet. It starts with the first thing you ask for.')).toBeInTheDocument()
     expect(screen.queryByRole('textbox')).toBeNull()
@@ -145,12 +145,10 @@ describe('the other chats of the project', () => {
   const chats = [
     sessionWire({ id: SID, node_id: TEAM, title: 'sutra-pulse', last_message_id: 9 }),
     sessionWire({ id: OLD, node_id: TEAM, title: 'The first try', last_message_id: 4 }),
-    sessionWire({ id: 'cs_other', node_id: 'another-team', title: 'Not ours', last_message_id: 5 }),
-    sessionWire({ id: 'cs_fn', node_id: TEAM, kind: 'function', title: 'Planner', last_message_id: 6 }),
   ]
 
   it('an earlier chat opens in the same column, without the question and the switch of now, and there is a way back', async () => {
-    open({ asks: [ask()] }, { 'GET /api/chats?include=archived': chats, ...chatReads(OLD, [userWire({ id: 1, session_id: OLD, text: 'Something from before' })], { title: 'The first try' }) })
+    open({ asks: [ask()] }, { 'GET /api/chats?node_id=web-design&include=archived&own=true': chats, ...chatReads(OLD, [userWire({ id: 1, session_id: OLD, text: 'Something from before' })], { title: 'The first try' }) })
     fireEvent.click(within(await chat()).getByRole('button', { name: /^Chief of Staff/ }))
     fireEvent.click(await screen.findByRole('menuitem', { name: /^Earlier chats/ }))
     const list = await screen.findByRole('menu', { name: 'Earlier chats of this project' })

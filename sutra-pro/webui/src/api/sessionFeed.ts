@@ -5,7 +5,7 @@
  *  and the three reads that find a session from something else:
  *    GET /api/graph/nodes/{id}         -> NodeDetail.session            (graph.py:51)
  *    GET /api/teams/{dept}/agents      -> TeamAgent[]                   (agent_chats.py, chat.ts `fetchTeamAgents`)
- *    GET /api/chats?node_id=           -> ChatSessionOut[]              (chat.py:57-64, chat.ts `fetchNodeChatSessions`)
+ *    GET /api/chats?node_id=&include=archived&own=true -> ChatSessionOut[]       (chat.ts `fetchNodeChatSessions`)
  *
  *  The client names only the chat session id (`cs_...`) — never a path, a Claude uuid or a folder.
  *  The cursor is a byte offset into the session file: `after` tails newer events, `before` pages earlier

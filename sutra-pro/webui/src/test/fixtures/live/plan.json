@@ -134,7 +134,7 @@
       "whole_chars": 300000
     }
   },
-  "/api/chats?node_id=web-design": [
+  "/api/chats?node_id=web-design&include=archived&own=true": [
     {
       "id": "cs_dept_web-design",
       "node_id": "web-design",

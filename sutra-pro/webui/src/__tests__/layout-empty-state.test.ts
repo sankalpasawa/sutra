@@ -58,8 +58,7 @@ describe('live-empty: what the server sends when there is nothing', () => {
         '/api/chart/changes?limit=500&newest=true',
         '/api/chart/notes',
         '/api/chart/standing',
-        '/api/chats',
-        '/api/chats?include=archived',
+        '/api/chats?own=true',
         '/api/chats/cs_org/messages?after=0&limit=200',
         '/api/chats/cs_org/transcript?limit=100',
         '/api/chats/cs_org_files/messages?after=0&limit=200',
@@ -82,6 +81,7 @@ describe('live-empty: what the server sends when there is nothing', () => {
         '/api/tasks?limit=100',
         '/api/teams/folders',
         '/api/usage?include_stub=0&newest=true&limit=50',
+        '/api/vault/graph?scope=global',
         '/api/vault/library?kind=skill&offset=0&limit=1',
         '/api/vault/library?kind=skill&offset=0&limit=10',
         '/api/vault/library?kind=template&offset=0&limit=1',
@@ -118,7 +118,7 @@ describe('live-empty: what the server sends when there is nothing', () => {
     expect(t.get('/api/chart').nodes.map((n: any) => n.id)).toEqual(['root'])
     expect(t.get('/api/chart/standing')).toEqual([])
     expect(t.get('/api/chart/changes?limit=500&newest=true').map((c: any) => c.summary)).toEqual(['Started the org chart'])
-    expect(t.get('/api/chats').map((c: any) => c.id)).toEqual(['cs_org'])
+    expect(t.get('/api/chats?own=true').map((c: any) => c.id)).toEqual(['cs_org'])
   })
 
   it('the first-run chat has only the greeting, and the welcome card is due', () => {

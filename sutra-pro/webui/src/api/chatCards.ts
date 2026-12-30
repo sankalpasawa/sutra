@@ -105,9 +105,10 @@ interface AnswerSourcesCardView {
 }
 interface AtomCardView {
   type: 'atom'
-  label: string
+  atomId: string
+  /** opened, verify_failed, closed, refused or abandoned. */
+  outcome: string
   goal: string
-  rows: Array<{ label: string; text: string }>
 }
 interface OtherCardView {
   type: 'other'
@@ -197,11 +198,9 @@ export function parseCard(raw: unknown): ChatCard | null {
     case 'atom': // AtomCard, models.py:463
       return {
         type,
-        label: plain(raw.label),
-        goal: plain(raw.goal),
-        rows: list(raw.rows)
-          .map((r) => ({ label: plain(rec(r).label), text: plain(rec(r).text) }))
-          .filter((r) => r.label !== '' || r.text !== ''),
+        atomId: plain(raw.atom_id),
+        outcome: plain(raw.outcome),
+        goal: plain(raw.goal) || plain(raw.label),
       }
     default:
       return { type: 'other', name: type.slice(0, MAX_TYPE_NAME) }

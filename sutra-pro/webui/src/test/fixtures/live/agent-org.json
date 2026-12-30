@@ -43,7 +43,7 @@
     ],
     "total": 1
   },
-  "/api/chats": [
+  "/api/chats?own=true": [
     {
       "id": "cs_org",
       "node_id": "root",

@@ -1,4 +1,5 @@
 import type { ReactElement, ReactNode } from 'react'
+import { beforeAgain } from '../../lib/again'
 import { Button } from './Button'
 import { Mark } from './Mark'
 
@@ -30,7 +31,7 @@ export const Nothing = ({ title, text, sign, left, children }: { title: string; 
 /** The one way to fail: what could not be done, and a way to try it again. It is read out when it appears. */
 export const Failed = ({ title, text, onRetry, left, children }: { title: string; text?: ReactNode; onRetry?: () => void; left?: boolean; children?: ReactNode }): ReactElement => (
   <div role="alert">
-    <Nothing title={title} text={text} left={left} sign={<Mark state="bad" size={24} />}>
+    <Nothing title={title} text={onRetry && typeof text === 'string' ? beforeAgain(text) : text} left={left} sign={<Mark state="bad" size={24} />}>
       {onRetry && (
         <Button icon="refresh" onClick={onRetry}>
           Try again

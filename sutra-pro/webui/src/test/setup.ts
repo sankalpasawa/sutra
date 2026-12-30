@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom/vitest'
-import { configure } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
+import { emptyBox } from '../lib/keptRequest'
 import { flushEffectsAfterAsyncUtils } from './asyncUtils'
 
 // findBy* and waitFor give up after 1s by default. A lazy chunk (a Three.js scene, a screen) imported while 200+ test files run in parallel
@@ -20,4 +21,11 @@ afterEach(async () => {
   } catch {
     // A file that replaces the module with `vi.mock('../api/events', ...)` has no shared stream (vitest throws on a name the factory lacks).
   }
+})
+
+// What is written and not sent outlives its page (lib/keptRequest): the next test starts with empty boxes.
+afterEach(() => {
+  if (typeof document === 'undefined') return
+  cleanup()
+  emptyBox()
 })

@@ -5,7 +5,8 @@
  *  Reads  (no token needed on loopback, but `api` attaches it anyway):
  *    GET /api/chats/{sid}                     -> ChatSessionOut            (sutra_app/orchestrator/api/chat.py:68-69; models.py:205-224)
  *    GET /api/chats/{sid}/messages?after&limit-> MessagePage (oldest first)(chat.py:70-78; MessagePage chat.py:32-34; ChatMessageOut models.py:495-520)
- *    GET /api/chats?node_id=                   -> ChatSessionOut[]          (chat.py:59-66) — used to resolve a node's chat session id
+ *    GET /api/chats?own=true                   -> ChatSessionOut[]          the owner's own chats, without the chats of agents
+ *    GET /api/chats?node_id=&include=archived&own=true  -> ChatSessionOut[]          every chat a project has or had
  *    GET /api/chats/{sid}/turn                 -> TurnSnapshot | {live:false}(chat_v2.py:300-308)
  *  Write (RULE 7 — WIRED here and from the composer, but NEVER called against a live
  *  server; tests exercise it with a stubbed fetch only):
@@ -137,10 +138,9 @@ export function fetchChatSession(sid: string): Promise<ChatSessionOut> {
   return api.get<ChatSessionOut>(`/api/chats/${enc(sid)}`)
 }
 
-/** GET /api/chats?node_id= — a node's chat sessions. The integrator uses this to resolve
- *  the project's chat session id (the project snapshot does not carry one — see summary). */
+/** GET /api/chats?node_id=&include=archived&own=true — every chat a project has or had. */
 export function fetchNodeChatSessions(nodeId: string): Promise<ChatSessionOut[]> {
-  return api.get<ChatSessionOut[]>(`/api/chats?node_id=${enc(nodeId)}`)
+  return api.get<ChatSessionOut[]>(`/api/chats?node_id=${enc(nodeId)}&include=archived&own=true`)
 }
 
 /** GET /api/chats/{sid}/turn — where an in-progress turn is, or {live:false}. */
@@ -363,6 +363,8 @@ export interface DirectPost {
   attachments?: string[]
   names?: string[]
   client_id?: string
+  /** Only an answer: it may read the folder and change nothing (DV-1). A server that can do it says so in `ProvidersOut.ask`. */
+  mode?: 'ask'
 }
 
 /** The 202 of a started live turn (chat_v2.py:591-592) or the 200 of a duplicate (chat_v2.py:537-539). */
@@ -377,12 +379,10 @@ export interface DirectResult {
   context?: unknown
 }
 
-/** POST /api/chats/{sid}/direct — the owner asks the chat model directly (D115). WIRED, never
- *  invoked against a live server (RULE 5/7). `mode` ('ask'|'do') rides as the `?mode=` query the
- *  AskRoute reads when DV-1 is on (chat_v2.py:264-266); omitted it is the plain 'do'. */
-export function postDirect(sid: string, body: DirectPost, mode?: 'ask' | 'do'): Promise<DirectResult> {
-  const qs = mode ? `?mode=${enc(mode)}` : ''
-  return api.post<DirectResult>(`/api/chats/${enc(sid)}/direct${qs}`, body)
+/** POST /api/chats/{sid}/direct: the owner asks the chat model directly (D115). WIRED, never
+ *  invoked against a live server (RULE 5/7). */
+export function postDirect(sid: string, body: DirectPost): Promise<DirectResult> {
+  return api.post<DirectResult>(`/api/chats/${enc(sid)}/direct`, body)
 }
 
 /** POST /api/chats/{sid}/direct/stop (chat_v2.py:290-298). Answers at once; the process stops in
@@ -437,10 +437,9 @@ export function fetchTeamAgents(deptId: string, runId?: string): Promise<TeamAge
   return api.get<TeamAgent[]>(`/api/teams/${enc(deptId)}/agents${qs}`)
 }
 
-/** GET /api/chats — every active chat session (chat.py:57-64; no node_id). The switcher tab strip
- *  lists the org chat and each team/division chat. `include=archived` adds the archived ones. */
-export function fetchChats(includeArchived = false): Promise<ChatSessionOut[]> {
-  return api.get<ChatSessionOut[]>(`/api/chats${includeArchived ? '?include=archived' : ''}`)
+/** GET /api/chats?own=true — the active chats the owner writes in: the company's and one for each project. The agents' own are in `fetchTeamAgents`. */
+export function fetchChats(): Promise<ChatSessionOut[]> {
+  return api.get<ChatSessionOut[]>('/api/chats?own=true')
 }
 
 /* ---------------- a fuller stored-message mapper (keeps blocks/turn/attempt the live view needs) ---------------- */
@@ -456,6 +455,8 @@ export function mapChatMessageFull(m: ChatMessageFull): ThreadMessage & {
   state?: ChatMessageOut['state']
   card?: ChatCard | null
   pause?: string | null
+  /** A question, or a card that asks something, has its answer. */
+  answered?: boolean
 } {
   return {
     id: `m-${m.id}`,
@@ -474,5 +475,6 @@ export function mapChatMessageFull(m: ChatMessageFull): ThreadMessage & {
     state: m.state,
     card: m.card == null ? null : parseCard(m.card),
     pause: m.pause,
+    answered: m.answered_by != null,
   }
 }

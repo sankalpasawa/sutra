@@ -211,5 +211,25 @@
     "size": 600000,
     "eof": false,
     "name": "run.log"
-  }
+  },
+  "/api/artifact?name=receipts.jsonl&dept=quarterly-report": "",
+  "/api/map?dept=quarterly-report": {
+    "schema": "map/1",
+    "run": "j2-20261203-090000-0003",
+    "live": false,
+    "status": {
+      "state": "waiting",
+      "state_status": "",
+      "checks": {
+        "passed": 0,
+        "run": 0
+      }
+    },
+    "nodes": [],
+    "edges": [],
+    "workflows": [],
+    "groups": []
+  },
+  "/api/chats?node_id=quarterly-report&include=archived&own=true": [],
+  "/api/teams/quarterly-report/agents": []
 }

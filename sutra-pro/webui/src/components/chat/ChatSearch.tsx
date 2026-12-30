@@ -3,6 +3,7 @@ import type { ReactElement } from 'react'
 import { searchChats, searchScopeOf } from '../../api/chat'
 import type { ChatSearchRow, ChatSessionOut } from '../../api/chat'
 import { plainMessage } from '../../lib/addressed'
+import { chatName } from '../../lib/faces'
 import { when } from '../../lib/when'
 import { FindBox } from '../ui/controls'
 
@@ -41,7 +42,7 @@ export function ChatSearch({ session, deptId, onOpen }: { session?: Pick<ChatSes
           <button type="button" className="k-li" data-sid={r.session_id} data-mid={r.message_id} onClick={() => onOpen(r.session_id, r.message_id)}>
             <span className="k-gr">
               <span className="ch-hit">{plainMessage(r.snippet)}</span>
-              <span className="k-t12 k-m k-ell">{[r.title, when(r.at)].filter(Boolean).join(', ')}</span>
+              <span className="k-t12 k-m k-ell">{[chatName(r.session_id, r.title), when(r.at)].filter(Boolean).join(', ')}</span>
             </span>
           </button>
         </li>

@@ -24,8 +24,7 @@ export function startReads(over: RouteTable = {}): RouteTable {
   return {
     'GET /api/engine/settings': engine(),
     'GET /api/engine/settings?dept=p1': engine(),
-    'GET /api/chats': [],
-    'GET /api/chats?include=archived': [],
+    'GET /api/chats?own=true': [],
     'GET /api/chats/cs_org': sessionWire({ id: 'cs_org' }),
     'GET /api/chats/cs_org/messages?after=0&limit=200': { messages: [], next_after: 0 },
     'GET /api/sections': SECTIONS,

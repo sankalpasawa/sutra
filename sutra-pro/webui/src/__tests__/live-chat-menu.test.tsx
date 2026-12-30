@@ -6,7 +6,7 @@ import { ChatPage } from '../components/chat/ChatPage'
 import { LiveChat } from '../components/chat/LiveChat'
 import type { LiveChatProps } from '../components/chat/LiveChat'
 import { sessionWire, wire } from '../test/fixtures/chatWire'
-import { routeFetch } from '../test/liveHarness'
+import { errorEnvelope, routeFetch } from '../test/liveHarness'
 import type { Harness, Json, RouteTable } from '../test/liveHarness'
 import { GOLDEN, tailUrl } from '../test/sessionKit'
 
@@ -51,8 +51,15 @@ afterEach(async () => {
 })
 
 describe('whom to talk to', () => {
+  it('of a run that is over takes no note', async () => {
+    await open({}, chatOf(BUILDER, { kind: 'step', node_id: 'w1', title: 'W-1 · The menu page', writable: false }, 'The page has its colours.'))
+    pick(/Builder 1/)
+    expect(await screen.findByText('A note reaches it only while its run works.')).toBeInTheDocument()
+    expect(box()).toBeNull()
+  })
+
   it('opens the chat of an agent in the same column, where the words are a note, and leads back', async () => {
-    await open({}, chatOf(BUILDER, { kind: 'step', node_id: 'w1', title: 'W-1', writable: false }, 'The page has its colours.'))
+    await open({ words: 'team' }, chatOf(BUILDER, { kind: 'step', node_id: 'w1', title: 'W-1', writable: false }, 'The page has its colours.'))
     pick(/Builder 1/)
     expect(await screen.findByText('The page has its colours.')).toBeInTheDocument()
     expect(screen.getByRole('complementary', { name: 'Chat with the Builder 1' })).toBeInTheDocument()
@@ -102,35 +109,67 @@ describe('every word of it', () => {
 })
 
 describe('where the words go', () => {
-  const HERE = 'POST /api/chats/cs_team/direct?mode=do'
-  const RUN = 'POST /api/chats/cs_team/messages'
+  const ONLY_ASKED = 'POST /api/chats/cs_team/direct'
+  const TO_THE_TEAM = 'POST /api/chats/cs_team/messages'
   const send = (text: string): void => {
     fireEvent.change(box()!, { target: { value: text } })
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   }
-  const sent = (): string[] => h.calls().filter((c) => c.method === 'POST').map((c) => `${c.method} ${c.url}`)
-  const ANSWERS: RouteTable = { [HERE]: { message_id: 7, turn: 'started' }, [RUN]: { message_id: 7, turn: 'started' } }
+  const sent = (): Array<[string, unknown]> => h.calls().filter((c) => c.method === 'POST').map((c) => [`${c.method} ${c.url}`, (c.body as { mode?: string }).mode])
+  const ANSWERS: RouteTable = { [ONLY_ASKED]: { message_id: 7, turn: 'started' }, [TO_THE_TEAM]: { message_id: 7, turn: 'started' }, [`GET /api/chats/${TEAM}/providers`]: { providers: [], chosen: null, effective: {}, ask: true } }
 
-  it('is answered here, or by the team when that was chosen, and the choice is kept for this chat', async () => {
+  const toTeam = (): HTMLElement | null => screen.queryByRole('button', { name: 'Let the team do it' })
+
+  it('where nothing runs, to the chat itself: a question starts no run, only the button does', async () => {
     await open({}, ANSWERS)
-    send('how far is it?')
-    await waitFor(() => expect(sent()).toEqual([HERE]))
-    fireEvent.click(within(menu()).getByRole('radio', { name: 'To the team' }))
-    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
-    send('make it blue')
-    await waitFor(() => expect(sent()).toEqual([HERE, RUN]))
-    cleanup()
-    h.restore()
-    await open({}, ANSWERS)
-    expect(within(menu()).getByRole('radio', { name: 'To the team' })).toBeChecked()
+    await waitFor(() => expect(reads('/api/chats/cs_team')).toContain(`GET /api/chats/${TEAM}`))
+    expect(toTeam()).toBeNull()
+    send('What did this cost?')
+    await waitFor(() => expect(sent()).toEqual([[ONLY_ASKED, undefined]]))
+    fireEvent.change(box()!, { target: { value: 'Make a page for the prices' } })
+    fireEvent.click(toTeam()!)
+    await waitFor(() => expect(sent()).toEqual([[ONLY_ASKED, undefined], [TO_THE_TEAM, undefined]]))
+    expect(box()).toHaveValue('')
   })
 
-  it('is no choice while the team works: every word goes to the run (D698)', async () => {
-    await open({ teamWorking: true }, ANSWERS)
-    expect(within(menu()).queryByRole('radiogroup', { name: 'Where your words go' })).not.toBeInTheDocument()
+  it('with "Ask only" to the chat, which then changes nothing', async () => {
+    await open({}, ANSWERS)
+    fireEvent.click(await within(menu()).findByRole('switch', { name: 'Ask only, change nothing' }))
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
-    send('how far is it?')
-    await waitFor(() => expect(sent()).toEqual([RUN]))
+    expect(box()).toHaveAttribute('placeholder', 'Ask a question. Nothing is changed…')
+    fireEvent.change(box()!, { target: { value: 'how far is it?' } })
+    expect(toTeam()).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(sent()).toEqual([[ONLY_ASKED, 'ask']]))
+  })
+
+  it('to the team while it works; to the chat while the team waits for an answer of its own', async () => {
+    await open({ words: 'team' }, ANSWERS)
+    fireEvent.change(box()!, { target: { value: 'make it blue' } })
+    expect(toTeam()).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(sent()).toEqual([[TO_THE_TEAM, undefined]]))
+    cleanup()
+    h.restore()
+    await open({ words: 'chat' }, ANSWERS)
+    fireEvent.change(box()!, { target: { value: 'what does it mean?' } })
+    expect(toTeam()).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(sent()).toEqual([[ONLY_ASKED, undefined]]))
+  })
+
+  it('a server that cannot only answer does not offer it', async () => {
+    await open()
+    expect(await within(menu()).findByRole('combobox', { name: 'Model of this chat' })).toBeInTheDocument()
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+  })
+
+  it('a model that was chosen and not kept says so beside the choice', async () => {
+    const pill = { name: 'claude', ready: true, model: 'opus', chat_model: 'opus', can_pick: true, model_options: [{ slug: 'opus', label: 'Opus' }, { slug: 'sonnet', label: 'Sonnet' }] }
+    await open({}, { [`GET /api/chats/${TEAM}/providers`]: { providers: [pill], chosen: null, effective: { provider: 'claude' } } as unknown as Json, [`PUT /api/chats/${TEAM}/choice`]: () => errorEnvelope(500, 'internal', 'x') })
+    const model = await within(menu()).findByRole('combobox', { name: 'Model of this chat' })
+    fireEvent.change(model, { target: { value: 'claude|sonnet' } })
+    expect(await screen.findByRole('alert')).toHaveTextContent('That was not kept. Try again.')
   })
 })
 
@@ -157,7 +196,7 @@ describe('a chat as a page', () => {
     h = routeFetch({
       ...chatOf(TEAM, {}, 'The plan is ready.'),
       ...chatOf('cs_web', { title: 'Web' }, 'Hello from Web.'),
-      'GET /api/chats': [s('cs_web', 'Web'), s('cs_atlas', 'Atlas'), s(TEAM, 'Web Design'), s('cs_gone', 'Retired', { status: 'archived' }), s('cs_org', 'Sutra', { kind: 'org' })] as unknown as Json,
+      'GET /api/chats?own=true': [s('cs_web', 'Web'), s('cs_atlas', 'Atlas'), s(TEAM, 'Web Design'), s('cs_org', 'Sutra', { kind: 'org' })] as unknown as Json,
       'GET /api/needs-you': [{ message_id: 4, session_id: 'cs_web', kind: 'question', text: 'Which colour?' }],
     })
     render(

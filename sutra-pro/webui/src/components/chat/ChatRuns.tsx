@@ -1,16 +1,18 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { EFFORTS, PROVIDER_NAMES, choiceForSelect } from '../../api/chat'
 import type { Effort, ProvidersOut } from '../../api/chat'
 import { Select } from '../ui/controls'
 
 const named = (provider: string): string => PROVIDER_NAMES[provider] ?? provider
+type Choice = { provider: string | null; model?: string; effort?: Effort }
 const FROM: Record<string, string> = { run: 'As this run', team: 'As the project' }
 
 /** What a chat runs on: one select for the model, one for how hard it thinks (`PUT /api/chats/{sid}/choice`). A model that cannot run now is
  *  there with the reason, and cannot be chosen. The first choice gives the chat back to what it would run on by itself. The effort levels keep
  *  the names Claude gives them: low, medium, high, xhigh, max. */
-export function ChatRuns({ providers, load, onChoose }: { providers: ProvidersOut | undefined; load: () => void; onChoose: (body: { provider: string | null; model?: string; effort?: Effort }) => void }): ReactElement {
+export function ChatRuns({ providers, load, onChoose }: { providers: ProvidersOut | undefined; load: () => void; onChoose: (body: Choice) => Promise<void> }): ReactElement {
+  const [refused, setRefused] = useState(false)
   useEffect(load, [load])
   if (!providers) return <span className="k-t12 k-m">Reading what it runs on…</span>
 
@@ -28,6 +30,10 @@ export function ChatRuns({ providers, load, onChoose }: { providers: ProvidersOu
   const effort = pill?.chat_effort ?? ''
   const efforts = effort && !allowed.includes(effort) ? [effort, ...allowed] : allowed
 
+  const choose = (body: Choice): void => {
+    setRefused(false)
+    onChoose(body).catch(() => setRefused(true))
+  }
   return (
     <>
       <span className="k-row" style={{ gap: 8 }}>
@@ -41,7 +47,7 @@ export function ChatRuns({ providers, load, onChoose }: { providers: ProvidersOu
           options={[{ value: '', label: `${FROM[now.source ?? ''] ?? 'As in the settings'}${own || !now.provider ? '' : `: ${named(now.provider)}`}` }, ...rows]}
           onChange={(v) => {
             const [provider, slug] = v.split('|')
-            onChoose(provider ? { provider, ...(slug ? { model: slug } : {}) } : { provider: null })
+            choose(provider ? { provider, ...(slug ? { model: slug } : {}) } : { provider: null })
           }}
         />
         </span>
@@ -56,11 +62,16 @@ export function ChatRuns({ providers, load, onChoose }: { providers: ProvidersOu
           options={[...(effort ? [] : [{ value: '', label: 'Default' }]), ...efforts.map((e) => ({ value: e as string, label: e.charAt(0).toUpperCase() + e.slice(1) }))]}
           onChange={(v) => {
             const body = pill ? choiceForSelect(providers.providers, 'effort', pill.name, v) : null
-            if (body) onChoose(body)
+            if (body) choose(body)
           }}
         />
         </span>
       </span>
+      {refused && (
+        <span className="k-t12 k-bad" role="alert">
+          That was not kept. Try again.
+        </span>
+      )}
       {pill?.can_pick === false && <span className="k-t12 k-m">{named(pill.name)} takes over with your next message. Its model and effort can be chosen after that.</span>}
     </>
   )

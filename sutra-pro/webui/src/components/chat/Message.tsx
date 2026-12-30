@@ -4,6 +4,7 @@ import { faceOf } from '../../lib/faces'
 import type { FaceKind } from '../../lib/faces'
 import { plainMessage } from '../../lib/addressed'
 import type { FlowNames } from '../../lib/addressed'
+import { beforeAgain } from '../../lib/again'
 import { howLong, when } from '../../lib/when'
 import { ClampText } from '../ui/ClampText'
 import { Face } from '../ui/Face'
@@ -25,7 +26,7 @@ export interface Speaker {
 }
 
 /** One part of what was said: words, a thought, tool calls, a card. Files and notices stand under it (Tail). */
-function Body({ part }: { part: Part }): ReactElement | null {
+function Body({ part, answered }: { part: Part; answered?: boolean }): ReactElement | null {
   switch (part.t) {
     case 'text':
       return part.streaming ? (
@@ -46,7 +47,7 @@ function Body({ part }: { part: Part }): ReactElement | null {
         </div>
       )
     case 'card':
-      return <ChatCardView card={part.card} />
+      return <ChatCardView card={part.card} answered={answered} />
     default:
       return null
   }
@@ -70,7 +71,7 @@ function Tail({ parts, onRetry, onDrop }: { parts: Part[]; onRetry?: () => void;
       {parts.map((p, i) =>
         p.t === 'notice' ? (
           <p key={i} className={`k-t12 ${p.tone === 'bad' ? 'k-bad' : 'k-m'}`} role={p.tone === 'bad' ? 'alert' : undefined}>
-            {p.text}{' '}
+            {p.retry && onRetry ? beforeAgain(p.text) : p.text}{' '}
             {p.retry && onRetry && (
               <>
                 <button type="button" className="k-lk blue" onClick={onRetry}>
@@ -143,7 +144,7 @@ export function Message({ m, speaker, hit = false, asked, words, flows, onRetry,
     <div className={`ch-msg${m.kind === 'error' ? ' error' : ''}`} {...at}>
       <Face kind={kind} no={kind === speaker.kind ? speaker.no : undefined} size={24} />
       <div className="ch-said">
-        {asked ? <Question asked={asked} flows={flows} /> : body.map((p, i) => <Body key={i} part={p} />)}
+        {asked ? <Question asked={asked} flows={flows} /> : body.map((p, i) => <Body key={i} part={p} answered={m.answered} />)}
         <Tail parts={parts} onRetry={() => onRetry(m.id)} />
         {said && (
           <time className="k-t12 k-m k-num" dateTime={m.at} title={m.via?.model || m.via?.provider || undefined}>
@@ -186,7 +187,7 @@ export function Answering({ turn, speaker, onRetry }: { turn: LiveTurnView; spea
         )}
         {turn.state === 'failed' && (
           <p className="k-t12 k-bad" role="alert">
-            {turn.error ?? 'The model could not answer.'}{' '}
+            {beforeAgain(turn.error ?? 'The model could not answer.')}{' '}
             {turn.messageId != null && (
               <button type="button" className="k-lk blue" onClick={() => onRetry(turn.messageId as number)}>
                 Try again

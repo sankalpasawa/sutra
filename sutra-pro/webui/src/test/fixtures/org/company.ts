@@ -56,7 +56,7 @@ export const companyReads = (over: RouteTable = {}): RouteTable => ({
   'GET /api/chart/changes?limit=500&newest=true': CHANGES,
   'GET /api/chart/changes/chg-0011/impact': { lines: ['Menu moves into Shop with its 2 runs.'], notes: [] },
   'GET /api/chart/notes': NOTES,
-  'GET /api/chats': [chat('menu', 4), chat('shop', 0)],
+  'GET /api/chats?own=true': [chat('menu', 4), chat('shop', 0)],
   'GET /api/ops/usage?period=month&include_stub=0': { teams: [{ key: 'shop', usd: 3.5 }, { key: 'card', usd: 12 }] },
   ...over,
 })

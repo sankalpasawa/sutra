@@ -161,7 +161,7 @@ describe('resolveSessionTarget', () => {
 
   it('takes the active department chat of a team (GET /api/chats?node_id=), not the first session', async () => {
     const seen = routeFetch({
-      'GET /api/chats?node_id=d_1': {
+      'GET /api/chats?node_id=d_1&include=archived&own=true': {
         body: [
           { id: 'cs_fn', kind: 'function', status: 'active' },
           { id: 'cs_old', kind: 'department', status: 'archived' },
@@ -170,11 +170,11 @@ describe('resolveSessionTarget', () => {
       },
     })
     await expect(resolveSessionTarget({ deptId: 'd_1' })).resolves.toEqual({ kind: 'session', sid: 'cs_team' })
-    expect(seen).toEqual(['GET /api/chats?node_id=d_1'])
+    expect(seen).toEqual(['GET /api/chats?node_id=d_1&include=archived&own=true'])
   })
 
   it('says the team has no chat when only other kinds exist', async () => {
-    routeFetch({ 'GET /api/chats?node_id=d_1': { body: [{ id: 'cs_fn', kind: 'function', status: 'active' }] } })
+    routeFetch({ 'GET /api/chats?node_id=d_1&include=archived&own=true': { body: [{ id: 'cs_fn', kind: 'function', status: 'active' }] } })
     await expect(resolveSessionTarget({ deptId: 'd_1' })).resolves.toEqual({ kind: 'none', reason: 'This team has no chat yet.' })
   })
 

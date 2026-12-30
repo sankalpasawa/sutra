@@ -11,7 +11,7 @@ import { startReads } from '../test/startKit'
 const SID = 'cs_team'
 let h: Harness
 const open = async (over: RouteTable = {}): Promise<HTMLElement> => {
-  h = routeFetch(startReads({ [`GET /api/chats/${SID}`]: sessionWire({ id: SID, kind: 'org' }) as unknown as Json, [`GET /api/chats/${SID}/messages?after=0&limit=200`]: { messages: [], next_after: 0 }, 'GET /api/projects': [], [`POST /api/chats/${SID}/direct?mode=do`]: { message_id: 7, turn: 'started' }, ...over }))
+  h = routeFetch(startReads({ [`GET /api/chats/${SID}`]: sessionWire({ id: SID, kind: 'org' }) as unknown as Json, [`GET /api/chats/${SID}/messages?after=0&limit=200`]: { messages: [], next_after: 0 }, 'GET /api/projects': [], [`POST /api/chats/${SID}/direct`]: { message_id: 7, turn: 'started' }, ...over }))
   render(
     <MemoryRouter>
       <Routes>

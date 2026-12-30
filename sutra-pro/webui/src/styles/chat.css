@@ -40,7 +40,8 @@
 .ch-files .icon { flex: none; color: var(--muted); }
 .ch-files li:has(.iconbtn) { padding-right: 0; }
 
-.ch-new { position: absolute; left: 50%; bottom: 84px; translate: -50% 0; background: var(--pop); box-shadow: var(--shadow); }
+.ch-new { position: relative; z-index: 1; height: 0; }
+.ch-new .btn { position: absolute; left: 50%; bottom: 12px; translate: -50% 0; background: var(--pop); box-shadow: var(--shadow); }
 .ch-drop { margin-left: 10px; color: var(--muted); }
 .ch-read { flex: none; margin: 0; padding: 16px; font-size: 13px; line-height: 18px; color: var(--muted); }
 .ch-box { flex: none; width: 100%; max-width: 752px; margin: 0 auto; padding: 0 16px 16px; display: flex; flex-direction: column; gap: 8px; }
@@ -49,6 +50,7 @@
 .ch-write textarea { flex: 1; min-width: 0; max-height: 200px; padding: 6px 0; border: 0; background: transparent; color: var(--fg); font: inherit; line-height: 20px; resize: none; overflow-y: auto; scrollbar-width: thin; }
 .ch-write textarea:focus { outline: 0; }
 .ch-write textarea::placeholder { color: var(--muted); opacity: 1; }
+.ch-team { display: flex; align-items: center; gap: 10px; }
 .iconbtn.ch-send { border: 1px solid var(--border2); border-radius: 50%; }
 .iconbtn.ch-send:not(:disabled) { border-color: transparent; background: var(--primary); color: var(--primary-fg); }
 .ch-ask { flex: none; margin: 0 16px 16px; max-height: 70%; overflow-y: auto; }

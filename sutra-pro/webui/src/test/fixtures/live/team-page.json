@@ -219,5 +219,7 @@
     "schema": "artifacts-groups/1",
     "main": null,
     "groups": []
-  }
+  },
+  "/api/chats?node_id=bean-there&include=archived&own=true": [],
+  "/api/teams/bean-there/agents": []
 }

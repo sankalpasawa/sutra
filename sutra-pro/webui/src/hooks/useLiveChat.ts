@@ -5,16 +5,17 @@
  *    - streams a live reply in via the SSE `chat.live` / `chat.partial` frames (api/events.ts,
  *      topic 'chat'), through the intake (components/chat/liveIntake.ts), seeding itself from the
  *      turn snapshot (GET /api/chats/{sid}/turn) on a gap or when it attaches to a turn in flight,
- *    - sends the owner's line two ways: to the team (POST /api/chats/{sid}/messages) or straight to
- *      the chat model (POST /api/chats/{sid}/direct, Ask/Do), with honest pending/sent/failed state,
- *    - steers an agent (POST /api/chats/{sid}/steer), stops a turn (…/direct/stop) and retries the
- *      last one (…/direct/retry), and pins the provider/model/effort (PUT …/choice).
+ *    - sends the owner's line to the team (POST /api/chats/{sid}/messages), to the chat's own model
+ *      (POST /api/chats/{sid}/direct, with `mode: "ask"` when nothing may change), or to one agent as
+ *      a note (POST /api/chats/{sid}/steer), each with an honest pending/sent/failed state,
+ *    - stops a turn (…/direct/stop) and retries the last one (…/direct/retry), and pins the
+ *      provider/model/effort (PUT …/choice).
  *
  *  With no sid (a project whose chat session has not resolved, or has none) there is nothing to read or
  *  send: it shows the `fallback` thread the caller already holds (real messages, read-only) and the
  *  composer is closed. It never appends a line locally, so nothing looks sent that went nowhere.
  *
- *  RULE 5/7: the quota-spending writes (direct / retry / team send / steer) are WIRED here; they are
+ *  RULE 5/7: the quota-spending writes (send / retry) are WIRED here; they are
  *  invoked only by the owner at runtime, and the tests exercise them with a stubbed fetch.
  */
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
@@ -33,7 +34,7 @@ import {
   postSteer,
   fetchProviders,
 } from '../api/chat'
-import type { ChatBlock, ChatMessageFull, ChatSessionOut, DirectPost, Effort, ProvidersOut } from '../api/chat'
+import type { ChatBlock, ChatMessageFull, ChatSessionOut, Effort, ProvidersOut } from '../api/chat'
 import type { ThreadMessage } from '../api/chat'
 import { createLiveIntake, fromPartial } from '../components/chat/liveIntake'
 import type { IntakeAction, LiveEvent } from '../components/chat/liveIntake'
@@ -81,14 +82,13 @@ export interface LiveChatView {
   canSend: boolean
   /** the session kinds that accept a direct 'ask the model' (org/department/division). */
   canAskModel: boolean
-  /** an agent chat (function/step): only a steer note is accepted. */
+  /** an agent chat (function/step): only a note is accepted. */
   isAgentChat: boolean
-  /** send the owner's line to the team, with the files that go with it (POST /messages, D451). */
-  sendToTeam: (text: string, files?: ReadonlyArray<{ id: string; name: string }>) => void
-  /** ask the chat model directly (POST /direct); `ask` uses the Ask mode (DV-1). */
-  askModel: (text: string, opts?: { ask?: boolean; attachments?: string[]; names?: string[] }) => void
-  /** write a note to an agent, read at its next call (POST /steer). */
-  steer: (text: string) => void
+  /** Send the owner's line, with the files that go with it (D451): to the team, which starts to work with it, or to the model of this chat, which
+   *  answers itself (`ask`: and changes nothing, DV-1). In the chat of an agent it is a note that is read at the next call. */
+  say: (text: string, files?: UnsentLine['files'], via?: 'team' | 'chat' | 'ask') => void
+  /** Why the last Stop or "Try again" did nothing, '' when nothing went wrong. */
+  trouble: string
   /** stop the turn that is answering (POST /direct/stop). */
   stop: () => void
   /** answer the owner's last line again (POST /direct/retry). */
@@ -252,6 +252,7 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
   const [asked, setAsked] = useState(0)
   const [session, setSession] = useState<ChatSessionOut | undefined>(undefined)
   const [providers, setProviders] = useState<ProvidersOut | undefined>(undefined)
+  const [trouble, setTrouble] = useState('')
   const [turn, dispatchTurn] = useReducer(turnReducer, null)
   const readyRef = useRef(!hasSession)
   const intakeRef = useRef(sid ? createLiveIntake(sid) : null)
@@ -283,6 +284,8 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
         }
       })
   }, [])
+
+  const reload = useCallback(() => setAsked((n) => n + 1), [])
 
   // the live turn's snapshot: seed from GET /api/chats/{sid}/turn, apply the buffered frames after it.
   const grabSnapshot = useCallback((targetSid: string, alive: () => boolean) => {
@@ -333,6 +336,8 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
         handleIntake(actions, sid, isAlive)
       } else if (e.type === 'chat.partial') {
         handleIntake(fromPartial(e.data, { sid }), sid, isAlive)
+      } else if (e.type === 'server.resync') {
+        reload() // the line to the server was away: what was said since then is read
       } else if (CHAT_EVENTS.has(e.type)) {
         const data = e.data as { session_id?: string } | null
         if (data?.session_id === sid) {
@@ -365,7 +370,7 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
       alive = false
       unsubscribe()
     }
-  }, [sid, asked, reloadHistory, grabSnapshot])
+  }, [sid, asked, reload, reloadHistory, grabSnapshot])
 
   // drop the live turn once its settled reply has landed in the stored history.
   useEffect(() => {
@@ -379,67 +384,50 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
     },
     [sid],
   )
-  const postTeam = useCallback(
-    (line: UnsentLine) => {
+  const post = useCallback(
+    ({ key, text, via, files }: UnsentLine): void => {
       if (!sid) return
-      sendChatMessage(sid, line.text, line.files).then(
-        (res) => mark(line.key, { send: 'sent', serverId: res.message_id }),
-        (err: unknown) => mark(line.key, { send: 'failed', error: errText(err) }),
+      const going: Promise<{ message_id: number | null }> =
+        via === 'note'
+          ? postSteer(sid, text)
+          : via === 'team'
+            ? sendChatMessage(sid, text, files)
+            : postDirect(sid, { text, ...(via === 'ask' ? { mode: 'ask' as const } : {}), client_id: key, ...(files?.length ? { attachments: files.map((f) => f.id), names: files.map((f) => f.name) } : {}) })
+      going.then(
+        (res) => mark(key, { send: 'sent', serverId: res.message_id ?? undefined }),
+        (err: unknown) => mark(key, { send: 'failed', error: errText(err) }),
       )
     },
     [sid, mark],
   )
-
-  const postAsk = useCallback(
-    (line: UnsentLine) => {
-      if (!sid) return
-      const body: DirectPost = { text: line.text, attachments: line.files?.map((f) => f.id), names: line.files?.map((f) => f.name), client_id: line.key.replace(/[^A-Za-z0-9_-]/g, '') + Math.random().toString(36).slice(2, 10) }
-      postDirect(sid, body, line.ask ? 'ask' : 'do').then(
-        (res) => mark(line.key, { send: 'sent', serverId: res.message_id ?? undefined }),
-        (err: unknown) => mark(line.key, { send: 'failed', error: errText(err) }),
-      )
-    },
-    [sid, mark],
-  )
-  const post = useCallback((line: UnsentLine): void => (line.via === 'team' ? postTeam(line) : postAsk(line)), [postTeam, postAsk])
-  const add = useCallback(
-    (line: Omit<UnsentLine, 'key' | 'send'>): void => {
-      if (!sid || !line.text) return
-      const next: UnsentLine = { ...line, key: `p-${(written += 1)}`, send: 'pending' }
-      changeUnsent(sid, (now) => [...now, next])
-      post(next)
-    },
-    [sid, post],
-  )
-
-  const sendToTeam = useCallback((raw: string, files?: UnsentLine['files']) => add({ text: raw.trim(), via: 'team', files }), [add])
-
-  const askModel = useCallback(
-    (raw: string, opts: { ask?: boolean; attachments?: string[]; names?: string[] } = {}) =>
-      add({ text: raw.trim(), via: 'direct', ask: opts.ask === true, files: opts.attachments?.map((id, i) => ({ id, name: opts.names?.[i] ?? '' })) }),
-    [add],
-  )
-
-  const steer = useCallback(
-    (raw: string) => {
+  const kind = session?.kind
+  const isAgentChat = kind === 'function' || kind === 'step'
+  const say = useCallback(
+    (raw: string, files?: UnsentLine['files'], via: 'team' | 'chat' | 'ask' = 'team'): void => {
       const text = raw.trim()
-      if (!text || !sid) return
-      void postSteer(sid, text).catch(() => {})
+      if (!sid || !text) return
+      setTrouble('')
+      // the server knows a line by its key: one that is sent twice is asked once
+      const line: UnsentLine = { key: `p-${Date.now().toString(36)}-${(written += 1)}`, text, files, via: isAgentChat ? 'note' : via, send: 'pending' }
+      changeUnsent(sid, (now) => [...now, line])
+      post(line)
     },
-    [sid],
+    [sid, isAgentChat, post],
   )
 
-  const stop = useCallback(() => {
-    if (!sid) return
-    void stopDirect(sid).catch(() => {})
-  }, [sid])
-
+  /** One press on the answer that is being written, or that failed. */
+  const press = useCallback((what: Promise<unknown>, refused: string): void => {
+    setTrouble('')
+    what.catch(() => setTrouble(refused))
+  }, [])
+  const stop = useCallback((): void => {
+    if (sid) press(stopDirect(sid), 'Stop did not arrive, so the answer goes on. Press it again.')
+  }, [sid, press])
   const retryTurn = useCallback(
-    (messageId: number) => {
-      if (!sid) return
-      void retryDirect(sid, messageId).catch(() => {})
+    (messageId: number): void => {
+      if (sid) press(retryDirect(sid, messageId), 'It was not asked again. Try once more.')
     },
-    [sid],
+    [sid, press],
   )
 
   const retrySend = useCallback(
@@ -457,7 +445,6 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
     },
     [sid],
   )
-  const reload = useCallback(() => setAsked((n) => n + 1), [])
 
   const loadProviders = useCallback(() => {
     if (!sid) return
@@ -478,15 +465,15 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
   )
 
   /* ---- derived ---- */
-  const kind = session?.kind
-  const isAgentChat = kind === 'function' || kind === 'step'
   const canAskModel = kind === 'org' || kind === 'department' || kind === 'division'
   const writable = !!session && session.writable && session.status === 'active' && !isAgentChat
   const replying = Boolean(turn && !['done', 'stopped', 'failed'].includes(turn.state)) || Boolean(session?.live)
 
   const messages = useMemo<FullMessage[]>(() => {
-    // stored history minus superseded retry replies, then the still-unmatched optimistic lines.
-    const visible = stored.filter((m) => !('superseded' in m && m.superseded))
+    // stored history minus superseded retry replies and the opening line of each step that has ended (its last line says what it was and how it
+    // ended), then the still-unmatched optimistic lines.
+    const ended = new Set(stored.map((m) => (m.card?.type === 'atom' && m.card.outcome !== 'opened' ? m.card.atomId : '')))
+    const visible = stored.filter((m) => !('superseded' in m && m.superseded) && !(m.card?.type === 'atom' && m.card.outcome === 'opened' && ended.has(m.card.atomId)))
     const seen = new Set(visible.map((m) => m.id))
     const extra = pending
       .filter((p) => !(p.serverId != null && seen.has(`m-${p.serverId}`)))
@@ -505,9 +492,8 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
     canSend: writable,
     canAskModel,
     isAgentChat,
-    sendToTeam,
-    askModel,
-    steer,
+    say,
+    trouble,
     stop,
     retryTurn,
     retrySend,

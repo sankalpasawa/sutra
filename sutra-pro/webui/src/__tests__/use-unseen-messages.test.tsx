@@ -21,17 +21,17 @@ const CHATS = [
 
 describe('useUnseenMessages', () => {
   it('starts empty, seeds from GET /api/chats, and marks the session and its node', async () => {
-    h = routeFetch({ 'GET /api/chats': CHATS })
+    h = routeFetch({ 'GET /api/chats?own=true': CHATS })
     const { result } = renderHook(() => useUnseenMessages())
     expect(result.current.sessions.size).toBe(0)
     await waitFor(() => expect(Array.from(result.current.sessions)).toEqual(['cs_web']))
     expect(Array.from(result.current.nodes)).toEqual(['web'])
-    expect(h.calls().map((c) => `${c.method} ${c.url}`)).toEqual(['GET /api/chats'])
+    expect(h.calls().map((c) => `${c.method} ${c.url}`)).toEqual(['GET /api/chats?own=true'])
     expect(h.streams()).toEqual(['/api/events'])
   })
 
   it('a failed read leaves no dots at all (no sample session)', async () => {
-    h = routeFetch({ 'GET /api/chats': () => errorEnvelope(500, 'internal', 'down') })
+    h = routeFetch({ 'GET /api/chats?own=true': () => errorEnvelope(500, 'internal', 'down') })
     const { result } = renderHook(() => useUnseenMessages())
     await waitFor(() => expect(h.calls()).toHaveLength(1))
     await act(async () => {})
@@ -40,7 +40,7 @@ describe('useUnseenMessages', () => {
   })
 
   it('a chat.message from an agent adds a dot, the owner’s own line does not, and markSeen clears it', async () => {
-    h = routeFetch({ 'GET /api/chats': CHATS })
+    h = routeFetch({ 'GET /api/chats?own=true': CHATS })
     const { result } = renderHook(() => useUnseenMessages())
     await waitFor(() => expect(result.current.sessions.has('cs_web')).toBe(true))
 
@@ -55,10 +55,10 @@ describe('useUnseenMessages', () => {
   })
 
   it('a resync re-reads GET /api/chats', async () => {
-    h = routeFetch({ 'GET /api/chats': CHATS })
+    h = routeFetch({ 'GET /api/chats?own=true': CHATS })
     renderHook(() => useUnseenMessages())
     await waitFor(() => expect(h.calls()).toHaveLength(1))
     act(() => h.emit('server.resync', {}))
-    await waitFor(() => expect(h.calls().map((c) => c.url)).toEqual(['/api/chats', '/api/chats']))
+    await waitFor(() => expect(h.calls().map((c) => c.url)).toEqual(['/api/chats?own=true', '/api/chats?own=true']))
   })
 })

@@ -3,9 +3,8 @@
  *  dept_ext.js:325 and home.js:2022).
  *
  *  What a dot means: a chat session has a message the owner has not seen. Two halves:
- *    - the newest message id per session. Seeded from GET /api/chats (sutra_app/orchestrator/api/chat.py:57-64
- *      -> ChatSessionOut[], models.py:205-224, field `last_message_id`), so a dot is already there when the
- *      screen opens; then kept up to date by the `chat.message` frames of GET /api/events. A line the owner
+ *    - the newest message id per session. Seeded from GET /api/chats?own=true (the owner's own chats, field
+ *      `last_message_id`), so a dot is already there when the screen opens; then kept up to date by the `chat.message` frames of GET /api/events. A line the owner
  *      wrote is not news to the owner, and neither is a question put to a function (`ask`) — both are skipped,
  *      exactly as dept_ext.js:325 did.
  *    - the owner's seen marker per session, in localStorage under `sutra:seen:<session id>` — the same key the
@@ -15,9 +14,8 @@
  *  both already exist.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api } from '../api/client'
+import { fetchChats } from '../api/chat'
 import { subscribeEvents } from '../api/events'
-import type { ChatSessionOut } from '../api/chat'
 
 /** The localStorage prefix the old UI used (graph_view.js:48) + the session id. */
 export const SEEN_KEY = 'sutra:seen:'
@@ -117,8 +115,7 @@ export function useUnseenMessages(): UnseenState {
   useEffect(() => {
     let alive = true
     const load = (): void => {
-      api
-        .get<ChatSessionOut[]>('/api/chats')
+      fetchChats()
         .then((rows) => {
           if (!alive || !Array.isArray(rows)) return
           const seededLatest: Record<string, number> = {}

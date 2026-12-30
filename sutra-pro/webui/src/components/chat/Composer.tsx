@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import type { ChangeEvent, ReactElement } from 'react'
 import { ATTACHMENT_DEFAULTS, MAX_MESSAGE_CHARS, fileToContentB64, uploadAttachment } from '../../api/chat'
 import type { AttachmentRef } from '../../api/chat'
-import { IconButton } from '../ui/Button'
+import { emptyBox, useKept } from '../../lib/keptRequest'
+import { Button, IconButton } from '../ui/Button'
 import { Icon } from '../ui/Icon'
-import { clearDraft, loadDraft, saveDraft } from './draft'
 
 /** Words to start the message box with, from outside the chat ("Ask about it"). Make a NEW object for every ask: one object is applied once (a
  *  box that mounts again does not take it again), and the same words asked twice are two asks. Nothing is sent: the owner reads, finishes and
@@ -14,49 +14,44 @@ export interface DraftSeed {
 }
 const applied = new WeakSet<DraftSeed>()
 
-/** The longest note an agent's chat takes. */
-const MAX_NOTE = 20000
+/** The longest note an agent's chat takes (agent_sessions.py NOTE_CHARS). */
+const MAX_NOTE = 2000
+const NONE: readonly AttachmentRef[] = []
 
-/** The message box: it grows with the words, keeps them per chat until they are sent, takes files (up to the server's limits) and sends with
- *  Enter. While an answer is being written and the box is empty its button stops the answer. Where the words go is the chat's to say. */
+/** The message box: it grows with the words, keeps them and their files per chat until they are sent, takes files (up to the server's limits) and
+ *  sends with Enter. While an answer is being written and the box is empty its button stops the answer. Where the words go is the chat's to say. */
 export function Composer({
   sid,
   who,
   placeholder,
   seed,
-  writable,
+  known,
   note = false,
   replying,
   onSend,
+  onTeam,
   onStop,
 }: {
-  sid?: string
+  sid: string
   who: string
   placeholder: string
   seed?: DraftSeed
-  /** Undefined while it is not known: the box takes words and keeps them, and Send waits. */
-  writable: boolean | undefined
+  /** False while the chat is being read, or could not be: the box takes words and keeps them, and Send waits. */
+  known: boolean
   /** A note to an agent: words only. */
   note?: boolean
   replying: boolean
-  onSend: (text: string, files: AttachmentRef[]) => void
+  onSend: (text: string, files: readonly AttachmentRef[]) => void
+  /** Give the words to the team instead, which starts to work with them: a button of its own, so that no question costs a run. */
+  onTeam?: (text: string, files: readonly AttachmentRef[]) => void
   onStop: () => void
 }): ReactElement {
-  const [text, setText] = useState(() => (sid ? loadDraft(sid) : ''))
-  const [files, setFiles] = useState<AttachmentRef[]>([])
-  const [error, setError] = useState('')
-  const [uploading, setUploading] = useState(false)
+  const [text, setText] = useKept(sid, 'text', '')
+  const [files, setFiles] = useKept(sid, 'refs', NONE)
+  const [error, setError] = useKept(sid, 'error', '')
+  const [uploading, setUploading] = useKept(sid, 'uploading', false)
   const area = useRef<HTMLTextAreaElement>(null)
   const picker = useRef<HTMLInputElement>(null)
-
-  const loaded = useRef(sid)
-  useEffect(() => {
-    if (loaded.current === sid) return
-    loaded.current = sid
-    setText(sid ? loadDraft(sid) : '')
-    setFiles([])
-    setError('')
-  }, [sid])
 
   // words from outside replace what the box held (a kept draft included), and the cursor waits at the end of them
   const toEnd = useRef(false)
@@ -65,8 +60,7 @@ export function Composer({
     applied.add(seed)
     toEnd.current = true
     setText(seed.text)
-    if (sid) saveDraft(sid, seed.text)
-  }, [seed, sid])
+  }, [seed, setText])
 
   useEffect(() => {
     const el = area.current
@@ -78,42 +72,36 @@ export function Composer({
       el.focus()
       el.setSelectionRange(text.length, text.length)
     }
-  }, [text, seed, writable]) // the box may not exist yet when the words arrive (the chat is still loading): it takes focus when it does
-
-  if (writable === false) return <p className="ch-read">This chat can be read, not written in.</p>
+  }, [text, seed])
 
   const most = note ? MAX_NOTE : MAX_MESSAGE_CHARS
   const tooLong = text.length > most
-  const ready = writable === true && text.trim() !== '' && !tooLong && !uploading
-  const send = (): void => {
+  const ready = known && text.trim() !== '' && !tooLong && !uploading
+  const send = (to = onSend): void => {
     if (!ready) return
-    onSend(text.trim(), files)
-    if (sid) clearDraft(sid)
-    setText('')
-    setFiles([])
+    to(text.trim(), files)
+    emptyBox(sid)
   }
 
   async function add(e: ChangeEvent<HTMLInputElement>): Promise<void> {
     const chosen = Array.from(e.target.files ?? [])
     e.target.value = ''
-    if (chosen.length === 0 || !sid) return
+    if (chosen.length === 0) return
     setError('')
     if (files.length + chosen.length > ATTACHMENT_DEFAULTS.max_files) return setError(`Up to ${ATTACHMENT_DEFAULTS.max_files} files.`)
     setUploading(true)
-    try {
-      for (const file of chosen) {
-        if (file.size > ATTACHMENT_DEFAULTS.max_bytes) {
-          setError(`${file.name} is over ${ATTACHMENT_DEFAULTS.max_bytes / (1024 * 1024)} MB.`)
-          continue
-        }
+    const refused: string[] = []
+    for (const file of chosen) {
+      try {
+        if (file.size > ATTACHMENT_DEFAULTS.max_bytes) throw new Error(`${file.name} is over ${ATTACHMENT_DEFAULTS.max_bytes / (1024 * 1024)} MB.`)
         const ref = await uploadAttachment(sid, file.name, await fileToContentB64(file))
-        setFiles((prev) => [...prev, ref])
+        setFiles((now) => [...now, ref])
+      } catch (err) {
+        refused.push(err instanceof Error ? err.message : `${file.name} could not be added.`)
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'That file could not be added.')
-    } finally {
-      setUploading(false)
     }
+    setError(refused.join(' '))
+    setUploading(false)
   }
 
   return (
@@ -142,10 +130,7 @@ export function Composer({
           value={text}
           placeholder={placeholder}
           aria-label={`Message ${who}`}
-          onChange={(e) => {
-            setText(e.target.value)
-            if (sid) saveDraft(sid, e.target.value)
-          }}
+          onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key !== 'Enter' || e.shiftKey) return
             e.preventDefault()
@@ -154,7 +139,7 @@ export function Composer({
         />
         {!note && (
           <>
-            <IconButton icon="clip" size={15} label="Add files" disabled={!sid || uploading} onClick={() => picker.current?.click()} />
+            <IconButton icon="clip" size={15} label="Add files" disabled={uploading} onClick={() => picker.current?.click()} />
             <input ref={picker} type="file" multiple hidden aria-hidden="true" onChange={(e) => void add(e)} />
           </>
         )}
@@ -168,6 +153,14 @@ export function Composer({
           </button>
         )}
       </div>
+      {onTeam && text.trim() !== '' && (
+        <div className="ch-team">
+          <span className="k-gr k-t12 k-m">Send, and this chat answers itself.</span>
+          <Button small title="They start a new run with it, up to your usual budget" disabled={!ready} onClick={() => send(onTeam)}>
+            Let the team do it
+          </Button>
+        </div>
+      )}
       {(error || tooLong) && (
         <p className="k-t12 k-bad" role="alert">
           {error || `Up to ${most.toLocaleString('en-US')} characters. This one has ${text.length.toLocaleString('en-US')}.`}

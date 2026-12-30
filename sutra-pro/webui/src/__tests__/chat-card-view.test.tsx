@@ -6,12 +6,12 @@ import { parseCard } from '../api/chatCards'
 import { ChatCardView } from '../components/chat/ChatCardView'
 import { cards } from '../test/fixtures/chatWire'
 
-const draw = (raw: unknown): HTMLElement => {
+const draw = (raw: unknown, answered = false): HTMLElement => {
   const card = parseCard(raw)
   if (!card) throw new Error('the fixture is not a card')
   const { container } = render(
     <MemoryRouter>
-      <ChatCardView card={card} />
+      <ChatCardView card={card} answered={answered} />
     </MemoryRouter>,
   )
   return container
@@ -141,13 +141,52 @@ describe('ChatCardView: title and link of each card type', () => {
     expect(hrefs(c)).toEqual([])
   })
 
-  it('atom: the label, the goal and its rows as key/value, no link', () => {
-    const c = draw(cards.atom)
-    expect(screen.getByText('Check links')).toBeInTheDocument()
-    expect(screen.getByText('Every link opens')).toBeInTheDocument()
-    expect(screen.getByText('Result')).toBeInTheDocument()
-    expect(screen.getByText('All 12 open')).toBeInTheDocument()
+  it.each([
+    ['opened', 'Every link opens, at work'],
+    ['closed', 'Every link opens'],
+    ['verify_failed', 'Every link opens, did not pass'],
+    ['abandoned', 'Every link opens, given up'],
+  ])('a step of an agent that is %s is one line, without the words of the record', (outcome, line) => {
+    const c = draw({ ...cards.atom, outcome })
+    expect(c.querySelector('.cc-step')).toHaveTextContent(line)
+    expect(c.querySelector('.cc-step .k-gr')?.textContent).toBe(line)
+    expect(screen.queryAllByRole('img', { name: 'done' })).toHaveLength(outcome === 'closed' ? 1 : 0)
     expect(hrefs(c)).toEqual([])
+  })
+
+  it.each([
+    ['crashed', "Crashed: KeyError: 'atom'", 'Something went wrong, and it stopped. What was built is kept.'],
+    ['stopped', 'Stopped: stopped on request', 'It was stopped before it finished.'],
+    ['stopped', 'Stopped: stopped by you', 'You stopped it.'],
+    ['done', 'Its test passed when code reran it and every done-when item, rubric item and necessary condition passed', ''],
+    ['done_with_open_items', "W-24's real run has not run; W-25's real run has not run", ''],
+  ])('how a team ended (%s, "%s") is said in plain words', (status, outcome, words) => {
+    const c = draw({ ...cards.done, status, outcome, title: '' })
+    expect([...c.querySelectorAll('.cc-text')].map((n) => n.textContent)).toEqual(words ? [words] : [])
+  })
+
+  it('a request that the server cut ends with "…", a whole one does not', () => {
+    draw({ ...cards.done, title: 'Build a small tool that reads the orders of the month and for' })
+    expect(screen.getByText('Build a small tool that reads the orders of the month and for…')).toBeInTheDocument()
+    cleanup()
+    draw({ ...cards.task, title: 'Build a small tool that reads the orders of the month.' })
+    expect(screen.getByText('Build a small tool that reads the orders of the month.')).toBeInTheDocument()
+  })
+
+  it('a question that is over says so, and leads to no answer any more', () => {
+    for (const card of [cards.needs_you, cards.approval, cards.choice, cards.node_approval, cards.system_permission]) {
+      const c = draw(card, true)
+      expect(screen.getByText('Answered.')).toBeInTheDocument()
+      expect(hrefs(c)).toEqual([])
+      cleanup()
+    }
+    const c = draw({ ...cards.team_chat, about: 'question' }, true)
+    expect(screen.getByText('Web Design had a question for you')).toBeInTheDocument()
+    expect(screen.getByText('Answered.')).toBeInTheDocument()
+    expect(hrefs(c)).toEqual(['/chat/cs_dept_web'])
+    cleanup()
+    draw(cards.team_chat, true)
+    expect(screen.queryByText('Answered.')).toBeNull()
   })
 
   it('an unknown type is a muted "Card (mystery)" line, never blank', () => {

@@ -174,7 +174,7 @@ describe('a refused real run in the project chat', () => {
   // mutation: ChatCardView `{isSandboxRefusal(card.outcome) && <SandboxCard />}` -> `{false && ...}` (red: no card)
   it('carries the same card: the refusal in words, the live state, the button, the builder line', async () => {
     await chat(`Done with open items: ${REFUSAL}.`, { [GET]: j(SANDBOX_WIN_NEEDS_SETUP), [POST_SETUP]: j(withSetup(SANDBOX_WIN_NEEDS_SETUP, 'running', RUNNING)) })
-    expect(screen.getByText(/this PC has no sandbox ready \(it needs one-time setup\)/)).toBeInTheDocument()
+    expect(screen.getByText(/^This PC has no sandbox ready \(it needs one-time setup\)/)).toBeInTheDocument()
     expect(await screen.findByText('The sandbox needs one-time setup on this PC.')).toBeInTheDocument()
     expect(screen.getByText(`${BUILDER_NOTE_NOT_READY} ${EXPLAIN}`)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Set up the sandbox' }))

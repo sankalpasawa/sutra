@@ -5,6 +5,7 @@ import { useCallSessions } from '../../hooks/useCallSessions'
 import { RING_EVENTS, useSessionFeed } from '../../hooks/useSessionFeed'
 import type { SessionFeed } from '../../hooks/useSessionFeed'
 import { SLOP, distance } from '../chat/scroll'
+import { beforeAgain } from '../../lib/again'
 import { JOB, faceOf, isJob } from '../../lib/faces'
 import { CopyButton } from '../ui/CopyButton'
 import { ConversationView, noneKept } from './ConversationView'
@@ -237,7 +238,7 @@ export function AgentSession({
   } else if (status === 'error') {
     body = (
       <div className="as-msg" role="alert">
-        <p>{feed.error ?? 'The session could not be read.'}</p>
+        <p>{beforeAgain(feed.error ?? 'The session could not be read.')}</p>
         <button type="button" className="as-btn" onClick={feed.refresh}>
           Try again
         </button>
@@ -343,7 +344,7 @@ export function AgentSession({
       )}
       {ready && feed.error !== null && (
         <p className="as-note as-refresh-error" role="alert">
-          The session could not be refreshed: {feed.error}{' '}
+          The session could not be refreshed: {beforeAgain(feed.error)}{' '}
           <button type="button" className="as-link" onClick={feed.refresh}>
             Try again
           </button>

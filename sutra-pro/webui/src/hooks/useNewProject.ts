@@ -62,7 +62,8 @@ function formErrorOf(err: unknown): FormError {
 
 /** A request that did not reach the team stands in the project's own box too: the owner may be on another page by now. */
 function hold(made: MadeProject, usd: number | null): MadeProject {
-  if (made.start === 'held' || made.start === 'failed') keepRequest(made.id, made.brief, usd, made.files.filter((f) => f.problem).map((f) => f.file))
+  const files = (arrived: boolean): File[] => made.files.filter((f) => !f.problem === arrived).map((f) => f.file)
+  if (made.start === 'held' || made.start === 'failed') keepRequest(made.id, made.brief, usd, files(false), files(true))
   else emptyBox(made.id)
   return made
 }
