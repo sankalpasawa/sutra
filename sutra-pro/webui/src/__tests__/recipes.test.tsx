@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
-import { RecipesScreen, UNDO_MS } from '../screens/RecipesScreen'
+import { UNDO_MS } from '../components/ui/Toast'
+import { RecipesScreen } from '../screens/RecipesScreen'
 import { OWN, manyOwnRows, recipeById, recipeReads, recipeRows, starterRows } from '../test/fixtures/recipes'
 import { errorEnvelope, jsonResponse } from '../test/liveHarness'
 import type { RouteTable } from '../test/liveHarness'
@@ -127,7 +128,7 @@ describe('putting one away', () => {
   it('can be taken back for ten seconds, and then no longer', async () => {
     open({ [`POST /api/recipes/${UPDATE}/archive`]: { id: UPDATE, status: 'archived' } })
     await reader('Monthly investor update')
-    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] })
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
     try {
       await more('Put away')
       expect(await screen.findByText('“Monthly investor update” is put away.')).toBeInTheDocument()

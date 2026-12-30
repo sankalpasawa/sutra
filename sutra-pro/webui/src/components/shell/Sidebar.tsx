@@ -6,6 +6,7 @@ import { Kbd } from '../ui/controls'
 import { Icon } from '../ui/Icon'
 import type { IconName } from '../ui/Icon'
 import { Mark } from '../ui/Mark'
+import { UndoToast } from '../ui/Toast'
 import { FindDialog } from './FindDialog'
 import { primaryNav } from './nav'
 import { SidebarProjects } from './SidebarProjects'
@@ -15,7 +16,7 @@ import { ThemeToggle } from './ThemeToggle'
 import { useProjects } from '../../hooks/useProjects'
 import { useTeamList } from '../../hooks/useTeamList'
 import { useNeedsYouCount } from '../../hooks/useAttention'
-import { useSectionsStore } from '../../hooks/useSections'
+import { sectionsStore, useSectionsStore } from '../../hooks/useSections'
 import { isArchivedTeam } from '../../api/sections'
 import { keepFolded, readFolded } from '../../lib/folded'
 import { RECENT_KEY, pushRecent, readIds, writeIds } from '../../lib/recent'
@@ -40,8 +41,10 @@ const cls = (base: string) => ({ isActive }: { isActive: boolean }): string => `
  *  `compact` is a strip of icons, for the pages where work is watched and the width belongs to the page (a project): a setting
  *  (Settings, Look), which the panel button changes too. On the other pages that button's choice is kept on its own (lib/folded).
  *
- *  The strip PEEKS (deck 02): the pointer resting on its left edge, or focus entering it, floats the full sidebar over the page. "Keep
- *  sidebar open" in that panel opens it for good; Escape, leaving it, or opening a page closes the peek. */
+ *  The strip PEEKS (deck 02): the pointer resting on its left edge floats the full sidebar over the page. "Keep sidebar open" in that panel opens it for
+ *  good; Escape, leaving it, or opening a page closes the peek. For the keyboard the strip stays, and says the name of the icon it is on (sidebar.css).
+ *
+ *  The line with Undo stands here and not in the list of projects: a project page has only the strip. */
 export function Sidebar({ compact = false }: { compact?: boolean }): ReactElement {
   const narrow = useNarrow()
   const [picked, setPicked] = useState(readFolded)
@@ -57,7 +60,7 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
   const teams = useTeamList()
   const { projects } = useProjects()
   const plans = useMemo(() => shownPlans(projects), [projects])
-  const { doc } = useSectionsStore()
+  const { doc, undo } = useSectionsStore()
   const waiting = useNeedsYouCount()
   const location = useLocation()
   const rail = useRef<HTMLElement>(null)
@@ -75,8 +78,6 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
     window.addEventListener('resize', fit)
     return () => window.removeEventListener('resize', fit)
   }, [collapsed])
-  // a mouse press focuses what it lands on; that is a click, not the keyboard arriving, so it does not bring the peek out
-  const pressed = useRef(false)
 
   const cancel = useCallback((): void => {
     if (timer.current) clearTimeout(timer.current)
@@ -116,7 +117,6 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const stillInside = (to: EventTarget | null): boolean => to instanceof Node && (rail.current?.contains(to) === true || panel.current?.contains(to) === true)
   const closeOnEscape = (e: { key: string; stopPropagation: () => void }): void => {
     if (e.key !== 'Escape' || !peeking) return
     e.stopPropagation()
@@ -231,20 +231,6 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
           if (peeking) later(PEEK_CLOSE_MS, false)
           else cancel()
         }}
-        onMouseDown={() => {
-          pressed.current = true
-          setTimeout(() => {
-            pressed.current = false
-          }, 0)
-        }}
-        onFocus={() => {
-          if (!collapsed || pressed.current || finding) return
-          cancel()
-          setPeeking(true)
-        }}
-        onBlur={(e) => {
-          if (peeking && !stillInside(e.relatedTarget)) later(PEEK_CLOSE_MS, false)
-        }}
         onKeyDown={closeOnEscape}
       >
         {collapsed ? strip() : full(<IconButton icon="panel" label="Collapse sidebar" aria-pressed={false} onClick={() => fold(true)} />)}
@@ -257,7 +243,7 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
           onMouseEnter={cancel}
           onMouseLeave={() => later(PEEK_CLOSE_MS, false)}
           onBlur={(e) => {
-            if (!stillInside(e.relatedTarget)) later(PEEK_CLOSE_MS, false)
+            if (!(e.relatedTarget instanceof Node && panel.current?.contains(e.relatedTarget))) later(PEEK_CLOSE_MS, false)
           }}
           onFocus={cancel}
           onKeyDown={closeOnEscape}
@@ -275,6 +261,7 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
           )}
         </nav>
       )}
+      {undo && <UndoToast key={undo.label} text={undo.label} onUndo={() => sectionsStore.undo()} onGone={() => sectionsStore.dismissUndo()} />}
       {finding && <FindDialog teams={teams.teams} plans={plans} waiting={waiting} onClose={() => setFinding(false)} />}
     </>
   )

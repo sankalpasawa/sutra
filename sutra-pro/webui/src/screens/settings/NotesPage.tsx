@@ -6,15 +6,12 @@ import { failureWords, localDay } from '../../api/settings'
 import type { Note, NoteForm, NoteGroup, NotesData } from '../../api/notes'
 import { Button, IconButton } from '../../components/ui/Button'
 import { Tag } from '../../components/ui/controls'
-import { Toast } from '../../components/ui/Toast'
+import { UndoToast } from '../../components/ui/Toast'
 import { useNotes, useWriter } from '../../hooks/useSettings'
 import { useKept } from '../../lib/keptRequest'
 import { headOf, Part, problemOf, Ready, Said } from './pieces'
 import { SettingsFrame } from './SettingsFrame'
 import { tellIndex } from './useIndexCounts'
-
-/** How long a note that was taken away can be brought back. Until then it is only hidden here, and the server still has it. */
-export const UNDO_MS = 10_000
 
 const EXAMPLE: Record<NoteGroup, string> = { 'about-you': 'Who you are, in one line', work: 'Something that is true for a while', preferences: 'How you like it done' }
 const NAME: Record<NoteGroup, string> = { 'about-you': 'About you', work: 'Your work', preferences: 'How you like it done' }
@@ -114,7 +111,7 @@ export function NotesPage(): ReactElement {
   const w = useWriter()
   const [open, setOpen] = useKept<number[]>('settings', 'notes.open', NONE)
   const [hidden, setHidden] = useState<Note | null>(null)
-  const pending = useRef<{ note: Note; timer: ReturnType<typeof setTimeout> } | null>(null)
+  const pending = useRef<Note | null>(null) // hidden here, and the server still has it: it can be brought back
   const { state, reload } = res
   // the keyboard goes on where the line was that is gone: to the note that came back, or the next one
   const goTo = useRef<number | null>(null)
@@ -146,21 +143,16 @@ export function NotesPage(): ReactElement {
   // leaving the page does not bring a note back that you took away
   useEffect(
     () => () => {
-      if (!pending.current) return
-      clearTimeout(pending.current.timer)
-      finish.current(pending.current.note)
+      if (pending.current) finish.current(pending.current)
     },
     [],
   )
   const take = (note: Note, line: Element | null): void => {
     const next = line?.nextElementSibling?.querySelector<HTMLElement>('button, input') ?? line?.previousElementSibling?.querySelector<HTMLElement>('button, input')
     next?.focus()
-    if (pending.current) {
-      clearTimeout(pending.current.timer)
-      forget(pending.current.note)
-    }
+    if (pending.current) forget(pending.current)
     setHidden(note)
-    pending.current = { note, timer: setTimeout(() => finish.current(note), UNDO_MS) }
+    pending.current = note
   }
   const close = (id: number): void => {
     goTo.current = id
@@ -168,7 +160,6 @@ export function NotesPage(): ReactElement {
   }
   const undo = (): void => {
     goTo.current = hidden?.id ?? null
-    if (pending.current) clearTimeout(pending.current.timer)
     pending.current = null
     setHidden(null)
   }
@@ -230,15 +221,7 @@ export function NotesPage(): ReactElement {
           </>
         )}
       </Ready>
-      {hidden ? (
-        <Toast text="The note is taken away.">
-          <Button look="ghost" onClick={undo}>
-            Undo
-          </Button>
-        </Toast>
-      ) : (
-        <Said note={w.note} />
-      )}
+      {hidden ? <UndoToast key={hidden.id} text="The note is taken away." onUndo={undo} onGone={() => finish.current(hidden)} /> : <Said note={w.note} />}
     </SettingsFrame>
   )
 }

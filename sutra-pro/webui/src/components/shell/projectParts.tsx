@@ -6,21 +6,6 @@ import { deleteErrorWords, hideTeam } from '../../api/teams'
 import { Confirm } from '../ui/Dialog'
 import { Kbd } from '../ui/controls'
 
-/** The seconds that are left to take something back. */
-export function Left({ ms }: { ms: number }): ReactElement {
-  const [end] = useState(() => Date.now() + ms)
-  const [left, setLeft] = useState(Math.ceil(ms / 1000))
-  useEffect(() => {
-    const tick = setInterval(() => setLeft(Math.max(0, Math.ceil((end - Date.now()) / 1000))), 250)
-    return () => clearInterval(tick)
-  }, [end])
-  return (
-    <span className="sb-left" aria-hidden="true">
-      {left} s
-    </span>
-  )
-}
-
 /** The question before a project is deleted (DELETE /api/teams/<id> hides it: its runs and files stay on the disk). */
 export function DeleteProject({ team, onClose, onGone }: { team: { id: string; name: string }; onClose: () => void; onGone: () => void }): ReactElement {
   const [busy, setBusy] = useState(false)

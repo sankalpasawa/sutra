@@ -10,7 +10,7 @@ import { isArchivedTeam } from '../api/sections'
 import { Button } from '../components/ui/Button'
 import { Page } from '../components/ui/Page'
 import { Failed, Nothing, Waiting } from '../components/ui/States'
-import { Toast } from '../components/ui/Toast'
+import { UndoToast } from '../components/ui/Toast'
 import { useRecipeDetail, useRecipeList } from '../hooks/useRecipes'
 import { useSectionsStore } from '../hooks/useSections'
 import { useTeamList } from '../hooks/useTeamList'
@@ -24,8 +24,6 @@ import { StartRecipe } from './recipes/StartRecipe'
 import { NEW_KEY, dropWords, keepWords, keptWords } from './recipes/keptWords'
 import { useRecipeStart } from './recipes/useRecipeStart'
 
-/** How long a recipe that was put away can be taken back at the foot of the window. */
-export const UNDO_MS = 10_000
 const why = (err: unknown): string => (err instanceof Error && err.message ? err.message : 'That did not work. Try again.')
 /** A new recipe begins with room for two steps. */
 const BLANK: RecipeForm = { ...EMPTY_FORM, procedure: '\n' }
@@ -64,12 +62,6 @@ export function RecipesScreen(): ReactElement {
     keepWords(NEW_KEY, { form: draft.form, first: draft.form, from: draft.from || 'a finished run' })
     navigate('/recipes?new=1', { replace: true, state: null })
   }, [given, navigate])
-
-  useEffect(() => {
-    if (!undo) return
-    const t = setTimeout(() => setUndo(null), UNDO_MS)
-    return () => clearTimeout(t)
-  }, [undo])
 
   const go = (to: Record<string, string>, replace = false): void => {
     setError('')
@@ -266,11 +258,7 @@ export function RecipesScreen(): ReactElement {
         />
       )}
       {recipe && open === 'versions' && <RecipeVersions recipe={recipe} busy={busy} onRead={(v) => go({ recipe: recipe.id, ...(v === recipe.currentVersion ? {} : { version: String(v) }) })} onBack={(v) => back(recipe.id, v)} onClose={() => setOpen('')} />}
-      {undo && (
-        <Toast text={`“${undo.title}” is put away.`}>
-          <Button onClick={() => void setAway(undo, false)}>Undo</Button>
-        </Toast>
-      )}
+      {undo && <UndoToast key={undo.id} text={`“${undo.title}” is put away.`} onUndo={() => void setAway(undo, false)} onGone={() => setUndo(null)} />}
       {starting.gate}
     </>
   )

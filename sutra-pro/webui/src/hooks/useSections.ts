@@ -32,8 +32,8 @@ export interface SectionsSnapshot {
   saving: boolean
   /** The last refusal or failure, in words; '' when there is none. */
   error: string
-  /** The last move, archive or deleted section, which one Undo takes back; null when there is none. It goes after UNDO_MS, when the next of these is
-   *  done, or when its own save fails. What was done beside it (a fold, a new name) stays, and so does the Undo. */
+  /** The last move, archive or deleted section, which one Undo takes back; null when there is none. It goes with its line (`UndoToast`, `dismissUndo`), when
+   *  the next of these is done, or when its own save fails. What was done beside it (a fold, a new name) stays, and so does the Undo. */
   undo: UndoNote | null
 }
 
@@ -41,9 +41,6 @@ export interface UndoNote {
   /** What was done, in words ("Moved Growth to Clients."). */
   label: string
 }
-
-/** How long the Undo toast stays (the owner's decision: 10 seconds). */
-export const UNDO_MS = 10_000
 
 export type SectionOutcome = { ok: true; id: string } | { ok: false; problem: string }
 
@@ -95,7 +92,6 @@ export function createSectionsStore(deps: SectionsStoreDeps): SectionsStore {
 
   let state = fresh()
   let undoStep: { back: Change; of: string } | null = null // what the Undo note takes back, and the project or section it is about
-  let undoTimer: ReturnType<typeof setTimeout> | null = null
   const listeners = new Set<() => void>()
   let gen = 0 // a reset starts a new generation: answers to an older one are dropped
   let changes = 0 // every change made here; a read that began before one is dropped
@@ -140,21 +136,17 @@ export function createSectionsStore(deps: SectionsStoreDeps): SectionsStore {
   }
 
   function clearUndo(): void {
-    if (undoTimer) clearTimeout(undoTimer)
-    undoTimer = null
     undoStep = null
     if (state.undo) set({ undo: null })
   }
 
-  /** `note` set: this change can be undone, and the note says so for UNDO_MS. */
+  /** `note` set: this change can be undone, and the note says so. */
   function commit(change: Change, note?: { label: string; back: Change; of: string }): void {
     const before = state.doc
     changes += 1
     set({ doc: change(before), error: '' })
     if (note) {
-      clearUndo()
       undoStep = note
-      undoTimer = setTimeout(clearUndo, UNDO_MS)
       set({ undo: { label: note.label } })
     }
     const g = gen
@@ -274,8 +266,6 @@ export function createSectionsStore(deps: SectionsStoreDeps): SectionsStore {
   }
 
   function reset(): void {
-    if (undoTimer) clearTimeout(undoTimer)
-    undoTimer = null
     undoStep = null
     gen += 1
     changes = 0

@@ -9,14 +9,13 @@ import { Menu } from '../ui/Menu'
 import type { MenuEntry } from '../ui/Menu'
 import { Popover } from '../ui/Popover'
 import { Kbd } from '../ui/controls'
-import { Toast } from '../ui/Toast'
-import { DeleteProject, Left, NameBox } from './projectParts'
+import { DeleteProject, NameBox } from './projectParts'
 import { tailOf } from './projectRows'
 import type { ProjectRow } from './projectRows'
 import { teamState } from './teamState'
 import { MAX_SECTIONS, TOO_MANY_SECTIONS, cleanSectionName, groupProjects, isArchivedOnItsOwn, sectionOfTeam } from '../../api/sections'
 import type { SectionEntry } from '../../api/sections'
-import { UNDO_MS, sectionsStore, useSectionsStore } from '../../hooks/useSections'
+import { sectionsStore, useSectionsStore } from '../../hooks/useSections'
 import type { TeamRow } from '../../api/orgTeams'
 import type { TeamListStatus } from '../../hooks/useTeamList'
 import { TEAM_NAME_CHARS, cleanTeamName, renameErrorWords, renameTeam, teamNameProblem } from '../../api/teams'
@@ -48,7 +47,7 @@ export function SidebarProjects({ teams, plans = [], teamsStatus, reload }: { te
   // which name box is open: 'new', a section's id or a project's id; and the name in it that was refused
   const [naming, setNaming] = useState('')
   const [typed, setTyped] = useState('')
-  // the row the keyboard goes back to when its box closes
+  // the row the keyboard goes back to when its box closes, or goes on to when its own row is gone
   const backTo = useRef('')
   // a new section made FOR a project: the project moves into it once it is made
   const [newFor, setNewFor] = useState('')
@@ -139,13 +138,25 @@ export function SidebarProjects({ teams, plans = [], teamsStatus, reload }: { te
     if (open === !section.collapsed) sectionsStore.toggle(section.id)
   }
 
-  /* ---- moving and archiving: each one can be taken back for ten seconds ---- */
+  /* ---- moving and archiving: each one can be taken back for ten seconds (the line stands in Sidebar) ---- */
+  /** The line the keyboard goes on to when a project or a section goes: the next one of its kind, else the last line before it. */
+  function after(id: string): string {
+    const heads = [...grouped.sections.map(({ section: s }) => s.id), LOOSE]
+    if (heads.includes(id)) return heads[heads.indexOf(id) + 1]
+    const lines = [...grouped.sections.flatMap(({ section: s, projects: of }) => [s.id, ...of.map((t) => t.id)]), LOOSE, ...grouped.rest.map((t) => t.id)]
+    const at = lines.indexOf(id)
+    return lines[at + 1] ?? lines[at - 1]
+  }
   function move(t: TeamRow, sectionId: string | null): void {
     const where = snap.doc.sections.find((s) => s.id === sectionId)?.name
+    if (sectionOfTeam(snap.doc, t.id) !== sectionId) backTo.current = t.id
     sectionsStore.move(t.id, sectionId, where ? `${t.name} is in ${where}.` : `${t.name} is in no section.`)
     show(sectionId)
   }
-  const archive = (t: TeamRow): void => void sectionsStore.archiveTeam(t.id, `${t.name} is in the archive.`)
+  function archive(t: TeamRow): void {
+    backTo.current = after(t.id)
+    sectionsStore.archiveTeam(t.id, `${t.name} is in the archive.`)
+  }
   function bringBack(t: TeamRow): void {
     const label = `${t.name} is back.`
     if (isArchivedOnItsOwn(snap.doc, t.id)) sectionsStore.unarchiveTeam(t.id, label)
@@ -271,9 +282,21 @@ export function SidebarProjects({ teams, plans = [], teamsStatus, reload }: { te
         label: rows.length ? `Archive its ${projects(rows.length)}` : 'Archive',
         icon: 'archive',
         off: busy ? `${COUNT[busy] ?? busy} of them ${busy === 1 ? 'is' : 'are'} at work or ${busy === 1 ? 'needs' : 'need'} you` : undefined,
-        onPick: () => sectionsStore.archiveSection(s.id, `${s.name} is in the archive.`),
+        onPick: () => {
+          backTo.current = after(s.id)
+          sectionsStore.archiveSection(s.id, `${s.name} is in the archive.`)
+        },
       },
-      { label: 'Delete the section', sub: 'Its projects go to “No section”', icon: 'trash', bad: true, onPick: () => sectionsStore.remove(s.id, `${s.name} is deleted.${rows.length ? ` ${rows.length === 1 ? 'Its project is' : `Its ${projects(rows.length)} are`} in no section.` : ''}`) },
+      {
+        label: 'Delete the section',
+        sub: 'Its projects go to “No section”',
+        icon: 'trash',
+        bad: true,
+        onPick: () => {
+          backTo.current = after(s.id)
+          sectionsStore.remove(s.id, `${s.name} is deleted.${rows.length ? ` ${rows.length === 1 ? 'Its project is' : `Its ${projects(rows.length)} are`} in no section.` : ''}`)
+        },
+      },
     ]
     return group(
       s.id,
@@ -397,12 +420,6 @@ export function SidebarProjects({ teams, plans = [], teamsStatus, reload }: { te
             if (pathname === teamRoute(deleting.id)) navigate('/')
           }}
         />
-      )}
-      {snap.undo && (
-        <Toast text={snap.undo.label}>
-          <Button onClick={() => sectionsStore.undo()}>Undo</Button>
-          <Left key={snap.undo.label} ms={UNDO_MS} />
-        </Toast>
       )}
     </div>
   )

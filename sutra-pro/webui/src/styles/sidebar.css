@@ -62,7 +62,6 @@
 .sb-name .k-in { min-height: 32px; padding: 5px 10px; }
 .k-mn.sb-hint { width: 256px; padding: 10px 14px; pointer-events: none; }
 .sb-hint p { margin-top: 4px; }
-.sb-left { padding-right: 8px; font-family: var(--font-mono); font-size: 12px; color: var(--muted); }
 /* a message at the foot stands in the middle of the page, not of the window */
 body:has(.sidebar.collapsed) > .k-toast { left: calc(50% + var(--sidebar-w-collapsed) / 2); }
 body:has(.sidebar:not(.collapsed, .sidebar-peek)) > .k-toast { left: calc(50% + var(--sidebar-w) / 2); }
@@ -79,6 +78,8 @@ body:has(.sidebar:not(.collapsed, .sidebar-peek)) > .k-toast { left: calc(50% + 
 .sidebar.collapsed .iconbtn.active { background: var(--sel); color: var(--fg); }
 .sidebar.collapsed .iconbtn:has(.k-mark) { height: 32px; }
 .sidebar.collapsed .k-ct { position: absolute; top: 0; right: 0; }
+/* the name of the icon that the keyboard is on (`fixed`: the strip cuts what leaves it) */
+.sidebar.collapsed .iconbtn:focus-visible::after { content: attr(aria-label); position: fixed; z-index: 41; translate: calc(50% + 26px); padding: 4px 10px; border: 1px solid var(--border2); border-radius: var(--radius-sm); background: var(--pop); color: var(--fg); box-shadow: var(--shadow); font-size: 13px; line-height: 20px; white-space: nowrap; pointer-events: none; }
 
 /* the strip peeks: the whole sidebar over the page */
 .sidebar-peek { position: fixed; z-index: 40; left: 0; top: 0; box-shadow: var(--shadow-lg); }

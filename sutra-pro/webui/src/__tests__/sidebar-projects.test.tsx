@@ -289,6 +289,19 @@ describe('the archive', () => {
     expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
   })
 
+  it('leaves the keyboard on the next line, and Control Z takes it back', async () => {
+    await mount({ doc: wire([sec(CLIENTS, 'Clients', ['p1', 'p2'])]) })
+    menu('Landing page')
+    fireEvent.click(item('Archive'))
+    await waitFor(() => expect(screen.getByRole('link', { name: /Inbox agent/ })).toHaveFocus())
+    fireEvent.keyDown(document.activeElement!, { key: 'z', ctrlKey: true })
+    await waitFor(() => expect(names(group('Clients'))).toEqual(['Landing page', 'Inbox agent']))
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+    menu('section Clients')
+    fireEvent.click(item(/^Delete the section/))
+    await waitFor(() => expect(head('Projects')).toHaveFocus())
+  })
+
   it('lists what is in it, a whole section too, each with a way back', async () => {
     await mount({ doc: wire([sec(CLIENTS, 'Clients', ['p2'], { archived: true })], ['p1']) })
     expect(screen.queryByText('Inbox agent')).not.toBeInTheDocument()

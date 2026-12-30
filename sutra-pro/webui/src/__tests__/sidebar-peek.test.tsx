@@ -1,5 +1,5 @@
-/** The collapsed rail peeks (deck 02): the pointer resting on the rail's left edge, or the keyboard entering the rail, floats the full
- *  sidebar over the page; "Keep sidebar open" makes it the sidebar for good; Escape, leaving it, or opening a page closes it.
+/** The collapsed rail peeks (deck 02): the pointer resting on the rail's left edge floats the full sidebar over the page; "Keep sidebar
+ *  open" makes it the sidebar for good; Escape, leaving it, or opening a page closes it. For the keyboard the rail stays as it is.
  *
  *  The served app is stubbed with the live harness; the delays are driven with fake timers started AFTER the first reads
  *  have landed (the harness's promises need real ones). */
@@ -41,6 +41,11 @@ const advance = (ms: number): void => {
   act(() => {
     vi.advanceTimersByTime(ms)
   })
+}
+/** The panel, brought out by the pointer. */
+const peeked = async (): Promise<HTMLElement> => {
+  onEdge()
+  return screen.findByRole('navigation', { name: 'Projects and sections (peeking)' })
 }
 
 beforeEach(() => {
@@ -101,24 +106,19 @@ describe('the rail peeks', () => {
     expect(peekPanel()).toBeNull()
   })
 
-  it('the keyboard entering the rail brings it out at once, no delay', async () => {
+  it('stays a strip for the keyboard, which would else stand under it, and says the name of the icon it is on', async () => {
     await mountRail()
-    fireEvent.focus(screen.getByRole('link', { name: 'New' }))
-    expect(peekPanel()).not.toBeNull()
-  })
-
-  it('a mouse press that focuses a rail button is a click, not the keyboard arriving: no peek', async () => {
-    await mountRail()
-    const button = screen.getByRole('button', { name: 'Expand sidebar' })
-    fireEvent.mouseDown(button)
-    fireEvent.focus(button)
+    for (const icon of within(rail()).getAllByRole('link')) {
+      act(() => icon.focus())
+      expect(icon.getAttribute('aria-label')).toBeTruthy()
+    }
     expect(peekPanel()).toBeNull()
+    expect(sidebarCss).toMatch(/\.sidebar\.collapsed \.iconbtn:focus-visible::after \{ content: attr\(aria-label\); position: fixed;/)
   })
 
   it('Escape closes it and puts the keyboard back on the rail button', async () => {
     await mountRail()
-    fireEvent.focus(screen.getByRole('link', { name: 'New' }))
-    const panel = peekPanel() as HTMLElement
+    const panel = await peeked()
     within(panel).getByRole('button', { name: 'Keep sidebar open' }).focus()
     fireEvent.keyDown(panel, { key: 'Escape' })
     expect(peekPanel()).toBeNull()
@@ -143,8 +143,7 @@ describe('the rail peeks', () => {
 
   it('"Keep sidebar open" makes it the sidebar for good: no rail, no peek, the collapse button back', async () => {
     await mountRail()
-    fireEvent.focus(screen.getByRole('link', { name: 'New' }))
-    fireEvent.click(within(peekPanel() as HTMLElement).getByRole('button', { name: 'Keep sidebar open' }))
+    fireEvent.click(within(await peeked()).getByRole('button', { name: 'Keep sidebar open' }))
     expect(peekPanel()).toBeNull()
     expect(rail()).not.toHaveClass('collapsed')
     expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument()
@@ -152,8 +151,7 @@ describe('the rail peeks', () => {
 
   it('opening a page from the peek closes it', async () => {
     await mountRail()
-    fireEvent.focus(screen.getByRole('link', { name: 'New' }))
-    fireEvent.click(within(peekPanel() as HTMLElement).getByRole('link', { name: /Library/ }))
+    fireEvent.click(within(await peeked()).getByRole('link', { name: /Library/ }))
     await waitFor(() => expect(peekPanel()).toBeNull())
   })
 

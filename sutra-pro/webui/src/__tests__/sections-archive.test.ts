@@ -1,5 +1,5 @@
 /** The sections document, version 2: `archived` on a section and `archived_teams` (sutra_app/orchestrator/sections.py). The pure
- *  helpers, the wire body, and the store's Undo (the document from before, back with ONE PUT, for ten seconds). */
+ *  helpers, the wire body, and the store's Undo (the document from before, back with ONE PUT). */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   archiveTeam,
@@ -14,7 +14,7 @@ import {
   wireDoc,
 } from '../api/sections'
 import type { SectionsDoc } from '../api/sections'
-import { UNDO_MS, createSectionsStore } from '../hooks/useSections'
+import { createSectionsStore } from '../hooks/useSections'
 
 const sec = (id: string, name: string, teams: string[], archived = false) => ({ id, name, teams, collapsed: false, archived })
 const DOC: SectionsDoc = {
@@ -141,19 +141,6 @@ describe('the store: Undo', () => {
     await store.settled()
     store.move('a', null)
     expect(store.getSnapshot().undo).toBeNull()
-    stop()
-  })
-
-  it('the note stays for ten seconds, not a moment less', async () => {
-    const { store, stop } = liveStore()
-    await store.settled()
-    vi.useFakeTimers()
-    store.archiveTeam('a', 'Archived a.')
-    vi.advanceTimersByTime(UNDO_MS - 1)
-    expect(store.getSnapshot().undo).toEqual({ label: 'Archived a.' })
-    vi.advanceTimersByTime(1)
-    expect(store.getSnapshot().undo).toBeNull()
-    expect(UNDO_MS).toBe(10_000)
     stop()
   })
 
