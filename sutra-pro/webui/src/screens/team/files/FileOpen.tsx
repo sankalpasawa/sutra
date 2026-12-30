@@ -81,7 +81,7 @@ export function FileOpen({ file, doc, receipts }: { file: TreeFile; doc: DocRow 
             // the record of an older run names no single check: the panel of the workflow then says what is known
             <button type="button" className="k-lk rf-proof" aria-pressed={mode === 'proof'} aria-label={proof.words} title={`${proof.words}. See its tests, and what was fixed`} onClick={() => (tests || fixes.length ? setMode(mode === 'proof' ? 'read' : 'proof') : go({ side: 'workflow', of: makers.at(-1)!.id }))}>
               <Mark state={proof.state} size={14} />
-              {proof.state !== 'done' && proof.words}
+              {proof.state !== 'done' && <span>{proof.words}</span>}
             </button>
           )}
           <span className="rf-tools">
@@ -168,14 +168,17 @@ function notMet(scores: AuditScores, path: string): { all: number; not: number[]
 const bodyOf = (path: string, text: string): string => (path === CHARTER ? charterText(text) || text : text)
 const kindOf = (path: string, text: string): 'markdown' | 'text' | 'code' | 'table' | 'json' => (path === CHARTER && charterText(text) ? 'markdown' : (fileKind(path) as 'text'))
 
-/** The head of an open file and what is under it. The words of its buttons stand there as long as its name and the line beside it are whole. */
+/** The head of an open file and what is under it. The words of its buttons stand there as long as its name and the line beside it are whole, and
+ *  the line stands beside the name as long as it is whole without them. */
 export function Viewer({ name, title, by, tools, children }: { name: string; title?: string; by?: ReactNode; tools?: ReactNode; children: ReactNode }): ReactElement {
   const head = useRef<HTMLElement>(null)
   const fit = useCallback(() => {
     const el = head.current
     if (!el) return
-    el.dataset.words = ''
-    if ([...el.children].slice(0, 2).some((c) => c.scrollWidth > c.clientWidth)) delete el.dataset.words
+    const cut = (i: number): boolean => el.children[i]!.scrollWidth > el.children[i]!.clientWidth
+    el.dataset.fit = 'words'
+    if (cut(0) || cut(1)) el.dataset.fit = 'signs'
+    if (cut(1)) el.dataset.fit = 'line'
   }, [])
   useLayoutEffect(fit)
   useEffect(() => {

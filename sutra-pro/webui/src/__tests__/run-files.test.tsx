@@ -105,16 +105,17 @@ describe('an open file', () => {
     expect(page.went).toEqual([{ side: 'workflow', of: 'W-1' }, { tab: 'map', at: 'W-1', through: true }])
   })
 
-  it.each([[900, true], [300, false]])('in a bar of %i px the button of the folder has its words only while the whole line of who made the file fits', async (room, words) => {
+  it.each([[900, 'words'], [300, 'signs'], [100, 'line']])('in a bar with %i px for the line of who made and who reads the file the words of the buttons go first, then the line gets a row of its own, whole', async (room, fit) => {
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(room)
     vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
-      return this.classList.contains('rf-by') ? 420 : 0
+      return !this.classList.contains('rf-by') ? 0 : this.parentElement!.dataset.fit === 'words' ? 420 : 200
     })
     boot()
     await open(/read\.py/)
     const bar = within(await screen.findByRole('region', { name: 'read.py' }))
     expect(bar.getByText(/^made by/)).toHaveTextContent('made by W1 Read the file')
-    expect(bar.getByRole('button', { name: 'Open the folder' }).closest('header')!.hasAttribute('data-words')).toBe(words)
+    expect(bar.getByText(/read by/)).toHaveTextContent(', read by 1 workflow')
+    expect(bar.getByRole('button', { name: 'Open the folder' }).closest('header')!.dataset.fit).toBe(fit)
     vi.restoreAllMocks()
   })
   it('says over what is in it when the Reviewer did not pass the work it belongs to, and nothing when it did', async () => {
