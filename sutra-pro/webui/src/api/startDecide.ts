@@ -12,7 +12,7 @@ import { setDecideForMe } from './teamActions'
 import { fetchEngineSettings, saveEngineSettings } from './engineSettings'
 
 /** What the switch gives away beside the team's own questions, and what it never does (gatekeeper.py, the table of `decide_for_me_answer`). */
-export const DECIDE_GIVES = 'It also says yes for you when a team wants to read your GitHub or to change several places of your folder. More money, what this app knows about your teams, and this computer still come to you.'
+export const DECIDE_GIVES = 'It also says yes for you when a team wants to read your GitHub or to change several places of your folder, and it begins a large plan that has no budget. When a team changes files outside of its place, its work is set aside and the teams that need it are cancelled. It never raises a budget. What this app knows about your teams, and this computer, still come to you.'
 
 /** Pure: what the engine's effective settings say the switch is. Anything but `true` is off. */
 export const decideOf = (effective: Record<string, unknown> | null | undefined): boolean => effective?.decide_for_me === true

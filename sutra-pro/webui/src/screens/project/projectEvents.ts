@@ -1,8 +1,9 @@
+import { decidedList } from '../../api/project'
 import type { AuditRow, NodeMessage, ProjectRow } from '../../api/project'
 import type { IconName } from '../../components/ui/Icon'
 import { event } from '../team/run/events'
 import type { RunEvent } from '../team/run/events'
-import { ACTION_WORDS, MOMENTS, clean, reasonWords, small, textOf, toolWords, verdictPrefix, word } from './projectText'
+import { ACTION_WORDS, MOMENTS, answeredWords, clean, reasonWords, small, textOf, toolWords, verdictPrefix, word } from './projectText'
 
 const seconds = (iso: string | undefined): number | null => {
   const t = Date.parse(iso ?? '')
@@ -26,15 +27,23 @@ const nothing = (r: AuditRow): boolean => r.action === 'tool.used' && /^other,/.
 
 const changed = (body: unknown): boolean => Array.isArray((body as { changes?: unknown } | null)?.changes) && (body as { changes: unknown[] }).changes.length > 3
 
+/** What a row says, before the name of its team is put into it. */
+function lineOf(r: AuditRow): string {
+  if (r.action === 'tool.used') return toolWords(r.reason)
+  if (r.action === 'project.ended' && /^done/.test(clean(r.reason))) return 'Project finished'
+  if (r.action === 'project.decide_for_me') return `You turned Decide for me ${/\boff$/.test(clean(r.reason)) ? 'off' : 'on'}`
+  return word(ACTION_WORDS, r.action, 'Something happened')
+}
+
 /** What the project itself wrote down, beside what its teams did: every row of its record and every hand-off from one step to the next. Only the moments
  *  that changed the project are told outside of All activity. */
 export function projectEvents(project: ProjectRow, audit: readonly AuditRow[], messages: readonly NodeMessage[], names: ReadonlyMap<string, string>): RunEvent[] {
   const rows = audit.flatMap((r): RunEvent[] => {
     const at = seconds(r.at)
     if (at === null || nothing(r)) return []
-    const said = r.action === 'tool.used' ? toolWords(r.reason) : r.action === 'project.ended' && /^done/.test(clean(r.reason)) ? 'Project finished' : word(ACTION_WORDS, r.action, 'Something happened')
+    const team = names.get(r.node_id ?? ''), [forYou] = decidedList([r])
     const mine = r.actor === 'owner' || clean(r.reason).startsWith('decided_by owner')
-    return [event(`p${r.seq}`, at, '', `${named(said, names.get(r.node_id ?? ''))}.`, { note: reasonWords(r, project), inside: !MOMENTS.includes(r.action), sign: mine ? 'user' : signOf(r.action) })]
+    return [event(`p${r.seq}`, at, '', `${named(lineOf(r), team)}.`, { note: forYou ? `Sutra Pro answered for you: ${answeredWords(forYou, team, project)}` : reasonWords(r, project), inside: !MOMENTS.includes(r.action), sign: mine ? 'user' : signOf(r.action) })]
   })
   const handed = messages.flatMap((m): RunEvent[] => {
     const at = seconds(m.at), text = verdictPrefix(m.body) + textOf(m.body)

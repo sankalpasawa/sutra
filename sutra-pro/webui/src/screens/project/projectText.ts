@@ -2,8 +2,10 @@
  * Pure: strings in, strings out, no DOM. Every label is the owner's: no "node", "lease" or
  * "tier" leaks through. React components render these (escaping is React's job, so these
  * never HTML-escape). */
-import type { AuditRow, ProjectRow } from '../../api/project'
+import { ownBudget } from '../../api/project'
+import type { AuditRow, DecidedRow, ProjectRow } from '../../api/project'
 import { brokeOff } from '../team/run/events'
+import { several } from '../team/side/words'
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -74,7 +76,6 @@ export const ACTION_WORDS: Record<string, string> = {
   'project.resumed': 'Project continued',
   'project.continued': 'You let the project go on',
   'project.ended': 'Project ended',
-  'project.decide_for_me': 'Decide for me turned on',
   'project.slept': 'Your computer was asleep or closed',
   'plan.accepted': 'Plan accepted',
   'plan.refused': 'Plan refused',
@@ -144,6 +145,7 @@ const NO_REASON = [
   'tool.logged',
   'grant.issued',
   'project.continued',
+  'project.decide_for_me',
   'node.continued',
   'node.spawned',
   'node.leased',
@@ -218,6 +220,19 @@ export function stopWords(reason: unknown, project: ProjectRow | null): string {
   return said.charAt(0).toUpperCase() + said.slice(1)
 }
 
+/** What Decide for me answered, said like the question (projects.py `_WORDS`), by the row of the server's table. */
+const ANSWERED: Record<string, (team: string, project: ProjectRow) => string> = {
+  tiers_0_3: (team) => `Yes, ${team} has the usual permissions for its work.`,
+  tier_4_github: (team) => `Yes, ${team} may read GitHub with your login.`,
+  scope_wide_or_missing: (team) => `Yes, ${team} may change several places of your folder.`,
+  estimate_within_ceiling: (_, project) =>
+    `Yes, the plan with ${several(project.teams ?? 0, 'team')} may begin. ${ownBudget(project) !== null ? '' : project.budget_usd != null ? 'It may use what was left of your month.' : 'It has no budget.'}`.trim(),
+  scope_violation: (team) => `No, the work of ${team} is set aside. It changed files that no team was given.`,
+}
+export function answeredWords(d: DecidedRow, team: string | undefined, project: ProjectRow): string {
+  return ANSWERED[d.rule]?.(team ?? 'a team', project) ?? sentence(`${d.decision === 'yes' ? 'Yes' : 'No'}. ${d.why.charAt(0).toUpperCase()}${d.why.slice(1)}`)
+}
+
 /** What one tool-use row says in plain words (project_view.js `toolWords`). */
 export function toolWords(reason: unknown): string {
   const m = /^(read|edit|run|search|web|sutra|github|other)(?: (.+?))?, (\d+) times?$/.exec(clean(reason))
@@ -247,8 +262,6 @@ export function reasonWords(row: AuditRow, project: ProjectRow | null): string {
     return reason.startsWith('decided_by owner')
       ? 'you answered'
       : reason
-          .replace(/^decided_by rule:decide_for_me:?\s*/, 'Sutra answered for you: ')
-          .replace(/^(Sutra answered for you: )[a-z0-9_]+:\s*/, '$1')
   if (action === 'handoff.accepted') return ''
   return reason
 }

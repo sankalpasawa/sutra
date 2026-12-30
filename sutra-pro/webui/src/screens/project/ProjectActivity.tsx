@@ -10,14 +10,14 @@ import { RunContext } from '../team/RunContext'
 import { Decisions, Everything } from '../team/side/ActivityPanel'
 import { Coming, Did, NotRead, Part } from '../team/side/parts'
 import { useRead } from '../team/side/useRead'
-import { capital, stampOf } from '../team/side/words'
+import { stampOf } from '../team/side/words'
 import { OfTeam, useProject } from './ProjectContext'
-import { listed } from './projectText'
+import { answeredWords, listed } from './projectText'
 
 /** Everything that happened in the project, all teams together, or only what was decided without asking you: by a team, or by Sutra Pro on a question
  *  of the project while "Decide for me" was on. */
 export function ProjectActivity({ onClose }: { onClose: () => void }): ReactElement {
-  const { audit, names, steps, runOf, whole } = useProject(), { view, go } = whole
+  const { audit, names, steps, runOf, snapshot, whole } = useProject(), { view, go } = whole
   const runs = steps.flatMap((n) => runOf(n.id) ? [{ step: n.id, run: runOf(n.id)! }] : [])
   const { read, again } = useRead(
     () => Promise.all(runs.map(async ({ step, run }): Promise<{ step: string; rows: Decision[] | null }> => ({ step, rows: await fetchDecisions(run.deptId, run.run).then((all) => [...all].reverse(), () => null) }))),
@@ -49,11 +49,11 @@ export function ProjectActivity({ onClose }: { onClose: () => void }): ReactElem
         <>
           {answered.length > 0 && (
             <Part title="Answered for you">
-              <p className="k-t13 k-m">Decide for me was on. It never gives more money, and never answers a question about your computer.</p>
+              <p className="k-t13 k-m">Decide for me was on. It never raises a budget, and never answers a question about your computer.</p>
               <ul>
                 {answered.map((d) => (
                   <Did key={d.seq} at={clock(Date.parse(d.at) / 1000)} icon={d.decision === 'yes' ? 'check' : 'x'} note={names.get(d.node_id)}>
-                    {`${d.decision === 'yes' ? 'Yes' : 'No'}. ${capital(d.why)}`}
+                    {answeredWords(d, names.get(d.node_id), snapshot.project)}
                   </Did>
                 ))}
               </ul>

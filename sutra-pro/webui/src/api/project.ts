@@ -52,12 +52,17 @@ export interface ProjectRow {
   paused?: boolean
   review_loops?: number
   caps?: Record<string, unknown>
+  /** How many teams its plan gives work to. */
+  teams?: number
   budget_credits?: number | null
   budget_usd?: number | null
   created_at?: string
   ended_at?: string | null
   stop_reason?: string
 }
+
+/** The dollars that you gave the project yourself. Without them the server writes down what was left of your month when it began: that is no budget of yours. */
+export const ownBudget = (p: ProjectRow): number | null => (p.caps?.usd_from_month ? null : (p.budget_usd ?? null))
 
 /** NodeOut (models.py). `calls`/`usd`/`minutes` are what the step used, every attempt counted
  *  (projects.py `_with_usage`); `usd` is null when no call was priced (Codex). */
@@ -322,11 +327,13 @@ export interface DecidedRow {
   at: string
   node_id: string
   decision: 'yes' | 'no'
+  /** The row of the server's table that answered (gatekeeper.RULE_TABLE), and what it says there. */
+  rule: string
   why: string
 }
 
 /** The questions Sutra answered for the owner while Decide for me was on (project_store.js
- *  `decidedList`): which answer and the rule's own words, oldest first. */
+ *  `decidedList`): which answer, by which rule, oldest first. */
 export function decidedList(rows: AuditRow[] | undefined): DecidedRow[] {
   return (Array.isArray(rows) ? rows : [])
     .filter(
@@ -336,14 +343,9 @@ export function decidedList(rows: AuditRow[] | undefined): DecidedRow[] {
         typeof r.reason === 'string' &&
         r.reason.startsWith(DECIDED_BY),
     )
-    .map((r) => ({
-      seq: r.seq,
-      at: r.at,
-      node_id: r.node_id || '',
-      decision: r.decision === 'deny' ? ('no' as const) : ('yes' as const),
-      why: String(r.reason)
-        .slice(DECIDED_BY.length)
-        .replace(/^[:\s]+/, '')
-        .replace(/^[a-z0-9_]+:\s*/, ''),
-    }))
+    .map((r) => {
+      const said = String(r.reason).slice(DECIDED_BY.length).replace(/^[:\s]+/, '')
+      const rule = /^([a-z0-9_]+):\s*/.exec(said)
+      return { seq: r.seq, at: r.at, node_id: r.node_id || '', decision: r.decision === 'deny' ? ('no' as const) : ('yes' as const), rule: rule?.[1] ?? '', why: said.slice(rule?.[0].length ?? 0) }
+    })
 }

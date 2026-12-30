@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import { deptsOf, startProject } from '../../api/project'
+import { fmtUsd } from '../../api/engineSettings'
+import { deptsOf, ownBudget, startProject } from '../../api/project'
 import type { ProjectSnapshot } from '../../api/project'
 import { Button, IconButton, LinkButton } from '../../components/ui/Button'
 import { Confirm, Dialog } from '../../components/ui/Dialog'
@@ -21,7 +22,7 @@ export function ProjectOver({ snapshot: { project, request, request_files: came 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [sent, setSent] = useState(false)
-  const depts = deptsOf(nodes), gone = came.filter((f) => !f.kept).map((f) => f.name)
+  const depts = deptsOf(nodes), budget = ownBudget(project), gone = came.filter((f) => !f.kept).map((f) => f.name)
   // the same press twice is one request
   const client = useRef(newId())
   const { pass, gate } = useGate()
@@ -32,7 +33,7 @@ export function ProjectOver({ snapshot: { project, request, request_files: came 
     setError('')
     try {
       if (!(await pass())) return
-      await startProject({ client_id: client.current, text: text.trim(), usd_budget: project.budget_usd ?? undefined, failure_policy: project.failure_policy, decide_for_me: project.decide_for_me, team_id: depts.length === 1 ? depts[0] : undefined, files: files.length ? files.map(({ id, name }) => ({ id, name })) : undefined })
+      await startProject({ client_id: client.current, text: text.trim(), usd_budget: budget ?? undefined, failure_policy: project.failure_policy, decide_for_me: project.decide_for_me, team_id: depts.length === 1 ? depts[0] : undefined, files: files.length ? files.map(({ id, name }) => ({ id, name })) : undefined })
       setSent(true)
     } catch (err) {
       setError(errorWords(err))
@@ -72,6 +73,7 @@ export function ProjectOver({ snapshot: { project, request, request_files: came 
             ))}
           </ul>
         )}
+        <p className="k-t13 k-m">{budget === null ? 'It has no budget of its own, as before.' : `Your budget of ${fmtUsd(budget)} goes with it.`}</p>
         {gone.length > 0 && <p className="k-t13 k-m">{`${listed(gone)} came with it too, but ${gone.length === 1 ? 'is not kept any more and does' : 'are not kept any more and do'} not go along.`}</p>}
       </Confirm>
       {gate}

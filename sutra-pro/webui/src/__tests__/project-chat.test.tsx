@@ -143,14 +143,19 @@ describe('what stands beside the page', () => {
   it('all activity tells the project and its teams together, and Decisions what was decided without you', async () => {
     await openProject('side=activity', { [`GET ${P}/audit?after=0&limit=500`]: [
       { seq: 1, at: '2026-11-02T09:00:05Z', action: 'project.created', actor: 'owner', node_id: null, reason: '', decision: 'n/a' },
-      { seq: 2, at: '2026-11-02T09:02:00Z', action: 'gate.decided', actor: 'conductor', node_id: PAGES, reason: 'decided_by rule:decide_for_me: it only reads', decision: 'yes' },
+      { seq: 2, at: '2026-11-02T09:02:00Z', action: 'gate.decided', actor: 'conductor', node_id: PAGES, reason: 'decided_by rule:decide_for_me: scope_wide_or_missing: a step that changes several places is allowed', decision: 'allow' },
+      { seq: 3, at: '2026-11-02T09:03:00Z', action: 'project.decide_for_me', actor: 'owner', node_id: null, reason: 'Decide for me was turned on', decision: 'n/a' },
+      { seq: 4, at: '2026-11-02T09:04:00Z', action: 'project.decide_for_me', actor: 'owner', node_id: null, reason: 'Decide for me was turned off', decision: 'n/a' },
     ] })
     const p = await screen.findByRole('complementary', { name: 'All activity' })
     expect(p).toHaveTextContent('Project started.')
+    expect(p).toHaveTextContent('Sutra Pro answered for you: Yes, Pages may change several places of your folder.')
+    for (const said of ['You turned Decide for me on.', 'You turned Decide for me off.']) expect(within(p).getByText(said)).toBeInTheDocument()
+    expect(p).not.toHaveTextContent('was turned')
     fireEvent.click(within(p).getByRole('radio', { name: /^Decisions/ }))
     expect(where()).toContain('side=decisions')
     const answered = await screen.findByText('Answered for you')
-    expect(answered.closest('section')).toHaveTextContent('Yes. It only reads')
+    expect(answered.closest('section')).toHaveTextContent('Yes, Pages may change several places of your folder.')
   })
   it('every line of a team begins with its name, a question stands once, and what a team changed leads to Files', async () => {
     const run_id = 'j2-20261102-090600', chat = [{ id: 1, who: 'adaptation', text: 'The plan is ready.', t: '09:10:00', to_user: true }, { id: 2, who: 'identity', text: 'Which picture opens the first page?', t: '09:20:00', pause: true }]
@@ -200,6 +205,8 @@ describe('Decide for me', () => {
   const deciding = teamState({ ...TEAM.pages, state: { ...TEAM.pages.state, decide_for_me: true } })
   it('is one switch for every team of the project', async () => {
     const h = await openProject('', { [`POST ${P}/decide`]: { id: PID, decide_for_me: true } })
+    const hint = (await sw()).closest('[title]')?.getAttribute('title')
+    for (const gives of ['it begins a large plan that has no budget', 'its work is set aside', 'It never raises a budget']) expect(hint).toContain(gives)
     fireEvent.click(await sw())
     await waitFor(() => expect(writes(h)).toEqual([`POST ${P}/decide {"on":true}`]))
     expect(await sw()).toBeChecked()

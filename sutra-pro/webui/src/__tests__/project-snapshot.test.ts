@@ -103,7 +103,7 @@ describe('pure selectors', () => {
     ]
     const out = decidedList(audit)
     expect(out).toHaveLength(1)
-    expect(out[0]).toMatchObject({ decision: 'yes', why: 'it is a low tier' })
+    expect(out[0]).toMatchObject({ decision: 'yes', rule: 'tier3', why: 'it is a low tier' })
   })
 
   it('deptsOf names every team once, in the order of the plan, and nothing for a step without one', () => {

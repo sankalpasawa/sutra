@@ -1,4 +1,5 @@
-import { reasonWords, stopWords, textOf, toolWords } from '../screens/project/projectText'
+import type { ProjectRow } from '../api/project'
+import { answeredWords, reasonWords, stopWords, textOf, toolWords } from '../screens/project/projectText'
 
 describe('projectText — the owner’s words', () => {
   it('stopWords turns engine phrasing into the owner’s words', () => {
@@ -27,6 +28,16 @@ describe('projectText — the owner’s words', () => {
     expect(reasonWords({ seq: 1, at: '', action: 'node.spawned', reason: 'whatever' }, null)).toBe('')
     expect(reasonWords({ seq: 2, at: '', action: 'verdict.received', reason: 'changes' }, null)).toBe('asks for changes')
     expect(reasonWords({ seq: 3, at: '', action: 'gate.decided', reason: 'decided_by owner' }, null)).toBe('you answered')
+  })
+
+  it('what Decide for me answered is said like the question; an answer of a rule that is new here keeps the words of the server', () => {
+    const says = (rule: string, project: Partial<ProjectRow> = {}): string => answeredWords({ seq: 1, at: '', node_id: 'n', decision: 'yes', rule, why: 'it is allowed' }, 'Look', { id: 'p', status: 'running', teams: 4, ...project })
+    expect(says('estimate_within_ceiling')).toBe('Yes, the plan with 4 teams may begin. It has no budget.')
+    expect(says('estimate_within_ceiling', { budget_usd: 12, caps: { usd_from_month: true } })).toBe('Yes, the plan with 4 teams may begin. It may use what was left of your month.')
+    expect(says('estimate_within_ceiling', { budget_usd: 80 })).toBe('Yes, the plan with 4 teams may begin.')
+    expect(says('tier_4_github')).toBe('Yes, Look may read GitHub with your login.')
+    expect(says('scope_violation')).toBe('No, the work of Look is set aside. It changed files that no team was given.')
+    expect(says('tier_9')).toBe('Yes. It is allowed.')
   })
 
   it('a hand-off names the files a step made, never the plumbing', () => {
