@@ -85,6 +85,8 @@ def stopped_by(status: str, outcome: str, mark: Any = None) -> str | None:
     if status not in ("stopped", "crashed", "cancelled"):
         return None
     found = next((why for why, words in ENDED_BY if words.search(outcome or "")), None)
+    if mark == "owner" and found != "budget":              # what the closing program wrote after your Stop is no reason
+        return "you"
     if mark in ("app", "system") and found in (None, "you"):
         return "closed" if mark == "app" else None
     return found or ("you" if status == "cancelled" else "fault" if status == "crashed" else None)

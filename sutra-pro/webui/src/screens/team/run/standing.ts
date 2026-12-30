@@ -6,7 +6,7 @@ import type { NestNode, Nest } from '../map/nest'
 import { awaits, flowsIn } from '../map/nest'
 import { isReady, isRunning, questionOf, settled } from '../phase'
 import type { TeamAsks } from '../phase'
-import { SIGNED_OUT, lastMoment } from './events'
+import { APP_CLOSED, SIGNED_OUT, endsWithYourStop, lastMoment } from './events'
 import { atIt } from './hands'
 import type { Hand } from './hands'
 import { openOf, promisesOf } from './promises'
@@ -98,9 +98,9 @@ export function standingOf(f: Facts): Standing {
     if (isSend(state)) return at('asks', 'ask', 'Needs you', 'The messages are ready to go out.', 'The practice run sent nothing. Nothing goes out until you answer.')
     return at('asks', 'ask', 'Needs you', question.length <= 90 && !question.includes('\n') ? question : 'The team has a question for you.', `${built} It goes on when you have answered.`.trim())
   }
-  if (!state.saved && f.dept.app_closed) return at('stopped', 'stop', 'Stopped', stoppedOn(state, chat, 'The app was closed while it ran.'), further('You can go on from there.'))
+  if (!state.saved && f.dept.app_closed) return at('stopped', 'stop', 'Stopped', stoppedOn(state, chat, APP_CLOSED), further('You can go on from there.'))
   // the program of the run is gone: its task knows whether you stopped it, and of a saved run its last words do
-  if (state.saved ? /^Stopped: stopped on request/.test(state.outcome) : f.dept.last_status === 'stopped') return at('stopped', 'stop', 'Stopped', 'You stopped it.', total ? further(total > done && done > 0 ? `${total - done === 1 ? 'The other one waits' : `The other ${total - done} wait`} until you go on.` : '').trim() : state.saved ? safe : 'It waits until you go on.')
+  if (state.saved ? /^Stopped: stopped on request/.test(state.outcome) || endsWithYourStop(chat) : f.dept.last_status === 'stopped') return at('stopped', 'stop', 'Stopped', 'You stopped it.', total ? further(total > done && done > 0 ? `${total - done === 1 ? 'The other one waits' : `The other ${total - done} wait`} until you go on.` : '').trim() : state.saved ? safe : 'It waits until you go on.')
   if (state.error || /^(Crashed|Stopped)/.test(state.outcome)) return at('crashed', 'bad', 'Stopped', 'Something went wrong, and it stopped.', further('You can go on from there.'))
   return at('idle', 'next', 'Not at work', state.saved ? `${name} ended here.` : 'Nothing is running.', state.saved ? safe : built)
 }

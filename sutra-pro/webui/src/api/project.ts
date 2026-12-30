@@ -92,6 +92,8 @@ export interface ProjectNode {
   last_beat_at?: string | null
   lease_expires_at?: string | null
   failure_reason?: string
+  /** Who asked its run to stop: owner, app or system; '' when nobody did. */
+  stopped_by?: string
   created_at?: string
   ended_at?: string | null
 }

@@ -932,6 +932,7 @@ class NodeOut(Value):
     last_beat_at: Iso | None = None
     lease_expires_at: Iso | None = None
     failure_reason: Annotated[str, StringConstraints(max_length=200)] = ""
+    stopped_by: Annotated[str, StringConstraints(max_length=20)] = ""      # who asked its task to stop: "owner", "app" or "system"; the reason can be an error of the program that was just being closed (D896)
     created_at: Iso
     ended_at: Iso | None = None
 

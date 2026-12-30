@@ -54,6 +54,7 @@ const REPORT = /^(?:@\w+ )*@Identity (?!A-\d)/
 export const SIGNED_OUT = /not signed in|signed out|sign in again/i
 /** An answer that is only the number of a choice. */
 const NUMBER = /^\s*Option\s+(\d+)\s*\.?\s*$/i
+export const APP_CLOSED = 'The app was closed while it ran.'
 /** Two lines about one stop are written within this many seconds. */
 const SAME_STOP = 60
 
@@ -61,9 +62,16 @@ const SAME_STOP = 60
 export const brokeOff = (why: string): string => (/\bbudget reached/i.test(why) ? 'its budget was reached' : SIGNED_OUT.test(why) ? 'the account was signed out' : /can't reach the api|ENOTFOUND|ECONNREFUSED/i.test(why) ? 'the internet did not answer' : '')
 
 function stopWords(why: string): string {
-  if (/^stopped on request/.test(why)) return 'You stopped the run.'
   const known = brokeOff(why)
   return known ? `The run stopped: ${known}.` : 'Something went wrong, and the run stopped.'
+}
+
+const ON_REQUEST = /^stopped on request/
+/** Your last line (-1: none). Work that goes on after a stop begins with one, so what stands after it is about the last stop. */
+const lastYours = (chat: readonly ChatRow[]): number => chat.reduce((at, m, i) => (m.who === 'user' ? i : at), -1)
+/** The record ends with a stop that you asked for. The program that closes then can write an error of its own after it. */
+export function endsWithYourStop(chat: readonly ChatRow[]): boolean {
+  return chat.slice(lastYours(chat) + 1).some((m) => ON_REQUEST.test(STOPPED.exec(m.text)?.[1] ?? ''))
 }
 
 interface Facts {
@@ -73,8 +81,8 @@ interface Facts {
   hands: ReadonlyMap<string, Hand>
   /** The run is one team's part of a project: its first words came from the project's plan, not from you. */
   part?: boolean
-  /** The server knows whether you stopped it. */
-  dept?: Pick<DepartmentWire, 'last_status'>
+  /** The server knows whether you stopped it, or closed the app over it. */
+  dept?: Pick<DepartmentWire, 'last_status' | 'app_closed'>
 }
 
 /** What happened in the run, the newest first: what you wrote and answered, the plan, every workflow that was finished or failed, every check of the whole,
@@ -89,7 +97,8 @@ export function eventsOf(run: Facts): RunEvent[] {
 function written({ state, chat, nest, hands, part, dept }: Facts): RunEvent[] {
   const out: RunEvent[] = []
   const at = momentsOf(state.runId, chat), calls = dated(state)
-  let request = '', choices: string[] | null = null, stop: RunEvent | null = null
+  let request = '', choices: string[] | null = null, stop: RunEvent | null = null, yours = false
+  const last = lastYours(chat)
   for (const [i, m] of chat.entries()) {
     const t = at[i] ?? null
     if (t === null || !m.text) continue
@@ -112,10 +121,11 @@ function written({ state, chat, nest, hands, part, dept }: Facts): RunEvent[] {
         out.push(event(key, t, 'audit', `The Reviewer ran the ${run} ${run === '1' ? 'check' : 'checks'} of`, { flow: n, after: `: ${Math.max(0, Number(run) - Number(bad))} passed, ${bad} failed.${again && who ? ` Builder ${who} works on it again.` : ''}` }))
       } else if (lost) out.push(event(key, t, 'adaptation', 'The Planner decides what comes next for', { flow: lost, after: ': its checks failed.' }))
       else if (why !== undefined) {
-        if (stop && t - stop.at < SAME_STOP) out.splice(out.indexOf(stop), 1)
-        // your Stop breaks off what is under way, and the last line of the record can name that as the reason
-        const yours = i === chat.length - 1 && dept?.last_status === 'stopped' && !state.saved && brokeOff(why) === ''
-        out.push((stop = event(key, t, '', stopWords(yours ? 'stopped on request' : why), { sign: 'stop' })))
+        const same = stop !== null && t - stop.at < SAME_STOP, ended = i > last && !state.saved
+        if (same) out.splice(out.indexOf(stop!), 1)
+        // your Stop breaks off what is under way, and a line of the record can name that as the reason
+        yours = ON_REQUEST.test(why) || (same && yours) || (ended && dept?.last_status === 'stopped' && brokeOff(why) === '')
+        out.push((stop = event(key, t, '', ended && dept?.app_closed ? APP_CLOSED : yours ? 'You stopped it.' : stopWords(why), { sign: 'stop' })))
       }
     }
   }

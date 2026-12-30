@@ -29,6 +29,13 @@ def test_a_step_is_named_by_its_title_in_the_snapshot_and_a_node_without_a_task_
     assert [n["title"] for n in rig.projects.snapshot(reservation.project_id)["nodes"] if n["role"] == "planner"] == [""]
 
 
+def test_a_step_says_who_asked_its_task_to_stop(rig):
+    reservation, tasks = rig.request([("a1", "web", []), ("a2", "sales", ["a1"])])
+    rig.sql("UPDATE tasks SET settings_json = ? WHERE id = ?", json.dumps({"_stopped_by": "owner"}), tasks["a1"])
+    rig.sql("UPDATE tasks SET settings_json = '' WHERE id = ?", tasks["a2"])
+    assert {n["plan_ref"]: n["stopped_by"] for n in rig.projects.snapshot(reservation.project_id)["nodes"]} == {"a1": "owner", "a2": ""}
+
+
 def test_the_projects_dollars_are_the_ledgers_steps_reviewer_planner_and_the_unpriced_are_counted_apart(rig):
     reservation, tasks = rig.request([("a1", "web", []), ("a2", "sales", ["a1"])])
     rig.sql("INSERT INTO agent_nodes(id, project_id, role, runtime, state, created_at) VALUES (?, ?, 'planner', 'inline', 'done', ?)", PLANNER, reservation.project_id, BASE)

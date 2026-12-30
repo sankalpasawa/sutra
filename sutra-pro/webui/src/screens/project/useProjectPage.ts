@@ -72,7 +72,7 @@ export function useProjectPage(data: ProjectData, again: () => void): { project:
       ...[...teams].flatMap(([step, t]) => {
         const own = parts.find((p) => p.node.id === step)?.nest ?? null
         if (!t.state) return []
-        return eventsOf({ state: t.state, chat: t.chat, nest: own, hands: handsIn(hands, step), part: true }).map((e) => (parts.length > 1 ? ofTeam(e, names.get(step) ?? '') : e)).map((e) => ({ ...e, key: under(step, e.key), flow: e.flow && (nest.byId.get(under(step, e.flow.id)) ?? null) }))
+        return eventsOf({ state: t.state, chat: t.chat, nest: own, hands: handsIn(hands, step), part: true, dept: t.dept }).map((e) => (parts.length > 1 ? ofTeam(e, names.get(step) ?? '') : e)).map((e) => ({ ...e, key: under(step, e.key), flow: e.flow && (nest.byId.get(under(step, e.flow.id)) ?? null) }))
       }),
     ]),
     [snapshot.project, audit, messages, names, teams, parts, hands, nest],

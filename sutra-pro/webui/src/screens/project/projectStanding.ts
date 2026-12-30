@@ -63,12 +63,14 @@ function after(lost: readonly ProjectNode[], steps: readonly ProjectNode[]): Pro
   return steps.filter((n) => gone.has(n.id) && !lost.includes(n) && !n.run_id && n.state !== 'done')
 }
 const YOU = 'You stopped it'
+/** Why a team ended. The program that closes after your Stop can leave an error as its reason: that you asked for the stop counts. */
+export const whyEnded = (n: ProjectNode | undefined, project: ProjectSnapshot['project']): string => (n?.stopped_by === 'owner' ? YOU : stopWords(n?.failure_reason, project))
 
 /** A team of a project that goes on broke off, or you stopped it: which one, why, and who waited for it. '' while all of them are well. */
 function lossOf({ snapshot: { project }, steps, names }: Facts): { broke: string; stopped: string; then: string } {
   const lost = steps.filter(isOut), called = (list: readonly ProjectNode[]): string => listed(list.map((n) => names.get(n.id) as string))
-  const yours = lost.filter((n) => stopWords(n.failure_reason, project) === YOU), broken = lost.filter((n) => !yours.includes(n)), late = after(lost, steps)
-  const why = broken.length === 1 ? stopWords(broken[0]?.failure_reason, project) : ''
+  const yours = lost.filter((n) => whyEnded(n, project) === YOU), broken = lost.filter((n) => !yours.includes(n)), late = after(lost, steps)
+  const why = broken.length === 1 ? whyEnded(broken[0], project) : ''
   return {
     broke: broken.length ? `${called(broken)} broke off${why ? `: ${small(why)}` : ''}.` : '',
     stopped: yours.length ? `You stopped ${called(yours)}.` : '',
@@ -96,9 +98,9 @@ export function projectStanding(f: Facts): Standing {
   }
   if (project.status === 'stopped') return say('stopped', 'stop', 'Stopped', sentence(stopWords(project.stop_reason, null) || 'It was stopped'), stay)
   if (project.status === 'failed') {
-    const broke = steps.find((n) => n.state === 'failed' || n.state === 'expired')
+    const broke = steps.find((n) => (n.state === 'failed' || n.state === 'expired') && whyEnded(n, project) !== YOU)
     // the server calls it failed when no team finished, also when that was your doing
-    if (!broke && steps.some((n) => stopWords(n.failure_reason, project) === YOU)) return say('stopped', 'stop', 'Stopped', `${YOU}.`, stay)
+    if (!broke && steps.some((n) => isOut(n) && whyEnded(n, project) === YOU)) return say('stopped', 'stop', 'Stopped', `${YOU}.`, stay)
     const why = sentence(stopWords(broke?.failure_reason || project.stop_reason, project))
     return say('crashed', 'bad', 'Stopped', 'It could not be finished.', `${why ? `${broke ? `${names.get(broke.id)}: ` : ''}${why} ` : ''}${stay}`)
   }

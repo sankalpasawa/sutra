@@ -43,6 +43,8 @@ const says = (g?: Given): string[] => {
 }
 const CRASH = 'the team process stopped unexpectedly (exit code 1): Traceback (most recent call last): RuntimeError: rate_limit_error'
 const STOPPED = { state: 'cancelled', failure_reason: 'stopped by you' } as const
+/** Your Stop, in the words that the closing program left. */
+const CLOSING = { state: 'cancelled', failure_reason: 'Stopped: stopped on request', stopped_by: 'owner' } as const
 const QUESTION = { message_id: 7, session_id: 'cs_q', node_id: PAGES, text: 'Which picture stands at the top?', options: ['The studio', 'A class'] }
 const card = (over: Partial<NodeApprovalCardWire> = {}): NodeApprovalCardWire => ({ approval_id: 'apr_1', node_id: PAGES, kind: 'permission', question: 'May Pages use the web?', options: ['allow_once', 'allow_project', 'deny', 'see_details'], item: '', ...over }) as NodeApprovalCardWire
 
@@ -93,6 +95,7 @@ describe('one word and one sentence', () => {
     [{ project: { status: 'stopped', stop_reason: 'stopped by you' } }, ['Stopped', 'You stopped it.', '3 of 4 workflows are built and safe.']],
     [{ project: { status: 'failed' }, nodes: { [PAGES]: { state: 'failed', failure_reason: CRASH } } }, ['Stopped', 'It could not be finished.', 'Pages: Something went wrong. 3 of 4 workflows are built and safe.']],
     [{ project: { status: 'failed', stop_reason: 'no step finished' }, nodes: { [WORDS]: STOPPED, [PAGES]: STOPPED, [LAUNCH]: STOPPED } }, ['Stopped', 'You stopped it.', '3 of 4 workflows are built and safe.']],
+    [{ project: { status: 'failed', stop_reason: 'no step finished' }, nodes: { [WORDS]: CLOSING, [PAGES]: CLOSING, [LAUNCH]: { ...CLOSING, state: 'failed', failure_reason: CRASH } } }, ['Stopped', 'You stopped it.', '3 of 4 workflows are built and safe.']],
     [{ project: { status: 'failed', stop_reason: 'no step finished' } }, ['Stopped', 'It could not be finished.', 'No team finished. 3 of 4 workflows are built and safe.']],
   ] as Array<[Given, string[]]>)('over: %o', (given, said) => {
     expect(says(given)).toEqual(said)
@@ -109,7 +112,7 @@ describe('a team that is lost while the project goes on', () => {
     expect([h1, sub]).toEqual(['Pages needs you.', 'Words broke off: its budget was reached. Launch will not begin. 3 are built. It goes on when you have answered.'])
   })
   it('that you stopped yourself takes no headline', () => {
-    expect(says({ nodes: { ...lost, [WORDS]: { state: 'cancelled', failure_reason: 'stopped by you' } } }).slice(1)).toEqual(['2 builders are at work.', 'You stopped Words. Launch will not begin. 3 of 4 workflows built. Nothing needs you.'])
+    for (const words of [STOPPED, CLOSING]) expect(says({ nodes: { ...lost, [WORDS]: words } }).slice(1)).toEqual(['2 builders are at work.', 'You stopped Words. Launch will not begin. 3 of 4 workflows built. Nothing needs you.'])
   })
 })
 

@@ -24,7 +24,8 @@ import { Coming, NotRead, Part } from '../team/side/parts'
 import { useRead } from '../team/side/useRead'
 import { capital, dollars, several, stampOf } from '../team/side/words'
 import { OfTeam, useProject } from './ProjectContext'
-import { clean, sentence, stopWords } from './projectText'
+import { whyEnded } from './projectStanding'
+import { clean, sentence } from './projectText'
 
 /** One team's part of the plan: how it stands and what it took, its workflows as on its own page, and how the work was judged. */
 export function TeamPlan({ step }: { step: string }): ReactElement {
@@ -63,7 +64,7 @@ function Facts({ node }: { node: ProjectNode }): ReactElement {
   const { snapshot, names } = useProject()
   // the server cuts a title without a sign that it did
   const cut = clean(snapshot.request).startsWith(`${node.title} `)
-  const why = sentence(stopWords(node.failure_reason, snapshot.project))
+  const why = sentence(whyEnded(node, snapshot.project))
   return (
     <div className="pj-facts">
       {why && node.state !== 'done' && <p className="k-t14 k-bad">{why}</p>}

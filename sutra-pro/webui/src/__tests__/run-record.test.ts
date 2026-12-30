@@ -89,7 +89,7 @@ describe('a run that goes on from an earlier one', () => {
     const events = eventsOf({ state, chat, nest: null, hands: handsOf(state) })
     expect(events.map((e) => [e.before, e.at - T0])).toEqual([
       ['You wrote:', 3], ['The run went on with your request.', 61 - DAY], ['The Chief of Staff wrote:', at('00:10:00') - T0 - 6 * DAY],
-      ['You stopped the run.', at('22:05:00') - T0 - 7 * DAY], ['You sent the request.', 5 - 7 * DAY],
+      ['You stopped it.', at('22:05:00') - T0 - 7 * DAY], ['You sent the request.', 5 - 7 * DAY],
     ])
     expect(lastMoment(state, chat)).toBe(at('09:03:00'))
   })
@@ -140,7 +140,7 @@ describe('what happened', () => {
       'The run stopped: its budget was reached.',
       'The Reviewer checked the work.',
       'The run went on with your request.',
-      'You stopped the run.',
+      'You stopped it.',
       'You answered: “Blue”',
       'The Chief of Staff asked you: “Which colour?”',
       'The Chief of Staff wrote: “I have what I need.”',
@@ -159,8 +159,25 @@ describe('what happened', () => {
   it('your Stop is the reason, also when the record names what it broke off; a budget that is used, and an earlier stop, keep theirs', () => {
     const stops = (last: string, chat = [said(1, 'system', 'Stopped: ValueError: cut off', '09:05:00', false), said(2, 'user', 'Go on', '09:08:00'), said(3, 'system', last, '09:20:00', false)]): string[] =>
       eventsOf({ state: st({ status: 'waiting' }), chat, nest: null, hands: new Map(), dept: { last_status: 'stopped' } }).filter((e) => e.sign === 'stop').map((e) => e.before)
-    expect(stops('Stopped: CallCancelledError: gone')).toEqual(['You stopped the run.', 'Something went wrong, and the run stopped.'])
+    expect(stops('Stopped: CallCancelledError: gone')).toEqual(['You stopped it.', 'Something went wrong, and the run stopped.'])
     expect(stops('Stopped: budget reached, $5 of $5.')[0]).toBe('The run stopped: its budget was reached.')
+  })
+  describe('your Stop, then an error of the program that was just being closed, then where the files are', () => {
+    const chat = [said(1, 'user', 'Build it'), said(2, 'system', 'Stopped: stopped on request.', '09:20:00', false), said(3, 'system', "Stopped: KeyError: 'atom'", '09:20:04', false), said(4, 'system', 'The files of this run are in out/.', '09:20:05', false)]
+    const told = (dept: object | undefined, more: object = {}, rows = chat): string[] => eventsOf({ state: st({ status: 'waiting', ...more }), chat: rows, nest: null, hands: new Map(), dept: dept as Facts['dept'] }).filter((e) => e.sign === 'stop').map((e) => e.before)
+    it('is one stop, and yours, with the server\'s word or without it', () => {
+      expect(told({ last_status: 'stopped' })).toEqual(['You stopped it.'])
+      expect(told(undefined, { saved: 'j2-x' })).toEqual(['You stopped it.'])
+      expect(told({ last_status: 'stopped' }, {}, chat.filter((_, i) => i !== 1))).toEqual(['You stopped it.'])
+    })
+    it('is what an earlier run says in its headline too', () => {
+      const s = standingOf({ state: st({ status: 'saved', saved: 'j2-x', outcome: "Stopped: KeyError: 'atom'" }), chat, asks: [], dept: { last_status: 'running' } as Facts['dept'], name: 'Studio', nest: null, hands: new Map() })
+      expect(s).toMatchObject({ kind: 'stopped', badge: 'stop', h1: 'You stopped it.' })
+    })
+    it('keeps its own words when the app was closed, and an error before new work stays an error', () => {
+      expect(told({ last_status: 'stopped', app_closed: true })).toEqual(['The app was closed while it ran.'])
+      expect(told({ last_status: 'stopped' }, {}, [said(1, 'system', "Stopped: KeyError: 'atom'", '09:20:04', false), said(2, 'user', 'Go on', '09:21:00')])).toEqual(['Something went wrong, and the run stopped.'])
+    })
   })
   it.each([
     [T0 + 3600 * 3 - 60, 'Just now'], [T0, 'This morning'], [T0 - 86_400, 'Yesterday'], [T0 - 2 * 86_400, 'On Sunday'], [T0 - 7 * 86_400, 'On 24 Nov'],
