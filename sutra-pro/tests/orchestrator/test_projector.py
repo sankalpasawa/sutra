@@ -168,6 +168,20 @@ def test_a_question_makes_the_team_wait_and_points_the_org_chat_at_the_teams_own
     assert "needs_you.changed" in [e.type for e in tenv.env.events.events]
 
 
+@pytest.mark.parametrize(("line", "goes_on"), [({"who": "user", "text": "Decide for me: typical choices.", "auto": True}, True), ({"who": "user", "text": "Wait a moment"}, False), (None, False)])
+def test_a_team_that_answers_its_own_question_goes_on_and_nothing_waits_for_the_owner(tenv, line, goes_on):
+    task = tenv.started()
+    go(tenv, task, ev("say", id=2, who="identity", text="Name?", to_user=True, act="ASK_REQUESTER", pause="info", next="user"))
+    chat = [{"id": 2, "who": "identity", "text": "Name?", "pause": "info"}, *([{"id": 4, **line}] if line else [])]
+    (tenv.service.store.run_dir_of(tenv.row(task)) / "chat.jsonl").write_text("\n".join(map(json.dumps, chat)), encoding="utf-8")
+    assert [q.kind for q in tenv.chats.needs_you()] == ["question"]
+    go(tenv, task, ev("node", fn="identity", status="running", detail="", calls=1, seconds=1.0))
+    assert tenv.status(task) == ("running" if goes_on else "waiting_user")
+    assert [q.kind for q in tenv.chats.needs_you()] == ([] if goes_on else ["question"])
+    question = next(m for m in dept_messages(tenv) if m.kind == "question")
+    assert question.answered_by == (question.id if goes_on else None)
+
+
 def test_a_say_between_functions_counts_on_a_speaks_to_edge(tenv):
     task = tenv.started()
     go(tenv, task, ev("say", id=1, who="adaptation", text="one", next="priority"), ev("say", id=2, who="adaptation", text="two", next="priority"),

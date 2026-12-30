@@ -43,6 +43,7 @@ from sutra_app.orchestrator.models import (
     PROJECT_FINAL, DeliverableCard, DoneCard, DoneReceipt, DoneReport, EventParseError, RunAtom, RunEnded, RunNode, RunSay, RunStarted, RunStep, RunUsage, TeamChatCard,
     parse_event,
 )
+from sutra_app.orchestrator.run_answers import answered
 from sutra_app.orchestrator.tasks import TaskGraph, TaskRow, TaskStore
 from sutra_app.orchestrator.usage import UsageStore
 
@@ -349,6 +350,18 @@ class Projector:
                             session_id=posted.session_id, about="question", question_message_id=posted.id)
         self._post(batch, ORG_SESSION_ID, who="sutra", kind="card", card=card.model_dump(mode="json"), src_ref=f"{batch.run}#needs:{ev.id}")
 
+    def _answered_itself(self, batch: _Batch) -> None:
+        """An agent works again while the task waits for the owner: with "Decide for me" the team answered its own question, and only the record of the run
+        says so (D896). The task goes on and nothing waits under Needs you. Such a question bears its own number as the one that answered it. An answer of
+        the owner never comes this way: `TaskService` moves the task on before the team reads it."""
+        tx, row = batch.tx, batch.row
+        waits = tx.conn.execute("SELECT id, src_ref FROM chat_messages WHERE task_id = ? AND kind = 'question' AND answered_by IS NULL", (row.id,)).fetchall()
+        if not waits or not all(answered(q["src_ref"], lambda _: self.store.run_dir_of(row), by_itself=True) for q in waits):
+            return
+        for q in waits:
+            self.chats.mark_answered(tx, q["id"], q["id"])
+        self.taskgraph.sync(tx, self.store.update(tx, row.id, status="running"))
+
     def _speaks_to(self, batch: _Batch, source: str, target: str, say_id: int) -> None:
         tx = batch.tx
         edge_id = f"speaks_to:{source}>{target}"
@@ -365,6 +378,8 @@ class Projector:
         if ev.step is not None:
             self._step_node(batch, ev.step, state=ev.status, detail=clip(ev.detail, 300))
             return
+        if ev.status == "running" and row.status == "waiting_user":
+            self._answered_itself(batch)
         self.sessions.open(tx, row, function_node_id(row.dept_id, ev.fn))          # first: a roll changes the node's session, and the node is read after it
         node = self._node(tx, function_node_id(row.dept_id, ev.fn))
         if not isinstance(node, FunctionNode):
