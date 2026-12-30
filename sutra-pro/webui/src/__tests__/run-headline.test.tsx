@@ -15,4 +15,6 @@ it('the hidden line says the news once and does not keep a sentence that no long
   expect(screen.getByRole('status')).toBeEmptyDOMElement()
   rerender(show(at('asks', 'Which colour?')))
   expect(screen.getByRole('status')).toHaveTextContent('Which colour?')
+  rerender(show(at('asks', 'Which size?')))
+  expect(screen.getByRole('status')).toHaveTextContent('Which size?')
 })

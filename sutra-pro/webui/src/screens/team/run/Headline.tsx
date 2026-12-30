@@ -21,14 +21,15 @@ interface Props {
 /** The one sentence of the page, what backs it, how long and how much so far, and the five steps of a run. Its height never changes, so nothing under it jumps. */
 export function Headline({ standing, words, usd, worked, since = false }: Props): ReactElement {
   const { h1, sub } = words ?? standing
-  const kind = useRef(standing.kind)
+  const last = useRef(standing)
   const [news, setNews] = useState('')
   useEffect(() => {
-    // the same kind of work with another sentence: what was said no longer holds, and an emptied line is not read out
-    if (kind.current === standing.kind) return setNews((said) => (said === standing.h1 ? said : ''))
-    kind.current = standing.kind
-    setNews(standing.h1)
-  }, [standing.kind, standing.h1])
+    const { kind, h1: said } = last.current
+    if (kind === standing.kind && said === standing.h1) return
+    last.current = standing
+    // another step of the same work: what was said no longer holds, and an emptied line is not read out
+    setNews(kind === standing.kind && kind === 'working' ? '' : standing.h1)
+  }, [standing])
   const of = since ? ' since it went on' : ''
   return (
     <div className="run-hl">
