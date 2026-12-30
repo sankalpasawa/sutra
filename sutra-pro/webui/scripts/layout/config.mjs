@@ -61,6 +61,13 @@ export default {
     '/settings?group=about',
     '/logs',
     '/logs?tab=health',
+    '/settings/diagnostics',
+    '/settings/diagnostics?run=tsk_00000000b002',
+    '/settings/diagnostics?run=tsk_00000000b002&tab=work',
+    '/settings/diagnostics?run=tsk_00000000b002&tab=time',
+    '/settings/diagnostics?run=tsk_00000000b002&tab=agents',
+    '/settings/diagnostics?run=tsk_00000000b002&tab=compare',
+    '/settings/diagnostics?run=tsk_00000000b002&tab=record',
     '/new',
     '/chat/cs_org',
     '/chat/cs_org_files',
@@ -68,6 +75,10 @@ export default {
     '/project/prj_0a1b2c3d4e5f?tab=page',
     '/team/bean-there?tab=page',
     '/team/web-design',
+    '/team/web-design?tab=plan&side=workflow&of=W-3',
+    '/team/web-design?tab=plan&side=agent&of=identity',
+    '/team/web-design?tab=plan&side=decisions',
+    '/team/web-design/knows',
     '/team/studio-docs',
     // PAG-11: a real run's 600,000-byte log, read one numbered page of bytes at a time: it opens on its last page with the pager above the text
     '/team/quarterly-report?tab=result',
@@ -270,79 +281,19 @@ export default {
         },
       ],
     },
-    // ---- Team page (a team with a run): the header, the live line, Asha's chat and decision card, an agent's session
-    { name: 'header menu open', route: '/team/web-design', states: ['full'], steps: [{ click: { role: 'button', name: 'More actions' } }] },
-    { name: 'live line decisions popover open', route: '/team/web-design', states: ['full'], steps: [{ click: { role: 'button', name: 'Waiting for your answer' } }] },
-    { name: 'chat with Asha open', route: '/team/web-design', states: ['full'], steps: [{ click: { role: 'button', name: 'Chat with Asha' } }] },
-    { name: 'Asha session, conversation', route: '/team/web-design', states: ['full'], steps: [{ click: { role: 'button', name: 'Chat with Asha' } }, { click: { role: 'button', name: 'Session' } }] },
-    { name: 'Asha session, raw', route: '/team/web-design', states: ['full'], steps: [{ click: { role: 'button', name: 'Chat with Asha' } }, { click: { role: 'button', name: 'Session' } }, { click: { role: 'button', name: 'Raw' } }] },
+    // ---- The right column of a run: the menu, the chat, a workflow, somebody of the team and their terminal, and what the team knows
+    { name: 'menu of a run open', route: '/team/web-design', states: ['full'], steps: [{ click: { role: 'button', name: 'More for', contains: true } }] },
+    { name: 'menu of the chat of a run open', route: '/team/web-design?side=chat', states: ['full'], steps: [{ click: '.ch-who' }] },
+    { name: 'raw session of the chat of a run', route: '/team/web-design?side=chat', states: ['full'], steps: OPEN_CHAT_SESSION },
+    { name: 'what a workflow asked, unfolded', route: '/team/web-design?tab=plan&side=workflow&of=W-3', states: ['full'], steps: [{ click: { role: 'button', name: 'What it asked, and told', contains: true } }] },
     {
-      name: 'Asha agent panel open',
-      route: '/team/web-design',
+      name: 'terminal of an agent',
+      route: '/team/web-design?tab=plan&side=agent&of=identity',
       states: ['full'],
-      steps: [{ click: { role: 'button', name: 'Asha · Client Lead', contains: true } }],
-      // D578: the panel of a function says what it did in numbers, counted from the run's files (the fixture holds 12 charter items, 2 questions, 1 conflict decided)
-      assertions: [
-        {
-          name: 'Identity’s panel holds its three counts as key/value rows, the figure on the right',
-          expr: `(() => {
-            const rows = Array.from(document.querySelectorAll('.team-ap-facts .agf-row'))
-            const said = rows.map((r) => r.textContent.replace(/\\s+/g, ' ').trim())
-            if (said.join('|') !== 'Charter items12|Questions to you2|Conflicts decided1') return 'the counts are ' + JSON.stringify(said)
-            const bad = rows.find((r) => { const dt = r.querySelector('dt').getBoundingClientRect(); const dd = r.querySelector('dd').getBoundingClientRect(); return dd.left < dt.right - 1 || Math.abs((dd.top + dd.bottom) / 2 - (dt.top + dt.bottom) / 2) > 8 })
-            return bad ? 'a figure is not to the right of its label on one line: ' + bad.textContent : true
-          })()`,
-        },
-      ],
+      steps: [{ click: { role: 'button', name: 'Open in a terminal' } }],
+      assertions: [{ name: 'the terminal is open in the column, with the way back', expr: `document.querySelector('.rs .agent-session') && document.querySelector('.rs button[aria-label="Back to Chief of Staff"]') ? true : 'no terminal in the column'` }],
     },
-    // D579: the Agent view is a PAGE the width of the team page: five function cards (the sentence and the counts of each), then the steps 12 to a page with the shared pager
-    {
-      name: 'agent view page',
-      route: '/team/studio-docs',
-      states: ['full'],
-      steps: [{ click: { role: 'button', name: 'Agent view' } }],
-      assertions: [
-        {
-          name: 'the page fills the width of the team page with no rail, no centre and no side column beside it',
-          expr: `(() => {
-            const body = document.querySelector('.team-body')
-            const page = document.querySelector('.team-ag')
-            if (!page) return 'the Agent view page is not on the page'
-            if (!body.classList.contains('is-page')) return 'the body is not the page layout: ' + body.className
-            if (document.querySelector('.team-side, .team-rail, .team-main')) return 'a rail, the centre or a side column is still drawn beside the Agent view'
-            const bw = body.getBoundingClientRect().width
-            const pw = page.getBoundingClientRect().width
-            return pw >= bw - 2 ? true : 'the page is ' + Math.round(pw) + 'px wide in a body ' + Math.round(bw) + 'px wide'
-          })()`,
-        },
-        {
-          name: 'the five functions come first, each with its sentence, and Identity, Adaptation and Audit carry their counts',
-          expr: `(() => {
-            const cards = Array.from(document.querySelectorAll('section[aria-labelledby="team-ag-fn"] .team-ag-card'))
-            if (cards.map((c) => c.getAttribute('data-agent')).join() !== 'identity,adaptation,priority,coordination,audit') return 'the functions are ' + cards.map((c) => c.getAttribute('data-agent')).join()
-            const noAbout = cards.find((c) => !c.querySelector('.team-ag-about')?.textContent.trim())
-            if (noAbout) return 'the card of ' + noAbout.getAttribute('data-agent') + ' says nothing of what it is for'
-            const rows = (k) => Array.from(cards.find((c) => c.getAttribute('data-agent') === k).querySelectorAll('.agf-row')).map((r) => r.textContent.replace(/\\s+/g, ' ').trim()).join('|')
-            if (rows('identity') !== 'Charter items9|Questions to you0|Conflicts decided0') return 'identity says ' + rows('identity')
-            if (rows('adaptation') !== 'Workflows planned13|Fixes proposed1|Assumptions0') return 'adaptation says ' + rows('adaptation')
-            if (rows('audit') !== 'Sent back1') return 'audit says ' + rows('audit')
-            return rows('priority') === '' && rows('coordination') === '' ? true : 'priority or coordination has counts'
-          })()`,
-        },
-        {
-          name: 'the steps are 12 to a page with the shared pager, which is on the page and inside it',
-          expr: `(() => {
-            const steps = document.querySelectorAll('section[aria-labelledby="team-ag-steps"] .team-ag-card').length
-            if (steps !== 12) return steps + ' step cards on the first page, not 12'
-            const nav = document.querySelector('nav[aria-label="Steps pages"]')
-            if (!nav) return 'no pager under the steps'
-            const r = nav.getBoundingClientRect()
-            const page = document.querySelector('.team-ag').getBoundingClientRect()
-            return r.left >= page.left - 1 && r.right <= page.right + 1 ? true : 'the pager is outside the page: ' + Math.round(r.left) + '..' + Math.round(r.right)
-          })()`,
-        },
-      ],
-    },
+    { name: 'what goes to the model, unfolded', route: '/team/web-design/knows', states: ['full'], steps: [{ click: { role: 'button', name: 'What goes to the model', contains: true } }] },
     // ---- Team page with documents (a finished run): a tab per document, the Digest, the viewer with its bar, the Markdown source, the tests view
     { name: 'document tab', route: '/team/studio-docs', states: ['full'], steps: [{ click: { role: 'tab', name: 'PRD' } }] },
     { name: 'document tab, Markdown source and outline', route: '/team/studio-docs', states: ['full'], steps: [{ click: { role: 'tab', name: 'PRD' } }, { click: { role: 'button', name: 'Markdown' } }] },
@@ -620,7 +571,7 @@ export default {
     { selector: '.agent-strip', reason: 'the project page agent strip is one row of agent cards that scrolls sideways (min-width 158px each)' },
     { selector: '.orgcards', reason: 'the Agent Org team strip is ONE horizontal row of team cards by design (workflow-graph.css)' },
     { selector: '.pw-graph', reason: 'the step graph is wider than a narrow pane and scrolls inside its own box' },
-    { selector: '.sg-index, .st-index', reason: 'the settings index becomes one sideways row of links under 900px' },
+    { selector: '.st-index', reason: 'the settings index becomes one sideways row of links under 900px' },
   ],
 
   /** R4: what counts as a control. A label inside one of these never wraps when it fits in 40 characters, whatever its word count (a

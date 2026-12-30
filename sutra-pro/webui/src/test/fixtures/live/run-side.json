@@ -1,0 +1,291 @@
+{
+ "/api/map?dept=web-design": {
+  "schema": "map/1",
+  "run": "j2-20261201-090000-0001",
+  "live": true,
+  "status": {
+   "state": "running",
+   "state_status": "running",
+   "checks": {
+    "passed": 5,
+    "run": 8
+   }
+  },
+  "nodes": [
+   {
+    "id": "requester",
+    "kind": "person",
+    "label": "Requester",
+    "status": "idle",
+    "detail": ""
+   },
+   {
+    "id": "identity",
+    "kind": "function",
+    "label": "Identity",
+    "status": "idle",
+    "detail": "",
+    "calls": 3
+   },
+   {
+    "id": "adaptation",
+    "kind": "function",
+    "label": "Adaptation",
+    "status": "idle",
+    "detail": "",
+    "calls": 2
+   },
+   {
+    "id": "priority",
+    "kind": "function",
+    "label": "Priority",
+    "status": "idle",
+    "detail": "",
+    "calls": 1
+   },
+   {
+    "id": "coordination",
+    "kind": "function",
+    "label": "Coordination",
+    "status": "idle",
+    "detail": "",
+    "calls": 1
+   },
+   {
+    "id": "audit",
+    "kind": "function",
+    "label": "Audit",
+    "status": "idle",
+    "detail": "",
+    "calls": 2
+   }
+  ],
+  "edges": [
+   {
+    "from": "requester",
+    "to": "identity",
+    "kind": "message",
+    "label": "",
+    "n": 1
+   }
+  ],
+  "workflows": [
+   {
+    "id": "W-1",
+    "name": "Hero and menu",
+    "status": "done",
+    "box": "",
+    "atoms": "verified",
+    "checks": {
+     "passed": 3,
+     "run": 3
+    },
+    "reads": [],
+    "out": [],
+    "purpose": "The first screen and the way to the other pages",
+    "stage": "build",
+    "cycle": 1,
+    "later": "",
+    "revises": "",
+    "files": [
+     {
+      "path": "site/index.html",
+      "size": 900,
+      "t": "2026-12-01T09:12:00Z"
+     }
+    ],
+    "given": []
+   },
+   {
+    "id": "W-2",
+    "name": "Opening hours",
+    "status": "done",
+    "box": "",
+    "atoms": "verified",
+    "checks": {
+     "passed": 2,
+     "run": 2
+    },
+    "reads": [],
+    "out": [],
+    "purpose": "The hours of each weekday, and the holidays",
+    "stage": "build",
+    "cycle": 1,
+    "later": "",
+    "revises": "",
+    "files": [
+     {
+      "path": "site/hours.html",
+      "size": 900,
+      "t": "2026-12-01T09:14:00Z"
+     }
+    ],
+    "given": []
+   },
+   {
+    "id": "W-3",
+    "name": "Pre-order form",
+    "status": "failed",
+    "box": "",
+    "atoms": "verify_failed",
+    "checks": {
+     "passed": 0,
+     "run": 3
+    },
+    "reads": [
+     "W-1"
+    ],
+    "out": [],
+    "purpose": "A guest orders before 8:00 and picks it up",
+    "stage": "build",
+    "cycle": 1,
+    "later": "",
+    "revises": "",
+    "files": [
+     {
+      "path": "site/order.html",
+      "size": 900,
+      "t": "2026-12-01T09:18:00Z"
+     }
+    ],
+    "given": []
+   }
+  ],
+  "groups": [],
+  "not_recorded": []
+ },
+ "/api/workflow?dept=web-design&id=W-3": {
+  "id": "W-3",
+  "purpose": "A guest orders before 8:00 and picks it up",
+  "method": "One form on one page, without an account",
+  "checks": [
+   {
+    "text": "An order after 8:00 is refused",
+    "met": false,
+    "note": "An order at 08:20 was taken."
+   },
+   {
+    "text": "The form says when to come",
+    "met": false,
+    "note": "It names no time at all when the kitchen is closed on the next day, and the sentence that should say so runs over the edge of a narrow screen."
+   },
+   {
+    "text": "An empty form is not sent",
+    "met": null,
+    "note": ""
+   }
+  ],
+  "how": {
+   "model": "claude-sonnet-5-6",
+   "effort": "high",
+   "reason": "",
+   "skills": [],
+   "library": {
+    "template": "form-with-limits",
+    "version": 2,
+    "action": "extended",
+    "reason": "It lacked a time limit"
+   }
+  },
+  "asked": [
+   {
+    "id": "e1",
+    "asked_by": "W-3",
+    "to": "identity",
+    "question": "What happens on a holiday?",
+    "answer": "No orders. Say so on the page."
+   },
+   {
+    "id": "e2",
+    "asked_by": "W-3",
+    "to": "W-1",
+    "question": "Where does the link to the form go?",
+    "answer": ""
+   }
+  ],
+  "lines": {
+   "site/order.html": 84
+  }
+ },
+ "/api/decisions?dept=web-design": {
+  "decisions": [
+   {
+    "id": "d1",
+    "kind": "answer",
+    "t": "09:06:00",
+    "text": "The menu keeps the prices of the printed card",
+    "about": "Which prices does the page show?",
+    "workflow": "W-1"
+   },
+   {
+    "id": "d2",
+    "kind": "fact",
+    "t": "09:08:00",
+    "text": "The kitchen is closed on Mondays",
+    "about": "The day off",
+    "workflow": "W-2"
+   }
+  ]
+ },
+ "/api/changes?dept=web-design": {
+  "changes": []
+ },
+ "/api/departments/web-design/runs": [],
+ "/api/teams/web-design/instructions": {
+  "text": "Write short sentences.\nEvery price has its tax.",
+  "rev": "r1",
+  "updated_at": "2026-12-02T10:00:00Z",
+  "max_chars": 4000
+ },
+ "/api/teams/web-design/memory": {
+  "enabled": true,
+  "rev": "m1",
+  "max_entries": 50,
+  "entry_chars": 300,
+  "entries": [
+   {
+    "n": 3,
+    "text": "The card is printed every spring.",
+    "source": "owner",
+    "at": "2026-12-02T10:00:00Z",
+    "ref": "",
+    "on": true
+   },
+   {
+    "n": 2,
+    "text": "Pictures are taken by the window, never with a flash, and none of them shows a guest who has not said yes to it.",
+    "source": "chat",
+    "at": "2026-12-01T18:00:00Z",
+    "ref": "",
+    "on": true
+   },
+   {
+    "n": 1,
+    "text": "Orders are picked up at the side door.",
+    "source": "run",
+    "at": "2026-12-01T09:30:00Z",
+    "ref": "",
+    "on": false
+   }
+  ]
+ },
+ "/api/teams/web-design/context": {
+  "off": false,
+  "mode": "whole",
+  "sig": "s1",
+  "chat_stable": "The rules of the project, then its files.",
+  "chat_context": "",
+  "run_block": "The rules of the project, its files, and what it remembers.",
+  "parts": [],
+  "files_used": [
+   "brand-notes.md"
+  ],
+  "files_total": 1,
+  "memory_on": true,
+  "sizes": {
+   "chat_stable": 40,
+   "chat_context": 0,
+   "run_block": 58
+  }
+ }
+}

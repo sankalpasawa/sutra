@@ -48,6 +48,12 @@ const REPORT = 'departments/web/runs/r1/report.md'
 const ENC_REPORT = encodeURIComponent(REPORT)
 const PLAN = 'prj_0a1b2c3d4e5f'
 
+/** What the page of a run reads whatever it shows, and what the chat at its right reads. */
+const RUN = ['/api/departments/web-design', '/api/state?dept=web-design&since=0', '/api/state?dept=web-design&since=6', '/api/map?dept=web-design', '/api/artifacts?dept=web-design']
+/** The order of the workflows, which the plan and a finished run read. */
+const GRAPH = '/api/artifact?name=graph.json&dept=web-design'
+const RUN_CHAT = ['/api/chats?include=archived', '/api/chats/cs_dept_web-design', '/api/chats/cs_dept_web-design/messages?after=0&limit=200', '/api/teams/web-design/agents']
+
 interface RouteCase {
   /** the address inside the router */
   path: string
@@ -62,7 +68,7 @@ interface RouteCase {
 const ROUTE_URLS: RouteCase[] = [
   { path: '/', heading: 'What should we make next?', shows: '$20 budget', urls: ['/api/ops/welcome', '/api/engine/settings'] },
   { path: '/?chat=1', heading: 'What should we make next?', shows: 'Yes. I am asking the web team to start on it.', urls: ['/api/ops/welcome', '/api/engine/settings', '/api/chats?include=archived', '/api/chats/cs_org', '/api/chats/cs_org/messages?after=0&limit=200'] },
-  { path: '/attention', heading: 'Attention', shows: /The team has used the whole budget for this run/, urls: ['/api/heads-up', '/api/limits', '/api/ops/attention'] },
+  { path: '/attention', heading: 'Attention', shows: /The team has used the whole budget for this run/, urls: ['/api/heads-up', '/api/limits', '/api/ops/attention', '/api/results', '/api/state?dept=web-design&since=1000000000', '/api/map?dept=web-design'] },
   {
     path: '/agent-org',
     heading: 'Agent Org',
@@ -91,6 +97,11 @@ const ROUTE_URLS: RouteCase[] = [
   { path: '/settings?group=look', shows: 'Size of the text', urls: INDEX },
   { path: '/settings?group=about', shows: 'Keep a safe copy', urls: [...INDEX, '/api/ops/update-setting', '/api/ops/info'] },
   { path: '/logs?tab=health', heading: 'Everything works.', shows: 'version 3.12.7', urls: [...INDEX, '/api/ops/info'] },
+  { path: '/settings/diagnostics', heading: 'Your runs waited 1 h 6 min for you.', shows: 'Letters to suppliers', urls: [...INDEX, '/api/diagnostics/overview?limit=50'] },
+  { path: '/settings/diagnostics?run=tsk_00000000b002', heading: 'It took 22 minutes and $5.00. One of your points is still open.', shows: 'The app put a small fault in the plan right by itself', urls: ['/api/diagnostics/overview?limit=50', '/api/diagnostics/runs/tsk_00000000b002'] },
+  { path: '/settings/diagnostics?run=tsk_00000000b002&tab=work', heading: '4 workflows planned, 3 built.', shows: 'Thank-you page', urls: ['/api/diagnostics/overview?limit=50', '/api/diagnostics/runs/tsk_00000000b002'] },
+  { path: '/settings/diagnostics?run=tsk_00000000b002&tab=record', heading: '42 records. 1 thing could not be read or checked.', shows: 'The run began', urls: ['/api/diagnostics/overview?limit=50', '/api/diagnostics/runs/tsk_00000000b002'] },
+  { path: '/settings/diagnostics?run=tsk_00000000b002&tab=compare', heading: 'It cost $0.35 more and took as long.', shows: 'Passed at the first try', urls: ['/api/diagnostics/overview?limit=50', '/api/diagnostics/runs/tsk_00000000b002', '/api/diagnostics/runs/tsk_00000000b001'] },
   { path: '/logs', heading: 'Every step, and whether it passed.', shows: 'the refund email is drafted', urls: [...INDEX, '/api/ops/info', '/api/atoms/log?after=0&limit=500'] },
   {
     path: '/raw',
@@ -102,10 +113,14 @@ const ROUTE_URLS: RouteCase[] = [
   { path: '/chat/cs_org', shows: 'Yes. I am asking the web team to start on it.', urls: ['/api/chats', '/api/chats/cs_org', '/api/chats/cs_org/messages?after=0&limit=200'] },
   {
     path: '/team/web-design',
-    heading: 'Take the decisions for me',
-    shows: 'Reading what you asked for',
-    urls: ['/api/departments/web-design', '/api/state?dept=web-design&since=0', '/api/artifacts?dept=web-design', '/api/artifacts/groups?dept=web-design', '/api/artifact?name=graph.json&dept=web-design'],
+    shows: /Pre-order form/,
+    urls: [...RUN, ...RUN_CHAT],
   },
+  { path: '/team/web-design?tab=plan&side=workflow&of=W-3', shows: 'An order at 08:20 was taken.', urls: [...RUN, GRAPH, '/api/workflow?dept=web-design&id=W-3'] },
+  { path: '/team/web-design?tab=plan&side=agent&of=identity', shows: 'Wrote the charter', urls: [...RUN, GRAPH, '/api/activity?dept=web-design&run=j2-20261201-090000-0001&who=identity', '/api/teams/web-design/agents', '/api/agent-counters?dept=web-design'] },
+  { path: '/team/web-design?tab=plan&side=decisions', shows: 'The kitchen is closed on Mondays.', urls: [...RUN, GRAPH, '/api/decisions?dept=web-design', '/api/teams/web-design/memory'] },
+  { path: '/team/web-design?tab=plan&side=earlier', shows: 'None. This is the first one.', urls: [...RUN, GRAPH, '/api/changes?dept=web-design', '/api/runlist?dept=web-design', '/api/departments/web-design/runs'] },
+  { path: '/team/web-design/knows', heading: 'What the team knows before it begins.', shows: 'The card is printed every spring.', urls: ['/api/departments/web-design', '/api/teams/web-design/files', '/api/teams/web-design/instructions', '/api/teams/web-design/memory', '/api/teams/web-design/context'] },
   {
     // a team whose last real run left a 600,000-byte log: its Result tab opens on the log's LAST page, 250,000 bytes of it, in one read (PAG-11)
     path: '/team/quarterly-report?tab=result',
