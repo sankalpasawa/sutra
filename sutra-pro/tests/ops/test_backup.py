@@ -8,6 +8,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import sqlite3
 import sys
 import tarfile
@@ -77,6 +78,8 @@ def data(tmp_path) -> Settings:
     write(root / "shared-library.json", '{"repo": "x"}')
     write(root / "attachments" / f"{'a' * 64}.csv", "a,b")
     write(root / "types" / "types.local.json", "{}")
+    write(root / "ui" / "sections.json", '{"version": 2}')
+    write(root / "ui" / "appearance.json", '{"theme": "light"}')
     write(root / "engine.json", "{}")
     write(root / "limits.json", '{"version": 1}')
     write(root / "attention.json", '{"version": 1}')
@@ -136,9 +139,36 @@ def test_backup_holds_the_listed_files_and_never_secrets_or_locks_or_logs(data):
     names = names_of(result.path)
     assert names == {"db.sqlite3", "MANIFEST.json", "engine.json", "connectors/policy.json", "limits.json", "attention.json", "library/index.json", "agents/j2/role.md",
                      "connectors/workdir.json", "shared-library.json", f"attachments/{'a' * 64}.csv", "types/types.local.json",      # D896: the files of the chats and the working folder were lost
+                     "ui/sections.json", "ui/appearance.json",
                      "departments/web/department.json", f"departments/web/runs/{RUN}/summary.json", f"departments/web/runs/{RUN}/events.jsonl",
                      f"departments/web/runs/{RUN}/run.stderr.log", f"departments/web/runs/{RUN}/site/index.html"}
     assert "secret-value" not in b"".join(contents(result.path).values()).decode("latin-1")
+
+
+# What the app writes at the top of the data folder (and in `connectors/`) and a backup does not hold, each with the reason.
+LEFT_OUT = {
+    "backups": "a backup does not hold the backups before it", "logs": "they are about this computer", "nodes": "the kill switches and the logs of tools: they speak of runs of this moment",
+    "cli": "programs, installed again with one press", "envs": "the libraries of built programs, made again when one runs", "shell": "the browser of the desktop app",
+    "app.lock": "of the running app", "app.pid": "of the running app", "app.stop": "of the running app",
+    "connectors/bins.json": "names programs to start: a crafted backup must not plant one", "connectors/egress.jsonl": "a log", "connectors/quota.json": "read again from the provider",
+    "connectors/slots": "of the running app", "connectors/work-id": "names a folder of this computer",
+}
+
+
+def test_everything_the_app_writes_into_the_data_folder_is_in_a_backup_or_left_out_for_a_reason():
+    """Read from the source, so a new file of the app is in neither list until somebody decides: the sections, the archive and the look were forgotten once."""
+    from sutra_app import config
+    code = {p: p.read_text(encoding="utf-8") for p in Path(config.__file__).parent.rglob("*.py")}
+    named = {name: value for text in code.values() for name, value in re.findall(r'^([A-Z][A-Z_]*(?:_FILE|_FILENAME|_NAME)) = "([^"]+)"', text, re.M)}
+    written = {tuple(re.findall(r'"([^"]+)"', parts)) for text in code.values() for parts in re.findall(r"^FILE_PARTS = \(([^)]*)\)", text, re.M)}
+    for text in code.values():
+        for tail in re.findall(r'data_dir\)?((?: / (?:"[^"]+"|[\w.]*[A-Z][A-Z_]+\b))+)', text):
+            written.add(tuple(part.strip('"') if part.startswith('"') else named[part.rsplit(".", 1)[-1]] for part in tail.split(" / ")[1:]))
+    tops = {"/".join(parts[:2]) if parts[0] == "connectors" else parts[0] for parts in written} - {"connectors", "db.sqlite3"}
+    held = {*backup._ROOT_TREES, *backup._ROOT_FILES}
+    assert {"ui", "attachments", "limits.json", "connectors/policy.json", "cli"} <= tops, "the source is still read"
+    assert sorted(tops - held - set(LEFT_OUT)) == [], "in a backup, or left out because of what?"
+    assert not held & set(LEFT_OUT)
 
 
 def test_backup_file_is_mode_0600_and_the_backups_folder_0700(data):

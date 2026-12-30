@@ -7,7 +7,7 @@
 What a backup holds, all relative to the data folder: `db.sqlite3` (a consistent copy made with `sqlite3.Connection.backup()`, so it is
 WAL-safe and works while the server runs), `departments/**` (the run logs `run.stdout.log` / `run.stderr.log` only when younger than
 7 days; `--no-runs` leaves every `runs/` folder out), `library/`, `agents/`, `types/` (the kinds of results that runs made), `attachments/`
-(the files the owner sent), `connectors/policy.json`, `engine.json`, the working folder (`connectors/workdir.json`), the address of the shared
+(the files the owner sent), `ui/` (the sections of the sidebar, what is archived, the look), `connectors/policy.json`, `engine.json`, the working folder (`connectors/workdir.json`), the address of the shared
 library (`shared-library.json`), the owner's limits and quiet hours (`limits.json`, `attention.json`), and last a
 `MANIFEST.json` (format, app version, `user_version`, UTC time, every file with size and sha256). NEVER `.env`, `app.lock`, `app.pid`
 or `logs/`: a backup is meant to be kept and copied around, and the override key and SMTP password live in `.env`
@@ -26,7 +26,7 @@ written with `--to` is the owner's own copy and is never rotated. The `pre-upgra
 Restore order (each step refuses before anything is touched): the instance lock must be free (it is held for the whole swap; on Windows,
 which cannot rename a folder with an open file in it, it is let go just before the rename); the
 manifest must be known and its `user_version` no newer than this build; every file the manifest lists must be one a backup writes (the
-database, a file in one of the five folders above, or one of the six root files: the manifest comes from the archive, so it is not the
+database, a file in one of the folders above, or one of the single files: the manifest comes from the archive, so it is not the
 allow-list, and a crafted one must not plant `.env` or `connectors/bins.json`); every member must be a regular file named in the manifest
 and every sha256 and size must match; the files go into a staging folder next to the data folder, the staged database must pass
 `PRAGMA integrity_check`; then the data folder is renamed to `<data>.before-restore-<UTC>`, the staging folder takes its place, and
@@ -71,7 +71,7 @@ ENV_REFUSAL = ("--include-env is refused: .env holds the owner override key and 
 _DIR_MODE = 0o700
 _FILE_MODE = 0o600
 _ROOT_FILES = ("engine.json", "connectors/policy.json", "connectors/workdir.json", "shared-library.json", "limits.json", "attention.json")       # the owner's own choices
-_ROOT_TREES = ("departments", "library", "agents", "types", "attachments")
+_ROOT_TREES = ("departments", "library", "agents", "types", "attachments", "ui")
 
 
 class BackupError(RuntimeError):
