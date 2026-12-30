@@ -201,7 +201,7 @@ describe('sections, the archive, and what is lost', () => {
   it('Archive puts it away, and the menu then offers to bring it back', async () => {
     const { menu } = await open(FINISHED)
     await waitFor(() => expect(off(menu)).toEqual([]))
-    fireEvent.click(item(menu, 'Archive'))
+    fireEvent.click(item(menu, /^Archive/))
     await waitFor(() => expect(writes()).toHaveLength(1))
     expect(writes()[0]).toMatchObject({ method: 'PUT', url: '/api/sections', body: { archived_teams: [TEAM] } })
     fireEvent.click(item(await openAgain(), 'Bring back from the archive'))
@@ -210,7 +210,7 @@ describe('sections, the archive, and what is lost', () => {
   })
 
   it('Start over and Delete ask first; Escape sends nothing and the focus goes back to the menu’s button', async () => {
-    const { menu } = await open(FINISHED)
+    const { menu } = await open(FINISHED, { 'GET /api/chats/cs_27a6fc733411/messages?after=0&limit=200': { messages: [], next_after: 0 } })
     fireEvent.click(item(menu, 'Start over'))
     fireEvent.keyDown(await screen.findByRole('dialog', { name: 'Start over?' }), { key: 'Escape' })
     expect(screen.queryByRole('dialog')).toBeNull()

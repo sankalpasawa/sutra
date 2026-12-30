@@ -35,6 +35,15 @@ export function FileResult({ file, files, others, onChecked }: { file: RunFile; 
     </Button>
   )
 
+  const yours = state.folderChanged?.files.includes(file.file) && (
+    <p className="k-t13 k-m rr-yours">
+      You changed this file since. This is the team’s.{' '}
+      <button type="button" className="k-lk blue" onClick={() => go({ tab: 'files', file: file.file, at: 'changes' })}>
+        See the changes
+      </button>
+    </p>
+  )
+
   if (kind === 'frame') {
     // the server answers the page with its own styles, scripts and pictures in it, so it is whole in the browser and as one saved file
     const href = fileFrameSrc(deptId, file.file, run)
@@ -42,6 +51,7 @@ export function FileResult({ file, files, others, onChecked }: { file: RunFile; 
       <div className="rr rr-page">
         {said}
         <div className="rr-main">
+          {yours}
           <PageFrame
             title={file.name}
             src={href}
@@ -78,6 +88,7 @@ export function FileResult({ file, files, others, onChecked }: { file: RunFile; 
     <div className="rr rr-paper">
       {said}
       <article aria-label={baseName(file.file)}>
+        {yours}
         {kind === 'image' ? (
           <FileImage src={fileSrc(deptId, file.file, run)} file={file.file} alt={file.name} />
         ) : !isText ? (

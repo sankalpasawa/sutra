@@ -180,6 +180,11 @@ describe('Start over', () => {
   const RESET = 'POST /api/reset?dept=web-design'
   const SAY = 'POST /api/say?dept=web-design'
   const run = { state: { status: 'waiting', usd: { used: 3, limit: 12 } }, chat: [said(1, 'user', 'Build a page'), said(2, 'identity', 'I will.')] }
+  const LINES = 'GET /api/chats/cs_27a6fc733411/messages?after=0&limit=200'
+  const chatOf = (attachments: object[] = []): object => ({ messages: [{ id: 1, role: 'user', text: 'Build a page', attachments }, { id: 2, role: 'agent', text: 'I will.' }], next_after: 2 })
+  const net = (routes: RouteTable = {}): void => {
+    h = routeFetch({ [LINES]: chatOf(), ...routes })
+  }
   const open = (closed: () => void = () => undefined) => {
     const page = mountRun(<StartOver onClose={closed} />, run)
     return { page, dialog: screen.getByRole('dialog', { name: 'Start over?' }) }
@@ -191,7 +196,7 @@ describe('Start over', () => {
     expect(dialog).toHaveTextContent('What is built now moves to the earlier runs.')
     expect(within(dialog).getByLabelText('Your request')).toHaveValue('Build a page')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
-    expect(h!.calls()).toEqual([])
+    expect(writes()).toEqual([])
   })
 
   it('clears the run, then sends the request as it stands in the box, with the money of the run before', async () => {
@@ -208,6 +213,26 @@ describe('Start over', () => {
     expect(page.expect).toHaveBeenCalled()
     expect(page.reload).toHaveBeenCalled()
     expect(inBox(TEAM).text).toBe('')
+  })
+
+  it('the files of the request go with it again, without the one you took out; one that is gone is named', async () => {
+    net({ ...OPEN_GATES, [LINES]: chatOf([{ id: 'a', name: 'plan.md', kept: true }, { id: 'b', name: 'prices.csv', kept: true }, { id: 'c', name: 'old.pdf', kept: false }]), [RESET]: { ok: true }, [SAY]: { ok: true } })
+    const { dialog } = open()
+    expect(within(await within(dialog).findByRole('list', { name: 'Files that go with it' })).getAllByRole('listitem').map((n) => n.textContent)).toEqual(['plan.md', 'prices.csv'])
+    expect(dialog).toHaveTextContent('old.pdf came with it too, but is not kept any more and does not go along.')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Remove prices.csv' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Start over' }))
+    await waitFor(() => expect(writes()).toHaveLength(2))
+    expect(writes()[1]!.body).toEqual({ text: 'Build a page', start: true, files: [{ id: 'a', name: 'plan.md' }], usd_budget: 12 })
+  })
+
+  it('files that cannot be read are no secret: it says that the words go alone, and reads them again', async () => {
+    let n = 0
+    net({ [LINES]: () => (n++ ? new Response(JSON.stringify(chatOf([{ id: 'a', name: 'plan.md' }])), { headers: { 'Content-Type': 'application/json' } }) : errorEnvelope(500, 'boom', 'boom')) })
+    const { dialog } = open()
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('The files that came with it could not be read. Without them the team begins with the words alone.')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Try again' }))
+    expect(await within(dialog).findByText('plan.md')).toBeInTheDocument()
   })
 
   it.each([[7.123456, 7.12], [0.004, 1]])('a budget of %s goes along as %s: whole cents, and at least the least that the server takes', async (limit, sent) => {
@@ -250,7 +275,7 @@ describe('Start over', () => {
     fireEvent.change(within(dialog).getByLabelText('Your request'), { target: { value: '  ' } })
     fireEvent.click(within(dialog).getByRole('button', { name: 'Start over' }))
     expect(within(dialog).getByRole('alert')).toHaveTextContent('Write what the team should do.')
-    expect(h!.calls()).toEqual([])
+    expect(writes()).toEqual([])
   })
 })
 

@@ -34,10 +34,10 @@ import { makersOf, proofOf } from './proof'
 
 /** One file of the run: its name, who made it, who reads it, whether its checks passed, what can be done with it, and what is in it. */
 export function FileOpen({ file, doc, receipts, roomy }: { file: TreeFile; doc: DocRow | undefined; receipts: readonly Receipt[]; roomy: boolean }): ReactElement {
-  const { deptId, run, state, nest, go } = useRun()
+  const { deptId, run, state, nest, view, go } = useRun()
   const copies = copiesOf(doc)
   const [picked, setPicked] = useState(file.path)
-  const [mode, setMode] = useState<'read' | 'code' | 'changes' | 'proof'>('read')
+  const [mode, setMode] = useState<'read' | 'code' | 'changes' | 'proof'>(file.yours && view.at === 'changes' ? 'changes' : 'read')
   const { said, say } = useSaid()
 
   const at = copies.findIndex((c) => c.file === picked)
@@ -45,7 +45,7 @@ export function FileOpen({ file, doc, receipts, roomy }: { file: TreeFile; doc: 
   const kind = fileKind(picked)
   const isText = kind !== 'frame' && kind !== 'image' && kind !== 'download'
   const page = kind === 'frame', source = isText || page
-  const yours = file.yours && picked === file.path && isText
+  const yours = file.yours && picked === file.path && source
   const changes = yours || (source && at >= 0 && older !== undefined)
   // written again while it is open: its own time in the map, and each time that its builder stops for a moment
   const wrote = `${file.by?.flow?.files.find((f) => f.path === file.path)?.t ?? ''}|${state.calls.filter((c) => c.fn === file.by?.id).length}`
@@ -137,7 +137,10 @@ export function FileOpen({ file, doc, receipts, roomy }: { file: TreeFile; doc: 
       ) : changes && mode === 'changes' ? (
         <Compared key={picked} before={yours ? file.path : older!.file} after={yours ? null : picked} name={file.path} against={yours ? 'what the team saved' : older!.label} />
       ) : page && mode !== 'code' ? (
-        <PageFrame title={baseName(picked)} src={fileFrameSrc(deptId, picked, run)} reload={wrote} scripted={read.read.status === 'ready' && hasScripts(read.read.data)} />
+        <>
+          {yours && <p className="k-t13 k-m rf-said">This is the team’s page. Its code is as you changed it.</p>}
+          <PageFrame title={baseName(picked)} src={fileFrameSrc(deptId, picked, run)} reload={wrote} scripted={read.read.status === 'ready' && hasScripts(read.read.data)} />
+        </>
       ) : kind === 'image' ? (
         <FileImage src={fileSrc(deptId, picked, run)} file={picked} alt={baseName(picked)} />
       ) : kind === 'download' ? (

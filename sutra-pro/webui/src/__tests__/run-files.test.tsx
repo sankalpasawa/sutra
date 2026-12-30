@@ -268,6 +268,20 @@ describe('versions, and what you changed yourself', () => {
   })
 })
 
+describe('a page that you changed yourself', () => {
+  it('opens on the changes when the result leads there; the page is the team’s, and its code is yours', async () => {
+    boot(
+      { [read('app/page.html')]: plain('<h1>Hi</h1>\n'), [`GET /api/your-file?${D}&name=app%2Fpage.html`]: { text: '<h1>Hello</h1>\n' } },
+      { state: { status: 'waiting', outcome: 'Done', folder_changed: { folder: '/p', files: ['app/page.html'] } }, view: { file: 'app/page.html', at: 'changes' } },
+    )
+    expect(await screen.findByText('1 line added and 1 taken out, against what the team saved.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: 'Page' }))
+    expect(screen.getByText('This is the team’s page. Its code is as you changed it.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: 'Code' }))
+    expect(await screen.findByLabelText('Code', { selector: 'pre' })).toHaveTextContent('Hello')
+  })
+})
+
 describe('about the work', () => {
   it('Tests: each run with what it proved and how it ended; its workflow opens at the right', async () => {
     const page = boot({ [read('receipts.jsonl')]: plain(RECEIPTS) })

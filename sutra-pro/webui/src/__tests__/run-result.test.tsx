@@ -63,6 +63,13 @@ describe('one file', () => {
     expect(page.went).toEqual([{ tab: 'files', file: 'report.csv' }])
   })
 
+  it.each(['report.md', 'site/index.html'])('%s that you changed in the project folder since says so, and leads to the changes', async (path) => {
+    const page = boot(list([item(path)]), { [read(path)]: plain('Hello') }, { state: { status: 'waiting', outcome: 'Done', folder_changed: { folder: '/p', files: [path] } } })
+    expect(await screen.findByText(/^You changed this file since\./)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'See the changes' }))
+    expect(page.went).toEqual([{ tab: 'files', file: path, at: 'changes' }])
+  })
+
   it('a table, a kind that has no view here, and one that cannot be read', async () => {
     boot(list([item('rows.csv')]), { [read('rows.csv')]: plain('name\nAnn\n') })
     expect(await screen.findByRole('cell', { name: 'Ann' })).toBeInTheDocument()

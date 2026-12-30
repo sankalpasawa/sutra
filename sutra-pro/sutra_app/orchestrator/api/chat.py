@@ -75,7 +75,15 @@ def build_router() -> APIRouter:
         after: int = Query(0, ge=0, le=2**53 - 1, description="only messages with an id above this"),
         limit: int = Query(200, ge=1, le=500),
     ) -> RedactedJSONResponse:
-        found = await run_blocking(lambda: _store(request).messages(sid, after=after, limit=limit))
+        """The files of an owner's line say whether the store still has them (`kept`): only those can go with another request."""
+        store = getattr(services_of(request), "attachments", None)
+
+        def read() -> list[ChatMessageOut]:
+            page = _store(request).messages(sid, after=after, limit=limit)
+            for file in (f for m in page for f in m.attachments if store is not None):
+                file["kept"] = store.get(file["id"]) is not None
+            return page
+        found = await run_blocking(read)
         return respond(request, MessagePage(messages=found, next_after=found[-1].id if found else after))
 
     @router.get("/needs-you", summary="What waits for the owner")

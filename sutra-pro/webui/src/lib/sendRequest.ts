@@ -6,10 +6,14 @@ import { readBase64 } from '../api/newProject'
 
 const why = (err: unknown): string => (err instanceof Error ? err.message : '')
 
-/** Send a request to a project that exists: its files first, then its words. Throws one plain sentence when either did not arrive. */
-export async function sendRequest(project: { id: string; name: string }, text: string, files: ReadonlyArray<File>, usd: number | null): Promise<void> {
+/** Send a request to a project that exists: its files first (one that the server already holds goes by its id), then its words. Throws one plain sentence when either did not arrive. */
+export async function sendRequest(project: { id: string; name: string }, text: string, files: ReadonlyArray<File | FileCarry>, usd: number | null): Promise<void> {
   const refs: FileCarry[] = []
   for (const file of files) {
+    if (!(file instanceof File)) {
+      refs.push({ id: file.id, name: file.name })
+      continue
+    }
     try {
       const ref = await uploadAttachment(project.id, file.name, await readBase64(file))
       refs.push({ id: ref.id, name: ref.name || file.name })

@@ -41,12 +41,12 @@ export function ResultView(): ReactElement {
 
 /** Files beside each other, each by its own name first, then its folder and what the team calls it. Each opens on the Files tab. */
 function Several({ files, label }: { files: readonly RunFile[]; label: string }): ReactElement {
-  const { go } = useRun()
+  const { go, state } = useRun()
   return (
     <section aria-label={label} className="rr-files">
       {files.map((f) => {
         const own = baseName(f.file), folder = f.file.slice(0, -own.length - 1)
-        return <ListRow key={f.file} sign={<Icon name={fileKind(f.file) === 'image' ? 'image' : 'file'} size={16} />} head={own} sub={[folder && `in ${folder}`, f.name !== f.file && f.name !== own ? f.name : ''].filter(Boolean).join(', ') || undefined} onOpen={() => go({ tab: 'files', file: f.file })} />
+        return <ListRow key={f.file} sign={<Icon name={fileKind(f.file) === 'image' ? 'image' : 'file'} size={16} />} head={own} sub={[folder && `in ${folder}`, f.name !== f.file && f.name !== own ? f.name : '', state.folderChanged?.files.includes(f.file) ? 'you changed it since' : ''].filter(Boolean).join(', ') || undefined} onOpen={() => go({ tab: 'files', file: f.file })} />
       })}
     </section>
   )

@@ -2,6 +2,8 @@
 without a token, redaction, `GET /api/atoms/log` in seq order."""
 import json
 from datetime import datetime
+from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from fastapi import FastAPI
@@ -105,6 +107,15 @@ def test_messages_come_as_a_page_with_a_cursor(client, world):
     assert [m["id"] for m in part["messages"]] == ids[2:4] and part["next_after"] == ids[3]
     empty = client.get(f"/api/chats/{sid}/messages", params={"after": ids[-1]}).json()
     assert empty == {"messages": [], "next_after": ids[-1]}
+
+
+def test_a_file_of_the_owners_line_says_whether_it_is_still_kept(client, world, monkeypatch):
+    kept, gone = "a" * 64, "b" * 64
+    monkeypatch.setattr(client.app.state.services, "attachments", SimpleNamespace(get=lambda i: Path("x") if i == kept else None), raising=False)
+    sid = world.session_of["web"]
+    say(world, sid, "with files", at=100, attachments=[{"id": kept, "name": "plan.md"}, {"id": gone, "name": "old.pdf"}])
+    files = client.get(f"/api/chats/{sid}/messages").json()["messages"][0]["attachments"]
+    assert [(f["name"], f["kept"]) for f in files] == [("plan.md", True), ("old.pdf", False)]
 
 
 def test_message_query_limits_and_unknown_sessions(client, world):
