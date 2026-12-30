@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { answerQuestion, cardOptions, decide, mapHeadsUp, mapNeedsYou, optionText, questionBody, retryTask } from '../api/attention'
 import { errorEnvelope } from '../test/liveHarness'
 import { change, closeAttention, finished, openAttention, posts, question, stopped } from '../test/openAttention'
@@ -28,7 +28,7 @@ describe('the rows of the wire', () => {
     expect(mapNeedsYou({ message_id: 1, session_id: 's', kind: 'weird', dept_id: 'd', asked_at: '' })).toMatchObject({ kind: 'question', deptName: 'd' })
   })
   it('a permission of a project carries where it is answered', () => {
-    expect(mapNeedsYou(permission() as never).approval).toEqual({ projectId: PROJECT, title: 'Close the books', approvalId: 'apr_1', about: 'connector', item: '' })
+    expect(mapNeedsYou(permission() as never).approval).toEqual({ projectId: PROJECT, title: 'Close the books', approvalId: 'apr_1', about: 'connector', item: '', step: '', until: '', late: false })
   })
   it('a finished step keeps its project, an ordinary run has none, and a stopped one keeps what it had asked', () => {
     expect(mapHeadsUp(finished(1, { project_id: PROJECT }) as never).projectId).toBe(PROJECT)
@@ -47,7 +47,7 @@ describe('the rows of the wire', () => {
 })
 
 describe('the writes', () => {
-  const sent = async (act: () => Promise<void>): Promise<[string, unknown]> => {
+  const sent = async (act: () => Promise<unknown>): Promise<[string, unknown]> => {
     const f = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}) })
     vi.stubGlobal('fetch', f)
     try {
@@ -60,7 +60,7 @@ describe('the writes', () => {
     }
   }
   const at = { sessionId: 'cs_org', messageId: 70 }
-  const of = (about: string, item = '') => ({ ...at, approval: { projectId: PROJECT, title: '', approvalId: 'apr_1', about, item } })
+  const of = (about: string, item = '') => ({ ...at, approval: { projectId: PROJECT, title: '', approvalId: 'apr_1', about, item, step: '', until: '', late: false } })
 
   it('a question is answered in its own chat, and the answer names it', async () => {
     expect(await sent(() => answerQuestion({ sessionId: 'cs_dept_inbox', messageId: 42 }, 'Option 2'))).toEqual(['/api/chats/cs_dept_inbox/messages', { text: 'Option 2', answers: 42 }])
@@ -96,6 +96,23 @@ describe('answering on the page', () => {
     expect(screen.getByRole('heading', { level: 1, name: '1 thing needs you.' })).toBeInTheDocument()
     expect(screen.getByText('Your answer is with the team. Inbox digest goes on.')).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'The open one' })).toHaveFocus()
+  })
+
+  it('the line of what goes on leaves when the same project asks again, and when another one is opened', async () => {
+    let needs = [question(), change(), question({ message_id: 44, dept_id: 'reports', dept_name: 'Reports', text: 'Which week?', options: ['This', 'Last'] })]
+    const h = await openAttention(() => needs, [], { 'POST /api/chats/cs_dept_inbox/messages': () => ((needs = needs.filter((n) => n.dept_id !== 'inbox')), {}) }, '/attention?open=q42')
+    const goesOn = (): HTMLElement | null => screen.queryByText('Your answer is with the team. Inbox digest goes on.')
+    fireEvent.click(await screen.findByRole('radio', { name: /Take it as it is/ }))
+    press('Answer')
+    await waitFor(() => expect(goesOn()).toBeInTheDocument())
+    needs = [...needs, question({ message_id: 45, text: 'And now?', options: ['Yes', 'No'] })]
+    await act(async () => h.emit('needs_you.changed', {}))
+    await waitFor(() => expect(goesOn()).toBeNull())
+    needs = needs.filter((n) => n.message_id !== 45)
+    await act(async () => h.emit('needs_you.changed', {}))
+    await waitFor(() => expect(goesOn()).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: /^needs you Which week/ }))
+    expect(goesOn()).toBeNull()
   })
 
   it('the number keys choose and Enter answers', async () => {

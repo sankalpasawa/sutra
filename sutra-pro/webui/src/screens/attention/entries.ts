@@ -1,4 +1,4 @@
-import { questionBody } from '../../api/attention'
+import { cardOptions, questionBody, raiseFromText } from '../../api/attention'
 import type { HeadsUpRow, NeedsYouItem } from '../../api/attention'
 import type { LimitNews } from '../../api/limits'
 import type { Result } from '../../api/results'
@@ -34,6 +34,25 @@ export const LIMIT_KEY = 'limit'
 /** Who asks: the project, the plan that wants a permission, or the company for a change of its teams. */
 export const askedBy = (i: NeedsYouItem): string => i.approval?.title || i.deptName || (i.kind === 'approval' ? 'Agent Org' : 'A project')
 
+/** It asks for money: the card then offers an amount of your own as well. */
+export const asksMoney = (i: NeedsYouItem): boolean => i.kind === 'question' && raiseFromText(i.text) !== null
+/** How many answers its card has, each with a number. */
+export const choices = (i: NeedsYouItem): number => cardOptions(i).length + (asksMoney(i) ? 1 : 0)
+
+/** How a project went on after your answer to it (`decide`). */
+const AFTER: Record<string, string> = {
+  awaiting_approval: 'waits for another answer of yours.',
+  stopped: 'is stopped.',
+  failed: 'could not be finished.',
+  done: 'is finished.',
+  done_with_open_items: 'is finished, with something left open.',
+}
+/** What your answer came to, for the line under the headline. */
+export function answered(i: NeedsYouItem, after: string): string {
+  if (i.kind === 'approval') return 'Your answer is with the Chief of Staff.'
+  return `Your answer is with the team. ${askedBy(i)} ${AFTER[after] ?? 'goes on.'}`
+}
+
 /** Where the thing that a question is about can be seen. */
 export function askedAt(i: NeedsYouItem): string {
   if (i.approval) return routeOfRef({ projectId: i.approval.projectId })
@@ -47,9 +66,19 @@ export function askLine(i: NeedsYouItem): string {
 }
 
 const APP_CLOSED = /^the app was closed/i
+/** A project that ended because its question had no answer in time, in the words the server writes (nodes_store.py `GATE_REFUSED_…`). */
+const UNANSWERED: ReadonlyArray<readonly [RegExp, string]> = [
+  [/^the computer went to sleep before you answered/i, 'the computer went to sleep before you answered'],
+  [/^Sutra was closed before you answered/i, 'Sutra Pro was closed before you answered'],
+  [/^not approved: the question ran out of time/i, 'nobody answered its question for a day'],
+]
+/** What was in the way of an answer to the whole project; undefined when it stopped for another reason. */
+export const unanswered = (row: HeadsUpRow): string | undefined => UNANSWERED.find(([words]) => words.test(row.outcome))?.[1]
 
 /** Why a run stopped, in the words of its record. */
 export function whyStopped(row: HeadsUpRow): string {
+  const missed = unanswered(row)
+  if (missed) return `It was stopped: ${missed}`
   if (SIGNED_OUT.test(row.outcome)) return `It stopped: ${/codex/i.test(row.outcome) ? 'Codex' : 'Claude'} was signed out`
   if (APP_CLOSED.test(row.outcome) || /when the app closed$/.test(row.text)) return 'It stopped: the app was closed'
   return row.status === 'crashed' ? 'Something went wrong, and it stopped' : 'It stopped before it was finished'

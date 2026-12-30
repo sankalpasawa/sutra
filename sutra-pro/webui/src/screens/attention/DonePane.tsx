@@ -2,7 +2,7 @@ import type { ReactElement } from 'react'
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { fetchRunDiagnostic } from '../../api/diagnostics'
-import { saveAsRecipe } from '../../api/recipes'
+import { fetchRecipes, saveAsRecipe } from '../../api/recipes'
 import { fetchDecisions } from '../../api/runPanels'
 import type { Decision } from '../../api/runPanels'
 import { Button, LinkButton } from '../../components/ui/Button'
@@ -19,7 +19,7 @@ const FEW = 5
 /** Finished work: what came out, what the team settled without asking, and a box to start again from it. */
 export function DonePane({ done, onStarted }: { done: Finished; onStarted: (words: string) => void }): ReactElement {
   const { result: r } = done
-  const { usd, seconds, decisions } = useMore(done)
+  const { usd, seconds, recipe, decisions } = useMore(done)
   const passed = r?.asked ?? r?.workflows
   const facts = [
     r && `${r.parts.map((p) => p.label).join(', ')}, ${r.fileCount} ${r.fileCount === 1 ? 'file' : 'files'}.`,
@@ -37,7 +37,7 @@ export function DonePane({ done, onStarted }: { done: Finished; onStarted: (word
         {facts.join(' ')}
         {done.withOpen && ' Something was left open: its page says what.'}
       </p>
-      <Doors done={done} />
+      <Doors done={done} recipe={recipe} />
       {decisions.length > 0 && (
         <section className="at-decided" aria-label="What the team decided">
           <h3 className="k-t14 k-b6">What the team decided without asking</h3>
@@ -57,14 +57,23 @@ export function DonePane({ done, onStarted }: { done: Finished; onStarted: (word
   )
 }
 
-/** What the list does not carry: the money, the time, and what the team settled itself. Each is left out when it cannot be read. */
-function useMore({ taskId, deptId, result }: Finished): { usd: number | null; seconds: number | null; decisions: Decision[] } {
-  const [more, setMore] = useState<{ usd: number | null; seconds: number | null; decisions: Decision[] }>({ usd: null, seconds: null, decisions: [] })
+interface More {
+  usd: number | null
+  seconds: number | null
+  /** The name of the recipe that its request began with. */
+  recipe: string | null
+  decisions: Decision[]
+}
+const OF_RECIPE = /^Use my recipe “([^”]+)”/
+
+/** What the list does not carry: the money, the time, its recipe, and what the team settled itself. Each is left out when it cannot be read. */
+function useMore({ taskId, deptId, result }: Finished): More {
+  const [more, setMore] = useState<More>({ usd: null, seconds: null, recipe: null, decisions: [] })
   const run = result?.run
   useEffect(() => {
     let alive = true
     fetchRunDiagnostic(taskId).then(
-      (d) => alive && setMore((m) => ({ ...m, usd: d.totals?.usd ?? null, seconds: d.totals?.wall_seconds ?? null })),
+      (d) => alive && setMore((m) => ({ ...m, usd: d.totals?.usd ?? null, seconds: d.totals?.wall_seconds ?? null, recipe: OF_RECIPE.exec(d.run?.request ?? '')?.[1] ?? null })),
       () => undefined,
     )
     fetchDecisions(deptId, run).then(
@@ -78,20 +87,29 @@ function useMore({ taskId, deptId, result }: Finished): { usd: number | null; se
   return more
 }
 
-function Doors({ done }: { done: Finished }): ReactElement {
+function Doors({ done, recipe }: { done: Finished; recipe: string | null }): ReactElement {
   const navigate = useNavigate()
   const [busy, setBusy] = useState(false)
   const [refused, setRefused] = useState('')
-  const recipe = async (projectId: string): Promise<void> => {
+  const go = async (act: () => Promise<void>): Promise<void> => {
     setBusy(true)
     setRefused('')
     try {
-      const draft = await saveAsRecipe(projectId)
-      navigate('/recipes', { state: { recipeDraft: draft, recipeDraftFrom: done.title } })
+      await act()
     } catch (err) {
       setRefused(errorWords(err))
       setBusy(false)
     }
+  }
+  const openRecipe = async (): Promise<void> => {
+    const { own, starters } = await fetchRecipes(false)
+    const kept = [...own, ...starters].find((r) => r.title === recipe)
+    if (!kept) throw new Error(`No recipe is called “${recipe}” any more.`)
+    navigate(`/recipes?recipe=${encodeURIComponent(kept.id)}`)
+  }
+  const saveRecipe = async (projectId: string): Promise<void> => {
+    const draft = await saveAsRecipe(projectId)
+    navigate('/recipes', { state: { recipeDraft: draft, recipeDraftFrom: done.title } })
   }
   return (
     <>
@@ -99,10 +117,16 @@ function Doors({ done }: { done: Finished }): ReactElement {
         <LinkButton look="primary" to={done.projectId ? projectRoute(done.projectId, { tab: 'result' }) : teamRoute(done.deptId, { run: done.result?.run, tab: 'result' })}>
           Open the result
         </LinkButton>
-        {done.projectId && (
-          <Button icon="recipe" disabled={busy} onClick={() => void recipe(done.projectId!)}>
-            Save as a recipe
+        {recipe ? (
+          <Button icon="recipe" disabled={busy} onClick={() => void go(openRecipe)}>
+            Its recipe
           </Button>
+        ) : (
+          done.projectId && (
+            <Button icon="recipe" disabled={busy} onClick={() => void go(() => saveRecipe(done.projectId!))}>
+              Save as a recipe
+            </Button>
+          )
         )}
       </div>
       {refused && (

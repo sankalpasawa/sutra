@@ -57,6 +57,11 @@ export interface ProjectApproval {
   approvalId: string
   about: string
   item: string
+  /** The team whose step asks; '' when it is asked for the whole project. */
+  step: string
+  /** Without an answer until then it is a no, and the whole project stops; with `late` only the steps that need it are left out. */
+  until: string
+  late: boolean
 }
 
 /** One project an approval would start: the change's ref and the name it suggests
@@ -80,7 +85,7 @@ interface NeedsYouOut {
   stale?: boolean
   change_id?: string | null
   adds?: Array<{ ref?: string; name?: string }>
-  approval?: { project_id?: string; title?: string; approval_id?: string; about?: string; item?: string } | null
+  approval?: { project_id?: string; title?: string; approval_id?: string; about?: string; item?: string; step?: string; until?: string; late?: boolean } | null
 }
 
 const NEEDS_KINDS: NeedsYouKind[] = ['question', 'approval', 'node_approval']
@@ -105,7 +110,7 @@ export function mapNeedsYou(r: NeedsYouOut): NeedsYouItem {
     changeId: r.change_id ?? null,
     ...(adds.length > 0 ? { adds } : {}),
     ...(r.approval?.project_id && r.approval.approval_id
-      ? { approval: { projectId: r.approval.project_id, title: r.approval.title ?? '', approvalId: r.approval.approval_id, about: r.approval.about ?? '', item: r.approval.item ?? '' } }
+      ? { approval: { projectId: r.approval.project_id, title: r.approval.title ?? '', approvalId: r.approval.approval_id, about: r.approval.about ?? '', item: r.approval.item ?? '', step: r.approval.step ?? '', until: r.approval.until ?? '', late: r.approval.late === true } }
       : {}),
   }
 }
@@ -230,13 +235,15 @@ export async function answerQuestion({ sessionId, messageId }: Pick<NeedsYouItem
 }
 
 /** Answers an approval with one of its options, on the route that takes it: a project's permission has its own, a change of the Agent Org is a
- *  choice in the company's chat. */
-export async function decide(item: Pick<NeedsYouItem, 'sessionId' | 'messageId' | 'approval'>, option: string): Promise<void> {
+ *  choice in the company's chat. It gives back how the project stands now, '' when no project was asked for. */
+export async function decide(item: Pick<NeedsYouItem, 'sessionId' | 'messageId' | 'approval'>, option: string): Promise<string> {
   const a = item.approval
-  if (!a) await api.post(`/api/chats/${encodeURIComponent(item.sessionId)}/messages`, { text: option, choice: { message_id: item.messageId, option } })
-  else if (option === 'check_again') await systemCheck(a.projectId, a.item)
-  else if (option === 'skip') await systemSkip(a.projectId, a.item)
-  else await answerApproval(a.projectId, a.approvalId, option as ApprovalDecision)
+  if (!a) {
+    await api.post(`/api/chats/${encodeURIComponent(item.sessionId)}/messages`, { text: option, choice: { message_id: item.messageId, option } })
+    return ''
+  }
+  const after = await (option === 'check_again' ? systemCheck(a.projectId, a.item) : option === 'skip' ? systemSkip(a.projectId, a.item) : answerApproval(a.projectId, a.approvalId, option as ApprovalDecision))
+  return after?.project?.status ?? ''
 }
 
 /** The work of a stopped run once more, from the start. */

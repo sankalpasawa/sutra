@@ -42,18 +42,18 @@ export function whyNoWords(status: string, atWork: boolean, archived: boolean, n
   return `${name} is not at work now. You can ask it for a change when the whole project is finished.`
 }
 
-/** The owner's word for each decision token (project_view.js ANSWERS). */
+/** The owner's word for each decision token. */
 export const ANSWERS: Record<string, string> = {
-  allow_once: 'Allow once',
-  allow_project: 'Allow for this project',
+  allow_once: 'Yes, this once',
+  allow_project: 'Yes, always in this project',
   deny: 'No',
   check_again: 'Check again',
-  skip: 'Skip',
+  skip: 'Go on without it',
 }
-/** The reviewer's "send the steps back?" question answers differently (D393). */
-export const REVIEW_ANSWERS: Record<string, string> = {
-  allow_once: 'Send them back',
-  deny: 'Leave as it is',
+/** Two questions are not about a permission: the reviewer's "send the steps back?" (D393), and whether work outside its place is kept. */
+export const ANSWERS_OF: Record<string, Record<string, string>> = {
+  review: { allow_once: 'Send them back', deny: 'Leave as it is' },
+  scope_violation: { allow_once: 'Keep it', deny: 'Set it aside' },
 }
 
 export const POLICY_WORDS: Record<string, string> = {

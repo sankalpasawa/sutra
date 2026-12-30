@@ -1,5 +1,6 @@
 import type { NeedsYouItem } from '../../api/attention'
 import type { ProjectSnapshot, SystemPermissionCardWire } from '../../api/project'
+import type { Limit } from '../../components/ask/Deadline'
 import { under } from './projectNest'
 import { FINAL, clean } from './projectText'
 import type { TeamRead } from './useTeams'
@@ -14,6 +15,8 @@ export interface ProjectAsk {
   /** What the question card draws; null for a permission of the computer, which has steps to follow instead. */
   item: NeedsYouItem | null
   system: SystemPermissionCardWire | null
+  /** Until when a permission waits; undefined for a team's question, which waits for ever. */
+  limit?: Limit
 }
 
 const item = (kind: NeedsYouItem['kind'], n: number, text: string, options: string[], more: Partial<NeedsYouItem>): NeedsYouItem => ({
@@ -26,6 +29,11 @@ const ANSWERABLE: readonly string[] = ['allow_once', 'allow_project', 'deny']
 function firstOf(s: ProjectSnapshot, approval: string): string {
   const row = (s.approvals ?? []).find((a) => a.id === approval), held = row?.request?.nodes
   return row?.node_id || (Array.isArray(held) ? clean(held[0]) : '')
+}
+
+function limitOf(s: ProjectSnapshot, approval: string, about: string): Limit | undefined {
+  const row = (s.approvals ?? []).find((a) => a.id === approval)
+  return row?.expires_at ? { about, until: row.expires_at, late: Boolean(row.request?.late) } : undefined
 }
 
 /** Everything of a project that waits for you, the teams' questions first. A project that is over asks nothing any more. */
@@ -45,10 +53,11 @@ export function asksOf(s: ProjectSnapshot, teams: ReadonlyMap<string, TeamRead>)
       step: c.node_id ?? '',
       flow: '',
       // a permission has no message in a chat: its place in the list tells two of them apart
-      item: item('node_approval', -1 - i, c.question, c.options.filter((o) => ANSWERABLE.includes(o)), { approval: { projectId: id, title, approvalId: c.approval_id, about: c.kind, item: c.item ?? '' } }),
+      item: item('node_approval', -1 - i, c.question, c.options.filter((o) => ANSWERABLE.includes(o)), { approval: { projectId: id, title, approvalId: c.approval_id, about: c.kind, item: c.item ?? '', step: '', until: c.expires_at ?? '', late: false } }),
       system: null,
+      limit: limitOf(s, c.approval_id, c.kind),
     })),
-    ...(s.system_cards ?? []).map((c): ProjectAsk => ({ key: `s${c.approval_id}`, step: firstOf(s, c.approval_id), flow: '', item: null, system: c })),
+    ...(s.system_cards ?? []).map((c): ProjectAsk => ({ key: `s${c.approval_id}`, step: firstOf(s, c.approval_id), flow: '', item: null, system: c, limit: limitOf(s, c.approval_id, 'system') })),
   ]
 }
 

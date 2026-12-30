@@ -38,6 +38,43 @@ describe('the list', () => {
     expect(where()).toBe('/attention?open=q60')
   })
 
+  it('the arrows turn the page of finished work, and a link opens the page that holds its line', async () => {
+    const work = Array.from({ length: 11 }, (_, i) => finished(i + 1))
+    await openAttention([], work, {}, `/attention?open=ttsk_${'8'.padStart(12, '0')}`)
+    const nav = await list()
+    const shown = (): string[] => within(nav).getAllByText(/^Work \d+$/).map((e) => e.textContent ?? '')
+    const marked = (): string | undefined => within(nav).getAllByRole('button', { pressed: true })[0]?.textContent ?? undefined
+    expect(shown()).toHaveLength(8)
+    fireEvent.keyDown(document.body, { key: 'ArrowDown' })
+    expect(shown()).toEqual(['Work 9', 'Work 10', 'Work 11'])
+    expect(marked()).toContain('Work 9')
+    fireEvent.keyDown(document.body, { key: 'ArrowUp' })
+    expect(shown()).toHaveLength(8)
+    expect(marked()).toContain('Work 8')
+    closeAttention()
+    document.body.replaceChildren()
+    await openAttention([], work, {}, `/attention?open=ttsk_${'10'.padStart(12, '0')}`)
+    expect(within(await list()).getByRole('button', { pressed: true })).toHaveTextContent('Work 10')
+  })
+
+  it('what was put aside is walked only while its group is open; a link to one of them opens the group', async () => {
+    const letBe = (): void => localStorage.setItem('sutra.attention.dismissed', JSON.stringify(['tsk_0a1b2c3d4e5f']))
+    letBe()
+    await openAttention([question()], [stopped()])
+    await list()
+    fireEvent.keyDown(document.body, { key: 'ArrowDown' })
+    expect(where()).toBe('/attention?open=q42')
+    fireEvent.click(screen.getByRole('button', { name: /Put aside/ }))
+    fireEvent.keyDown(document.body, { key: 'ArrowDown' })
+    expect(where()).toBe('/attention?open=ttsk_0a1b2c3d4e5f')
+    closeAttention()
+    document.body.replaceChildren()
+    letBe()
+    await openAttention([question()], [stopped()], {}, '/attention?open=ttsk_0a1b2c3d4e5f')
+    await list()
+    expect(screen.getByRole('button', { name: /Put aside/ })).toHaveAttribute('aria-expanded', 'true')
+  })
+
   it('the arrows stay with a field that has the focus', async () => {
     await openAttention([question(), change()], [])
     await list()

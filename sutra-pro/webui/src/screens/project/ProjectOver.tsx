@@ -1,24 +1,23 @@
 import { useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { deptsOf, startProject } from '../../api/project'
+import type { ProjectSnapshot } from '../../api/project'
 import { Button, LinkButton } from '../../components/ui/Button'
 import { Confirm, Dialog } from '../../components/ui/Dialog'
 import { Field } from '../../components/ui/controls'
 import { errorWords } from '../../hooks/useNeedsAnswers'
 import { agentOrgRoute } from '../../lib/routes'
 import { useGate } from '../start/useGate'
-import { useProject } from './ProjectContext'
 
 const newId = (): string => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, '0')).join('')
 
 /** "Start over?" with the request in it, to be sent again as it is or changed. The company plans it as a new project, with the same budget; this one stays. */
-export function ProjectOver({ onClose }: { onClose: () => void }): ReactElement {
-  const { snapshot: { project, request }, steps } = useProject()
+export function ProjectOver({ snapshot: { project, request, nodes }, onClose }: { snapshot: ProjectSnapshot; onClose: () => void }): ReactElement {
   const [text, setText] = useState(request ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [sent, setSent] = useState(false)
-  const depts = deptsOf(steps)
+  const depts = deptsOf(nodes)
   // the same press twice is one request
   const client = useRef(newId())
   const { pass, gate } = useGate()

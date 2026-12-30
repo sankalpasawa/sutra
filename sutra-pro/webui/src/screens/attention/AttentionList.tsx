@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import type { ReactElement } from 'react'
 import { Button } from '../../components/ui/Button'
 import { Disclosure } from '../../components/ui/Disclosure'
@@ -13,13 +14,32 @@ import type { AttentionList as Lists } from './useAttentionList'
 /** Finished work on one page of its group. */
 const FINISHED_PAGE = 8
 
-/** Everything that stands on Attention, one line each; the open one is marked. */
-export function AttentionList({ lists, open, onOpen, offer }: { lists: Lists; open: string | undefined; onOpen: (key: string) => void; offer: { enable: () => void; decline: () => void } | null }): ReactElement {
+interface Props {
+  lists: Lists
+  open: string | undefined
+  onOpen: (key: string) => void
+  /** The group of what was put aside is open. */
+  asideOpen: boolean
+  onAside: (open: boolean) => void
+  offer: { enable: () => void; decline: () => void } | null
+}
+
+/** Everything that stands on Attention, one line each; the open one is marked, and its page, its group and its line come into view. */
+export function AttentionList({ lists, open, onOpen, asideOpen, onAside, offer }: Props): ReactElement {
   const { asks, headsUp, finished, aside, elapsedMs } = lists
   const paged = usePagedList({ total: finished.length, defaultSize: FINISHED_PAGE, mode: 'state' })
+  const list = useRef<HTMLElement>(null)
+  const at = finished.findIndex((e) => e.key === open)
+  useEffect(() => {
+    if (at >= 0) paged.setPage(Math.floor(at / FINISHED_PAGE) + 1)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when another one opens: new work above it, or a page turned by hand, moves nothing
+  }, [open, at >= 0])
+  useEffect(() => {
+    list.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView?.({ block: 'nearest' })
+  }, [open, paged.page, asideOpen])
   const line = (e: Entry): ReactElement => <Line key={e.key} entry={e} on={e.key === open} elapsedMs={elapsedMs} onOpen={() => onOpen(e.key)} />
   return (
-    <nav className="at-list" aria-label="What is on Attention">
+    <nav ref={list} className="at-list" aria-label="What is on Attention">
       {asks.length > 0 && <GroupHead n={asks.length}>Needs you</GroupHead>}
       {asks.map(line)}
       {headsUp.length > 0 && <GroupHead n={headsUp.length}>Heads up</GroupHead>}
@@ -33,7 +53,7 @@ export function AttentionList({ lists, open, onOpen, offer }: { lists: Lists; op
       )}
       {aside.length > 0 && (
         <div className="at-aside">
-          <Disclosure title="Put aside" meta={aside.length}>
+          <Disclosure title="Put aside" meta={aside.length} open={asideOpen} onOpenChange={onAside} reveal={aside.some((e) => e.key === open)}>
             <p className="k-t13 k-m">You let them be. Nothing works on them any more.</p>
             {aside.map(line)}
           </Disclosure>

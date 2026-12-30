@@ -254,9 +254,12 @@ export const answerApproval = (
 ): Promise<ProjectSnapshot> =>
   api.post<ProjectSnapshot>(`/api/projects/${enc(id)}/approvals/${enc(approvalId)}`, { decision })
 
-/** POST /api/projects/{id}/system/{item}/check {} — the computer is asked again. */
-export const systemCheck = (id: string, item: string): Promise<ProjectSnapshot> =>
-  api.post<ProjectSnapshot>(`/api/projects/${enc(id)}/system/${enc(item)}/check`, {})
+/** POST /api/projects/{id}/system/{item}/check {} — the computer is asked again. While it still says no the question stays, and this throws. */
+export async function systemCheck(id: string, item: string): Promise<ProjectSnapshot> {
+  const after = await api.post<ProjectSnapshot>(`/api/projects/${enc(id)}/system/${enc(item)}/check`, {})
+  if ((after?.system_cards ?? []).some((c) => c.item === item)) throw new Error('This computer does not allow it yet. Follow the steps, then check again.')
+  return after
+}
 
 /** POST /api/projects/{id}/system/{item}/skip {} — cancel only the steps that need it. */
 export const systemSkip = (id: string, item: string): Promise<ProjectSnapshot> =>

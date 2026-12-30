@@ -1,23 +1,30 @@
 import type { ReactElement, ReactNode } from 'react'
 import { useEffect, useState } from 'react'
-import { raiseFromText } from '../../api/attention'
 import type { NeedsYouItem } from '../../api/attention'
+import { fetchImpact } from '../../api/org'
 import { fetchProjectSnapshot } from '../../api/project'
 import type { Outbox } from '../../api/teamDocs'
+import { Deadline } from '../../components/ask/Deadline'
 import { NeedsQuestion } from '../../components/ask/NeedsQuestion'
+import { Button } from '../../components/ui/Button'
 import { Kbd } from '../../components/ui/controls'
 import { Wf } from '../../components/ui/lists'
+import { Mark } from '../../components/ui/Mark'
 import type { CardHandlers } from '../../hooks/useNeedsAnswers'
-import { askedAt, askedBy } from './entries'
+import { useRead } from '../team/side/useRead'
+import { askedAt, askedBy, asksMoney } from './entries'
 import { useRunFacts } from './useRunFacts'
 
 const usd = (n: number): string => `$${n.toFixed(2)}`
 
-/** One open question with everything there is to decide it by, and under it what your answer sets going. */
+/** One open question with everything there is to decide it by, and under it what your answer sets going. Nothing is chosen for you before the run was read:
+ *  a yes that sends something is never one press away while nobody can say who gets it. */
 export function AskPane({ item, card, onLater }: { item: NeedsYouItem; card: CardHandlers; onLater?: () => void }): ReactElement {
-  const facts = useRunFacts(item.kind === 'question' ? item.deptId : null)
-  const by = askedBy(item)
-  const money = raiseFromText(item.text) !== null
+  const { facts, failed, again } = useRunFacts(item.kind === 'question' ? item.deptId : null)
+  const impact = useRead(async () => (item.changeId ? fetchImpact(item.changeId) : null), item.changeId ?? '')
+  const by = askedBy(item), permission = item.approval
+  const box = facts?.outbox && facts.outbox !== 'unread' ? facts.outbox : null
+  const yes = impact.read.status === 'ready' ? impact.read.data : null
   return (
     <>
       <NeedsQuestion
@@ -25,6 +32,7 @@ export function AskPane({ item, card, onLater }: { item: NeedsYouItem; card: Car
         big
         from={
           <>
+            {permission?.step && `${permission.step}, a step of `}
             {by}
             {facts?.waits && (
               <>
@@ -35,27 +43,49 @@ export function AskPane({ item, card, onLater }: { item: NeedsYouItem; card: Car
         }
         show={{ to: askedAt(item) }}
         sending={card.answer}
+        unsure={item.kind === 'question' && item.deptId !== null && (!facts || facts.outbox === 'unread')}
+        noYes={yes?.refused}
         onOption={card.onOption}
         onDecide={card.onDecide}
         onSend={card.onSend}
         onLater={onLater}
       >
-        {item.approval?.about === 'system' && <Steps projectId={item.approval.projectId} item={item.approval.item} />}
-        {facts?.outbox && <GoesOut box={facts.outbox} />}
+        {permission?.about === 'system' && <Steps projectId={permission.projectId} item={permission.item} />}
+        {box && <GoesOut box={box} />}
+        {failed && <Unread text="What the team is doing could not be read." onAgain={again} />}
+        {facts?.outbox === 'unread' && <Unread text="Who gets it could not be read." onAgain={again} />}
+        {impact.read.status === 'failed' && <Unread text="What a yes does could not be read." onAgain={impact.again} />}
+        {yes && yes.lines.length > 0 && (
+          <section className="at-out" aria-label={yes.refused ? 'Why it cannot be done now' : 'What a yes does'}>
+            <ul>
+              {yes.lines.map((l) => (
+                <li key={l} className="k-wrap">
+                  {l}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </NeedsQuestion>
       <Then>
-        {facts?.outbox ? (
+        {box ? (
           <>
-            <b>When you say yes:</b> {facts.outbox.total === 1 ? 'one message goes' : `${facts.outbox.total} messages go`} out. Until then nothing leaves this computer.
+            <b>When you say yes:</b> {box.total === 1 ? 'one message goes' : `${box.total} messages go`} out. Until then nothing leaves this computer.
           </>
-        ) : money && facts?.usd ? (
+        ) : facts?.outbox === 'unread' ? (
+          <>
+            <b>When you say yes:</b> messages go out. Look at who gets them first. Until then nothing leaves this computer.
+          </>
+        ) : asksMoney(item) && facts?.usd ? (
           <>
             <b>Spent so far:</b> {usd(facts.usd.used)}
             {facts.usd.limit !== null && ` of ${usd(facts.usd.limit)}`}, at API prices. Nothing is billed.
           </>
-        ) : item.approval ? (
+        ) : permission ? (
+          <Deadline of={permission} />
+        ) : yes?.refused ? (
           <>
-            <b>When you answer:</b> {by} goes on.
+            <b>It cannot be done as things are.</b> “No” puts the question away, and nothing changes.
           </>
         ) : item.kind === 'approval' ? (
           <>
@@ -71,26 +101,31 @@ export function AskPane({ item, card, onLater }: { item: NeedsYouItem; card: Car
   )
 }
 
+const Unread = ({ text, onAgain }: { text: string; onAgain: () => void }): ReactElement => (
+  <p className="k-row k-t14 at-unread" role="alert">
+    <Mark state="stop" size={15} />
+    <span className="k-gr">{text}</span>
+    <Button small onClick={onAgain}>
+      Try again
+    </Button>
+  </p>
+)
+
 const Then = ({ children }: { children: ReactNode }): ReactElement => <p className="k-cd k-t13 k-f2 at-then">{children}</p>
 
-/** The keys that work on this page: `options` is how many the open question has, null when no question is open. */
+/** The keys that work on this page: `options` is how many the open question has, null when no question is open. Enter answers what you chose or wrote, and no
+ *  suggestion. */
 export const Keys = ({ options }: { options: number | null }): ReactElement => (
   <p className="k-row k-t12 k-m at-keys">
     <Kbd>↑</Kbd>
     <Kbd>↓</Kbd>
     <span>another one{options !== null && ','}</span>
-    {options !== null && options > 0 && (
-      <>
-        {Array.from({ length: Math.min(options, 9) }, (_, i) => (
-          <Kbd key={i}>{i + 1}</Kbd>
-        ))}
-        <span>choose,</span>
-      </>
-    )}
+    {options !== null && options > 0 && Array.from({ length: Math.min(options, 9) }, (_, i) => <Kbd key={i}>{i + 1}</Kbd>)}
     {options !== null && (
       <>
+        <span>{options > 0 ? 'choose, then' : 'write, then'}</span>
         <Kbd>Enter</Kbd>
-        <span>answer</span>
+        <span>answers</span>
       </>
     )}
   </p>

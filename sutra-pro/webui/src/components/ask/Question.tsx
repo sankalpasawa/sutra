@@ -16,6 +16,8 @@ export interface QuestionOption {
   note?: ReactNode
   /** The team suggests this one: it is chosen when the card opens. */
   suggested?: boolean
+  /** It cannot be chosen now. */
+  off?: boolean
   /** Something to fill in, shown while this one is chosen. */
   field?: ReactNode
 }
@@ -41,6 +43,7 @@ export function Question({
   own,
   yes = 'Answer',
   hint,
+  unsure = false,
   big = false,
   disabled = false,
   sending = { status: 'idle' },
@@ -61,6 +64,8 @@ export function Question({
   own?: string
   yes?: string
   hint?: ReactNode
+  /** Something that the answer hangs on is not known (yet): nothing is chosen for you. */
+  unsure?: boolean
   big?: boolean
   disabled?: boolean
   sending?: Sending
@@ -68,18 +73,18 @@ export function Question({
   onLater?: () => void
   children?: ReactNode
 }): ReactElement {
-  const suggested = options.findIndex((o) => o.suggested)
-  const [picked, setPicked] = useState(suggested)
+  const [chose, setChose] = useState<number | null>(null)
+  const picked = chose ?? (unsure ? -1 : options.findIndex((o) => o.suggested && !o.off))
   const [words, setWords] = useKept(box, 'text', '')
   const [chosen, setChosen] = useState(false)
   const name = useId()
   const off = disabled || sending.status === 'pending'
-  const reply: Reply | null = words.trim() ? { text: words.trim() } : picked >= 0 ? { index: picked } : null
+  const reply: Reply | null = words.trim() ? { text: words.trim() } : options[picked] && !options[picked].off ? { index: picked } : null
   const answer = (): void => {
     if (reply && !off) onAnswer(reply)
   }
   const pick = (i: number): void => {
-    setPicked(i)
+    setChose(i)
     setWords('')
     setChosen(true)
   }
@@ -90,7 +95,7 @@ export function Question({
       const at = e.target instanceof HTMLElement ? e.target : null
       if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || at?.closest('[role="dialog"], [role="menu"], textarea, select, input:not([type="radio"])')) return
       const i = Number(e.key) - 1
-      if (options[i]) pick(i)
+      if (options[i] && !options[i].off) pick(i)
       else if (e.key === 'Enter' && chosen && !at?.closest('button, a')) answer()
       else return
       e.preventDefault()
@@ -140,10 +145,15 @@ export function Question({
         <div className="k-pks" role="radiogroup" aria-label={q}>
           {options.map((o, i) => (
             <label key={i} className="k-pk">
-              <input type="radio" name={name} checked={picked === i && !words.trim()} disabled={off} onChange={() => pick(i)} />
+              <input type="radio" name={name} checked={picked === i && !words.trim()} disabled={off || o.off} onChange={() => pick(i)} />
               <span className="k-gr">
                 <span className="k-b5 k-wrap">{typeof o.label === 'string' ? <MarkedLine text={o.label} /> : o.label}</span>
-                {(o.note || o.suggested) && <span className="ask-note">{o.note || 'What the team suggests.'}</span>}
+                {(o.note || o.suggested) && (
+                  <span className="ask-note">
+                    {o.note}
+                    {o.suggested && `${o.note ? '. ' : ''}What the team suggests.`}
+                  </span>
+                )}
                 {picked === i && !words.trim() && o.field}
               </span>
               {big && i < 9 && <Kbd>{i + 1}</Kbd>}

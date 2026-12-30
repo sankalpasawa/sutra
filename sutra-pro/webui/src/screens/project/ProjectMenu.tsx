@@ -39,7 +39,7 @@ export function ProjectMenu(): ReactElement {
     }
   }
   /** One entry with a list of the teams in it. */
-  const each = (label: string, icon: 'note' | 'copy' | 'download' | 'users', of: typeof own, item: (t: (typeof own)[number]) => { to: string } | { onPick: () => void }, sub?: string): MenuEntry => ({
+  const each = (label: string, icon: 'note' | 'copy' | 'download' | 'users', of: typeof own, item: (t: (typeof own)[number]) => { to: string } | { href: string } | { onPick: () => void }, sub?: string): MenuEntry => ({
     label, icon, sub, off: of.length ? undefined : 'No team has begun yet', itemsLabel: label, items: of.map((t) => ({ label: t.name, ...item(t) })),
   })
 
@@ -50,7 +50,7 @@ export function ProjectMenu(): ReactElement {
     { label: 'All activity', icon: 'pulse', onPick: () => go({ side: 'activity', of: '' }) },
     '-',
     each('Copy the path of a folder', 'copy', own, (t) => ({ onPick: () => void copyFolder(t.dept) })),
-    each('Download all files', 'download', begun, (t) => ({ onPick: () => window.location.assign(archiveHref(t.dept, teams.get(t.step)?.run)) })),
+    each('Download all files', 'download', begun, (t) => ({ href: archiveHref(t.dept, teams.get(t.step)?.run) })),
     { label: 'Save as a recipe', icon: 'recipe', off: ended ? undefined : 'When the work is finished', onPick: () => void recipe() },
     !archived && '-',
     !archived && { label: 'Start over', icon: 'redo', off: ended ? undefined : 'It is at work. Stop it first.', onPick: () => setOver(true) },
@@ -58,7 +58,7 @@ export function ProjectMenu(): ReactElement {
   return (
     <>
       <Menu label={`${name} options`} width={280} items={items} trigger={(p) => <IconButton icon="more" label={`More for ${name}`} {...p} />} />
-      {over && <ProjectOver onClose={() => setOver(false)} />}
+      {over && <ProjectOver snapshot={snapshot} onClose={() => setOver(false)} />}
       {note && (
         <Toast text={note}>
           <Button small look="ghost" onClick={() => setNote('')}>

@@ -43,3 +43,4 @@
   .at-list { width: auto; max-height: 38%; border-right: 0; border-bottom: 1px solid var(--border); }
   .at-pane { flex: 1; min-height: 0; padding: 20px 16px 12px; }
 }
+.at-unread { gap: 8px; }

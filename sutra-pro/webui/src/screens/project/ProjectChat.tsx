@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { answerQuestion, decide } from '../../api/attention'
 import { answerStepQuestion, systemCheck, systemSkip } from '../../api/project'
 import { setDecideForMe } from '../../api/teamActions'
+import { Deadline } from '../../components/ask/Deadline'
 import { NeedsQuestion } from '../../components/ask/NeedsQuestion'
 import type { Sending } from '../../components/ask/Question'
 import { LiveChat } from '../../components/chat/LiveChat'
@@ -74,6 +75,11 @@ export function ProjectChat(): ReactElement {
   const show = now && (flow || nest?.byId.has(now.step)) ? { onOpen: () => go({ tab: 'map', at: flow ? flow.id : now.step }) } : undefined
   const turn = (by: number) => (): void => setAt(waiting[(waiting.indexOf(now) + by + waiting.length) % waiting.length].key)
   const put = (a: ProjectAsk) => (): void => setLater((s) => new Set(s).add(a.key))
+  const limit = now?.limit && (
+    <p className="k-t13 k-m">
+      <Deadline of={now.limit} />
+    </p>
+  )
   const card = now && (
     <div className="k-cd ask ch-ask" key={now.key}>
       {now.item ? (
@@ -86,9 +92,13 @@ export function ProjectChat(): ReactElement {
           onSend={(text) => void send(now, () => answerQuestion(now.item!, text))}
           onDecide={(choice) => void send(now, () => decide(now.item!, choice))}
           onLater={put(now)}
-        />
+        >
+          {limit}
+        </NeedsQuestion>
       ) : (
-        <SystemCard card={now.system!} from={from} sending={sent[now.key]} onCheck={() => void send(now, () => systemCheck(id, now.system!.item))} onSkip={() => void send(now, () => systemSkip(id, now.system!.item))} onLater={put(now)} />
+        <SystemCard card={now.system!} from={from} sending={sent[now.key]} onCheck={() => void send(now, () => systemCheck(id, now.system!.item))} onSkip={() => void send(now, () => systemSkip(id, now.system!.item))} onLater={put(now)}>
+          {limit}
+        </SystemCard>
       )}
     </div>
   )

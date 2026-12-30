@@ -19,7 +19,7 @@ export function date(at: string | number | null | undefined, now: Date = new Dat
   return d ? `${d.getDate()} ${MONTHS[d.getMonth()]}${d.getFullYear() === now.getFullYear() ? '' : ` ${d.getFullYear()}`}` : ''
 }
 
-/** The day of a moment: "today", "yesterday", or its date. */
+/** The day of a moment: "today", "yesterday", "tomorrow", or its date. */
 export function day(at: string | number | null | undefined, now: Date = new Date()): string {
   const d = moment(at)
   if (!d) return ''
@@ -27,6 +27,7 @@ export function day(at: string | number | null | undefined, now: Date = new Date
   const back = Math.round((midnight(now) - midnight(d)) / 86_400_000)
   if (back === 0) return 'today'
   if (back === 1) return 'yesterday'
+  if (back === -1) return 'tomorrow'
   return date(at, now)
 }
 

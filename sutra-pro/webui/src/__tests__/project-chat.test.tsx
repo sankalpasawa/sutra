@@ -88,7 +88,7 @@ describe('a permission', () => {
   it('is answered with the word that the server takes', async () => {
     const h = await openProject('', { ...asks({ cards: [CARD] }), [`POST ${P}/approvals/apr_1`]: projectSnapshot() })
     const q = await card()
-    fireEvent.click(within(q).getByRole('radio', { name: 'Allow for this project' }))
+    fireEvent.click(within(q).getByRole('radio', { name: 'Yes, always in this project' }))
     fireEvent.click(within(q).getByRole('button', { name: /^(Send|Answer)/ }))
     await waitFor(() => expect(writes(h)).toEqual([`POST ${P}/approvals/apr_1 {"decision":"allow_project"}`]))
   })

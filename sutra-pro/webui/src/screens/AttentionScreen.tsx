@@ -2,7 +2,6 @@ import type { ReactElement } from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { cardOptions } from '../api/attention'
 import { Button, LinkButton } from '../components/ui/Button'
 import { Face } from '../components/ui/Face'
 import { Page } from '../components/ui/Page'
@@ -18,7 +17,7 @@ import { AttentionList } from './attention/AttentionList'
 import { DonePane } from './attention/DonePane'
 import { GonePane } from './attention/GonePane'
 import { LimitPane, QuietPane, StoppedPane } from './attention/StoppedPane'
-import { after, askKey, askedBy } from './attention/entries'
+import { after, answered, askKey, askedBy, choices } from './attention/entries'
 import type { Entry } from './attention/entries'
 import { useAttentionList } from './attention/useAttentionList'
 import '../styles/attention.css'
@@ -27,11 +26,12 @@ const TYPING = 'textarea, select, input, [role="dialog"], [role="menu"], [role="
 
 /** Attention: everything that waits for you, one at a time. The list is at the left, the open one at the right with all there is to decide it by.
  *  What is open stays open until you leave it: one that arrives meanwhile stands in the list. When you have answered, the next one opens, and a line
- *  says what goes on now. */
+ *  says what goes on now: for a minute, unless you open something else or the same project asks again. */
 export function AttentionScreen(): ReactElement {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
-  const [last, setLast] = useState('')
+  const [last, setLast] = useState<{ words: string; of: string; asked: readonly string[] } | null>(null)
+  const [asideOpen, setAsideOpen] = useState(false)
   const lists = useAttentionList()
   const { state, asks, headsUp, finished, aside, reload } = lists
   const { said, say } = useSaid()
@@ -54,20 +54,32 @@ export function AttentionScreen(): ReactElement {
     })
     pane.current?.focus() // the card that had the focus is gone
   }
-  const { cardProps } = useNeedsAnswers((item) => {
-    setLast(askedBy(item))
+  const { cardProps } = useNeedsAnswers((item, status) => {
+    setLast({ words: answered(item, status), of: askedBy(item), asked: asks.map((e) => e.key) })
     leave(askKey(item.messageId), asks, () => tellAnswered(item.messageId))
   }, reload)
+
+  const asksAgain = last !== null && asks.some((e) => e.kind === 'ask' && askedBy(e.item) === last.of && !last.asked.includes(e.key))
+  useEffect(() => {
+    if (!last) return
+    const over = setTimeout(() => setLast(null), 60_000)
+    return () => clearTimeout(over)
+  }, [last])
+  const openOther = (key: string): void => {
+    setLast(null)
+    show(key)
+  }
 
   // the arrows walk through the list, unless they already mean something where the focus is
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0
       if (!step || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey || (e.target instanceof HTMLElement && e.target.closest(TYPING))) return
-      const to = entries[(open ? entries.indexOf(open) : -1) + step]
+      const rows = asideOpen ? entries : entries.slice(0, entries.length - aside.length)
+      const to = rows[(open ? rows.indexOf(open) : -1) + step]
       if (!to) return
       e.preventDefault()
-      show(to.key)
+      openOther(to.key)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -82,7 +94,7 @@ export function AttentionScreen(): ReactElement {
     switch (e.kind) {
       case 'ask': {
         const next = after(e.key, asks)
-        return <AskPane item={e.item} card={cardProps(e.item)} onLater={next ? () => show(next.key) : undefined} />
+        return <AskPane item={e.item} card={cardProps(e.item)} onLater={next ? () => openOther(next.key) : undefined} />
       }
       case 'limit':
         return <LimitPane news={e.news} onGoOn={lists.rereadLimits} />
@@ -116,7 +128,7 @@ export function AttentionScreen(): ReactElement {
     }
   }
 
-  const settled = wanted !== null && !open && <GonePane of={wanted} complete={lists.complete} onNext={first ? () => show(first) : undefined} />
+  const settled = wanted !== null && !open && <GonePane of={wanted} complete={lists.complete} onNext={first ? () => openOther(first) : undefined} />
   const n = asks.length
   const calm = (
     <Nothing title="All clear" text="Questions, approvals and problems land here, from every project." sign={<Face kind="identity" size={56} state="wait" move="thread" />}>
@@ -140,10 +152,10 @@ export function AttentionScreen(): ReactElement {
       sub={
         !data
           ? undefined
-          : last
-            ? `Your answer is with the team. ${last} goes on.`
+          : last && !asksAgain
+            ? last.words
             : n > 0
-              ? `${n === 1 ? 'It' : 'The oldest'} has waited ${howLong(oldest)}. Everything else goes on.`
+              ? `${n === 1 ? 'It' : 'The oldest'} has waited ${howLong(oldest)}.${atWork > 0 ? ` Work that does not depend on ${n === 1 ? 'it' : 'them'} goes on.` : ''}`
               : atWork > 0
                 ? `${atWork === 1 ? 'One team is' : `${atWork} teams are`} at work. You hear from them here.`
                 : 'No team is at work. What they ask you stands here.'
@@ -162,12 +174,12 @@ export function AttentionScreen(): ReactElement {
         <div className="at-alone">{settled || calm}</div>
       ) : (
         <div className="at">
-          <AttentionList lists={lists} open={open?.key} onOpen={show} offer={offer} />
+          <AttentionList lists={lists} open={open?.key} onOpen={openOther} asideOpen={asideOpen} onAside={setAsideOpen} offer={offer} />
           <section className="at-pane" aria-label="The open one" ref={pane} tabIndex={-1}>
             <div className="at-one" key={open?.key ?? wanted}>
               {open ? opened(open) : settled || calm}
             </div>
-            <Keys options={open?.kind === 'ask' ? cardOptions(open.item).length : null} />
+            <Keys options={open?.kind === 'ask' ? choices(open.item) : null} />
           </section>
         </div>
       )}

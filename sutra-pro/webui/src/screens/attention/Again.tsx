@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react'
 import { useState } from 'react'
 import { newRun, startFromRun } from '../../api/startFrom'
+import type { TaskOut } from '../../api/startFrom'
 import { Button } from '../../components/ui/Button'
 import { errorWords } from '../../hooks/useNeedsAnswers'
 import { useGate } from '../start/useGate'
@@ -12,15 +13,15 @@ export function Again({ deptId, deptName, taskId, onStarted }: { deptId: string;
   const [refused, setRefused] = useState('')
   const { pass, gate } = useGate()
   const words = text.trim()
-  const start = async (act: () => Promise<unknown>): Promise<void> => {
+  const start = async (act: () => Promise<TaskOut>): Promise<void> => {
     if (!words || busy) return
     setBusy(true)
     setRefused('')
     try {
       if (!(await pass())) return
-      await act()
+      const { status } = await act()
       setText('')
-      onStarted(`${deptName} is at work again.`)
+      onStarted(status === 'queued' ? `${deptName} starts it as soon as the work before it is over.` : `${deptName} is at work again.`)
     } catch (err) {
       setRefused(errorWords(err))
     } finally {

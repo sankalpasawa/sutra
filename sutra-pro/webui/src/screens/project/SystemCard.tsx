@@ -7,13 +7,14 @@ import { clean, sentence } from './projectText'
 import '../../styles/ask.css'
 
 /** Something that only you can allow, in the settings of this computer: what it is, what to do there, and the two ways on. */
-export function SystemCard({ card, from, sending = { status: 'idle' }, onCheck, onSkip, onLater }: {
+export function SystemCard({ card, from, sending = { status: 'idle' }, onCheck, onSkip, onLater, children }: {
   card: SystemPermissionCardWire
   from: ReactNode
   sending?: Sending
   onCheck: () => void
   onSkip: () => void
   onLater: () => void
+  children?: ReactNode
 }): ReactElement {
   const where = card.platform === 'windows' ? 'Windows' : card.platform === 'macos' ? 'macOS' : 'the settings of this computer'
   const affects = (card.affects ?? []).map(clean).filter(Boolean), off = sending.status === 'pending'
@@ -37,6 +38,7 @@ export function SystemCard({ card, from, sending = { status: 'idle' }, onCheck, 
           <li key={i}>{s}</li>
         ))}
       </ol>
+      {children}
       {sending.status === 'failed' && (
         <p className="k-bad k-t13" role="alert">
           {sending.error}

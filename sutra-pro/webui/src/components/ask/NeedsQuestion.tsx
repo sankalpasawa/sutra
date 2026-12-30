@@ -8,11 +8,12 @@ import type { NeedsYouItem } from '../../api/attention'
 import { parseBudget } from '../../api/engineSettings'
 import { questionBox, useKept } from '../../lib/keptRequest'
 import { decisionOption } from '../../screens/project/decisionOptions'
-import { ANSWERS, REVIEW_ANSWERS } from '../../screens/project/projectText'
+import { ANSWERS, ANSWERS_OF } from '../../screens/project/projectText'
 
 /** An open question or approval of a team (one row of `GET /api/needs-you`) as the one question card. It reads the marks the engine writes in
  *  the options (the one it recommends, the dollars a yes adds) and offers another amount where money is asked for. `onOption` gets the index of
- *  an option, `onDecide` the words of an approval's choice, `onSend` the owner's own words. */
+ *  an option, `onDecide` the words of an approval's choice, `onSend` the owner's own words. With `noYes` a change cannot be made as things are: only
+ *  the no is left, which puts the question away. */
 export function NeedsQuestion({
   item,
   big,
@@ -20,6 +21,8 @@ export function NeedsQuestion({
   show,
   sending,
   disabled,
+  unsure,
+  noYes = false,
   onOption,
   onDecide,
   onSend,
@@ -32,6 +35,8 @@ export function NeedsQuestion({
   show?: { to: string } | { onOpen: () => void }
   sending?: Sending
   disabled?: boolean
+  unsure?: boolean
+  noYes?: boolean
   onOption: (index: number) => void
   onDecide: (label: string) => void
   onSend: (text: string) => void
@@ -49,13 +54,14 @@ export function NeedsQuestion({
   const adds = (item.adds ?? []).map((a) => a.name)
 
   // a project's permission is answered with the engine's own words for yes and no
-  const words = item.approval ? { ...ANSWERS, ...(item.approval.about === 'review' ? REVIEW_ANSWERS : {}) } : {}
+  const words = item.approval ? { ...ANSWERS, ...ANSWERS_OF[item.approval.about] } : {}
   const options: QuestionOption[] = given.map((o) => {
     if (o.send in words) return { label: words[o.send] }
     const { label, note, recommended } = decisionOption(item.options.length ? o.send : o.label)
     return { label, note, suggested: recommended }
   })
   if (approval && item.options.length === 0 && adds.length > 0) options[0].note = `It starts ${adds.join(', ')}.`
+  if (noYes) options[0].off = true
   if (asked !== null)
     options.push({
       label: 'Add another amount',
@@ -101,6 +107,7 @@ export function NeedsQuestion({
       own={approval ? undefined : options.length ? 'Or type your own answer' : 'Your answer'}
       big={big}
       disabled={disabled}
+      unsure={unsure}
       sending={wrong ? { status: 'failed', error: wrong } : sending}
       onAnswer={answer}
       onLater={onLater}

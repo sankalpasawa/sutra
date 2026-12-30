@@ -103,18 +103,33 @@ describe('finished work', () => {
   })
 
   it('starts again from the result, with what should be different', async () => {
-    const h = await open({}, { 'POST /api/tasks': { id: 'tsk_0000000000ff', dept_id: 'team-1', status: 'queued' } })
+    const h = await open({}, { 'POST /api/tasks': { id: 'tsk_0000000000ff', dept_id: 'team-1', status: 'running' } })
     fireEvent.change(await screen.findByRole('textbox', { name: 'What should be different' }), { target: { value: 'make it bolder' } })
     press('Start')
     await waitFor(() => expect(posts(h).map((p) => p.body)).toEqual([{ dept_id: 'team-1', text: 'make it bolder', follows: 'tsk_000000000001' }]))
     expect(await screen.findByText('Team 1 is at work again.')).toBeInTheDocument()
   })
 
-  it('starts without looking back', async () => {
+  it('starts without looking back, and says so when the work before it is not over', async () => {
     const h = await open({}, { 'POST /api/tasks': { id: 'tsk_0000000000ff', dept_id: 'team-1', status: 'queued' } })
     fireEvent.change(await screen.findByRole('textbox', { name: 'What should be different' }), { target: { value: 'something else' } })
     press('Start without it')
     await waitFor(() => expect(posts(h).map((p) => p.body)).toEqual([{ dept_id: 'team-1', text: 'something else' }]))
+    expect(await screen.findByText('Team 1 starts it as soon as the work before it is over.')).toBeInTheDocument()
+  })
+
+  it('opens the recipe that it was made with; one that is not there any more is said', async () => {
+    const card = (id: string, title: string) => ({ id, title, kind: 'own', status: 'active', version: 1, overview: '', updated_at: null, used: 1, last_used: null })
+    let kept = [card('rcp_00000000000a', 'Something else')]
+    await open({}, {
+      'GET /api/diagnostics/runs/tsk_000000000001': { totals: {}, run: { request: 'Use my recipe “Pay of a month”. The pay of May.' } },
+      'GET /api/recipes': () => kept,
+    })
+    fireEvent.click(await screen.findByRole('button', { name: 'Its recipe' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('No recipe is called “Pay of a month” any more.')
+    kept = [...kept, card('rcp_00000000000b', 'Pay of a month')]
+    press('Its recipe')
+    await waitFor(() => expect(where()).toBe('/recipes?recipe=rcp_00000000000b'))
   })
 
   it('says what the team decided without asking, and what it cost', async () => {

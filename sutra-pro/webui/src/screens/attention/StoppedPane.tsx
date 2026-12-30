@@ -4,15 +4,18 @@ import { questionBody, retryTask } from '../../api/attention'
 import type { HeadsUpRow } from '../../api/attention'
 import { continueGuard } from '../../api/limits'
 import type { LimitNews } from '../../api/limits'
+import { fetchProjectSnapshot } from '../../api/project'
+import type { ProjectSnapshot } from '../../api/project'
 import { actionRefusal, continueTask } from '../../api/teamActions'
 import { Button, LinkButton } from '../../components/ui/Button'
 import { Mark } from '../../components/ui/Mark'
 import { errorWords } from '../../hooks/useNeedsAnswers'
 import { routeOfRef } from '../../lib/routes'
 import { day, clock, howLong } from '../../lib/when'
+import { ProjectOver } from '../project/ProjectOver'
 import { SIGNED_OUT } from '../team/run/events'
 import { useGate } from '../start/useGate'
-import { whyStopped } from './entries'
+import { unanswered, whyStopped } from './entries'
 import { useRunFacts } from './useRunFacts'
 
 /** One press at a time, and the words when it was refused. */
@@ -39,10 +42,11 @@ const Refused = ({ text }: { text: string }): ReactElement | null =>
 
 /** A run that stopped by itself: why, what stays, and the ways on. */
 export function StoppedPane({ row, aside, onStarted, onLetBe }: { row: HeadsUpRow; aside: boolean; onStarted: (words: string) => void; onLetBe: (on: boolean) => void }): ReactElement {
-  const facts = useRunFacts(row.deptId)
+  const { facts } = useRunFacts(row.deptId)
+  const [over, setOver] = useState<ProjectSnapshot | null>(null)
   const { pass, gate } = useGate()
   const { busy, refused, press } = usePress()
-  const name = row.deptName || 'The project'
+  const name = row.deptName || 'The project', missed = unanswered(row) !== undefined
   const known = SIGNED_OUT.test(row.outcome) || /^the app was closed/i.test(row.outcome)
   const start = (which: string, act: (id: string) => Promise<void>, said: string): void =>
     press(
@@ -63,7 +67,7 @@ export function StoppedPane({ row, aside, onStarted, onLetBe }: { row: HeadsUpRo
       <h2 className="at-h">{whyStopped(row)}.</h2>
       <p className="k-t14 k-f2 k-wrap">
         {facts && facts.total > 0 ? `${facts.built} of ${facts.total} workflows are built and safe. ` : 'What was built is safe. '}
-        {row.retry ? 'It can go on from there.' : 'It is a step of a larger project, which starts it again itself.'}
+        {missed ? 'No answer counts as a no, so the whole project was stopped. You can start it over.' : row.retry ? 'It can go on from there.' : 'It is a step of a larger project, which starts it again itself.'}
       </p>
       <dl className="k-t13 at-what">
         <dt className="k-m">You asked for</dt>
@@ -74,7 +78,7 @@ export function StoppedPane({ row, aside, onStarted, onLetBe }: { row: HeadsUpRo
             <dd>{questionBody(row.asked)}</dd>
           </>
         )}
-        {row.outcome && !known && (
+        {row.outcome && !known && !missed && (
           <>
             <dt className="k-m">What it said</dt>
             <dd>{row.outcome}</dd>
@@ -86,6 +90,11 @@ export function StoppedPane({ row, aside, onStarted, onLetBe }: { row: HeadsUpRo
         {row.retry && (
           <Button look="primary" icon="play" disabled={busy !== ''} onClick={() => start('on', continueTask, `${name} goes on from where it stopped.`)}>
             {busy === 'on' ? 'Starting…' : 'Continue from where it stopped'}
+          </Button>
+        )}
+        {missed && row.projectId && (
+          <Button look="primary" icon="redo" disabled={busy !== ''} onClick={() => press('over', async () => setOver(await fetchProjectSnapshot(row.projectId!)), () => 'The project could not be read. Try again.')}>
+            Start over
           </Button>
         )}
         <LinkButton to={routeOfRef({ projectId: row.projectId, deptId: row.deptId })}>Open it</LinkButton>
@@ -100,6 +109,7 @@ export function StoppedPane({ row, aside, onStarted, onLetBe }: { row: HeadsUpRo
         </Button>
       </div>
       {gate}
+      {over && <ProjectOver snapshot={over} onClose={() => setOver(null)} />}
     </>
   )
 }
