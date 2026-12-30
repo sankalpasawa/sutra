@@ -3,22 +3,21 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import type { NeedsYouItem } from '../api/attention'
 import { cardOptions } from '../api/attention'
-import { fetchNotifyPrefs } from '../api/notify'
 import { Button, LinkButton } from '../components/ui/Button'
 import { Face } from '../components/ui/Face'
 import { Page } from '../components/ui/Page'
 import { Failed, Nothing, Waiting } from '../components/ui/States'
 import { useSaid } from '../components/ui/useSaid'
+import { tellAnswered } from '../hooks/useAttention'
 import { useNeedsAnswers } from '../hooks/useNeedsAnswers'
-import { useNotifications } from '../hooks/useNotifications'
-import type { NotifyPrefs } from '../hooks/useNotifications'
+import { useNoticeOffer } from '../hooks/useNotifications'
 import { useTeamList } from '../hooks/useTeamList'
 import { howLong } from '../lib/when'
 import { AskPane, Keys } from './attention/AskPane'
 import { AttentionList } from './attention/AttentionList'
 import { DonePane } from './attention/DonePane'
 import { LimitPane, QuietPane, StoppedPane } from './attention/StoppedPane'
-import { after, askKey, askedBy, taskKey } from './attention/entries'
+import { after, askKey, askedBy } from './attention/entries'
 import type { Entry } from './attention/entries'
 import { useAttentionList } from './attention/useAttentionList'
 import '../styles/attention.css'
@@ -30,9 +29,8 @@ const TYPING = 'textarea, select, input, [role="dialog"], [role="menu"], [role="
 export function AttentionScreen(): ReactElement {
   const navigate = useNavigate()
   const [params, setParams] = useSearchParams()
-  const [answered, setAnswered] = useState<ReadonlySet<number>>(new Set())
   const [last, setLast] = useState('')
-  const lists = useAttentionList(answered)
+  const lists = useAttentionList()
   const { state, asks, headsUp, finished, aside, reload } = lists
   const { said, say } = useSaid()
 
@@ -43,11 +41,10 @@ export function AttentionScreen(): ReactElement {
 
   const taken = (item: NeedsYouItem): void => {
     const next = after(askKey(item.messageId), asks)
-    setAnswered((was) => new Set([...was, item.messageId]))
     setLast(askedBy(item))
     show(next?.key ?? null)
     pane.current?.focus() // the card that had the focus is gone
-    reload()
+    tellAnswered(item.messageId)
   }
   const pane = useRef<HTMLElement>(null)
   const { cardProps } = useNeedsAnswers(taken)
@@ -67,7 +64,7 @@ export function AttentionScreen(): ReactElement {
   })
 
   const data = state.status === 'ready' ? state.data : null
-  const offer = useDesktopNotices(data?.needs ?? NONE, data?.heads ?? NONE, lists.letBe, show)
+  const offer = useNoticeOffer(asks.length + headsUp.length > 0)
   const oldest = Math.max(0, ...asks.map((e) => (e.kind === 'ask' ? (e.item.waitingS ?? 0) : 0))) + lists.elapsedMs / 1000
   const atWork = useTeamList().teams.filter((t) => t.tone === 'making').length
 
@@ -158,24 +155,4 @@ export function AttentionScreen(): ReactElement {
       )}
     </Page>
   )
-}
-
-const NONE: never[] = []
-
-/** The number in the title of the window and the notices on the desktop, while this page is there. A notice opens its line in the list. The offer to
- *  turn them on stands until you press one of its two buttons. */
-function useDesktopNotices(...[needs, heads, letBe, show]: [Parameters<typeof useNotifications>[0], Parameters<typeof useNotifications>[1], ReadonlySet<string>, (key: string) => void]): { enable: () => void; decline: () => void } | null {
-  const [prefs, setPrefs] = useState<NotifyPrefs>({ quiet: null, nudges: null })
-  useEffect(() => {
-    let alive = true
-    fetchNotifyPrefs().then(
-      (p) => alive && setPrefs(p),
-      () => undefined, // unknown: nothing is announced that a quiet hour could forbid
-    )
-    return () => {
-      alive = false
-    }
-  }, [])
-  const { shouldOffer, enable, decline } = useNotifications(needs, heads, letBe, prefs, (ref) => show(ref.taskId ? taskKey(ref.taskId) : askKey(ref.messageId ?? 0)))
-  return shouldOffer ? { enable, decline } : null
 }

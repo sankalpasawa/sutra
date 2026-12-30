@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { useNeedsYouCount } from '../hooks/useNeedsYouCount'
+import { useNeedsYouCount } from '../hooks/useAttention'
 import { useProjects } from '../hooks/useProjects'
 import { errorEnvelope, routeFetch, type Harness } from '../test/liveHarness'
 
@@ -23,7 +23,7 @@ describe('useProjects', () => {
     net = routeFetch({ 'GET /api/projects': () => rows as object })
     const { result } = renderHook(() => useProjects())
     expect(result.current.projects).toEqual([]) // nothing before the first answer, never a sample project
-    await waitFor(() => expect(result.current.projects).toEqual([{ id: PLAN.id, name: 'Launch plan', status: 'running', state: 'running' }]))
+    await waitFor(() => expect(result.current.projects).toEqual([{ id: PLAN.id, name: 'Launch plan', status: 'running', state: 'running', teams: 0 }]))
     expect(net.streams()).toEqual(['/api/events'])
 
     rows = [PLAN2, PLAN]

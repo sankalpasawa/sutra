@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from '@testing-library/react'
-import { useNeedsYouCount } from '../hooks/useNeedsYouCount'
+import { useNeedsYouCount } from '../hooks/useAttention'
 import { errorEnvelope, routeFetch, type Harness } from '../test/liveHarness'
 
 /** The Attention badge follows the open questions: GET /api/needs-you is read once for every part of the page that shows the count, and

@@ -5,8 +5,9 @@
  *    - the first update is not news (everything then is settled silently);
  *    - a key becomes due MIN_MS (20s) after it is first seen, so a question answered within seconds
  *      makes no noise;
- *    - a due key is announced only when the window is unfocused and permission is granted and it is
- *      not quiet hours; a finished notice also needs the hourly cap; otherwise it settles silently;
+ *    - a due key is announced only when the window is unfocused and permission is granted; a finished
+ *      notice also needs the hourly cap; otherwise it settles silently;
+ *    - in quiet hours a due key waits, and is announced when they end;
  *    - quiet hours and the hourly cap are the twin of sutra_app/ops/attention_prefs.
  */
 import { api } from './client'
@@ -48,16 +49,15 @@ const isFinishedItem = (item: NotifyItem): boolean => /^f:/.test(String(item.key
 
 /** One entry per question/approval that needs the owner, per heads-up problem not marked seen, and
  *  — with {finished:true} — per finished heads-up row (chat_attention.js itemsOf). `seen` is the
- *  heads-up "Got it" marks (task id → true). */
+ *  task ids the owner let be. */
 export function itemsOf(
-  needs: NeedsYouItem[],
-  heads: HeadsUpRow[],
-  seen: Record<string, boolean>,
+  needs: readonly NeedsYouItem[],
+  heads: readonly HeadsUpRow[],
+  seen: ReadonlySet<string>,
   opts?: { finished?: boolean },
 ): NotifyItem[] {
-  const marks = isObj(seen) ? seen : {}
   const out: NotifyItem[] = []
-  for (const n of Array.isArray(needs) ? needs : []) {
+  for (const n of needs) {
     if (!Number.isInteger(n.messageId)) continue
     const team = cut(clean(n.deptName), 80)
     const body =
@@ -68,13 +68,13 @@ export function itemsOf(
           : 'A team has a question for you'
     out.push({ key: `q:${n.messageId}`, title: 'Sutra', body, ref: { kind: n.kind === 'approval' ? 'approval' : 'question', messageId: n.messageId } })
   }
-  for (const h of Array.isArray(heads) ? heads : []) {
-    if (h.kind !== 'problem' || !h.taskId || marks[h.taskId] === true) continue
+  for (const h of heads) {
+    if (h.kind !== 'problem' || !h.taskId || seen.has(h.taskId)) continue
     out.push({ key: `p:${h.taskId}`, title: 'Sutra', body: cut(clean(h.text), 200) || 'A team ran into a problem', ref: { kind: 'problem', taskId: h.taskId } })
   }
   if (opts?.finished === true) {
-    for (const h of Array.isArray(heads) ? heads : []) {
-      if (h.kind !== 'finished' || !h.taskId || marks[h.taskId] === true) continue
+    for (const h of heads) {
+      if (h.kind !== 'finished' || !h.taskId || seen.has(h.taskId)) continue
       out.push({ key: `f:${h.taskId}`, title: 'Sutra', body: cut(clean(h.text), 200) || 'A team finished its work', ref: { kind: 'finished', taskId: h.taskId } })
     }
   }
@@ -119,6 +119,17 @@ export function windowActive(window: unknown, at: Date | string | number): boole
   return s < e ? minute >= s && minute < e : minute >= s || minute < e
 }
 
+/** How long the quiet window still holds from `at`, in ms; 0 when it is not quiet. */
+export function quietLeft(window: unknown, at: Date): number {
+  const w = cleanQuiet(window)
+  if (w === null || !windowActive(w, at)) return 0
+  const end = minutesOf(w.end) as number
+  const until = new Date(at)
+  until.setHours(Math.floor(end / 60), end % 60, 0, 0)
+  if (until <= at) until.setDate(until.getDate() + 1)
+  return until.getTime() - at.getTime()
+}
+
 /** A rolling hour: true while fewer than perHour finished-pings were sent in the last 60 minutes.
  *  An unknown rate (not a whole number) and 0 both say no — an unknown rate suppresses. */
 export function nudgeAllowed(history: number[], nowMs: number, perHour: unknown): boolean {
@@ -129,8 +140,7 @@ export function nudgeAllowed(history: number[], nowMs: number, perHour: unknown)
 
 /** Whether the page should offer to turn notices on: something waits, the browser has not asked
  *  yet ("default"), and the owner did not say No. */
-export const offer = (items: NotifyItem[], permission: string, declined: boolean): boolean =>
-  Array.isArray(items) && items.length > 0 && permission === 'default' && declined !== true
+export const offer = (waits: boolean, permission: string, declined: boolean): boolean => waits && permission === 'default' && !declined
 
 /* ---------------- the plan (pure) ---------------- */
 
@@ -144,7 +154,8 @@ export interface NotifyEnv {
   focused: boolean
   permission: string
   minMs?: number
-  quiet?: boolean
+  /** Nothing is announced for this many ms more: the quiet hours, or 1 while the owner's choices are not read. */
+  holdMs?: number
   nudgesPerHour?: number | null
   history?: number[]
 }
@@ -183,8 +194,12 @@ export function plan(prev: NotifyState | null, items: NotifyItem[], env: NotifyE
       wakeIn = wakeIn === null ? due - now : Math.min(wakeIn, due - now)
       continue
     }
+    if (env.permission === 'granted' && env.holdMs) {
+      wakeIn = wakeIn === null ? env.holdMs : Math.min(wakeIn, env.holdMs)
+      continue
+    }
     settled[k] = true
-    if (env.focused === true || env.permission !== 'granted' || env.quiet === true) continue
+    if (env.focused || env.permission !== 'granted') continue
     if (!isFinishedItem(item)) notify.push(item)
     else if (nudgeAllowed(history, now, env.nudgesPerHour)) {
       notify.push(item)
@@ -193,9 +208,6 @@ export function plan(prev: NotifyState | null, items: NotifyItem[], env: NotifyE
   }
   return { state: { started: true, seen, settled }, notify, wakeIn, history }
 }
-
-/** The number before the title of the window: what waits for your answer, the same number as in the sidebar. */
-export const countOf = (items: NotifyItem[]): number => (Array.isArray(items) ? items.filter((i) => i.ref.messageId !== undefined).length : 0)
 
 /* ---------------- the owner's quiet hours + hourly cap (read) ---------------- */
 

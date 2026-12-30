@@ -1,5 +1,6 @@
 import type { KeyboardEvent, ReactElement } from 'react'
 import { useLocation } from 'react-router-dom'
+import { Notices } from './Notices'
 import { Sidebar } from './Sidebar'
 import { CliSetupGate } from '../setup/CliSetupGate'
 import { AnimatedOutlet } from '../../motion/AnimatedOutlet'
@@ -21,6 +22,7 @@ export function StandardLayout(): ReactElement {
         <AnimatedOutlet />
       </main>
       <CliSetupGate />
+      <Notices />
     </div>
   )
 }

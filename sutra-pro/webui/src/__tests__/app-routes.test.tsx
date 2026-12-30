@@ -16,6 +16,7 @@ beforeEach(() => {
       // what Work, Recipes, Logs and Settings read on their own (the recorded live shapes)
       ...tableFor([
         '/api/connectors/setup?refresh=true', // Settings' Set-up-a-model group (D685)
+        '/api/heads-up',
         '/api/work?limit=25',
         '/api/work/count',
         '/api/work/tags',

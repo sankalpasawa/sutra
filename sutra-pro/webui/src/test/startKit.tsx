@@ -32,6 +32,7 @@ export function startReads(over: RouteTable = {}): RouteTable {
     'PUT /api/sections': ({ body }) => JSON.parse(String(body)) as Json,
     'GET /api/departments': PROJECTS,
     'GET /api/needs-you': [],
+    'GET /api/heads-up': [],
     'GET /api/ops/welcome': { seen: true, facts: null },
     [SETUP]: { ready: true, providers: {} },
     [ROOM]: SANDBOX_MAC as unknown as Json,

@@ -27,7 +27,7 @@ import { junkIn } from '../test/junkText'
 vi.mock('../three/nest/NestCanvas', () => ({ default: () => <div data-testid="scene" /> }))
 
 /** Every screen reads these through the shell: the sidebar's sections, projects and teams, and the open questions. */
-const SHELL = ['/api/sections', '/api/departments', '/api/needs-you', '/api/projects']
+const SHELL = ['/api/sections', '/api/departments', '/api/needs-you', '/api/heads-up', '/api/projects']
 /** A page where a chat starts also asks whether a model is set up (D685), and so does the page of the models. */
 const gate = (path: string): string[] => {
   const at = path.split('?')[0]
@@ -76,7 +76,7 @@ interface RouteCase {
 const ROUTE_URLS: RouteCase[] = [
   { path: '/', heading: 'What should we make next?', shows: '$20 budget', urls: ['/api/ops/welcome', '/api/engine/settings'] },
   { path: '/?chat=1', heading: 'What should we make next?', shows: 'Yes. I am asking the web team to start on it.', urls: ['/api/ops/welcome', '/api/engine/settings', '/api/chats?include=archived', '/api/chats/cs_org', '/api/chats/cs_org/messages?after=0&limit=200'] },
-  { path: '/attention', heading: '1 thing needs you.', shows: /The team has used the whole budget for this run/, urls: ['/api/heads-up', '/api/limits', '/api/ops/attention', '/api/results', '/api/state?dept=web-design&since=1000000000', '/api/map?dept=web-design'] },
+  { path: '/attention', heading: '1 thing needs you.', shows: /The team has used the whole budget for this run/, urls: ['/api/limits', '/api/results', '/api/state?dept=web-design&since=1000000000', '/api/map?dept=web-design'] },
   {
     path: '/agent-org',
     heading: '1 team: 1 waits for you.',

@@ -1,11 +1,11 @@
 import {
   cleanQuiet,
-  countOf,
   itemsOf,
   MIN_MS,
   nudgeAllowed,
   offer,
   plan,
+  quietLeft,
   titleFor,
   windowActive,
 } from '../api/notify'
@@ -42,20 +42,11 @@ const head = (over: Partial<HeadsUpRow>): HeadsUpRow => ({
   ...over,
 })
 
-describe('titleFor / countOf', () => {
+describe('titleFor', () => {
   it('prefixes a positive count, replaces an existing one, strips at zero', () => {
     expect(titleFor('Sutra', 2)).toBe('(2) Sutra')
     expect(titleFor('(2) Sutra', 3)).toBe('(3) Sutra')
     expect(titleFor('(2) Sutra', 0)).toBe('Sutra')
-  })
-  it('countOf counts what waits for an answer: no stopped run and no finished work', () => {
-    expect(
-      countOf([
-        { key: 'q:1', title: 'Sutra', body: 'b', ref: { kind: 'question', messageId: 1 } },
-        { key: 'p:tsk_1a2b3c4d5e6f', title: 'Sutra', body: 'b', ref: { kind: 'problem', taskId: 'tsk_1a2b3c4d5e6f' } },
-        { key: 'f:tsk_0a1b2c3d4e5f', title: 'Sutra', body: 'b', ref: { kind: 'finished', taskId: 'tsk_0a1b2c3d4e5f' } },
-      ]),
-    ).toBe(1)
   })
 })
 
@@ -63,15 +54,15 @@ describe('itemsOf', () => {
   it('one entry per question/approval and per unseen problem; finished only when asked', () => {
     const needs = [need({ messageId: 42 }), need({ messageId: 60, kind: 'approval', deptName: '' })]
     const heads = [head({ taskId: 'tsk_0a1b2c3d4e5f', kind: 'problem' }), head({ taskId: 'tsk_1a2b3c4d5e6f', kind: 'finished', text: 'Done' })]
-    const base = itemsOf(needs, heads, {})
+    const base = itemsOf(needs, heads, new Set())
     expect(base.map((i) => i.key)).toEqual(['q:42', 'q:60', 'p:tsk_0a1b2c3d4e5f'])
     expect(base[1].body).toMatch(/approval/)
-    const withFin = itemsOf(needs, heads, {}, { finished: true })
+    const withFin = itemsOf(needs, heads, new Set(), { finished: true })
     expect(withFin.map((i) => i.key)).toContain('f:tsk_1a2b3c4d5e6f')
   })
   it('drops a problem the owner marked seen', () => {
     const heads = [head({ taskId: 'tsk_0a1b2c3d4e5f', kind: 'problem' })]
-    expect(itemsOf([], heads, { tsk_0a1b2c3d4e5f: true })).toEqual([])
+    expect(itemsOf([], heads, new Set(['tsk_0a1b2c3d4e5f']))).toEqual([])
   })
 })
 
@@ -89,6 +80,12 @@ describe('quiet hours + hourly cap', () => {
     expect(windowActive(w, '07:00')).toBe(false)
     expect(windowActive(w, '12:00')).toBe(false)
     expect(windowActive(null, '23:30')).toBe(false)
+  })
+  it('quietLeft is the time to the end of the window, also over midnight', () => {
+    const w = { start: '22:00', end: '07:00' }
+    expect(quietLeft(w, new Date(2026, 11, 4, 23, 0))).toBe(8 * 3_600_000)
+    expect(quietLeft(w, new Date(2026, 11, 4, 6, 30))).toBe(30 * 60_000)
+    expect(quietLeft(w, new Date(2026, 11, 4, 12, 0))).toBe(0)
   })
   it('nudgeAllowed: an unknown rate or zero suppresses; a rolling hour otherwise', () => {
     const now = 1_000_000
@@ -119,11 +116,18 @@ describe('plan', () => {
     expect(due.notify.map((i) => i.key)).toEqual(['q:42'])
   })
 
-  it('a due key settles silently when focused, denied, or quiet', () => {
+  it('a due key settles silently when the window is in front, or notices are not allowed', () => {
     const seenState = { started: true, seen: { 'q:42': 0 }, settled: {} }
-    expect(plan(seenState, [q], { now: MIN_MS, focused: true, permission: 'granted' }).notify).toEqual([])
-    expect(plan(seenState, [q], { now: MIN_MS, focused: false, permission: 'default' }).notify).toEqual([])
-    expect(plan(seenState, [q], { now: MIN_MS, focused: false, permission: 'granted', quiet: true }).notify).toEqual([])
+    for (const off of [{ focused: true }, { permission: 'default' }]) {
+      const out = plan(seenState, [q], { ...env, now: MIN_MS, ...off })
+      expect([out.notify, out.state.settled]).toEqual([[], { 'q:42': true }])
+    }
+  })
+
+  it('a due key waits as long as the quiet hours hold', () => {
+    const held = plan({ started: true, seen: { 'q:42': 0 }, settled: {} }, [q], { ...env, now: MIN_MS, holdMs: 5000 })
+    expect([held.notify, held.wakeIn]).toEqual([[], 5000])
+    expect(plan(held.state, [q], { ...env, now: MIN_MS + 5000 }).notify).toEqual([q])
   })
 
   it('a finished notice also needs the hourly cap', () => {
@@ -138,10 +142,9 @@ describe('plan', () => {
 
 describe('offer', () => {
   it('offers only when something waits, the browser has not asked, and the owner did not decline', () => {
-    const items = [{ key: 'q:1', title: 'Sutra', body: 'b', ref: { kind: 'question' as const, messageId: 1 } }]
-    expect(offer(items, 'default', false)).toBe(true)
-    expect(offer([], 'default', false)).toBe(false)
-    expect(offer(items, 'granted', false)).toBe(false)
-    expect(offer(items, 'default', true)).toBe(false)
+    expect(offer(true, 'default', false)).toBe(true)
+    expect(offer(false, 'default', false)).toBe(false)
+    expect(offer(true, 'granted', false)).toBe(false)
+    expect(offer(true, 'default', true)).toBe(false)
   })
 })

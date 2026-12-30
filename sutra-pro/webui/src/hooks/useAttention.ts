@@ -1,91 +1,59 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { subscribeEvents } from '../api/events'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { fetchHeadsUp, fetchNeedsYou } from '../api/attention'
 import type { HeadsUpRow, NeedsYouItem } from '../api/attention'
+import { createFeed } from './feed'
 
-/** What the Attention front door shows: what waits for the owner (needs-you) and
- *  what happened to the teams lately (heads-up). */
+/** What waits for the owner (needs) and what happened to the teams lately (heads). */
 export interface AttentionData {
-  needs: NeedsYouItem[]
-  heads: HeadsUpRow[]
+  needs: readonly NeedsYouItem[]
+  heads: readonly HeadsUpRow[]
 }
 
-export type AttentionState =
-  | { status: 'loading' }
-  | { status: 'ready'; data: AttentionData }
-  | { status: 'error'; message: string }
+export type AttentionState = { status: 'loading' } | { status: 'ready'; data: AttentionData } | { status: 'error' }
 
 export interface UseAttention {
   state: AttentionState
-  /** Re-read both feeds (after an answer, or on a needs_you.changed event). */
+  /** Re-read both lists (after an answer, or on "Try again"). */
   reload: () => void
-  /** ms since the last successful read, ticking every 30s — added to each card's waited/since so
-   *  the elapsed labels advance between reads (heads_up_view.js waitedSeconds).  */
+  /** ms since the last successful read, ticking every 30 s: added to what each row has waited, so the words go on between two reads. */
   elapsedMs: number
 }
 
-/** The SSE event types that mean the front door changed and should re-read (config.ts EVENT_TYPES).
- *  The stream at /api/events is an invalidation feed; any of these can add or settle a card. */
-const ATTENTION_EVENTS = new Set([
-  'needs_you.changed',
-  'task.updated',
-  'chat.message',
-  'chat.choice',
-  'chat.archived',
-  'chart.approval',
-  'project.updated',
-  'node.updated',
-])
-/** Server-side topic filter (the part before the dot). */
-const ATTENTION_TOPICS = ['needs_you', 'task', 'chat', 'chart', 'project', 'node']
+/** The frames that can add or settle a row of either list. */
+const EVENTS = ['needs_you.changed', 'task.updated', 'chat.message', 'chat.choice', 'chat.archived', 'chart.approval', 'project.updated', 'node.updated']
 
-/** What Attention shows: GET /api/needs-you, and GET /api/heads-up when it can be read. It says that it failed, and never shows a made-up row. */
+const needsFeed = createFeed<NeedsYouItem>({ read: fetchNeedsYou, events: EVENTS })
+const headsFeed = createFeed<HeadsUpRow>({ read: fetchHeadsUp, events: EVENTS })
+
+const reload = (): void => {
+  needsFeed.reload()
+  headsFeed.reload()
+}
+
+/** An answer was taken: the question leaves every list and every number at once, before the next read says the same. */
+export function tellAnswered(messageId: number): void {
+  needsFeed.drop((i) => i.messageId === messageId)
+  headsFeed.reload()
+}
+
+/** How many questions and approvals wait, for the sidebar, the title of the window and the pages: one list, so they never say two numbers. 0 until the
+ *  first read ends. */
+export const useNeedsYouCount = (): number => needsFeed.use().rows.length
+
+/** What Attention shows and the notices tell. It says that it failed, and never shows a made-up row; it stands without what happened lately when only
+ *  that cannot be read. */
 export function useAttention(): UseAttention {
-  const [state, setState] = useState<AttentionState>({ status: 'loading' })
-  const [nonce, setNonce] = useState(0)
-  const [elapsedMs, setElapsedMs] = useState(0)
-  const loadedAtRef = useRef(0)
-  const reload = useCallback(() => setNonce((n) => n + 1), [])
-
+  const needs = needsFeed.use()
+  const heads = headsFeed.use()
+  const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    let alive = true
-    // a reload keeps what is shown; only a first load shows the skeleton
-    setState((prev) => (prev.status === 'ready' ? prev : { status: 'loading' }))
-    Promise.all([fetchNeedsYou(), fetchHeadsUp().catch((): HeadsUpRow[] => [])])
-      .then(([needs, heads]) => {
-        if (!alive) return
-        loadedAtRef.current = Date.now()
-        setElapsedMs(0)
-        setState({ status: 'ready', data: { needs, heads } })
-      })
-      .catch((err: unknown) => {
-        if (!alive) return
-        setState((prev) =>
-          prev.status === 'ready'
-            ? prev
-            : { status: 'error', message: err instanceof Error ? err.message : 'Could not load what needs you' },
-        )
-      })
-    return () => {
-      alive = false
-    }
-  }, [nonce])
-
-  // Live refresh: the stream at /api/events invalidates; a relevant frame re-reads both feeds, so a
-  // card appears/settles without a manual reload.
-  useEffect(() => {
-    return subscribeEvents((e) => {
-      if (ATTENTION_EVENTS.has(e.type)) reload()
-    }, ATTENTION_TOPICS)
-  }, [reload])
-
-  // Tick the elapsed time every 30s so the waited/since labels advance between reads.
-  useEffect(() => {
-    const id = setInterval(() => {
-      if (loadedAtRef.current > 0) setElapsedMs(Date.now() - loadedAtRef.current)
-    }, 30000)
+    const id = setInterval(() => setNow(Date.now()), 30000)
     return () => clearInterval(id)
   }, [])
-
-  return { state, reload, elapsedMs }
+  const state = useMemo<AttentionState>(() => {
+    if (needs.status === 'error') return { status: 'error' }
+    if (needs.status === 'loading' || heads.status === 'loading') return { status: 'loading' }
+    return { status: 'ready', data: { needs: needs.rows, heads: heads.rows } }
+  }, [needs, heads])
+  return { state, reload: useCallback(reload, []), elapsedMs: needs.at > 0 ? Math.max(0, now - needs.at) : 0 }
 }
