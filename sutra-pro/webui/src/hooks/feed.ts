@@ -13,11 +13,14 @@ export interface FeedState<T> {
 
 export interface Feed<T> {
   use: () => FeedState<T>
-  /** Read again now. */
+  /** Read again now, without the pause: for "Try again", and after something was written. */
   reload: () => void
   /** Take rows out at once and read again. An answer that was already on its way may still hold them, so it is not used. */
   drop: (gone: (row: T) => boolean) => void
 }
+
+/** News often comes in a burst: it is collected for so long and read once. */
+export const COALESCE_MS = 400
 
 /** One list of the server for the whole page: read once however many parts of the page show it, and again on the frames of the stream that can
  *  change it. At most one read is in flight; a frame that arrives meanwhile earns one more, because that read may predate it. A failed read keeps
@@ -29,6 +32,7 @@ export function createFeed<T>({ read, events }: { read: () => Promise<readonly T
   const listeners = new Set<() => void>()
   let state = EMPTY
   let stop: (() => void) | null = null
+  let news: ReturnType<typeof setTimeout> | null = null
   let inflight = false
   let again = false
   let version = 0
@@ -37,7 +41,12 @@ export function createFeed<T>({ read, events }: { read: () => Promise<readonly T
     state = next
     listeners.forEach((listener) => listener())
   }
+  const quiet = (): void => {
+    if (news !== null) clearTimeout(news)
+    news = null
+  }
   async function refresh(): Promise<void> {
+    quiet() // this read has the news that waits
     if (inflight) {
       again = true
       return
@@ -65,15 +74,15 @@ export function createFeed<T>({ read, events }: { read: () => Promise<readonly T
     listeners.add(listener)
     if (listeners.size === 1) {
       stop = subscribeEvents((e) => {
-        if (kinds.has(e.type)) void refresh()
+        if (kinds.has(e.type)) news ??= setTimeout(() => void refresh(), COALESCE_MS)
       }, topics)
-      void refresh()
+      if (!inflight) void refresh() // a page that mounts again while its first read is out waits for that read
     }
     return () => {
       if (!listeners.delete(listener) || listeners.size > 0) return
       stop?.()
       stop = null
-      again = false
+      quiet()
       state = EMPTY
     }
   }

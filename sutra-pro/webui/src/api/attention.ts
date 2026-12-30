@@ -49,6 +49,8 @@ export interface NeedsYouItem {
   adds?: ProposedAdd[]
   /** The project and the permission behind a `node_approval`. */
   approval?: ProjectApproval
+  /** The teams that go on with the answer to it. */
+  depts?: string[]
 }
 
 /** `about` is what is asked (tier, scope, review, system, ...); `item` names the permission of the computer when it is about one. */
@@ -86,7 +88,7 @@ interface NeedsYouOut {
   stale?: boolean
   change_id?: string | null
   adds?: Array<{ ref?: string; name?: string }>
-  approval?: { project_id?: string; title?: string; approval_id?: string; about?: string; item?: string; step?: string; until?: string; late?: boolean } | null
+  approval?: { project_id?: string; title?: string; approval_id?: string; about?: string; item?: string; step?: string; until?: string; late?: boolean; depts?: string[] } | null
 }
 
 const NEEDS_KINDS: NeedsYouKind[] = ['question', 'approval', 'node_approval']
@@ -113,6 +115,7 @@ export function mapNeedsYou(r: NeedsYouOut): NeedsYouItem {
     ...(r.approval?.project_id && r.approval.approval_id
       ? { approval: { projectId: r.approval.project_id, title: r.approval.title ?? '', approvalId: r.approval.approval_id, about: r.approval.about ?? '', item: r.approval.item ?? '', step: r.approval.step ?? '', until: r.approval.until ?? '', late: r.approval.late === true } }
       : {}),
+    ...(r.approval?.depts?.length ? { depts: r.approval.depts } : {}),
   }
 }
 

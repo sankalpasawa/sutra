@@ -52,7 +52,7 @@ describe('teamTone', () => {
 
 describe('the rows every list of teams reads', () => {
   const departments = TABLE.map(([name, d], i) => dept({ ...d, id: `team-${i}`, name }))
-  const needs = [{ dept_id: 'team-0' }]
+  const needs = [{ deptId: 'team-0' }]
 
   it('every team gets the tone and the words of its table row, and the same ones on every read', () => {
     const rows = mapTeamRows(departments, needs)
@@ -73,7 +73,7 @@ describe('the rows every list of teams reads', () => {
   it('a team whose run stands in line says that it waits, unless it asks', () => {
     const queued = dept({ node_status: 'idle', last_status: 'queued' })
     expect(mapTeamRows([queued], [])[0]).toMatchObject({ word: 'Waits for its turn', queued: true })
-    expect(mapTeamRows([queued], [{ dept_id: 'web-design' }])[0]).toMatchObject({ word: 'Needs your answer' })
+    expect(mapTeamRows([queued], [{ deptId: 'web-design' }])[0]).toMatchObject({ word: 'Needs your answer' })
   })
 
   it('a row without a usable id is skipped', () => {

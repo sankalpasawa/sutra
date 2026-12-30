@@ -15,6 +15,7 @@
  *  output_pick.js (typesOf / optionsFor / outputOf) exactly.
  */
 import { api } from './client'
+import { fetchEngineSettings } from './engineSettings'
 
 /** One output type the engine lists (settings.py:84-96). `pin` true → the owner may choose it. */
 export interface OutputTypeRow {
@@ -93,13 +94,9 @@ export function outputBody(picked: string | null | undefined): { output?: string
 
 const enc = encodeURIComponent
 
-/** The path for GET /api/engine/settings, scoped to a team when one is given. */
-export const engineSettingsPath = (dept: string): string =>
-  dept.trim() ? `/api/engine/settings?dept=${enc(dept.trim())}` : '/api/engine/settings'
-
 /** GET /api/engine/settings[?dept] — the output types and the current output. Read → no token needed. */
 export async function fetchOutputSettings(dept: string): Promise<{ output: string; types: OutputTypeRow[] }> {
-  const got = await api.get<EngineSettingsLite>(engineSettingsPath(dept))
+  const got = await fetchEngineSettings(dept)
   return { output: outputOf(got), types: typesOf(got) }
 }
 

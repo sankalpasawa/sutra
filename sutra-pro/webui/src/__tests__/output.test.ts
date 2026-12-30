@@ -1,7 +1,6 @@
 import {
   AUTO_LABEL,
   AUTO_VALUE,
-  engineSettingsPath,
   fetchOutputSettings,
   labelOf,
   optionsFor,
@@ -59,10 +58,6 @@ describe('output pure helpers (parity with output_pick.js)', () => {
     expect(outputOf({ next_run: {} })).toBe('auto')
   })
 
-  it('engineSettingsPath scopes to a team only when one is given', () => {
-    expect(engineSettingsPath('')).toBe('/api/engine/settings')
-    expect(engineSettingsPath('inbox')).toBe('/api/engine/settings?dept=inbox')
-  })
 })
 
 describe('output + teams/last network calls', () => {

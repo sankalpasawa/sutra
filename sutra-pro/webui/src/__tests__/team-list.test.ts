@@ -2,6 +2,7 @@
  *  that throws on a URL it does not know, so a changed URL or an extra call is red. */
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { COALESCE_MS } from '../hooks/feed'
 
 const json = (status: number, body: unknown): Response => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 
@@ -131,6 +132,12 @@ describe('useTeamList', () => {
       FakeEventSource.opened[0].emit('task.updated')
       FakeEventSource.opened[0].emit('chart.changed')
     })
+    await waitFor(() => expect(calls).toHaveLength(4))
+    // one of them comes again while that read is out
+    await act(async () => {
+      FakeEventSource.opened[0].emit('node.updated')
+      await new Promise((done) => setTimeout(done, COALESCE_MS + 50))
+    })
     expect(calls).toEqual([...READ_PAIR, ...READ_PAIR])
     await act(async () => {
       release()
@@ -145,7 +152,8 @@ describe('useTeamList', () => {
     const { result } = renderHook(() => useTeamList())
     await waitFor(() => expect(result.current.status).toBe('ready'))
     await act(async () => {
-      FakeEventSource.opened[0].emit('chat.message')
+      FakeEventSource.opened[0].emit('usage.recorded')
+      await new Promise((done) => setTimeout(done, COALESCE_MS + 50))
     })
     expect(calls).toEqual(READ_PAIR)
   })

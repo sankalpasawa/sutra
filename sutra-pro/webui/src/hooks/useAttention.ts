@@ -22,7 +22,8 @@ export interface UseAttention {
 /** The frames that can add or settle a row of either list. */
 const EVENTS = ['needs_you.changed', 'task.updated', 'chat.message', 'chat.choice', 'chat.archived', 'chart.approval', 'project.updated', 'node.updated']
 
-const needsFeed = createFeed<NeedsYouItem>({ read: fetchNeedsYou, events: EVENTS })
+/** The open questions: one list for Attention, the sidebar, the teams and the chats. */
+export const needsFeed = createFeed<NeedsYouItem>({ read: fetchNeedsYou, events: EVENTS })
 const headsFeed = createFeed<HeadsUpRow>({ read: fetchHeadsUp, events: EVENTS })
 
 const reload = (): void => {

@@ -1,6 +1,6 @@
-/** GET /api/departments + GET /api/needs-you as the server returns them (DepartmentOut / NeedsYouOut), for the tests of the
+/** GET /api/departments as the server returns it (DepartmentOut), for the tests of the
  *  team list and the Agent Org cards. Test-only: never import this from production source. */
-import type { DepartmentWire, NeedsYouWire } from '../../api/orgTeams'
+import type { DepartmentWire } from '../../api/orgTeams'
 
 export const DEPARTMENTS_FIXTURE: DepartmentWire[] = [
   {
@@ -18,4 +18,3 @@ export const DEPARTMENTS_FIXTURE: DepartmentWire[] = [
   },
   { id: 'ops', name: 'Operations', purpose: 'Keep the lights on', node_status: 'idle', last_status: 'done', functions: [] },
 ]
-export const NEEDS_FIXTURE: NeedsYouWire[] = [{ dept_id: 'growth' }]

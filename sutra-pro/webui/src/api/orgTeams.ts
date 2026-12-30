@@ -1,5 +1,6 @@
 /** The teams of the owner, as every list of the app shows them: GET /api/departments (in chart order) and GET /api/needs-you (a team with an open item asks).
  *  Read through hooks/useTeamList.ts, so that every page says the same of a team. */
+import type { NeedsYouItem } from './attention'
 import { api } from './client'
 import { WAITING_WORD } from './teamRun'
 
@@ -37,12 +38,6 @@ export interface DepartmentWire {
   project_id?: string | null
   functions?: FunctionChipWire[]
 }
-export interface NeedsYouWire {
-  dept_id?: string | null
-  /** A permission of a project: the teams that go on with the answer. */
-  approval?: { depts?: readonly string[] } | null
-}
-
 /* ---------------- the view ---------------- */
 
 /** What a team whose boxes are done but whose checks did not pass says (the map's own words, `done · checks did not pass`, D598): never plain "Done". */
@@ -113,16 +108,11 @@ export interface TeamRow {
 /** Why a new request cannot begin in this project now, after its name; '' when it can. The server has the last word (409). */
 export const whyNoStart = (t: Pick<TeamRow, 'tone' | 'queued'>): string => (t.tone === 'needs' ? 'waits for your answer' : t.queued ? 'waits for its turn' : t.tone === 'making' ? 'is at work' : '')
 
-const askedTeams = (needs: NeedsYouWire[]): Set<string> =>
-  new Set((Array.isArray(needs) ? needs : []).flatMap((n) => [n?.dept_id, ...(n?.approval?.depts ?? [])]).filter((x): x is string => typeof x === 'string'))
 
-const validTeams = (departments: DepartmentWire[]): DepartmentWire[] =>
-  (Array.isArray(departments) ? departments : []).filter((d) => d && ID.test(clean(d.id)))
-
-/** Pure: the departments + the open-item teams → the shared team rows, in chart order. */
-export function mapTeamRows(departments: DepartmentWire[], needs: NeedsYouWire[]): TeamRow[] {
-  const asked = askedTeams(needs)
-  return validTeams(departments).map((d) => {
+/** Pure: the departments + the open questions → the shared team rows, in chart order. */
+export function mapTeamRows(departments: readonly DepartmentWire[], needs: ReadonlyArray<Pick<NeedsYouItem, 'deptId' | 'depts'>>): TeamRow[] {
+  const asked = new Set(needs.flatMap((n) => [n.deptId, ...(n.depts ?? [])]))
+  return departments.filter((d) => ID.test(clean(d?.id))).map((d) => {
     const id = clean(d.id)
     const tone = teamTone(d, asked.has(id)), last = clean(d.last_status)
     const stopped = tone === 'idle' && STOPPED.includes(last)
@@ -143,15 +133,6 @@ export function mapTeamRows(departments: DepartmentWire[], needs: NeedsYouWire[]
   })
 }
 
-/** GET /api/departments + GET /api/needs-you: the one read pair every team list is built from. */
-async function fetchTeamSource(): Promise<{ departments: DepartmentWire[]; needs: NeedsYouWire[] }> {
-  const [departments, needs] = await Promise.all([
-    api.get<DepartmentWire[]>('/api/departments'),
-    api.get<NeedsYouWire[]>('/api/needs-you').catch(() => [] as NeedsYouWire[]),
-  ])
-  return { departments: Array.isArray(departments) ? departments : [], needs: Array.isArray(needs) ? needs : [] }
-}
-
 /** A team that is being made and whose live run has had nothing active says Waiting, the word the team page says, not "Being made" (D611, D621). `quiet` is the shared
  *  verdict of each team (`hooks/useTeamQuiet`: `quiet.seconds` of `GET /api/state?dept=`, the engine's own).  A team with no verdict, or one that is not being made, keeps the word it has. Pure: rows and verdicts in, rows out. */
 export function applyQuiet(rows: TeamRow[], quiet: Readonly<Record<string, number | null>>): TeamRow[] {
@@ -165,8 +146,7 @@ export function applyQuiet(rows: TeamRow[], quiet: Readonly<Record<string, numbe
   return changed ? out : rows // the very list the store holds when no verdict applies: every surface then shares one array
 }
 
-/** GET /api/departments + GET /api/needs-you → the shared team rows (read through hooks/useTeamList.ts). */
-export async function fetchTeamRows(): Promise<TeamRow[]> {
-  const { departments, needs } = await fetchTeamSource()
-  return mapTeamRows(departments, needs)
+export async function fetchDepartments(): Promise<DepartmentWire[]> {
+  const rows = await api.get<DepartmentWire[]>('/api/departments')
+  return Array.isArray(rows) ? rows : []
 }

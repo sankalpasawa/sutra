@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
-import { fetchNeedsYou } from '../../api/attention'
 import { fetchChats } from '../../api/chat'
 import type { ChatSessionOut } from '../../api/chat'
+import { needsFeed } from '../../hooks/useAttention'
 import { LiveChat } from './LiveChat'
 import { chatHitHref, focusMessageIdFrom } from './hitlink'
 
@@ -16,15 +16,11 @@ export function ChatPage(): ReactElement {
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const [chats, setChats] = useState<ChatSessionOut[]>([])
-  const [waits, setWaits] = useState<ReadonlySet<string>>(new Set())
+  const waits = needsFeed.use().rows
   useEffect(() => {
     let alive = true
     fetchChats().then(
       (all) => alive && setChats(all),
-      () => undefined,
-    )
-    fetchNeedsYou().then(
-      (all) => alive && setWaits(new Set(all.map((i) => i.sessionId))),
       () => undefined,
     )
     return () => {
@@ -41,7 +37,7 @@ export function ChatPage(): ReactElement {
         variant={sid === 'cs_org' ? 'org' : 'team'}
         menu={
           others.length > 0
-            ? [{ label: 'Another chat', icon: 'msg', itemsLabel: 'Chats', items: others.map((c) => ({ label: name(c), mark: waits.has(c.id) ? 'ask' : undefined, to: chatHitHref(c.id) })) }]
+            ? [{ label: 'Another chat', icon: 'msg', itemsLabel: 'Chats', items: others.map((c) => ({ label: name(c), mark: waits.some((i) => i.sessionId === c.id) ? 'ask' : undefined, to: chatHitHref(c.id) })) }]
             : []
         }
         focusMessageId={focusMessageIdFrom(params)}

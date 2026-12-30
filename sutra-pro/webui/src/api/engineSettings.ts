@@ -204,11 +204,24 @@ export function engineFile(dataDir: string): string {
 
 export const enginePath = (scope: string): string => (scope.trim() ? `${ENGINE_PATH}?dept=${encodeURIComponent(scope.trim())}` : ENGINE_PATH)
 
-export const fetchEngineSettings = (scope: string): Promise<EngineSettings> => api.get<EngineSettings>(enginePath(scope))
+const onItsWay = new Map<string, Promise<EngineSettings>>()
+/** Several parts of a page ask for the same settings when it opens: while one read is out, they all have its answer. */
+export function fetchEngineSettings(scope: string): Promise<EngineSettings> {
+  const path = enginePath(scope), out = onItsWay.get(path)
+  if (out) return out
+  const read = api.get<EngineSettings>(path).finally(() => {
+    if (onItsWay.get(path) === read) onItsWay.delete(path)
+  })
+  onItsWay.set(path, read)
+  return read
+}
 
 /** PUT {set, unset}: answers the settings as they stand after the change. */
-export const saveEngineSettings = (scope: string, body: { set: Record<string, EngineValue>; unset: string[] }): Promise<EngineSettings> =>
-  api.put<EngineSettings>(enginePath(scope), body)
+export async function saveEngineSettings(scope: string, body: { set: Record<string, EngineValue>; unset: string[] }): Promise<EngineSettings> {
+  const kept = await api.put<EngineSettings>(enginePath(scope), body)
+  onItsWay.clear() // a read that was out meanwhile may not know of it
+  return kept
+}
 
 /** Pure: the settings the engine refused, each with the least or the most it takes when it said so (engine/api/settings.py: {violations: [{path: "set.<field>", message}]}). */
 export function refusedFields(err: unknown): Array<{ field: string; side?: 'least' | 'most'; limit?: number }> {
@@ -259,7 +272,7 @@ export const budgetPresets = (def: number): number[] => [...new Set([def, def * 
 /** GET /api/engine/settings[?dept=] → the effective usd_budget of the scope ('' = every team), the chip's default.
  *  null when the answer does not say it. */
 export async function fetchUsdBudget(scope: string): Promise<number | null> {
-  const s = await api.get<EngineSettings>(enginePath(scope))
+  const s = await fetchEngineSettings(scope)
   const v = s?.effective?.usd_budget
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null
 }
