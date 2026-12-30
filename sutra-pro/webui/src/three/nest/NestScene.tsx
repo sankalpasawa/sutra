@@ -47,8 +47,8 @@ export interface NestSceneProps {
   picked?: string
   /** The camera left its place, or came back to it. */
   onAway?: (away: boolean) => void
-  /** The circles cannot be drawn here: a list stands in their place. */
-  onList?: () => void
+  /** The circles cannot be drawn here and a list stands in their place (true), or they are drawn again (false). */
+  onList?: (shown: boolean) => void
   controls?: Ref<NestControls>
 }
 

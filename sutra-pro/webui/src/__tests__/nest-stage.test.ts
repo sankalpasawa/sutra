@@ -204,6 +204,23 @@ describe('the picture of circles in circles', () => {
     expect(stage.picture.signs.map((s) => [s.kind, s.of.map((n) => n.c.id)])).toEqual([['ask', ['w7']]])
   })
 
+  it('circles of one size show their names alike, however deep they lie', () => {
+    const four = (id: string): NestCircle[] => Array.from({ length: 4 }, (_, i) => circle(`${id}${i}`))
+    make(circle('all', [circle('p', four('p')), circle('q', four('q')), circle('r')]))
+    const F = spot('p0').F
+    expect(F).toBeGreaterThan(32)
+    expect(F).toBeLessThan(37)
+    expect(stage.picture.inside.map((n) => n.id)).toEqual(expect.arrayContaining(['r', 'p0', 'q3']))
+  })
+
+  it('a done circle with something left open has its word in the colour of what waits, and news is a dot on the edge', () => {
+    make(circle('all', [circle('a', [], { state: 'done', word: 'left open', open: true }), circle('b', [], { state: 'done' })]))
+    expect(Object.fromEntries(stage.picture.inside.map((n) => [n.id, n.tone]))).toEqual({ a: 'ask', b: '' })
+    const plain = stage.shapes.count
+    make(circle('all', [circle('a', [], { state: 'done', news: true }), circle('b', [], { state: 'done' })]))
+    expect(stage.shapes.count).toBe(plain + 2)
+  })
+
   it('a circle that waits for an answer shows its builder over its name; a team that waits has the name alone', () => {
     make(circle('all', [circle('w', [], { state: 'ask' }), circle('t', [], { state: 'ask', part: 0.4 })]))
     expect(Object.fromEntries(stage.picture.inside.map((n) => [n.id, n.sits > 0]))).toEqual({ w: true, t: false })

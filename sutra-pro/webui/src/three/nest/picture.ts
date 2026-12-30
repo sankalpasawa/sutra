@@ -228,9 +228,8 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
     g.ring(x, y, F, v.plan ? 'fg' : line, 1.2, (v.plan ? 0.4 : s === 'done' ? 0.55 : s === 'live' ? 0.65 : s === 'off' ? 0.4 : 0.85) * a)
     if (c.part && c.part < 1 && F > 12) g.arc(x, y, F, s === 'ask' || s === 'bad' ? line : 'fg', 2.6, a, c.part)
     if (n.kids.length) g.ring(x, y, F - 4, v.plan ? 'fg' : line, 1, 0.4 * a) // it holds others: a second edge
-    // the mark: in the middle while the circle is small, on its edge once the name needs the middle
-    const first = mix((f) => (f === n.parent || f === n ? 1 : 0)) * (openNode && openNode !== n ? 1 - v.openT : 1)
-    const near = first * step(27, 32, F) + (1 - first) * step(37, 39.5, F)
+    // the mark: in the middle while the circle is small, on its edge once the name needs the middle. Circles of one size do the same, however deep they lie
+    const near = step(27, 32, F)
     const rim = (F + (s === 'live' ? 4 : 0)) * near, mx = x + Math.cos(RIM) * rim, my = y + Math.sin(RIM) * rim
     if (s === 'done') g.mark('done', mx, my, Math.min(9, F * 0.6), a)
     else if ((s === 'stop' || s === 'off') && F > 12) g.mark(s, mx, my, 8, a)
@@ -240,6 +239,11 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
       g.disc(mx, my, size * 0.58, 'bg', a)
       if (F > 13) out.faces.push({ id: c.id, x: mx, y: my, size, no: c.builder, o: a, wait: false })
       else g.mark('face', mx, my, size / 2, a)
+    }
+    if (c.news) {
+      const px = x - Math.cos(RIM) * F, py = y + Math.sin(RIM) * F, r = F < 20 ? 2.5 : 4
+      g.disc(px, py, r + 2, 'bg', a)
+      g.disc(px, py, r, 'primary', a)
     }
     const free = smooth(0.4, 1, near) // the name comes once the mark has left the middle
     const o = free * t * mine
@@ -254,7 +258,7 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
     const tagO = c.tag === '' || small ? 0 : roomy ? 1 : step(56, 60, F)
     const wordO = c.word === '' || small ? 0 : roomy ? 1 : team ? step(34, 40, F) : step(48, 56, F)
     if (o > 0.02) {
-      const name: InName = { id: c.id, tag: c.tag, name: c.name, x, y, o, size, lines, tagO, word: c.word, wordO, tone: s === 'ask' || s === 'bad' ? s : '', sits, no: c.builder }
+      const name: InName = { id: c.id, tag: c.tag, name: c.name, x, y, o, size, lines, tagO, word: c.word, wordO, tone: s === 'ask' || s === 'bad' ? s : c.open ? 'ask' : '', sits, no: c.builder }
       out.inside.push(name)
     }
     const show = c.files > 0 && !v.plan ? o * step(50, 58, F) : 0

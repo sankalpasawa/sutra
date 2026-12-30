@@ -152,18 +152,33 @@ function Paint({ stage, onLost, onDrawn }: { stage: Painted; onLost: () => void;
     return stage.subscribe(show)
   }, [stage, mesh, grow, gl, scene, camera, invalidate, onDrawn])
 
+  // after sleep or a new driver the graphics card gives the picture back in a moment, and three.js sets itself up again: then it is painted anew
   useEffect(() => {
     const el = gl.domElement
-    el.addEventListener('webglcontextlost', onLost)
-    return () => el.removeEventListener('webglcontextlost', onLost)
-  }, [gl, onLost])
+    let wait = 0
+    const lost = (): void => void (wait = window.setTimeout(onLost, PATIENCE))
+    const back = (): void => {
+      clearTimeout(wait)
+      gl.render(scene, camera)
+    }
+    el.addEventListener('webglcontextlost', lost)
+    el.addEventListener('webglcontextrestored', back)
+    return () => {
+      clearTimeout(wait)
+      el.removeEventListener('webglcontextlost', lost)
+      el.removeEventListener('webglcontextrestored', back)
+    }
+  }, [gl, scene, camera, onLost])
   return <primitive object={mesh} />
 }
 
-let able: boolean | undefined
-/** Asked before the first picture: React Three Fiber starts the renderer in a promise, so its failure would reach no boundary. */
+/** So long the graphics card has to give the picture back before the list takes its place, in ms. */
+const PATIENCE = 2500
+
+let able = false
+/** Asked until the first picture: React Three Fiber starts the renderer in a promise, so its failure would reach no boundary. */
 function canDraw(): boolean {
-  if (able === undefined) {
+  if (!able) {
     const gl = document.createElement('canvas').getContext('webgl2')
     able = gl !== null
     gl?.getExtension('WEBGL_lose_context')?.loseContext()

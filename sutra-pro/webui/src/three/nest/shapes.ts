@@ -1,6 +1,6 @@
 /** What the canvas is asked to paint: a list of simple shapes in screen pixels, in the order they lie over each other. One shape is 14
  *  numbers, so the whole picture goes to the graphics card in one piece (NestCanvas). Colours are names here; the canvas reads the tokens. */
-export const INKS = ['bg', 'card', 'fg', 'fg2', 'muted', 'idle', 'ok', 'warn', 'bad', 'face-builder', 'face-eye', 'face-edge', 'line-far'] as const
+export const INKS = ['bg', 'card', 'fg', 'fg2', 'muted', 'idle', 'ok', 'warn', 'bad', 'face-builder', 'face-eye', 'face-edge', 'line-far', 'primary'] as const
 export type Ink = (typeof INKS)[number]
 const INK = Object.fromEntries(INKS.map((n, i) => [n, i])) as Record<Ink, number>
 

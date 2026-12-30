@@ -20,9 +20,13 @@ export interface NestCircle {
   fileWord: string
   /** How much of it is built, 0 to 1: the bright part of its edge, from twelve o'clock. A circle without it has a plain edge. */
   part?: number
+  /** It is done, with something left open: its word stands in the colour of what waits for you. */
+  open?: boolean
+  /** It holds a message you have not read: a dot on its edge. */
+  news?: boolean
   kids: readonly NestCircle[]
 }
 
 /** The words for a reader who does not see the picture. */
 export const sayCircle = (c: NestCircle): string =>
-  `${[c.tag, c.name].filter(Boolean).join(' ')}: ${[c.kids.length && /^\d/.test(c.word) ? '' : c.word, c.kids.length ? `${c.done} of ${c.total} done` : ''].filter(Boolean).join(', ')}`.replace(/: $/, '')
+  `${[c.tag, c.name].filter(Boolean).join(' ')}: ${[c.kids.length && /^\d/.test(c.word) ? '' : c.word, c.kids.length ? `${c.done} of ${c.total} done` : '', c.news ? 'a message you have not read' : ''].filter(Boolean).join(', ')}`.replace(/: $/, '')
