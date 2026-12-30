@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { Link } from 'react-router-dom'
 import { answerQuestion, decide } from '../../api/attention'
-import { answerStepQuestion, systemCheck, systemSkip } from '../../api/project'
-import { setDecideForMe } from '../../api/teamActions'
+import { answerStepQuestion, decideForProject, systemCheck, systemSkip } from '../../api/project'
+import { DECIDE_GIVES } from '../../api/startDecide'
 import { Deadline } from '../../components/ask/Deadline'
 import { NeedsQuestion } from '../../components/ask/NeedsQuestion'
 import type { Sending } from '../../components/ask/Question'
@@ -22,7 +22,8 @@ import { useProject } from './ProjectContext'
 import { SystemCard } from './SystemCard'
 import type { ProjectAsk } from './projectAsks'
 import { isActive } from './projectNest'
-import { FINAL, whyNoWords } from './projectText'
+import { FINAL, listed, whyNoWords } from './projectText'
+import { whoDecides } from './wholeRun'
 
 /** The chat of a project, at the right of its page: with the Chief of Staff of one of its teams, whose name stands under the face and who can be changed in
  *  the menu. What waits for you stands at its foot, from whichever team it comes, in the place of the message box: one card, which stays until it is answered,
@@ -45,7 +46,6 @@ export function ProjectChat(): ReactElement {
   if (first.current === '' && ready) first.current = steps.find((n) => isActive(n) && chats.includes(n.id))?.id ?? ''
   const step = [chatOf, now?.step ?? '', first.current, ...chats].find((s) => chats.includes(s)) ?? ''
   const run = runOf(step), dept = teams.get(step)?.dept
-  const frozen = archived || run?.run !== undefined
   const waits = open.some((a) => a.step === step), node = steps.find((n) => n.id === step), name = names.get(step) ?? ''
   const shut = node ? whyNoWords(snapshot.project.status, isActive(node), archived, name) : ''
 
@@ -66,7 +66,11 @@ export function ProjectChat(): ReactElement {
     reload() // after a refused one too: it may be settled by now
   }
 
-  const { words, face } = run && run.run === undefined ? chatStatus(run.state, run.chat, waits ? [{ messageId: 0, kind: 'question', text: '' }] : []) : { words: 'Nothing is running', face: 'idle' as const }
+  const told = run && run.run === undefined ? chatStatus(run.state, run.chat, waits ? [{ messageId: 0, kind: 'question', text: '' }] : []) : { words: 'Nothing is running', face: 'idle' as const }
+  // the last thing said before a stop can be a question: nobody waits for its answer any more
+  const { words, face } = told.face === 'wait' && node && !isActive(node) ? { words: 'Stopped', face: 'idle' as const } : told
+  const { alone, asks: ask } = whoDecides(snapshot, steps, teams), called = (ids: string[]): string => listed(ids.map((s) => names.get(s) ?? ''))
+  const mixed = alone.length && ask.length ? `${called(alone)} ${alone.length === 1 ? 'decides' : 'decide'} without you now, ${called(ask)} ${ask.length === 1 ? 'asks' : 'ask'} you. ` : ''
   const numbers = useMemo(() => Object.fromEntries([...(run?.hands ?? [])].map(([flow, h]) => [flow, h.builder])), [run?.hands])
   const flows = useMemo(() => Object.fromEntries((run?.map?.workflows ?? []).map((w) => [w.id, w.name])), [run?.map])
 
@@ -110,8 +114,8 @@ export function ProjectChat(): ReactElement {
       deptId={run?.deptId}
       who={JOB.identity}
       state={face}
-      status={chats.length > 1 ? `${names.get(step)}: ${words.charAt(0).toLowerCase()}${words.slice(1)}` : words}
-      side={run && <DecideSwitch value={state.decideForMe} disabled={frozen || FINAL.includes(snapshot.project.status)} save={(on) => setDecideForMe(run.deptId, on)} />}
+      status={chats.length > 1 ? <span className="pj-says"><span className="k-ell">{names.get(step)}</span><span>{`: ${words.charAt(0).toLowerCase()}${words.slice(1)}`}</span></span> : words}
+      side={run && <DecideSwitch value={state.decideForMe} title={`${mixed}For the whole project: every team takes its own suggestion and goes on. ${DECIDE_GIVES}`} disabled={archived || FINAL.includes(snapshot.project.status)} save={(on) => decideForProject(id, on)} />}
       menu={chats.length > 1 ? [{ label: 'The chat of a team', sub: names.get(step), icon: 'users', itemsLabel: 'The chat of a team', items: chats.map((s) => ({ label: names.get(s) ?? s, on: s === step, onPick: () => setChat(s) })) }] : []}
       fold={{ folded: view.side === '', onFold: (folded) => go({ side: folded ? '' : 'chat', of: '' }) }}
       numbers={numbers}

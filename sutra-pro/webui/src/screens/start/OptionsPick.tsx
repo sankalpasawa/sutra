@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react'
+import { DECIDE_GIVES } from '../../api/startDecide'
 import { Chip } from '../../components/ui/Chip'
 import { Popover } from '../../components/ui/Popover'
 import { Field, Select, Switch } from '../../components/ui/controls'
@@ -20,7 +21,7 @@ export function OptionsPick({ options, sections, section, onSection }: { options
           {options.decide !== null && (
             <div className="k-col">
               <Switch label="Decide for me" checked={options.decide} disabled={options.busy} onChange={options.setDecide} />
-              <p className="k-t13 k-m op-says">The team takes its own suggestion and goes on. Money and approvals still come to you.</p>
+              <p className="k-t13 k-m op-says">The team takes its own suggestion and goes on. {DECIDE_GIVES}</p>
             </div>
           )}
         </>

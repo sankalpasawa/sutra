@@ -170,6 +170,8 @@ export interface ProjectSnapshot {
   system_cards: SystemPermissionCardWire[]
   questions: StepQuestion[]
   request: string
+  /** The files that came with the request. `kept`: the app still has it. */
+  request_files?: Array<{ id: string; name: string; kept: boolean }>
   last_message_seq: number
 }
 
@@ -227,11 +229,17 @@ export interface StartRequest {
   usd_budget?: number
   failure_policy?: 'stop_branch' | 'stop_all'
   decide_for_me?: boolean
+  /** Files that the app has already, to go with the request. */
+  files?: Array<{ id: string; name: string }>
   /** The one team that it is planned in; without it the company decides which teams are needed. */
   team_id?: string
 }
 /** POST /api/projects: a request in your own words, planned by the company as a new project. The answer comes before the plan. */
 export const startProject = (request: StartRequest): Promise<unknown> => api.post('/api/projects', request)
+
+/** POST /api/projects/{id}/decide {on}: Decide for me for every team of the project, those at work and those that start later. Resolves to what it is now. */
+export const decideForProject = async (id: string, on: boolean): Promise<boolean> =>
+  (await api.post<ProjectRow>(`/api/projects/${enc(id)}/decide`, { on })).decide_for_me === true
 
 /** POST /api/projects/{id}/pause {resume}. Returns the ProjectOut. */
 export const pauseProject = (id: string, resume: boolean): Promise<ProjectRow> =>

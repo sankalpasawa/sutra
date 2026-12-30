@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { ORG_SESSION_ID } from '../../api/orgChat'
-import { fetchDecideDefault, saveDecideDefault } from '../../api/startDecide'
+import { DECIDE_GIVES, fetchDecideDefault, saveDecideDefault } from '../../api/startDecide'
 import { LiveChat } from '../../components/chat/LiveChat'
 import { DecideSwitch } from '../team/side/DecideSwitch'
 
@@ -21,7 +21,7 @@ export function CompanyChat({ onClose }: { onClose: () => void }): ReactElement 
       variant="org"
       sid={ORG_SESSION_ID}
       status="For all your projects"
-      side={decide === null ? undefined : <DecideSwitch value={decide} title="Every team takes its own suggestion and goes on. Money and approvals still come to you." save={(on) => saveDecideDefault('', on)} />}
+      side={decide === null ? undefined : <DecideSwitch value={decide} title={`Every team takes its own suggestion and goes on. ${DECIDE_GIVES}`} save={(on) => saveDecideDefault('', on)} />}
       fold={{ folded: false, onFold: onClose }}
     />
   )

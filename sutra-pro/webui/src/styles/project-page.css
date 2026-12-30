@@ -34,6 +34,7 @@
 .pj-uses { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 20px; }
 
 /* ---- a team that could not be read ---- */
+.pj-says { display: flex; min-width: 0; white-space: pre; }
 .pj-lost { flex: none; padding: 6px 32px 8px; }
 
 /* ---- a permission that only the computer can give ---- */

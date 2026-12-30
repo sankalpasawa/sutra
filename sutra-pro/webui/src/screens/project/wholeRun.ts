@@ -3,7 +3,7 @@ import type { RunMap } from '../../api/runMap'
 import { mapTeamState } from '../../api/teamRun'
 import type { LiveAgent, TeamState } from '../../api/teamRun'
 import { isJob } from '../../lib/faces'
-import { moved, under } from './projectNest'
+import { isActive, moved, under } from './projectNest'
 import { quietOf } from './projectStanding'
 import type { TeamRead } from './useTeams'
 
@@ -17,8 +17,16 @@ function liveOf(teams: ReadonlyMap<string, TeamRead>): LiveAgent[] {
   return all.filter((l, i) => all.findIndex((x) => x.key === l.key) === i).sort((a, b) => a.since - b.since)
 }
 
+const OVER = ['done', 'failed', 'cancelled', 'expired']
+/** Who decides without you, and who asks: a team at work says it itself, one that has not begun does as the project says. A team that is over is in neither. */
+export function whoDecides(s: ProjectSnapshot, steps: readonly ProjectNode[], teams: ReadonlyMap<string, TeamRead>): { alone: string[]; asks: string[] } {
+  const own = s.project.decide_for_me === true, does = (n: ProjectNode): boolean => (isActive(n) ? (teams.get(n.id)?.state?.decideForMe ?? own) : own)
+  const open = steps.filter((n) => !OVER.includes(n.state))
+  return { alone: open.filter(does).map((n) => n.id), asks: open.filter((n) => !does(n)).map((n) => n.id) }
+}
+
 export function wholeState(s: ProjectSnapshot, steps: readonly ProjectNode[], teams: ReadonlyMap<string, TeamRead>): TeamState {
-  const at = [...teams.values()].flatMap((t) => (t.state ? [t.state] : []))
+  const at = [...teams.values()].flatMap((t) => (t.state ? [t.state] : [])), { alone, asks } = whoDecides(s, steps, teams)
   return {
     ...mapTeamState({}),
     status: [...teams.values()].some(running) || s.project.status === 'planning' ? 'running' : at.length ? 'idle' : '',
@@ -27,7 +35,7 @@ export function wholeState(s: ProjectSnapshot, steps: readonly ProjectNode[], te
     live: liveOf(teams),
     versions: at.reduce((n, x) => n + x.versions, 0),
     total: at.reduce((n, x) => n + x.total, 0),
-    decideForMe: s.project.decide_for_me === true,
+    decideForMe: alone.length + asks.length ? asks.length === 0 : s.project.decide_for_me === true,
     quietS: quietOf({ snapshot: s, steps, teams }),
     usd: typeof s.spend?.usd === 'number' ? { used: s.spend.usd, limit: s.project.budget_usd ?? null, unpriced: s.spend.unpriced ?? 0 } : null,
   }
@@ -54,7 +62,7 @@ export function wholeMap(id: string, teams: ReadonlyMap<string, TeamRead>, names
     stateStatus: '',
     checks: { passed: 0, run: 0 },
     notRecorded: [],
-    nodes: [...[...jobs.values()].map((j) => j.node), ...papers, ...(papers.length === 1 ? [{ ...papers[0]!, id: 'work:charter' }] : [])],
+    nodes: [...[...jobs.values()].map((j) => j.node), ...papers, ...papers.slice(0, 1).map((p) => ({ ...p, id: 'work:charter' }))],
     edges: [],
     workflows: maps.flatMap(({ step, map }) => map.workflows.map((w) => moved(step, w))),
     groups: [],

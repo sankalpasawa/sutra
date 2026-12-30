@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ProjectSnapshot } from '../api/project'
-import { LAUNCH, PAGES, PID, TEAM, WORDS, projectSnapshot, teamState, withNodes } from '../test/fixtures/project/wire'
+import { LAUNCH, MESSAGES, PAGES, PID, TEAM, WORDS, projectSnapshot, teamState, withNodes } from '../test/fixtures/project/wire'
 import { errorEnvelope } from '../test/liveHarness'
 import type { RouteTable } from '../test/liveHarness'
 import { closeProject, openProject, press, where, writes } from '../test/openProject'
@@ -108,12 +108,12 @@ describe('a permission', () => {
 describe('the chat', () => {
   it('is that of a team at work, and another can be chosen', async () => {
     await openProject()
-    expect(await screen.findByText(/^Pages: /)).toBeInTheDocument()
+    await waitFor(() => expect(chatSide()).toHaveTextContent('Pages: '))
     expect(await within(chatSide()).findByRole('textbox')).toBeInTheDocument()
     fireEvent.click(within(chatSide()).getByRole('button', { name: /^Chief of Staff/ }))
     fireEvent.click(await screen.findByRole('menuitem', { name: /The chat of a team/ }))
     fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Words' }))
-    expect(await screen.findByText(/^Words: /)).toBeInTheDocument()
+    await waitFor(() => expect(chatSide()).toHaveTextContent('Words: '))
     // its part is over while the plan goes on: words would begin work that no other team waits for
     expect(within(chatSide()).queryByRole('textbox')).toBeNull()
     expect(within(chatSide()).getByText('Words is not at work now. You can ask it for a change when the whole project is finished.')).toBeInTheDocument()
@@ -121,7 +121,7 @@ describe('the chat', () => {
   it('takes a change again when the project is finished, and says where that work goes on', async () => {
     const s = withNodes(projectSnapshot({ status: 'done' }), { [PAGES]: { state: 'done' }, [LAUNCH]: { state: 'done' } })
     await openProject('', { [`GET ${P}`]: s })
-    await screen.findByText(/^Words: /)
+    await waitFor(() => expect(chatSide()).toHaveTextContent('Words: '))
     expect(await within(chatSide()).findByRole('textbox')).toBeInTheDocument()
     expect(within(chatSide()).getByRole('link', { name: 'its own page' })).toHaveAttribute('href', '/team/words')
   })
@@ -152,6 +152,20 @@ describe('what stands beside the page', () => {
     const answered = await screen.findByText('Answered for you')
     expect(answered.closest('section')).toHaveTextContent('Yes. It only reads')
   })
+  it('every line of a team begins with its name, a question stands once, and what a team changed leads to Files', async () => {
+    const run_id = 'j2-20261102-090600', chat = [{ id: 1, who: 'adaptation', text: 'The plan is ready.', t: '09:10:00', to_user: true }, { id: 2, who: 'identity', text: 'Which picture opens the first page?', t: '09:20:00', pause: true }]
+    await openProject('side=activity', {
+      [`GET ${P}`]: withNodes(projectSnapshot(), { [PAGES]: { run_id } }),
+      'GET /api/state?dept=pages&since=0': teamState({ ...TEAM.pages, state: { ...TEAM.pages.state, run_id, chat, total: 2 } }),
+      [`GET ${P}/messages?after=0&limit=500`]: MESSAGES.map((m) => ({ ...m, body: { ...(m.body as object), changes: ['a.md', 'b.md', 'c.md', 'd.md'] } })),
+    })
+    const p = await screen.findByRole('complementary', { name: 'All activity' })
+    await waitFor(() => expect(p).toHaveTextContent('Pages asked you: “Which picture opens the first page?”'))
+    expect(within(p).getAllByText(/Which picture opens the first page/)).toHaveLength(1)
+    expect(p).toHaveTextContent('Pages: the Planner wrote: “The plan is ready.”')
+    fireEvent.click(within(p).getByRole('button', { name: 'See them in Files' }))
+    expect(where()).toContain('tab=files')
+  })
   it('a detail closes with Escape and gives the focus back', async () => {
     await openProject()
     await screen.findByRole('heading', { level: 1 })
@@ -179,4 +193,36 @@ it('a team without a run has no chat in the menu, and nothing asks for one', asy
   await screen.findAllByRole('menuitem')
   expect(screen.queryByRole('menuitem', { name: /The chat of a team/ })).toBeNull()
   expect(h.unmatched()).toEqual([])
+})
+
+describe('Decide for me', () => {
+  const sw = (): Promise<HTMLElement> => screen.findByRole('switch', { name: 'Decide for me' })
+  const deciding = teamState({ ...TEAM.pages, state: { ...TEAM.pages.state, decide_for_me: true } })
+  it('is one switch for every team of the project', async () => {
+    const h = await openProject('', { [`POST ${P}/decide`]: { id: PID, decide_for_me: true } })
+    fireEvent.click(await sw())
+    await waitFor(() => expect(writes(h)).toEqual([`POST ${P}/decide {"on":true}`]))
+    expect(await sw()).toBeChecked()
+  })
+  it('is off while one team still asks, and says who does what', async () => {
+    await openProject('', { 'GET /api/state?dept=pages&since=0': deciding })
+    await waitFor(async () => expect((await sw()).closest('[title]')).toHaveAttribute('title', expect.stringContaining('Pages decides without you now, Launch asks you.')))
+    expect(await sw()).not.toBeChecked()
+  })
+  it('is on when all of them decide, and says which permissions it gives away', async () => {
+    await openProject('', { [`GET ${P}`]: projectSnapshot({ decide_for_me: true }), 'GET /api/state?dept=pages&since=0': deciding })
+    await waitFor(async () => expect(await sw()).toBeChecked())
+    expect((await sw()).closest('[title]')).toHaveAttribute('title', expect.stringMatching(/^For the whole project.*says yes for you when a team wants to read your GitHub/))
+  })
+})
+
+it('after a stop nobody waits: a question that was the last word is no "Waits for you"', async () => {
+  const asking = teamState({ ...TEAM.pages, state: { status: 'waiting', step: 6, paused: { kind: 'fact', msg: 41, workflow: 'W-2', questions: [{ question: QUESTION.text, options: [] }] } } })
+  await openProject('', { [`GET ${P}`]: withNodes(projectSnapshot({ status: 'stopped' }), { [PAGES]: { state: 'cancelled', failure_reason: 'stopped by you' }, [LAUNCH]: { state: 'cancelled' } }), 'GET /api/state?dept=pages&since=0': asking })
+  await screen.findByRole('heading', { level: 1 })
+  fireEvent.click(await within(chatSide()).findByRole('button', { name: /^Chief of Staff/ }))
+  fireEvent.click(await screen.findByRole('menuitem', { name: /The chat of a team/ }))
+  fireEvent.click(await screen.findByRole('menuitemradio', { name: 'Pages' }))
+  await waitFor(() => expect(chatSide()).toHaveTextContent('Pages: stopped'))
+  expect(chatSide()).not.toHaveTextContent(/waits for you/i)
 })
