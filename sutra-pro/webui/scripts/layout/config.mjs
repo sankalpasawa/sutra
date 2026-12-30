@@ -91,14 +91,16 @@ export default {
     { name: 'options open', route: '/', states: ['full'], steps: [{ click: { role: 'button', name: 'Options' } }] },
     { name: 'company chat open', route: '/', states: ['full'], steps: [{ click: { role: 'button', name: 'Company chat' } }] },
     { name: 'company chat menu open', route: '/?chat=1', states: ['full'], steps: [{ click: '.ch-who' }] },
-    // ---- Attention: a finished row with a very long title, and the Start-from-this form (WS-3)
+    // ---- Attention: finished work with a very long title, and the box to start again from it
     {
       name: 'finished row with a long title, start-from form open',
       route: '/attention',
       states: ['full'],
-      steps: [{ click: { role: 'button', name: 'Finished lately (1)' } }, { click: { role: 'button', name: 'Start from this' } }],
+      steps: [{ click: { role: 'button', name: 'Tidy the shared drive', contains: true } }],
     },
-    { name: 'question expanded', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'Show more' } }] },
+    // ---- Work: one piece of work beside the list. Raw chat: what an agent is always told
+    { name: 'a piece of work open', route: '/work', states: ['full'], steps: [{ click: '.wk [role="row"] button' }] },
+    { name: 'the standing instructions of a call', route: '/raw', states: ['full'], steps: [{ click: { role: 'tab', name: 'Standing instructions' } }] },
     // ---- Agent Org: a team opened from the list, its menu, and the record of one of its five
     { name: 'a team opened from the list', route: '/agent-org?view=list', states: ['full'], steps: [{ click: { text: 'sutra-pulse', within: '.org-list' } }] },
     { name: 'the menu of a team', route: '/agent-org?node=web-design', states: ['full'], steps: [{ click: { role: 'button', name: 'More for sutra-pulse', within: '.rs' } }] },
@@ -510,10 +512,11 @@ export default {
    *  its box is a finding (a row of chips or a card that runs out of its pane and hides the overflow behind a scrollbar). Every entry names
    *  the component and why its sideways scroll is the design; add one only with that reason, never to silence a finding. */
   hscrollers: [
-    { selector: 'pre, .md-pre, .msg-code, .as-pre, .rc-pre, .pcx-pre, .tr-text, .tr-code', reason: 'code and plain-text blocks (the Files tab code view included) keep their line breaks and scroll sideways rather than wrap' },
+    { selector: 'pre, .md-pre, .msg-code, .as-pre, .pcx-pre, .tr-text, .tr-code', reason: 'code and plain-text blocks (the Files tab code view included) keep their line breaks and scroll sideways rather than wrap' },
     { selector: '.md-tw, .tr-table-wrap, .tpl-table-wrap', reason: 'a table keeps its columns and scrolls sideways inside its own wrapper (a markdown table, a CSV, a template page’s tables)' },
     { selector: '.agent-strip', reason: 'the project page agent strip is one row of agent cards that scrolls sideways (min-width 158px each)' },
     { selector: '.pw-graph', reason: 'the step graph is wider than a narrow pane and scrolls inside its own box' },
+    { selector: '.rc-parts .k-tabs', reason: 'the parts of a raw call stay one row of tabs on a phone' },
     { selector: '.st-index', reason: 'the settings index becomes one sideways row of links under 900px' },
   ],
 
