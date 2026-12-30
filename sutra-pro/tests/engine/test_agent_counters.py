@@ -20,7 +20,7 @@ from test_engine_api_scope import publish          # what the host writes for th
 URL = "/api/agent-counters?dept=web"
 NOTHING = {"identity": {"charter_items": None, "questions": None, "conflicts_decided": None},
            "adaptation": {"workflows_planned": None, "fixes_proposed": None, "assumptions": None},
-           "audit": {"sent_back": None}}
+           "audit": {"rounds": None, "sent_back": None}}
 
 
 @pytest.fixture
@@ -97,7 +97,7 @@ def test_a_finished_run_is_counted_exactly_from_its_files(api):
     assert got.status_code == 200 and got.headers["content-type"].startswith("application/json")
     assert got.json() == {"identity": {"charter_items": 4, "questions": 2, "conflicts_decided": 2},
                           "adaptation": {"workflows_planned": 3, "fixes_proposed": 2, "assumptions": 2},
-                          "audit": {"sent_back": 3}}
+                          "audit": {"rounds": 2, "sent_back": 3}}
 
 
 def test_the_body_is_the_closed_model_and_nothing_else(api):
@@ -352,9 +352,9 @@ def test_a_run_that_goes_on_counts_nothing_that_the_earlier_one_did(api):
     svc, client = api
     before, ref = goes_on(svc)
     was, got = client.get(run_url(before)).json(), client.get(run_url(ref)).json()
-    assert was["identity"] == {"charter_items": 4, "questions": 2, "conflicts_decided": 2} and was["audit"] == {"sent_back": 3}
+    assert was["identity"] == {"charter_items": 4, "questions": 2, "conflicts_decided": 2} and was["audit"] == {"rounds": 2, "sent_back": 3}
     assert got == {"identity": {"charter_items": 4, "questions": 0, "conflicts_decided": 0},
-                   "adaptation": {"workflows_planned": 0, "fixes_proposed": 0, "assumptions": 0}, "audit": {"sent_back": 0}}
+                   "adaptation": {"workflows_planned": 0, "fixes_proposed": 0, "assumptions": 0}, "audit": {"rounds": 0, "sent_back": 0}}
 
 
 def test_a_run_that_goes_on_counts_what_it_added(api):
@@ -362,7 +362,7 @@ def test_a_run_that_goes_on_counts_what_it_added(api):
     _, ref = goes_on(svc, more={"chat.jsonl": [ask(7)], "conflicts.json": [conflict(4, "identity")], "audits.json": [audit(3, 8, result(1, False))],
                                 "workflows.json": [wf("W-6", "Poster"), wf("W-7", "Fix it", fixes=["F-3"])]})
     assert client.get(run_url(ref)).json() == {"identity": {"charter_items": 4, "questions": 1, "conflicts_decided": 1},
-                                               "adaptation": {"workflows_planned": 1, "fixes_proposed": 1, "assumptions": 0}, "audit": {"sent_back": 1}}
+                                               "adaptation": {"workflows_planned": 1, "fixes_proposed": 1, "assumptions": 0}, "audit": {"rounds": 1, "sent_back": 1}}
 
 
 def test_when_the_earlier_run_is_gone_only_its_questions_can_still_be_told_apart(api):
@@ -370,7 +370,7 @@ def test_when_the_earlier_run_is_gone_only_its_questions_can_still_be_told_apart
     before, ref = goes_on(svc, more={"chat.jsonl": [ask(7)]})
     shutil.rmtree(svc.data_dir / "departments" / "web" / "runs" / before.run_id)
     assert client.get(run_url(ref)).json() == {"identity": {"charter_items": 4, "questions": 1, "conflicts_decided": None},
-                                               "adaptation": {"workflows_planned": None, "fixes_proposed": None, "assumptions": None}, "audit": {"sent_back": None}}
+                                               "adaptation": {"workflows_planned": None, "fixes_proposed": None, "assumptions": None}, "audit": {"rounds": None, "sent_back": None}}
 
 
 def test_words_of_the_owner_do_not_make_a_run_go_on(api):

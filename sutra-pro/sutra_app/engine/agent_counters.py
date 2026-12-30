@@ -26,7 +26,8 @@ Counted, per function:
     adaptation  workflows_planned   the workflows that are not fixes
                 fixes_proposed      the workflows that are fixes
                 assumptions         the `open_facts` the plan has a handling for
-    audit       sent_back           the done-when rows that did not pass, in every round (an item that fails twice is sent back twice)
+    audit       rounds              how often Audit judged the work
+                sent_back           the done-when rows that did not pass, in every round (an item that fails twice is sent back twice)
 
 A run that goes on from an earlier one begins with a copy of these files (`went_on.py`). Only what this run added is counted; the charter is the one that
 holds now. When the folder of the earlier run is gone, only the chat still says where this run begins, and the other counts are null.
@@ -69,6 +70,7 @@ class AdaptationCounters(_Closed):
 
 
 class AuditCounters(_Closed):
+    rounds: Optional[Count]
     sent_back: Optional[Count]
 
 
@@ -82,7 +84,7 @@ def empty() -> AgentCounters:
     """A run with nothing recorded (or no run at all): valid, and says nothing."""
     return AgentCounters(identity=IdentityCounters(charter_items=None, questions=None, conflicts_decided=None),
                          adaptation=AdaptationCounters(workflows_planned=None, fixes_proposed=None, assumptions=None),
-                         audit=AuditCounters(sent_back=None))
+                         audit=AuditCounters(rounds=None, sent_back=None))
 
 
 # ---- reading -----------------------------------------------------------------------------------------------------------------
@@ -192,12 +194,12 @@ def _rounds(folder: str) -> Optional[list[dict]]:
     return [a for a in _dicts(rounds) if a.get("kind") != "recheck"] if isinstance(rounds, list) else None
 
 
-def _sent_back(folder: str, earlier: str) -> Optional[int]:
+def _audit(folder: str, earlier: str) -> AuditCounters:
     rounds = _rounds(folder)
     if rounds is None:
-        return None
-    return sum(1 for a in rounds[len(_rounds(earlier) or []):] if a.get("version") != 0
-               for r in _dicts(a.get("results")) if r.get("pass") is False)
+        return AuditCounters(rounds=None, sent_back=None)
+    built = [a for a in rounds[len(_rounds(earlier) or []):] if a.get("version") != 0]
+    return AuditCounters(rounds=len(built), sent_back=sum(1 for a in built for r in _dicts(a.get("results")) if r.get("pass") is False))
 
 
 def read(folder: Optional[str]) -> AgentCounters:
@@ -214,5 +216,5 @@ def read(folder: Optional[str]) -> AgentCounters:
     return AgentCounters(
         identity=IdentityCounters(charter_items=charter, questions=questions, conflicts_decided=_conflicts_decided(folder, earlier, chat)),
         adaptation=AdaptationCounters(workflows_planned=planned, fixes_proposed=fixes, assumptions=_assumptions(folder, earlier)),
-        audit=AuditCounters(sent_back=_sent_back(folder, earlier)),
+        audit=_audit(folder, earlier),
     )

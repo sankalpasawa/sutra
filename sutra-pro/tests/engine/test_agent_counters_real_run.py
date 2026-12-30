@@ -52,12 +52,13 @@ def test_a_run_whose_audit_failed_once_and_got_a_fix(j2, make_run_dir, fake_serv
     goal, workflows = written(run_dir, "goal.json"), written(run_dir, "workflows.json")
     assert body == {"identity": {"charter_items": 7, "questions": 0, "conflicts_decided": 0},
                     "adaptation": {"workflows_planned": 8, "fixes_proposed": 1, "assumptions": 0},
-                    "audit": {"sent_back": 1}}, "the run is what the test below says it is"
+                    "audit": {"rounds": 2, "sent_back": 1}}, "the run is what the test below says it is"
     # the same numbers, from the engine's own totals of the same run
     assert body["identity"]["charter_items"] == len(goal["done_when"])
     assert body["identity"]["questions"] == metrics["requester_questions"]["total"] - metrics["requester_questions"]["by_kind"].get("wait", 0)
     assert body["identity"]["conflicts_decided"] == sum(c["resolved_by"] in ("identity", "identity_after_user") for c in metrics["conflicts"]["list"])
     assert body["adaptation"]["workflows_planned"] + body["adaptation"]["fixes_proposed"] == metrics["workflows"]["registered"] == len(workflows)
+    assert body["audit"]["rounds"] == len(metrics["audits"])
     assert body["audit"]["sent_back"] == sum(a["fail"] for a in metrics["audits"]), "Audit's own count of the items it failed, round by round"
     fix = next(w for w in workflows if w["fixes"])
     assert (fix["fixes"], fix.get("fix_of")) == (["F-1"], "W-2"), "the one fix is the workflow that repairs the finding Audit raised (D840: a folder has no sections to take over, so fix_of names it)"

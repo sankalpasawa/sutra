@@ -2,7 +2,7 @@
 
     GET /api/agent-counters?dept=[&run=]     {"identity":   {"charter_items", "questions", "conflicts_decided"},
                                               "adaptation": {"workflows_planned", "fixes_proposed", "assumptions"},
-                                              "audit":      {"sent_back"}}
+                                              "audit":      {"rounds", "sent_back"}}
 
 Like every engine GET: `?dept=` names the team and `?run=` a saved run of it (else the team's current run), no token, text redacted by `to_response`.
 A run id that is not one of the team's is 404 (`ctx.build_ctx`: the id's shape, the team's own list, a folder inside the team's `runs/`); a team with no
