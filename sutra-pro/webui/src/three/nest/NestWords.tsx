@@ -4,6 +4,7 @@ import { Face, STILL_UP_TO } from '../../components/ui/Face'
 import { Icon } from '../../components/ui/Icon'
 import { Mark, SAYS } from '../../components/ui/Mark'
 import { sayCircle } from './circle'
+import { begun } from './picture'
 import type { FilesAt, InName, RimName, SignAt } from './picture'
 import type { Stage } from './stage'
 import { lineOf } from './text'
@@ -107,6 +108,12 @@ export function NestWords({ stage, count, about, held, onFiles, onStep, onHold }
             </span>
             <b>{root.name}</b>
             {p.heart.alone ? about && <p>{about}</p> : <small>{count}</small>}
+          </div>
+        )}
+        {p.mid && (
+          <div className="nest-heart" style={at(p.mid.x, p.mid.y, { opacity: p.mid.o, marginTop: 0 })}>
+            <b>{p.mid.of.c.name}</b>
+            <small>{begun(p.mid.of.c)}</small>
           </div>
         )}
         {p.veil && <div className="nest-veil" />}

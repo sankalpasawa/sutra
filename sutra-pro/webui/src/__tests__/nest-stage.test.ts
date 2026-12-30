@@ -1,11 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flightMs, wayBetween } from '../three/nest/camera'
 import type { NestCircle } from '../three/nest/circle'
-import { troubleOf } from '../three/nest/picture'
+import { begun, troubleOf } from '../three/nest/picture'
 import type { OpenFiles } from '../three/nest/picture'
 import { Stage } from '../three/nest/stage'
 import type { Host } from '../three/nest/stage'
-import { cut, setName } from '../three/nest/text'
+import { INKS, KIND, SIZE } from '../three/nest/shapes'
+import { cut, setName, wide } from '../three/nest/text'
 
 const circle = (id: string, kids: NestCircle[] = [], o: Partial<NestCircle> = {}): NestCircle => ({ id, name: `Name ${id}`, tag: id, state: 'next', word: 'not started', done: 0, total: 1, files: 0, fileWord: '', kids, ...o })
 const tree = (more: NestCircle[] = []): NestCircle =>
@@ -242,6 +243,45 @@ describe('the picture of circles in circles', () => {
     expect(half()).toEqual([])
   })
 
+  /** Teams have no number: four of them, each with four workflows. */
+  const teams = (): NestCircle => circle('all', ['a', 'b', 'c', 'd'].map((t) => circle(t, Array.from({ length: 4 }, (_, i) => circle(`${t}${i}`, [], { state: t === 'a' ? 'done' : i === 0 ? 'ask' : 'next' })), { tag: '', name: t, state: t === 'a' ? 'done' : 'ask' })))
+  /** The colour of each edge that is drawn round a circle, by the names in shapes.ts. */
+  const edges = (id: string): string[] => {
+    const { data, count } = stage.shapes, at = spot(id)
+    return Array.from({ length: count }, (_, i) => data.subarray(i * SIZE, (i + 1) * SIZE)).filter((s) => s[3] === KIND.disc && s[7]! > 0 && Math.abs(s[2]! - at.F) < 0.01 && Math.abs(s[0]! - at.x) < 0.01 && Math.abs(s[1]! - at.y) < 0.01).map((s) => INKS[s[6]!]!)
+  }
+
+  it('the name of a team stands on top of its circle, without a mark; a numbered circle low in the picture wears it below', () => {
+    make(teams())
+    const rims = stage.picture.rims
+    expect(rims.map((r) => r.id).sort()).toEqual(['a', 'b', 'c', 'd'])
+    expect(rims.filter((r) => r.done || r.low || r.y > spot(r.id).y)).toEqual([])
+    const numbered = teams()
+    make({ ...numbered, kids: numbered.kids.map((k) => ({ ...k, tag: k.id })) })
+    expect(stage.picture.rims.find((r) => r.id === 'c')?.low).toBe(true)
+    expect(stage.picture.rims.find((r) => r.id === 'a')?.done).toBe(true)
+  })
+
+  it('in a team its name and how much has begun stand in the middle, its edge is plain, and the edge of the whole is gone', () => {
+    make(teams())
+    expect([edges('all'), edges('b'), stage.picture.mid]).toEqual([['fg'], ['warn'], null])
+    stage.setAt('b')
+    stage.settle()
+    expect([edges('all'), edges('b')]).toEqual([[], ['fg']])
+    expect(stage.picture.mid).toMatchObject({ x: 416, y: 271, o: 1 })
+    expect(begun(stage.picture.mid!.of.c)).toBe('1 of 4 begun')
+    expect(stage.picture.rims).toEqual([])
+  })
+
+  it('a team whose name does not fit between its circles keeps it on the edge', () => {
+    const all = teams()
+    make({ ...all, kids: all.kids.map((k) => ({ ...k, name: 'Customer onboarding emails' })) })
+    stage.setAt('b')
+    stage.settle()
+    expect(stage.picture.mid).toBeNull()
+    expect(stage.picture.rims.map((r) => r.id)).toEqual(['b'])
+  })
+
   it('a thousand circles are worked out in a few milliseconds', () => {
     const kids = (id: string, n: number, of: (i: string) => NestCircle): NestCircle[] => Array.from({ length: n }, (_, i) => of(`${id}.${i}`))
     make(circle('all', kids('w', 8, (a) => circle(a, kids(a, 8, (b) => circle(b, kids(b, 16, (c) => circle(c))))))))
@@ -259,6 +299,13 @@ describe('a name in its circle', () => {
   it('stays whole on as few lines as it needs', () => {
     expect(setName('Rates', 60, 13, 4)).toEqual({ size: 13, lines: ['Rates'] })
     expect(setName('Work out the pay', 60, 13, 4).lines.join(' ')).toBe('Work out the pay')
+  })
+  it('the word under a name ends inside the circle', () => {
+    const says = 'waits for Customer onboarding emails and Quarterly finance reporting'
+    make(circle('all', [circle('a', [], { word: says }), circle('b')]))
+    const said = stage.now().inside.find((n) => n.id === 'a')!
+    expect(said.word).toMatch(/^waits for.*…$/)
+    expect(wide(said.word, 12, 400)).toBeLessThan(2 * spot('a').F)
   })
   it('is set smaller before a word is cut, and breaks after a hyphen', () => {
     const { size, lines } = setName('image-reference-research', 45, 13, 3)

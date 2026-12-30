@@ -4,7 +4,7 @@ import type { Cam } from './camera'
 import { within } from './pack'
 import type { Placed, Placement } from './pack'
 import type { Ink, Shapes } from './shapes'
-import { setName, wide } from './text'
+import { cut, lineOf, setName, wide } from './text'
 
 /** What is drawn at which size. A circle is a dot from afar, a mark a little nearer, and up close it has its name, its state and its files.
  *  Pure: from the circles in their places and a camera to a list of shapes for the canvas and a list of words for the page over it. */
@@ -129,6 +129,8 @@ export interface Picture {
   files: FilesAt[]
   /** The name of the whole, in the open middle of its ring; `alone` when it holds nothing yet. */
   heart: { x: number; y: number; o: number; alone: boolean } | null
+  /** The same for the team you stand in, when its name fits between its circles. */
+  mid: { of: Placed; x: number; y: number; o: number } | null
   tip: RimName | null
   /** The names at the upper edge fade under the row above them. */
   veil: boolean
@@ -152,12 +154,24 @@ export function troubleOf(at: Placement): ReadonlyMap<string, 'ask' | 'bad'> {
 /** The radius that is free around the middle of the whole. */
 export const holeOf = (at: Placement): number => Math.min(at.root.r, ...at.root.kids.map((k) => Math.hypot(k.x, k.y) - k.r))
 
+/** A circle right inside the whole that has no number is a team: its name stands on top, or in its middle while you are in it. */
+const isTeam = (n: Placed): boolean => n.depth === 1 && n.c.tag === ''
+export const begun = (c: Placed['c']): string => {
+  const all = (k: Placed['c']): Placed['c'][] => (k.kids.length ? k.kids.flatMap(all) : [k]), leaves = all(c)
+  return `${leaves.filter((k) => k.state !== 'next').length} of ${leaves.length} begun`
+}
+/** Whether the name and the line under it fit between the circles inside `n`, at `k` pixels a unit. */
+function fitsMid(n: Placed, k: number): boolean {
+  const w = Math.max(wide(n.c.name, 14, 600), wide(begun(n.c), 12, 400)) / 2
+  return n.kids.every((c) => Math.hypot(Math.max(0, Math.abs(c.x - n.x) * k - w), Math.max(0, Math.abs(c.y - n.y) * k - 18)) >= c.r * k)
+}
+
 /** How far a circle is opened into the ones inside it, at `F` pixels. */
 export const openness = (n: Placed, F: number, fit: number): number => (n.kids.length === 0 ? 0 : n.crowded ? smooth(fit * 0.36, fit * 0.52, F) : 1)
 
 export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 'bad'>, v: Look): Picture {
   const { cam, fit, turn } = v
-  const out: Picture = { level: [], inside: [], rims: [], faces: [], signs: [], files: [], heart: null, tip: null, veil: v.focus.depth > 0 || turn < 1 }
+  const out: Picture = { level: [], inside: [], rims: [], faces: [], signs: [], files: [], heart: null, mid: null, tip: null, veil: v.focus.depth > 0 || turn < 1 }
   const sx = (x: number): number => v.cx + (x - cam.x) * cam.k
   const sy = (y: number): number => v.cy + (y - cam.y) * cam.k
   /** Names, tags and marks come softly while the picture moves; once it stands, each is there or it is not, whatever size its circle has. */
@@ -181,24 +195,29 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
     const back = mix((f) => beside(n, f)) * (lit.has(n.c.id) ? 1 - v.openT : 1) // a circle beside the one you stand in steps back, and its words go
     const a = over * light * (1 - 0.62 * back), t = over * light * (1 - back)
     if (whole || o > 0.02) {
-      const trouble = whole || v.plan ? undefined : hot.get(n.c.id)
-      const tone: Ink = trouble === 'ask' ? 'warn' : trouble === 'bad' ? 'bad' : 'fg'
       const here = whole ? 0 : mix((f) => (f === n ? 1 : 0))
+      const trouble = whole || v.plan || (isTeam(n) && here > 0.5) ? undefined : hot.get(n.c.id)
+      const strong = isTeam(n) ? 0 : here
+      const tone: Ink = trouble === 'ask' ? 'warn' : trouble === 'bad' ? 'bad' : 'fg'
       if (F > 7) {
         const thin = F < 26, away = 1 - 0.55 * smooth(fit * 1.3, fit * 3, F), waits = whole && v.plan && n.kids.length === 0
+        // in a team the edge of the whole would run through what stands beside the picture
+        const edge = whole ? mix((f) => (n.kids.some((k) => f && isTeam(k) && within(f, k)) ? 0 : 1)) : 0.4 + 0.6 * o
         g.disc(x, y, F, 'fg', (whole ? 0.014 : thin ? 0.05 : 0.034) * a * (whole ? 1 : o) * (1 - smooth(fit, fit * 2, F)))
-        g.ring(x, y, F, tone, 1 + 0.5 * here, (waits ? 0.4 : whole ? 0.18 : trouble ? 0.75 : (thin ? 0.13 : 0.26) + 0.26 * here) * a * away * (whole ? 1 : 0.4 + 0.6 * o), waits ? [2, 7] : undefined)
+        g.ring(x, y, F, tone, 1 + 0.5 * strong, (waits ? 0.4 : whole ? 0.18 : trouble ? 0.75 : (thin ? 0.13 : 0.26) + 0.26 * strong) * a * away * edge, waits ? [2, 7] : undefined)
       }
     }
     if (whole) heart(n, x, y, F, a)
     else if (o < 0.6) closed(n, x, y, F, a * (1 - smooth(0.04, 0.5, o)), t * (1 - smooth(0.02, 0.3, o)))
     // an open circle keeps its name on its edge: the ones right inside the circle you stand in, then every larger one
     if (!whole && o > 0.35 && !far) {
-      const need = Math.max(step(54, 58, F), step(30, 34, F) * mix((f) => (f === n.parent ? 1 : 0))) * t * (light < 1 ? 1 - v.openT : 1) * smooth(0.35, 0.65, o)
+      const mid = isTeam(n) && fitsMid(n, cam.k) ? mix((f) => (f === n ? 1 : 0)) : 0
+      if (mid * t > 0.02) out.mid = { of: n, x, y, o: mid * t }
+      const need = Math.max(step(54, 58, F), step(30, 34, F) * mix((f) => (f === n.parent ? 1 : 0))) * t * (light < 1 ? 1 - v.openT : 1) * smooth(0.35, 0.65, o) * (1 - mid)
       // at the whole view the lowest ones wear it below, which leaves the middle free
-      const low = n.depth === 1 && n.Y > 420 ? 1 - step(fit * 0.52, fit * 0.56, F) : 0
+      const low = n.depth === 1 && !isTeam(n) && n.Y > 420 ? 1 - step(fit * 0.52, fit * 0.56, F) : 0
       const high = y - F - 7 * smooth(fit * 0.6, fit * 0.95, F)
-      const label = { id: n.c.id, tag: n.c.tag, name: n.c.name, x, done: s === 'done', F }
+      const label = { id: n.c.id, tag: n.c.tag, name: n.c.name, x, done: s === 'done' && !isTeam(n), F }
       if (need * low > 0.02) labels.push({ ...label, y: y + F + 5, o: need * low, low: true })
       if (need * (1 - low) > 0.02 && high > 4 && F < fit * 3.6) labels.push({ ...label, y: high, o: need * (1 - low) })
     }
@@ -258,7 +277,9 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
     const tagO = c.tag === '' || small ? 0 : roomy ? 1 : step(56, 60, F)
     const wordO = c.word === '' || small ? 0 : roomy ? 1 : team ? step(34, 40, F) : step(48, 56, F)
     if (o > 0.02) {
-      const name: InName = { id: c.id, tag: c.tag, name: c.name, x, y, o, size, lines, tagO, word: c.word, wordO, tone: s === 'ask' || s === 'bad' ? s : c.open ? 'ask' : '', sits, no: c.builder }
+      // the word stands under the name, where the circle is narrower already
+      const low = (lines.length * lineOf(size) + 16) / 2, word = wordO > 0.02 ? cut(c.word, 2 * Math.sqrt(Math.max(1, F * F - low * low)) - 8, 12, 400) : c.word
+      const name: InName = { id: c.id, tag: c.tag, name: c.name, x, y, o, size, lines, tagO, word, wordO, tone: s === 'ask' || s === 'bad' ? s : c.open ? 'ask' : '', sits, no: c.builder }
       out.inside.push(name)
     }
     const show = c.files > 0 && !v.plan ? o * step(50, 58, F) : 0

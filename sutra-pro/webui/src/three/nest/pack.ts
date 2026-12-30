@@ -139,7 +139,9 @@ function inside(c: NestCircle, depth: number, packs: Map<NestCircle, Pack>): num
   const asked = wants.map((w, i) => (mixed && !even && (c.kids[i] as NestCircle).kids.length === 0 ? ALONE : w))
   const room = ROOM[Math.min(depth, ROOM.length - 1)] as (typeof ROOM)[number], least = even ? 0 : Math.max(...asked) / room.spread
   const sizes = asked.map((w) => Math.max(w, least))
-  const { R, at } = ring(sizes, room)
+  // a team (it has no number) keeps its middle open for its own name, and the whole around teams has room for the names on top of them
+  const wide = !even && (depth === 1 ? c.tag === '' : depth === 0 && c.kids.some((k) => k.tag === '' && k.kids.length > 0))
+  const { R, at } = ring(sizes, wide ? { ...room, free: 0.24 } : room)
   packs.set(c, { at: at.map((p) => ({ x: p.x / R, y: p.y / R })), r: sizes.map((s) => s / R) })
   return R
 }
