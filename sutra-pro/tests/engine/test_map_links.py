@@ -98,6 +98,17 @@ def test_an_old_run_shows_the_planned_files_that_exist_and_nothing_outside_its_f
     assert by["W-1"]["files"] == [{"path": "site/index.html", "size": 4, "t": None}]
 
 
+def test_a_file_belongs_to_the_workflow_that_noted_it_and_one_that_never_began_has_none(run, tmp_path):
+    for name in ("rules.md", "draft.md"):
+        (tmp_path / name).write_text("text", encoding="utf-8")
+    both = ["rules.md", "draft.md"]
+    rows = [wf("W-1", "rules", calls_used=2), wf("W-2", "replaced", status="superseded", calls_used=0, outputs=both),
+            wf("W-3", "at work", status="running", calls_used=1, outputs=both), wf("W-4", "by the engine", calls_used=0, outputs=both)]
+    _, by = run(rows, [("W-1", "rules.md", 4)])
+    assert {w: [f["path"] for f in by[w]["files"]] for w in by} == {"W-1": ["rules.md"], "W-2": [], "W-3": ["draft.md"], "W-4": ["draft.md"]}
+    assert by["W-2"]["plans"] == both
+
+
 def test_a_line_that_is_still_being_written_hides_no_other_file(run, tmp_path):
     run([wf("W-1", "a")], [("W-1", "a.py", 3)])
     with open(tmp_path / "workflow_artifacts.jsonl", "a", encoding="utf-8") as f:
@@ -112,7 +123,7 @@ def test_a_workflow_says_what_it_takes_care_of_and_how_it_is_made(run):
     assert len(by["W-2"]["covers"][0]) == 600 and by["W-2"]["method"] == ""
 
 
-def test_a_workflow_names_the_files_of_its_plan_before_it_begins(run):
+def test_a_workflow_that_has_not_begun_names_every_file_that_it_will_make(run):
     _, by = run([wf("W-1", "a", status="registered", outputs=["app\\rules.md", "app/test.py"]), wf("W-2", "b")])
     assert (by["W-1"]["plans"], by["W-1"]["files"], by["W-2"]["plans"]) == (["app/rules.md", "app/test.py"], [], [])
 

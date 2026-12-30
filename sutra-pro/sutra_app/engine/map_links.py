@@ -8,8 +8,8 @@
         revises                 the workflow whose work it fixes (`revises`, or `fix_of` as the engine names it for a fault of the review)
         awaiting_real_run       it is built, and its program has not run with the real data yet: it does not count as built (`j2_studio.UNSETTLED`)
         unbuilt                 nobody ever began it: the engine gave it up because something that it needs was not built
-        files                   the files it wrote: [{path, size, t}], from workflow_artifacts.jsonl; for a run from before that file, the
-                                outputs of its plan that stand in the run folder
+        files                   the files it wrote: [{path, size, t}], from workflow_artifacts.jsonl; when it has no row there, the outputs of
+                                its plan that stand in the run folder and that no other workflow noted. One that never began has none
         plans                   the files that its plan says it makes (`outputs`), also before it begins
         given                   the files of this run that it was handed by name (`context` of its atoms). Most reads name only the
                                 workflow, and stay in `reads`: a file nobody wrote down is never guessed
@@ -58,12 +58,13 @@ def _files(d, rows):
         if isinstance(x, dict) and x.get("workflow") in rows and isinstance(x.get("file"), str):
             path = x["file"].replace("\\", "/")
             made.setdefault(x["workflow"], {})[path] = {"path": path, "size": x.get("size"), "t": x.get("time")}
-    root = os.path.realpath(d)
+    root, noted = os.path.realpath(d), {path for files in made.values() for path in files}
     for wid, w in rows.items():
-        for out in (w.get("outputs") or []) if wid not in made else []:
+        began = w.get("calls_used") != 0 or w.get("status") == "done"      # what the engine does by itself is done without a call
+        for out in (w.get("outputs") or []) if wid not in made and began else []:
             path = str(out).replace("\\", "/")
             full = os.path.realpath(os.path.join(root, path))
-            if full.startswith(root + os.sep) and os.path.isfile(full):
+            if path not in noted and full.startswith(root + os.sep) and os.path.isfile(full):
                 made.setdefault(wid, {})[path] = {"path": path, "size": os.path.getsize(full), "t": None}
     return made
 
