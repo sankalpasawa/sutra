@@ -8,6 +8,7 @@ import { buildNest } from '../screens/team/map/nest'
 import { eventsOf } from '../screens/team/run/events'
 import { handsOf } from '../screens/team/run/hands'
 import { Everything } from '../screens/team/side/ActivityPanel'
+import { Strip } from '../screens/team/run/Strip'
 import { T0, call, flow, live, mountRun, runAt, said } from '../test/runKit'
 
 const MIN = 60
@@ -77,6 +78,11 @@ describe('who is at work', () => {
     })
     const rows = within(screen.getAllByRole('list')[0]!).getAllByRole('listitem').slice(0, 3)
     expect(rows.map((r) => r.querySelector('.rs-at')!.textContent)).toEqual(['', '', ''])
-    expect(rows.map((r) => r.querySelector('.rs-note')!.textContent)).toEqual(['for 20 min', 'Builder 1, second try, for 4 min', 'Builder 2, for 30 s'])
+    expect(rows.map((r) => r.querySelector('.rs-note')!.textContent)).toEqual(['for 20 min', 'Builder 1, second try, for 4 min', 'Builder 2, for under 1 min'])
+  })
+
+  it('stands in the foot too while its builder is between two calls, as its circle and the headline say', () => {
+    mountRun(<Strip live />, { flows: [flow('W-1', { name: 'Read', status: 'running' })], state: { status: 'running', live: {} } })
+    expect(screen.getByRole('region', { name: 'At work now' })).toHaveTextContent('Readbetween two steps')
   })
 })

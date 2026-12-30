@@ -35,7 +35,7 @@ function facts({ project, over, nodes = {}, pages = teamState(TEAM.pages), words
     const flows = inside[node.id] ?? []
     return { node, name: NAMES.get(node.id)!, nest: flows.length ? buildNest({ workflows: flows, groups: [] }, '', node.id === PAGES ? now : { ...now, asks: new Set() }) : null, asks: asks.some((a) => a.step === node.id), waits: [] }
   }))
-  return { snapshot, steps, names: NAMES, nest, teams, asks, lost: [] as string[] }
+  return { snapshot, steps, names: NAMES, nest, teams, hands: new Map(), asks, lost: [] as string[] }
 }
 const says = (g?: Given): string[] => {
   const s = projectStanding(facts(g))
@@ -51,6 +51,16 @@ const card = (over: Partial<NodeApprovalCardWire> = {}): NodeApprovalCardWire =>
 describe('one word and one sentence', () => {
   it('counts the builders at work and what is built, over all teams', () => {
     expect(says()).toEqual(['Working', '2 builders are at work.', '3 of 4 workflows built. Nothing needs you.'])
+  })
+  it('a builder between two calls is at work, as its circle says', () => {
+    const s = facts({ made: [flow('W-1'), flow('W-2', { ...PLANNED, status: 'running' })], pages: teamState({ ...TEAM.pages, state: { ...TEAM.pages.state, live: {} } }) })
+    expect(projectStanding(s).h1).toBe('1 builder is at work.')
+  })
+  it('Build is behind it only when every team has planned and built', () => {
+    const at = (nodes: Given['nodes']): number => projectStanding(facts({ made: [flow('W-1'), flow('W-2')], nodes })).step
+    expect(at({})).toBe(2) // Launch has not planned yet
+    expect(at({ [LAUNCH]: { state: 'done' } })).toBe(3)
+    expect(at({ [LAUNCH]: { state: 'cancelled' } })).toBe(3)
   })
   it('a question counts the workflows that wait, and says that the rest goes on', () => {
     const pages = teamState({ ...TEAM.pages, state: { ...TEAM.pages.state, paused: { kind: 'fact', msg: 7, workflow: 'W-2', questions: [{ question: QUESTION.text, options: [] }] } } })

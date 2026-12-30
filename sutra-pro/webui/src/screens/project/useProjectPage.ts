@@ -65,7 +65,7 @@ export function useProjectPage(data: ProjectData, again: () => void): { project:
   )
   const nest = useMemo(() => buildProjectNest(name, parts), [name, parts])
   const hands = useMemo(() => projectHands([...teams].flatMap(([key, t]) => (t.state ? [{ key, hands: handsOf(t.state) }] : []))), [teams])
-  const standing = useMemo(() => projectStanding({ snapshot, steps, names, nest, teams, asks, lost }), [snapshot, steps, names, nest, teams, asks, lost])
+  const standing = useMemo(() => projectStanding({ snapshot, steps, names, nest, teams, hands, asks, lost }), [snapshot, steps, names, nest, teams, hands, asks, lost])
   const events = useMemo(
     () => newestFirst([
       ...projectEvents(snapshot.project, audit, messages, names),

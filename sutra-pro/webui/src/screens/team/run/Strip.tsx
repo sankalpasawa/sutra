@@ -9,6 +9,7 @@ import { useRun } from '../RunContext'
 import { awaits, flowsIn, isMade } from '../map/nest'
 import type { NestNode, Nest } from '../map/nest'
 import { FlowName } from './FlowName'
+import { atWorkIn } from './hands'
 import { eventsOf } from './events'
 import type { RunEvent } from './events'
 
@@ -51,7 +52,8 @@ export function Strip({ live }: { live: boolean }): ReactElement {
   const run = useRun()
   const { state, nest, hands, go, standing } = run
   const open = (n: NestNode): void => go({ side: 'workflow', of: n.id })
-  const crew = live && nest ? state.live.map((l) => ({ l, n: nest.byId.get(l.key) ?? null })).filter((x): x is { l: (typeof state.live)[number]; n: NestNode } => x.n !== null) : []
+  const calls = new Map(state.live.map((l) => [l.key, l]))
+  const crew = live && nest ? [...new Set([...state.live.flatMap((l) => nest.byId.get(l.key) ?? []), ...atWorkIn(nest, hands)])].map((n) => ({ n, l: calls.get(n.id) })) : []
   const more = crew.length > SHOWN ? crew.length - (SHOWN - 1) : 0
   const shown = crew.slice(0, more ? SHOWN - 1 : SHOWN)
   const events = (run.events ?? eventsOf(run)).filter((e) => !e.inside).slice(0, SHOWN - shown.length - (more ? 1 : 0))
@@ -73,13 +75,13 @@ export function Strip({ live }: { live: boolean }): ReactElement {
       </header>
       {shown.length === 0 && events.length === 0 && <p className="k-m">What the team does stands here.</p>}
       {shown.map(({ l, n }) => (
-        <div key={l.key} className="run-line">
-          <Face kind="builder" size={18} state="work" no={hands.get(l.key)?.builder} />
+        <div key={n.id} className="run-line">
+          <Face kind="builder" size={18} state="work" no={hands.get(n.id)?.builder} />
           <button type="button" className="k-lk k-b5 k-ell run-who" onClick={() => open(n)}>
             <FlowName n={n} />
           </button>
-          <Icon name={l.tool ? toolIcon(l.tool) : 'clock'} size={14} />
-          <span className={`k-ell${l.tool ? ' k-shine' : ' k-m'}`}>{l.tool || 'starting'}</span>
+          <Icon name={l?.tool ? toolIcon(l.tool) : 'clock'} size={14} />
+          <span className={`k-ell${l?.tool ? ' k-shine' : ' k-m'}`}>{l ? l.tool || 'starting' : 'between two steps'}</span>
         </div>
       ))}
       {more > 0 && (

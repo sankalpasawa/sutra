@@ -4,6 +4,8 @@ import { howLong } from '../../lib/when'
 import { clip } from '../reports/words'
 import { flowsIn } from '../team/map/nest'
 import type { Nest } from '../team/map/nest'
+import { atWorkIn } from '../team/run/hands'
+import type { Hand } from '../team/run/hands'
 import type { Kind, Standing } from '../team/run/standing'
 import { isHeld } from './projectAsks'
 import type { ProjectAsk } from './projectAsks'
@@ -18,6 +20,7 @@ export interface Facts {
   names: ReadonlyMap<string, string>
   nest: Nest
   teams: ReadonlyMap<string, TeamRead>
+  hands: ReadonlyMap<string, Hand>
   asks: readonly ProjectAsk[]
   /** The steps whose team could not be read. */
   lost: readonly string[]
@@ -80,15 +83,18 @@ function lossOf({ snapshot: { project }, steps, names }: Facts): { broke: string
 
 /** How a project of several teams stands, in one word and one sentence. The counts are those of its circles. */
 export function projectStanding(f: Facts): Standing {
-  const { snapshot, steps, names, nest, teams, asks, lost } = f, { project } = snapshot
+  const { snapshot, steps, names, nest, teams, hands, asks, lost } = f, { project } = snapshot
   const { total, done } = nest.root
   const title = project.title || 'The project'
   const built = total ? `${done} of ${several(total, 'workflow')} built.` : ''
   const stay = total ? `${done} of ${several(total, 'workflow')} ${done === 1 ? 'is' : 'are'} built and safe.` : 'Nothing is lost.'
-  const crew = [...teams.values()].reduce((n, t) => n + (t.state?.status === 'running' ? t.state.live.filter((l) => /^W-/.test(l.key)).length : 0), 0)
+  // until the map of a team is read, its own list says who is at work
+  const crew = [...teams.values()].reduce((n, t) => n + (!t.map && t.state?.status === 'running' ? t.state.live.filter((l) => /^W-/.test(l.key)).length : 0), atWorkIn(nest, hands).length)
   const working = steps.filter(isActive)
   const checking = project.status === 'reviewing' || (working.length > 0 && working.every((n) => n.role === 'reviewer'))
-  const step = steps.length === 0 || (total === 0 && done === 0) ? 1 : total > 0 && done === total ? 3 : 2
+  // Build is behind the project only when every team that is still to do its part has planned it and built it
+  const unplanned = steps.some((n) => n.role !== 'reviewer' && !['done', 'failed', 'expired', 'cancelled'].includes(n.state) && !nest.byId.get(n.id)?.total && !lost.includes(n.id))
+  const step = steps.length === 0 || (total === 0 && done === 0) ? 1 : total > 0 && done === total && !unplanned ? 3 : 2
   const say = (kind: Kind, badge: State, word: string, h1: string, sub: string, at = checking ? 3 : step): Standing => ({ kind, badge, word, h1, sub: sub.trim(), step: at })
 
   if (project.status === 'done') return say('ready', 'done', 'Ready', `${title} is ready.`, total ? `All ${several(done, 'workflow')} are built.` : '', 5)

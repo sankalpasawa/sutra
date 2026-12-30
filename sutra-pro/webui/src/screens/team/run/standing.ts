@@ -10,7 +10,7 @@ import { awaits, flowsIn, isPlanned } from '../map/nest'
 import { isReady, isRunning, questionOf, settled, takenAlong } from '../phase'
 import type { TeamAsks } from '../phase'
 import { APP_CLOSED, endsWithYourStop, lastMoment } from './events'
-import { atIt } from './hands'
+import { atIt, atWorkIn } from './hands'
 import type { Hand } from './hands'
 import { openOf, promisesOf } from './promises'
 
@@ -80,7 +80,7 @@ export function standingOf(f: Facts): Standing {
   }
   if (isRunning(state)) {
     // until the map is read, the team's own list says who is at work
-    const crew = nest ? flowsIn(nest.root).filter((n) => n.state === 'live' || (n.state === 'bad' && atIt(hands, n.id))).length : state.live.filter((l) => /^W-/.test(l.key)).length, bad = mending(nest, hands)
+    const crew = nest ? atWorkIn(nest, hands).length : state.live.filter((l) => /^W-/.test(l.key)).length, bad = mending(nest, hands)
     const working = (h1: string, sub: string): Standing => at('working', state.quietS === null ? 'live' : 'wait', state.quietS === null ? 'Working' : 'Waiting', h1, sub)
     if (state.quietS !== null) return working('Nothing moves at the moment.', `No one has been at work for ${howLong(state.quietS)}. ${built}`.trim())
     if (bad) {

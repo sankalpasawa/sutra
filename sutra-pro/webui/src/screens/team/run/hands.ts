@@ -1,5 +1,7 @@
 import type { CallRow, ChatRow, LiveAgent, TeamState } from '../../../api/teamRun'
 import { beganAt } from '../../../lib/when'
+import { flowsIn } from '../map/nest'
+import type { Nest, NestNode } from '../map/nest'
 
 /** One workflow as its builder's calls tell it: who had it, from when to when, and what it cost. */
 export interface Hand {
@@ -17,6 +19,10 @@ export interface Hand {
 
 /** Somebody is at work on the workflow `id` at this moment. */
 export const atIt = (hands: ReadonlyMap<string, Hand>, id: string): boolean => hands.get(id)?.to === null
+
+/** The workflows that are being worked on, as their circles say: one whose check failed counts while its builder fixes it. The headline, the foot of the
+ *  page and a project of several teams all count these. Between two calls of its builder a workflow is still at work. */
+export const atWorkIn = (nest: Nest, hands: ReadonlyMap<string, Hand>): NestNode[] => flowsIn(nest.root).filter((n) => n.state === 'live' || (n.state === 'bad' && atIt(hands, n.id)))
 
 const DAY = 86_400
 const secondsOf = (t: string): number | null => {
