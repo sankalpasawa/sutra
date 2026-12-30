@@ -52,7 +52,7 @@ export function ProjectFolders(): ReactElement | null {
                       <Icon name="folder" size={15} />
                       <span className="wf-path">{r.path}</span>
                     </span>,
-                    <Link key="p" to={teamRoute(r.id)} className="k-lk k-ell">
+                    <Link key="p" to={teamRoute(r.id)} className="k-lk k-ell" title={r.name}>
                       {r.name}
                     </Link>,
                     r.usable ? (

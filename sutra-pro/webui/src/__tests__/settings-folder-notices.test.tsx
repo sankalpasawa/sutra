@@ -26,6 +26,7 @@ describe('Settings, Working folder', () => {
     expect(within(screen.getByRole('list', { name: 'What is in the folder' })).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['docs', 'src', 'CLAUDE.md', 'README.md'])
     const folders = await screen.findByRole('table', { name: 'The folders of your projects' })
     expect(within(folders).getByRole('link', { name: 'Pulse' }).getAttribute('href')).toBe('/team/pulse')
+    expect(within(folders).getByRole('link', { name: 'Pulse' }).title).toBe('Pulse')
     expect(folders.textContent).toContain('~/Sutra Projects/pulse')
     expect(h.unmatched()).toEqual([])
   })

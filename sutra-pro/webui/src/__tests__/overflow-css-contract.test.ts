@@ -28,6 +28,10 @@ describe('a file in the chat stays inside its line', () => {
     expect(has(rule(chat, '.ch-files .icon'), 'flex: none')).toBe(true)
   })
 
+  it('a link that fills a cell of a table is cut there and does not run under the next cell', () => {
+    expect(has(rule(kit, '.k-tr > * > a.k-ell'), 'display: block')).toBe(true)
+  })
+
   it('the rule reader finds nothing for a selector that is not there', () => {
     expect(rule(chat, '.ch-no-such-rule')).toBe('')
   })
