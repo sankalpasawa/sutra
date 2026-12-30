@@ -20,7 +20,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from sutra_app.orchestrator.budgets import chain_spend, project_spend
+from sutra_app.orchestrator.budgets import chain_spend, project_calls, project_cost, project_minutes
 from sutra_app.orchestrator.db import Database
 from sutra_app.orchestrator.errors import AppError, NotFound
 from sutra_app.orchestrator.models import PROJECT_FINAL
@@ -161,6 +161,7 @@ class WorkService:
         """Everything Sutra did, newest first: each `{kind, id, title, request, status, status_word, team, created_at, started_at, ended_at, usd, open_points, tags, link}`, a task's also with `dept` (its team's id, beside `team`, its name), `archived` (that team was merged into another) and `deleted` (its project was deleted: it takes no new work, D896).
         `request` is what the owner wrote (a project's is in its planner's task), `usd` what it cost at API prices (None when nobody reported anything), `open_points` how many points
         a task that ended with some left open has (0 when its record names none). The length and the cost of a task are those of its run report (`run_figures`): `started_at` and `ended_at` are its first and its last moment there.
+        Those of a project are the figures of its own page: its cost has the calls of its planner in it, and `minutes` is how long it was at work, without the waits.
         The filters are `_filters`'; a task that is any attempt of a project's step is not listed on its own: it is under its project. The filtering and the paging are done by the database; only
         the page's own tags are read afterwards."""
         conn = self._conn()
@@ -181,7 +182,7 @@ class WorkService:
         rows.sort(key=lambda r: (-int(r["created_at"]), r["id"]))
         page = rows[max(0, int(offset)): want]
         tags: dict[tuple[str, str], list[str]] = {}
-        spent_usd: dict[str, float | None] = {r["id"]: project_spend(conn, r["id"])[1] or None for r in page if r["kind"] == "project"}
+        spent_usd: dict[str, float | None] = {r["id"]: project_cost(conn, r["id"])[0] or None for r in page if r["kind"] == "project"}
         ids = [r["id"] for r in page]
         for start in range(0, len(ids), 400):
             chunk = ids[start:start + 400]
@@ -195,7 +196,7 @@ class WorkService:
                 spent_usd[r["id"]] = self._cost(folder, spent_usd.get(r["id"]))
                 r["open"] = self.files.open_points(folder) if r["status"] == "done_with_open_items" else 0
         return [{"kind": r["kind"], "id": r["id"], "title": r["title"], "request": r["request"][:REQUEST_CHARS], "status": r["status"], "status_word": STATUS_WORDS.get(r["status"], r["status"]), "team": r["team"],
-                 **({"dept": r["dept"], "archived": r["archived"], "deleted": r["deleted"]} if r["kind"] == "task" else {}), "created_at": iso_z(r["created_at"]),
+                 **({"dept": r["dept"], "archived": r["archived"], "deleted": r["deleted"]} if r["kind"] == "task" else {"minutes": project_minutes(conn, r["id"], int(self.clock.now()))}), "created_at": iso_z(r["created_at"]),
                  "started_at": r.get("began") or (iso_z(r["started_at"]) if r["started_at"] is not None else None), "usd": round(spent_usd[r["id"]], 6) if spent_usd.get(r["id"]) else None,
                  "ended_at": r.get("last") or (iso_z(r["ended_at"]) if r["ended_at"] is not None else None), "open_points": r.get("open", 0), "tags": tags.get((r["kind"], r["id"]), []), "link": r["link"]} for r in page]
 
@@ -219,7 +220,7 @@ class WorkService:
         if project_filter is not None:
             project_where, project_args = project_filter
             for r in conn.execute("SELECT p.id AS id, p.status AS status, p.created_at AS since FROM projects p WHERE 1 = 1" + project_where, project_args).fetchall():
-                found.append((r["status"], r["since"], project_spend(conn, r["id"])[1] or 0.0))
+                found.append((r["status"], r["since"], project_cost(conn, r["id"])[0]))
         return {"states": {state: sum(status in raw for status, _, _ in found) for state, raw in STATES.items()},
                 "usd": round(sum(usd for _, _, usd in found), 6), "since": iso_z(min(since for _, since, _ in found)) if found else None}
 
@@ -258,7 +259,7 @@ class WorkService:
         project = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
         if project is None:
             raise NotFound("that project")
-        calls, usd = project_spend(conn, project_id)
+        calls, usd = project_calls(conn, project_id), project_cost(conn, project_id)[0]
         chain = ("WITH RECURSIVE chain(id) AS (SELECT task_id FROM agent_nodes WHERE project_id = ? AND task_id IS NOT NULL UNION SELECT t.parent_task_id FROM tasks t JOIN chain c ON t.id = c.id "
                  "WHERE t.parent_task_id IS NOT NULL) ")
         started = conn.execute(chain + "SELECT MIN(started_at) FROM tasks WHERE id IN (SELECT id FROM chain) AND started_at IS NOT NULL", (project_id,)).fetchone()[0]

@@ -42,6 +42,8 @@ interface WorkItemOut {
   started_at: string | null
   usd: number | null
   ended_at: string | null
+  /** How long a project was at work. Only a project's row has it. */
+  minutes?: number | null
   tags: string[]
   link: string
 }
@@ -106,6 +108,7 @@ const project: WorkItemOut = {
   started_at: '2026-11-29T10:00:00Z',
   usd: 4.5,
   ended_at: '2026-11-29T11:00:00Z',
+  minutes: 30.5,
   tags: [],
   link: '/p/prj_0123456789ab',
 }
@@ -159,7 +162,7 @@ describe('mapWorkItems', () => {
       archived: false,
       tags: ['cafe'],
     })
-    expect(p).toMatchObject({ kind: 'project', team: '', endedAt: '2026-11-29T11:00:00Z', usd: 4.5, state: 'done' })
+    expect(p).toMatchObject({ kind: 'project', team: '', endedAt: '2026-11-29T11:00:00Z', usd: 4.5, state: 'done', minutes: 30.5 })
   })
 
   it("routes by kind and id inside the app (the old /d/ and /p/ links are not used); the full cases are in work-routes.test.ts", () => {

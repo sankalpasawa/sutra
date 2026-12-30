@@ -23,8 +23,9 @@ export function namesOf(items: readonly WorkItem[], now: Date = new Date()): Rea
   }))
 }
 
-/** From its start to its end, or to now while it goes on, as the run report writes it; '' when it never started. */
+/** From its start to its end, or to now while it goes on, as the run report writes it; for a project the time its teams were at work, as its page writes it. '' when it never started. */
 export function tookOf(item: WorkItem, now: number = Date.now()): string {
+  if (item.kind === 'project') return item.minutes === null ? '' : minutes(item.minutes * 60)
   const from = Date.parse(item.startedAt ?? '')
   const to = item.endedAt ? Date.parse(item.endedAt) : item.state === 'live' || item.state === 'ask' ? now : NaN
   return Number.isFinite(from) && Number.isFinite(to) ? minutes((to - from) / 1000) : ''

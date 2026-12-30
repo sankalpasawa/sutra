@@ -37,6 +37,10 @@ describe('how long it took', () => {
   it('rounds to the nearest minute, as the run report does', () => {
     expect(tookOf(at(start, { started_at: start, ended_at: '2026-05-12T14:30:40' }), now.getTime())).toBe('31 min')
   })
+  it('of a project is the time its teams were at work, as its own page says it', () => {
+    expect(tookOf(at(start, { kind: 'project', started_at: start, ended_at: '2026-05-12T15:20:00', minutes: 59.7 }), now.getTime())).toBe('1 h')
+    expect(tookOf(at(start, { kind: 'project', started_at: start, ended_at: '2026-05-12T15:20:00', minutes: null }), now.getTime())).toBe('')
+  })
   it('says nothing for one that never started, or that ended without a time', () => {
     expect(tookOf(at(start, { status: 'queued' }), now.getTime())).toBe('')
     expect(tookOf(at(start, { started_at: start }), now.getTime())).toBe('')

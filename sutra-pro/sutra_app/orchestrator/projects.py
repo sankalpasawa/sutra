@@ -33,7 +33,7 @@ from typing import Any
 from sutra_app.config import NODE_DEFAULT_CAPS, Settings
 from sutra_app.connectors.cancel import CancelToken
 from sutra_app.orchestrator.livecap import frozen_limit
-from sutra_app.orchestrator.budgets import DEFAULT_SLICE, Span, chain_spend, make_slices, minutes_of, project_cost, project_spend, work_times
+from sutra_app.orchestrator.budgets import DEFAULT_SLICE, Span, chain_spend, make_slices, minutes_of, project_calls, project_cost, work_times
 from sutra_app.orchestrator.conductor import NODE_FINAL, PROJECT_FINAL, TASK_TO_NODE, Conductor
 from sutra_app.orchestrator.db import Database, Tx, run_blocking
 from sutra_app.orchestrator.errors import AppError, NotFound
@@ -926,7 +926,7 @@ class ProjectService:
         nodes = [self._with_usage(conn, node, times.get(node.id, [])) for node in nodes]
         edges = [{"from": dep, "to": node.id, "kind": "depends_on"} for node in nodes for dep in node.depends_on]
         edges += [{"from": earlier, "to": later, "kind": "conflict"} for earlier, later in self._conflict_edges(project, nodes)]
-        calls = project_spend(conn, project_id)[0]                                 # every attempt of every node, not only the current task (D324)
+        calls = project_calls(conn, project_id)                                    # every attempt of every node, not only the current task (D324)
         usd, unpriced = project_cost(conn, project_id)                             # the dollars are the ledger's: the steps, the reviewer and the planner's own calls (D383)
         approvals = [{"id": a.id, "tier": a.tier, "node_id": a.node_id, "status": a.status, "request": dict(a.request), "expires_at": iso_z(a.expires_at)}
                      for a in self.store.approvals(project_id, status="open")]

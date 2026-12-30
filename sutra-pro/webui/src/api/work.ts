@@ -40,6 +40,8 @@ export interface WorkItem {
   createdAt: string
   startedAt: string | null
   endedAt: string | null
+  /** A project's: how long its teams were at work, without the waits, as its own page says it. A task has none. */
+  minutes: number | null
   /** At API prices; null when nothing was reported. */
   usd: number | null
   /** The points of what you asked for that are still open; 0 when none is, and when the record does not say. */
@@ -176,6 +178,7 @@ export function mapWorkItem(row: unknown): WorkItem | null {
     usd: typeof row.usd === 'number' && Number.isFinite(row.usd) && row.usd > 0 ? row.usd : null,
     openPoints: count(row.open_points),
     endedAt: typeof row.ended_at === 'string' && row.ended_at ? row.ended_at : null,
+    minutes: kind === 'project' && typeof row.minutes === 'number' ? row.minutes : null,
     tags: Array.isArray(row.tags) ? row.tags.map(line).filter(Boolean) : [],
     route: kind === 'project' ? projectRoute(id) : dept ? teamRoute(dept) : null,
   }

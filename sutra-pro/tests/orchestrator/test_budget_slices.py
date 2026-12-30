@@ -6,7 +6,7 @@ import random
 import pytest
 from orchestrator.projects_rig import PRig  # noqa: F401
 
-from sutra_app.orchestrator.budgets import DEFAULT_SLICE, SCRUB_LIMIT, chain_spend, egress_scrubs, make_slices, project_spend
+from sutra_app.orchestrator.budgets import DEFAULT_SLICE, SCRUB_LIMIT, chain_spend, egress_scrubs, make_slices, project_calls, project_cost
 
 
 @pytest.fixture
@@ -114,7 +114,7 @@ def test_the_dollar_total_and_the_snapshot_count_every_attempt_of_every_node(rig
     rig.finish(tasks["a1"], status="crashed", outcome="it crashed", handoff=False)
     new = rig.sql("SELECT task_id FROM agent_nodes WHERE plan_ref = 'a1'").fetchone()[0]
     ledger(rig, new, 1, usd_each=0.1)
-    assert project_spend(rig.t.db.conn(), reservation.project_id) == (3, pytest.approx(0.9))
+    assert project_calls(rig.t.db.conn(), reservation.project_id) == 3 and project_cost(rig.t.db.conn(), reservation.project_id)[0] == pytest.approx(0.9)
     assert rig.projects.snapshot(reservation.project_id)["spend"] == {"calls": 3, "usd": pytest.approx(0.9), "unpriced": 0}
 
 

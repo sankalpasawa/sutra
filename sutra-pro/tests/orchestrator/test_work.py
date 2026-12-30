@@ -279,7 +279,7 @@ def test_home_gets_a_row_for_a_page_only_while_its_switch_is_on_and_with_both_of
 
 # ---- the Work list is paged on the server: the count (GET /api/work/count) and the team (`dept`) a task row carries (F10-WORK-BE; D547) ----
 TASK_KEYS = {"kind", "id", "title", "request", "status", "status_word", "team", "dept", "archived", "deleted", "created_at", "started_at", "ended_at", "usd", "open_points", "tags", "link"}
-PROJECT_KEYS = TASK_KEYS - {"dept", "archived", "deleted"}
+PROJECT_KEYS = TASK_KEYS - {"dept", "archived", "deleted"} | {"minutes"}
 
 
 def all_pages(work, size=2, **filters):
@@ -384,6 +384,22 @@ def timed(rig, *, audit_span):
     newest = rig.sql("SELECT MAX(at) FROM node_audit WHERE project_id = ?", reservation.project_id).fetchone()[0]
     rig.sql("UPDATE tasks SET started_at = ?", newest - audit_span)
     return reservation.project_id, newest - audit_span
+
+
+def test_a_project_has_one_cost_and_one_time_on_work_and_on_its_own_page(rig):                                         # D896: the planner's call was missing on Work, and its time was the clock on the wall
+    reservation, tasks = rig.request([("a1", "web", []), ("a2", "sales", ["a1"])], title="Cafe site")
+    pid = reservation.project_id
+    rig.start()
+    rig.go(tasks["a1"])
+    began = rig.sql("SELECT started_at FROM tasks WHERE id = ?", tasks["a1"]).fetchone()[0]
+    rig.sql("UPDATE tasks SET status = 'waiting_user' WHERE id = ?", tasks["a1"])
+    rig.sql("INSERT INTO usage_ledger(at, provider, purpose, task_id, usd, seconds) VALUES (?, 'claude', 'agent_turn', ?, 0.2, 60)", began + 60, tasks["a1"])
+    rig.sql("INSERT INTO usage_ledger(at, provider, purpose, usd, seconds, detail_json) SELECT ?, 'claude', 'agent_turn', 0.15, 20, json_object('agent_node', id) FROM agent_nodes WHERE project_id = ? LIMIT 1", began - 30, pid)
+    rig.t.clock.advance(7200)                                                                                              # it waits for the owner for two hours
+    work, page = WorkService(rig.t.db, projects=True, clock=rig.t.clock), rig.projects.snapshot(pid)
+    (row,) = (i for i in work.items() if i["kind"] == "project")
+    assert row["usd"] == page["spend"]["usd"] == work.totals()["usd"] == work.summary(pid)["usd"] == pytest.approx(0.35)
+    assert row["minutes"] == page["minutes"] == 1.0
 
 
 def used_line(summary):

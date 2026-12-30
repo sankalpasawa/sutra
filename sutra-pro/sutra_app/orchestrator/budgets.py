@@ -14,7 +14,7 @@ import sqlite3
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
-__all__ = ["DEFAULT_SLICE", "SCRUB_LIMIT", "make_slices", "slice_left", "chain_spend", "project_spend", "project_cost", "work_times", "minutes_of", "egress_scrubs"]
+__all__ = ["DEFAULT_SLICE", "SCRUB_LIMIT", "make_slices", "slice_left", "chain_spend", "project_calls", "project_cost", "project_minutes", "work_times", "minutes_of", "egress_scrubs"]
 
 DEFAULT_SLICE = 100                      # the work credits a step's run starts with when nobody said otherwise (J2_BUDGET's default; D300)
 SCRUB_LIMIT = 1                          # a node that sent a secret the owner shared is ended at once (D303; D639: was 3 rows of any shape)
@@ -86,11 +86,17 @@ def minutes_of(spans: Iterable[Span]) -> float | None:
     return round(sum(end - begin for begin, end in all_of) / 60, 1) if all_of else None
 
 
-def project_spend(conn: sqlite3.Connection, project_id: str) -> tuple[int, float]:
-    """(model calls, dollars) the whole project spent: every node's task AND the earlier attempts of each node (a retried node's first attempt cost money too, D324)."""
+def project_minutes(conn: sqlite3.Connection, project_id: str, now: int) -> float | None:
+    """How long the steps of a project were at work, waits left out: the one figure of its own page and of Work (D896)."""
+    tasks = conn.execute("SELECT task_id FROM agent_nodes WHERE project_id = ? AND task_id IS NOT NULL", (project_id,)).fetchall()
+    return minutes_of(span for t in tasks for span in work_times(conn, t["task_id"], now))
+
+
+def project_calls(conn: sqlite3.Connection, project_id: str) -> int:
+    """The model calls of the whole project: every node's task AND the earlier attempts of each node (D324). What it cost is `project_cost`."""
     row = conn.execute("WITH RECURSIVE chain(id) AS (SELECT task_id FROM agent_nodes WHERE project_id = ? AND task_id IS NOT NULL UNION SELECT t.parent_task_id FROM tasks t JOIN chain c ON t.id = c.id "
-                       "WHERE t.parent_task_id IS NOT NULL) SELECT count(*), COALESCE(SUM(usd), 0) FROM usage_ledger WHERE task_id IN (SELECT id FROM chain) AND provider != 'stub'", (project_id,)).fetchone()
-    return int(row[0]), float(row[1])
+                       "WHERE t.parent_task_id IS NOT NULL) SELECT count(*) FROM usage_ledger WHERE task_id IN (SELECT id FROM chain) AND provider != 'stub'", (project_id,)).fetchone()
+    return int(row[0])
 
 
 def project_cost(conn: sqlite3.Connection, project_id: str, after: int | None = None) -> tuple[float, int]:
