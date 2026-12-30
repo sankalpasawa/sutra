@@ -240,7 +240,7 @@ export interface ProvidersOut {
   kind: ChatSessionOut['kind']
   agent: string | null
   own: { provider?: string | null; model?: string | null; effort?: Effort | null } | null
-  effective: { provider?: string; model?: string; effort?: Effort; source?: 'own' | 'run' | 'team' | 'default' }
+  effective: { provider?: string | null; model?: string | null; effort?: Effort | null; source?: 'own' | 'run' | 'team' | 'default' }
   ask?: boolean
 }
 
@@ -423,13 +423,14 @@ export interface TeamAgent {
   status: 'active' | 'archived'
   own: { provider?: string | null; model?: string | null; effort?: Effort | null } | null
   run_pick?: unknown
-  effective: { provider?: string; model?: string; effort?: Effort; source?: string }
+  effective: { provider?: string | null; model?: string | null; effort?: Effort | null; source?: string }
   usage: {
     calls: number
-    usd: number
-    tokens_in: number
-    tokens_out: number
-    by_purpose: Record<string, { calls: number; usd: number }>
+    /** Null when no call reported one. */
+    usd: number | null
+    tokens_in: number | null
+    tokens_out: number | null
+    by_purpose: Record<string, { calls: number; usd: number | null }>
   }
   last_at: string | null
 }
