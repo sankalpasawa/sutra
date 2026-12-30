@@ -20,7 +20,7 @@ function scrollParent(el: HTMLElement | null): HTMLElement | null {
   return null
 }
 
-const n = (v: number): string => v.toLocaleString()
+const n = (v: number): string => v.toLocaleString('en-US')
 
 /** The one pager: `21–40 of 116`, `Prev 1 2 3 … 9 Next`, `Rows: 24`. Put it OUTSIDE the scrolling region it pages, and mark
  *  that list's heading `tabIndex={-1}` (pass its ref as `headingRef`, or give it `data-paged-heading` inside the pager's

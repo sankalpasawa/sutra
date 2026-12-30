@@ -19,7 +19,7 @@
 // A target that is not there (after a wait of up to 4s for the app to draw it) or is covered by something else is a FAILED STEP, reported as an
 // `interaction-failed` finding: a step that silently does nothing would let the audit pass while measuring the wrong page.
 //
-// ONE kind of state cannot be reached read-only: what a screen shows AFTER a write (the New project confirmation, drawn once POST /api/teams has answered).
+// ONE kind of state cannot be reached read-only: what a screen shows AFTER a write (the project that is made while its first request was refused).
 // An interaction that needs it names `scopes: ['<file>', ...]`, files of src/test/fixtures/layout-scopes/. A scope is the ONLY place a write is allowed, and
 // only for the page of that interaction: it lists the writes the fixture server may answer (`{ status, body }` for each `METHOD /path`) and the reads whose
 // answer differs there. Every other write, on every other page, in every other state, is refused as before (the guard in cdp.mjs and the fixture server), and
@@ -84,7 +84,7 @@ export function validateScope(scope, name = 'scope') {
     for (const [key, answer] of Object.entries(writes)) {
       const m = /^([A-Z]+) (\/api\/[^\s?]*)$/.exec(key)
       if (!m || !WRITE_METHODS.includes(m[1])) problems.push(`${at}: write ${JSON.stringify(key)} is not "<${WRITE_METHODS.join('|')}> /api/<path>" (no query string)`)
-      if (!(isObject(answer) && Number.isInteger(answer.status) && answer.status >= 200 && answer.status < 300 && 'body' in answer)) problems.push(`${at}: write ${JSON.stringify(key)} answers { status: 2xx, body }`)
+      if (!(isObject(answer) && Number.isInteger(answer.status) && ((answer.status >= 200 && answer.status < 300) || (answer.status >= 400 && answer.status < 500)) && 'body' in answer)) problems.push(`${at}: write ${JSON.stringify(key)} answers { status: 2xx or 4xx, body }`)
     }
   }
   if (!isObject(reads)) problems.push(`${at}: reads is an object of { "/api/url": body }`)

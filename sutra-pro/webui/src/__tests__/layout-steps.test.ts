@@ -145,7 +145,7 @@ describe('scopes: the only place the audit lets a page write', () => {
     expect(unmadeWrites([], made('/api/teams'))).toEqual([])
   })
 
-  it('names every problem: a GET or an unknown method as a write, a path outside /api/, a query in a write key, a non-2xx or bodiless answer, a * in the middle, an unknown key', () => {
+  it('names every problem: a GET or an unknown method as a write, a path outside /api/, a query in a write key, an answer that is neither 2xx nor 4xx, or has no body, a * in the middle, an unknown key', () => {
     expect(validateScope([], 'x')).toEqual(['scope x: expected an object of { writes, reads }'])
     expect(validateScope({ other: 1 }, 'x')).toEqual(['scope x: unknown key "other" (writes, reads)'])
     const bad = {
@@ -157,8 +157,8 @@ describe('scopes: the only place the audit lets a page write', () => {
     expect(problems.join(' | ')).toMatch(/write "GET \/api\/teams" is not "<POST\|PUT\|PATCH\|DELETE> \/api\/<path>"/)
     expect(problems.join(' | ')).toMatch(/write "POST \/other" is not/)
     expect(problems.join(' | ')).toMatch(/write "POST \/api\/teams\?x=1" is not/)
-    expect(problems.join(' | ')).toMatch(/write "POST \/api\/a" answers \{ status: 2xx, body \}/)
-    expect(problems.join(' | ')).toMatch(/write "PUT \/api\/b" answers \{ status: 2xx, body \}/)
+    expect(problems.join(' | ')).toMatch(/write "POST \/api\/a" answers \{ status: 2xx or 4xx, body \}/)
+    expect(problems.join(' | ')).toMatch(/write "PUT \/api\/b" answers \{ status: 2xx or 4xx, body \}/)
     expect(problems.join(' | ')).toMatch(/read "\/other" is not an \/api\/ url/)
     expect(problems.join(' | ')).toMatch(/read "\/api\/a\*b" may end in \*/)
   })
@@ -190,7 +190,7 @@ describe('the real config.mjs', () => {
     }
   })
 
-  const writers = ['Send', 'Create project', 'Create and start', 'Save', 'Delete', 'Archive', 'Stop everything', 'Stop this step', 'Pause', 'Try again', 'Answer', 'Keep it', 'Got it', 'Turn on notices', 'No thanks', 'Undo']
+  const writers = ['Send', 'Create', 'Create and start', 'Save', 'Delete', 'Archive', 'Stop everything', 'Stop this step', 'Pause', 'Try again', 'Answer', 'Keep it', 'Got it', 'Turn on notices', 'No thanks', 'Undo']
   const clicked = (steps: Step[]): string[] =>
     steps.flatMap((s) => {
       const t = 'click' in s ? s.click : null
@@ -205,10 +205,10 @@ describe('the real config.mjs', () => {
 
   it('an interaction that names scopes clicks exactly one control that writes: Create (the only write the audit makes), and every other interaction names none', () => {
     const scoped = config.interactions.filter((it) => it.scopes?.length)
-    expect(scoped.map((it) => it.name)).toEqual(['made: request sent', 'made: no first request'])
+    expect(scoped.map((it) => it.name)).toEqual(['made: request refused'])
     for (const it of scoped) {
       const writes = clicked(it.steps).filter((n) => writers.includes(n))
-      expect([it.name, writes.length, ['Create and start', 'Create project'].includes(writes[0]!)]).toEqual([it.name, 1, true])
+      expect([it.name, writes.length, writes[0]]).toEqual([it.name, 1, 'Create and start'])
       expect(it.route).toBe('/new')
     }
   })

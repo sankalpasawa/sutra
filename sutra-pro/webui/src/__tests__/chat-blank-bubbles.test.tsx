@@ -1,5 +1,5 @@
 /** No empty bubble, ever: <LiveChat> mounted on the served path (LIVE, real fetch table by EXACT url, SSE frames pushed in).
- *  Every stored shape of the brief's table is stored in one chat; no drawn `.lc-msg` may be a bare head or hold an empty body,
+ *  Every stored shape of the brief's table is stored in one chat; no drawn message may hold nothing but its face and its time,
  *  and a message with nothing to show is not drawn at all. The live turn (rows 15-19) is driven with `chat.partial` and
  *  `chat.live` frames. Nothing here starts a run or a model call: every URL is a GET. */
 import { act, render, screen, waitFor } from '@testing-library/react'
@@ -64,15 +64,14 @@ describe('the stored shapes: nothing hollow is drawn', () => {
     await screen.findByText('Plain answer')
 
     const drawnIds = SHAPES.filter((s) => s.drawn).map((s) => `m-${s.m.id}`)
-    const ids = Array.from(root.querySelectorAll('.lc-msg[data-mid]')).map((el) => el.getAttribute('data-mid'))
+    const ids = Array.from(root.querySelectorAll('[data-mid]')).map((el) => el.getAttribute('data-mid'))
     expect(ids).toEqual(drawnIds)
 
-    for (const el of Array.from(root.querySelectorAll('.lc-msg'))) {
-      const rest = Array.from(el.children).filter((c) => !c.classList.contains('lc-msg-head'))
-      expect(rest.length, `${el.getAttribute('data-mid')} is only a head`).toBeGreaterThan(0)
-      expect(rest.some((c) => (c.textContent ?? '').trim() !== ''), `${el.getAttribute('data-mid')} has no words`).toBe(true)
+    for (const el of Array.from(root.querySelectorAll('[data-mid]'))) {
+      const said = Array.from((el.querySelector('.ch-said') ?? el).children).filter((c) => c.tagName !== 'TIME')
+      expect(said.length, `${el.getAttribute('data-mid')} is only a face`).toBeGreaterThan(0)
+      for (const part of said) expect((part.textContent ?? '').trim(), `${el.getAttribute('data-mid')} holds an empty part`).not.toBe('')
     }
-    for (const body of Array.from(root.querySelectorAll('.lc-msg-body'))) expect((body.textContent ?? '').trim(), 'an empty body').not.toBe('')
   })
 
   it('the shape words: error text, the missing-answer notice, the file list, the card', async () => {
@@ -93,7 +92,7 @@ describe('the stored shapes: nothing hollow is drawn', () => {
     ])
     await screen.findByText('first words')
     const order = (mid: string): string[] =>
-      Array.from(root.querySelector(`[data-mid="${mid}"] .lc-msg-body`)!.children).map((c) => (c.querySelector('.as-tool') ? 'fold' : (c.textContent ?? '').trim()))
+      Array.from(root.querySelector(`[data-mid="${mid}"] .ch-said`)!.children).filter((c) => c.tagName !== 'TIME').map((c) => (c.querySelector('.as-tool') ? 'fold' : (c.textContent ?? '').trim()))
     expect(order('m-1')).toEqual(['first words', 'fold', 'last words'])
     expect(order('m-2')).toEqual(['fold', 'the reply'])
   })
@@ -101,18 +100,17 @@ describe('the stored shapes: nothing hollow is drawn', () => {
   it('a user line made only of files draws the file list and no empty text node', async () => {
     const root = await mount([userWire({ id: 1, text: '', attachments: [{ name: 'a.txt' }] })])
     await screen.findByText('a.txt')
-    expect(root.querySelector('.lc-msg-body')).toBeNull()
-    expect(root.querySelector('.lc-plain')).toBeNull()
+    expect(root.querySelector('.ch-bubble')).toBeNull()
   })
 
   it('a file name longer than the bubble keeps its full name as the tooltip and is the cut-off span of its chip', async () => {
     const long = 'Q3_2026_quarterly_board_report_final_v3_reviewed_by_legal_and_finance_2026_12_04.pdf'
     const root = await mount([userWire({ id: 1, text: 'see the report', attachments: [{ name: long }] })])
     await screen.findByText(long)
-    const chip = root.querySelector('.lc-msg-files li')!
+    const chip = root.querySelector('.ch-files li')!
     expect(chip.getAttribute('title')).toBe(long)
     expect(chip.querySelector('svg')).not.toBeNull()
-    const name = chip.querySelector('.lc-msg-file')!
+    const name = chip.querySelector('.k-ell')!
     expect(name.textContent).toBe(long)
     expect(chip.children).toHaveLength(2) // the icon and the name: nothing else shares the chip's line
   })
@@ -123,7 +121,7 @@ describe('the stored shapes: nothing hollow is drawn', () => {
   })
 })
 
-describe('the live turn: one bubble that says it is working, and a finished agent clears it', () => {
+describe('the live turn: one line that says it is working, and a finished agent clears it', () => {
   const partial = (data: Record<string, unknown>): void => act(() => h.emit('chat.partial', { session_id: SID, message_id: 0, ...data }))
   const frame = (seq: number, type: string, payload: Record<string, unknown> = {}, blockId?: string): void =>
     act(() =>
@@ -141,48 +139,44 @@ describe('the live turn: one bubble that says it is working, and a finished agen
       }),
     )
 
-  it('16. a running turn with no blocks draws ONE bubble with a Working indicator', async () => {
+  it('16. a running turn with no blocks says once what goes on', async () => {
     const root = await mount([])
     frame(1, 'turn.accepted', { attempt_no: 1 })
     frame(2, 'turn.started', { provider: 'claude', model: 'opus' })
-    await screen.findByLabelText('Working')
-    expect(screen.getAllByLabelText('Working')).toHaveLength(1)
-    expect(root.querySelectorAll('.lc-live')).toHaveLength(1)
-    expect(root.querySelector('.lc-live .lc-msg-body')).not.toBeNull()
+    expect(await screen.findByRole('status')).toHaveTextContent('Thinking…')
+    expect(root.querySelectorAll('[aria-live] .ch-said > *')).toHaveLength(1)
   })
 
-  it('17. a partial with empty text is the same one Working bubble', async () => {
+  it('17. a partial with empty text says the same one line', async () => {
     const root = await mount([])
     partial({ who: 'Audit', delta: '', reset: true })
-    await screen.findByLabelText('Working')
-    expect(root.querySelectorAll('.lc-live')).toHaveLength(1)
-    expect(root.querySelector('.lc-live .lc-msg-who')?.textContent).toBe('Audit')
+    expect(await screen.findByRole('status')).toHaveTextContent('Thinking…')
+    expect(root.querySelectorAll('[aria-live]')).toHaveLength(1)
   })
 
-  it('18. a live block that stays empty is still just the Working bubble', async () => {
+  it('18. a live block that stays empty draws nothing of its own', async () => {
     const root = await mount([])
     frame(1, 'turn.accepted', { attempt_no: 1 })
     frame(2, 'turn.started', { provider: 'claude', model: 'opus' })
     frame(3, 'block.start', { type: 'text' }, 'b1')
     frame(4, 'block.end', { status: 'ok', text: '' }, 'b1')
-    await screen.findByLabelText('Working')
-    expect(screen.getAllByLabelText('Working')).toHaveLength(1)
-    expect(root.querySelectorAll('.lc-live .md')).toHaveLength(0)
+    expect(await screen.findByRole('status')).toHaveTextContent('Thinking…')
+    expect(root.querySelectorAll('[aria-live] .md')).toHaveLength(0)
   })
 
   it('a partial with words draws them and drops the indicator', async () => {
     await mount([])
     partial({ who: 'Audit', delta: 'Reading the files', reset: true })
     expect(await screen.findByText('Reading the files')).toBeInTheDocument()
-    expect(screen.queryByLabelText('Working')).toBeNull()
+    expect(screen.queryByRole('status')).toBeNull()
   })
 
   it('19. chat.partial {done:true, delta:""} clears the live turn and the Stop button goes', async () => {
     const root = await mount([])
     partial({ who: 'Audit', delta: 'Working on it', reset: true })
-    expect(await screen.findByRole('button', { name: 'Stop' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Stop the answer' })).toBeInTheDocument()
     partial({ who: 'Audit', delta: '', reset: true, done: true })
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop' })).toBeNull())
-    expect(root.querySelector('.lc-live')).toBeNull()
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop the answer' })).toBeNull())
+    expect(root.querySelector('[aria-live]')).toBeNull()
   })
 })

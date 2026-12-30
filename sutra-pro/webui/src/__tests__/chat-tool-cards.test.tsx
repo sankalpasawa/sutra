@@ -157,7 +157,7 @@ describe('the old fold is gone from the source', () => {
 
   it('reads the real source (a scan of nothing proves nothing)', () => {
     expect(Object.keys(files).length).toBeGreaterThan(100)
-    expect(files['../components/chat/LiveChat.tsx']).toContain('ToolCard')
+    expect(files['../components/chat/Message.tsx']).toContain('ToolCard')
   })
 
   it('no .lc-fold or .lc-think class remains anywhere in src', () => {

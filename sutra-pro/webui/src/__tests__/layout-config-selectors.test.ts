@@ -53,21 +53,11 @@ describe('the layout audit selectors name classes the app still draws', () => {
     expect(production.length).toBeGreaterThan(100)
     expect(production.filter((code) => /\bdescribe\(/.test(code)), 'a test file was read as production source').toEqual([])
     const named = auditedSelectors(config).map((s) => s.selector)
-    expect(named).toContain('.grid > .card')
-    expect(named).toContain('.sg-model')
-    expect(named).toContain('.lc-msg-body')
+    expect(named).toContain('.ch-bubble')
   })
 
   it('every class config.mjs names appears in production source', () => {
     expect(missingClasses(config, production)).toEqual([])
-  })
-
-  it('R11 does not list the deleted drawer-only bubble', () => {
-    expect(config.bubbles).toEqual(['.lc-msg-body', '.md'])
-  })
-
-  it('R10 judges the Settings model cards by their pinned footer row', () => {
-    expect(config.cardGrids).toContainEqual({ card: '.sg-model', slots: ['.sg-model-acts'] })
   })
 })
 

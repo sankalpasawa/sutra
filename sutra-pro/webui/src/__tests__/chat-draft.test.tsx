@@ -137,22 +137,9 @@ describe('draft.ts', () => {
 
 /* ---------------- the Composer that uses it ---------------- */
 
-const composer = (sid: string | undefined, onSendTeam = vi.fn()): { onSendTeam: ReturnType<typeof vi.fn>; rendered: ReturnType<typeof render> } => ({
-  onSendTeam,
-  rendered: render(
-    <Composer
-      sid={sid}
-      who="Pulse"
-      canSend
-      canAskModel={false}
-      isAgentChat={false}
-      replying={false}
-      onSendTeam={onSendTeam}
-      onAskModel={vi.fn()}
-      onSteer={vi.fn()}
-      onStop={vi.fn()}
-    />,
-  ),
+const composer = (sid: string | undefined, onSend = vi.fn()): { onSend: ReturnType<typeof vi.fn>; rendered: ReturnType<typeof render> } => ({
+  onSend,
+  rendered: render(<Composer sid={sid} who="Pulse" placeholder="Say something" writable replying={false} onSend={onSend} onStop={vi.fn()} />),
 })
 
 describe('Composer draft persistence', () => {
@@ -167,23 +154,23 @@ describe('Composer draft persistence', () => {
   })
 
   it('D638: never cuts a pasted brief: the box has no maxLength, and an 8,289-character brief is sent whole', () => {
-    const { onSendTeam } = composer('cs_x')
+    const { onSend } = composer('cs_x')
     const area = screen.getByLabelText('Message Pulse') as HTMLTextAreaElement
     expect(area.hasAttribute('maxlength')).toBe(false)
     const brief = 'Build Pulse. '.repeat(700).slice(0, 8289)
     fireEvent.change(area, { target: { value: brief } })
     fireEvent.keyDown(area, { key: 'Enter' })
-    expect(onSendTeam).toHaveBeenCalledWith(brief.trim())
+    expect(onSend).toHaveBeenCalledWith(brief.trim(), [])
   })
 
   it('clears the draft once the line is sent', () => {
-    const { onSendTeam } = composer('cs_x')
+    const { onSend } = composer('cs_x')
     const area = screen.getByLabelText('Message Pulse')
     fireEvent.change(area, { target: { value: 'ship it' } })
     expect(loadDraft('cs_x')).toBe('ship it')
 
     fireEvent.keyDown(area, { key: 'Enter' })
-    expect(onSendTeam).toHaveBeenCalledWith('ship it')
+    expect(onSend).toHaveBeenCalledWith('ship it', [])
     expect(loadDraft('cs_x')).toBe('')
     expect((area as HTMLTextAreaElement).value).toBe('')
   })

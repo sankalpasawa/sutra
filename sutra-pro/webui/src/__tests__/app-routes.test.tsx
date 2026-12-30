@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import App from '../App'
 import { primaryNav } from '../components/shell/nav'
@@ -20,6 +20,8 @@ beforeEach(() => {
         '/api/work/count',
         '/api/work/tags',
         '/api/recipes',
+        '/api/recipes?archived=1',
+        '/api/recipes/rcp_00112233aabb',
         '/api/ops/info',
         '/api/ops/doctor',
         '/api/atoms/log?after=0&limit=500',
@@ -53,26 +55,35 @@ function at(path: string): void {
   )
 }
 
+/** What the open page calls itself: the name of its region, or its heading. */
+const names = (): (string | null)[] => {
+  const main = within(screen.getByRole('main'))
+  return [...main.queryAllByRole('region').map((r) => r.getAttribute('aria-label')), ...main.queryAllByRole('heading', { level: 1 }).map((h) => h.textContent)]
+}
+
 describe('App routes', () => {
   it.each([
+    ['/', 'Start'],
+    ['/new', 'New project'],
     ['/work', 'Work'],
     ['/recipes', 'Recipes'],
-    ['/logs', 'Logs & diagnostics'],
-    ['/settings', 'Settings & logs'],
-  ])('%s shows %s', (path, heading) => {
+    ['/logs', 'Work log'],
+    ['/settings', 'Models'],
+  ])('%s shows %s', async (path, name) => {
     at(path)
-    expect(screen.getByRole('heading', { level: 1, name: heading })).toBeInTheDocument()
+    await waitFor(() => expect(names()).toContain(name))
   })
 
-  it('the sidebar links to Work and Recipes, and Settings links to the logs', () => {
-    expect(primaryNav.map((n) => n.to)).toEqual(expect.arrayContaining(['/work', '/recipes']))
-    at('/settings')
-    fireEvent.click(screen.getByRole('link', { name: 'Logs & diagnostics' }))
-    expect(screen.getByRole('heading', { level: 1, name: 'Logs & diagnostics' })).toBeInTheDocument()
+  it('the sidebar leads to every page of its list, and to the settings and logs', async () => {
+    at('/')
+    const side = within(screen.getByRole('navigation', { name: 'Projects and sections' }))
+    for (const { label, to } of primaryNav) expect(side.getByRole('link', { name: label })).toHaveAttribute('href', to)
+    fireEvent.click(side.getByRole('link', { name: 'Settings and logs' }))
+    await waitFor(() => expect(names()).toContain('Models'))
   })
 
-  it('an unknown address goes to the start screen', () => {
+  it('an unknown address goes to Start', async () => {
     at('/nowhere')
-    expect(screen.getByRole('heading', { name: 'What should we make next?' })).toBeInTheDocument()
+    await waitFor(() => expect(names()).toContain('Start'))
   })
 })

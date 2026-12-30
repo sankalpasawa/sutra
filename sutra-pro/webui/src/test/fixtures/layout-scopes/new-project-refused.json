@@ -1,0 +1,14 @@
+{
+  "writes": {
+    "POST /api/say": {
+      "status": 409,
+      "body": {
+        "error": {
+          "code": "busy",
+          "message": "The team is busy with another request."
+        }
+      }
+    }
+  },
+  "reads": {}
+}

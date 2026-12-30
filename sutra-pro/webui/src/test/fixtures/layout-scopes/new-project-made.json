@@ -18,16 +18,5 @@
       }
     }
   },
-  "reads": {
-    "/api/engine/settings?dept=pilates-studio": {
-      "schema": "engine-settings/1",
-      "defaults": { "output": "auto", "usd_budget": 20 },
-      "global": {},
-      "department": "pilates-studio",
-      "effective": { "output": "auto", "usd_budget": 20, "send_mode": "dry-run", "decide_for_me": false },
-      "editable": ["output", "usd_budget"],
-      "locked": ["send_mode"],
-      "output_types": []
-    }
-  }
+  "reads": {}
 }

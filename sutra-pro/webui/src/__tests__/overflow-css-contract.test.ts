@@ -3,10 +3,11 @@
  *  - Attention > Finished lately: `<li class=atc-fin>` holds the row (`.atc-finrow`) AND the Start-from-this form (`.atc-startfrom`).
  *    As a flex ROW the form landed beside the row and a long title pushed the buttons out of the card; as a COLUMN the form is under
  *    the row at the card's width, and the row (and its name) may shrink.
- *  - a chat attachment chip: a long file name stuck out of the bubble; the chip is at most the bubble wide and its name is cut. */
+ *  - a file in the chat: a long file name stuck out of the bubble; its name is cut. */
 import attention from '../styles/attention-cards.css?raw'
 import startHome from '../styles/start-home.css?raw'
-import livechat from '../styles/livechat.css?raw'
+import kit from '../styles/kit.css?raw'
+import chat from '../styles/chat.css?raw'
 
 /** The declarations of the rule whose selector is exactly `selector` and that is NOT inside an @media block (the first top-level one), or ''. */
 function rule(css: string, selector: string): string {
@@ -45,22 +46,23 @@ describe('Finished lately: the form opens inside its card and the row cannot pus
   })
 })
 
-describe('a chat attachment chip stays inside the bubble', () => {
-  it('the chip is at most the bubble wide and may shrink', () => {
-    const body = rule(livechat, '.lc-msg-files li')
-    expect(has(body, 'max-width: 100%')).toBe(true)
+describe('a file in the chat stays inside its line', () => {
+  it('the file is a row that may shrink, up to a width of its own', () => {
+    const body = rule(chat, '.ch-files li')
+    expect(has(body, 'max-width: 240px')).toBe(true)
     expect(has(body, 'min-width: 0')).toBe(true)
+    expect(has(rule(chat, '.ch-files'), 'max-width: 100%')).toBe(true)
   })
 
   it('the name is one line cut with an ellipsis, and the icon keeps its size', () => {
-    const body = rule(livechat, '.lc-msg-file')
-    expect(has(body, 'overflow: hidden')).toBe(true)
-    expect(has(body, 'text-overflow: ellipsis')).toBe(true)
-    expect(has(body, 'white-space: nowrap')).toBe(true)
-    expect(has(rule(livechat, '.lc-msg-files li > svg'), 'flex: none')).toBe(true)
+    const name = rule(kit, '.k-ell')
+    expect(has(name, 'overflow: hidden')).toBe(true)
+    expect(has(name, 'text-overflow: ellipsis')).toBe(true)
+    expect(has(name, 'white-space: nowrap')).toBe(true)
+    expect(has(rule(chat, '.ch-files .icon'), 'flex: none')).toBe(true)
   })
 
   it('the rule reader finds nothing for a selector that is not there', () => {
-    expect(rule(livechat, '.lc-no-such-rule')).toBe('')
+    expect(rule(chat, '.ch-no-such-rule')).toBe('')
   })
 })

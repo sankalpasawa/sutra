@@ -31,8 +31,8 @@ export const TOLERANCE = 0.5
 
 /** The page-side measurement, as one expression: the scroller, the heading, and the highest child of the scroller, at scrollTop 0. */
 export const MEASURE_START = `(() => {
-  const scroller = document.querySelector('.start')
-  const heading = document.querySelector('.start h1')
+  const scroller = document.querySelector('.st-in')
+  const heading = document.querySelector('.st-in h1')
   if (!scroller || !heading) return { found: false }
   scroller.scrollTop = 0
   const top = (el) => el.getBoundingClientRect().top
@@ -52,7 +52,7 @@ export const MEASURE_START = `(() => {
 /** Pure: what is wrong with one measurement ([] when nothing). `m` is MEASURE_START's answer; `viewport` is [width, height]. */
 export function judgeStartClip(m, viewport) {
   const at = `${viewport[0]}x${viewport[1]}`
-  if (!m || m.found !== true) return [`${at}: no .start page with a heading was found`]
+  if (!m || m.found !== true) return [`${at}: no Start page with a heading was found`]
   const out = []
   if (m.scrollTop !== 0) out.push(`${at}: the scroller would not sit at scrollTop 0 (${m.scrollTop})`)
   if (m.h1Top < m.scrollerTop - TOLERANCE) out.push(`${at}: the heading "${m.h1Text}" starts ${(m.scrollerTop - m.h1Top).toFixed(1)}px above the scroller's top edge and cannot be scrolled to`)

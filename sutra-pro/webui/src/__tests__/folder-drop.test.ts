@@ -1,4 +1,4 @@
-import { COUNT_CAP, countFiles, desktopPathReader, dragKind, folderBasename, folderSeed, folderSummary, newFolderRoute } from '../screens/start/folderDrop'
+import { COUNT_CAP, countFiles, desktopPathReader, dragKind, folderBasename, folderSeed, newFolderRoute } from '../screens/start/folderDrop'
 
 /** The pure parts of dropping a folder on Start (screens/start/folderDrop.ts): the address that carries a folder to New project and the
  *  way back from it, the bridge check, what a drag will be, and the file count. */
@@ -43,18 +43,6 @@ describe("newFolderRoute and folderSeed are each other's way back", () => {
 
   it.each(['-1', '1.5', 'many', '', '1e3', '1234567890'])('takes %j as no count', (raw) => {
     expect(folderSeed(`?folder=%2Fa%2Fb&files=${raw}`)?.files).toBeNull()
-  })
-})
-
-describe('folderSummary', () => {
-  const seed = { folder: '/a/cafe-site', name: 'cafe-site' }
-  it('is the name and the count', () => {
-    expect(folderSummary({ ...seed, files: 24 })).toBe('cafe-site · 24 files')
-    expect(folderSummary({ ...seed, files: 1 })).toBe('cafe-site · 1 file')
-    expect(folderSummary({ ...seed, files: 0 })).toBe('cafe-site · 0 files')
-  })
-  it('is only the name when the drop could not count', () => {
-    expect(folderSummary({ ...seed, files: null })).toBe('cafe-site')
   })
 })
 

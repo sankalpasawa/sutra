@@ -54,8 +54,8 @@ export const BROKEN_HTML = `${HEAD}<body>
   <div class="card" style="width:150px"><div class="cname">C</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
 </div>
 <!-- R11 empty-bubble: a padded bubble with no text, and a message that is only its author label -->
-<div class="lc-msg-body" style="padding:10px;border:1px solid #888"></div>
-<div class="lc-msg"><div class="lc-msg-head"><span class="lc-msg-who">Sutra</span></div></div>
+<div class="ch-bubble" style="padding:10px;border:1px solid #888"></div>
+<div class="ch-msg"><div class="ch-said"><time>10:00</time></div></div>
 <!-- R12 raw-markdown: heading hashes shown as text -->
 <p>## Heading with hashes</p>
 <!-- R13 junk-text -->
@@ -69,7 +69,7 @@ export const BROKEN_HTML = `${HEAD}<body>
 <!-- R17 clipped-top: a column centred with plain \`justify-content: center\` in a scroller shorter than it: its first child starts 50px above the top, where no scrolling reaches -->
 <div style="height:100px;overflow-y:auto;display:flex;flex-direction:column;justify-content:center"><div style="flex:none;height:200px;background:#ccc">tall child</div></div>
 <!-- R18 field-edge: the chat composer's textarea with the faint --line-2 border of issue 155: 1.57:1 on its own white fill, 1.45:1 on the pane behind it -->
-<div style="background:#f8f6f2;padding:8px"><textarea class="lc-area" rows="1" style="display:block;width:300px;border:1px solid #d3cec4;background:#fff"></textarea></div>
+<div style="background:#f8f6f2;padding:8px"><textarea class="ch-write" rows="1" style="display:block;width:300px;border:1px solid #d3cec4;background:#fff"></textarea></div>
 </body>`
 
 /** The same shapes done right. */
@@ -91,8 +91,8 @@ export const GOOD_HTML = `${HEAD}<body>
   <div class="card" style="width:150px"><div class="cname">B</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
   <div class="card" style="width:150px"><div class="cname">C</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
 </div>
-<div class="lc-msg-body" style="padding:10px;border:1px solid #888">Hello there</div>
-<div class="lc-msg"><div class="lc-msg-head"><span class="lc-msg-who">Sutra</span></div><div class="lc-msg-body">Hello there</div></div>
+<div class="ch-bubble" style="padding:10px;border:1px solid #888">Hello there</div>
+<div class="ch-msg"><div class="ch-said">Hello there <time>10:00</time></div></div>
 <h2 style="margin:0;font-size:16px">Heading without hashes</h2>
 <p>Total 3 items</p>
 <!-- raw JSON, code and inputs may hold null, undefined and markdown: exempt -->
@@ -110,7 +110,7 @@ export const GOOD_HTML = `${HEAD}<body>
 <div style="height:100px;overflow-y:auto;display:flex;flex-direction:column;justify-content:flex-start"><div style="flex:none;height:200px;background:#ccc;margin-block:auto">tall child</div></div>
 <div style="height:100px;overflow-y:auto"><div style="position:fixed;top:-30px;left:0;width:10px;height:10px"></div><p>text</p></div>
 <!-- the same box with the --field-edge border: 4:1 on the fill, 3.7:1 on the pane -->
-<div style="background:#f8f6f2;padding:8px"><textarea class="lc-area" rows="1" style="display:block;width:300px;border:1px solid #7d807a;background:#fff"></textarea></div>
+<div style="background:#f8f6f2;padding:8px"><textarea class="ch-write" rows="1" style="display:block;width:300px;border:1px solid #7d807a;background:#fff"></textarea></div>
 <svg width="200" height="20"><text x="0" y="12" font-size="7">scaled svg text is not body text</text></svg>
 <!-- a badge pinned over its icon is not the row's label (R6), and a caption beside controls is not a control (R8) -->
 <span class="badge-anchor" style="position:relative;display:inline-flex;margin:12px"><svg width="18" height="18"></svg><span class="badge-dot" role="img" style="position:absolute;top:0;right:0;transform:translate(60%,-60%);display:inline-flex;min-width:16px;height:16px;font-size:11px;line-height:1">2</span></span>

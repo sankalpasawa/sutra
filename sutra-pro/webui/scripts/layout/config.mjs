@@ -2,28 +2,6 @@
 // page-audit.mjs reads the selectors, rules.mjs reads the thresholds. A new screen adds a route here, a new component
 // class adds a selector here — never a rule.
 
-/** An assertion of the New project confirmation (the "Project made" card drawn after Create). `body` is the rest of a function body that reads `card`, `text(selector)`,
- *  `open` (the Open the project button) and `org` (is See it in Agent Org offered); it returns true, or the sentence that says what is wrong. */
-const confirmation = (body) => `(() => {
-  const card = document.querySelector('.npf-done')
-  if (!card) return 'the Project made card is not on the page: Create did not reach the confirmation'
-  const text = (sel) => (card.querySelector(sel)?.textContent ?? '').replace(/\\s+/g, ' ').trim()
-  const buttons = Array.from(card.querySelectorAll('.npf-acts button'))
-  const open = buttons.find((b) => b.textContent.trim() === 'Open the project')
-  const org = buttons.some((b) => b.textContent.trim() === 'See it in Agent Org')
-  if (!open) return 'there is no Open the project button'
-  if (text('.npf-badge') !== 'Project made') return 'the badge says ' + JSON.stringify(text('.npf-badge'))
-  if (text('#npf-done-h') !== 'Pilates studio') return 'the heading says ' + JSON.stringify(text('#npf-done-h'))
-  ${body}
-})()`
-
-/** The steps that make a project with a first request: the name, the request, Create. The scopes of the interaction answer the two writes this makes (POST /api/teams, POST /api/say: the request goes to the team that was just made, D708). */
-const MAKE_WITH_REQUEST = [
-  { type: { into: { role: 'textbox', name: 'Untitled project' }, text: 'Pilates studio' } },
-  { type: { into: { role: 'textbox', name: 'What should we make first?' }, text: 'Plan the autumn class timetable and a gentle pricing page.' } },
-  { click: { role: 'button', name: 'Create and start' } },
-]
-
 /** An assertion of the Agent Org node drawer (the right-hand sheet over a dim layer, NodeDrawer.tsx). `body` is the rest of a function body that reads `panel` (the drawer), `text(selector)`
  *  and `tab` (the name of the open tab); it returns true, or the sentence that says what is wrong. */
 const drawer = (body) => `(() => {
@@ -43,6 +21,9 @@ const OPEN_LIST_TO_TEAM = [
 const OPEN_TEAM_NODE = [...OPEN_LIST_TO_TEAM, { click: { role: 'button', name: 'Open sutra-pulse' } }]
 const OPEN_AGENT_NODE = [...OPEN_LIST_TO_TEAM, { click: { role: 'treeitem', name: 'sutra-pulse', contains: true } }, { click: { role: 'treeitem', name: 'Identity', contains: true } }]
 
+/** The steps that open the raw session of the chat on the page, from the menu under the name of who answers. */
+const OPEN_CHAT_SESSION = [{ click: '.ch-who' }, { click: { role: 'menuitem', name: 'Every word of it', contains: true } }]
+
 export default {
   /** localStorage key the app reads its theme from (src/lib/theme.ts KEY). Set before boot so the theme is exact. */
   themeKey: 'sutra:theme',
@@ -55,17 +36,31 @@ export default {
     '/agent-org?view=chart',
     '/work',
     '/recipes',
+    '/recipes?new=1',
+    '/recipes?edit=rcp_00112233aabb',
     '/library',
     '/library?tab=skills',
     '/library?tab=artifacts',
-    // a step's story links a library entry: a template's own page opens (D805), or it says the library does not list it
+    '/library?tab=artifacts&entry=j2-20261106-032237-632e',
+    '/library?tab=skills&entry=write-a-letter-that-arrives',
+    '/library?tab=skills&entry=write-a-letter-that-arrives&read=1',
+    // a step's story links a library entry: the template opens beside the list, or it says the Library does not list it
     '/library?entry=Template%203%401&tab=templates',
     '/library?entry=Missing%20template%404&tab=templates',
     '/vault',
     '/vault?note=departments%2Fweb%2Fruns%2Fr1%2Freport.md',
     '/raw',
     '/settings',
+    '/settings?group=usage',
+    '/settings?group=workdir',
+    '/settings?group=notices',
+    '/settings?group=recurring',
+    '/settings?group=notes',
+    '/settings?group=engine',
+    '/settings?group=look',
+    '/settings?group=about',
     '/logs',
+    '/logs?tab=health',
     '/new',
     '/chat/cs_org',
     '/chat/cs_org_files',
@@ -88,20 +83,19 @@ export default {
    *  hides (see steps.mjs for the grammar). The audit measures the OPEN state, at every width and theme, in every state named in `states` (both when
    *  it names none). `assertions` are checked on the opened page. A step that finds nothing is a finding, never a silent no-op. */
   interactions: [
-    // ---- Start (src/screens/start/*): the three styles, and what each closed control hides
-    { name: 'calm style', route: '/', storage: { 'sutra:start-style': 'calm' }, steps: [] },
-    { name: 'asha style', route: '/', storage: { 'sutra:start-style': 'asha' }, steps: [] },
-    { name: 'questions tray open', route: '/', states: ['full'], steps: [{ click: { role: 'button', name: '1 question waits for you' } }] },
-    { name: 'decided disclosure open', route: '/', states: ['full'], steps: [{ click: { role: 'button', name: 'Sutra decided 2 things for you' } }] },
-    { name: 'project picker open', route: '/', states: ['full'], steps: [{ click: { role: 'button', name: 'or pick a project' } }] },
+    // ---- Start (src/screens/start/*): what each closed control of the request box hides, and the chat beside it
+    { name: 'project picker open', route: '/', states: ['full'], steps: [{ click: { role: 'button', name: 'New project' } }] },
     {
       name: 'project picker with a recent project and a search',
       route: '/',
       states: ['full'],
       storage: { 'sutra:start-recent': '["web-design"]' },
-      steps: [{ click: { role: 'button', name: 'or pick a project' } }, { type: { into: { role: 'textbox', name: 'Find a project' }, text: 'sut' } }],
+      steps: [{ click: { role: 'button', name: 'New project' } }, { type: { into: { role: 'textbox', name: 'Find a project' }, text: 'sut' } }],
     },
-    { name: 'budget menu open', route: '/', states: ['full'], steps: [{ click: { role: 'button', name: '$20 budget, default, API price' } }] },
+    { name: 'budget open', route: '/', states: ['full'], steps: [{ click: { role: 'button', name: '$20 budget' } }] },
+    { name: 'options open', route: '/', states: ['full'], steps: [{ click: { role: 'button', name: 'Options' } }] },
+    { name: 'company chat open', route: '/', states: ['full'], steps: [{ click: { role: 'button', name: 'Company chat' } }] },
+    { name: 'company chat menu open', route: '/?chat=1', states: ['full'], steps: [{ click: '.ch-who' }] },
     // ---- Attention: a finished row with a very long title, and the Start-from-this form (WS-3)
     {
       name: 'finished row with a long title, start-from form open',
@@ -148,10 +142,10 @@ export default {
           name: 'the drawer of the team is open on its Chat tab: the two messages of the team chat are drawn, with a composer to write in',
           expr: drawer(`
             if (tab !== 'Chat') return 'the open tab is ' + JSON.stringify(tab)
-            const said = Array.from(panel.querySelectorAll('.lc-msg-body')).map((b) => b.textContent.replace(/\\s+/g, ' ').trim())
+            const said = Array.from(panel.querySelectorAll('.ch-bubble, .ch-said')).map((b) => b.textContent.replace(/\\s+/g, ' ').trim())
             if (said.length !== 2) return said.length + ' message bubble(s) in the drawer chat, the fixture holds 2'
             if (!said[0].includes('Take the decisions for me.') || !said[1].includes('I will read what you asked for')) return 'the messages say ' + JSON.stringify(said)
-            if (!panel.querySelector('textarea.lc-area')) return 'the team chat has no composer in the drawer'
+            if (!panel.querySelector('.ch-write textarea')) return 'the team chat has no composer in the drawer'
             return true`),
         },
       ],
@@ -171,9 +165,12 @@ export default {
         },
       ],
     },
-    // ---- Library: how it works, a card's rules
-    { name: 'how the library works open', route: '/library', steps: [{ click: { role: 'button', name: 'How the library works' } }] },
-    { name: 'a skill with many rules opened', route: '/library?tab=skills', states: ['full'], steps: [{ click: { role: 'button', name: '+10 more rules' } }] },
+    // ---- Recipes: what a recipe's menu holds
+    { name: 'recipe menu open', route: '/recipes', states: ['full'], steps: [{ click: { role: 'button', name: 'More' } }] },
+    { name: 'recipe start open', route: '/recipes', states: ['full'], steps: [{ click: { role: 'button', name: 'Start' } }] },
+    // ---- Library: a skill of rules, which has no record of its own, and the menu of a file
+    { name: 'a skill with many rules opened', route: '/library?tab=skills', states: ['full'], steps: [{ click: { role: 'button', name: 'Money movement', contains: true } }] },
+    { name: 'the menu of a file open', route: '/library?tab=artifacts&entry=j2-20261105-032237-632e', states: ['full'], steps: [{ click: { role: 'button', name: 'More for index.html' } }] },
     // ---- Vault: an agent group (a run two agents wrote notes in), and the pager of a group of more than 50 rows
     { name: 'a run with an agent group open', route: '/vault', states: ['full'], steps: [{ click: { role: 'treeitem', name: 'Web Design3' } }, { click: { role: 'treeitem', name: 'Take the decisions for me', contains: true } }] },
     {
@@ -213,95 +210,52 @@ export default {
         },
       ],
     },
-    // ---- Sidebar: the collapsed rail with its hover peek, the Archived group, a section being renamed, a project's menu, the Find box
+    // ---- Sidebar: the strip with its hover peek, the archived projects, a section being renamed, a project's menu, the Find window
     { name: 'collapsed rail with the hover peek open', route: '/vault', steps: [{ hover: { role: 'navigation', name: 'Projects and sections', at: { x: 2, y: 300 } } }, { wait: 700 }] },
-    { name: 'archived group open', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'Archived(1)' } }, { click: { role: 'button', name: 'Finished studio sites from the last three years(1)' } }] },
+    { name: 'archived projects open', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'Archived', contains: true } }] },
     { name: 'section menu open', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'More for section Clients' } }] },
     { name: 'project menu open', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'More for sutra-pulse' } }] },
     { name: 'a section being renamed', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'More for section Clients' } }, { click: { role: 'menuitem', name: 'Rename' } }] },
-    { name: 'the find box with a match', route: '/attention', states: ['full'], steps: [{ type: { into: { role: 'textbox', name: 'Find a project' }, text: 'sut' } }] },
-    // ---- New project: the conversation style mid-dialogue and at the summary card, and the form's "where" menu
-    { name: 'form: where menu open', route: '/new', steps: [{ click: { role: 'button', name: 'Saved in', contains: true } }] },
-    { name: 'conversation: asked where', route: '/new', storage: { 'sutra:new-project-style': 'conversation' }, steps: [{ type: { into: { role: 'textbox', name: 'Untitled project' }, text: 'Pilates studio' } }, { click: { role: 'button', name: 'Next' } }] },
+    { name: 'the find window with a match', route: '/attention', states: ['full'], steps: [{ click: { role: 'button', name: 'Find', contains: true } }, { type: { into: { role: 'combobox', name: 'Find anything' }, text: 'sut' } }] },
+    // ---- New project: a folder the owner has, and the project that is made while its request was refused
+    { name: 'a folder the owner has', route: '/new?folder=%2Fwork%2FPilates%20studio&name=Pilates%20studio&files=24', steps: [] },
+    // The only page of the audit that writes: it names the scopes (src/test/fixtures/layout-scopes) that answer POST /api/teams and POST /api/say; no other write is allowed on it
+    // or anywhere else (steps.mjs). A request that arrives opens the project at once, so what the box itself draws after Create is the refusal. Empty state only: the page does not
+    // depend on the data around it, a first project is made on an empty server, and the full-state shards are already the long ones.
     {
-      name: 'conversation: asked what to make',
-      route: '/new',
-      storage: { 'sutra:new-project-style': 'conversation' },
-      steps: [
-        { type: { into: { role: 'textbox', name: 'Untitled project' }, text: 'Pilates studio' } },
-        { click: { role: 'button', name: 'Next' } },
-        { click: { role: 'button', name: 'A new folder in Sutra', contains: true } },
-      ],
-    },
-    {
-      name: 'conversation: the summary card',
-      route: '/new',
-      storage: { 'sutra:new-project-style': 'conversation' },
-      steps: [
-        { type: { into: { role: 'textbox', name: 'Untitled project' }, text: 'Pilates studio' } },
-        { click: { role: 'button', name: 'Next' } },
-        { click: { role: 'button', name: 'A new folder in Sutra', contains: true } },
-        { click: { role: 'button', name: 'Skip this' } },
-      ],
-    },
-    // ---- New project AFTER Create: the "Project made" card in each state it can be in. The only pages of the audit that write: each names the scopes
-    //      (src/test/fixtures/layout-scopes) that answer POST /api/teams and POST /api/say; no other write is allowed on them or anywhere else (steps.mjs).
-    //      Empty state only: the card does not depend on the data around it, a first project is made on an empty server, and the full-state shards are already the long ones
-    {
-      name: 'made: request sent',
+      name: 'made: request refused',
       route: '/new',
       states: ['empty'],
-      scopes: ['new-project-made', 'new-project-sent'],
-      steps: MAKE_WITH_REQUEST,
-      assertions: [
-        {
-          name: 'the card opens the project at once: Open the project is enabled, there is no hint under the buttons, and Agent Org is not offered',
-          expr: confirmation(`
-            if (open.disabled) return 'Open the project is disabled although the request went to the team'
-            if (card.querySelector('#npf-open-why')) return 'a hint is shown: ' + JSON.stringify(text('#npf-open-why'))
-            if (org) return 'See it in Agent Org is offered (multi-team plans were removed, D708)'
-            return true`),
-        },
-        {
-          name: 'the card echoes the request, says the team has started on it, and lists what Sutra does on its own for this project (three settings)',
-          expr: confirmation(`
-            if (!text('.npf-echo blockquote').includes('Plan the autumn class timetable')) return 'the request is not echoed back: ' + JSON.stringify(text('.npf-echo'))
-            if (text('.npf-said') !== 'Got it. Pilates studio has started on your request. Its page shows the work as it happens.') return 'the status line says ' + JSON.stringify(text('.npf-said'))
-            const promises = card.querySelectorAll('.npf-promises li').length
-            return promises === 3 ? true : promises + ' promise line(s), not the 3 the settings of this project give'`),
-        },
+      scopes: ['new-project-made', 'new-project-refused'],
+      steps: [
+        { type: { into: { role: 'textbox', name: 'Name' }, text: 'Pilates studio' } },
+        { type: { into: { role: 'textbox', name: 'What you want' }, text: 'Plan the autumn class timetable and a gentle pricing page.' } },
+        { click: { role: 'button', name: 'Create and start' } },
       ],
-    },
-    {
-      name: 'made: no first request',
-      route: '/new',
-      states: ['empty'],
-      scopes: ['new-project-made'],
-      steps: [{ type: { into: { role: 'textbox', name: 'Untitled project' }, text: 'Pilates studio' } }, { click: { role: 'button', name: 'Create project' } }],
       assertions: [
         {
-          name: 'a project made with no request says nothing about a plan: no status line, no hint, no promises, and Open the project opens the team at once',
-          expr: confirmation(`
-            if (open.disabled) return 'Open the project waits for a plan that was never asked for'
-            if (card.querySelector('.npf-said')) return 'a status line is shown: ' + JSON.stringify(text('.npf-said'))
-            if (card.querySelector('#npf-open-why')) return 'a hint is shown: ' + JSON.stringify(text('#npf-open-why'))
-            if (card.querySelector('.npf-promises')) return 'promises are listed for a request that was not made'
-            if (card.querySelector('.npf-echo')) return 'a request is echoed that was not written'
-            if (org) return 'See it in Agent Org is offered with no project'
-            return true`),
+          name: 'the page says that the project is made, why the request did not arrive, and offers both ways on',
+          expr: `(() => {
+            const page = document.querySelector('.nw.held')
+            if (!page) return 'the page of a held request is not drawn: Create did not reach it'
+            const said = page.textContent.replace(/\\s+/g, ' ')
+            for (const words of ['The project is made. Your request did not reach the team.', 'Folder ~/Documents/Sutra Pro/Pilates studio', 'The team is busy with another request.']) if (!said.includes(words)) return JSON.stringify(words) + ' is not on the page: ' + JSON.stringify(said)
+            const buttons = Array.from(page.querySelectorAll('.nw-foot button')).map((b) => b.textContent.trim())
+            return buttons.join() === 'Open the project,Send it again' ? true : 'the buttons are ' + JSON.stringify(buttons)
+          })()`,
         },
       ],
     },
     // ---- the Session view of a chat that used tools (the golden Claude transcript), conversation and raw
-    { name: 'company chat session, conversation', route: '/', states: ['full'], steps: [{ click: { role: 'button', name: 'Session' } }] },
-    { name: 'company chat session, raw', route: '/', states: ['full'], steps: [{ click: { role: 'button', name: 'Session' } }, { click: { role: 'button', name: 'Raw' } }] },
+    { name: 'company chat session, conversation', route: '/?chat=1', states: ['full'], steps: OPEN_CHAT_SESSION },
+    { name: 'company chat session, raw', route: '/?chat=1', states: ['full'], steps: [...OPEN_CHAT_SESSION, { click: { role: 'button', name: 'Raw' } }] },
     // the same Session view when there is no Claude session to show (the empty fixtures' transcript says `no_turn_yet`): the panel's honest sentence, drawn alone
     {
       name: 'company chat session, no session yet',
-      route: '/',
+      route: '/?chat=1',
       states: ['empty'],
-      // a first-run server shows the welcome card over the page: "Not now" closes it for this load and writes nothing ("Got it" would POST)
-      steps: [{ click: { role: 'button', name: 'Not now' } }, { click: { role: 'button', name: 'Session' } }],
+      // a first-run server shows the welcome card over the page: "Show this again next time" closes it for this load and writes nothing ("Start" would POST)
+      steps: [{ click: { role: 'button', name: 'Show this again next time' } }, ...OPEN_CHAT_SESSION],
       assertions: [
         {
           name: 'the Session panel says in one sentence that the chat has not started a Claude session yet: no skeleton, no error, no turns',
@@ -501,7 +455,7 @@ export default {
     // the Page tab of a plan whose teams (bean-there, studio-site) both made a page: the choice of whose page, and the other team's page
     { name: 'page tab, the other team chosen', route: '/project/prj_0a1b2c3d4e5f?tab=page', states: ['full'], steps: [{ click: { role: 'radio', name: 'studio-site' } }] },
     // the chat is a column beside the work from 981px and a drawer that starts closed below it
-    { name: 'identity chat session, conversation', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'Chat with Identity', contains: true }, unless: '.proj-body > .lc' }, { click: { role: 'button', name: 'Session' } }] },
+    { name: 'identity chat session, conversation', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'Chat with Identity', contains: true }, unless: '.proj-body > .chat' }, { click: { role: 'button', name: 'Session' } }] },
   ],
   /** Per route, checks on the page as it first paints (route -> [{ name, expr }]); an `expr` reads `ctx` ({ theme, width, state }) and passes on `true`. */
   assertions: {
@@ -523,10 +477,10 @@ export default {
       {
         name: 'the Start heading is one line where it fits',
         expr: `(() => {
-          const h = document.querySelector('.start h1')
+          const h = document.querySelector('.st h1')
           if (!h) return 'no Start heading is on the page'
-          const page = h.closest('.start')
-          if (!page) return 'the heading is not inside the .start page'
+          const page = h.closest('.st-in')
+          if (!page) return 'the heading is not inside the .st-in page'
           const cs = getComputedStyle(page)
           const room = page.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight)
           const probe = h.cloneNode(true)
@@ -548,7 +502,7 @@ export default {
         })()`,
       },
     ],
-    // ACC-1: first paint of the BUILT app. The Vault opens with every group closed and no note listed; the Library's disclosure starts closed
+    // ACC-1: first paint of the BUILT app. The Vault opens with every group closed and no note listed
     '/vault': [
       {
         name: 'the Vault first paints with zero open groups and zero note rows',
@@ -595,14 +549,15 @@ export default {
         })()`,
       },
     ],
-    '/library': [
+    // A shelf is a list of rows of one height: a skill's long description stays on its line.
+    '/library?tab=skills': [
       {
-        name: 'the Library first paints with its disclosure closed',
+        name: 'the rows of the skills are all as tall as each other',
         expr: `(() => {
-          const heads = Array.from(document.querySelectorAll('.ui-disc-head'))
-          if (heads.length === 0) return 'no disclosure on the page'
-          const open = heads.filter((h) => h.getAttribute('aria-expanded') !== 'false').length
-          return open === 0 ? true : open + ' of ' + heads.length + ' disclosure(s) open at first paint'
+          if (ctx.state !== 'full') return true // nothing is on the shelf
+          const tall = Array.from(document.querySelectorAll('.k-tbl [role="row"]')).slice(1).map((r) => Math.round(r.getBoundingClientRect().height))
+          if (tall.length === 0) return 'no row on the page'
+          return new Set(tall).size === 1 ? true : 'the rows are ' + tall.join(', ') + ' px tall'
         })()`,
       },
     ],
@@ -642,36 +597,31 @@ export default {
   stages: ['canvas', 'svg.wgsvg', '.org-stage-main', '.wgpane', '.vglobal-stage'],
   /** R10: grids of cards whose rows must line up. */
   cardGrids: [
-    { card: '.grid > .card', slots: ['.cname', '.cmeta', '.foot-row'] },
-    // Settings > Models: the Claude and Codex cards are one height and their On / Make first row (the card's pinned footer) starts at one y
-    { card: '.sg-model', slots: ['.sg-model-acts'] },
   ],
-  /** R11: bubbles that must not be empty, and the chat message whose only text is its author label. The node drawer's chat is the shared LiveChat
-   *  (variant "node"), so its bubbles are these same classes: there is no drawer-only bubble class. */
-  bubbles: ['.lc-msg-body', '.md'],
-  messages: { message: '.lc-msg', head: '.lc-msg-head', media: 'img, svg, pre, table, video, canvas, ul' },
+  /** R11: bubbles that must not be empty, and the chat message whose only text is the face and the time beside it. Every chat is the one LiveChat, so these are all of them. */
+  bubbles: ['.ch-bubble', '.ch-said', '.md'],
+  messages: { message: '.ch-msg', head: 'time', media: 'img, svg, pre, table, video, canvas, ul' },
   /** R14: long text that must be clamped to a line limit unless the reader expanded it. */
   longText: [
     { selector: '.atc-q', maxLines: 6 },
-    { selector: '.lc-msg-body', maxLines: 14 },
+    { selector: '.ch-bubble', maxLines: 14 },
   ],
 
   /** R18: the boxes a message is written in (D576). Each one's resting border is told apart from what is behind it and from its own fill by `thresholds.fieldEdgeContrast`.
-   *  The chat composer's textarea, the Start and New project composer card, the Asha dialogue's "make" box, the empty team's ask box, the Attention answer box and its
-   *  Start-from box, and the one-line answer field of a decision card in the chat. A new box a person writes a message in is listed here, and takes `border: 1px solid var(--field-edge)`. */
-  fieldBoxes: ['.lc-area', '.composer', '.npd-make textarea', '.team-ask-box', '.atc-box', '.atc-startfrom textarea', '.dc-input'],
+   *  The box of a chat, the box of a request (Start, New project, a project that has not begun), the Attention answer box and its Start-from box.
+   *  A new box a person writes a message in is listed here, and takes `border: 1px solid var(--field-edge)`. */
+  fieldBoxes: ['.ch-write', '.rq', '.atc-box', '.atc-startfrom textarea'],
 
   /** R16: elements that are MEANT to scroll sideways. Any other visible element with `overflow-x: auto|scroll` whose content is wider than
    *  its box is a finding (a row of chips or a card that runs out of its pane and hides the overflow behind a scrollbar). Every entry names
    *  the component and why its sideways scroll is the design; add one only with that reason, never to silence a finding. */
   hscrollers: [
     { selector: 'pre, .md-pre, .msg-code, .as-pre, .rc-pre, .pcx-pre, .tr-text, .tr-code', reason: 'code and plain-text blocks (the Files tab code view included) keep their line breaks and scroll sideways rather than wrap' },
-    { selector: '.md-tw, .tr-table-wrap, .logs-table-wrap, .tpl-table-wrap', reason: 'a table keeps its columns and scrolls sideways inside its own wrapper (a markdown table, a CSV, the logs table, a template page’s tables)' },
-    { selector: '.lc-switch', reason: 'the chat switcher is one row of tabs (flex:none, nowrap) that scrolls sideways in a narrow pane' },
+    { selector: '.md-tw, .tr-table-wrap, .tpl-table-wrap', reason: 'a table keeps its columns and scrolls sideways inside its own wrapper (a markdown table, a CSV, a template page’s tables)' },
     { selector: '.agent-strip', reason: 'the project page agent strip is one row of agent cards that scrolls sideways (min-width 158px each)' },
     { selector: '.orgcards', reason: 'the Agent Org team strip is ONE horizontal row of team cards by design (workflow-graph.css)' },
     { selector: '.pw-graph', reason: 'the step graph is wider than a narrow pane and scrolls inside its own box' },
-    { selector: '.sg-index', reason: 'the settings index becomes one sideways row of links under 900px' },
+    { selector: '.sg-index, .st-index', reason: 'the settings index becomes one sideways row of links under 900px' },
   ],
 
   /** R4: what counts as a control. A label inside one of these never wraps when it fits in 40 characters, whatever its word count (a

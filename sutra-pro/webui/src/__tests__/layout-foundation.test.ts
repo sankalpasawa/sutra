@@ -2,10 +2,9 @@ import tokens from '../styles/tokens.css?raw'
 import layout from '../styles/layout.css?raw'
 import base from '../styles/base.css?raw'
 import a11y from '../styles/a11y.css?raw'
-import shell from '../styles/shell.css?raw'
+import sidebar from '../styles/sidebar.css?raw'
 import vault from '../styles/vault.css?raw'
-import livechat from '../styles/livechat.css?raw'
-import team from '../styles/team.css?raw'
+import chat from '../styles/chat.css?raw'
 import main from '../main.tsx?raw'
 
 /** The layout system is CSS, and jsdom does no layout: this proves the
@@ -31,14 +30,14 @@ const TOKENS: Record<string, string> = {
   '--space-4': '16px',
   '--space-5': '24px',
   '--space-6': '32px',
-  '--control-h-sm': '30px',
-  '--control-h': '36px',
+  '--control-h-sm': '28px',
+  '--control-h': '32px',
   '--control-pad-x': '12px',
   '--badge-size': '16px',
   '--badge-ring': 'var(--bg)',
-  '--sidebar-w': '264px',
-  '--sidebar-w-collapsed': '68px',
-  '--chat-w': '340px',
+  '--sidebar-w': '248px',
+  '--sidebar-w-collapsed': '56px',
+  '--chat-w': '360px',
   '--ring': '2px solid var(--primary)',
   '--ring-offset': '2px',
   '--measure': '68ch',
@@ -132,12 +131,11 @@ describe('layout foundation: layout.css primitives', () => {
   })
 
   it('the shell widths are used where the shell sets them, not written out again', () => {
-    expect(rule(shell, '.sidebar')).toContain('width: var(--sidebar-w)')
-    expect(rule(shell, '.sidebar')).toContain('flex: 0 0 var(--sidebar-w)')
+    expect(rule(sidebar, '.sidebar')).toContain('width: var(--sidebar-w)')
+    expect(rule(sidebar, '.sidebar.collapsed')).toContain('width: var(--sidebar-w-collapsed)')
     expect(rule(vault, '.vtree')).toContain('width: var(--sidebar-w)')
-    expect(rule(livechat, '.lc')).toContain('width: var(--chat-w)')
-    expect(rule(livechat, '.lc')).toContain('flex: 0 0 var(--chat-w)')
-    expect(rule(team, '.team-body')).toContain('grid-template-columns: var(--chat-w) minmax(0, 1fr)')
+    expect(rule(chat, '.chat.col')).toContain('width: var(--chat-w)')
+    expect(rule(chat, '.chat-strip')).toContain('width: var(--chat-w-folded)')
   })
 
   it('truncate / clamp utilities', () => {
@@ -188,11 +186,12 @@ describe('layout foundation: main.tsx import order', () => {
     expect(styleImports.slice(0, -1)).toEqual([
       'fonts.css',
       'tokens.css',
+      'tokens-old.css',
       'base.css',
+      'kit.css',
       'components.css',
       'shell.css',
       'screens.css',
-      'library.css',
       'project.css',
       'graph.css',
       'vault.css',

@@ -28,11 +28,11 @@ describe('Icon scale', () => {
     expect(container.querySelector('svg')!.style.getPropertyValue('--ic')).toBe(`${drawn}px`)
   })
 
-  it('defaults to 18 and keeps a caller style next to --ic', () => {
+  it('defaults to 16 and keeps a caller style next to --ic', () => {
     const { container } = render(<Icon name="plus" style={{ color: 'red' }} />)
     const svg = container.querySelector('svg')!
-    expect(svg.getAttribute('width')).toBe('18')
-    expect(svg.style.getPropertyValue('--ic')).toBe('18px')
+    expect(svg.getAttribute('width')).toBe('16')
+    expect(svg.style.getPropertyValue('--ic')).toBe('16px')
     expect(svg.style.color).toBe('red')
   })
 })

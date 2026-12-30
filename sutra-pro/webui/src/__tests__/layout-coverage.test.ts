@@ -21,14 +21,14 @@ const REQUIRED_ROUTES = [
 /** `route [name]`: the interactions the briefs name (the screens' own "the layout audit does not cover X" lists). */
 const REQUIRED_INTERACTIONS = [
   // Start
-  '/ [questions tray open]',
   '/ [project picker open]',
   '/ [project picker with a recent project and a search]',
-  '/ [decided disclosure open]',
-  '/ [calm style]',
-  '/ [asha style]',
-  '/ [company chat session, conversation]',
-  '/ [company chat session, raw]',
+  '/ [budget open]',
+  '/ [options open]',
+  '/ [company chat open]',
+  '/?chat=1 [company chat menu open]',
+  '/?chat=1 [company chat session, conversation]',
+  '/?chat=1 [company chat session, raw]',
   // Attention (WS-3), Agent Org, Library, Vault
   '/attention [finished row with a long title, start-from form open]',
   '/agent-org [workflow list]',
@@ -38,17 +38,15 @@ const REQUIRED_INTERACTIONS = [
   '/agent-org [node drawer, an agent: details]',
   '/agent-org [node drawer, a team: chat]',
   '/agent-org [node drawer, a team: session]',
-  '/library [how the library works open]',
+  '/library?tab=skills [a skill with many rules opened]',
   '/vault [a run with an agent group open]',
   '/vault [a long group open with its pager]',
   // New project
-  '/new [conversation: asked where]',
-  '/new [conversation: asked what to make]',
-  '/new [conversation: the summary card]',
-  '/new [form: where menu open]',
+  '/new?folder=%2Fwork%2FPilates%20studio&name=Pilates%20studio&files=24 [a folder the owner has]',
   // Sidebar
   '/vault [collapsed rail with the hover peek open]',
-  '/attention [archived group open]',
+  '/attention [archived projects open]',
+  '/attention [the find window with a match]',
   '/attention [a section being renamed]',
   // Team and project pages
   '/team/web-design [header menu open]',
@@ -68,10 +66,9 @@ const REQUIRED_INTERACTIONS = [
 
 /** The states only an EMPTY server draws (what the full fixtures cannot show: nothing there yet). */
 const REQUIRED_EMPTY_INTERACTIONS = [
-  '/ [company chat session, no session yet]',
-  // New project AFTER Create: the "Project made" card in each state it can be in (the only pages that write: layout-scopes)
-  '/new [made: request sent]',
-  '/new [made: no first request]',
+  '/?chat=1 [company chat session, no session yet]',
+  // New project after Create, when the first request was refused (the only page that writes: layout-scopes)
+  '/new [made: request refused]',
 ]
 
 const labels = (state: string): string[] => pagesOf(config, { state }).map((p) => p.label)
@@ -95,19 +92,9 @@ describe('the layout audit visits the screens the owner complained about', () =>
     }
   })
 
-  it('audits the states drawn on an empty server (the Session view with no session yet, the confirmation after Create), in the empty state only', () => {
+  it('audits the states drawn on an empty server (the Session view with no session yet, the page of a refused first request), in the empty state only', () => {
     expect(labels('empty')).toEqual(expect.arrayContaining(REQUIRED_EMPTY_INTERACTIONS))
     for (const l of REQUIRED_EMPTY_INTERACTIONS) expect(labels('full'), l).not.toContain(l)
-  })
-
-  it('audits the New project confirmation after Create in each of its two states (request sent, no request), in the empty state (the card does not depend on the data around it, and the full-state shards are the long ones)', () => {
-    expect(labels('empty').filter((l) => l.startsWith('/new [made: '))).toHaveLength(2)
-    expect(labels('full').filter((l) => l.startsWith('/new [made: '))).toEqual([])
-  })
-
-  it('audits the Start page in all three styles, through the key the app reads', () => {
-    const styles = config.interactions.filter((i) => i.route === '/' && i.storage?.['sutra:start-style']).map((i) => i.storage!['sutra:start-style'])
-    expect(styles.sort()).toEqual(['asha', 'calm'])
   })
 
   it('audits the Session view at the 340px column (a team page chat) and at the panel width (an agent record), in conversation and in raw', () => {
@@ -115,10 +102,10 @@ describe('the layout audit visits the screens the owner complained about', () =>
     for (const l of ['/team/web-design [Asha session, conversation]', '/team/web-design [Asha session, raw]', '/project/prj_0a1b2c3d4e5f [agent record dialog open]', '/project/prj_0a1b2c3d4e5f [agent record, raw]']) expect(names).toContain(l)
   })
 
-  it('checks the first paint of the built app: the Vault opens closed, the Library disclosure starts closed, a team link is #/team/<id> under /webui/', () => {
-    expect(Object.keys(config.assertions).sort()).toEqual(['/', '/library', '/project/prj_0a1b2c3d4e5f', '/vault', '/vault?note=departments%2Fweb%2Fruns%2Fr1%2Freport.md'])
+  it('checks the first paint of the built app: the Vault opens closed, the rows of the skills are one height, a team link is #/team/<id> under /webui/', () => {
+    expect(Object.keys(config.assertions).sort()).toEqual(['/', '/library?tab=skills', '/project/prj_0a1b2c3d4e5f', '/vault', '/vault?note=departments%2Fweb%2Fruns%2Fr1%2Freport.md'])
     expect(config.assertions['/vault']![0]!.name).toBe('the Vault first paints with zero open groups and zero note rows')
-    expect(config.assertions['/library']![0]!.name).toBe('the Library first paints with its disclosure closed')
+    expect(config.assertions['/library?tab=skills']![0]!.name).toBe('the rows of the skills are all as tall as each other')
     expect(config.assertions['/']![0]!.name).toBe('the sidebar link of a team is #/team/<id> under /webui/, in the chosen theme')
   })
 

@@ -1,6 +1,6 @@
 /** The history loader reads to the END of a chat. `?after=0` is the OLDEST page, so a chat of 450 messages used to show only the
  *  first 200; now fetchChatTail pages with `after=<next_after>` until a page is short, keeps the newest 300, and <LiveChat> draws
- *  the newest 100 behind one "Show earlier messages" button. Every URL is stubbed by exact match. */
+ *  the newest 100 behind one "Earlier messages" button. Every URL is stubbed by exact match. */
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { routeFetch } from '../test/liveHarness'
@@ -66,7 +66,7 @@ describe('fetchChatTail', () => {
 })
 
 describe('<LiveChat> over a 450-message chat', () => {
-  it('shows the NEWEST messages, and "Show earlier messages" reveals older ones', async () => {
+  it('shows the NEWEST messages, and "Earlier messages" reveals older ones', async () => {
     h = routeFetch({ 'GET /api/chats/cs_org': sessionWire(), ...pages() })
     const { container } = render(
       <MemoryRouter>
@@ -77,14 +77,14 @@ describe('<LiveChat> over a 450-message chat', () => {
     expect(container.querySelectorAll('[data-mid]')).toHaveLength(100)
     expect(screen.queryByText('line 350')).toBeNull()
 
-    fireEvent.click(screen.getByRole('button', { name: 'Show earlier messages' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Earlier messages' }))
     expect(screen.getByText('line 350')).toBeInTheDocument()
     expect(container.querySelectorAll('[data-mid]')).toHaveLength(200)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Show earlier messages' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Earlier messages' }))
     expect(screen.getByText('line 151')).toBeInTheDocument()
     expect(screen.queryByText('line 150')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Show earlier messages' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Earlier messages' })).toBeNull()
   })
 
   it('a short chat has no button', async () => {
@@ -95,6 +95,6 @@ describe('<LiveChat> over a 450-message chat', () => {
       </MemoryRouter>,
     )
     await screen.findByText('line 5')
-    expect(screen.queryByRole('button', { name: 'Show earlier messages' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Earlier messages' })).toBeNull()
   })
 })

@@ -1,22 +1,5 @@
-/** Scroll pinning in the component that actually does it: <LiveChat> (components/chat/LiveChat.tsx,
- *  the pinning layout effect at :222-233, `onScroll` at :256-267, `jumpLatest` at :269-275 and the
- *  pill button at :333-337). The pure helpers it is built from are asserted in chat-scroll.test.ts;
- *  removing LiveChat's own pinning left that suite green, which is the hole these tests close.
- *
- *  What each test proves when it is broken:
- *    - "follows the newest line": delete `el.scrollTop = el.scrollHeight` from the layout effect and
- *      the transcript never moves with a new message.
- *    - "parks when the reader moves up": delete `setParked(true)` from `onScroll` and the reader is
- *      yanked back to the bottom mid-sentence.
- *    - "says how many arrived below": drop the pill button and nothing tells the parked reader that
- *      messages came in.
- *    - "jump to latest": empty `jumpLatest` and the pill becomes a dead control.
- *
- *  The server is stubbed: GET /api/chats/{sid} and GET /api/chats/{sid}/messages
- *  (sutra_app/orchestrator/api/chat.py; api/chat.ts:107-114), and the SSE feed is a handler the test
- *  fires `chat.message` into — exactly what the server sends when a message is stored. No request
- *  that starts or advances a turn is made, so no model quota is spent.
- */
+/** Reading older messages is never interrupted: the chat follows its newest line until the reader moves up, then it stays where it is and a button
+ *  says how many arrived below. The server is stubbed; a `chat.message` frame is what it sends when a message is stored. */
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 let feed: ((e: { type: string; data: unknown }) => void) | null = null
@@ -79,7 +62,7 @@ afterEach(() => vi.unstubAllGlobals())
  *  (jsdom lays nothing out, so scrollHeight/clientHeight are defined here; scrollTop is real). */
 async function mountChat(): Promise<HTMLElement> {
   const { container } = render(<LiveChat sid={SID} who="Identity" />)
-  const box = container.querySelector('.lc-scroll') as HTMLElement
+  const box = container.querySelector('.ch-scroll') as HTMLElement
   Object.defineProperty(box, 'clientHeight', { configurable: true, get: () => VIEW_H })
   Object.defineProperty(box, 'scrollHeight', { configurable: true, get: () => contentH })
   await screen.findByText('third')

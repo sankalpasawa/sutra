@@ -8,8 +8,6 @@ import { NAME_CHARS, FOLDER_CHARS, filesOf, hasFiles } from '../../api/newProjec
 export const FOLDER_NEEDS_DESKTOP = 'Folders can be started from the desktop app.'
 /** When the desktop app could not say where a dropped folder is (the drop was not a folder on disk). */
 export const FOLDER_NOT_READ = 'That folder could not be read. Choose it on the New project page instead.'
-/** The footer hint: shown only where a folder drop works. */
-export const FOLDER_HINT = 'Drop a folder anywhere to start from what you have.'
 
 export type DragKind = 'files' | 'folder'
 
@@ -143,10 +141,4 @@ export function folderSeed(search: string): FolderSeed | null {
   const raw = q.get('files') ?? ''
   const files = /^\d{1,9}$/.test(raw) ? Number(raw) : null
   return { folder, name, files }
-}
-
-/** "cafe-site · 24 files": the summary line under the dropped folder's name. */
-export function folderSummary(seed: FolderSeed): string {
-  if (seed.files === null) return seed.name
-  return `${seed.name} · ${seed.files} ${seed.files === 1 ? 'file' : 'files'}`
 }

@@ -1,9 +1,8 @@
 // @vitest-environment node
 import { judgeStartClip, overflowed, START_VIEWPORTS } from '../../scripts/layout/start-clip.mjs'
-import screens from '../styles/screens.css?raw'
+import start from '../styles/start-page.css?raw'
 
-/** START-CLIP: the Start page is never cut off at the top. Two proofs: the CSS contract (a scroller is never centred with plain `center`; the
- *  auto margins do the centring), and the measured check `npm run test:layout:start` (scripts/layout/start-clip.mjs), whose judge is proven here on
+/** START-CLIP: the Start page is never cut off at the top. Two proofs: the CSS contract (a scroller is never centred with plain `center`), and the measured check `npm run test:layout:start` (scripts/layout/start-clip.mjs), whose judge is proven here on
  *  recorded measurements: the heading at 1280x600 started 11.6px above the top of the scroller, where it cannot be scrolled to. */
 
 const squash = (s: string): string => s.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s+/g, ' ')
@@ -18,23 +17,14 @@ function ruleOf(css: string, selector: string): string | null {
 }
 
 describe('the Start page CSS', () => {
-  it('starts at the top and centres with auto margins, never with justify-content: center on the scroller', () => {
-    const start = ruleOf(screens, '.start')
-    expect(start).not.toBeNull()
-    expect(start).toContain('overflow: auto')
-    expect(start).toContain('justify-content: flex-start')
-    expect(start).not.toMatch(/justify-content: (safe )?center/)
-    expect(ruleOf(screens, '.start > :first-child')).toBe('margin-top: auto;')
-    expect(ruleOf(screens, '.start > :last-child')).toBe('margin-bottom: auto;')
+  it('centres the page only while it fits: a page taller than the window starts at the top, where it can be scrolled to', () => {
+    const page = ruleOf(start.slice(0, start.indexOf('@media')), '.st-in')
+    expect(page).toContain('overflow: auto')
+    expect(page).toContain('justify-content: safe center')
   })
 
-  it('gives the heading no width cap, so it is one line wherever it fits and wraps balanced where it does not (V-HERO)', () => {
-    // `max-width: 18ch` was about 400px: "What should we make next?" (512px on one line) broke in two inside a 968px page. The audit's first-paint assertion measures the rendered heading.
-    const h1 = ruleOf(screens, '.start h1')
-    expect(h1).not.toBeNull()
-    expect(h1).not.toMatch(/max-width/)
-    expect(h1).toContain('text-wrap: balance')
-    expect(h1).toContain('text-align: center')
+  it('gives the heading no width of its own, so it is one line wherever it fits (V-HERO)', () => {
+    expect(ruleOf(start, '.st-h1')).not.toMatch(/max-width/)
   })
 })
 
@@ -79,8 +69,8 @@ describe('judgeStartClip', () => {
 
   it('fails a page that was not at scrollTop 0 or has no heading', () => {
     expect(judgeStartClip(at([1440, 900], { scrollTop: 40 }), [1440, 900])).toEqual(['1440x900: the scroller would not sit at scrollTop 0 (40)'])
-    expect(judgeStartClip({ found: false }, [768, 800])).toEqual(['768x800: no .start page with a heading was found'])
-    expect(judgeStartClip(null, [768, 800])).toEqual(['768x800: no .start page with a heading was found'])
+    expect(judgeStartClip({ found: false }, [768, 800])).toEqual(['768x800: no Start page with a heading was found'])
+    expect(judgeStartClip(null, [768, 800])).toEqual(['768x800: no Start page with a heading was found'])
   })
 })
 
