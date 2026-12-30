@@ -1,11 +1,10 @@
-/** Decide for me on the Start composer (the switch of deck screen 02's run popover).
+/** Decide for me on Start: the switch under the box where a request is written, and the one of the company's chat.
  *
  *    read    GET /api/engine/settings[?dept=<d>]  -> effective.decide_for_me   the team's own choice (kept in its page.json) else the owner's engine setting
  *    save    picked project  POST /api/settings?dept=<d> {decide_for_me}        the team's switch, as the team page's own switch writes it (api/teamActions.ts)
  *            no project      PUT  /api/engine/settings {set: {decide_for_me}}   the owner's default for every team (Settings, Engine)
- *    send    `decide_for_me: true` rides POST /api/projects and POST /api/chats/cs_org/messages (StartBody, ChatPost: projects.py:79, models.py:587), the
- *            two routes a brief with no project picked takes. A brief for a picked project goes to POST /api/say?dept, which takes no such key: the team's
- *            saved switch is what its run reads. Nothing is sent while the switch is off, so an ordinary request is unchanged.
+ *
+ *  No request carries it: a run reads the switch that is kept for its team.
  *
  *  None of these starts a run or a model call; the owner's click is the only way in, and tests stub fetch. */
 import { setDecideForMe } from './teamActions'
@@ -29,6 +28,3 @@ export async function saveDecideDefault(dept: string, on: boolean): Promise<bool
   const got = await saveEngineSettings('', { set: { decide_for_me: on }, unset: [] })
   return got?.effective ? decideOf(got.effective) : on
 }
-
-/** The key a start request carries: `{decide_for_me: true}` when the switch is on, `{}` otherwise. */
-export const decideBody = (on: boolean | null | undefined): { decide_for_me?: true } => (on === true ? { decide_for_me: true } : {})

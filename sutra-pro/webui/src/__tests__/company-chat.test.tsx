@@ -1,7 +1,6 @@
 /** The chat with the Chief of Staff about every project, beside Start (`?chat=1`): what it reads, what it sends, and what it says when it cannot. */
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { StartScreen } from '../screens/StartScreen'
-import { sendOrgMessage } from '../api/orgChat'
 import { errorEnvelope } from '../test/liveHarness'
 import type { Json, RouteTable } from '../test/liveHarness'
 import { sessionWire } from '../test/fixtures/chatWire'
@@ -90,9 +89,3 @@ it('Decide for me there is the usual choice for every team, and goes back when i
   await waitFor(() => expect(flip).toBeChecked())
 })
 
-it('a line carries files, dollars, the kind of result and Decide for me only when they were chosen', async () => {
-  await open({ [SEND]: { message_id: 7, turn: 'started' } })
-  await sendOrgMessage('a page', [{ id: 'f1', name: 'brief.txt' }], 25, 'website', true)
-  await sendOrgMessage('a page', [], null, 'auto', false)
-  expect(p.writes().map(([, body]) => body)).toEqual([{ text: 'a page', files: [{ id: 'f1', name: 'brief.txt' }], usd_budget: 25, output: 'website', decide_for_me: true }, { text: 'a page' }])
-})
