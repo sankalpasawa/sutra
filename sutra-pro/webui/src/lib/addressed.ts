@@ -3,8 +3,10 @@
 import { JOB, isJob } from './faces'
 
 const NAMES = 'Identity|Adaptation|Priority|Coordination|Audit'
-const FIRST = new RegExp(`^\\s*@(Requester|${NAMES}|W-\\d+)\\b(?:\\s+Builder\\b)?[\\s:,]*`, 'i')
-const INSIDE = new RegExp(`(^|[^\\w@/.])@(?:(${NAMES})\\b|(W-\\d+)\\b(?:\\s+Builder\\b)?)`, 'g')
+/** A workflow, or a part of one that was cut into several: "W-3", "W-3.2.1". */
+const FLOW = 'W-\\d+(?:\\.\\d+)*'
+const FIRST = new RegExp(`^\\s*@(Requester|${NAMES}|${FLOW})\\b(?:\\s+Builder\\b)?[\\s:,]*`, 'i')
+const INSIDE = new RegExp(`(^|[^\\w@/.])@(?:(${NAMES})\\b|(${FLOW})\\b(?:\\s+Builder\\b)?)`, 'g')
 
 /** The name of each workflow of the run, by its id. */
 export type FlowNames = Readonly<Record<string, string>>

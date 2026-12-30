@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { ApiError } from '../../api/client'
 import { BOOT } from '../../api/config'
 import { PAGE_SIZE, fetchAgentLive, fetchCall, fetchCalls, fetchDepartments, fetchRunList } from '../../api/rawchat'
-import type { CallListResult, Department, LiveAgent, RawCallFull, RunRow } from '../../api/rawchat'
+import type { CallListResult, Department, LiveAgent, RawCall, RawCallFull, RunRow } from '../../api/rawchat'
 import { fetchStanding } from '../../api/org'
 import { usePagedList, useRequestSequence } from '../../hooks/usePagedList'
 import type { PagedList } from '../../hooks/usePagedList'
@@ -19,8 +20,8 @@ export interface Asked {
   fn: string
   q: string
 }
-/** The open one: a call by its number, or an agent that writes now by its name. */
-export type Pick = { call: number } | { live: string } | null
+/** The open one: a call by its key, or an agent that writes now by its name. */
+export type Pick = { call: string } | { live: string } | null
 
 interface ListState {
   key: string
@@ -28,9 +29,13 @@ interface ListState {
   list: CallListResult | null
   /** The last read failed: what is shown is the one before. */
   stale: boolean
+  /** The server knows no such project or run. */
+  unknown: boolean
 }
 const LIVE = 'live:'
-const pickOf = (raw: string | null): Pick => (!raw ? null : raw.startsWith(LIVE) ? { live: raw.slice(LIVE.length) } : /^\d+$/.test(raw) ? { call: Number(raw) } : null)
+const pickOf = (raw: string | null): Pick => (!raw ? null : raw.startsWith(LIVE) ? { live: raw.slice(LIVE.length) } : /^u?\d+$/.test(raw) ? { call: raw } : null)
+/** A call whose words were not kept has no record of its own: all that is known of it stands in the list. */
+const hasWords = (key: string): boolean => !key.startsWith('u')
 
 /** The teams, the one that worked last first: without a team in the address its calls are shown. The order they were made in serves when nobody can say. */
 async function fetchTeams(): Promise<Department[]> {
@@ -55,6 +60,8 @@ export interface RawChat {
   picked: boolean
   open: (pick: Pick) => void
   call: Answer<RawCallFull | null> & { again: () => void }
+  /** The open one is a call whose words were not kept: its line of the list, or null when this page of the list does not have it. */
+  unkept: { row: RawCall | null } | null
   /** The agent's whole session is shown and not the one call. */
   whole: boolean
   setWhole: (on: boolean) => void
@@ -76,8 +83,8 @@ export function useRawChat(): RawChat {
   const runs = useAnswer(team, () => fetchRunList(team))
 
   const key = team && [team, run, fn, q].join('\n')
-  const [had, setHad] = useState<ListState>({ key: '', status: 'loading', list: null, stale: false })
-  const list: ListState = had.key === key ? had : { key, status: 'loading', list: null, stale: false }
+  const [had, setHad] = useState<ListState>({ key: '', status: 'loading', list: null, stale: false, unknown: false })
+  const list: ListState = had.key === key ? had : { key, status: 'loading', list: null, stale: false, unknown: false }
   const [writing, setWriting] = useState<LiveAgent[]>([])
   const pager = usePagedList({ total: list.list ? list.list.matched : null, defaultSize: PAGE_SIZE, mode: 'url' })
   const { offset, limit } = pager
@@ -93,14 +100,15 @@ export function useRawChat(): RawChat {
       fetchCalls({ dept: team, run, fn, q, offset, limit }).then(
         (answer) => {
           if (!current()) return
-          setHad({ key, status: 'ready', list: answer, stale: false })
+          setHad({ key, status: 'ready', list: answer, stale: false, unknown: false })
           live = answer.live
           if (!live) setWriting([])
           else timer = setTimeout(follow, POLL_MS)
         },
-        () => {
+        (err: unknown) => {
           if (!current()) return
-          setHad((was) => (was.key === key && was.list ? { ...was, stale: true } : { key, status: 'failed', list: null, stale: false }))
+          const unknown = err instanceof ApiError && err.status === 404
+          setHad((was) => (was.key === key && was.list ? { ...was, stale: true } : { key, status: 'failed', list: null, stale: false, unknown }))
           if (live) timer = setTimeout(follow, POLL_MS) // a run at work is read on after one lost answer
         },
       )
@@ -119,14 +127,19 @@ export function useRawChat(): RawChat {
   }, [begin, key, team, run, fn, q, offset, limit, tick])
   useEffect(() => setWriting([]), [team, run])
 
-  // The newest call opens by itself, and stays the open one while newer ones come in: nothing is taken away from under a reader.
+  // The newest call of a page opens by itself, and stays the open one while newer ones come in: nothing is taken away from under a reader. One whose
+  // words are not kept yet is let go of when they are: it is another line of the list then.
   const named = pickOf(params.get('call'))
-  const first = useRef<{ key: string; id: number } | null>(null)
-  if (first.current?.key !== key) first.current = null
-  if (!first.current && list.list?.calls[0]) first.current = { key, id: list.list.calls[0].id }
-  const pick: Pick = named ?? (first.current ? { call: first.current.id } : null)
-  const id = pick && 'call' in pick ? pick.call : null
-  const call = useAnswer(id !== null && team ? [team, run, id].join('\n') : '', () => fetchCall(team, run, id ?? 0))
+  const first = useRef<{ of: string; call: string } | null>(null)
+  const rows = list.list?.calls ?? []
+  const of = `${key}\n${list.list?.offset ?? 0}`
+  if (first.current && (first.current.of !== of || (!hasWords(first.current.call) && !rows.some((c) => c.key === first.current!.call)))) first.current = null
+  if (!first.current && rows[0]) first.current = { of, call: rows[0].key }
+  const pick: Pick = named ?? (first.current ? { call: first.current.call } : null)
+  const callKey = pick && 'call' in pick ? pick.call : null
+  const kept = callKey !== null && hasWords(callKey)
+  const call = useAnswer(kept && team ? [team, run, callKey].join('\n') : '', () => fetchCall(team, run, Number(callKey)))
+  const unkept = callKey !== null && !kept ? { row: rows.find((c) => c.key === callKey) ?? null } : null
 
   const write = useCallback((change: (to: URLSearchParams) => void, replace = false): void => {
     const to = new URLSearchParams(now.current.params)
@@ -152,16 +165,24 @@ export function useRawChat(): RawChat {
     (next: Pick): void =>
       write((to) => {
         if (!next) for (const k of ['call', 'show']) to.delete(k)
-        else to.set('call', 'call' in next ? String(next.call) : LIVE + next.live)
+        else to.set('call', 'call' in next ? next.call : LIVE + next.live)
       }),
     [write],
   )
+  const whole = params.get('show') === 'session'
+  // The open call goes with the page of the list that it stands on. A whole session stays: it is about all the calls of an agent, on any page.
+  const turn = (page: number): void =>
+    write((to) => {
+      if (!whole) to.delete('call')
+      if (page > 1) to.set('page', String(page))
+      else to.delete('page')
+    })
   const setWhole = (on: boolean): void =>
     write((to) => {
-      if (id !== null) to.set('call', String(id))
+      if (callKey !== null) to.set('call', callKey)
       if (on) to.set('show', 'session')
       else to.delete('show')
     }, true)
 
-  return { teams, runs, asked, ask, list, pager, reload: useCallback(() => setTick((t) => t + 1), []), writing, pick, picked: named !== null, open, call, whole: params.get('show') === 'session', setWhole }
+  return { teams, runs, asked, ask, list, pager: { ...pager, setPage: turn }, reload: useCallback(() => setTick((t) => t + 1), []), writing, pick, picked: named !== null, open, call, unkept, whole, setWhole }
 }

@@ -3,8 +3,9 @@
  *    GET /api/departments                         the teams
  *    GET /api/runlist?dept=                       {live, runs}: a team's runs, newest first
  *    GET /api/calls?dept=&run=&fn=&q=&offset=&limit=&order=new
- *                                                 {total, matched, usd, fns, calls, run, live}: one page of the calls, newest first, each with the
- *                                                 beginning of what was asked and answered; `usd` and `fns` are about the whole run
+ *                                                 {total, unkept, matched, usd, fns, after, calls, offset, project, run, live}: one page of the
+ *                                                 calls, newest first, each with the beginning of what was asked and answered; `total`, `unkept`,
+ *                                                 `usd` and `fns` are about the whole run
  *    GET /api/call?dept=&run=&id=                 one call in full
  *    GET /api/chats/{sid}/transcript?call=         where the Claude session of a call can be opened again
  *    GET /api/agent-live?dept=&run=               what each agent has written so far of the answer it is on
@@ -24,8 +25,12 @@ export const Q_CHARS = 200
 export const PAGE_SIZE = 50
 
 export interface RawCall {
-  /** Its number in the run: the key of the whole record. */
-  id: number
+  /** What the address and the list know it by: its number, or "u5" for a call whose words were not kept. */
+  key: string
+  /** Its number in the run: the key of the whole record. Null when its words were not kept: then there is no such record. */
+  id: number | null
+  /** False when the call broke off. A call that has its words says that itself. */
+  ok: boolean
   /** The clock time it ended ("15:35:12"). */
   t: string
   seconds: number | null
@@ -43,6 +48,7 @@ export interface RawCall {
 }
 
 export interface RawCallFull extends RawCall {
+  id: number
   system: string
   prompt: string
   raw: string
@@ -55,14 +61,22 @@ export interface RawCallFull extends RawCall {
 export interface CallListResult {
   /** Every call of the run. */
   total: number
+  /** How many of them were not kept word for word. */
+  unkept: number
   matched: number
   /** What every call of the run cost together, at API prices. */
   usd: number
   /** Who made the calls of the run, and how many each. */
   fns: Array<{ fn: string; calls: number }>
   calls: RawCall[]
+  /** Where this page of them begins. */
+  offset: number
+  /** The run that this one went on from ('' when nobody knows which), or null. */
+  after: string | null
   /** The run they are of, also when none was asked for. */
   run: string
+  /** The project they are of: one that was deleted still has its calls. */
+  project: { name: string; deleted: boolean }
   live: boolean
 }
 
@@ -81,6 +95,8 @@ export interface RunRow {
   status: string
   /** When it began; '' when its id does not say. */
   when: string
+  /** The beginning of what was asked for. */
+  request: string
 }
 
 export interface Department {
@@ -93,13 +109,16 @@ function tokensOf(v: unknown): { input: number | null; output: number | null } |
   return { input: num(v.input), output: num(v.output) }
 }
 
-/** One row of the list; null for one without a number, which cannot be opened. */
+/** One row of the list; null for one that nothing can be asked by. */
 export function mapCallRow(raw: unknown): RawCall | null {
   const o = isObj(raw) ? raw : {}
   const id = num(o.id)
-  if (id === null) return null
+  const key = id !== null ? String(id) : text(o.ref)
+  if (key === null) return null
   return {
+    key,
     id,
+    ok: o.ok !== false,
     t: str(o.t),
     seconds: num(o.seconds),
     fn: str(o.fn),
@@ -116,11 +135,12 @@ export function mapCallRow(raw: unknown): RawCall | null {
 
 export function mapCallFull(raw: unknown): RawCallFull | null {
   const base = mapCallRow(raw)
-  if (!base) return null
+  if (!base || base.id === null) return null
   const o = isObj(raw) ? raw : {}
   const tools = isObj(o.tools) ? o.tools : {}
   return {
     ...base,
+    id: base.id,
     system: str(o.system),
     prompt: str(o.prompt),
     raw: str(o.raw),
@@ -137,13 +157,18 @@ export function mapLiveAgents(raw: unknown): LiveAgent[] {
 export function mapCallList(raw: unknown): CallListResult {
   const o = isObj(raw) ? raw : {}
   const rows = Array.isArray(o.calls) ? o.calls : []
+  const project = isObj(o.project) ? o.project : {}
   return {
     total: num(o.total) ?? 0,
+    unkept: num(o.unkept) ?? 0,
     matched: num(o.matched) ?? 0,
     usd: num(o.usd) ?? 0,
     fns: (Array.isArray(o.fns) ? o.fns : []).filter(isObj).map((f) => ({ fn: str(f.fn), calls: num(f.calls) ?? 0 })),
     calls: rows.map(mapCallRow).filter((c): c is RawCall => c !== null),
+    offset: num(o.offset) ?? 0,
+    after: typeof o.after === 'string' ? o.after : null,
     run: str(o.run),
+    project: { name: str(project.name), deleted: project.deleted === true },
     live: o.live === true,
   }
 }
@@ -157,6 +182,7 @@ export function mapRunRow(raw: unknown): RunRow | null {
     title: text(o.title) ?? id,
     status: text(o.status) ?? 'stopped',
     when: str(o.when),
+    request: str(o.brief),
   }
 }
 
@@ -253,7 +279,7 @@ export async function fetchCall(dept: string, run: string, id: number): Promise<
 
 /** Where the Claude session of a call can be opened again; null when it is not on this computer any more. The record names the folder only from inside its run,
  *  so the whole path comes from the session's own page. */
-export async function fetchResume(dept: string, run: string, call: Pick<RawCall, 'id' | 'fn'>): Promise<TranscriptResume | null> {
+export async function fetchResume(dept: string, run: string, call: Pick<RawCallFull, 'id' | 'fn'>): Promise<TranscriptResume | null> {
   const found = await resolveSessionTarget({ deptId: dept, runId: run, agent: call.fn })
   return found.kind === 'session' ? (await fetchTranscript(found.sid, { call: call.id, limit: 1 })).resume : null
 }

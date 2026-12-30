@@ -4,7 +4,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Link } from 'react-router-dom'
 import { rawRoute } from '../lib/routes'
 import { errorEnvelope } from '../test/liveHarness'
-import { ENTRY, WEB, asked, callRow, calls, callsPage, callsUrl, closeRaw, fullCall, heads, openRaw, pane, where } from '../test/openRaw'
+import { ENTRY, WEB, asked, callRow, calls, callsPage, callsUrl, closeRaw, fullCall, heads, openRaw, pane, unkeptRow, where } from '../test/openRaw'
 
 afterEach(closeRaw)
 const menu = (name: string): HTMLElement => screen.getByRole('combobox', { name })
@@ -55,6 +55,16 @@ describe('the links of other pages', () => {
   it('a team that is not here any more is not answered with the calls of another one', async () => {
     await openRaw({ ...WEB, 'GET /api/runlist?dept=gone': { live: '', runs: [] }, 'GET /api/calls?dept=gone&offset=0&limit=50&order=new': callsPage([]) }, '/raw?team=gone')
     expect(await screen.findByRole('heading', { name: 'This project is not here any more' })).toBeInTheDocument()
+  })
+  it('nor when the server does not know it at all', async () => {
+    await openRaw({ ...WEB, 'GET /api/runlist?dept=gone': () => errorEnvelope(404, 'not_found', 'no'), 'GET /api/calls?dept=gone&offset=0&limit=50&order=new': () => errorEnvelope(404, 'not_found', 'no') }, '/raw?team=gone')
+    expect(await screen.findByText('Its calls went with it. Choose another one above.')).toBeInTheDocument()
+  })
+  it('a deleted team whose calls the server still has shows them, and its field says that it was deleted', async () => {
+    await openRaw({ ...WEB, 'GET /api/runlist?dept=gone': { live: '', runs: [] }, 'GET /api/calls?dept=gone&offset=0&limit=50&order=new': callsPage([callRow(1)], { project: { name: 'Shop', deleted: true } }), 'GET /api/call?dept=gone&id=1': fullCall(1) }, '/raw?team=gone')
+    await waitFor(() => expect(heads()).toEqual(['Answer 1']))
+    expect(menu('Project')).toHaveValue('gone')
+    expect(within(menu('Project')).getAllByRole('option').map((o) => o.textContent)).toEqual(['Web', 'Shop (deleted)'])
   })
 })
 
@@ -108,7 +118,7 @@ describe('the pages of the list', () => {
   const LONG = {
     ...WEB,
     [callsUrl()]: callsPage(rows(130, 50), { total: 200, matched: 130 }),
-    [callsUrl('', { offset: 50 })]: callsPage(rows(80, 50), { total: 200, matched: 130 }),
+    [callsUrl('', { offset: 50 })]: callsPage(rows(80, 50), { total: 200, matched: 130, offset: 50 }),
     'GET /api/call?dept=web&run=r1&id=130': fullCall(130),
     'GET /api/call?dept=web&run=r1&id=80': fullCall(80),
     'GET /api/call?dept=web&run=r1&id=128': fullCall(128),
@@ -118,22 +128,30 @@ describe('the pages of the list', () => {
     const h = await openRaw(LONG, ENTRY)
     await waitFor(() => expect(heads()).toHaveLength(50))
     const pages = screen.getByRole('navigation', { name: 'Call pages' })
-    expect(pages).toHaveTextContent('1 to 50 of 130')
+    expect(screen.getByText('1 to 50 of 130')).toBeInTheDocument()
     fireEvent.click(within(pages).getByRole('button', { name: 'The next page' }))
     await waitFor(() => expect(heads()[0]).toBe('Answer 80'))
     expect(heads()).toHaveLength(50)
+    expect(within(calls()).getByRole('heading', { name: 'The calls' })).toHaveFocus() // the list is read from its top again
     expect(asked(h, '/api/calls')).toEqual([callsUrl(), callsUrl('', { offset: 50 })])
     expect(where()).toBe('/raw?team=web&run=r1&page=2')
   })
 
-  it('a call that was opened stays open when the page is turned, and a filter lets go of it', async () => {
-    await openRaw({ ...LONG, [callsUrl('&fn=identity')]: callsPage(rows(130, 2)) }, ENTRY)
+  it('the first call of the new page is the open one, marked in the list, also when another one was opened before', async () => {
+    await openRaw(LONG, ENTRY)
     fireEvent.click(await within(await screen.findByRole('navigation', { name: 'The calls' })).findByTitle('Answer 128'))
     await within(pane()).findByRole('heading', { name: 'Answer 128' })
     expect(where()).toBe('/raw?team=web&run=r1&call=128')
     fireEvent.click(screen.getByRole('button', { name: 'The next page' }))
     await waitFor(() => expect(heads()[0]).toBe('Answer 80'))
-    expect(within(pane()).getByRole('heading', { name: 'Answer 128' })).toBeInTheDocument()
+    expect(await within(pane()).findByRole('heading', { name: 'Answer 80' })).toBeInTheDocument()
+    expect(within(calls()).getByTitle('Answer 80')).toHaveAttribute('aria-pressed', 'true')
+    expect(where()).toBe('/raw?team=web&run=r1&page=2')
+  })
+
+  it('a filter lets go of the open call', async () => {
+    await openRaw({ ...LONG, [callsUrl('&fn=identity')]: callsPage(rows(130, 2)) }, `${ENTRY}&call=128`)
+    await screen.findByRole('heading', { name: 'Answer 128' })
     fireEvent.change(menu('Who'), { target: { value: 'identity' } })
     await waitFor(() => expect(where()).toBe('/raw?team=web&run=r1&fn=identity'))
   })
@@ -149,3 +167,51 @@ it('the newest call opens by itself and stays open while newer ones come in', as
   expect(within(pane()).getByRole('heading', { name: 'Answer 1' })).toBeInTheDocument()
   expect(within(calls()).getByTitle('Answer 1')).toHaveAttribute('aria-pressed', 'true')
 }, 10_000)
+
+describe('the calls whose words were not kept', () => {
+  const SOME = { ...WEB, [callsUrl()]: callsPage([callRow(2, { fn: 'audit' }), unkeptRow(1, { ok: false }), callRow(1), unkeptRow(0)], { unkept: 2 }) }
+
+  it('stand in the list with who, when and what they cost, and the page does not say that every word is here', async () => {
+    const h = await openRaw(SOME, ENTRY)
+    await waitFor(() => expect(heads()).toEqual(['Answer 2', 'It broke off', 'Answer 1', 'Not kept word for word']))
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('What the app and the models said to each other.')
+    expect(screen.getByText(/2 of them were not kept word for word/)).toBeInTheDocument()
+    expect(screen.getByRole('searchbox', { name: 'Find a word in all 2 calls' })).toBeInTheDocument()
+    const line = within(calls()).getByTitle('Not kept word for word')
+    expect(line).toHaveTextContent('Chief of Staff')
+    expect(line).toHaveTextContent('10:20')
+    expect(line).toHaveTextContent('Sonnet 5.6 5k $0.10')
+    fireEvent.click(line)
+    expect(await within(pane()).findByRole('heading', { name: 'Its words were not kept' })).toBeInTheDocument()
+    expect(within(pane()).getByText(/10:20. 5,000 tokens read, 300 written, 40 s/)).toBeInTheDocument()
+    expect(line).toHaveAttribute('aria-pressed', 'true')
+    expect(where()).toBe(`${ENTRY}&call=u0`)
+    expect(asked(h, '/api/call?')).toEqual(['GET /api/call?dept=web&run=r1&id=2'])
+  })
+
+  it('a run whose only call broke off is not a run that asked nothing', async () => {
+    await openRaw({ ...WEB, [callsUrl()]: callsPage([unkeptRow(0, { ok: false })], { unkept: 1 }) }, ENTRY)
+    expect(await screen.findByText(/This call broke off before its answer was whole/)).toBeInTheDocument()
+    expect(screen.queryByText(/before it asked a model anything/)).toBeNull()
+    expect(screen.queryByRole('searchbox')).toBeNull()
+  })
+
+  it('one that is not on this page of the list says so', async () => {
+    await openRaw(SOME, `${ENTRY}&call=u7`)
+    expect(await screen.findByRole('heading', { name: 'This call is not in this part of the list' })).toBeInTheDocument()
+  })
+})
+
+describe('a run that went on from another one', () => {
+  const runs = { live: '', runs: [{ id: 'r1', title: 'Launch', status: 'done', when: '2025-05-03T12:00:00' }, { id: 'r0', title: 'Launch', status: 'stopped', when: '2025-05-02T12:00:00' }] }
+  it('says where the calls of that one stand', async () => {
+    await openRaw({ ...WEB, 'GET /api/runlist?dept=web': runs, [callsUrl()]: callsPage([callRow(9)], { after: 'r0' }), 'GET /api/call?dept=web&run=r1&id=9': fullCall(9) }, ENTRY)
+    expect(await screen.findByRole('link', { name: 'Its calls stand there' })).toHaveAttribute('href', '/raw?run=r0&team=web')
+    expect(screen.getByText(/It went on from the run of 2 May 2025\./)).toBeInTheDocument()
+  })
+  it('also when it has no call of its own yet, and without a link when that run is not here', async () => {
+    await openRaw({ ...WEB, [callsUrl()]: callsPage([], { after: 'r0' }) }, ENTRY)
+    expect(await screen.findByText(/It went on from an earlier run\./)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Its calls stand there' })).toBeNull()
+  })
+})

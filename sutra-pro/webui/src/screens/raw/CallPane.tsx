@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import { saveBlob } from '../../api/download'
 import { countMatches } from '../../api/rawchat'
-import type { LiveAgent, RawCallFull } from '../../api/rawchat'
+import type { LiveAgent, RawCall, RawCallFull } from '../../api/rawchat'
 import type { TranscriptResume } from '../../api/sessionFeed'
 import { copyText } from '../../api/teamExports'
 import { resumeCommand } from '../../components/session/format'
@@ -38,6 +38,12 @@ export function PaneHead({ who, title, sub, whole, onWhole, onBack, live }: { wh
 /** Whose call it is, for the line under the title. */
 export const Whose = ({ who }: { who: Caller }): ReactElement => (who.tag ? <Wf tag={who.tag} name={who.flow} /> : <>{who.name}</>)
 
+const Facts = ({ who, call }: { who: Caller; call: RawCall }): ReactElement => (
+  <>
+    <Whose who={who} />, {[shortClock(call.t), facts(call)].filter(Boolean).join('. ')}
+  </>
+)
+
 type PartKey = 'reply' | 'prompt' | 'system' | 'read'
 const PARTS: ReadonlyArray<{ key: PartKey; label: string; none: string }> = [
   { key: 'reply', label: 'Reply', none: 'There is no reply. The call broke off, or its answer was empty.' },
@@ -69,7 +75,7 @@ export function CallPane({ call, names, needle, resume, head }: { call: RawCallF
   const hits = PARTS.reduce((n, p) => n + found(p.key), 0)
   return (
     <>
-      {head(headOf({ replyPreview: call.raw, reason: call.reason }, names), <><Whose who={who} />, {[shortClock(call.t), facts(call)].filter(Boolean).join('. ')}</>, who)}
+      {head(headOf({ ...call, replyPreview: call.raw }, names), <Facts who={who} call={call} />, who)}
       <div className="rc-parts">
         <Tabs label="Parts of the call" on={on} onPick={setChosen} items={PARTS.map((p) => ({ key: p.key, label: p.label, count: found(p.key) || undefined }))} />
         <span className="k-gr" />
@@ -98,6 +104,22 @@ export function CallPane({ call, names, needle, resume, head }: { call: RawCallF
         <span className="k-num">{[made(call), `Call ${call.id}`, call.step !== null && `step ${call.step}${call.cycle ? `.${call.cycle}` : ''}`, call.atom && `part ${call.atom.replace('W-', 'W').replace('.a', '.')}`].filter(Boolean).join(', ')}</span>
       </footer>
       {said}
+    </>
+  )
+}
+
+/** A call that the app counted and did not write down: who made it, when, and what it cost. */
+export function UnkeptPane({ call, names, head }: { call: RawCall; names: Names; head: (title: string, sub: ReactNode, who: Caller) => ReactNode }): ReactElement {
+  const who = callerOf(call.fn, names)
+  return (
+    <>
+      {head(headOf(call, names), <Facts who={who} call={call} />, who)}
+      <Nothing left title="Its words were not kept" text={call.ok ? 'The app kept who made this call, when, and what it cost. What was asked and answered was not written down.' : 'This call broke off before its answer was whole. The app kept who made it, when, and what it cost.'} />
+      <footer className="rc-foot k-t13 k-m">
+        <Mark state={call.ok ? 'off' : 'bad'} size={14} />
+        <span className="k-gr">{call.ok ? 'It is counted in what the run cost.' : 'It is counted in what the run cost, as far as it came.'}</span>
+        <span className="k-num">{made(call)}</span>
+      </footer>
     </>
   )
 }

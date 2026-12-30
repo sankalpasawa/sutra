@@ -37,7 +37,9 @@ const serve = (table: RouteTable): Harness => (h = routeFetch(table))
 describe('one call', () => {
   it('a row keeps what the list shows', () => {
     expect(mapCallRow(wireCall())).toEqual({
+      key: '7',
       id: 7,
+      ok: true,
       t: '10:14:05',
       seconds: 3,
       fn: 'identity',
@@ -73,8 +75,8 @@ describe('the lists', () => {
     expect(list.calls.map((c) => c.id)).toEqual([2, 1])
   })
   it('a run without a title is called by its id, one without an id is dropped', () => {
-    expect(mapRunRow({ id: 'j2-1', title: 'Launch', status: 'running', when: '2026-12-03T10:00:00', brief: 'b' })).toEqual({ id: 'j2-1', title: 'Launch', status: 'running', when: '2026-12-03T10:00:00' })
-    expect(mapRunRow({ id: 'j2-2' })).toEqual({ id: 'j2-2', title: 'j2-2', status: 'stopped', when: '' })
+    expect(mapRunRow({ id: 'j2-1', title: 'Launch', status: 'running', when: '2026-12-03T10:00:00', brief: 'b' })).toEqual({ id: 'j2-1', title: 'Launch', status: 'running', when: '2026-12-03T10:00:00', request: 'b' })
+    expect(mapRunRow({ id: 'j2-2' })).toEqual({ id: 'j2-2', title: 'j2-2', status: 'stopped', when: '', request: '' })
     expect(mapRunRow({ title: 'no id' })).toBeNull()
   })
   it('a team without a name is called by its id, one without an id is dropped', () => {

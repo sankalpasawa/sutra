@@ -1,12 +1,12 @@
 /** The words of Raw chat: what a call is called, whose it is, and its figures. */
-import { mapCallRow } from '../api/rawchat'
+import { mapCallList, mapCallRow } from '../api/rawchat'
 import type { RawCall } from '../api/rawchat'
-import { callerOf, callerText, facts, figures, headOf, made, runName, shortClock } from '../screens/raw/words'
+import { callerOf, callerText, facts, figures, headOf, made, runOptions, shortClock, tally } from '../screens/raw/words'
 import type { Names } from '../screens/raw/useNames'
 
 const NONE: Names = { flows: {}, builders: new Map() }
 const NAMES: Names = { flows: { 'W-3': 'Refund rules', 'W-3.2': 'Late refunds' }, builders: new Map([['W-3', 2]]) }
-const head = (replyPreview: string, reason: string | null = null): string => headOf({ replyPreview, reason }, NAMES)
+const head = (replyPreview: string, reason: string | null = null): string => headOf({ id: 1, ok: true, replyPreview, reason }, NAMES)
 const call = (over: Record<string, unknown> = {}): RawCall => mapCallRow({ id: 1, fn: 'audit', model: 'claude-sonnet-5-6', tokens: { input: 12345, output: 900 }, seconds: 75, usd: 0.0123, ...over })!
 
 describe('what a call is called', () => {
@@ -55,10 +55,29 @@ describe('its figures', () => {
   })
 })
 
+describe('a call whose words were not kept', () => {
+  const lost = (over: Record<string, unknown>): RawCall => mapCallRow({ id: null, ref: 'u4', kept: false, ok: true, fn: 'audit', ...over })!
+  it('says that, or that it broke off', () => {
+    expect(headOf(lost({}), NAMES)).toBe('Not kept word for word')
+    expect(headOf(lost({ ok: false }), NAMES)).toBe('It broke off')
+  })
+  it('is counted with the others, and the sentence says how many there are', () => {
+    const says = (total: number, unkept: number): string => tally(mapCallList({ total, unkept, usd: 15.11 }))
+    expect(says(93, 8)).toBe('93 calls in this run, $15.11 at API prices. 8 of them were not kept word for word.')
+    expect(says(93, 0)).toBe('93 calls in this run, $15.11 at API prices.')
+    expect(says(2, 1)).toBe('2 calls in this run, $15.11 at API prices. 1 of them was not kept word for word.')
+    expect(says(1, 1)).toBe('1 call in this run, $15.11 at API prices. It was not kept word for word.')
+  })
+})
+
 describe('a run in the menu', () => {
+  const menu = (...runs: Array<{ when: string; status?: string }>): string[] => runOptions(runs.map((r, i) => ({ id: `r${i}`, title: 'Launch', status: 'done', request: '', ...r }))).map((o) => o.label)
   it('by its day and its title', () => {
-    expect(runName({ id: 'r', title: 'Launch', status: 'done', when: '2026-05-02T12:00:00' })).toBe('2 May, Launch')
-    expect(runName({ id: 'r', title: 'Launch', status: 'running', when: '2026-05-02T12:00:00' })).toBe('Now, Launch')
-    expect(runName({ id: 'r', title: 'Launch', status: 'done', when: '' })).toBe('Launch')
+    expect(menu({ when: '2026-05-02T12:00:00' })).toEqual(['2 May, Launch'])
+    expect(menu({ when: '2026-05-02T12:00:00', status: 'running' })).toEqual(['Now, Launch'])
+    expect(menu({ when: '' })).toEqual(['Launch'])
+  })
+  it('and by its clock when another one of that day has the same title', () => {
+    expect(menu({ when: '2026-05-02T12:00:00' }, { when: '2026-05-02T09:05:00' })).toEqual(['2 May, 12:00, Launch', '2 May, 09:05, Launch'])
   })
 })

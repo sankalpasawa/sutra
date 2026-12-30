@@ -1,4 +1,5 @@
 import type { ReactElement, ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { fetchResume } from '../api/rawchat'
 import { AgentSession } from '../components/session/AgentSession'
 import { Button, LinkButton } from '../components/ui/Button'
@@ -6,15 +7,17 @@ import { Icon } from '../components/ui/Icon'
 import { Page } from '../components/ui/Page'
 import { Failed, Nothing, Waiting } from '../components/ui/States'
 import { Select } from '../components/ui/controls'
+import { rawRoute } from '../lib/routes'
 import { Find } from './library/pieces'
 import { CallList } from './raw/CallList'
-import { CallPane, PaneHead, Whose, WritingPane } from './raw/CallPane'
+import { CallPane, PaneHead, UnkeptPane, Whose, WritingPane } from './raw/CallPane'
 import { useNames } from './raw/useNames'
 import { useRawChat } from './raw/useRawChat'
 import type { RawChat } from './raw/useRawChat'
-import { callerOf, callerText, runName } from './raw/words'
+import { began, callerOf, callerText, runOptions, tally } from './raw/words'
 import type { Names } from './raw/useNames'
-import { count, usd } from './reports/words'
+import type { Caller } from './raw/words'
+import { count } from './reports/words'
 import '../styles/rawchat.css'
 
 const NO_ONE: ReadonlyArray<{ fn: string; calls: number }> = []
@@ -26,15 +29,21 @@ export function RawChatScreen(): ReactElement {
   const answer = list.list
   const names = useNames(asked.team, answer?.run ?? '', answer?.fns ?? NO_ONE)
   const nobody = teams.status === 'ready' && teams.data.length === 0
-  const gone = teams.status === 'ready' && !nobody && !teams.data.some((t) => t.id === asked.team)
+  const gone = teams.status === 'ready' && !nobody && !teams.data.some((t) => t.id === asked.team) && (answer ? answer.total === 0 : list.unknown)
   return (
     <Page
       label="Raw chat"
       title="Raw chat"
       flush
       fixed
-      h1="Every word between the app and the models."
-      sub={answer && answer.total > 0 && `${count(answer.total, 'call')} in this run${answer.usd > 0 ? `, ${usd(answer.usd)} at API prices` : ''}.`}
+      h1={answer?.unkept ? 'What the app and the models said to each other.' : 'Every word between the app and the models.'}
+      sub={
+        answer && (answer.total > 0 || answer.after !== null) && (
+          <>
+            {answer.total > 0 && tally(answer)} <Before rc={rc} after={answer.after} />
+          </>
+        )
+      }
       tools={!nobody && teams.status === 'ready' && <Tools rc={rc} names={names} />}
     >
       {teams.status === 'loading' ? (
@@ -82,6 +91,22 @@ export function RawChatScreen(): ReactElement {
   )
 }
 
+/** A run that goes on from another begins with what that one knew. The calls of the other one are not repeated here. */
+function Before({ rc, after }: { rc: RawChat; after: string | null }): ReactElement | null {
+  if (after === null) return null
+  const run = rc.runs.data?.find((r) => r.id === after)
+  return (
+    <>
+      It went on from {run?.when ? `the run of ${began(run.when)}` : 'an earlier run'}.{' '}
+      {run && (
+        <Link className="k-lk blue" to={rawRoute({ team: rc.asked.team, run: after })}>
+          Its calls stand there
+        </Link>
+      )}
+    </>
+  )
+}
+
 const Quiet = ({ children }: { children: ReactNode }): ReactElement => <div className="rc-quiet">{children}</div>
 
 function Tools({ rc, names }: { rc: RawChat; names: Names }): ReactElement {
@@ -90,11 +115,14 @@ function Tools({ rc, names }: { rc: RawChat; names: Names }): ReactElement {
   const shown = asked.run || (answer?.run ?? '')
   const rows = runs.data ?? []
   const known = rows.some((r) => r.id === shown)
+  const projects = (teams.data ?? []).map((t) => ({ value: t.id, label: t.name }))
+  if (answer?.project.deleted && !projects.some((t) => t.value === asked.team)) projects.push({ value: asked.team, label: `${answer.project.name} (deleted)` })
+  const readable = answer ? answer.total - answer.unkept : null
   const who = [...(answer?.fns ?? [])].sort((a, b) => Number(/^W/.test(a.fn)) - Number(/^W/.test(b.fn)))
   return (
     <>
-      <Select small width={180} label="Project" value={asked.team} onChange={(team) => ask({ team })} options={(teams.data ?? []).map((t) => ({ value: t.id, label: t.name }))} />
-      <Select small width={180} label="Run" value={shown} disabled={rows.length === 0} onChange={(run) => ask({ run })} options={[...(known ? [] : [{ value: shown, label: runs.status === 'loading' ? 'Loading the runs' : shown ? 'This run' : 'No run yet' }]), ...rows.map((r) => ({ value: r.id, label: runName(r) }))]} />
+      <Select small width={180} label="Project" value={asked.team} onChange={(team) => ask({ team })} options={projects} />
+      <Select small width={180} label="Run" value={shown} disabled={rows.length === 0} onChange={(run) => ask({ run })} options={[...(known ? [] : [{ value: shown, label: runs.status === 'loading' ? 'Loading the runs' : shown ? 'This run' : 'No run yet' }]), ...runOptions(rows)]} />
       <Select small width={150} label="Who" value={asked.fn} onChange={(fn) => ask({ fn })} options={[{ value: '', label: 'Everyone' }, ...(asked.fn && !who.some((f) => f.fn === asked.fn) ? [{ value: asked.fn, label: callerText(callerOf(asked.fn, names)) }] : []), ...who.map((f) => ({ value: f.fn, label: `${callerText(callerOf(f.fn, names))} (${f.calls})` }))]} />
       {runs.status === 'failed' && (
         <span className="k-t13 k-m" role="alert">
@@ -105,23 +133,29 @@ function Tools({ rc, names }: { rc: RawChat; names: Names }): ReactElement {
         </span>
       )}
       <span className="k-gr" />
-      {answer?.total !== 0 && <Find label={answer ? `Find a word in all ${count(answer.total, 'call')}` : 'Find a word in all calls'} value={asked.q} width={280} onCommit={(q) => ask({ q }, true)} />}
+      {readable !== 0 && <Find label={readable ? `Find a word in all ${count(readable, 'call')}` : 'Find a word in all calls'} value={asked.q} width={280} onCommit={(q) => ask({ q }, true)} />}
     </>
   )
 }
 
 function Body({ rc, names }: { rc: RawChat; names: Names }): ReactElement {
-  const { asked, list, pick, call, whole } = rc
+  const { asked, list, pick, call, unkept, whole } = rc
   const live = pick && 'live' in pick ? pick.live : ''
-  const agent = live || (call.data?.fn ?? '')
+  const agent = live || (unkept ? unkept.row?.fn : call.data?.fn) || ''
   const writing = rc.writing.find((a) => a.name === live)
   const head = { whole, onWhole: rc.setWhole, onBack: () => rc.open(null) }
   const who = callerOf(agent, names)
   const made = list.list?.fns.find((f) => f.fn === agent)?.calls
   const pane = (): ReactElement => {
-    if (!live && call.status === 'loading') return <div className="rc-quiet"><Waiting rows={6} label="Loading the call" /></div>
-    if (!live && call.status === 'failed') return <Failed title="This call could not be read" text="Sutra Pro did not answer." onRetry={call.again} />
-    if (!live && !call.data)
+    if (unkept && !unkept.row)
+      return (
+        <Nothing title="This call is not in this part of the list">
+          <Button onClick={() => rc.open(null)}>Show the newest one</Button>
+        </Nothing>
+      )
+    if (!live && !unkept && call.status === 'loading') return <div className="rc-quiet"><Waiting rows={6} label="Loading the call" /></div>
+    if (!live && !unkept && call.status === 'failed') return <Failed title="This call could not be read" text="Sutra Pro did not answer." onRetry={call.again} />
+    if (!live && !unkept && !call.data)
       return (
         <Nothing title="This call is not in this run">
           <Button onClick={() => rc.open(null)}>Show the newest one</Button>
@@ -147,7 +181,9 @@ function Body({ rc, names }: { rc: RawChat; names: Names }): ReactElement {
           <Button onClick={() => rc.open(null)}>Show the newest call</Button>
         </Nothing>
       )
-    return <CallPane key={call.data!.id} call={call.data!} resume={() => fetchResume(asked.team, asked.run || (list.list?.run ?? ''), call.data!)} names={names} needle={asked.q} head={(title, sub, from) => <PaneHead {...head} who={from} title={title} sub={sub} />} />
+    const over = (title: string, sub: ReactNode, from: Caller): ReactElement => <PaneHead {...head} who={from} title={title} sub={sub} />
+    if (unkept) return <UnkeptPane call={unkept.row!} names={names} head={over} />
+    return <CallPane key={call.data!.id} call={call.data!} resume={() => fetchResume(asked.team, asked.run || (list.list?.run ?? ''), call.data!)} names={names} needle={asked.q} head={over} />
   }
   return (
     <div className={`rc${rc.picked ? ' open' : ''}`}>

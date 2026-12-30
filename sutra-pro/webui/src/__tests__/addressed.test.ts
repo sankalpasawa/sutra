@@ -13,6 +13,7 @@ describe('whom a message is for', () => {
     ['@W-3 Builder Go ahead', 'W-3', 'Go ahead'],
     ['@Requester @Adaptation A-1: read it', 'adaptation', 'A-1: read it'],
     ['It is ready.', '', 'It is ready.'],
+    ['@W-4.4 Builder: go ahead', 'W-4.4', 'go ahead'],
     ['@example.com is a domain', '', '@example.com is a domain'],
   ])('%s', (text, to, rest) => {
     expect(addressed(text)).toEqual({ to, text: rest })
@@ -21,6 +22,7 @@ describe('whom a message is for', () => {
     expect(plainMessage('@Requester It is ready.')).toBe('It is ready.')
     expect(plainMessage('@W-3 Builder Go ahead', FLOWS)).toBe('To W3 Read the mail: Go ahead')
     expect(plainMessage('@W-9 Go ahead', FLOWS)).toBe('To W9: Go ahead')
+    expect(plainMessage('@W-3.2.1 Builder: tell @W-3.1. Then stop.', FLOWS)).toBe('To W3.2.1: tell W3.1. Then stop.')
     expect(plainMessage('@Audit Please look, then tell @W-3 Builder and @Adaptation.', FLOWS)).toBe('To the Reviewer: Please look, then tell W3 Read the mail and the Planner.')
     expect(plainMessage("@Requester The Requester's answer came. The Requester has said it, so tell the Requester.")).toBe('Your answer came. You have said it, so tell you.')
     expect(plainMessage('Mail me@audit.example or run npx @audit-tool/x', FLOWS)).toContain('me@audit.example')

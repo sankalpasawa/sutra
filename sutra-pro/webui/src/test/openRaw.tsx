@@ -51,6 +51,7 @@ export function callRow(id: number, over: Record<string, unknown> = {}): Record<
     t: '10:14:05',
     seconds: 2,
     fn: 'identity',
+    kept: true,
     step: 1,
     cycle: 0,
     atom: null,
@@ -64,6 +65,11 @@ export function callRow(id: number, over: Record<string, unknown> = {}): Record<
   }
 }
 
+/** One row of GET /api/calls for a call whose words were not kept. */
+export function unkeptRow(n: number, over: Record<string, unknown> = {}): Record<string, unknown> {
+  return { id: null, ref: `u${n}`, kept: false, ok: true, t: '10:20:00', seconds: 40, fn: 'identity', model: 'claude-sonnet-5-6', provider: 'claude', usd: 0.1, tokens: { input: 5000, output: 300 }, ...over }
+}
+
 /** The whole record that GET /api/call answers. */
 export function fullCall(id: number, over: Record<string, unknown> = {}): Record<string, unknown> {
   return { ...callRow(id), system: 'You are the chief of staff.', prompt: 'Ask for the next step', raw: `{"say": "Answer ${id}", "next": "Adaptation"}`, reply: { say: `Answer ${id}`, next: 'Adaptation' }, ...over }
@@ -72,7 +78,7 @@ export function fullCall(id: number, over: Record<string, unknown> = {}): Record
 /** The answer of GET /api/calls: `rows` of a run that has `total` calls. */
 export function callsPage(rows: Record<string, unknown>[], over: Record<string, unknown> = {}): Record<string, unknown> {
   const total = (over.total as number | undefined) ?? rows.length
-  return { total, matched: total, offset: 0, limit: 50, q: '', usd: 1.5, fns: [{ fn: 'identity', calls: total }], calls: rows, run: 'r1', mode: 'live', live: false, ...over }
+  return { total, unkept: 0, matched: total, offset: 0, limit: 50, q: '', usd: 1.5, fns: [{ fn: 'identity', calls: total }], after: null, calls: rows, project: { name: 'Web', deleted: false }, run: 'r1', mode: 'live', live: false, ...over }
 }
 
 /** GET /api/calls of the team `web` and its run `r1`, with more to ask for (`&fn=audit`). */
