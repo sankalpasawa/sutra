@@ -143,7 +143,7 @@ describe('the layout audit visits the screens the owner complained about', () =>
   it('checks the pager of a long result (PAG-11): reachable and clickable, counting its page, with nothing that grows in place', () => {
     const it = config.interactions.find((i) => i.name === 'a long log, the page before the last')!
     expect(it.route).toBe('/team/quarterly-report?tab=result')
-    expect(it.steps).toEqual([{ click: { role: 'button', name: 'Prev' } }])
+    expect(it.steps).toEqual([{ click: { role: 'button', name: 'The page before' } }])
     expect(it.assertions!.map((a) => a.name)).toEqual(['the pager of a result of more than one page can be scrolled into the window and clicked, counts the bytes of its page, and nothing on the page grows in place'])
   })
 })

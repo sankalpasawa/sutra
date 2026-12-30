@@ -8,7 +8,7 @@ import { FindBox, Select } from '../../components/ui/controls'
 import { Row, Table } from '../../components/ui/lists'
 import { Mark } from '../../components/ui/Mark'
 import type { State } from '../../components/ui/Mark'
-import { Pagination } from '../../components/ui/Pagination'
+import { Pager } from '../../components/ui/Pager'
 import { Nothing } from '../../components/ui/States'
 import { pageSlice, usePagedList } from '../../hooks/usePagedList'
 import { useLiveData } from '../../hooks/useSettings'
@@ -188,7 +188,7 @@ export function ReportsPage(): ReactElement {
                     </Table>
                   </div>
                 )}
-                <Pagination list={list} label="Runs" headingRef={top} />
+                <Pager list={list} label="Runs" headingRef={top} />
                 {runs.length >= limit && limit < OVERVIEW_MOST && (
                   <p className="k-t13 k-m">
                     {`These are the newest ${runs.length} runs. `}

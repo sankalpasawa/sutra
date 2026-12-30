@@ -1,11 +1,11 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { createRef } from 'react'
 import { MemoryRouter } from 'react-router-dom'
-import { Pagination, pageWindow } from '../components/ui/Pagination'
+import { Pager, pageWindow } from '../components/ui/Pager'
 import { usePagedList } from '../hooks/usePagedList'
 import type { PagedListOptions } from '../hooks/usePagedList'
 
-/** <Pagination>: the numbered pager. Text, ARIA, the 7-slot window, the hidden cases, focus and scroll after a turn. */
+/** The pager of every list. Text, ARIA, the 7-slot window, the hidden cases, focus and scroll after a turn. */
 
 function Page({ opts, busy }: { opts: PagedListOptions; busy?: boolean }) {
   const list = usePagedList({ mode: 'url', ...opts })
@@ -18,7 +18,7 @@ function Page({ opts, busy }: { opts: PagedListOptions; busy?: boolean }) {
         <p data-testid="rows">
           page {list.page} offset {list.offset}
         </p>
-        <Pagination list={list} label="Templates" busy={busy} />
+        <Pager list={list} label="Templates" busy={busy} />
       </div>
     </div>
   )
@@ -35,17 +35,17 @@ const OPTS: PagedListOptions = { total: 116, defaultSize: 20, sizes: [20, 50] }
 const nav = () => screen.getByRole('navigation', { name: 'Templates pages' })
 const current = () => within(nav()).getByRole('button', { current: 'page' })
 
-describe('Pagination text and state', () => {
-  it('says 21–40 of 116 on page 2 of size 20, and 101–116 of 116 on the last page', () => {
+describe('Pager text and state', () => {
+  it('says 21 to 40 of 116 on page 2 of size 20, and 101 to 116 of 116 on the last page', () => {
     mount('/library?page=2', OPTS)
-    expect(screen.getByText('21–40 of 116')).toBeInTheDocument()
+    expect(screen.getByText('21 to 40 of 116')).toBeInTheDocument()
     fireEvent.click(within(nav()).getByRole('button', { name: 'Page 6' }))
-    expect(screen.getByText('101–116 of 116')).toBeInTheDocument()
+    expect(screen.getByText('101 to 116 of 116')).toBeInTheDocument()
   })
 
   it('the count is a polite live region', () => {
     mount('/library', OPTS)
-    expect(screen.getByText('1–20 of 116')).toHaveAttribute('aria-live', 'polite')
+    expect(screen.getByText('1 to 20 of 116')).toHaveAttribute('aria-live', 'polite')
   })
 
   it('marks the current page with aria-current="page"', () => {
@@ -55,33 +55,33 @@ describe('Pagination text and state', () => {
     expect(within(nav()).getByRole('button', { name: 'Page 2' })).not.toHaveAttribute('aria-current')
   })
 
-  it('Prev is disabled on page 1 and Next on the last page', () => {
+  it('the arrows end at the first and the last page', () => {
     mount('/library', OPTS)
-    expect(within(nav()).getByRole('button', { name: 'Prev' })).toBeDisabled()
-    expect(within(nav()).getByRole('button', { name: 'Next' })).toBeEnabled()
+    expect(within(nav()).getByRole('button', { name: 'The page before' })).toBeDisabled()
+    expect(within(nav()).getByRole('button', { name: 'The next page' })).toBeEnabled()
     fireEvent.click(within(nav()).getByRole('button', { name: 'Page 6' }))
-    expect(within(nav()).getByRole('button', { name: 'Prev' })).toBeEnabled()
-    expect(within(nav()).getByRole('button', { name: 'Next' })).toBeDisabled()
+    expect(within(nav()).getByRole('button', { name: 'The page before' })).toBeEnabled()
+    expect(within(nav()).getByRole('button', { name: 'The next page' })).toBeDisabled()
   })
 
-  it('Prev and Next turn the page', () => {
+  it('the arrows turn the page', () => {
     mount('/library?page=2', OPTS)
-    fireEvent.click(within(nav()).getByRole('button', { name: 'Next' }))
+    fireEvent.click(within(nav()).getByRole('button', { name: 'The next page' }))
     expect(screen.getByTestId('rows')).toHaveTextContent('page 3 offset 40')
-    fireEvent.click(within(nav()).getByRole('button', { name: 'Prev' }))
-    fireEvent.click(within(nav()).getByRole('button', { name: 'Prev' }))
+    fireEvent.click(within(nav()).getByRole('button', { name: 'The page before' }))
+    fireEvent.click(within(nav()).getByRole('button', { name: 'The page before' }))
     expect(screen.getByTestId('rows')).toHaveTextContent('page 1 offset 0')
   })
 
   it('writes the thousands separator into the count', () => {
     mount('/library', { total: 4321, defaultSize: 100, sizes: [100] })
-    expect(screen.getByText('1–100 of 4,321')).toBeInTheDocument()
+    expect(screen.getByText('1 to 100 of 4,321')).toBeInTheDocument()
   })
 
   it('shows 40 pages as 1 … 19 20 21 … 40', () => {
     mount('/library?page=20', { total: 800, defaultSize: 20, sizes: [20, 50] })
     const slots = Array.from(nav().children).map((c) => c.textContent)
-    expect(slots).toEqual(['Prev', '1', '…', '19', '20', '21', '…', '40', 'Next'])
+    expect(slots).toEqual(['', '1', '…', '19', '20', '21', '…', '40', ''])
   })
 
   it('pageWindow keeps to 7 slots at the start, the end and in the middle, and lists all of a short run', () => {
@@ -98,9 +98,9 @@ describe('Pagination text and state', () => {
   it('the rows selector lists the sizes, changes the size and goes back to page 1', () => {
     mount('/library?page=3', OPTS)
     const rows = screen.getByRole('combobox', { name: 'Templates per page' })
-    expect(within(rows).getAllByRole('option').map((o) => o.textContent)).toEqual(['20', '50'])
+    expect(within(rows).getAllByRole('option').map((o) => o.textContent)).toEqual(['20 rows', '50 rows'])
     fireEvent.change(rows, { target: { value: '50' } })
-    expect(screen.getByText('1–50 of 116')).toBeInTheDocument()
+    expect(screen.getByText('1 to 50 of 116')).toBeInTheDocument()
     expect(rows).toHaveValue('50')
   })
 
@@ -117,18 +117,17 @@ describe('Pagination text and state', () => {
   })
 })
 
-describe('Pagination hidden cases', () => {
-  it('no page buttons when everything fits one page (one size: nothing at all)', () => {
-    mount('/library', { total: 15, defaultSize: 20, sizes: [20] })
-    expect(screen.queryByRole('navigation')).toBeNull()
+describe('Pager hidden cases', () => {
+  it.each([[[20]], [[20, 50]]])('nothing when every row fits on the smallest page (sizes %s)', (sizes) => {
+    mount('/library', { total: 15, defaultSize: 20, sizes })
     expect(document.querySelector('.ui-pager')).toBeNull()
   })
 
-  it('no page buttons when it fits one page; several sizes keep the count and the size', () => {
-    mount('/library', { total: 15, defaultSize: 20, sizes: [20, 50] })
+  it('a larger page that holds every row keeps the count and the way back to a smaller one', () => {
+    mount('/library?size=50', { total: 30, defaultSize: 20, sizes: [20, 50] })
     expect(screen.queryByRole('navigation')).toBeNull()
-    expect(screen.getByText('1–15 of 15')).toBeInTheDocument()
-    expect(screen.getByRole('combobox', { name: 'Templates per page' })).toBeInTheDocument()
+    expect(screen.getByText('1 to 30 of 30')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: 'Templates per page' })).toHaveValue('50')
   })
 
   it('nothing while the list is loading (null) or empty (0)', () => {
@@ -143,7 +142,7 @@ describe('Pagination hidden cases', () => {
   })
 })
 
-describe('Pagination after a page turn', () => {
+describe('Pager after a page turn', () => {
   it('moves focus to the list heading and scrolls the pane to the top', () => {
     mount('/library', OPTS)
     const pane = screen.getByTestId('pane')
@@ -166,12 +165,12 @@ describe('Pagination after a page turn', () => {
           <ul>
             <li>row</li>
           </ul>
-          <Pagination list={list} label="Templates" headingRef={ref} />
+          <Pager list={list} label="Templates" headingRef={ref} />
         </section>
       )
     }
     render(<WithRef />)
-    fireEvent.click(within(nav()).getByRole('button', { name: 'Next' }))
+    fireEvent.click(within(nav()).getByRole('button', { name: 'The next page' }))
     expect(screen.getByRole('heading', { name: 'Elsewhere' })).toHaveFocus()
   })
 
@@ -184,19 +183,19 @@ describe('Pagination after a page turn', () => {
   })
 })
 
-describe('Pagination unit: a byte-range pager says what it counts', () => {
+describe('Pager unit: a byte-range pager says what it counts', () => {
   function Bytes({ unit }: { unit?: string }) {
     const list = usePagedList({ total: 600000, defaultSize: 250000, mode: 'state' })
-    return <Pagination list={list} label="Result" unit={unit} />
+    return <Pager list={list} label="Result" unit={unit} />
   }
 
   it('writes the unit after the total, and keeps the count bare without one', () => {
     const view = render(<Bytes unit="bytes" />)
-    expect(screen.getByText('1–250,000 of 600,000 bytes')).toHaveAttribute('aria-live', 'polite')
+    expect(screen.getByText('1 to 250,000 of 600,000 bytes')).toHaveAttribute('aria-live', 'polite')
     fireEvent.click(screen.getByRole('button', { name: 'Page 3' }))
-    expect(screen.getByText('500,001–600,000 of 600,000 bytes')).toBeInTheDocument()
+    expect(screen.getByText('500,001 to 600,000 of 600,000 bytes')).toBeInTheDocument()
     view.unmount()
     render(<Bytes />)
-    expect(screen.getByText('1–250,000 of 600,000')).toBeInTheDocument()
+    expect(screen.getByText('1 to 250,000 of 600,000')).toBeInTheDocument()
   })
 })

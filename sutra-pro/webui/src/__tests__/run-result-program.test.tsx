@@ -22,8 +22,8 @@ const row0 = res.groups.groups[0].rows[0]
 /** The same groups with only the first run, so that run is the latest. */
 const ONE_RUN = { ...res.groups, groups: [{ ...res.groups.groups[0], rows: [{ ...row0, real_runs: row0.real_runs.slice(0, 1) }] }] }
 const FINISHED: Given = { state: { status: 'waiting', outcome: 'Done' }, view: { tab: 'result' } }
-/** "1–250,000 of 600,000 bytes", the way the pager writes it. */
-const count = (from: number, to: number, of: number, unit = ' bytes'): string => `${from.toLocaleString('en-US')}–${to.toLocaleString('en-US')} of ${of.toLocaleString('en-US')}${unit}`
+/** "1 to 250,000 of 600,000 bytes", the way the pager writes it. */
+const count = (from: number, to: number, of: number, unit = ' bytes'): string => `${from.toLocaleString('en-US')} to ${to.toLocaleString('en-US')} of ${of.toLocaleString('en-US')}${unit}`
 const UNREAD = 'The result could not be read'
 
 let h: Harness | null = null
@@ -171,8 +171,8 @@ describe('a long text result is read one numbered part of bytes at a time', () =
     expect(PART0).toBe('GET /api/run-output/result?dept=web-design&id=rr-build-1&limit=250003&offset=0')
     expect(shown()).toBe(block('A', 250000))
     expect(screen.getByText('The parts are cut by size, so a line can go on in the next one.')).toBeInTheDocument()
-    expect(within(pageNav()).getAllByRole('button').map((b) => b.textContent)).toEqual(['Prev', '1', '2', '3', 'Next'])
-    expect(within(pageNav()).getByRole('button', { name: 'Prev' })).toBeDisabled()
+    expect(within(pageNav()).getAllByRole('button').map((b) => b.textContent)).toEqual(['', '1', '2', '3', ''])
+    expect(within(pageNav()).getByRole('button', { name: 'The page before' })).toBeDisabled()
     noGrowing()
     expect(h!.unmatched()).toEqual([])
   })
@@ -183,11 +183,11 @@ describe('a long text result is read one numbered part of bytes at a time', () =
     fireEvent.click(within(pageNav()).getByRole('button', { name: 'Page 2' }))
     await screen.findByText(count(250_001, 500_000, 600_000))
     await waitFor(() => expect(shown()).toBe(block('B', 250000)))
-    fireEvent.click(within(pageNav()).getByRole('button', { name: 'Next' }))
+    fireEvent.click(within(pageNav()).getByRole('button', { name: 'The next page' }))
     await screen.findByText(count(500_001, 600_000, 600_000))
     await waitFor(() => expect(shown()).toBe(block('C', 100000)))
-    expect(within(pageNav()).getByRole('button', { name: 'Next' })).toBeDisabled()
-    fireEvent.click(within(pageNav()).getByRole('button', { name: 'Prev' }))
+    expect(within(pageNav()).getByRole('button', { name: 'The next page' })).toBeDisabled()
+    fireEvent.click(within(pageNav()).getByRole('button', { name: 'The page before' }))
     await waitFor(() => expect(shown()).toBe(block('B', 250000)))
     expect(urls().filter((u) => u.includes('/api/run-output/result'))).toEqual([PART0, part(250000, PAGE + 3), part(500000, 100003), part(250000, PAGE + 3)])
     noGrowing()
@@ -230,10 +230,10 @@ describe('a long text result is read one numbered part of bytes at a time', () =
     expect(urls().filter((u) => u.includes('/api/run-output/result'))).toEqual([part(350000, PAGE + 3)])
     expect(shown()).toBe(block('B', 150000) + block('C', 100000))
     expect(within(pageNav()).getByRole('button', { name: 'Page 3' })).toHaveAttribute('aria-current', 'page')
-    fireEvent.click(within(pageNav()).getByRole('button', { name: 'Prev' }))
+    fireEvent.click(within(pageNav()).getByRole('button', { name: 'The page before' }))
     await screen.findByText(count(100_001, 350_000, 600_000))
     await waitFor(() => expect(shown()).toBe(block('A', 150000) + block('B', 100000)))
-    fireEvent.click(within(pageNav()).getByRole('button', { name: 'Prev' }))
+    fireEvent.click(within(pageNav()).getByRole('button', { name: 'The page before' }))
     await screen.findByText(count(1, 100_000, 600_000))
     await waitFor(() => expect(shown()).toBe(block('A', 100000)))
     expect(urls().filter((u) => u.includes('/api/run-output/result'))).toEqual([part(350000, PAGE + 3), part(100000, PAGE + 3), part(0, 100003)])

@@ -7,7 +7,7 @@ import { baseName, parseTable } from '../../lib/files'
 import type { FileKind } from '../../lib/files'
 import { Markdown } from '../chat/markdown'
 import { Disclosure } from './Disclosure'
-import { Pagination } from './Pagination'
+import { Pager } from './Pager'
 import { Waiting } from './States'
 import { Seg } from './controls'
 import { paint } from './paint'
@@ -52,7 +52,7 @@ export function TableBody({ text, sep, complete = true }: { text: string; sep: s
           </tbody>
         </table>
       </div>
-      <Pagination list={pager} label="Rows" />
+      <Pager list={pager} label="Rows" />
     </div>
   )
 }

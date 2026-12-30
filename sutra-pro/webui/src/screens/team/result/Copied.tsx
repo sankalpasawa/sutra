@@ -5,7 +5,7 @@ import type { MainResult, RunRecord } from '../../../api/teamResult'
 import { Button } from '../../../components/ui/Button'
 import { FileImage, TextBody } from '../../../components/ui/FileBody'
 import { PageFrame } from '../../../components/ui/PageFrame'
-import { Pagination } from '../../../components/ui/Pagination'
+import { Pager } from '../../../components/ui/Pager'
 import { Failed, Nothing, Waiting } from '../../../components/ui/States'
 import { usePagedList, useRequestSequence } from '../../../hooks/usePagedList'
 import { baseName } from '../../../lib/files'
@@ -80,7 +80,7 @@ function CopiedText({ dept, run, rec, kind }: { dept: string; run: string | unde
   const many = span.pages > 1
   return (
     <>
-      <Pagination list={shown} label="Result" unit="bytes" busy={read.loading} />
+      <Pager list={shown} label="Result" unit="bytes" busy={read.loading} />
       {many && <p className="k-t13 k-m">The parts are cut by size, so a line can go on in the next one.</p>}
       <TextBody key={kind === 'markdown' ? 'doc' : list.page} kind={kind === 'markdown' || kind === 'json' ? kind : 'text'} text={read.text} file={main.path} complete={!many} />
       {read.failed && (

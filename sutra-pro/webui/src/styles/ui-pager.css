@@ -1,0 +1,9 @@
+/* The pager (components/ui/Pager.tsx): the count at the left, the pages at the right. In a narrow list the pages stand under the count. */
+.ui-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-width: 0; min-height: 32px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ui-pager[aria-busy='true'] > nav { opacity: 0.6; }
+.ui-pager-count { flex: 1 0 auto; }
+.ui-pager > nav { display: flex; align-items: center; gap: 2px; }
+.ui-pager > nav > span { width: 20px; text-align: center; }
+.ui-pager > nav > button[aria-label^='Page '] { min-width: 28px; height: 28px; padding: 0 6px; border: 0; border-radius: var(--radius-sm); background: none; color: inherit; font: inherit; cursor: pointer; }
+.ui-pager > nav > button[aria-label^='Page ']:hover { background: var(--sel); color: var(--fg); }
+.ui-pager > nav > button[aria-current] { background: var(--sel); color: var(--fg); font-weight: 600; }

@@ -7,7 +7,7 @@ import { Disclosure } from '../../components/ui/Disclosure'
 import { Icon } from '../../components/ui/Icon'
 import { Row, Table } from '../../components/ui/lists'
 import { Mark } from '../../components/ui/Mark'
-import { Pagination } from '../../components/ui/Pagination'
+import { Pager } from '../../components/ui/Pager'
 import { Nothing } from '../../components/ui/States'
 import { pageSlice, usePagedList } from '../../hooks/usePagedList'
 import type { Open } from './panels'
@@ -136,7 +136,7 @@ export function RecordTab({ run, rows, on, onOpen, onSave }: { run: Run; rows: R
               ))}
             </Table>
           </div>
-          <Pagination list={list} label="Records" headingRef={top} />
+          <Pager list={list} label="Records" headingRef={top} />
         </div>
       )}
       <Makers findings={run.d.findings.filter((f) => f.github)} onOpen={onOpen} />

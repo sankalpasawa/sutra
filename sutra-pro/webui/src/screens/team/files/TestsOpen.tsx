@@ -2,7 +2,7 @@ import type { ReactElement } from 'react'
 import { testsHeadline } from '../../../api/teamDocs'
 import type { TestCheck, TestRun } from '../../../api/teamDocs'
 import { Mark } from '../../../components/ui/Mark'
-import { Pagination } from '../../../components/ui/Pagination'
+import { Pager } from '../../../components/ui/Pager'
 import { ListRow } from '../../../components/ui/lists'
 import { pageSlice, usePagedList } from '../../../hooks/usePagedList'
 import { useRun } from '../RunContext'
@@ -33,7 +33,7 @@ export function TestsOpen({ tests }: { tests: TestRun }): ReactElement {
           </div>
         ))}
       </div>
-      <Pagination list={pager} label="Tests" />
+      <Pager list={pager} label="Tests" />
     </Viewer>
   )
 }
