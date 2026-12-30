@@ -186,7 +186,7 @@ export function layOpen(a: Asked): Laid {
         : !one
           ? `${reading} ${paths.length > 1 ? `${paths.length} files` : fileName(paths[0]!)}`
           : made.length
-            ? `${n.state === 'live' ? 'is making' : 'made'} ${filesSaid(made.map((f) => f.path))}`
+            ? `${n.state === 'live' || n.state === 'wait' ? 'is making' : 'made'} ${filesSaid(made.map((f) => f.path))}`
             : willMake(n).length
               ? `will make ${filesSaid(willMake(n))}`
               : waits(n)

@@ -1,5 +1,5 @@
 import type { State } from '../../../components/ui/Mark'
-import { awaits, flowsIn, pathTo } from '../map/nest'
+import { awaits, flowsIn, isBegun, pathTo } from '../map/nest'
 import type { Nest, NestNode } from '../map/nest'
 import type { Hand } from '../run/hands'
 
@@ -40,7 +40,7 @@ export const SMALL = 14
  *  a circle that a builder has been at for the longest time. */
 export function firstOpen(nest: Nest, hands: ReadonlyMap<string, Hand>, of = ''): ReadonlySet<string> {
   if (nest.root.total <= SMALL) return new Set(nest.byId.keys())
-  const live = flowsIn(nest.root).filter((n) => (n.state === 'live' || n.state === 'bad' || n.state === 'ask') && n.parent !== nest.root)
+  const live = flowsIn(nest.root).filter((n) => (isBegun(n) || n.state === 'ask') && n.parent !== nest.root)
   const began = (n: NestNode): number => hands.get(n.id)?.from ?? Infinity
   const to = nest.byId.get(of) ?? live.sort((a, b) => began(a) - began(b))[0]
   return new Set(to ? pathTo(to).map((n) => n.id) : [])

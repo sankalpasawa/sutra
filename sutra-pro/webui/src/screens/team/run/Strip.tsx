@@ -6,7 +6,7 @@ import { Icon } from '../../../components/ui/Icon'
 import type { IconName } from '../../../components/ui/Icon'
 import { clock, day, runDay, runWhen } from '../../../lib/when'
 import { useRun } from '../RunContext'
-import { awaits, flowsIn, isMade } from '../map/nest'
+import { awaits, flowsIn, isBegun, isMade } from '../map/nest'
 import type { NestNode, Nest } from '../map/nest'
 import { FlowName } from './FlowName'
 import { atWorkIn } from './hands'
@@ -22,7 +22,7 @@ export const toolIcon = (tool: string, other: IconName = 'work'): IconName => IC
 export function upNext(nest: Nest, n = 2): NestNode[] {
   const ready = (id: string): boolean => {
     const n = nest.byId.get(id)
-    return !n || isMade(n) || n.state === 'live' || n.state === 'bad'
+    return !n || isMade(n) || isBegun(n)
   }
   return flowsIn(nest.root).filter((x) => x.state === 'next' && !awaits(x) && !x.flow?.unbuilt && (x.flow?.reads ?? []).every(ready)).slice(0, n)
 }

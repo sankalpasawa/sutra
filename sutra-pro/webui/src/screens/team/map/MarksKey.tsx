@@ -9,9 +9,9 @@ export const Diamond = ({ made = true }: { made?: boolean }): ReactElement => (
   </svg>
 )
 
+/** The marks that a circle can wear. One where nothing moves ("wait") wears none: its word says so. */
 const MARKS: ReadonlyArray<readonly [State, string]> = [
   ['live', 'a builder is at work'],
-  ['wait', 'begun, and nobody is at it now'],
   ['done', 'built, and every check passed'],
   ['next', 'not started, or waits for its run with your real data'],
   ['ask', 'needs you'],

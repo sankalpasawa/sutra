@@ -90,7 +90,7 @@ export const readersOf = (t: Through): Through['readers'] => t.readers.filter((r
 export function sentenceOf(n: NestNode, t: Through, picked: string): { h1: string; sub: string } {
   const files = filesIn(n), will = willMake(n), readers = readersOf(t), one = n.kids.length === 0
   const what = filesSaid(files)
-  const h1 = files.length === 0 ? (will.length ? `${n.name} will make ${filesSaid(will)}.` : `${n.name} has no file yet.`) : `${n.name} ${n.state === 'live' && one ? 'is making' : n.state === 'live' ? 'makes' : 'made'} ${what}.`
+  const h1 = files.length === 0 ? (will.length ? `${n.name} will make ${filesSaid(will)}.` : `${n.name} has no file yet.`) : `${n.name} ${n.state !== 'live' && n.state !== 'wait' ? 'made' : one ? 'is making' : 'makes'} ${what}.`
   const read = (k: number, it: string): string => (k === 0 ? `No other workflow reads ${it}.` : `${several(k, 'other workflow')} ${k === 1 ? 'reads' : 'read'} ${it}.`)
   const named = t.from.filter((f) => f.path)
   if (!one) {

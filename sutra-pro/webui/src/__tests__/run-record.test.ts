@@ -33,8 +33,8 @@ import res from '../test/fixtures/teamResult.web-design.json'
 const RUN = runAt(T0)
 const at = (hhmmss: string): number => T0 + (Number(hhmmss.slice(0, 2)) - 9) * 3600 + Number(hhmmss.slice(3, 5)) * 60 + Number(hhmmss.slice(6, 8))
 const st = (over: Record<string, unknown> = {}): TeamState => mapTeamState({ ...fixture, run_id: RUN, chat: [], paused: null, ...over })
-const nestOf = (flows: MapWorkflow[], busy: string[] = [], working = true): Nest =>
-  buildNest({ groups: [], workflows: flows }, 'Studio', { busy: new Set(busy), asks: new Set(), live: working })
+const nestOf = (flows: MapWorkflow[], busy: string[] = [], working = true, quiet = false): Nest =>
+  buildNest({ groups: [], workflows: flows }, 'Studio', { busy: new Set(busy), asks: new Set(), live: working, quiet })
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -227,6 +227,14 @@ describe('how a run stands', () => {
     expect(at('limit', 'The plan needs about $8 in all. How should we go on?', 0.16)).toMatchObject({ kind: 'asks', h1: 'The plan needs about $8, and you gave $7.' })
     expect(at('limit', 'Raise budget by $3 and keep going, or stop here?', 2.5)).toMatchObject({ kind: 'asks', h1: 'The next step needs more than what is left of $7.' })
     expect(at('limit', 'Raise budget by $3 and keep going, or stop here?', 6.4)).toMatchObject({ kind: 'asks', h1: 'The budget of $7 is almost used.' })
+  })
+  it.each([
+    ['The same problem came back twice. Keep going, leave out what is not right, or finish as it is?'],
+    ['The team paused after a round of work. Keep going, or finish as it is?'],
+  ])('a limit that is not about money has its own question as the headline: %s', (question) => {
+    const { h1, sub } = standingOf(facts({ state: { ...st({ status: 'waiting', step: 6, paused: { kind: 'limit', questions: [question] } }), usd: { used: 1.4, limit: 20 } } as TeamState }))
+    expect(h1).toBe(question.length <= 90 ? question : 'The team has a question for you.')
+    expect(`${h1} ${sub}`).not.toMatch(/budget|\$|left of/)
   })
   it('before a send only the sending is left: the run stands at "Check"', () => {
     const state = st({ status: 'waiting', step: 6, paused: { kind: 'send_approval', questions: ['May I send 14 reminders now?'] } })

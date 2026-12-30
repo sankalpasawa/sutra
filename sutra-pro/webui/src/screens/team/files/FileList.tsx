@@ -7,6 +7,7 @@ import { FindBox, Tag } from '../../../components/ui/controls'
 import { GroupHead } from '../../../components/ui/lists'
 import { testsLine } from '../../../api/teamDocs'
 import { fileKind } from '../../../lib/files'
+import { isBegun } from '../map/nest'
 import { filesOf, isFolder } from './fileTree'
 import type { FileTree, Folder, TreeFile } from './fileTree'
 import type { RunFiles } from './useRunFiles'
@@ -60,7 +61,7 @@ export function FileList({ files: { tree, yours, about, changed = [] }, open, on
   const row = (f: TreeFile, sign?: IconName): ReactElement => (
     <Row key={f.path} name={f.name} title={f.title ?? f.path} sign={sign} on={f.path === open} onOpen={() => onOpen(f.path)}>
       {f.yours && <Tag>yours</Tag>}
-      {(f.by?.state === 'live' || f.by?.state === 'bad') && <Mark state={f.by.state} size={14} />}
+      {f.by && isBegun(f.by) && <Mark state={f.by.state} size={14} />}
       {f.by && <span title={f.by.name}>{f.by.tag}</span>}
     </Row>
   )

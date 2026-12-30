@@ -81,6 +81,9 @@ export function stateOfFlow(w: MapWorkflow, now: Now, finished = false): State {
   return w.status === 'running' ? 'stop' : 'next'
 }
 
+/** Somebody has begun on it and it is not built: at work, being fixed, or nothing has moved in it for a while. */
+export const isBegun = (n: Pick<NestNode, 'state'>): boolean => n.state === 'live' || n.state === 'bad' || n.state === 'wait'
+
 const WORST: readonly State[] = ['ask', 'bad', 'live', 'wait', 'stop', 'next']
 /** What a circle with circles in it says: the most urgent state of those that still count, and done only when all of them are. */
 export function stateOfKids(kids: readonly NestNode[]): State {
