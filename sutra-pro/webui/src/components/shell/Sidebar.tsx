@@ -19,6 +19,7 @@ import { useSectionsStore } from '../../hooks/useSections'
 import { isArchivedTeam } from '../../api/sections'
 import { keepFolded, readFolded } from '../../lib/folded'
 import { RECENT_KEY, pushRecent, readIds, writeIds } from '../../lib/recent'
+import { setNarrow, useNarrow } from '../../lib/theme'
 import { useMedia } from '../../lib/useMedia'
 import '../../styles/sidebar.css'
 
@@ -34,19 +35,20 @@ const cls = (base: string) => ({ isActive }: { isActive: boolean }): string => `
 
 /** The sidebar: New, Find, Attention, the pages of the company, then the owner's projects by section, and at the foot the settings.
  *
- *  `compact` is a strip of icons, for the pages where work is watched and the width belongs to the page (a project, the Vault). The owner's
- *  own click on the panel button wins over it, and is kept for that kind of page (lib/folded).
+ *  `compact` is a strip of icons, for the pages where work is watched and the width belongs to the page (a project, the Vault): a setting
+ *  (Settings, Look), which the panel button changes too. On the other pages that button's choice is kept on its own (lib/folded).
  *
  *  The strip PEEKS (deck 02): the pointer resting on its left edge, or focus entering it, floats the full sidebar over the page. "Keep
  *  sidebar open" in that panel opens it for good; Escape, leaving it, or opening a page closes the peek. */
 export function Sidebar({ compact = false }: { compact?: boolean }): ReactElement {
-  const where = compact ? 'run' : 'page'
-  const [picked, setPicked] = useState(() => ({ page: readFolded('page'), run: readFolded('run') }))
+  const narrow = useNarrow()
+  const [picked, setPicked] = useState(readFolded)
   const small = useMedia('(max-width: 900px)')
-  const collapsed = picked[where] ?? (compact || small)
+  const collapsed = compact ? narrow : (picked ?? small)
   const fold = (folded: boolean): void => {
-    keepFolded(where, folded)
-    setPicked((now) => ({ ...now, [where]: folded }))
+    if (compact) return setNarrow(folded)
+    keepFolded(folded)
+    setPicked(folded)
   }
   const [peeking, setPeeking] = useState(false)
   const [finding, setFinding] = useState(false)
@@ -153,7 +155,7 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
         <SidebarProjects teams={teams.teams} plans={plans} teamsStatus={teams.status} reload={teams.reload} />
       </div>
       <div className="sidebar-foot">
-        <NavLink to="/settings" className={cls('navrow')}>
+        <NavLink to="/settings" className={cls(location.pathname === '/logs' ? 'navrow active' : 'navrow')}>
           <Icon name="sliders" size={16} />
           <span className="label">Settings and logs</span>
         </NavLink>

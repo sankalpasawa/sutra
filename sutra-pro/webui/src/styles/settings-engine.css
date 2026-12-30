@@ -1,0 +1,12 @@
+/* Settings, Engine: the groups, one under the other, each with a line above it. */
+.en-group { border-top: 1px solid var(--border); }
+.en-group:last-child { border-bottom: 1px solid var(--border); }
+.en-group > .ui-disc-head { min-height: 44px; border-radius: 0; padding: 0; }
+.en-group .ui-disc-title { display: flex; align-items: baseline; gap: 8px; }
+.en-group .ui-disc-title > .k-t16 { flex: none; }
+.en-group .ui-disc-title > .k-t13 { font-weight: 400; }
+.en-group.ui-disc-section > .ui-disc-panel { padding: 0; }
+.en-fields { padding: 4px 0 6px 22px; }
+.en-sandbox { align-items: flex-start; }
+.en-sandbox .sbx { margin-top: 2px; }
+.en-locked { padding: 4px 0 8px; }

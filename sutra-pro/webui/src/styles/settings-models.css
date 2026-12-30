@@ -1,0 +1,23 @@
+/* Settings, Models: a card for each maker, and who does the work. */
+.mk-cards { display: flex; flex-direction: column; gap: 10px; }
+.mk-card { display: flex; flex-direction: column; gap: 12px; }
+.mk-head { display: flex; align-items: center; gap: 12px; }
+.mk-head .k-t13 { overflow-wrap: anywhere; }
+.mk-windows { display: flex; flex-direction: column; gap: 8px; }
+.mk-window { display: grid; grid-template-columns: 76px minmax(0, 1fr) 40px 200px; gap: 12px; align-items: center; font-size: 13px; line-height: 18px; }
+.mk-pct { text-align: right; }
+.mk-steps { list-style: none; }
+.mk-step { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 0; border-top: 1px solid var(--border); }
+.mk-step .k-t13 { display: flex; align-items: center; flex-wrap: wrap; gap: 0 6px; }
+.mk-code { color: var(--fg); }
+.mk-log { padding-top: 8px; }
+.mk-log summary { cursor: pointer; width: fit-content; }
+.mk-log pre { margin-top: 6px; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--faint); overflow-x: auto; }
+.st-row.mk-row { gap: 14px; min-height: 73px; }
+.mk-no { width: 16px; flex: none; }
+.mk-first { width: 92px; flex: none; }
+@media (max-width: 760px) {
+  .mk-window { grid-template-columns: 76px minmax(0, 1fr) 40px; }
+  .mk-window > :last-child { grid-column: 2 / -1; }
+  .mk-first { width: auto; }
+}

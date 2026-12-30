@@ -158,3 +158,11 @@
   /* text */
   --measure: 68ch;
 }
+
+/* The size of the text (Settings, Look): the page, a window over it, a menu and a line at the foot grow or shrink as a whole. */
+:root[data-text='small'] :is(.app, .dlg-box, .k-mn > *, .k-toast) {
+  zoom: 0.93;
+}
+:root[data-text='large'] :is(.app, .dlg-box, .k-mn > *, .k-toast) {
+  zoom: 1.12;
+}

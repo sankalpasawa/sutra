@@ -607,6 +607,8 @@ export interface RecurringTask {
   text: string
   /** the schedule in the server's words, "Every weekday at 9:00 AM (local)". */
   human: string
+  /** the schedule itself, for the form that changes it; null when the server did not send one. */
+  schedule: LiveSchedule | null
   enabled: boolean
   pausedReason: string
   nextDueAt: string
@@ -618,6 +620,13 @@ export interface Team {
   name: string
 }
 
+/** `Schedule` (orchestrator/schedule.py): local time, Monday is 0. */
+export interface LiveSchedule {
+  every?: string
+  hour?: number
+  minute?: number
+  weekday?: number
+}
 /** `RunOut` (orchestrator/recurring.py:68). */
 export interface LiveRun {
   id?: number
@@ -635,7 +644,7 @@ export interface LiveRecurring {
   dept_id?: string
   dept_name?: string
   text?: string
-  schedule?: { every?: string; hour?: number; minute?: number; weekday?: number } | null
+  schedule?: LiveSchedule | null
   human?: string
   enabled?: boolean
   paused_reason?: string
@@ -670,6 +679,7 @@ export function mapRecurring(rows: LiveRecurring[]): RecurringTask[] {
       teamName: clean(r.dept_name) || clean(r.dept_id),
       text: clean(r.text),
       human: clean(r.human),
+      schedule: isObj(r.schedule) ? (r.schedule as LiveSchedule) : null,
       enabled: r.enabled === true,
       pausedReason: clean(r.paused_reason),
       nextDueAt: clean(r.next_due_at),
@@ -786,6 +796,13 @@ export const fetchRecurring = async (): Promise<RecurringTask[]> => mapRecurring
 
 export async function createRecurring(body: RecurringBody): Promise<RecurringTask> {
   const [made] = mapRecurring([await api.post<LiveRecurring>(RECURRING_PATH, body)])
+  if (!made) throw new Refused('The app answered something unexpected. Reload Settings to see the standing tasks.')
+  return made
+}
+
+/** PUT {text, schedule}: other words or another time. The team stays: work for another team is another task. */
+export async function changeRecurring(id: string, body: Pick<RecurringBody, 'text' | 'schedule'>): Promise<RecurringTask> {
+  const [made] = mapRecurring([await api.put<LiveRecurring>(recPath(id), { text: body.text, schedule: body.schedule })])
   if (!made) throw new Refused('The app answered something unexpected. Reload Settings to see the standing tasks.')
   return made
 }

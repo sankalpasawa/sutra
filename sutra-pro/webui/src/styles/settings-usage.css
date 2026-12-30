@@ -1,0 +1,28 @@
+/* Settings, Usage and limits: the month, the columns of the days, the lying bars. */
+.us-month { display: flex; flex-direction: column; gap: 8px; }
+.us-month .k-mt { height: 8px; border-radius: 4px; }
+.us-none { padding: 10px 0; }
+
+.us-chart { margin: 6px 0 0; --axis: 40px; }
+.us-plot { position: relative; height: 132px; }
+.us-line { position: absolute; left: var(--axis); right: 0; border-top: 1px solid var(--border); }
+.us-line > span { position: absolute; right: 100%; top: -9px; padding-right: 8px; font-size: 12px; line-height: 18px; color: var(--muted); }
+.us-cols { position: absolute; inset: 0 0 0 var(--axis); display: flex; }
+.us-col { position: relative; flex: 1; min-width: 0; height: 100%; }
+.us-col > i { position: absolute; bottom: 0; left: 50%; width: min(26px, 68%); min-height: 2px; transform: translateX(-50%); border-radius: 4px 4px 0 0; background: var(--fg2); }
+.us-col:hover > i { background: var(--fg); }
+.us-tip { display: none; position: absolute; bottom: calc(100% + 6px); left: 50%; z-index: 5; transform: translateX(-50%); padding: 6px 10px; border: 1px solid var(--border2); border-radius: var(--radius-sm); background: var(--pop); box-shadow: var(--shadow); font-size: 13px; line-height: 18px; white-space: nowrap; }
+.us-tip > b { font-weight: 600; }
+.us-tip > .k-m { display: block; }
+.us-col:hover > .us-tip { display: block; }
+.us-col:last-child > .us-tip { left: auto; right: 0; transform: none; }
+.us-names { display: flex; margin-left: var(--axis); padding-top: 6px; font-size: 12px; line-height: 16px; color: var(--muted); }
+.us-names > span { flex: 1; min-width: 0; text-align: center; white-space: nowrap; }
+
+.us-bars { list-style: none; font-size: 14px; line-height: 20px; }
+.us-bars > li { display: grid; grid-template-columns: 124px minmax(0, 1fr) 62px; align-items: center; gap: 12px; min-height: 30px; }
+.us-bars > li > :nth-child(2) { display: block; height: 10px; }
+.us-bars i { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--fg2); }
+.us-bars > li > :last-child { text-align: right; white-space: nowrap; }
+.us-more { display: flex; flex-direction: column; gap: 2px; margin: 0 -8px; }
+.us-more .ui-disc-section > .ui-disc-panel { padding: 0 0 8px 18px; }

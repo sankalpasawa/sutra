@@ -300,6 +300,45 @@ export async function loadNewerAtomLog(seq: number, nodeId: string): Promise<Ato
   return (await readAtomLog({ after: seq, nodeId })).rows
 }
 
+// ---------------------------------------------------------------- one step
+
+/** One check of a step (ViewCheck, sutra_app/library/atom.py): `met` is null when it did not run. */
+export interface StepCheck {
+  method: string
+  met: boolean | null
+  evidence: string
+}
+/** What the app keeps of one step beyond its row: GET /api/atoms/{id} (AtomOut, orchestrator/models.py). */
+export interface Step {
+  owner: string | null
+  checks: StepCheck[]
+  constraints: string[]
+  notes: string
+  /** seconds from its beginning to its end; null when it has not ended */
+  tookS: number | null
+  calls: number
+  usd: number | null
+}
+
+export function mapStep(raw: unknown): Step {
+  const o = isObj(raw) ? raw : {}
+  const body = isObj(o.body) ? o.body : {}
+  const usage = isObj(o.usage) ? o.usage : {}
+  const open = Date.parse(text(o.ts_open) ?? '')
+  const closed = Date.parse(text(o.ts_closed) ?? '')
+  return {
+    owner: text(body.owner),
+    checks: (Array.isArray(body.verification) ? body.verification : []).filter(isObj).map((c) => ({ method: text(c.method) ?? text(c.template) ?? '', met: typeof c.met === 'boolean' ? c.met : null, evidence: text(c.evidence) ?? '' })),
+    constraints: texts(body.constraints),
+    notes: text(body.notes) ?? '',
+    tookS: closed >= open ? (closed - open) / 1000 : null,
+    calls: num(usage.calls) ?? 0,
+    usd: num(usage.usd),
+  }
+}
+
+export const fetchStep = async (atomId: string): Promise<Step> => mapStep(await api.get<unknown>(`/api/atoms/${encodeURIComponent(atomId)}`))
+
 // ---------------------------------------------------------------- the app's facts
 
 export interface EngineSettingsSource {
@@ -657,7 +696,7 @@ export function saveBlob(blob: Blob, fileName: string, doc: Document = document)
 //
 // The Usage tab of the Logs screen (the old server UI's console_view.js usage + connectors panels).
 //
-//   GET /api/ops/usage?period=today|7d|30d|all&include_stub=0|1
+//   GET /api/ops/usage?period=today|7d|month|all&include_stub=0|1
 //       sutra_app/ops/api.py:379-382 (usage_report :261-305): one report for the period —
 //       totals, per provider (with the basis of each dollar figure and whether it is notional),
 //       per UTC day, per team and function, per purpose (the dearest first, D159), and the ten
@@ -671,15 +710,15 @@ export function saveBlob(blob: Blob, fileName: string, doc: Document = document)
 
 // ---------------------------------------------------------------- the period picker
 
-export type UsagePeriod = 'today' | '7d' | '30d' | 'all'
+export type UsagePeriod = 'today' | '7d' | 'month' | 'all'
 export const USAGE_PERIODS: { key: UsagePeriod; label: string }[] = [
   { key: 'today', label: 'Today' },
   { key: '7d', label: '7 days' },
-  { key: '30d', label: '30 days' },
+  { key: 'month', label: 'This month' },
   { key: 'all', label: 'All' },
 ]
-/** The period the console opens on (console_view.js:38). */
-export const DEFAULT_PERIOD: UsagePeriod = '7d'
+/** The month is what the limit counts, so the page opens on it. */
+export const DEFAULT_PERIOD: UsagePeriod = 'month'
 const isPeriod = (v: string): v is UsagePeriod => USAGE_PERIODS.some((p) => p.key === v)
 export const asPeriod = (v: string | null): UsagePeriod => (v && isPeriod(v) ? v : DEFAULT_PERIOD)
 
@@ -721,6 +760,10 @@ export interface UsageFunction extends UsageSums {
 export interface UsagePurpose extends UsageSums {
   key: string
 }
+export interface UsageModel extends UsageSums {
+  key: string
+  provider: string
+}
 export interface UsageAtom extends UsageSums {
   atomId: string
   dept: string | null
@@ -732,12 +775,14 @@ export interface UsageReport {
   period: UsagePeriod
   since: string | null
   includeStub: boolean
-  totals: UsageSums
+  /** `unpriced`: the calls that came without a dollar figure (Codex reports tokens only). */
+  totals: UsageSums & { unpriced: number }
   providers: UsageProvider[]
   days: UsageDay[]
   teams: UsageTeam[]
   functions: UsageFunction[]
   purposes: UsagePurpose[]
+  models: UsageModel[]
   atoms: UsageAtom[]
 }
 
@@ -753,7 +798,7 @@ export function mapUsage(raw: unknown): UsageReport {
     period,
     since: text(o.since),
     includeStub: o.include_stub === true,
-    totals: sumsOf(isObj(o.totals) ? o.totals : {}),
+    totals: { ...sumsOf(isObj(o.totals) ? o.totals : {}), unpriced: (isObj(o.totals) ? num(o.totals.unpriced) : null) ?? 0 },
     providers: list(o.providers).map((p) => ({
       key: text(p.key) ?? '',
       ...sumsOf(p),
@@ -772,6 +817,7 @@ export function mapUsage(raw: unknown): UsageReport {
     purposes: list(o.purposes)
       .filter((p) => text(p.key) !== null)
       .map((p) => ({ key: text(p.key) as string, ...sumsOf(p) })),
+    models: list(o.models).map((m) => ({ key: text(m.key) ?? '', provider: text(m.provider) ?? '', ...sumsOf(m) })),
     atoms: list(o.atoms).map((a) => ({
       atomId: text(a.atom_id) ?? '',
       dept: text(a.dept),

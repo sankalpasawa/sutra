@@ -102,6 +102,6 @@ export const stopJob = async (id: string): Promise<void> => {
   await api.del(`${BASE}/jobs/${encodeURIComponent(id)}`)
 }
 
-/** The routes that start a chat or a project, where a missing model stops the work: the gate asks there. */
-export const CHAT_ROUTE = /^\/(project|team|raw|chat|new)(\/|$)/
-export const SETUP_LINK = (provider?: SetupProvider): string => `/settings?group=setup${provider ? `&install=${provider}` : ''}`
+/** The routes with a chat, where a missing model stops the work: the gate asks there. */
+export const CHAT_ROUTE = /^\/(project|team|raw|chat)(\/|$)/
+export const SETUP_LINK = (provider?: SetupProvider): string => `/settings?group=models${provider ? `&install=${provider}` : ''}`

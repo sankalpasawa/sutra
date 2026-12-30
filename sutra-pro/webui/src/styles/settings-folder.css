@@ -1,0 +1,12 @@
+/* Settings, Working folder. */
+.wf-cans,
+.wf-list { list-style: none; }
+.wf-can { display: flex; align-items: flex-start; gap: 12px; padding: 7px 0; }
+.wf-can > :first-child { margin-top: 2px; display: inline-flex; flex: none; }
+.wf-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0 24px; }
+.wf-list li { display: flex; align-items: center; gap: 10px; min-height: 32px; min-width: 0; font-size: 14px; }
+.wf-list .icon { flex: none; color: var(--muted); }
+.wf-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.wf-name .icon { flex: none; color: var(--muted); }
+/* a path is cut at its start: its end is what tells two folders apart */
+.wf-path { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }

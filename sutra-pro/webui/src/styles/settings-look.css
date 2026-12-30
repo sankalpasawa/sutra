@@ -1,0 +1,24 @@
+/* Settings, Look. A small picture shows its own look, whatever the app wears: its colours are those of tokens.css, light and dark. */
+.lk-looks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.lk-pick { flex-direction: column; gap: 0; padding: 0; overflow: hidden; }
+.lk-art { display: flex; width: 100%; overflow: hidden; border-bottom: 1px solid var(--border); }
+.lk-name { display: flex; align-items: center; gap: 10px; padding: 10px 14px; }
+.lk-name input { margin: 0; }
+.lk-mini { display: block; width: 100%; flex: none; }
+.lk-mini.light { --m-bg: #ffffff; --m-line: #e4e4e8; --m-fg: #1a1a1e; --m-soft: #b6b6bf; }
+.lk-mini.dark { --m-bg: #0a0a0b; --m-line: #26262a; --m-fg: #e9e9ee; --m-soft: #5a5a63; }
+/* two looks in one card: the left half of the light one, the right half of the dark one */
+.lk-mini.light:not(:last-child) { clip-path: inset(0 50% 0 0); }
+.lk-mini + .lk-mini { margin-left: -100%; clip-path: inset(0 0 0 50%); }
+.lk-mini .bg { fill: var(--m-bg); }
+.lk-mini .line { stroke: var(--m-line); }
+.lk-mini circle { fill: none; }
+.lk-mini .quiet { stroke: var(--m-soft); }
+.lk-mini .strong { stroke: var(--m-fg); }
+.lk-mini .word { fill: var(--m-fg); }
+.lk-mini .soft { fill: var(--m-soft); }
+.lk-mini .press { fill: var(--primary); }
+.lk-faces { gap: 4px; }
+@media (max-width: 760px) {
+  .lk-looks { grid-template-columns: 1fr 1fr; }
+}

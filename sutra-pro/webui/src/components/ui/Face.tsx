@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { ReactElement } from 'react'
 import { FACE, JOB, ROUND, STILL, pose } from '../../lib/faces'
 import type { FaceKind, Move, Pose } from '../../lib/faces'
+import { useMotion } from '../../lib/theme'
 import '../../styles/face.css'
 
 export type FaceState = 'idle' | 'work' | 'wait'
@@ -37,9 +38,10 @@ function frames(part: string, move: Move, working: boolean): Keyframe[] {
  *  screen reader, and its name is on hover. */
 export function Face({ kind, size = 24, state = 'idle', move, no, title }: { kind: FaceKind; size?: number; state?: FaceState; move?: Move; no?: number; title?: string }): ReactElement {
   const svg = useRef<SVGSVGElement>(null)
-  const moving = move !== undefined && state !== 'idle' && size > STILL_UP_TO
+  const lively = useMotion() === 'all'
+  const moving = lively && move !== undefined && state !== 'idle' && size > STILL_UP_TO
   useEffect(() => {
-    if (!moving || !svg.current || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return
+    if (!moving || !svg.current) return
     const running: Animation[] = []
     for (const el of svg.current.querySelectorAll<SVGGElement>('[data-part]')) {
       if (typeof el.animate !== 'function') return // jsdom has no animations

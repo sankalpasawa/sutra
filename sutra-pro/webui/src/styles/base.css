@@ -94,10 +94,17 @@ dd,
   background-clip: content-box;
 }
 
+/* Nothing moves when you chose so (Settings, Look), or when the computer asks for it and you chose nothing. */
+:root[data-motion='none'] *,
+:root[data-motion='none'] *::before,
+:root[data-motion='none'] *::after {
+  animation-duration: 0.001ms !important;
+  transition-duration: 0.001ms !important;
+}
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  :root:not([data-motion='all'], [data-motion='little']) *,
+  :root:not([data-motion='all'], [data-motion='little']) *::before,
+  :root:not([data-motion='all'], [data-motion='little']) *::after {
     animation-duration: 0.001ms !important;
     transition-duration: 0.001ms !important;
   }

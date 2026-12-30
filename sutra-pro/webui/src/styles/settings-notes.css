@@ -1,0 +1,7 @@
+/* Settings, Notes about you. */
+.nt-note { display: flex; align-items: center; gap: 12px; min-height: 41px; padding: 5px 0; border-top: 1px solid var(--border); }
+.nt-note .k-gr { overflow-wrap: anywhere; }
+.nt-write { display: flex; flex-direction: column; gap: 6px; padding: 8px 0 0; border-top: 1px solid var(--border); }
+.nt-write:not(:last-child) { padding-bottom: 8px; }
+.nt-date { width: 156px; flex: none; }
+.nt-full { padding-top: 10px; border-top: 1px solid var(--border); }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { subscribeEvents } from '../api/events'
 import {
+  DEFAULT_PERIOD,
   errorText,
   fetchConnectors,
   fetchDiagnostics,
@@ -260,7 +261,7 @@ const USAGE_COALESCE_MS = 1000
 
 /** Usage over a period. Served app: GET /api/ops/usage?period=&include_stub=, refreshed on
  *  `usage.recorded` (coalesced); a failed first read is an error, never sample numbers. */
-export function useUsage(initialPeriod: UsagePeriod = '7d'): Usage {
+export function useUsage(initialPeriod: UsagePeriod = DEFAULT_PERIOD): Usage {
   const [period, setPeriodState] = useState<UsagePeriod>(initialPeriod)
   const [includeStub, setIncludeStubState] = useState(false)
   const [reloads, setReloads] = useState(0)

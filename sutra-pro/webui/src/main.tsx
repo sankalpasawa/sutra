@@ -1,9 +1,9 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter } from 'react-router-dom'
-import { MotionConfig } from 'framer-motion'
 import App from './App'
 import { initTheme } from './lib/theme'
+import { Movement } from './motion/Movement'
 import './styles/fonts.css'
 import './styles/tokens.css'
 import './styles/tokens-old.css'
@@ -31,14 +31,14 @@ if (!root) throw new Error('Sutra Pro webui: #root element not found')
 // HashRouter: the Electron/FastAPI server answers one page and 404s unknown
 // paths, so client routes live in the fragment (/#/project/123) and need no
 // server-side route config. See webui/README.md "Serving".
-// reducedMotion="user" makes every Framer animation respect
-// prefers-reduced-motion (transforms dropped, opacity kept) app-wide.
+// Movement makes every Framer animation follow the pick in Settings, Look (or the
+// computer's prefers-reduced-motion): transforms dropped, opacity kept.
 createRoot(root).render(
   <StrictMode>
-    <MotionConfig reducedMotion="user">
+    <Movement>
       <HashRouter>
         <App />
       </HashRouter>
-    </MotionConfig>
+    </Movement>
   </StrictMode>,
 )

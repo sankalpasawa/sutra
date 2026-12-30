@@ -2,7 +2,9 @@ import { useState } from 'react'
 import type { ReactElement } from 'react'
 import { createPortal } from 'react-dom'
 import { useSandbox } from '../../hooks/useSandbox'
-import { Dialog } from '../ui/Dialog'
+import type { UseSandbox } from '../../hooks/useSandbox'
+import { Button } from '../ui/Button'
+import { Confirm } from '../ui/Dialog'
 import './sandbox.css'
 
 /** What the owner is told about builder commands, on Windows (D571, D768). The first sentence is the server's (`builder_note`): it says whether they run in the sandbox now. */
@@ -26,9 +28,14 @@ export const BYPASS_OFF = 'Turn it off'
  *  and ending, the owner's switch to run without the sandbox (with its confirmation) or, while it is on, the status "Not fenced" and a one-click "Turn it off", and (on Windows) the
  *  honest line about builder commands. Drawn by Settings > Engine and by a refused real run in the project chat. */
 export function SandboxCard(): ReactElement {
-  const { info, loaded, busy, note, setup, check, bypass } = useSandbox()
+  return <SandboxState sandbox={useSandbox()} />
+}
+
+/** The same, for a page that reads the sandbox itself (Settings, Engine says it in the closed group too). */
+export function SandboxState({ sandbox }: { sandbox: UseSandbox }): ReactElement {
+  const { info, loaded, busy, note, setup, check, bypass } = sandbox
   const [asking, setAsking] = useState(false)
-  if (!loaded) return <p className="sbx-line sg-hint">Reading the sandbox…</p>
+  if (!loaded) return <p className="sbx-line k-m">Reading the sandbox…</p>
   if (!info) {
     return (
       <div className="sbx" data-state="unreadable">
@@ -36,9 +43,9 @@ export function SandboxCard(): ReactElement {
           The sandbox state could not be read.
         </p>
         <div className="sbx-acts">
-          <button type="button" className="btn ghost sg-btn" disabled={busy} onClick={() => void check()}>
+          <Button disabled={busy} onClick={() => void check()}>
             Check again
-          </button>
+          </Button>
         </div>
       </div>
     )
@@ -68,53 +75,38 @@ export function SandboxCard(): ReactElement {
           <span className="sbx-badge">{BYPASS_STATUS}</span> {BYPASS_ON}
         </p>
       )}
-      {canSwitch && <p className="sbx-line sg-hint">{BYPASS_HINT}</p>}
+      {canSwitch && <p className="sbx-line k-m">{BYPASS_HINT}</p>}
       {info.builderNote && (
-        <p className="sbx-line sg-hint">
+        <p className="sbx-line k-m">
           {info.builderNote} {BUILDER_EXPLAIN}
         </p>
       )}
       {(windows || info.setupPossible) && (
         <div className="sbx-acts">
           {info.setupPossible && (
-            <button type="button" className="btn primary sg-btn" disabled={busy || running} onClick={() => void setup()}>
+            <Button disabled={busy || running} onClick={() => void setup()}>
               Set up the sandbox
-            </button>
+            </Button>
           )}
           {windows && (
-            <button type="button" className="btn ghost sg-btn" disabled={busy || running} onClick={() => void check()}>
+            <Button disabled={busy || running} onClick={() => void check()}>
               Check again
-            </button>
+            </Button>
           )}
           {canSwitch && (
-            <button type="button" className="btn ghost sg-btn" disabled={busy} onClick={() => setAsking(true)}>
+            <Button disabled={busy} onClick={() => setAsking(true)}>
               {BYPASS_BUTTON}
-            </button>
+            </Button>
           )}
           {info.bypass.on && (
-            <button type="button" className="btn ghost sg-btn" disabled={busy} onClick={() => void bypass(false)}>
+            <Button disabled={busy} onClick={() => void bypass(false)}>
               {BYPASS_OFF}
-            </button>
+            </Button>
           )}
         </div>
       )}
       {asking &&
-        createPortal(
-          <Dialog title={BYPASS_TITLE} onClose={() => setAsking(false)}>
-            <div className="dlg-body">
-              <p>{BYPASS_WARNING}</p>
-            </div>
-            <div className="dlg-acts">
-              <button type="button" className="btn primary" disabled={busy} onClick={() => void yes()}>
-                {BYPASS_YES}
-              </button>
-              <button type="button" className="btn ghost" disabled={busy} onClick={() => setAsking(false)}>
-                {BYPASS_CANCEL}
-              </button>
-            </div>
-          </Dialog>,
-          document.body,
-        )}
+        createPortal(<Confirm bad title={BYPASS_TITLE} text={BYPASS_WARNING} yes={BYPASS_YES} no={BYPASS_CANCEL} busy={busy} onYes={() => void yes()} onClose={() => setAsking(false)} />, document.body)}
     </div>
   )
 }

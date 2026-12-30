@@ -6,12 +6,24 @@
  *  frames) reads it through `useTheme()` / `subscribeTheme()`, so they cannot disagree: a change made
  *  anywhere (setTheme), in another window (the `storage` event) or by the OS while the mode is
  *  `system` (the `prefers-color-scheme` query) reaches all of them. index.html carries a tiny inline
- *  script with the same key that sets data-theme before first paint; a test pins the two together. */
+ *  script with the same key that sets data-theme before first paint; a test pins the two together.
+ *
+ *  How much moves (`sutra:motion`) and how large the text is (`sutra:text`) are picks of the same kind, kept beside it: they stand on
+ *  the root as data-motion and data-text. */
 import { useSyncExternalStore } from 'react'
 
 export const THEME_KEY = 'sutra:theme'
 export type Theme = 'light' | 'dark' | 'system'
 const DARK_QUERY = '(prefers-color-scheme: dark)'
+
+const STILL_QUERY = '(prefers-reduced-motion: reduce)'
+
+export const MOTION_KEY = 'sutra:motion'
+/** `little`: faces stand still and nothing slides. `none`: nothing moves at all. */
+export type Motion = 'all' | 'little' | 'none'
+export const TEXT_KEY = 'sutra:text'
+export type TextSize = 'small' | 'normal' | 'large'
+export const NARROW_KEY = 'sutra:narrow'
 
 const parse = (v: string | null): Theme => (v === 'light' || v === 'system' ? v : 'dark')
 
@@ -55,6 +67,7 @@ let booted = false
 /** Applies the saved theme and keeps following it for the life of the page (other windows, the OS). */
 export function initTheme(): void {
   apply(getTheme())
+  applyPicks()
   if (!booted) {
     booted = true
     retain()
@@ -65,7 +78,63 @@ function apply(theme: Theme): void {
   const el = document.documentElement
   if (theme === 'system') el.removeAttribute('data-theme')
   else el.setAttribute('data-theme', theme)
+  nameGround()
 }
+
+/** Writes the ground of the look that is drawn into the page's theme-color, where the desktop window reads it (desktop/src/look.js). */
+function nameGround(): void {
+  const ground = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim()
+  if (ground) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', ground)
+}
+
+/* ---- a small pick that stands on the root as an attribute ---- */
+const heldPicks = new Map<string, string>()
+function read(key: string): string | null {
+  const kept = heldPicks.get(key)
+  if (kept !== undefined) return kept
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+function keep(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value)
+    heldPicks.delete(key)
+  } catch {
+    heldPicks.set(key, value) // storage unavailable: it holds for this page
+  }
+  applyPicks()
+  emit()
+}
+function applyPicks(): void {
+  const el = document.documentElement
+  const motion = read(MOTION_KEY)
+  if (motion === 'all' || motion === 'little' || motion === 'none') el.setAttribute('data-motion', motion)
+  else el.removeAttribute('data-motion')
+  const text = getTextSize()
+  if (text === 'normal') el.removeAttribute('data-text')
+  else el.setAttribute('data-text', text)
+}
+
+/** What moves: your pick, and without one what the computer asks for. */
+export function getMotion(): Motion {
+  const v = read(MOTION_KEY)
+  if (v === 'all' || v === 'little' || v === 'none') return v
+  return window.matchMedia?.(STILL_QUERY).matches ? 'none' : 'all'
+}
+export const setMotion = (motion: Motion): void => keep(MOTION_KEY, motion)
+
+export function getTextSize(): TextSize {
+  const v = read(TEXT_KEY)
+  return v === 'small' || v === 'large' ? v : 'normal'
+}
+export const setTextSize = (size: TextSize): void => keep(TEXT_KEY, size)
+
+/** Whether the sidebar is narrow beside a project, where the width belongs to the map. */
+export const getNarrow = (): boolean => read(NARROW_KEY) !== 'off'
+export const setNarrow = (on: boolean): void => keep(NARROW_KEY, on ? 'on' : 'off')
 
 /* ---- the subscription: one set of listeners, installed while anything is subscribed ---- */
 const listeners = new Set<() => void>()
@@ -78,6 +147,11 @@ function emit(): void {
 
 function attach(): () => void {
   const onStorage = (e: StorageEvent): void => {
+    if (e.key === null || e.key === MOTION_KEY || e.key === TEXT_KEY || e.key === NARROW_KEY) {
+      heldPicks.clear()
+      applyPicks()
+      emit()
+    }
     if (e.key !== null && e.key !== THEME_KEY) return // key === null: storage.clear()
     held = null // storage works (it just said so), and it is the source of truth again
     apply(parse(e.newValue))
@@ -86,12 +160,17 @@ function attach(): () => void {
   window.addEventListener('storage', onStorage)
   const mq = window.matchMedia?.(DARK_QUERY)
   const onScheme = (): void => {
-    if (getTheme() === 'system') emit() // an explicit pick does not follow the OS
+    if (getTheme() !== 'system') return // an explicit pick does not follow the OS
+    nameGround()
+    emit()
   }
   mq?.addEventListener?.('change', onScheme)
+  const still = window.matchMedia?.(STILL_QUERY)
+  still?.addEventListener?.('change', emit)
   return () => {
     window.removeEventListener('storage', onStorage)
     mq?.removeEventListener?.('change', onScheme)
+    still?.removeEventListener?.('change', emit)
   }
 }
 
@@ -124,3 +203,7 @@ export function useTheme(): { theme: Theme; effective: 'light' | 'dark' } {
   const effective = useSyncExternalStore(subscribeTheme, effectiveTheme, (): 'light' | 'dark' => 'dark')
   return { theme, effective }
 }
+
+export const useMotion = (): Motion => useSyncExternalStore(subscribeTheme, getMotion, (): Motion => 'all')
+export const useTextSize = (): TextSize => useSyncExternalStore(subscribeTheme, getTextSize, (): TextSize => 'normal')
+export const useNarrow = (): boolean => useSyncExternalStore(subscribeTheme, getNarrow, () => true)
