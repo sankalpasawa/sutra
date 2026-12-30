@@ -151,7 +151,6 @@ export interface ServedBoot {
   token: string
   version: string
   dept?: string
-  avatars?: string
   archived?: boolean
   note?: string
 }

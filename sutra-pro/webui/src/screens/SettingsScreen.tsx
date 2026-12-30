@@ -24,11 +24,13 @@ const PAGES = {
 type Group = keyof typeof PAGES
 /** Addresses the app gave out before these pages took their groups in. */
 const WAS: Record<string, Group> = { setup: 'models', connectors: 'models', limits: 'usage', notifications: 'notices', appearance: 'look' }
-const isGroup = (v: string): v is Group => Object.prototype.hasOwnProperty.call(PAGES, v)
+/** Asked in the lists' own words only: `?group=constructor` is no page. */
+const has = (list: object, v: string): boolean => Object.prototype.hasOwnProperty.call(list, v)
+const groupOf = (v: string): Group => (has(PAGES, v) ? (v as Group) : has(WAS, v) ? WAS[v] : 'models')
 
 /** Settings: one page for each group (`/settings?group=<id>`), Models when none is named. */
 export function SettingsScreen(): ReactElement {
   const asked = useSearchParams()[0].get('group') ?? ''
-  const Open = PAGES[isGroup(asked) ? asked : (WAS[asked] ?? 'models')]
+  const Open = PAGES[groupOf(asked)]
   return <Open />
 }

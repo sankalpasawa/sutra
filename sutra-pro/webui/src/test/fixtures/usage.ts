@@ -1,11 +1,11 @@
-/** Wire-shaped answers of GET /api/ops/usage?period=&include_stub= and GET /api/connectors/status, for the live harness (the Logs
- *  screen's Usage tab). Test-only: the app maps them with mapUsage / mapConnectors (api/logs.ts), exactly as it maps the server's. */
+/** Wire-shaped answers of GET /api/ops/usage?period=&include_stub=, for the live harness (the Usage page of
+ *  Settings). Test-only: the app maps it with mapUsage (api/logs.ts), exactly as it maps the server's. */
 import type { UsagePeriod } from '../../api/logs'
 
 const DAYS = ['2026-11-28', '2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04']
 
 /** The number of days a period spans, for scaling the sample so each period reads differently. */
-const SPAN: Record<UsagePeriod, number> = { today: 1, '7d': 7, '30d': 30, all: 42 }
+const SPAN: Record<UsagePeriod, number> = { today: 1, '7d': 7, month: 4, all: 42 }
 
 export function usageWire(period: UsagePeriod, includeStub: boolean) {
   const span = SPAN[period]
@@ -26,6 +26,7 @@ export function usageWire(period: UsagePeriod, includeStub: boolean) {
       usd: Number(days.reduce((n, d) => n + d.usd, 0).toFixed(4)),
       tokens_in: days.reduce((n, d) => n + d.tokens_in, 0),
       tokens_out: days.reduce((n, d) => n + d.tokens_out, 0),
+      unpriced: 3,
     },
     providers: [
       { key: 'claude', calls: Math.round(totalCalls * 0.7), usd: 4.82, tokens_in: 980000, tokens_out: 210000, usd_basis: ['rate_card'], billing: ['subscription'], notional: true },
@@ -42,6 +43,10 @@ export function usageWire(period: UsagePeriod, includeStub: boolean) {
       { dept: 'growth', name: 'Growth', fn: 'audit', calls: 24, usd: 1.0, tokens_in: 240000, tokens_out: 58000 },
       { dept: 'shop', name: 'Online Shop', fn: 'identity', calls: 18, usd: 0.72, tokens_in: 180000, tokens_out: 40000 },
     ],
+    models: [
+      { key: 'claude-opus-5-6', provider: 'claude', calls: 60, usd: 4.1, tokens_in: 800000, tokens_out: 170000 },
+      { key: 'haiku', provider: 'claude', calls: 37, usd: 0.72, tokens_in: 180000, tokens_out: 40000 },
+    ],
     purposes: [
       { key: 'agent_turn', calls: 72, usd: 3.4, tokens_in: 820000, tokens_out: 170000 },
       { key: 'plan', calls: 14, usd: 0.9, tokens_in: 210000, tokens_out: 48000 },
@@ -52,43 +57,4 @@ export function usageWire(period: UsagePeriod, includeStub: boolean) {
       { atom_id: 'j2-20261203:W-1.a3', dept: 'growth', fn: 'audit', node_id: 'growth.audit', calls: 6, usd: 0.51, tokens_in: 120000, tokens_out: 30000, team_href: '/d/growth/?tab=audit', node_href: null },
     ],
   }
-}
-
-export const CONNECTORS_WIRE = {
-  mode: 'auto',
-  policy: { version: 3, source: 'default', error: null },
-  providers: [
-    {
-      name: 'claude',
-      installed: true,
-      signed_in: true,
-      billing: 'subscription',
-      plan_label: 'Claude Max',
-      detail: 'Signed in with a subscription.',
-      health: { state: 'ok', until: null, reason: null },
-      quota: {
-        status: 'ok',
-        window: 'five_hour',
-        used: 0.42,
-        resets_at: Math.floor(Date.now() / 1000) + 2 * 3600,
-        source: 'rollout',
-        windows: [
-          { key: 'five_hour', label: '5-hour', used: 0.42, resets_at: Math.floor(Date.now() / 1000) + 2 * 3600 },
-          { key: 'seven_day', label: 'Weekly', used: 0.18, resets_at: Math.floor(Date.now() / 1000) + 4 * 86400 },
-        ],
-      },
-      today: { calls: 86, tokens: 1190000, usd: 4.82 },
-    },
-    {
-      name: 'codex',
-      installed: true,
-      signed_in: true,
-      billing: 'subscription',
-      plan_label: 'ChatGPT Plus',
-      detail: 'Signed in with a subscription.',
-      health: { state: 'cooldown', until: Math.floor(Date.now() / 1000) + 600, reason: 'rate limited; cooling down' },
-      quota: { status: 'warning', window: '120_min', used: 0.86, resets_at: Math.floor(Date.now() / 1000) + 600, source: 'rate_limit_event', windows: [{ key: '120_min', label: '2-hour', used: 0.86, resets_at: Math.floor(Date.now() / 1000) + 600 }] },
-      today: { calls: 37, tokens: 506000, usd: null },
-    },
-  ],
 }

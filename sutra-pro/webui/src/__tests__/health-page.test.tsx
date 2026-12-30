@@ -1,0 +1,84 @@
+/** Logs, Health: what needs a look stands first, with the way to put it right. */
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { DOCTOR_OK, opsInfo } from '../test/fixtures/atomLog'
+import { settingsRoutes } from '../test/fixtures/settingsRoutes'
+import { errorEnvelope } from '../test/liveHarness'
+import type { Harness, RouteTable } from '../test/liveHarness'
+import { closeLogs, openLogs } from '../test/openLogs'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  closeLogs()
+})
+const DOCTOR = 'GET /api/ops/doctor'
+const AGAIN = 'GET /api/ops/doctor?refresh=1'
+const check = (id: string, status: string, detail: string, fix = '') => ({ id, title: id, status, detail, fix })
+const TROUBLE = { ...DOCTOR_OK, ok: false, summary: { ok: 1, warn: 1, fail: 1, skip: 0 }, checks: [check('claude', 'ok', '2.1.308 signed in'), check('env_file', 'warn', 'mode 644', 'run `chmod 600 .env`'), check('codex', 'fail', 'not signed in', 'run `codex login`')] }
+const open = (over: RouteTable = {}, entry = '/logs?tab=health'): Promise<Harness> => openLogs(settingsRoutes(over), { entry })
+const h1 = (): string | null => screen.getByRole('heading', { level: 1 }).textContent
+
+it('shows a failure before a warning, how to put each right, then what works', async () => {
+  const h = await open({ [DOCTOR]: TROUBLE })
+  await waitFor(() => expect(h1()).toBe('Two things to put right. The rest works.'))
+  const names = screen.getAllByRole('heading', { level: 2 }).map((x) => x.textContent)
+  expect(names.slice(0, 2)).toEqual(['Codex does not work', 'File with the keys needs a look'])
+  const codex = screen.getByRole('region', { name: 'Codex' })
+  expect(within(codex).getByRole('link', { name: 'Set it up' }).getAttribute('href')).toBe('/settings?group=models&install=codex')
+  expect(within(codex).queryByText('codex login')).toBeNull()
+  fireEvent.click(within(codex).getByRole('button', { name: 'What the check says, word for word' }))
+  expect(within(codex).getByText('codex login').tagName).toBe('CODE')
+  expect(within(screen.getByRole('list', { name: 'What works' })).getByRole('listitem').textContent).toContain('Claude Codesigned in, version 2.1.308')
+  expect(h.unmatched()).toEqual([])
+})
+
+it('checks again past the held answer, and keeps the last one when that fails', async () => {
+  let down = false
+  const h = await open({ [DOCTOR]: TROUBLE, [AGAIN]: () => (down ? errorEnvelope(500, 'internal', 'boom') : DOCTOR_OK) })
+  await screen.findByRole('region', { name: 'Codex' })
+  fireEvent.click(screen.getByRole('button', { name: 'Check again' }))
+  await waitFor(() => expect(h1()).toBe('Everything works.'))
+  expect(h.calls().map((c) => `${c.method} ${c.url}`)).toContain(AGAIN)
+  down = true
+  fireEvent.click(await screen.findByRole('button', { name: 'Check again' }))
+  expect((await screen.findByRole('alert')).textContent).toMatch(/from before/)
+  expect(h1()).toBe('Everything works.')
+})
+
+it('says that the checks cannot be read, never that all is well', async () => {
+  await open({ [DOCTOR]: () => errorEnvelope(500, 'internal', 'boom'), [AGAIN]: DOCTOR_OK })
+  await waitFor(() => expect(h1()).toBe('The checks could not be read.'))
+  expect(screen.queryByRole('list', { name: 'What works' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+  await waitFor(() => expect(h1()).toBe('Everything works.'))
+})
+
+it('its old address opens it, and it shows the numbers of the app', async () => {
+  await open({ 'GET /api/ops/info': { ...opsInfo(1234, 1234), port: 8330 } }, '/logs?tab=diagnostics')
+  fireEvent.click(await screen.findByRole('button', { name: 'The numbers of the app' }))
+  const numbers = screen.getByRole('region', { name: 'The numbers of the app' })
+  expect(numbers.textContent).toContain('127.0.0.1:8330')
+  expect(numbers.textContent).toContain('1,234')
+})
+
+describe('the file for someone who helps', () => {
+  const FILE = 'GET /api/ops/diagnostics'
+  it('is saved under the name of the server, and the page says where it is', async () => {
+    const clicked: string[] = []
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      clicked.push(this.download)
+    })
+    URL.createObjectURL = () => 'blob:x'
+    URL.revokeObjectURL = () => undefined
+    await open({ [FILE]: () => new Response('zip', { status: 200, headers: { 'Content-Disposition': 'attachment; filename="sutra-diagnostics-1.zip"' } }) })
+    fireEvent.click(await screen.findByRole('button', { name: 'Make the file' }))
+    expect(await screen.findByText(/sutra-diagnostics-1\.zip is in your downloads/)).toBeTruthy()
+    expect(clicked).toEqual(['sutra-diagnostics-1.zip'])
+    vi.restoreAllMocks()
+  })
+  it('says so when it could not be made, without the raw reason', async () => {
+    await open({ [FILE]: () => errorEnvelope(500, 'internal', 'zipfile.LargeZipFile') })
+    fireEvent.click(await screen.findByRole('button', { name: 'Make the file' }))
+    expect(await screen.findByText(/The file could not be made/)).toBeTruthy()
+    expect(document.body.textContent).not.toContain('zipfile')
+  })
+})

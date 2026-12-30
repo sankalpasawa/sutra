@@ -97,7 +97,6 @@ export const fetchSetup = async (refresh = false): Promise<SetupStatus> =>
   mapSetup(await api.get<Record<string, unknown>>(refresh ? `${BASE}?refresh=true` : BASE))
 export const startInstall = async (provider: SetupProvider): Promise<SetupJob> =>
   mapJob(await api.post<Record<string, unknown>>(`${BASE}/${provider}/install`))
-export const fetchJob = async (id: string): Promise<SetupJob> => mapJob(await api.get<Record<string, unknown>>(`${BASE}/jobs/${encodeURIComponent(id)}`))
 export const stopJob = async (id: string): Promise<void> => {
   await api.del(`${BASE}/jobs/${encodeURIComponent(id)}`)
 }

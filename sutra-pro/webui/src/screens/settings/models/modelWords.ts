@@ -17,6 +17,9 @@ export interface Maker {
   detail: ConnectorDetail | null
 }
 
+/** Pure: a part of the plan as percent. A figure that is not there stays not there: it never reads as 0. */
+export const percentOf = (used: number | null): number | null => (typeof used === 'number' && Number.isFinite(used) && used >= 0 ? used * 100 : null)
+
 export const SHORT: Record<Maker['name'], string> = { claude: 'Claude', codex: 'Codex' }
 
 /** Pure: the two reads as one list. Either may still be on its way: what is not known yet reads as "not there". */

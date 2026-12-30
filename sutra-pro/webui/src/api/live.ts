@@ -11,7 +11,6 @@ import type {
   GraphData,
   Project,
   ProjectStatus,
-  ProviderStatus,
   Usage,
   VaultChip,
   VaultNote,
@@ -459,7 +458,7 @@ export async function fetchAttention(): Promise<AttentionItem[]> {
       kind,
       projectId: r.project_id ?? r.dept ?? r.session ?? '',
       projectName: r.project ?? r.dept_name ?? r.dept ?? 'A project',
-      from: r.from ?? r.agent ?? 'Asha',
+      from: r.from ?? r.agent ?? 'The team',
       worker: r.worker,
       title: r.title ?? r.question ?? r.text ?? 'Needs your input',
       detail: r.detail,
@@ -469,22 +468,6 @@ export async function fetchAttention(): Promise<AttentionItem[]> {
 }
 
 /* ---------------- settings & logs ---------------- */
-
-/** GET /api/connectors/status (read → no token). The providers' install, sign-in
- *  and today's usage. Returns real data whenever the backend serves the app. */
-export async function fetchProviders(): Promise<ProviderStatus[]> {
-  const res = await api.get<{ providers?: Array<Record<string, any>> }>('/api/connectors/status')
-  return (res.providers ?? []).map((p) => ({
-    name: String(p.name ?? 'provider'),
-    installed: Boolean(p.installed),
-    version: p.version ?? null,
-    signedIn: Boolean(p.signed_in),
-    method: p.method,
-    detail: p.detail,
-    health: { state: String(p.health?.state ?? 'unknown'), reason: p.health?.reason ?? null },
-    today: { calls: Number(p.today?.calls ?? 0), tokens: Number(p.today?.tokens ?? 0), usd: Number(p.today?.usd ?? 0) },
-  }))
-}
 
 /** How many calls the usage list shows: the newest this many (the totals still count every call). */
 const USAGE_LIST_LIMIT = 50

@@ -2,7 +2,6 @@
  *  matches them). `over` replaces or adds a route. Test-only. */
 import type { RouteTable } from '../liveHarness'
 import {
-  wireAppearance,
   wireAttention,
   wireConnectors,
   wireEngineSettings,
@@ -15,7 +14,9 @@ import {
   wireUpdateSetting,
   wireWorkdir,
 } from './settings'
+import { DOCTOR_OK, opsInfo } from './atomLog'
 import { SANDBOX_MAC } from './sandbox'
+import { usageWire } from './usage'
 
 export const USAGE_WIRE = {
   rows: [
@@ -34,6 +35,7 @@ export function settingsRoutes(over: RouteTable = {}): RouteTable {
     'GET /api/connectors/policy': wirePolicy,
     'GET /api/connectors/models': { models: wireModels },
     'GET /api/connectors/workdir': wireWorkdir,
+    'GET /api/teams/folders': [{ team_id: 'pulse', name: 'Pulse', path: '~/Sutra Projects/pulse', access: 'edit', usable: true }],
     'GET /api/limits': wireLimits,
     'GET /api/ops/attention': wireAttention,
     'GET /api/recurring': wireRecurring,
@@ -42,8 +44,10 @@ export function settingsRoutes(over: RouteTable = {}): RouteTable {
     'GET /api/notes': wireNotes,
     'GET /api/engine/settings': wireEngineSettings(''),
     'GET /api/engine/sandbox': SANDBOX_MAC, // the Engine group's live Sandbox card (D571)
-    'GET /api/appearance': wireAppearance,
     'GET /api/ops/update-setting': wireUpdateSetting,
+    'GET /api/ops/doctor': DOCTOR_OK, // the index at the left marks Health
+    'GET /api/ops/info': opsInfo(0, 0),
+    'GET /api/ops/usage?period=month&include_stub=0': usageWire('month', false),
     'GET /api/usage?include_stub=0&newest=true&limit=50': USAGE_WIRE,
     'GET /api/health': { version: '0.9.0', schema: 11 },
     'GET /api/config': { data_dir: '~/.sutra-pro', connector: 'auto', engine: 'process', offline: false },

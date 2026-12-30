@@ -110,7 +110,12 @@
       "next_due_at": "2026-12-07T09:00:00Z",
       "created_at": "2026-11-01T09:00:00Z",
       "last_run": null,
-      "never_fired_on_schedule": true
+      "never_fired_on_schedule": true,
+      "schedule": {
+        "every": "weekdays",
+        "hour": 9,
+        "minute": 0
+      }
     }
   ],
   "/api/notes": {
@@ -185,5 +190,205 @@
     "connector": "auto",
     "engine": "process",
     "offline": false
+  },
+  "/api/teams/folders": [
+    {
+      "team_id": "web-design",
+      "name": "sutra-pulse",
+      "path": "~/Sutra Projects/sutra-pulse",
+      "access": "edit",
+      "usable": true
+    },
+    {
+      "team_id": "bean-there",
+      "name": "Bean there",
+      "path": "~/Work/a folder with quite a long name/bean-there",
+      "access": "read",
+      "usable": false
+    }
+  ],
+  "/api/ops/usage?period=month&include_stub=0": {
+    "period": "month",
+    "since": "2026-12-01T00:00:00Z",
+    "include_stub": false,
+    "totals": {
+      "calls": 214,
+      "usd": 3.72,
+      "tokens_in": 624000,
+      "tokens_out": 143200,
+      "unpriced": 3
+    },
+    "providers": [
+      {
+        "key": "claude",
+        "calls": 150,
+        "usd": 4.82,
+        "tokens_in": 980000,
+        "tokens_out": 210000,
+        "usd_basis": [
+          "rate_card"
+        ],
+        "billing": [
+          "subscription"
+        ],
+        "notional": true
+      },
+      {
+        "key": "codex",
+        "calls": 64,
+        "usd": null,
+        "tokens_in": 410000,
+        "tokens_out": 96000,
+        "usd_basis": [],
+        "billing": [
+          "subscription"
+        ],
+        "notional": false
+      }
+    ],
+    "days": [
+      {
+        "key": "2026-12-01",
+        "calls": 40,
+        "usd": 0.6,
+        "tokens_in": 120000,
+        "tokens_out": 28000
+      },
+      {
+        "key": "2026-12-02",
+        "calls": 49,
+        "usd": 0.82,
+        "tokens_in": 144000,
+        "tokens_out": 33200
+      },
+      {
+        "key": "2026-12-03",
+        "calls": 58,
+        "usd": 1.04,
+        "tokens_in": 168000,
+        "tokens_out": 38400
+      },
+      {
+        "key": "2026-12-04",
+        "calls": 67,
+        "usd": 1.26,
+        "tokens_in": 192000,
+        "tokens_out": 43600
+      }
+    ],
+    "teams": [
+      {
+        "key": "web-design",
+        "name": "sutra-pulse",
+        "calls": 118,
+        "usd": 3.1,
+        "tokens_in": 720000,
+        "tokens_out": 150000
+      },
+      {
+        "key": "bean-there",
+        "name": "Bean there",
+        "calls": 96,
+        "usd": 1.72,
+        "tokens_in": 410000,
+        "tokens_out": 96000
+      }
+    ],
+    "functions": [
+      {
+        "dept": "web-design",
+        "name": "sutra-pulse",
+        "fn": "adaptation",
+        "calls": 60,
+        "usd": 2.1,
+        "tokens_in": 480000,
+        "tokens_out": 92000
+      },
+      {
+        "dept": "web-design",
+        "name": "sutra-pulse",
+        "fn": "audit",
+        "calls": 24,
+        "usd": 1,
+        "tokens_in": 240000,
+        "tokens_out": 58000
+      },
+      {
+        "dept": "bean-there",
+        "name": "Bean there",
+        "fn": "identity",
+        "calls": 18,
+        "usd": 0.72,
+        "tokens_in": 180000,
+        "tokens_out": 40000
+      }
+    ],
+    "models": [
+      {
+        "key": "claude-opus-5-6",
+        "provider": "claude",
+        "calls": 60,
+        "usd": 4.1,
+        "tokens_in": 800000,
+        "tokens_out": 170000
+      },
+      {
+        "key": "haiku",
+        "provider": "claude",
+        "calls": 37,
+        "usd": 0.72,
+        "tokens_in": 180000,
+        "tokens_out": 40000
+      }
+    ],
+    "purposes": [
+      {
+        "key": "agent_turn",
+        "calls": 72,
+        "usd": 3.4,
+        "tokens_in": 820000,
+        "tokens_out": 170000
+      },
+      {
+        "key": "plan",
+        "calls": 14,
+        "usd": 0.9,
+        "tokens_in": 210000,
+        "tokens_out": 48000
+      },
+      {
+        "key": "judge",
+        "calls": 11,
+        "usd": 0.52,
+        "tokens_in": 140000,
+        "tokens_out": 32000
+      }
+    ],
+    "atoms": [
+      {
+        "atom_id": "j2-20261203:W-1.a2",
+        "dept": "web-design",
+        "fn": "adaptation",
+        "node_id": "web-design.adaptation",
+        "calls": 9,
+        "usd": 0.84,
+        "tokens_in": 190000,
+        "tokens_out": 42000,
+        "team_href": "/d/web-design/",
+        "node_href": "/?pane=graph&node=growth.adaptation"
+      },
+      {
+        "atom_id": "j2-20261203:W-1.a3",
+        "dept": "web-design",
+        "fn": "audit",
+        "node_id": "web-design.audit",
+        "calls": 6,
+        "usd": 0.51,
+        "tokens_in": 120000,
+        "tokens_out": 30000,
+        "team_href": "/d/web-design/",
+        "node_href": null
+      }
+    ]
   }
 }

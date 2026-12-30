@@ -70,7 +70,7 @@ export function useCliSetup(): CliSetupState {
           stopTimer() // the server is gone (restarted?): one failed read is a blip, four are not
           wasRunning.current = false
           setLost(true)
-          setNote('Lost track of the install (was the app restarted?). Press Check again.')
+          setNote('The app lost sight of the set-up. Open the menu of the model and press “Look for it again”.')
           return
         }
         if (s && !anyRunning(s)) {

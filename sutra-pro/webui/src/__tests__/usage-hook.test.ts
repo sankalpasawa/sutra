@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderHook, waitFor, act } from '@testing-library/react'
 
-import { useConnectors, useUsage } from '../hooks/useLogs'
+import { useUsage } from '../hooks/useLogs'
 
 const answerWith = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body })
 
@@ -31,21 +31,21 @@ function serveUsage() {
 describe('useUsage (served app)', () => {
   afterEach(() => vi.unstubAllGlobals())
 
-  it('loads the default 7-day report, then re-reads on a period change and a stub toggle', async () => {
+  it('loads the report of this month, then re-reads on a period change and a stub toggle', async () => {
     const { asked } = serveUsage()
     const { result } = renderHook(() => useUsage())
 
     await waitFor(() => expect(result.current.status).toBe('ready'))
-    expect(result.current.period).toBe('7d')
-    expect(asked[0]).toEqual({ period: '7d', include_stub: '0' })
+    expect(result.current.period).toBe('month')
+    expect(asked[0]).toEqual({ period: 'month', include_stub: '0' })
     expect(result.current.report?.totals.calls).toBe(120)
 
-    act(() => result.current.setPeriod('30d'))
-    await waitFor(() => expect(asked.some((a) => a.period === '30d')).toBe(true))
+    act(() => result.current.setPeriod('7d'))
+    await waitFor(() => expect(asked.some((a) => a.period === '7d')).toBe(true))
 
     act(() => result.current.setIncludeStub(true))
     await waitFor(() => expect(result.current.report?.totals.calls).toBe(132))
-    expect(asked.at(-1)).toEqual({ period: '30d', include_stub: '1' })
+    expect(asked.at(-1)).toEqual({ period: '7d', include_stub: '1' })
   })
 
   it('is an error state on a failed first read, never sample numbers', async () => {
@@ -53,21 +53,5 @@ describe('useUsage (served app)', () => {
     const { result } = renderHook(() => useUsage())
     await waitFor(() => expect(result.current.status).toBe('error'))
     expect(result.current.report).toBeNull()
-  })
-})
-
-describe('useConnectors (served app)', () => {
-  afterEach(() => vi.unstubAllGlobals())
-
-  it('reads GET /api/connectors/status and maps the providers', async () => {
-    const calls: string[] = []
-    vi.stubGlobal('fetch', vi.fn(async (input: string) => {
-      calls.push(new URL(input, 'http://127.0.0.1').pathname)
-      return answerWith({ mode: 'auto', providers: [{ name: 'claude', installed: true, signed_in: true, health: { state: 'ok' }, today: { calls: 1, tokens: 2, usd: 3 } }] })
-    }))
-    const { result } = renderHook(() => useConnectors())
-    await waitFor(() => expect(result.current.status).toBe('ready'))
-    expect(calls[0]).toBe('/api/connectors/status')
-    expect(result.current.data?.providers[0].name).toBe('claude')
   })
 })

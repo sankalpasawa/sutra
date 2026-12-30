@@ -64,8 +64,6 @@ export const LOG_PAGE_SIZES: readonly number[] = [25, 50, 100]
 export const LOG_KEEP = 5000
 /** Close attempts an atom may use (MAX_ATTEMPTS, sutra_app/library/atom.py:45). */
 export const MAX_TRIES = 3
-/** The check filter's value for a row that ran no check. */
-export const NO_CHECK = '(none)'
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
 const text = (v: unknown): string | null => (typeof v === 'string' && v.trim() !== '' ? v : null)
@@ -116,98 +114,10 @@ export function mergeRows(a: AtomLogEntry[], b: AtomLogEntry[]): AtomLogEntry[] 
   return [...bySeq.values()].sort((x, y) => x.seq - y.seq)
 }
 
-/** The words of a row's state, and what each one means (LedgerRow's rules, library/atom.py:770-789). */
-export const STATE_WORDS: Record<AtomLogStatus, string> = {
-  closed: 'Closed',
-  verify_failed: 'Verify failed',
-  abandoned: 'Abandoned',
-  refused: 'Refused',
-}
-export const STATE_MEANING: Record<AtomLogStatus, string> = {
-  closed: 'its check ran and passed.',
-  verify_failed: 'its check ran and did not pass, and the atom ended there.',
-  abandoned: 'it ended without passing a check; the reason says why.',
-  refused: 'it broke a rule before any work was done, so it never ran.',
-}
-const isStatus = (s: string): s is AtomLogStatus => (ATOM_LOG_STATUSES as readonly string[]).includes(s)
-
-export function stateWord(status: string): string {
-  if (isStatus(status)) return STATE_WORDS[status]
-  return status ? status.replace(/_/g, ' ') : 'Unknown'
-}
-
-/** The colour family of a pill: ok green, warn amber, fail red, skip and idle grey. */
-export type Tone = 'ok' | 'warn' | 'fail' | 'skip' | 'idle'
-
-export function stateTone(status: string): Tone {
-  if (status === 'closed') return 'ok'
-  if (status === 'verify_failed') return 'fail'
-  if (status === 'refused') return 'warn'
-  return 'skip'
-}
-
-/** A check's exit code in words (EXIT_PASS, EXIT_FAIL, EXIT_PIN_CHANGED, EXIT_MISSING = 0, 1, 97, 127:
- *  library/atom.py:46-47). Empty for no code. */
-export function exitWords(code: number | null): string {
-  if (code === null) return ''
-  if (code === 0) return 'passed'
-  if (code === 97) return 'failed: the pinned test changed since the atom opened'
-  if (code === 127) return 'failed: the check could not run (its runner is missing)'
-  return `failed (exit code ${code})`
-}
-
-export interface LogFilters {
-  /** a status word, or '' for any */
-  state: string
-  /** a check name, NO_CHECK, or '' for any */
-  check: string
-  /** YYYY-MM-DD (local), both ends included; '' for open */
-  from: string
-  to: string
-}
-export const NO_FILTERS: LogFilters = { state: '', check: '', from: '', to: '' }
-
-export function hasFilters(f: LogFilters): boolean {
-  return f.state !== '' || f.check !== '' || f.from !== '' || f.to !== ''
-}
-
 /** YYYY-MM-DD of an epoch-ms moment in this computer's time zone (what a date input holds). */
 export function localDay(ms: number): string {
   const d = new Date(ms)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
-/** The rows that match every filter that is set. A date filter drops a row that has no time. */
-export function filterLog(rows: AtomLogEntry[], f: LogFilters): AtomLogEntry[] {
-  return rows.filter((r) => {
-    if (f.state && r.status !== f.state) return false
-    if (f.check && (f.check === NO_CHECK ? r.check !== null : r.check !== f.check)) return false
-    if (f.from || f.to) {
-      if (r.at === null) return false
-      const day = localDay(r.at)
-      if (f.from && day < f.from) return false
-      if (f.to && day > f.to) return false
-    }
-    return true
-  })
-}
-
-/** The check names in the rows, sorted, then NO_CHECK when a row ran none. */
-export function checkOptions(rows: AtomLogEntry[]): string[] {
-  const names = new Set<string>()
-  let none = false
-  for (const r of rows) {
-    if (r.check) names.add(r.check)
-    else none = true
-  }
-  const out = [...names].sort()
-  if (none) out.push(NO_CHECK)
-  return out
-}
-
-/** The distinct node ids of the rows, sorted. */
-export function nodeIds(rows: AtomLogEntry[]): string[] {
-  return [...new Set(rows.map((r) => r.nodeId).filter(Boolean))].sort()
 }
 
 // ---------------------------------------------------------------- reading the log
@@ -487,59 +397,6 @@ export async function fetchDoctor(refresh = false): Promise<DoctorReport> {
   return mapDoctor(await api.get<unknown>(refresh ? '/api/ops/doctor?refresh=1' : '/api/ops/doctor'))
 }
 
-/** The doctor's own title of each check (ops/doctor.py:614-875), used when a check came back
- *  titled by its bare id (a crashed check, doctor.py:919, or the CLI checks, :731/:745). */
-export const CHECK_TITLES: Record<string, string> = {
-  python: 'Python',
-  data_dir: 'Data folder',
-  disk: 'Free space',
-  database: 'Database',
-  env_file: '.env file',
-  claude: 'Claude Code CLI',
-  codex: 'Codex CLI',
-  gh: 'GitHub CLI',
-  chrome: 'Chrome',
-  port: 'Port',
-  instance: 'Second instance',
-  library: 'Template library',
-  browser: 'Default browser',
-  settings: 'Locked settings',
-}
-
-export function checkTitle(c: DoctorCheck): string {
-  return c.title === c.id && CHECK_TITLES[c.id] ? CHECK_TITLES[c.id] : c.title
-}
-
-/** What each of the fourteen checks looks at, in plain words, from the checks themselves
- *  (sutra_app/ops/doctor.py:614-875; the port check is the running server's, ops/api.py:177-179). */
-export const CHECK_ABOUT: Record<string, string> = {
-  python: 'The Python inside the app is 3.11 or newer.',
-  data_dir: 'The data folder can be written to and is private to you.',
-  disk: 'At least 1 GB is free on the disk that holds the data folder.',
-  database: "The database opens, passes SQLite's integrity check, and was not written by a newer app.",
-  env_file: 'The optional .env file, when there is one, is readable by you alone.',
-  claude: 'Claude Code is installed and signed in with a subscription; an API-key login is refused.',
-  codex: 'Codex is installed and signed in with a subscription; an API-key login is refused.',
-  gh: 'The optional GitHub CLI is signed in (only the GitHub tool uses it).',
-  chrome: 'Google Chrome is found; Audit uses it to take screenshots.',
-  port: 'The port this server listens on.',
-  instance: 'No second copy of Sutra Pro runs on the same data folder.',
-  library: 'The template library has every template, version and run template the app ships with.',
-  browser: 'The default browser is Chrome-based, or Chrome is there for Sutra Pro to open.',
-  settings: "The engine's settings files are valid, and live email has its SMTP login.",
-}
-
-export const CHECK_WORDS: Record<CheckStatus, string> = { ok: 'Passed', warn: 'Warning', fail: 'Failed', skip: 'Skipped' }
-
-export function checkWord(status: string): string {
-  return status in CHECK_WORDS ? CHECK_WORDS[status as CheckStatus] : status || 'Unknown'
-}
-
-export function checkTone(status: string): Tone {
-  if (status === 'ok' || status === 'warn' || status === 'fail' || status === 'skip') return status
-  return 'idle'
-}
-
 /** The checks with the failures first, then the warnings, then the rest, each group in the
  *  doctor's own order. */
 export function sortChecks(checks: DoctorCheck[]): DoctorCheck[] {
@@ -548,20 +405,6 @@ export function sortChecks(checks: DoctorCheck[]): DoctorCheck[] {
     .map((c, i) => ({ c, i }))
     .sort((a, b) => rank(a.c.status) - rank(b.c.status) || a.i - b.i)
     .map((x) => x.c)
-}
-
-/** One line for the whole report: what failed, else what warns, else what passed. */
-export function healthHeadline(
-  report: DoctorReport | null,
-  o: { checking: boolean; error: string | null },
-): { tone: Tone; text: string } {
-  if (!report) return { tone: 'idle', text: o.checking ? 'Checking health…' : 'Health unknown' }
-  const { ok, warn, fail, skip } = report.summary
-  const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
-  if (fail > 0) return { tone: 'fail', text: `${plural(fail, 'check', 'checks')} failed` }
-  if (warn > 0) return { tone: 'warn', text: plural(warn, 'warning', 'warnings') }
-  if (ok === 0 && skip === 0) return { tone: 'idle', text: 'No checks ran' }
-  return { tone: 'ok', text: skip > 0 ? `${ok} passed, ${skip} skipped` : `All ${ok} checks passed` }
 }
 
 /** A fix with its `commands` marked, for code styling (the doctor writes commands in backticks). */
@@ -593,31 +436,6 @@ export function bytesText(n: number | null): string {
   return `${i === 0 ? String(Math.round(v)) : v.toFixed(v >= 100 ? 0 : 1)} ${units[i]}`
 }
 
-export function durationText(seconds: number | null): string {
-  if (seconds === null || seconds < 0) return 'unknown'
-  const s = Math.floor(seconds)
-  if (s < 60) return `${s} s`
-  const m = Math.floor(s / 60)
-  if (m < 60) return `${m} min`
-  const h = Math.floor(m / 60)
-  if (h < 48) return `${h} h${m % 60 ? ` ${m % 60} min` : ''}`
-  return `${Math.floor(h / 24)} days`
-}
-
-/** A moment in this computer's time: "Dec 4, 10:15 AM", with the year when it is not this year. */
-export function whenText(ms: number | null, now: number = Date.now()): string {
-  if (ms === null) return 'unknown'
-  const d = new Date(ms)
-  const sameYear = d.getFullYear() === new Date(now).getFullYear()
-  return d.toLocaleString(undefined, {
-    ...(sameYear ? {} : { year: 'numeric' }),
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  })
-}
-
 /** A failed read in words, for the panel that asked. */
 export function errorText(err: unknown, what: string): string {
   if (err instanceof ApiError) {
@@ -628,22 +446,6 @@ export function errorText(err: unknown, what: string): string {
   if (err instanceof TypeError) return `${what} could not load: the Sutra Pro server did not answer.`
   return `${what} could not load.`
 }
-
-// ---------------------------------------------------------------- the diagnostics zip
-
-/** What the zip holds, in the README's words (sutra_app/ops/api.py:325-336; the log tail is
- *  LOG_TAIL_LINES = 2000 lines, :50). */
-export const DIAGNOSTICS_FILES: { name: string; what: string }[] = [
-  { name: 'info.json', what: 'version, schema, data folder, sizes, uptime and live tasks' },
-  { name: 'doctor.json', what: 'the health checks (no model call is made)' },
-  { name: 'server-log-tail.txt', what: 'the last 2,000 lines of server.log, with secrets removed' },
-  { name: 'settings.json', what: 'the settings that are not secret' },
-  { name: 'schema-versions.json', what: 'the database and library schema versions' },
-  { name: 'departments.json', what: 'the team folders and their sizes, not what is in them' },
-  { name: 'README.txt', what: 'what each of these files is' },
-]
-/** What it never holds (README, ops/api.py:335). */
-export const DIAGNOSTICS_NEVER = 'chats, prompts, site and document files, the .env file, the launch token and any key'
 
 export const DIAGNOSTICS_FALLBACK_NAME = 'sutra-pro-diagnostics.zip'
 
@@ -847,85 +649,6 @@ export async function fetchUsage(period: UsagePeriod, includeStub: boolean): Pro
   return mapUsage(await api.get<unknown>(`/api/ops/usage?${q.toString()}`))
 }
 
-// ---------------------------------------------------------------- connectors status
-
-export type QuotaStatus = 'ok' | 'warning' | 'exhausted' | 'unknown'
-export type HealthName = 'ok' | 'cooldown' | 'quota' | 'breaker' | 'signed_out' | 'missing' | string
-
-/** One window of a plan's quota (QuotaWindow, models.py:82-90). `used` is a 0..1 fraction (0.62 = 62%). */
-export interface QuotaWindow {
-  key: string
-  label: string
-  used: number | null
-  resetsAt: number | null
-}
-/** The provider's last quota snapshot (Quota, models.py:92-104). */
-export interface ProviderQuota {
-  status: QuotaStatus
-  window: string | null
-  used: number | null
-  resetsAt: number | null
-  windows: QuotaWindow[]
-}
-export interface ConnectorProvider {
-  name: string
-  installed: boolean
-  signedIn: boolean | null
-  health: { state: HealthName; reason: string | null; until: number | null }
-  quota: ProviderQuota | null
-  today: { calls: number; tokens: number; usd: number | null }
-  planLabel: string | null
-  billing: string
-  detail: string
-}
-export interface ConnectorsStatus {
-  mode: string
-  providers: ConnectorProvider[]
-}
-
-function quotaOf(raw: unknown): ProviderQuota | null {
-  if (!isObj(raw)) return null
-  const status = text(raw.status)
-  return {
-    status: (status === 'ok' || status === 'warning' || status === 'exhausted' ? status : 'unknown') as QuotaStatus,
-    window: text(raw.window),
-    used: num(raw.used),
-    resetsAt: num(raw.resets_at),
-    windows: list(raw.windows).map((w) => ({
-      key: text(w.key) ?? '',
-      label: text(w.label) ?? text(w.key) ?? '',
-      used: num(w.used),
-      resetsAt: num(w.resets_at),
-    })),
-  }
-}
-
-export function mapConnectors(raw: unknown): ConnectorsStatus {
-  const o = isObj(raw) ? raw : {}
-  return {
-    mode: text(o.mode) ?? '',
-    providers: list(o.providers).map((p) => {
-      const health = isObj(p.health) ? p.health : {}
-      const today = isObj(p.today) ? p.today : {}
-      return {
-        name: text(p.name) ?? '',
-        installed: p.installed !== false,
-        signedIn: typeof p.signed_in === 'boolean' ? p.signed_in : null,
-        health: { state: text(health.state) ?? 'ok', reason: text(health.reason), until: num(health.until) },
-        quota: quotaOf(p.quota),
-        today: { calls: num(today.calls) ?? 0, tokens: num(today.tokens) ?? 0, usd: num(today.usd) },
-        planLabel: text(p.plan_label),
-        billing: text(p.billing) ?? 'unknown',
-        detail: typeof p.detail === 'string' ? p.detail : '',
-      }
-    }),
-  }
-}
-
-export async function fetchConnectors(): Promise<ConnectorsStatus> {
-  return mapConnectors(await api.get<unknown>('/api/connectors/status'))
-}
-
 // ---------------------------------------------------------------- usage/connectors in words
 
 /** 12.5 → "$12.50", 0.0031 → "$0.0031", null → "no figure" (console_view.js:61-64). */
@@ -935,20 +658,9 @@ export function money(usd: number | null): string {
 }
 /** A token count grouped with commas, "none" for null (console_view.js:65). */
 export function tokensText(n: number | null): string {
-  return n === null ? 'none' : n.toLocaleString()
-}
-export function sumTokens(a: number | null, b: number | null): number | null {
-  return a === null && b === null ? null : (a ?? 0) + (b ?? 0)
-}
-/** A 0..1 fraction as a whole-percent string, '' for null. */
-export function pctText(used: number | null): string {
-  return used === null ? '' : `${Math.round(used * 100)}%`
+  return n === null ? 'none' : n.toLocaleString('en-US')
 }
 
-export const PROVIDER_NAMES: Record<string, string> = { claude: 'Claude', codex: 'Codex', stub: 'Stub' }
-export function providerLabel(key: string): string {
-  return PROVIDER_NAMES[key] ?? key
-}
 
 /** What a call was for, in the owner's words (D159, console_view.js:50-52). */
 export const PURPOSE_WORDS: Record<string, string> = {
@@ -966,77 +678,4 @@ export const PURPOSE_WORDS: Record<string, string> = {
 }
 export function purposeName(key: string): string {
   return PURPOSE_WORDS[key] ?? key
-}
-
-export const USD_BASIS_WORDS: Record<string, string> = {
-  reported: 'reported',
-  rate_card: 'rate card',
-  unknown: 'no price',
-  none: 'none',
-}
-/** The note under a provider's dollar tile: "notional, subscription" when not billed, else the bases. */
-export function usdNote(p: UsageProvider | null): string {
-  if (!p) return 'no calls in this period'
-  if (p.notional) return 'notional, subscription'
-  const bases = p.usdBasis.map((b) => USD_BASIS_WORDS[b] ?? b).filter(Boolean)
-  return bases.join(', ')
-}
-
-export const HEALTH_WORDS: Record<string, string> = {
-  ok: 'Ready',
-  cooldown: 'Cooling down',
-  quota: 'Quota reached',
-  breaker: 'Paused after failures',
-  signed_out: 'Not signed in',
-  missing: 'Not installed',
-}
-export function healthWord(p: ConnectorProvider): string {
-  if (!p.installed) return HEALTH_WORDS.missing
-  return HEALTH_WORDS[p.health.state] ?? p.health.state ?? 'Unknown'
-}
-export function healthTone(p: ConnectorProvider): Tone {
-  if (!p.installed || p.health.state === 'signed_out') return 'idle'
-  if (p.health.state === 'ok') return 'ok'
-  if (p.health.state === 'breaker') return 'fail'
-  if (p.health.state === 'cooldown' || p.health.state === 'quota') return 'warn'
-  return 'idle'
-}
-
-export const QUOTA_WORDS: Record<QuotaStatus, string> = {
-  ok: 'Quota fine',
-  warning: 'Quota running low',
-  exhausted: 'Quota used up',
-  unknown: 'Quota unknown',
-}
-export function quotaWord(q: ProviderQuota | null): string {
-  return q ? QUOTA_WORDS[q.status] : 'No quota signal yet'
-}
-export function quotaTone(q: ProviderQuota | null): Tone {
-  if (!q) return 'idle'
-  if (q.status === 'ok') return 'ok'
-  if (q.status === 'warning') return 'warn'
-  if (q.status === 'exhausted') return 'fail'
-  return 'idle'
-}
-
-/** The next quota window to reset across every provider (console_view.js:205-213), or null. */
-export function nextReset(status: ConnectorsStatus | null, nowMs: number): { at: number; provider: string } | null {
-  let best: { at: number; provider: string } | null = null
-  for (const p of status?.providers ?? []) {
-    const at = p.quota?.resetsAt ?? null
-    if (at !== null && at * 1000 > nowMs && (best === null || at < best.at)) best = { at, provider: p.name }
-  }
-  return best
-}
-
-/** "in 35 min", "in 2 h", "in 3 days", "now" for a moment that has passed (console_view.js:85-92). */
-export function untilText(epochSeconds: number | null, nowMs: number = Date.now()): string {
-  if (epochSeconds === null) return ''
-  const diff = epochSeconds * 1000 - nowMs
-  if (diff <= 0) return 'now'
-  const minutes = Math.ceil(diff / 60000)
-  if (minutes < 60) return `in ${minutes} min`
-  const hours = Math.floor(minutes / 60)
-  if (hours < 48) return `in ${hours} h${minutes % 60 ? ` ${minutes % 60} min` : ''}`
-  return `in ${Math.floor(hours / 24)} days`
 }

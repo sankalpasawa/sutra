@@ -3,7 +3,6 @@ import { subscribeEvents } from '../api/events'
 import {
   DEFAULT_PERIOD,
   errorText,
-  fetchConnectors,
   fetchDiagnostics,
   fetchDoctor,
   fetchOpsInfo,
@@ -14,7 +13,7 @@ import {
   mergeRows,
   saveBlob,
 } from '../api/logs'
-import type { AtomLogEntry, ConnectorsStatus, DoctorReport, OpsInfo, UsagePeriod, UsageReport } from '../api/logs'
+import type { AtomLogEntry, DoctorReport, OpsInfo, UsagePeriod, UsageReport } from '../api/logs'
 
 // ---------------------------------------------------------------- the Atom log
 
@@ -318,64 +317,4 @@ export function useUsage(initialPeriod: UsagePeriod = DEFAULT_PERIOD): Usage {
   const reload = useCallback((): void => setReloads((n) => n + 1), [])
 
   return { ...state, period, includeStub, setPeriod, setIncludeStub, reload }
-}
-
-// ---------------------------------------------------------------- connectors health
-
-export interface ConnectorsState {
-  status: 'loading' | 'ready' | 'error'
-  data: ConnectorsStatus | null
-  error: string | null
-}
-export interface Connectors extends ConnectorsState {
-  reload: () => void
-}
-
-/** How often the connectors panel re-reads while mounted (the status route is cached server-side). */
-const CONNECTORS_POLL_MS = 30000
-
-/** Each provider's sign-in, health and quota. Served app: GET /api/connectors/status, re-read on a
- *  usage event and on a slow poll; a failed first read is an error, never a sample provider. */
-export function useConnectors(): Connectors {
-  const [reloads, setReloads] = useState(0)
-  const [state, setState] = useState<ConnectorsState>({ status: 'loading', data: null, error: null })
-  const asked = useRef(0)
-  const mounted = useRef(true)
-
-  useEffect(() => {
-    mounted.current = true
-    return () => {
-      mounted.current = false
-    }
-  }, [])
-
-  useEffect(() => {
-    const my = ++asked.current
-    const current = (): boolean => mounted.current && my === asked.current
-    setState((prev) => (prev.data ? prev : { status: 'loading', data: null, error: null }))
-    const read = (): void => {
-      fetchConnectors()
-        .then((data) => {
-          if (current()) setState({ status: 'ready', data, error: null })
-        })
-        .catch((err: unknown) => {
-          if (!current()) return
-          setState((prev) =>
-            prev.data ? { ...prev, error: errorText(err, 'The connectors') } : { status: 'error', data: null, error: errorText(err, 'The connectors') },
-          )
-        })
-    }
-    read()
-    const poll = setInterval(read, CONNECTORS_POLL_MS)
-    const unsubscribe = subscribeEvents((e) => {
-      if (e.type === 'usage.recorded' || e.type === 'server.resync') read()
-    }, ['usage'])
-    return () => {
-      clearInterval(poll)
-      unsubscribe()
-    }
-  }, [reloads])
-
-  const reload = useCallback((): void => setReloads((n) => n + 1), [])
-  return { ...state, reload }
 }

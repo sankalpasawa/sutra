@@ -1,5 +1,5 @@
 import '../../styles/logs.css'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { saveBlob } from '../../api/logs'
 import type { AtomLogEntry } from '../../api/logs'
@@ -57,6 +57,24 @@ export function WorkLogPage(): ReactElement {
     setPick((p) => ({ ...p, ...part }))
     setOpen(null)
   }
+  /** The cross and Escape close the step, and the focus goes back to its line. */
+  const close = (): void => {
+    const line = top.current?.querySelector<HTMLElement>('.k-tr.on button')
+    setOpen(null)
+    line?.focus()
+  }
+  const closing = useRef(close)
+  closing.current = close
+  useEffect(() => {
+    if (open === null) return
+    const keys = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[role="dialog"], [role="menu"]')) return
+      if (e.target instanceof HTMLInputElement && e.target.value !== '') return
+      closing.current()
+    }
+    window.addEventListener('keydown', keys)
+    return () => window.removeEventListener('keydown', keys)
+  }, [open])
   // a project whose team is gone keeps its steps, so it stays in the list
   const projects = [...new Set([...teams.map((t) => t.id), ...log.rows.flatMap((r) => r.departmentId ?? [])])].filter((id) => log.rows.some((r) => r.departmentId === id)).sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
 
@@ -146,10 +164,10 @@ export function WorkLogPage(): ReactElement {
             </>
           )}
           <span className="k-gr" />
-          <FindBox label="Find a step" width={step ? 136 : 200} value={pick.find} onChange={(find) => change({ find })} />
+          <FindBox label="Find a step" width={step ? 160 : 200} value={pick.find} onChange={(find) => change({ find })} />
         </>
       }
-      right={step && <StepPanel key={step.seq} row={step} project={nameOf(step.departmentId)} onClose={() => setOpen(null)} />}
+      right={step && <StepPanel key={step.seq} row={step} project={nameOf(step.departmentId)} onClose={close} />}
     >
       {log.status === 'ready' && log.error && (
         <p className="k-t14 k-bad" role="alert">

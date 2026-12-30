@@ -8,7 +8,6 @@ import {
   editNote,
   failureWords,
   fetchRecurringRuns,
-  firstModelNote,
   forgetNote,
   groupModels,
   guardWords,
@@ -18,19 +17,14 @@ import {
   mapRecurring,
   mapWorkdir,
   modelRows,
-  nextWords,
-  noteDateWords,
   noteProblem,
   noticesBody,
   parseLimit,
   policyBody,
   policyEffort,
   policyProblem,
-  previewWords,
-  quietNow,
   removeRecurring,
   runRecurringNow,
-  runWords,
   saveAttentionPrefs,
   saveGuard,
   saveMonthlyLimit,
@@ -39,12 +33,10 @@ import {
   saveWorkdirAccess,
   scheduleBody,
   setRecurringEnabled,
-  workdirStatus,
 } from '../api/settings'
-import type { LivePolicy, ModelRow, NotesData, RecurringRun } from '../api/settings'
-import { engineBody, engineView, enginePath, formProblems, kindOf, lockedNote, parseValue, saveEngineSettings } from '../api/engineSettings'
+import type { LivePolicy, NotesData } from '../api/settings'
+import { engineBody, engineFile, enginePath, formProblems, kindOf, parseValue, saveEngineSettings } from '../api/engineSettings'
 import type { EngineSettings } from '../api/engineSettings'
-import type { ProviderStatus } from '../api/types'
 
 /* ------------------------------------------------------------------ a fake server for the request shapes */
 interface Call {
@@ -87,14 +79,6 @@ const models = groupModels([
   { provider: '', slug: 'nobody' },
 ])
 
-const provider = (name: string, over: Partial<ProviderStatus> = {}): ProviderStatus => ({
-  name,
-  installed: true,
-  signedIn: true,
-  health: { state: 'ok' },
-  today: { calls: 0, tokens: 0, usd: 0 },
-  ...over,
-})
 
 describe('the Models group', () => {
   it('groups the models by provider, keeping only real efforts (all five when a model lists none)', () => {
@@ -151,21 +135,6 @@ describe('the Models group', () => {
     expect(policyEffort(policyBody(policy, { effort: 'low' }))).toBe('low')
   })
 
-  it('says who answers when the first model cannot, from the connectors status', () => {
-    const rows: ModelRow[] = modelRows(policy, models)
-    expect(firstModelNote(rows, null)).toBe('')
-    expect(firstModelNote(rows, [provider('claude'), provider('codex')])).toBe('')
-    expect(firstModelNote(rows, [provider('claude', { signedIn: false }), provider('codex')])).toBe(
-      'Claude cannot answer now (not signed in); Codex answers instead.',
-    )
-    expect(firstModelNote(rows, [provider('claude', { health: { state: 'quota' } }), provider('codex', { installed: false })])).toBe(
-      'Claude cannot answer now (out of quota); no other model is ready either.',
-    )
-    expect(firstModelNote(rows, [provider('claude', { installed: false }), provider('stub')])).toBe(
-      'The app runs offline: its built-in demo answers for now.',
-    )
-  })
-
   it('saves by reading the stored policy again and putting the edit on top of THAT copy', async () => {
     const newer = { ...policy, rules: [{ match: { function: 'audit' }, order: ['codex'] }] } // another window saved meanwhile
     const calls = stubFetch([{ json: newer }, { json: { ...newer, defaults: { ...newer.defaults, effort_text: 'low' } } }])
@@ -202,18 +171,6 @@ describe('the Working folder group', () => {
       { name: 'src', dir: true },
       { name: 'README.md', dir: false },
     ])
-    expect(previewWords(w.preview!)).toBe('Showing 2 of 75 entries. The model can see all of them.')
-    expect(previewWords({ entries: [], total: 0, capped: false, readable: true })).toBe('The folder is empty.')
-    expect(previewWords({ entries: [{ name: 'a', dir: false }], total: 1, capped: false, readable: true })).toBe('1 entry.')
-    expect(previewWords({ entries: [{ name: 'a', dir: false }], total: 20000, capped: true, readable: true })).toMatch(/of at least 20000/)
-  })
-
-  it('says whether a folder is set, in use, or set but unusable', () => {
-    expect(workdirStatus(mapWorkdir({ path: null, usable: false })).state).toBe('none')
-    expect(workdirStatus(mapWorkdir(live))).toEqual({ state: 'set', text: 'In use: ~/Work/atlas' })
-    expect(workdirStatus(mapWorkdir({ path: '~/gone', usable: false, problem: 'That folder does not exist' })).text).toBe(
-      'The folder you chose cannot be used now, so chats run without it: That folder does not exist',
-    )
   })
 
   it('puts the path, puts the access alone, and deletes to clear', async () => {
@@ -286,16 +243,6 @@ describe('the Notifications group', () => {
     expect(mapAttentionPrefs({ quiet_hours: { start: '9pm', end: '08:00' }, default_nudges_per_hour: 3 }).quietHours).toBeNull()
   })
 
-  it('is quiet from the start minute, not at the end minute, and wraps midnight', () => {
-    const night = { start: '21:00', end: '08:00' }
-    expect(quietNow(night, 21 * 60)).toBe(true)
-    expect(quietNow(night, 2 * 60)).toBe(true)
-    expect(quietNow(night, 8 * 60)).toBe(false)
-    expect(quietNow(night, 12 * 60)).toBe(false)
-    expect(quietNow({ start: '12:00', end: '13:00' }, 12 * 60 + 30)).toBe(true)
-    expect(quietNow(null, 0)).toBe(false)
-  })
-
   it('builds the PUT body with the server’s own rules', () => {
     expect(noticesBody({ start: '21:00', end: '08:00', nudges: '3' })).toEqual({ ok: true, body: { quiet_hours: { start: '21:00', end: '08:00' }, nudges_per_hour: 3 }, error: '' })
     expect(noticesBody({ start: '', end: '', nudges: '0' }).body).toEqual({ quiet_hours: null, nudges_per_hour: 0 })
@@ -314,8 +261,6 @@ describe('the Notifications group', () => {
 
 /* ------------------------------------------------------------------ Recurring work */
 describe('the Recurring work group', () => {
-  const run: RecurringRun = { id: 7, dueAt: '2026-11-30T09:00:00', at: '2026-11-30T09:00:04', trigger: 'schedule', result: 'done', folded: 0, reason: '' }
-
   it('keeps only rows with a real id and maps the server’s words', () => {
     const rows = mapRecurring([
       {
@@ -335,23 +280,6 @@ describe('the Recurring work group', () => {
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ teamName: 'Atlas', enabled: false, nextDueAt: '', neverFiredOnSchedule: true })
     expect(rows[0].lastRun).toMatchObject({ trigger: 'catch_up', result: 'crashed' })
-  })
-
-  it('tells a run in words: started, skipped and why, held by a limit, folded', () => {
-    expect(runWords(run)).toMatch(/^Mon 30 Nov, 9:00 AM: started on schedule, done$/)
-    expect(runWords({ ...run, result: 'skipped', reason: 'the team was still working' })).toMatch(/: skipped, the team was still working$/)
-    expect(runWords({ ...run, trigger: 'manual', result: 'held' })).toMatch(/: queued by you, waiting on a limit$/)
-    expect(runWords({ ...run, folded: 2 })).toMatch(/\(2 earlier times folded in\)/)
-    expect(runWords({ ...run, folded: 1999 })).toMatch(/\(many earlier times folded in\)/)
-  })
-
-  it('tells the next due time relative to now', () => {
-    const now = new Date(2026, 11, 4, 10, 0).getTime() // a Friday
-    expect(nextWords(new Date(2026, 11, 4, 17, 30).toISOString(), now)).toBe('today 5:30 PM')
-    expect(nextWords(new Date(2026, 11, 5, 9, 0).toISOString(), now)).toBe('tomorrow 9:00 AM')
-    expect(nextWords(new Date(2026, 11, 7, 9, 0).toISOString(), now)).toBe('Mon 9:00 AM')
-    expect(nextWords(new Date(2026, 11, 21, 9, 0).toISOString(), now)).toBe('Mon 21 Dec, 9:00 AM')
-    expect(nextWords('', now)).toBe('')
   })
 
   it('builds the schedule the server accepts, and refuses what it would', () => {
@@ -405,9 +333,6 @@ describe('the Notes group', () => {
   it('maps the notes, their groups and the limits; an expired note is shown, not dropped', () => {
     expect(data.notes.map((n) => n.id)).toEqual([4, 5])
     expect(data).toMatchObject({ perGroup: 2, maxChars: 40 })
-    expect(noteDateWords(data.notes[1])).toBe('expired 2026-10-01: it no longer applies')
-    expect(noteDateWords({ ...data.notes[1], expired: false })).toBe('until 2026-10-01')
-    expect(noteDateWords(data.notes[0])).toBe('')
   })
 
   it('refuses what the server would, before sending', () => {
@@ -498,31 +423,8 @@ describe('the Engine group', () => {
     expect(formProblems(settings, { max_cycles: 'many', usd_cap: 'x' })).toEqual({ max_cycles: 'Write a whole number.', usd_cap: 'Write a number.' })
   })
 
-  it('draws the rows: credits hidden, sub-groups apart, where each value comes from, implied switches, locked fields', () => {
-    const v = engineView(settings, { max_cycles: '5' })
-    const fields = v.rows.map((r) => r.field)
-    for (const credit of ['budget', 'budget_cap', 'limit_add']) expect(fields).not.toContain(credit) // D423: the budget is set in dollars
-    expect(fields).not.toContain('auto_reuse') // drawn in its sub-group
-    expect(v.groups.map((g) => [g.id, g.rows.map((r) => r.field)])).toEqual([
-      ['reuse', ['auto_reuse']],
-      ['report', ['reviewer', 'reviewer_wait']],
-    ])
-    const row = (f: string) => [...v.rows, ...v.groups.flatMap((g) => g.rows)].find((r) => r.field === f)!
-    expect(row('max_cycles')).toMatchObject({ value: '5', source: 'team' })
-    expect(row('usd_budget')).toMatchObject({ value: '30', source: 'all' })
-    expect(row('rates')).toMatchObject({ value: true, source: 'default' })
-    expect(row('template_library').implied).toBe(true)
-    expect(row('output').choices).toEqual([
-      { value: 'auto', label: 'Let the team decide' },
-      { value: 'website', label: 'Website' },
-    ])
-    expect(v.locked).toEqual([{ field: 'send_mode', label: 'Email sending', shown: 'dry-run' }])
-    expect(v.scoped).toBe(true)
-  })
-
   it('names the file of the locked fields, and the scope in the query', async () => {
-    expect(lockedNote('~/.sutra-pro/')).toBe('Edit ~/.sutra-pro/engine.json by hand.')
-    expect(lockedNote('')).toMatch(/About shows where it is/)
+    expect(engineFile('~/.sutra-pro/')).toBe('~/.sutra-pro/engine.json')
     expect(enginePath('')).toBe('/api/engine/settings')
     expect(enginePath('atlas')).toBe('/api/engine/settings?dept=atlas')
     const calls = stubFetch()

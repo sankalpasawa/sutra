@@ -1,6 +1,6 @@
 /** The sandbox card (D571): the live state in plain words with its way forward, drawn by Settings > Engine and by a refused real run in the project
  *  chat. Served app, exact `METHOD url` keys, every word and every call asserted. "mutation:" lines say what was broken to see the test go red. */
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bootServed, errorEnvelope, routeFetch } from '../test/liveHarness'
@@ -133,12 +133,11 @@ describe('the buttons', () => {
   })
 })
 
-describe('Settings > Engine', () => {
-  // mutation: EngineGroup drops `<SandboxCard />` (red: no live Sandbox section)
-  // mutation: EngineGroup's `l.field !== 'sandbox'` -> `true` (red: the stored setting is listed beside the live state)
-  it('shows the LIVE sandbox state in its own section, still offers the setup after a Not now, and has no stored "Sandbox" row under Locked', async () => {
-    const locked = settingsRoutes()
-    const engine = (locked['GET /api/engine/settings'] ?? {}) as Record<string, unknown>
+describe('Settings, Engine', () => {
+  // mutation: EnginePage drops `<SandboxState />` (red: no live state)
+  // mutation: lockedRows keeps 'sandbox' (red: the stored setting is listed beside the live state)
+  it('shows the LIVE state in the part about safety, still offers the setup after a Not now, and does not list the stored setting', async () => {
+    const engine = settingsRoutes()['GET /api/engine/settings'] as Record<string, unknown>
     const h = await openSettings(
       settingsRoutes({
         [GET]: j({ ...SANDBOX_WIN_NEEDS_SETUP, prompt: 'not_now' }),
@@ -146,14 +145,15 @@ describe('Settings > Engine', () => {
       }),
       '/settings?group=engine',
     )
-    const group = document.getElementById('set-engine') as HTMLElement
-    expect(await within(group).findByRole('heading', { name: 'Sandbox' })).toBeInTheDocument()
-    expect(await within(group).findByText('The sandbox needs one-time setup on this PC.')).toBeInTheDocument()
-    expect(within(group).getByRole('button', { name: 'Set up the sandbox' })).toBeInTheDocument()      // after a No it is still here
-    expect(within(group).getByText(`${BUILDER_NOTE_NOT_READY} ${EXPLAIN}`)).toBeInTheDocument()
-    const terms = Array.from(group.querySelectorAll('.sg-locked dt')).map((t) => t.textContent)
-    expect(terms).not.toContain('Sandbox')
-    expect(h.calls().filter((c) => c.url.startsWith('/api/engine/sandbox')).map((c) => `${c.method} ${c.url}`)).toEqual([GET.slice(4)].map((u) => `GET ${u}`))
+    const head = await screen.findByRole('button', { name: /^Safety/ })
+    await waitFor(() => expect(head).toHaveTextContent('the sandbox needs a look'))
+    fireEvent.click(head)
+    const safety = screen.getByRole('region', { name: /^Safety/ })
+    expect(within(safety).getByText('The sandbox needs one-time setup on this PC.')).toBeInTheDocument()
+    expect(within(safety).getByRole('button', { name: 'Set up the sandbox' })).toBeInTheDocument()      // after a No it is still here
+    expect(within(safety).getByText(`${BUILDER_NOTE_NOT_READY} ${EXPLAIN}`)).toBeInTheDocument()
+    expect(within(safety).getAllByRole('term').map((t) => t.textContent)).toEqual(['Mail of a run'])
+    expect(h.calls().filter((c) => c.url.startsWith('/api/engine/sandbox')).map((c) => `${c.method} ${c.url}`)).toEqual([GET])
     expect(h.unmatched()).toEqual([])
   })
 })

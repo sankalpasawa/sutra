@@ -12,7 +12,6 @@
  *  the server's sentence, so each write is checked here first with the server's own rules where they can be known, and a
  *  refusal is told by its status (`failureWords`). Nothing here invents a row, a count or a name. */
 import { api, ApiError } from './client'
-import type { ProviderStatus } from './types'
 
 /* =================================================================== shared */
 
@@ -254,43 +253,6 @@ export const POLICY_REFUSED: Partial<Record<number, string>> = {
   422: 'That choice was refused by the routing policy check. Reload Settings and try again.',
 }
 
-/* readiness, from GET /api/connectors/status (router.py:153, HealthBook states connectors/health.py) */
-const NOT_READY: Record<string, string> = {
-  signed_out: 'not signed in',
-  quota: 'out of quota',
-  cooldown: 'cooling down',
-  breaker: 'paused after errors',
-  missing: 'not installed',
-}
-
-/** Can this provider answer now? null when the connectors have not said. */
-export function providerReady(p: ProviderStatus | undefined): boolean | null {
-  if (!p) return null
-  if (!p.installed || !p.signedIn) return false
-  return !(p.health.state in NOT_READY)
-}
-
-function notReadyWhy(p: ProviderStatus | undefined): string {
-  if (!p) return ''
-  if (!p.installed) return 'not installed'
-  if (!p.signedIn) return 'not signed in'
-  return NOT_READY[p.health.state] ?? ''
-}
-
-/** Pure: the line under the first model when it cannot answer now, and who answers instead ('' when all is well or the
- *  connectors are not read yet). Offline, the built-in demo (`stub`) answers every call by design. */
-export function firstModelNote(rows: ModelRow[], providers: ProviderStatus[] | null): string {
-  if (!providers) return ''
-  const first = rows.find((r) => r.rank === 0)
-  if (!first) return ''
-  const of = (name: string): ProviderStatus | undefined => providers.find((p) => p.name === name)
-  if (providerReady(of(first.provider)) !== false) return ''
-  if (providerReady(of('stub')) === true) return 'The app runs offline: its built-in demo answers for now.'
-  const why = notReadyWhy(of(first.provider))
-  const next = rows.find((r) => r.rank > 0 && providerReady(of(r.provider)) === true)
-  return `${first.name} cannot answer now${why ? ` (${why})` : ''}; ${next ? `${next.name} answers instead.` : 'no other model is ready either.'}`
-}
-
 /* =================================================================== Working folder */
 
 const WORKDIR_PATH = '/api/connectors/workdir'
@@ -340,28 +302,6 @@ export function mapWorkdir(raw: LiveWorkdir): Workdir {
       : null,
     instructions: isObj(raw.instructions) ? clean(raw.instructions.file) : '',
   }
-}
-
-/** Pure: where the setting stands, in one sentence. */
-export function workdirStatus(w: Workdir): { state: 'none' | 'broken' | 'set'; text: string } {
-  if (!w.path) return { state: 'none', text: 'No folder is set. Chats run in a private empty folder and cannot see your files.' }
-  if (!w.usable) {
-    return {
-      state: 'broken',
-      text: `The folder you chose cannot be used now, so chats run without it: ${w.problem || 'it cannot be read.'}`,
-    }
-  }
-  return { state: 'set', text: `In use: ${w.path}` }
-}
-
-/** Pure: the count under the preview ("Showing 60 of at least 20000 entries…", "3 entries.", "The folder is empty."). */
-export function previewWords(p: WorkdirPreview): string {
-  const shown = p.entries.length
-  if (p.total > shown || p.capped) {
-    return `Showing ${shown} of ${p.capped ? 'at least ' : ''}${p.total} entries. The model can see all of them.`
-  }
-  if (p.total === 0) return 'The folder is empty.'
-  return `${p.total} ${p.total === 1 ? 'entry' : 'entries'}.`
 }
 
 export const fetchWorkdir = async (): Promise<Workdir> => mapWorkdir(await api.get<LiveWorkdir>(WORKDIR_PATH))
@@ -526,16 +466,6 @@ export function mapAttentionPrefs(raw: LiveAttention): AttentionPrefs {
   }
 }
 
-const minutesOf = (hm: string): number => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5))
-
-/** Pure twin of `window_active` (ops/attention_prefs.py): quiet at `minute` (after midnight)? Inclusive at the start,
- *  exclusive at the end, wrapping midnight. No window is never quiet. */
-export function quietNow(q: QuietHours | null, minute: number): boolean {
-  if (!q) return false
-  const start = minutesOf(q.start)
-  const end = minutesOf(q.end)
-  return start < end ? start <= minute && minute < end : minute >= start || minute < end
-}
 
 /** The PUT body of /api/ops/attention; a key left out is kept and `quiet_hours: null` clears the window. */
 export interface AttentionBody {
@@ -587,8 +517,6 @@ export const EVERY: Array<[Every, string]> = [
   ['weekdays', 'Every weekday'],
   ['week', 'Every week'],
 ]
-/** Monday is 0 (orchestrator/schedule.py WEEKDAY_NAMES). */
-export const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 
 export type RunResult = 'skipped' | 'working' | 'held' | 'waiting' | 'done' | 'open_items' | 'crashed' | 'stopped'
 export interface RecurringRun {
@@ -686,58 +614,7 @@ export function mapRecurring(rows: LiveRecurring[]): RecurringTask[] {
       lastRun: isObj(r.last_run) ? mapRun(r.last_run) : null,
       neverFiredOnSchedule: r.never_fired_on_schedule === true,
     }))
-}
-
-const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] // Date.getDay() order
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const MANY_FOLDED = 1999 // schedule.py COUNT_CAP - 1: a count that reached it is "at least", told as many
-const RESULT_WORDS: Record<RunResult, string> = {
-  skipped: 'skipped',
-  working: 'working',
-  held: 'waiting on a limit',
-  waiting: 'waiting for you',
-  done: 'done',
-  open_items: 'done, with open items',
-  crashed: 'ended with a problem',
-  stopped: 'stopped',
-}
-const TRIGGER_WORDS: Record<RecurringRun['trigger'], string> = { schedule: 'on schedule', catch_up: 'as a catch-up', manual: 'by you' }
-
-const parseIso = (iso: string): Date | null => {
-  const ms = Date.parse(iso)
-  return Number.isFinite(ms) ? new Date(ms) : null
-}
-const clock12 = (d: Date): string => `${d.getHours() % 12 || 12}:${pad2(d.getMinutes())} ${d.getHours() < 12 ? 'AM' : 'PM'}`
-const dueWords = (iso: string): string => {
-  const d = parseIso(iso)
-  return d ? `${SHORT_DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}, ${clock12(d)}` : ''
-}
-
-/** Pure: "today 9:00 AM", "tomorrow 9:00 AM", "Fri 9:00 AM", else "Fri 11 Dec, 9:00 AM", in local time. */
-export function nextWords(iso: string, nowMs: number = Date.now()): string {
-  const d = parseIso(iso)
-  if (!d) return ''
-  const now = new Date(nowMs)
-  const day = (x: Date): number => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate())
-  const apart = Math.round((day(d) - day(now)) / 86_400_000)
-  if (apart === 0) return `today ${clock12(d)}`
-  if (apart === 1) return `tomorrow ${clock12(d)}`
-  if (apart > 1 && apart < 7) return `${SHORT_DAYS[d.getDay()]} ${clock12(d)}`
-  return `${SHORT_DAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}, ${clock12(d)}`
-}
-
-/** Pure: one history line — "Wed 4 Nov, 9:00 AM: started on schedule, done", "…: skipped, the team is busy",
- *  "…: queued by you, waiting on a limit" (a limit keeps it from starting). */
-export function runWords(run: RecurringRun): string {
-  const when = dueWords(run.dueAt)
-  const lead = when ? `${when}: ` : ''
-  if (run.result === 'skipped') return `${lead}skipped${run.reason ? `, ${run.reason}` : ''}`
-  const folded =
-    run.folded > 0
-      ? ` (${run.folded >= MANY_FOLDED ? 'many' : run.folded} earlier time${run.folded === 1 ? '' : 's'} folded in)`
-      : ''
-  return `${lead}${run.result === 'held' ? 'queued' : 'started'} ${TRIGGER_WORDS[run.trigger]}${folded}, ${RESULT_WORDS[run.result]}`
-}
+} // Date.getDay() order
 
 export interface RecurringDraft {
   teamId: string
@@ -882,12 +759,6 @@ export function mapNotes(raw: LiveNotes): NotesData {
   }
 }
 
-/** Pure: "until 2027-01-31", or "expired 2026-10-01: it no longer applies"; '' for an undated note. */
-export function noteDateWords(n: Note): string {
-  if (!n.expires) return ''
-  return n.expired ? `expired ${n.expires}: it no longer applies` : `until ${n.expires}`
-}
-
 export interface NoteForm {
   group: NoteGroup
   text: string
@@ -922,7 +793,7 @@ export const NOTE_REFUSED: Partial<Record<number, string>> = {
  *  The richer provider status the Connectors group draws (the shared ProviderStatus / api/live.ts drops the quota,
  *  plan and account this group needs). Shapes are the backend's own:
  *
- *    detail        GET  /api/connectors/status                          sutra_app/connectors/api.py:207 (ProviderStatus, router.py:154)
+ *    detail        GET  /api/connectors/status                          sutra_app/connectors/api.py:207 (router.py:154)
  *    test          POST /api/connectors/{provider}/test                 sutra_app/connectors/api.py:268
  *    cli path      PUT  /api/connectors/{provider}/path                 sutra_app/connectors/api.py:300 ({path: string|null})
  *    sign-in       POST /api/connectors/codex/sign-in                   sutra_app/connectors/api.py:281 -> {id, url, code, expires_in}
@@ -944,15 +815,6 @@ export const CONN_STATE_LABEL: Record<ConnState, string> = {
   quota: 'Out of quota',
   limited: 'Limited',
   unknown: 'Unknown',
-}
-/** The status dot tone for each state (reuses the set-dot classes). */
-export const CONN_STATE_DOT: Record<ConnState, 'ok' | 'warn' | 'idle'> = {
-  ready: 'ok',
-  not_installed: 'idle',
-  signed_out: 'idle',
-  quota: 'warn',
-  limited: 'warn',
-  unknown: 'idle',
 }
 
 export interface QuotaWindow {
@@ -1198,7 +1060,7 @@ export const SIGN_IN_REFUSED: Partial<Record<number, string>> = {
 export function needsYouLimitLine(limits: LimitsState | null): string {
   if (!limits) return ''
   const g = limits.guard
-  if (g.holding) return `${g.line}. New team runs are waiting — open Settings → Limits to continue.`
+  if (g.holding) return `${g.line}. New team runs wait. Let them go on in Settings, Usage and limits.`
   if (g.level === 'hold' || g.level === 'warn') return `${g.line}.`
   const s = limits.spend
   if (s.level === 'over') return s.line

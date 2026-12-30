@@ -90,7 +90,7 @@ describe('needsYouLimitLine', () => {
   }
   it('leads with the holding window and points at Settings when runs are waiting', () => {
     const l = needsYouLimitLine({ ...base, guard: { ...base.guard, level: 'hold', holding: true, line: 'Claude 5-hour window is at 82%, resets in 40 min' } })
-    expect(l).toBe('Claude 5-hour window is at 82%, resets in 40 min. New team runs are waiting — open Settings → Limits to continue.')
+    expect(l).toBe('Claude 5-hour window is at 82%, resets in 40 min. New team runs wait. Let them go on in Settings, Usage and limits.')
   })
   it('shows a plain line at warn/hold, the spend line when over, and nothing when all is well', () => {
     expect(needsYouLimitLine({ ...base, guard: { ...base.guard, level: 'warn', line: 'Weekly window is at 74%' } })).toBe('Weekly window is at 74%.')

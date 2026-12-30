@@ -161,6 +161,39 @@ describe('System mode follows the OS', () => {
   })
 })
 
+describe('the ground of the page, for the desktop window', () => {
+  it('stands in theme-color, and follows a pick and the computer', () => {
+    const os = stubScheme(false)
+    const meta = document.createElement('meta')
+    meta.name = 'theme-color'
+    // what tokens.css does: the ground is dark, and light for a picked light or a light computer without a pick
+    const css = vi.spyOn(window, 'getComputedStyle').mockImplementation(
+      () => ({ getPropertyValue: () => ((html.getAttribute('data-theme') ?? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark' ? ' ground-of-dark ' : 'ground-of-light') }) as unknown as CSSStyleDeclaration,
+    )
+    const off = subscribeTheme(() => undefined)
+    document.head.append(meta)
+    try {
+      setTheme('dark')
+      expect(meta.content).toBe('ground-of-dark')
+      setTheme('light')
+      expect(meta.content).toBe('ground-of-light')
+      setTheme('system')
+      os.flip(true)
+      expect(meta.content).toBe('ground-of-dark')
+      os.flip(false)
+      expect(meta.content).toBe('ground-of-light')
+    } finally {
+      off()
+      css.mockRestore()
+      meta.remove()
+      os.restore()
+    }
+  })
+  it('index.html has the place for it', () => {
+    expect(indexHtml).toMatch(/<meta name="theme-color" content="#[0-9a-f]{6}" \/>/)
+  })
+})
+
 describe('index.html: the pre-paint theme script', () => {
   const scripts = [...indexHtml.matchAll(/<script>([\s\S]*?)<\/script>/g)]
 

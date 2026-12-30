@@ -1,22 +1,13 @@
 import { api } from '../api/client'
 import {
   LOG_FETCH,
-  NO_CHECK,
-  NO_FILTERS,
   bytesText,
-  checkOptions,
-  checkTitle,
   diagnosticsFileName,
-  durationText,
-  exitWords,
   fetchDiagnostics,
   fetchDoctor,
-  filterLog,
-  healthHeadline,
   loadAtomLog,
   loadNewerAtomLog,
   loadOlderAtomLog,
-  localDay,
   mapAtomLogRow,
   mapDoctor,
   mapOpsInfo,
@@ -25,10 +16,8 @@ import {
   saveBlob,
   sortChecks,
   splitTicks,
-  stateTone,
-  stateWord,
 } from '../api/logs'
-import type { AtomLogEntry, DoctorReport } from '../api/logs'
+import type { AtomLogEntry } from '../api/logs'
 
 /** The body of a log row: the library's LedgerRow (sutra_app/library/atom.py:748-768), with the
  *  Record's `kind` and `schema_version` (library/base.py:104-105). */
@@ -100,7 +89,6 @@ function ledgerRow(seq: number, over: Partial<LiveAtomLogRow['body']> & { node?:
 }
 
 const refused = ledgerRow(1, { status: 'refused', goal: 'done', verify: null, attempt: 0, model: null, reason: "goal is banal ('done'): state the observable outcome" })
-const closed = ledgerRow(2, { attempt: 2 })
 const failed = ledgerRow(3, {
   status: 'verify_failed',
   goal: 'the brief becomes a charter that passes the stamp, or the owner is asked what is missing',
@@ -108,7 +96,6 @@ const failed = ledgerRow(3, {
   attempt: 2,
   reason: "verify failed: charter-stamp: Charter rejected: fewer than 3 'done when' criteria.",
 })
-const abandoned = ledgerRow(4, { status: 'abandoned', verify: null, reason: 'replaced: a newer turn opened on this node', node: 'web.audit' })
 
 const entry = (r: LiveAtomLogRow): AtomLogEntry => {
   const e = mapAtomLogRow(r)
@@ -167,52 +154,9 @@ describe('mapAtomLogRow', () => {
   })
 })
 
-describe('the log table helpers', () => {
-  const rows = [refused, closed, failed, abandoned].map(entry)
-
-  it('filters by state and by check, and "(none)" is a row that ran no check', () => {
-    expect(filterLog(rows, { ...NO_FILTERS, state: 'verify_failed' }).map((r) => r.seq)).toEqual([3])
-    expect(filterLog(rows, { ...NO_FILTERS, check: 'audience-split' }).map((r) => r.seq)).toEqual([2])
-    expect(filterLog(rows, { ...NO_FILTERS, check: NO_CHECK }).map((r) => r.seq)).toEqual([1, 4])
-    expect(filterLog(rows, NO_FILTERS)).toHaveLength(4)
-  })
-
-  it("filters by this computer's date, both ends included", () => {
-    const days = [0, 1, 2].map((d) => entry(ledgerRow(10 + d, { at: Date.UTC(2026, 10, 3 + d, 12) / 1000 })))
-    const middle = localDay(days[1].at as number)
-    expect(filterLog(days, { ...NO_FILTERS, from: middle }).map((r) => r.seq)).toEqual([11, 12])
-    expect(filterLog(days, { ...NO_FILTERS, to: middle }).map((r) => r.seq)).toEqual([10, 11])
-    expect(filterLog(days, { ...NO_FILTERS, from: middle, to: middle }).map((r) => r.seq)).toEqual([11])
-  })
-
-  it('offers the checks in the rows, sorted, then "(none)"', () => {
-    expect(checkOptions([failed, refused, closed].map(entry))).toEqual(['audience-split', 'charter-stamp', NO_CHECK])
-    expect(checkOptions([closed].map(entry))).toEqual(['audience-split'])
-  })
-
+describe('two reads of the log', () => {
   it('merges two loads by seq, once each, in seq order', () => {
     expect(mergeRows([3, 1].map((s) => entry(ledgerRow(s))), [2, 3, 4].map((s) => entry(ledgerRow(s)))).map((r) => r.seq)).toEqual([1, 2, 3, 4])
-  })
-
-  it('says each state in words with its colour family, and keeps an unknown word as sent', () => {
-    expect(['closed', 'verify_failed', 'abandoned', 'refused'].map((s) => [stateWord(s), stateTone(s)])).toEqual([
-      ['Closed', 'ok'],
-      ['Verify failed', 'fail'],
-      ['Abandoned', 'skip'],
-      ['Refused', 'warn'],
-    ])
-    expect(stateWord('half_done')).toBe('half done')
-  })
-
-  it("says a check's exit code in words (library/atom.py:46)", () => {
-    expect([0, 1, 97, 127, 3].map(exitWords)).toEqual([
-      'passed',
-      'failed (exit code 1)',
-      'failed: the pinned test changed since the atom opened',
-      'failed: the check could not run (its runner is missing)',
-      'failed (exit code 3)',
-    ])
-    expect(exitWords(null)).toBe('')
   })
 })
 
@@ -269,7 +213,7 @@ describe('mapOpsInfo', () => {
   })
 })
 
-describe('mapDoctor and the health words', () => {
+describe('mapDoctor', () => {
   const answer = {
     ok: false,
     summary: { ok: 11, warn: 1, fail: 1, skip: 1 },
@@ -303,23 +247,6 @@ describe('mapDoctor and the health words', () => {
     expect(sortChecks(mapDoctor(answer).checks).map((c) => c.id)).toEqual(['codex', 'env_file', 'python', 'claude', 'gh'])
   })
 
-  it('names a check titled by its bare id with the doctor title', () => {
-    expect(checkTitle({ id: 'claude', title: 'claude', status: 'ok', detail: '', fix: '' })).toBe('Claude Code CLI')
-    expect(checkTitle({ id: 'disk', title: 'disk', status: 'fail', detail: 'the check crashed', fix: 'report this' })).toBe('Free space')
-    expect(checkTitle({ id: 'python', title: 'Python', status: 'ok', detail: '', fix: '' })).toBe('Python')
-  })
-
-  it('heads the report with what failed, else what warns, else what passed', () => {
-    const with_ = (summary: DoctorReport['summary']): DoctorReport => ({ ...mapDoctor(answer), summary })
-    const idle = { checking: false, error: null }
-    expect(healthHeadline(with_({ ok: 11, warn: 1, fail: 1, skip: 1 }), idle)).toEqual({ tone: 'fail', text: '1 check failed' })
-    expect(healthHeadline(with_({ ok: 12, warn: 2, fail: 0, skip: 0 }), idle)).toEqual({ tone: 'warn', text: '2 warnings' })
-    expect(healthHeadline(with_({ ok: 14, warn: 0, fail: 0, skip: 0 }), idle)).toEqual({ tone: 'ok', text: 'All 14 checks passed' })
-    expect(healthHeadline(with_({ ok: 9, warn: 0, fail: 0, skip: 5 }), idle)).toEqual({ tone: 'ok', text: '9 passed, 5 skipped' })
-    expect(healthHeadline(null, { checking: true, error: null }).text).toBe('Checking health…')
-    expect(healthHeadline(null, { checking: false, error: 'x' }).text).toBe('Health unknown')
-  })
-
   it('marks the commands in a fix', () => {
     expect(splitTicks('run `codex login`, then `codex --version`')).toEqual([
       { code: false, text: 'run ' },
@@ -330,10 +257,9 @@ describe('mapDoctor and the health words', () => {
     expect(splitTicks('chmod 600 ~/.sutra-pro/.env')).toEqual([{ code: false, text: 'chmod 600 ~/.sutra-pro/.env' }])
   })
 
-  it('writes sizes and durations in words', () => {
+  it('writes sizes in words', () => {
     expect([512, 1310720, 42949672960].map(bytesText)).toEqual(['512 B', '1.3 MB', '40.0 GB'])
     expect(bytesText(null)).toBe('unknown')
-    expect([42, 600, 7380, 50 * 3600].map(durationText)).toEqual(['42 s', '10 min', '2 h 3 min', '2 days'])
   })
 })
 

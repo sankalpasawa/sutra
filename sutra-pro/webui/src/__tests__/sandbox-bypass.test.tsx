@@ -104,7 +104,7 @@ describe('turning it on is a question', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Run without the sandbox' }))
     const dialog = await screen.findByRole('dialog', { name: TITLE })
     expect(within(dialog).getByText(WARNING)).toBeInTheDocument()
-    expect(within(dialog).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Close', 'Yes, run without the sandbox', 'Cancel'])
+    expect(within(dialog).getAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Close', 'Cancel', 'Yes, run without the sandbox'])
     expect(calls()).toEqual([GET])
   })
 
@@ -199,14 +199,14 @@ describe('where the card is drawn', () => {
     expect(calls()).toEqual([GET, PUT])
   })
 
-  // mutation: EngineGroup drops `<SandboxCard />` (red: no switch in Settings > Engine)
-  it('in Settings > Engine, under its Sandbox heading', async () => {
+  // mutation: EnginePage drops `<SandboxState />` (red: no switch in Settings, Engine)
+  it('in Settings, Engine, in the part about safety', async () => {
     const h = await openSettings(settingsRoutes({ [GET]: j(SANDBOX_WIN_NEEDS_SETUP), [PUT]: j(withBypassOn(SANDBOX_WIN_NEEDS_SETUP)) }), '/settings?group=engine')
-    const group = document.getElementById('set-engine') as HTMLElement
-    expect(await within(group).findByRole('heading', { name: 'Sandbox' })).toBeInTheDocument()
-    fireEvent.click(await within(group).findByRole('button', { name: 'Run without the sandbox' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Safety/ }))
+    const safety = screen.getByRole('region', { name: /^Safety/ })
+    fireEvent.click(await within(safety).findByRole('button', { name: 'Run without the sandbox' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Yes, run without the sandbox' }))
-    expect(await within(group).findByText('Not fenced')).toBeInTheDocument()
+    expect(await within(safety).findByText('Not fenced')).toBeInTheDocument()
     expect(h.calls().filter((c) => c.url.startsWith('/api/engine/sandbox')).map((c) => `${c.method} ${c.url}`)).toEqual([GET, PUT])
     expect(h.unmatched()).toEqual([])
     await act(async () => undefined)

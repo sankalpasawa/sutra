@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { fetchAppInfo, fetchProviders, fetchUsage } from '../api/live'
 import { useTeamList } from './useTeamList'
-import type { AppInfo, ProviderStatus, Usage } from '../api/types'
 import {
   fetchAttentionPrefs,
   fetchConnectors,
@@ -14,8 +12,6 @@ import {
 import type { AttentionPrefs, ConnectorDetail, LimitsState, ModelsData, NotesData, RecurringTask, Team, Workdir } from '../api/settings'
 import { fetchEngineSettings } from '../api/engineSettings'
 import type { EngineSettings } from '../api/engineSettings'
-import { fetchAppearance } from '../api/appearance'
-import type { Appearance } from '../api/appearance'
 import { fetchUpdateSetting } from '../api/updates'
 import type { UpdateSetting } from '../api/updates'
 
@@ -160,39 +156,5 @@ export const useEngineSettings = (scope: string): LiveData<EngineSettings> => us
 /** GET /api/connectors/status: the Connectors group's richer provider detail (quota windows + plan + health). */
 export const useConnectors = (): LiveData<ConnectorDetail[]> => useLiveData(fetchConnectors)
 
-/** GET /api/appearance: the team avatar style (classic | illustrated). */
-export const useAppearance = (): LiveData<Appearance> => useLiveData(async () => ({ avatars: await fetchAppearance() }))
-
 /** GET /api/ops/update-setting: whether the app checks for updates by itself, and the last check. */
 export const useUpdateSetting = (): LiveData<UpdateSetting> => useLiveData(fetchUpdateSetting)
-
-/* ------------------------------------------------------------------ connectors, usage, about */
-
-export interface SettingsData {
-  /** null while loading, or when the read failed (`failed` says which). */
-  providers: ProviderStatus[] | null
-  usage: Usage | null
-  appInfo: AppInfo | null
-  failed: { providers: boolean; usage: boolean; appInfo: boolean }
-}
-
-const settled = <T>(s: Loaded<T>): T | null => (s.status === 'ready' ? s.data : null)
-
-/** Settings & logs data: providers (install + sign-in + today), usage totals and rows, and the app's own
- *  version/data location — the real /api/connectors/status, /api/usage, /api/health + /api/config. A failed read is
- *  said, never filled in. */
-export function useSettings(): SettingsData {
-  const providers = useLiveData(fetchProviders)
-  const usage = useLiveData(fetchUsage)
-  const appInfo = useLiveData(fetchAppInfo)
-  return {
-    providers: settled(providers.state),
-    usage: settled(usage.state),
-    appInfo: settled(appInfo.state),
-    failed: {
-      providers: providers.state.status === 'error',
-      usage: usage.state.status === 'error',
-      appInfo: appInfo.state.status === 'error',
-    },
-  }
-}

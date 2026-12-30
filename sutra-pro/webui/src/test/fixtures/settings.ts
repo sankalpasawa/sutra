@@ -139,9 +139,6 @@ export const wireConnectors: LiveProvider[] = [
   },
 ]
 
-/** GET /api/appearance. */
-export const wireAppearance = { version: 1, avatars: 'classic' }
-
 /** GET /api/ops/update-setting (a desktop build that is up to date, auto-check on). */
 export const wireUpdateSetting: LiveSetting = {
   auto: true,
@@ -237,6 +234,8 @@ const ENGINE_DEFAULTS: Record<string, EngineValue> = {
   memory_test_lessons: false,
   workspace: 'auto',
   builder_timeout: 600,
+  agent_max_files: 10000,
+  agent_max_bytes: 1000000000,
   parallel_builders: 3,
   workflow_templates: false,
   template_choice: true,

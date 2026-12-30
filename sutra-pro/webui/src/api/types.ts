@@ -204,28 +204,8 @@ export interface VaultNote {
   graph: GraphData
 }
 
-/* ---------------- settings & logs (usage, providers, app info) ---------------- */
+/* ---------------- settings & logs (usage, app info) ---------------- */
 
-export interface ProviderToday {
-  calls: number
-  tokens: number
-  usd: number
-}
-export interface ProviderHealth {
-  state: string
-  reason?: string | null
-}
-/** One AI connector (claude / codex) as /api/connectors/status reports it. */
-export interface ProviderStatus {
-  name: string
-  installed: boolean
-  version?: string | null
-  signedIn: boolean
-  method?: string
-  detail?: string
-  health: ProviderHealth
-  today: ProviderToday
-}
 export interface UsageTotals {
   calls: number
   usd: number | null

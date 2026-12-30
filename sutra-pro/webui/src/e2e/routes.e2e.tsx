@@ -26,7 +26,7 @@ const ROUTES: { path: string; feature: string; expect: RegExp }[] = [
   { path: '/library', feature: 'Library', expect: /Library/i },
   { path: '/vault', feature: 'Vault', expect: /Vault|note|document/i },
   { path: '/settings', feature: 'Settings & logs', expect: /Settings/i },
-  { path: '/logs', feature: 'Logs & diagnostics', expect: /Logs/i },
+  { path: '/logs', feature: 'Work log', expect: /Work log/i },
   { path: '/raw', feature: 'Raw AI chat debugger', expect: /Raw AI chat/i },
   { path: '/new', feature: 'New project', expect: /project/i },
   { path: '/chat/cs_org', feature: 'Chat page (org session)', expect: /./ },

@@ -287,19 +287,15 @@ afterEach(() => {
 })
 
 describe('Settings: System overview · Agent diagnostics', () => {
-  it('Settings has the link after About, and it goes to the diagnostics route', async () => {
+  it('the index of Settings leads to it as Run reports', async () => {
     stubFetch()
     render(
       <MemoryRouter initialEntries={['/settings']}>
         <SettingsScreen />
       </MemoryRouter>,
     )
-    const nav = screen.getByRole('navigation', { name: 'Settings groups' })
-    const items = Array.from(nav.querySelectorAll('button, a'))
-    const link = within(nav).getByRole('link', { name: /System overview · Agent diagnostics/ })
-    expect(items[items.length - 1]).toBe(link)
-    expect(items[items.length - 2].textContent).toBe('About')
-    expect(link.getAttribute('href')).toBe('/settings/diagnostics')
+    const nav = screen.getByRole('navigation', { name: 'Settings and logs' })
+    expect(within(nav).getByRole('link', { name: 'Run reports' }).getAttribute('href')).toBe('/settings/diagnostics')
     await flush()
   })
 

@@ -35,5 +35,25 @@
       "tokens_in": null,
       "tokens_out": null
     }
+  },
+  "/api/teams/folders": [],
+  "/api/ops/usage?period=month&include_stub=0": {
+    "period": "month",
+    "since": "2026-12-01T00:00:00Z",
+    "include_stub": false,
+    "totals": {
+      "calls": 0,
+      "usd": null,
+      "tokens_in": null,
+      "tokens_out": null,
+      "unpriced": 0
+    },
+    "providers": [],
+    "days": [],
+    "teams": [],
+    "functions": [],
+    "models": [],
+    "purposes": [],
+    "atoms": []
   }
 }

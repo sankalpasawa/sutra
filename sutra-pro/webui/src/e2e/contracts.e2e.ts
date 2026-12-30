@@ -10,7 +10,6 @@ import { E2E_ON } from './setup'
 
 import { ApiError, api } from '../api/client'
 import { fetchFileContent, fetchFiles } from '../api/projectContext'
-import { fetchAppearance } from '../api/appearance'
 import { fetchAgentCounters } from '../api/agentCounters'
 import { fetchAuditScores } from '../api/auditScores'
 import { fetchNeedsYou, fetchHeadsUp } from '../api/attention'
@@ -19,7 +18,7 @@ import { fetchEngineSettings, fetchUsdBudget } from '../api/engineSettings'
 import { mapChartNotes, mapOrgChartView, mapWorkflowGraph } from '../api/graph'
 import type { ChartNotesOut, ChartViewOut, GraphViewOut } from '../api/graph'
 import { fetchProjects, fetchVaultTree, fetchUsage, fetchAppInfo } from '../api/live'
-import { fetchOpsInfo, fetchDoctor, fetchConnectors } from '../api/logs'
+import { fetchOpsInfo, fetchDoctor } from '../api/logs'
 import { fetchSkills } from '../api/libraryItems'
 import { fetchOutputSettings } from '../api/output'
 import { fetchDepartments } from '../api/rawchat'
@@ -27,7 +26,7 @@ import { fetchRecipes } from '../api/recipes'
 import { fetchSectionsDoc } from '../api/sections'
 import { fetchTranscript, transcriptDownloadHref } from '../api/sessionFeed'
 import { fetchTeamState } from '../api/teamRun'
-import { fetchModels, fetchWorkdir, fetchLimits, fetchRecurring, fetchNotes } from '../api/settings'
+import { fetchConnectors, fetchModels, fetchWorkdir, fetchLimits, fetchRecurring, fetchNotes } from '../api/settings'
 import { fetchWelcome } from '../api/welcome'
 import { fetchWorkCount, fetchWorkPage, fetchWorkTags } from '../api/work'
 
@@ -67,7 +66,7 @@ const CASES: { feature: string; call: () => Promise<unknown> }[] = [
   { feature: 'Raw chat · departments', call: () => fetchDepartments() },
   { feature: 'Logs · app info', call: () => fetchOpsInfo() },
   { feature: 'Logs · doctor/health', call: () => fetchDoctor() },
-  { feature: 'Logs · connectors', call: () => fetchConnectors() },
+  { feature: 'Settings · the makers of models', call: () => fetchConnectors() },
   { feature: 'Settings · engine settings', call: () => fetchEngineSettings('') },
   { feature: 'Settings · models', call: () => fetchModels() },
   { feature: 'Settings · working folder', call: () => fetchWorkdir() },
@@ -75,7 +74,6 @@ const CASES: { feature: string; call: () => Promise<unknown> }[] = [
   { feature: 'Settings · recurring work', call: () => fetchRecurring() },
   { feature: 'Settings · notes', call: () => fetchNotes() },
   { feature: 'Settings · usage & cost', call: () => fetchUsage() },
-  { feature: 'Settings · avatars/appearance', call: () => fetchAppearance() },
   { feature: 'About · app version', call: () => fetchAppInfo() },
   // The session transcript: the exact record behind a chat (GET /api/chats/{sid}/transcript). The org chat may have no turn yet:
   // that is a 200 page with `source: "none"` and a reason, never an error. Reads only; it starts nothing and spends no quota.
