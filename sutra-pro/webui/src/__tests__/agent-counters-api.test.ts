@@ -25,12 +25,12 @@ function net(table: Parameters<typeof routeFetch>[0]): Harness {
 const MAPPED = {
   identity: { charterItems: 12, questions: 1, conflictsDecided: 0 },
   adaptation: { workflowsPlanned: 11, fixesProposed: 2, assumptions: 3 },
-  audit: { sentBack: 2 },
+  audit: { rounds: 3, sentBack: 2 },
 }
 const NULLS = {
   identity: { charterItems: null, questions: null, conflictsDecided: null },
   adaptation: { workflowsPlanned: null, fixesProposed: null, assumptions: null },
-  audit: { sentBack: null },
+  audit: { rounds: null, sentBack: null },
 }
 
 describe('the typed counts', () => {
@@ -41,7 +41,7 @@ describe('the typed counts', () => {
   it('a zero is a zero, and a field the server left out is null, never 0', () => {
     expect(mapAgentCounters({ identity: { charter_items: 0 }, adaptation: { workflows_planned: 3 } }).identity).toEqual({ charterItems: 0, questions: null, conflictsDecided: null })
     expect(mapAgentCounters({ identity: { charter_items: 0 }, adaptation: { workflows_planned: 3 } }).adaptation.workflowsPlanned).toBe(3)
-    expect(mapAgentCounters({ identity: { charter_items: 0 }, adaptation: { workflows_planned: 3 } }).audit).toEqual({ sentBack: null })
+    expect(mapAgentCounters({ identity: { charter_items: 0 }, adaptation: { workflows_planned: 3 } }).audit).toEqual({ rounds: null, sentBack: null })
   })
 
   it('a body that is not an object, or has no group, is all null', () => {

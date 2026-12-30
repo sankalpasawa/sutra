@@ -1,7 +1,7 @@
 /** What the function agents did, as counts the server reads back from the run's own files (D578). Reads only.
  *
  *    GET /api/agent-counters?dept=[&run=]     sutra_app/engine/api/agent_counters.py -> engine/agent_counters.py
- *        {identity: {charter_items, questions, conflicts_decided}, adaptation: {workflows_planned, fixes_proposed, assumptions}, audit: {sent_back}}
+ *        {identity: {charter_items, questions, conflicts_decided}, adaptation: {workflows_planned, fixes_proposed, assumptions}, audit: {rounds, sent_back}}
  *
  *  Priority and Coordination have none: their numbers (the budget and what was spent, the steps running, done and waiting) are drawn from the plan's own
  *  rows. A count the run's files do not hold is null and nothing is drawn for it (D550): never 0 for "unknown". A team with no run is a valid body of nulls. */
@@ -15,7 +15,8 @@ const count = (v: unknown): number | null => (typeof v === 'number' && Number.is
 export interface AgentCounters {
   identity: { charterItems: number | null; questions: number | null; conflictsDecided: number | null }
   adaptation: { workflowsPlanned: number | null; fixesProposed: number | null; assumptions: number | null }
-  audit: { sentBack: number | null }
+  /** `rounds`: how often the Reviewer judged the work of this run, without what it took over from an earlier one. */
+  audit: { rounds: number | null; sentBack: number | null }
 }
 
 /** The body, read as typed counts. A field the server did not send is null. Pure. */
@@ -27,7 +28,7 @@ export function mapAgentCounters(raw: unknown): AgentCounters {
   return {
     identity: { charterItems: count(id.charter_items), questions: count(id.questions), conflictsDecided: count(id.conflicts_decided) },
     adaptation: { workflowsPlanned: count(ad.workflows_planned), fixesProposed: count(ad.fixes_proposed), assumptions: count(ad.assumptions) },
-    audit: { sentBack: count(au.sent_back) },
+    audit: { rounds: count(au.rounds), sentBack: count(au.sent_back) },
   }
 }
 

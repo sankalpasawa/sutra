@@ -262,11 +262,13 @@ export interface RunDigest {
   status: string
   /** What the owner asked for. */
   brief: string
-  /** The checks code ran; null when the summary has no tally. */
+  /** `passed`, `failed` and `couldNotRun` count the steps by how each ended. `run` counts something else: the rows of receipts.jsonl, which are every check of
+   *  every try, and also a practice run or your yes. So a run in which everything passed has 26 and 369: never say the one "of" the other. null when the
+   *  summary has no tally. */
   checks: { run: number; passed: number; failed: number; couldNotRun: number } | null
   /** The necessary conditions; null when the run recorded none. */
   conditions: { met: number; total: number; warnings: number } | null
-  /** Each audit round: its cycle, the version it read and whether every item passed. */
+  /** Each audit round, also those of the run that this one goes on from: its cycle, the version it read and whether every item passed. */
   audits: Array<{ cycle: number | null; version: number | null; allPass: boolean; items: number }>
   /** The builds of the page or document the run kept. */
   versions: number

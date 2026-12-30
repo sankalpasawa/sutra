@@ -1,6 +1,6 @@
 /** The Result of a run that is no program: one file in the shape of what it is, several files, none, how each promise was checked, and the messages that wait
  *  for a yes. (A program's result: run-result-program.) */
-import { cleanup, fireEvent, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ResultView } from '../screens/team/result/ResultView'
 import { errorEnvelope, routeFetch } from '../test/liveHarness'
@@ -134,7 +134,7 @@ describe('what you asked for', () => {
 
   it('How it was checked: each promise with its proof, what was mended on the way, what the team decided, and the way back', async () => {
     const RECEIPTS = [false, true].map((pass, i) => JSON.stringify({ atom: 'W-1.a1', type: 'test-passed', check: 'the total is right', target: 'tests/test_sum.py', pass, attempt: i + 1, by: 'code', actual: '', evidence: '' })).join('\n')
-    const page = boot(list([]), { [read('receipts.jsonl')]: plain(RECEIPTS), [`GET /api/decisions?${D}`]: { decisions: [] }, [read('summary.json')]: gone }, given)
+    const page = boot(list([]), { [read('receipts.jsonl')]: plain(RECEIPTS), [`GET /api/decisions?${D}`]: { decisions: [] }, [read('summary.json')]: gone, [`GET /api/agent-counters?${D}`]: {} }, given)
     fireEvent.click(within(await about()).getByRole('button', { name: 'How it was checked' }))
     const table = await screen.findByRole('table', { name: 'What you asked for, and how it was proved' })
     expect(within(table).getAllByRole('row').slice(1).map((r) => r.textContent)).toEqual([expect.stringContaining('It opened in a browser.'), expect.stringContaining('Two rows have none.')])
@@ -143,6 +143,19 @@ describe('what you asked for', () => {
     expect(page.went).toEqual([{ side: 'workflow', of: 'W-1' }])
     fireEvent.click(screen.getByRole('button', { name: 'Back to the result' }))
     expect(await about()).toBeInTheDocument()
+  })
+
+  it.each([
+    [1, '1 round, the last one passed all'],
+    [0, null],
+    [null, null],
+  ])('How it was checked counts the reviews of this run, not those of the run it goes on from: %s', async (rounds, words) => {
+    const SUMMARY = JSON.stringify({ run: 'r', outcome: 'Done', audits: [false, false, true].map((all_pass, i) => ({ cycle: i + 1, version: i + 1, all_pass, verdicts: [] })) })
+    boot(list([]), { [read('receipts.jsonl')]: gone, [`GET /api/decisions?${D}`]: { decisions: [] }, [read('summary.json')]: plain(SUMMARY), [`GET /api/agent-counters?${D}`]: { audit: { rounds, sent_back: 0 } } }, given)
+    fireEvent.click(within(await about()).getByRole('button', { name: 'How it was checked' }))
+    if (words) return void expect(await screen.findByText(words)).toBeInTheDocument()
+    await waitFor(() => expect(h!.calls().some((c) => c.url.includes('agent-counters'))).toBe(true))
+    expect(screen.queryByText('Reviews')).toBeNull()
   })
 })
 

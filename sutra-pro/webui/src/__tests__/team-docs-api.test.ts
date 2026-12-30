@@ -189,6 +189,10 @@ describe('mapSummary', () => {
       versions: 3,
     })
   })
+  it('the steps and the rows of the receipts are two counts: a real run with 26 steps, all passed, has 369 rows', () => {
+    const real = mapSummary({ ...raw, verification: { passed: 26, failed: 0, escalated: 0, could_not_run: 0, checks_run: 369 } })!
+    expect(real.checks).toEqual({ run: 369, passed: 26, failed: 0, couldNotRun: 0 })
+  })
   it('a file that is not a summary (no run, no outcome) is null; a summary with no tallies has none', () => {
     expect(mapSummary({ outcome: 'x' })).toBeNull()
     expect(mapSummary(null)).toBeNull()

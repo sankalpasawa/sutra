@@ -32,12 +32,12 @@ export const QUIET_STATE = { status: 'idle', outcome: '', paused: null, chat: []
 export const NO_COUNTS = {
   identity: { charter_items: null, questions: null, conflicts_decided: null },
   adaptation: { workflows_planned: null, fixes_proposed: null, assumptions: null },
-  audit: { sent_back: null },
+  audit: { rounds: null, sent_back: null },
 }
 
 /** The counts of a run as the server writes them: a different number for every field, so one read as another shows. */
 export const COUNTS = {
   identity: { charter_items: 12, questions: 1, conflicts_decided: 0 },
   adaptation: { workflows_planned: 11, fixes_proposed: 2, assumptions: 3 },
-  audit: { sent_back: 2 },
+  audit: { rounds: 3, sent_back: 2 },
 }

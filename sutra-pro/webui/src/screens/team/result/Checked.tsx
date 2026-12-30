@@ -1,4 +1,5 @@
 import type { ReactElement, ReactNode } from 'react'
+import { fetchAgentCounters } from '../../../api/agentCounters'
 import { fetchDecisions } from '../../../api/runPanels'
 import { fetchReceipts, fetchRunSummary, fixesOf } from '../../../api/teamDocs'
 import { Button } from '../../../components/ui/Button'
@@ -22,7 +23,8 @@ const COLS = [
 export function Checked({ back, onBack }: { back: string; onBack: () => void }): ReactElement {
   const { deptId, run, state, nest, go } = useRun()
   const { read } = useRead(async () => {
-    const [receipts, decided, summary] = await Promise.all([fetchReceipts(deptId, run, run ?? state.runId), fetchDecisions(deptId, run).catch(() => []), fetchRunSummary(deptId, run)])
+    const [receipts, decided, summary, rounds] = await Promise.all([fetchReceipts(deptId, run, run ?? state.runId), fetchDecisions(deptId, run).catch(() => []), fetchRunSummary(deptId, run), fetchAgentCounters(deptId, run).then((c) => c.audit.rounds, () => null)])
+    if (summary) summary.audits = rounds ? summary.audits.slice(-rounds) : [] // the summary names the rounds of the run before as well
     return { fixes: receipts ? fixesOf(receipts) : [], decided, summary }
   }, `${deptId}|${run ?? ''}|${stampOf(state)}`)
   const promises = promisesOf(state), judged = promises.filter((p) => p.word !== ''), not = promises.filter((p) => p.word === '')
