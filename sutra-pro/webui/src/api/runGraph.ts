@@ -20,8 +20,6 @@ export type RunGraphEdge =
   | { type: 'conflict'; a: string; b: string; why: string }
 
 export interface RunWave {
-  wave: number
-  members: string[]
   rounds: number
   seconds: number
   builderSeconds: number
@@ -31,12 +29,11 @@ export interface RunWave {
 export interface RunGraph {
   nodes: RunGraphNode[]
   edges: RunGraphEdge[]
-  cycles: string[][]
   /** How many builders the run lets work at the same time (1: one at a time). */
   cap: number
   waves: RunWave[]
-  /** The wave building now (its members and the ones whose calls run), while it runs; null otherwise. */
-  live: { wave: number; members: string[]; running: string[] } | null
+  /** The workflows whose calls run in the wave that is built now; null when none is. */
+  live: { running: string[] } | null
 }
 
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {})
@@ -65,8 +62,6 @@ export function parseRunGraph(raw: unknown): RunGraph | null {
     else if (e.type === 'conflict' && str(e.a) && str(e.b)) edges.push({ type: 'conflict', a: str(e.a), b: str(e.b), why: str(e.why) })
   }
   const waves: RunWave[] = (Array.isArray(d.waves) ? d.waves.map(obj) : []).map((w) => ({
-    wave: num(w.wave),
-    members: strs(w.members),
     rounds: num(w.rounds),
     seconds: num(w.seconds),
     builderSeconds: num(w.builder_seconds),
@@ -75,10 +70,9 @@ export function parseRunGraph(raw: unknown): RunGraph | null {
   return {
     nodes,
     edges,
-    cycles: Array.isArray(d.cycles) ? d.cycles.map(strs) : [],
     cap: Math.max(1, num(d.cap, 1)),
     waves,
-    live: d.live && typeof d.live === 'object' ? { wave: num(obj(d.live).wave), members: strs(obj(d.live).members), running: strs(obj(d.live).running) } : null,
+    live: d.live && typeof d.live === 'object' ? { running: strs(obj(d.live).running) } : null,
   }
 }
 

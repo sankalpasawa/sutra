@@ -51,7 +51,6 @@ export interface SharedStatus {
   afterRun: boolean
   sent: SentRun[]
   connected: boolean
-  repo: string
   lastSynced: string | null
   lastOk: string | null
   commit: string | null
@@ -72,7 +71,6 @@ export interface ShareSeen {
   name: string
   version: number | null
   digest: string
-  already: number | null
   /** Every file that goes, with its text; the text is null while the check has a finding. */
   files: Array<{ path: string; bytes: number | null; text: string | null }>
   leftOut: string[]
@@ -138,7 +136,6 @@ export function mapStatus(raw: unknown): SharedStatus {
     afterRun: s.after_run === true,
     sent,
     connected: s.connected === true,
-    repo: str(s.repo),
     lastSynced: typeof s.last_synced === 'string' && s.last_synced ? s.last_synced : null,
     lastOk: typeof s.last_ok === 'string' && s.last_ok ? s.last_ok : null,
     commit: typeof s.commit === 'string' && s.commit ? s.commit : null,
@@ -165,7 +162,6 @@ export function mapShareCheck(raw: unknown): ShareSeen {
     name: str(s.name),
     version: int(s.version),
     digest: str(s.digest),
-    already: int(s.already),
     files,
     leftOut,
     findings,

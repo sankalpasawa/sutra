@@ -60,7 +60,7 @@ describe('createLiveIntake — ordering, dedup, gaps and snapshot', () => {
     intake.push(frame(3, 'turn.done', { message_id_reply: 99 })) // gap → buffered, terminal
     const actions = intake.applySnapshot({ live: false, last_reply_id: 99, last_attempt_no: 1 })
     expect(actions.some((a) => a.type === 'event' && a.ev.type === 'turn.done')).toBe(true)
-    expect(actions.at(-1)).toEqual({ type: 'snapshot.none', lastReplyId: 99, lastAttemptNo: 1 })
+    expect(actions.at(-1)).toEqual({ type: 'snapshot.none' })
   })
 })
 
@@ -113,7 +113,6 @@ describe('applyLiveAction — the live-turn reducer', () => {
         seq: 4,
         provider: 'claude',
         model: 'opus',
-        streamMode: '',
         elapsedMs: 10,
         idleLimitS: null,
         blocks: [{ id: 'b1', type: 'text', kind: 'other', name: '', status: 'open', text: 'hi', title: '', target: '', isError: false, truncated: false }],
@@ -121,6 +120,6 @@ describe('applyLiveAction — the live-turn reducer', () => {
       },
     })
     expect(seeded?.blocks[0].text).toBe('hi')
-    expect(applyLiveAction(seeded, { type: 'snapshot.none', lastReplyId: 9, lastAttemptNo: 1 })).toBeNull()
+    expect(applyLiveAction(seeded, { type: 'snapshot.none' })).toBeNull()
   })
 })

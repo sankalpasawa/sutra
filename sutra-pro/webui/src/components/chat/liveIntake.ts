@@ -93,7 +93,6 @@ export interface LiveSnapshot {
   seq: number
   provider: string
   model: string
-  streamMode: string
   elapsedMs: number
   idleLimitS: number | null
   blocks: LiveSnapshotBlock[]
@@ -104,7 +103,7 @@ export type IntakeAction =
   | { type: 'event'; ev: LiveEvent }
   | { type: 'gap'; reason: string }
   | { type: 'snapshot'; snap: LiveSnapshot }
-  | { type: 'snapshot.none'; lastReplyId: number | null; lastAttemptNo: number | null }
+  | { type: 'snapshot.none' }
   | { type: 'unsupported'; version: number | null }
   | { type: 'partial'; sid: string; messageId: number | null; delta: string; cumulative: boolean; reset: boolean; done: boolean; who?: string; tool?: string }
 
@@ -118,9 +117,9 @@ function payloadOf(type: string, p: Record<string, unknown>): Record<string, unk
     case 'turn.accepted':
       return { clientId: str(o.client_id, 64), attemptNo: int(o.attempt_no) ?? 1 }
     case 'turn.connecting':
-      return { provider: str(o.provider, 40), model: str(o.model, 100), streamMode: str(o.stream_mode, 20) }
+      return { provider: str(o.provider, 40), model: str(o.model, 100) }
     case 'turn.started':
-      return { provider: str(o.provider, 40), model: str(o.model, 100), streamMode: str(o.stream_mode, 20), idleLimitS: fin(o.idle_limit_s) }
+      return { provider: str(o.provider, 40), model: str(o.model, 100), idleLimitS: fin(o.idle_limit_s) }
     case 'attempt.failed':
       return { provider: str(o.provider, 40), code: str(o.code, 60), reason: str(o.reason, LIMITS.short), action: str(o.action, 40), delayS: fin(o.delay_s), nextProvider: str(o.next_provider, 40) }
     case 'attempt.restart':
@@ -184,7 +183,7 @@ export interface LiveIntake {
   applySnapshot(snap: unknown): IntakeAction[]
   failSnapshot(): void
   reset(): void
-  state(): { buffering: boolean; generations: number; buffered: number }
+  state(): { buffering: boolean }
 }
 
 /** The intake of ONE chat: per generation it remembers the last seq it let through, per block how
@@ -279,7 +278,7 @@ export function createLiveIntake(sid: string): LiveIntake {
           advance(ev)
           out.push({ type: 'event', ev })
         })
-      out.push({ type: 'snapshot.none', lastReplyId: int(snap.last_reply_id), lastAttemptNo: int(snap.last_attempt_no) })
+      out.push({ type: 'snapshot.none' })
       return out
     }
     const gen = str(snap.generation_id, 64)
@@ -324,7 +323,6 @@ export function createLiveIntake(sid: string): LiveIntake {
       seq,
       provider: str(snap.provider, 40),
       model: str(snap.model, 100),
-      streamMode: str(snap.stream_mode, 20),
       elapsedMs: fin(snap.elapsed_ms) ?? 0,
       idleLimitS: fin(snap.idle_limit_s),
       blocks,
@@ -360,7 +358,7 @@ export function createLiveIntake(sid: string): LiveIntake {
       buffer = null
       versionNoted = false
     },
-    state: () => ({ buffering: buffer !== null, generations: gens.size, buffered: buffer === null ? 0 : buffer.length }),
+    state: () => ({ buffering: buffer !== null }),
   }
 }
 

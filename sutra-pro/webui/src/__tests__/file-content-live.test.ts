@@ -49,7 +49,6 @@ describe('fetchFileContent', () => {
       text: '# Brief\n\nOne screen.',
       chars: 20,
       truncated: false,
-      maxBytes: 1_000_000,
     })
   })
 

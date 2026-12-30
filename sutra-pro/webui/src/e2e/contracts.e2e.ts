@@ -160,7 +160,6 @@ describe.skipIf(!E2E_ON)('E2E contract gate — the migrated UI against a live b
       expect(got.id).toBe(readable.id)
       expect(typeof got.text).toBe('string')
       expect(typeof got.truncated).toBe('boolean')
-      expect(got.maxBytes).toBeGreaterThan(0)
       return
     }
     const dept = teams[0]?.id

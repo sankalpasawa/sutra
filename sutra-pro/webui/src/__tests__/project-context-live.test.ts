@@ -60,11 +60,11 @@ describe('mappers (snake_case wire -> camelCase UI)', () => {
     expect(v.files[0]).toEqual({ id: 'pf_000000000001', name: 'brief.md', kind: 'text', size: 2048, chars: 1860, enabled: true, addedAt: '2026-11-02T10:00:00Z', referenceOnly: false })
     expect(v.files[1].referenceOnly).toBe(true) // reference_only -> referenceOnly
     expect(v.mode).toBe('whole')
-    expect(v.limits).toEqual({ maxFiles: 50, maxBytes: 20971520, maxChars: 400000, instructionsChars: 4000, memoryEntries: 30, entryChars: 300, wholeChars: 50000 })
+    expect(v.limits).toEqual({ maxFiles: 50, maxChars: 400000, entryChars: 300 })
   })
 
   it('maps instructions incl. updated_at and max_chars', () => {
-    expect(mapInstructions(RAW_INSTR)).toEqual({ text: 'Keep it plain.', rev: 'abc123', updatedAt: '2026-11-02T10:10:00Z', maxChars: 4000 })
+    expect(mapInstructions(RAW_INSTR)).toEqual({ text: 'Keep it plain.', rev: 'abc123', maxChars: 4000 })
   })
 
   it('maps memory entries (newest-first order preserved) and caps', () => {
@@ -80,9 +80,6 @@ describe('mappers (snake_case wire -> camelCase UI)', () => {
     expect(c.off).toBe(false)
     expect(c.chatStable).toBe('Project: Pulse')
     expect(c.runBlock).toBe('Run block')
-    expect(c.filesUsed).toEqual(['brief.md'])
-    expect(c.filesTotal).toBe(2)
-    expect(c.memoryOn).toBe(true)
     expect(c.sizes).toEqual({ chatStable: 14, chatContext: 0, runBlock: 9 })
     expect(c.parts[0]).toEqual({ name: 'brief.md', chars: 1860, cut: false, mode: 'whole' })
   })

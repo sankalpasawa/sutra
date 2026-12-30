@@ -181,7 +181,7 @@ describe('mapSummary', () => {
       status: 'done',
       brief: 'Build an agent',
       checks: { couldNotRun: 2 },
-      conditions: { met: 4, total: 5, warnings: 1 },
+      conditions: { met: 4, total: 5 },
       audits: [
         { cycle: 1, version: 1, allPass: false, items: 2 },
         { cycle: 2, version: 2, allPass: true, items: 3 },

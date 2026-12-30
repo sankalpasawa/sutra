@@ -19,17 +19,9 @@ export interface RuleOut {
   tag: RuleTag
   text: string
 }
-export interface PackOut {
-  id: string
-  name: string
-  use_case: string
-  fits: string
-  lines: Array<{ function: string; tag: string; text: string }>
-}
 export interface TeamRulesOut {
   dept_id: string
   rules: RuleOut[]
-  pack: PackOut | null
   declined: string[]
   rev: string
   max_rules: number
@@ -39,7 +31,6 @@ export interface TeamRulesOut {
 export interface TeamRulesView {
   deptId: string
   rules: RuleOut[]
-  pack: { id: string; name: string } | null
   rev: string
   maxRules: number
   maxChars: number
@@ -52,7 +43,6 @@ export function mapRules(out: TeamRulesOut): TeamRulesView {
   return {
     deptId: out?.dept_id ?? '',
     rules: rules.map((r) => ({ tag: RULE_TAGS.find((t) => t === r.tag) ?? 'always', text: String(r.text ?? '') })),
-    pack: out?.pack ? { id: out.pack.id, name: out.pack.name } : null,
     rev: out?.rev ?? '',
     maxRules,
     maxChars: typeof out?.max_chars === 'number' ? out.max_chars : 2000,

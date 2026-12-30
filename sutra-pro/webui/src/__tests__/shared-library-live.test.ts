@@ -31,7 +31,6 @@ describe('mapStatus', () => {
   it('maps the record and counts, dropping an item whose state the UI does not know', () => {
     const s = mapStatus(STATUS)
     expect(s.connected).toBe(true)
-    expect(s.repo).toBe('github.com/acme/shared')
     expect(s.counts).toEqual({ taken: 4, shared: 1, refused: 1 })
     expect(s.items.map((i) => i.state)).toEqual(['taken', 'refused'])
     expect(s.items[0]).toMatchObject({ name: 'Launch brief', version: 2, author: 'mina' })
@@ -51,7 +50,6 @@ describe('mapShareCheck / mapShareSent', () => {
     name: 'csv-tidy',
     version: 1,
     digest: 'deadbeef',
-    already: null,
     left_out: ['secrets.env'],
     files: [{ path: 'main.py', bytes: 2600 }, { nope: true }],
     findings: [{ file: 'main.py', line: 12, words: 'A link was found.' }, { words: 'A key was found.' }],
@@ -134,7 +132,7 @@ describe('useSharedLibrary in the served app', () => {
     const { result } = renderHook(() => useSharedLibrary('web'))
     expect(result.current.status).toBe('loading')
     await waitFor(() => expect(result.current.status).toBe('ready'))
-    if (result.current.status === 'ready') expect(result.current.data.repo).toBe('github.com/acme/shared')
+    if (result.current.status === 'ready') expect(result.current.data.connected).toBe(true)
   })
 
   it('replaces the status when Sync answers', async () => {

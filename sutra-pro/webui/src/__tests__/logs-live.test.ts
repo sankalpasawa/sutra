@@ -100,13 +100,11 @@ describe('mapAtomLogRow', () => {
       at: Date.parse(failed.ts),
       goal: 'the brief becomes a charter that passes the stamp, or the owner is asked what is missing',
       check: 'charter-stamp',
-      exitCode: 1,
       attempt: 2,
       model: 'sonnet',
       effort: null,
       touches: [],
       relevance: null,
-      relevanceSource: null,
       reason: "verify failed: charter-stamp: Charter rejected: fewer than 3 'done when' criteria.",
       departmentId: 'web',
       sessionId: 'a810960e61',
@@ -116,7 +114,7 @@ describe('mapAtomLogRow', () => {
   })
 
   it('a refused row ran no check and used no try', () => {
-    expect(entry(refused)).toMatchObject({ status: 'refused', check: null, exitCode: null, attempt: 0, model: null })
+    expect(entry(refused)).toMatchObject({ status: 'refused', check: null, attempt: 0, model: null })
   })
 
   it('drops a row without a usable seq', () => {

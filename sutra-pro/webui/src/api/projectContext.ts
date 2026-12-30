@@ -45,16 +45,11 @@ interface RawFileContent {
   text: string
   chars: number
   truncated: boolean
-  max_bytes: number
 }
 interface RawLimits {
   max_files: number
-  max_bytes: number
   max_chars: number
-  instructions_chars: number
-  memory_entries: number
   entry_chars: number
-  whole_chars: number
 }
 interface RawFiles {
   files: RawFile[]
@@ -65,7 +60,6 @@ interface RawFiles {
 interface RawInstructions {
   text: string
   rev: string
-  updated_at: string | null
   max_chars: number
 }
 interface RawEntry {
@@ -97,9 +91,6 @@ interface RawContext {
   chat_context: string
   run_block: string
   parts: RawPart[]
-  files_used: string[]
-  files_total: number
-  memory_on: boolean
   sizes: { chat_stable: number; chat_context: number; run_block: number }
 }
 
@@ -128,18 +119,13 @@ export interface FileContent {
   text: string
   /** characters of `text` (what is shown), not of the whole file */
   chars: number
-  /** `text` is the file's opening only: everything past `maxBytes` was left out */
+  /** `text` is the file's opening only: the rest was left out */
   truncated: boolean
-  maxBytes: number
 }
 export interface FilesLimits {
   maxFiles: number
-  maxBytes: number
   maxChars: number
-  instructionsChars: number
-  memoryEntries: number
   entryChars: number
-  wholeChars: number
 }
 /** How the enabled files reach a chat (FR-10). */
 export type FilesMode = 'whole' | 'excerpts' | 'none' | string
@@ -153,7 +139,6 @@ export interface Instructions {
   text: string
   /** content hash — sent back on save so a stale write is refused (409) */
   rev: string
-  updatedAt: string | null
   maxChars: number
 }
 export type EntrySource = 'run' | 'chat' | 'owner' | 'history' | string
@@ -187,9 +172,6 @@ export interface ContextPreview {
   chatContext: string
   runBlock: string
   parts: ContextPart[]
-  filesUsed: string[]
-  filesTotal: number
-  memoryOn: boolean
   sizes: { chatStable: number; chatContext: number; runBlock: number }
 }
 
@@ -217,7 +199,6 @@ export function mapFileContent(r: RawFileContent): FileContent {
     text: r.text ?? '',
     chars: r.chars ?? (r.text ?? '').length,
     truncated: r.truncated === true,
-    maxBytes: r.max_bytes,
   }
 }
 
@@ -229,18 +210,14 @@ export function mapFiles(r: RawFiles): FilesView {
     mode: r.mode,
     limits: {
       maxFiles: l.max_files,
-      maxBytes: l.max_bytes,
       maxChars: l.max_chars,
-      instructionsChars: l.instructions_chars,
-      memoryEntries: l.memory_entries,
       entryChars: l.entry_chars,
-      wholeChars: l.whole_chars,
     },
   }
 }
 
 export function mapInstructions(r: RawInstructions): Instructions {
-  return { text: r.text, rev: r.rev, updatedAt: r.updated_at, maxChars: r.max_chars }
+  return { text: r.text, rev: r.rev, maxChars: r.max_chars }
 }
 
 export function mapEntry(e: RawEntry): MemoryEntry {
@@ -265,9 +242,6 @@ export function mapContext(r: RawContext): ContextPreview {
     chatContext: r.chat_context,
     runBlock: r.run_block,
     parts: (r.parts ?? []).map((p) => ({ name: p.name, chars: p.chars, cut: p.cut, mode: p.mode })),
-    filesUsed: r.files_used ?? [],
-    filesTotal: r.files_total,
-    memoryOn: r.memory_on,
     sizes: {
       chatStable: r.sizes?.chat_stable ?? 0,
       chatContext: r.sizes?.chat_context ?? 0,

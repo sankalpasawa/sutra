@@ -18,7 +18,6 @@ describe('team rules', () => {
   it('maps the wire into a view with a fullness flag', () => {
     const v = mapRules(teamRulesFixture('web'))
     expect(v.rules).toHaveLength(2)
-    expect(v.pack?.name).toBe('Money movement')
     expect(v.full).toBe(false)
   })
   it('GET /api/departments/{id}/rules', async () => {

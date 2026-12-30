@@ -89,8 +89,6 @@ export interface SkillTrial {
   /** How many builds used the version shown, and how many of those passed (the totals above count the whole trial). */
   versionUsed: number
   versionPassed: number
-  /** The version a build kept for the test was given (it can be older than the version tested); null when not ready. */
-  replayVersion: number | null
   /** The name of the workflow whose kept build the test runs again; null when not ready or not sent. */
   replayWorkflow: string | null
   /** The shell the test command is written for ("PowerShell" on Windows); null when the server sent none. */
@@ -274,7 +272,6 @@ function trialOf(raw: WireItem): SkillTrial | null {
     waiting: raw.status === 'provisional' && raw.ready !== true ? text(raw.waiting) || null : null,
     versionUsed: Math.min(whole(raw.version_used, used), used),
     versionPassed: Math.min(whole(raw.version_passed, 0), whole(raw.version_used, used)),
-    replayVersion: raw.ready === true && whole(raw.replay_version, 0) >= 1 ? whole(raw.replay_version, 0) : null,
     replayWorkflow: raw.ready === true ? text(raw.replay_workflow) || null : null,
     testShell: raw.ready === true ? text(raw.test_shell) || null : null,
   }

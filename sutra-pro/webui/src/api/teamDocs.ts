@@ -266,7 +266,7 @@ export interface RunDigest {
    *  `passed` counts steps, `checks_run` the rows of receipts.jsonl (each check of each try, a practice run, your yes), 26 and 369 in a run where all passed. */
   checks: { couldNotRun: number } | null
   /** The necessary conditions; null when the run recorded none. */
-  conditions: { met: number; total: number; warnings: number } | null
+  conditions: { met: number; total: number } | null
   /** Each audit round, also those of the run that this one goes on from: its cycle, the version it read and whether every item passed. */
   audits: Array<{ cycle: number | null; version: number | null; allPass: boolean; items: number }>
   /** The builds of the page or document the run kept. */
@@ -285,7 +285,7 @@ export function mapSummary(raw: unknown): RunDigest | null {
     status: str(raw.status),
     brief: str(raw.brief),
     checks: v ? { couldNotRun: num(v.could_not_run) } : null,
-    conditions: c ? { met: num(c.met), total: num(c.total), warnings: num(c.warnings) } : null,
+    conditions: c ? { met: num(c.met), total: num(c.total) } : null,
     audits: (Array.isArray(raw.audits) ? raw.audits : []).flatMap((a) =>
       isObj(a) && typeof a.all_pass === 'boolean' ? [{ cycle: nul(a.cycle), version: nul(a.version), allPass: a.all_pass, items: Array.isArray(a.verdicts) ? a.verdicts.length : 0 }] : [],
     ),

@@ -42,14 +42,12 @@ export interface AtomLogEntry {
   goal: string
   /** the check that decided the row (`verify.template`), null when none ran */
   check: string | null
-  exitCode: number | null
   /** close attempts used, 0 to 3 */
   attempt: number | null
   model: string | null
   effort: string | null
   touches: string[]
   relevance: string | null
-  relevanceSource: string | null
   reason: string | null
   departmentId: string | null
   sessionId: string | null
@@ -91,13 +89,11 @@ export function mapAtomLogRow(raw: unknown): AtomLogEntry | null {
     at,
     goal: text(body.goal) ?? '',
     check: verify ? text(verify.template) : null,
-    exitCode: verify ? num(verify.exit_code) : null,
     attempt: num(body.attempt),
     model: text(body.model),
     effort: text(body.effort),
     touches: texts(body.touches),
     relevance: text(body.relevance),
-    relevanceSource: text(body.relevance_source),
     reason: text(body.reason),
     departmentId: text(body.department_id),
     sessionId: text(body.session_id),

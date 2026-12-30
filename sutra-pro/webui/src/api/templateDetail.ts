@@ -103,7 +103,6 @@ export interface TemplateDetail {
   origin: LibraryOrigin
   version: number
   latest: number
-  business: string | null
   description: string | null
   /** D819: when a workflow should use it (the generator's line), and the part of the goal it builds. */
   useWhen: string | null
@@ -121,8 +120,6 @@ export interface TemplateDetail {
   versions: TemplateVersionRow[]
   uses: TemplateUse[]
   usesTotal: number
-  /** Other templates of the same name (their `family`), when there are any: the page then says which one it shows. */
-  sameName: string[]
 }
 
 type Raw = Record<string, unknown>
@@ -153,7 +150,6 @@ export function mapTemplateDetail(raw: unknown): TemplateDetail {
     origin: origin(r.origin),
     version: whole(r.version, 1),
     latest: whole(r.latest, whole(r.version, 1)),
-    business: opt(r.business),
     description: opt(r.description),
     useWhen: opt(r.use_when),
     missing: opt(r.missing),
@@ -238,7 +234,6 @@ export function mapTemplateDetail(raw: unknown): TemplateDetail {
       ]
     }),
     usesTotal: whole(r.uses_total, list(r.uses).length),
-    sameName: strings(r.same_name),
   }
 }
 
