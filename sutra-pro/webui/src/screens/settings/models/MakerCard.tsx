@@ -2,6 +2,8 @@ import { useState } from 'react'
 import type { ReactElement } from 'react'
 import { CLI_PATH_REFUSED, saveCliPath, TEST_REFUSED, testConnector } from '../../../api/connectors'
 import { failureWords } from '../../../api/settings'
+import { CLAUDE_PAGE } from '../../../api/cliSetup'
+import type { SetupProviderInfo } from '../../../api/cliSetup'
 import type { TestResult } from '../../../api/connectors'
 import { Button, IconButton } from '../../../components/ui/Button'
 import { Meter } from '../../../components/ui/controls'
@@ -12,6 +14,7 @@ import { useCodexSignIn } from '../../../hooks/useCodexSignIn'
 import { useWriter } from '../../../hooks/useSettings'
 import type { CliSetupState } from '../../../hooks/useCliSetup'
 import { exampleProgram } from '../../../lib/paths'
+import { clock } from '../../../lib/when'
 import { problemOf, Said } from '../pieces'
 import { againWords, makerState, percentOf, SHORT } from './modelWords'
 import type { Maker } from './modelWords'
@@ -110,9 +113,15 @@ export function MakerCard({ maker, setup, needed, onChanged }: { maker: Maker; s
   const asking = device.phase === 'pending' && device.start !== null
   // a second model that nobody asked for is no fault: say that it can wait
   const sub = !maker.installed && !running && !needed ? `${text} You do not need it: it can step in when ${SHORT[maker.name === 'claude' ? 'codex' : 'claude']} cannot.` : text
-  const again = (): void => {
-    setup.recheck()
+  const lookAgain = async (): Promise<SetupProviderInfo | null> => {
     onChanged()
+    return (await setup.recheck())?.providers.find((p) => p.name === maker.name) ?? null
+  }
+  const again = async (): Promise<void> => {
+    const now = await lookAgain()
+    if (!now) return w.say('error', 'It could not look now. Check that Sutra Pro is still running, then try again.')
+    const same = now.installed === maker.installed && now.signedIn === maker.signedIn && (!now.installed || now.path === (maker.setup?.path ?? ''))
+    w.say('ok', `Looked at ${clock(Date.now() / 1000)}${same ? ', nothing new.' : now.installed ? `, and found ${maker.label}.` : `. ${maker.label} is not here any more.`}`)
   }
   const test = (): void => {
     void w.run(
@@ -168,7 +177,7 @@ export function MakerCard({ maker, setup, needed, onChanged }: { maker: Maker; s
             width={300}
             items={[
               maker.installed && maker.detail?.version ? { label: `Version ${maker.detail.version}`, sub: maker.path, icon: 'info', off: maker.path || 'the program file is not known' } : null,
-              { label: 'Look for it again', icon: 'refresh', onPick: again },
+              { label: 'Look for it again', icon: 'refresh', onPick: () => void again() },
               { label: 'Choose another program file', icon: 'file', onPick: () => setChoosing(true) },
             ]}
             trigger={(p) => <IconButton {...p} icon="more" label={`More about ${maker.label}`} title="Version, program file" />}
@@ -182,7 +191,7 @@ export function MakerCard({ maker, setup, needed, onChanged }: { maker: Maker; s
           <SignInLine url={device.start.url} code={device.start.code} />
         </ol>
       )}
-      {!there && !canInstall && maker.setup?.blocker && !maker.installed && <p className="k-t13 k-m">{maker.setup.blocker}</p>}
+      {!there && !canInstall && maker.setup?.blocker && !maker.installed && <p className="k-t13 k-m">{maker.setup.blocker}{maker.name === 'claude' && ' '}{maker.name === 'claude' && <a className="k-lk blue" href={CLAUDE_PAGE} target="_blank" rel="noreferrer noopener">Get it from claude.com</a>}</p>}
       {(problemOf(w.note) || (device.note && !asking)) && (
         <p className="k-t13 k-bad" role="alert">
           {problemOf(w.note) ?? device.note}
@@ -195,7 +204,7 @@ export function MakerCard({ maker, setup, needed, onChanged }: { maker: Maker; s
           onClose={() => setChoosing(false)}
           onDone={(said) => {
             w.say('ok', said)
-            again()
+            void lookAgain()
           }}
         />
       )}

@@ -18,7 +18,8 @@ export interface CliSetupState {
   busy: boolean
   begin: (p: SetupProvider) => void
   stop: (jobId: string) => void
-  recheck: () => void
+  /** Looks for the programs again; null when that could not be read. */
+  recheck: () => Promise<SetupStatus | null>
 }
 
 const REFUSED: Partial<Record<number, string>> = {
@@ -124,7 +125,10 @@ export function useCliSetup(): CliSetupState {
 
   const recheck = useCallback(() => {
     setNote('')
-    void read(true).then(adopt)
+    return read(true).then((s) => {
+      adopt(s)
+      return s
+    })
   }, [read, adopt])
 
   return { status, failed, running: anyRunning(status) && !lost, note, busy, begin, stop, recheck }

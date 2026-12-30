@@ -19,13 +19,16 @@ A job is a list of steps, each `pending | running | done | failed | skipped | wa
               in bins.json because its folder is not one an installer is known to use
     sign_in   Claude: `claude auth login` (opens the browser itself); Codex: the device sign-in Sutra already runs (link and code shown).
               State `waiting` until the owner finishes; skipped when already signed in
-    verify    `connector status` again: the command runs and says it is signed in
+    verify    `connector status` again: the command runs and says it is signed in. No model is asked, so it costs nothing
+
+What went wrong is told in a plain sentence (`Job.reason`); what the program or the network said about it goes to the app's log.
 
 What it never does: ask for a password or a key (D7), run anything the owner did not start with the button, install without the owner's
 yes (the page asks first), or touch the owner's shell files. Every command is a fixed argv, never a shell string built from input.
 """
 from __future__ import annotations
 
+import logging
 import os
 import re
 import shutil
@@ -47,6 +50,8 @@ from .discover import find_cli, use_cli
 from .errors import ConnectorError
 
 __all__ = ["CliSetup", "Job", "Step", "INSTALL_URLS", "SetupError"]
+
+log = logging.getLogger("sutra_app.connectors.cli_setup")
 
 INSTALL_URLS = {"claude": "https://claude.ai/install.sh", "claude_windows": "https://claude.ai/install.ps1"}
 # The variables a Windows installer needs and nothing else (no tokens, no keys): a child started with a bare environment cannot find its profile or temp folder.
@@ -123,7 +128,8 @@ def _download(url: str, dest: Path) -> None:
     except SetupError:
         raise
     except OSError as err:
-        raise SetupError(f"Could not download it: {err}. Check the internet connection and try again.") from None
+        log.warning("the installer at %s could not be downloaded: %s", url, err)
+        raise SetupError("It could not be downloaded. Check the internet connection, then try again.") from None
     if not data or len(data) > MAX_SCRIPT_BYTES:
         raise SetupError("The download was empty or far larger than an installer should be, so it was not run.")
     if dest.suffix.lower() == ".ps1":                                    # the Windows installer: PowerShell has no `#!`, so it must be text that names the vendor's own download host
@@ -153,7 +159,8 @@ def _stream(argv: list[str], env: Mapping[str, str], job: Job, timeout_s: float,
                                 text=True, errors="replace", start_new_session=not oslayer.IS_WINDOWS,
                                 **({"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)} if oslayer.IS_WINDOWS else {}))
     except OSError as err:
-        raise SetupError(f"Could not start {os.path.basename(argv[0])}: {err}") from None
+        log.warning("%s could not be started: %s", argv[0], err)
+        raise SetupError("The installer could not be started. Try again.") from None
     job.proc = proc
     deadline = time.monotonic() + timeout_s
 
@@ -226,7 +233,7 @@ class CliSetup:
         codex_ok = bool(self._which("npm"))
         return {
             "claude": {"can_install": claude_ok, "how": "The installer from claude.ai (PowerShell), run once" if windows else "The installer from claude.ai, run once",
-                       "blocker": "" if claude_ok else "Automatic install of Claude Code is not available on this computer. Install it from claude.com/claude-code, then press Check again."},
+                       "blocker": "" if claude_ok else "Claude Code cannot be installed from here on this computer."},
             "codex": {"can_install": codex_ok, "how": "npm, into a folder of Sutra Pro's own",
                       "blocker": "" if codex_ok else "Codex installs through npm, and npm (Node.js) is not on this computer. Claude Code needs nothing else."},
         }
@@ -303,11 +310,12 @@ class CliSetup:
         except SetupError as err:
             job.reason = str(err)
             job.state = "cancelled" if job.cancel.is_set() else "failed"
-        except Exception as err:                                           # a bug must end the job, never leave it "running"
+        except Exception:                                                  # a bug must end the job, never leave it "running"
             for s in job.steps:
                 if s.state in ("running", "waiting"):
                     s.state = "failed"
-            job.reason, job.state = f"Something unexpected went wrong: {err}", "failed"
+            log.exception("the set-up of %s ended with a fault", job.provider)
+            job.reason, job.state = "Something went wrong while it was set up. Try again.", "failed"
         finally:
             for s in job.steps:
                 if s.state in ("pending", "running", "waiting"):
@@ -339,7 +347,7 @@ class CliSetup:
         self._download(url, script)
         job.log.append(f"Downloaded {url} ({script.stat().st_size} bytes)")
         job.script = script
-        return url
+        return "From claude.ai"
 
     def _s_install(self, job: Job, step: Step) -> str:
         if job.script is None and (job.provider == "claude" or self._installed(job.provider)):
@@ -362,8 +370,8 @@ class CliSetup:
             env["PATH"] = os.pathsep.join([os.path.dirname(npm), env["PATH"]])
             code = self._stream([npm, "install", "-g", "--prefix", str(prefix), CODEX_PACKAGE], env, job, INSTALL_TIMEOUT_S)
         if code != 0:
-            tail = " ".join(job.log[-2:])[:240]
-            raise SetupError(f"The installer stopped with an error (exit {code}). {tail}".strip())
+            log.warning("the installer of %s ended with exit code %s: %s", job.provider, code, " ".join(job.log[-2:])[:240])
+            raise SetupError(f"The installer of {LABELS[job.provider]} stopped before it was done. Check the internet connection, then try again.")
         return "Installed"
 
     def _s_locate(self, job: Job, step: Step) -> str:
@@ -379,7 +387,7 @@ class CliSetup:
                 stored = BinStore(self.data_dir).set("codex", str(candidate))
         found = use_cli(self.router, name, stored, environ=self.environ, home=self.home)
         if found.source == "none":
-            raise SetupError(f"It installed, but {LABELS[name]} was not found afterwards. Choose its file under Connectors, or try again.")
+            raise SetupError(f"It was installed, but {LABELS[name]} was not found afterwards. Try again, or choose its program file in Settings, Models.")
         npm = self._which("npm") if name == "codex" else None
         if npm:                                                              # the Codex file is a `#!/usr/bin/env node` script: node must be on its PATH
             connector = self.router.connectors[name]
@@ -459,7 +467,9 @@ class CliSetup:
     def _s_verify(self, job: Job, step: Step) -> str:
         summary = self.router.provider_summary(job.provider, refresh=True)
         if not summary.installed:
-            raise SetupError(f"{LABELS[job.provider]} cannot be run yet. {summary.detail}".strip())
+            log.warning("%s cannot be run after its set-up: %s", job.provider, summary.detail)
+            raise SetupError(f"{LABELS[job.provider]} cannot be run yet. Try again.")
         if summary.signed_in is not True:
-            raise SetupError(f"{LABELS[job.provider]} runs, but it is not signed in. {summary.detail}".strip())
+            log.warning("%s is not signed in after its set-up: %s", job.provider, summary.detail)
+            raise SetupError(f"{LABELS[job.provider]} runs, but it is not signed in. Try again.")
         return f"{LABELS[job.provider]} is installed and signed in"

@@ -57,6 +57,26 @@ describe('Settings, Models', () => {
     expect(writes(h).map((c) => c.url)).toEqual(['/api/connectors/claude/test'])
   })
 
+  it('says when it looked for the program again, and what it found', async () => {
+    let path = ready.path
+    await openSettings(settingsRoutes({ [SETUP]: () => setup({ ...ready, path }, missing) }))
+    const look = async (): Promise<void> => {
+      fireEvent.click(await screen.findByRole('button', { name: 'More about Claude Code' }))
+      fireEvent.click(await screen.findByRole('menuitem', { name: 'Look for it again' }))
+    }
+    await look()
+    expect(await screen.findByText(/^Looked at \d\d:\d\d, nothing new\.$/)).toBeTruthy()
+    path = '/opt/claude'
+    await look()
+    expect(await screen.findByText(/^Looked at \d\d:\d\d, and found Claude Code\.$/)).toBeTruthy()
+  })
+
+  it('says a refused choice in plain words', async () => {
+    await openSettings(settingsRoutes({ 'PUT /api/connectors/policy': () => errorEnvelope(422, 'validation', 'policy.providers') }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Make Codex first' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('That was not taken. Open this page again, then choose once more.')
+  })
+
   it('takes another program file, and gives the search back to the app', async () => {
     const h = await openSettings(settingsRoutes({ 'PUT /api/connectors/claude/path': { ...wireConnectors[0] } }))
     const open = async (): Promise<HTMLElement> => {
@@ -87,7 +107,7 @@ describe('a set-up', () => {
     let now: object | null = null
     const h = await openSettings(
       table(() => now, {
-        'POST /api/connectors/setup/codex/install': () => (now = job('running', [['get', 'Download it', 'done'], ['sign_in', 'Sign in', 'waiting'], ['try', 'Try it', 'pending']], { url: 'https://example.com/device', code: 'ABCD-1234' })),
+        'POST /api/connectors/setup/codex/install': () => (now = job('running', [['download', 'Download', 'done'], ['sign_in', 'Sign in', 'waiting'], ['verify', 'Check that it runs', 'pending']], { url: 'https://example.com/device', code: 'ABCD-1234' })),
         'DELETE /api/connectors/setup/jobs/job1': {},
       }),
     )
@@ -96,6 +116,8 @@ describe('a set-up', () => {
     fireEvent.click(within(card).getByRole('button', { name: 'Set it up' }))
     await waitFor(() => expect(h1()).toBe('Setting up Codex, step 2 of 3.'))
     expect(within(card).getByText('ABCD-1234')).toBeTruthy()
+    expect(within(card).getByText('Downloaded')).toBeTruthy()
+    expect(within(card).getByText('It looks whether the program answers. That costs nothing.')).toBeTruthy()
     expect(within(card).getByRole('link', { name: 'Open the page again' }).getAttribute('href')).toBe('https://example.com/device')
     fireEvent.click(within(card).getByRole('button', { name: 'Stop' }))
     await waitFor(() => expect(writes(h).map((c) => c.method)).toEqual(['POST', 'DELETE']))

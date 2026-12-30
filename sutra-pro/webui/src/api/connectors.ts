@@ -196,9 +196,9 @@ const money = (usd: number): string => `$${usd.toFixed(2)}`
 const _cents = (n: number): number => Math.round(n * 100) / 100
 
 export const TEST_REFUSED: Partial<Record<number, string>> = {
-  409: 'The test is not available while the app runs offline.',
-  503: 'That provider is not configured. Check the routing policy.',
-  429: 'The provider is rate limited right now. Wait a moment and try again.',
+  409: 'The app runs offline, so it cannot test this.',
+  503: 'It cannot be tested as it is set now. Open this page again, then try once more.',
+  429: 'It was asked too often in a short time. Wait a moment, then try again.',
 }
 
 export interface CliPathResult {
@@ -211,7 +211,7 @@ export interface CliPathResult {
 /** PUT /api/connectors/{provider}/path {path}: choose the CLI file (or forget it with null). The running router follows
  *  at once. A refused path is a 422 that names why. */
 export async function saveCliPath(provider: string, path: string | null): Promise<CliPathResult> {
-  if (!(CHOOSABLE as readonly string[]).includes(provider)) throw new Refused('That provider has no command-line file to choose.')
+  if (!(CHOOSABLE as readonly string[]).includes(provider)) throw new Refused('It has no program file to choose.')
   const chosen = typeof path === 'string' ? path.trim() : null
   const r = await api.put<Record<string, unknown>>(`${CONNECTORS_PATH}/${provider}/path`, { path: chosen === '' ? null : chosen })
   return {
@@ -223,9 +223,9 @@ export async function saveCliPath(provider: string, path: string | null): Promis
   }
 }
 export const CLI_PATH_REFUSED: Partial<Record<number, string>> = {
-  422: 'That file could not be used as the command: write the full path of the provider’s CLI, a file you can run.',
-  404: 'That provider has no command-line file to choose.',
-  409: 'Choosing the file of a CLI is not available while the app runs offline.',
+  422: 'That file could not be used. Write the full path of the program itself, a file that this computer can run.',
+  404: 'It has no program file to choose.',
+  409: 'The app runs offline, so no program file can be chosen.',
 }
 
 /* ---- Codex device sign-in (codex.py CodexSignIn) ---- */
@@ -264,6 +264,6 @@ export async function cancelCodexSignIn(id: string): Promise<void> {
 }
 
 export const SIGN_IN_REFUSED: Partial<Record<number, string>> = {
-  409: 'The device sign-in is not available while the app runs offline.',
-  503: 'Codex is not configured. Check the routing policy.',
+  409: 'The app runs offline, so you cannot sign in now.',
+  503: 'Codex cannot be signed in as it is set now. Open this page again, then try once more.',
 }

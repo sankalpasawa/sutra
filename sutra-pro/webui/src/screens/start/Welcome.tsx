@@ -32,6 +32,7 @@ function Facts({ facts }: { facts: WelcomeFacts }): ReactElement {
   const ready = facts.models.filter((m) => m.state === 'ready').map((m) => modelName(m.name))
   const first = facts.models[0]
   const { dir, free_bytes: free } = facts.data
+  const update = facts.egress?.auto_update
   return (
     <ul className="gt-steps">
       <Fact sign={<Mark state={ready.length ? 'done' : 'ask'} />} head={ready.length ? `${list(ready)} ${ready.length > 1 ? 'answer' : 'answers'}` : first?.state === 'stub' ? 'No model answers' : `${first ? modelName(first.name) : 'Claude'} cannot answer yet`} to="/settings?group=models">
@@ -42,7 +43,8 @@ function Facts({ facts }: { facts: WelcomeFacts }): ReactElement {
         {Number.isFinite(free) ? `${humanBytes(free).replace('.0 ', ' ')} are free.` : ''}
       </Fact>
       <Fact sign={<Icon name="up" size={16} />} head="What leaves it">
-        What you type, and the files a step reads, go to the model you chose. Nothing else.
+        What you type, and the files a step reads, go to the model you chose. Keys and passwords are taken out of a message before it goes. A builder can open pages of the web.
+        {update?.on && update.desktop && ' The app looks where new versions of it are published, and fetches them.'} Nothing about how you use it is sent to Sutra.
       </Fact>
       <Fact sign={<Mark state="ask" />} head="What it asks you first">
         {facts.autonomy.send_mode === 'live' ? 'To spend more than the budget, and to use a folder of yours. Emails go out without a question: that is how the engine is set.' : 'To spend more than the budget, to send anything, and to use a folder of yours.'}

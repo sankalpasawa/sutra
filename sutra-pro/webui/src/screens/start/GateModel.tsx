@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import type { ReactElement } from 'react'
 import { Link } from 'react-router-dom'
-import { SETUP_LINK } from '../../api/cliSetup'
+import { CLAUDE_PAGE, SETUP_LINK } from '../../api/cliSetup'
 import type { SetupStep, StepState } from '../../api/cliSetup'
 import { useCliSetup } from '../../hooks/useCliSetup'
 import { Button } from '../../components/ui/Button'
@@ -49,6 +49,8 @@ export function GateModel({ kept, onReady, onClose }: { kept?: boolean; onReady:
     ? { label: 'Sign in', off: !waiting?.url, go: openPage }
     : { label: over ? 'Try again' : claude?.installed ? 'Sign in' : 'Get Claude Code', off: !claude?.canInstall || s.busy, go: () => s.begin('claude') }
 
+  // this computer cannot run the installer: the owner gets it from its own page, then says that it is there
+  const byHand = !!claude && !claude.canInstall && !claude.installed
   const line = (state: State, head: string, text: string): ReactElement => (
     <li>
       <Mark state={state} />
@@ -59,7 +61,7 @@ export function GateModel({ kept, onReady, onClose }: { kept?: boolean; onReady:
     </li>
   )
   const looked = useRef(false)
-  const wrong = s.note || (over ? job?.reason || 'It stopped before the end.' : '') || (claude && !claude.canInstall ? claude.blocker : '') || (s.failed && !s.status ? 'Sutra Pro could not look whether Claude is here.' : '')
+  const wrong = s.note || (over ? job?.reason || 'It stopped before the end.' : '') || (claude && !claude.canInstall && !byHand ? claude.blocker : '') || (s.failed && !s.status ? 'Sutra Pro could not look whether Claude is here.' : '')
   return (
     <Dialog
       title="The teams need Claude to work"
@@ -73,7 +75,7 @@ export function GateModel({ kept, onReady, onClose }: { kept?: boolean; onReady:
             title="Look again for a Claude Code that is on this computer"
             onClick={() => {
               looked.current = true
-              s.recheck()
+              void s.recheck()
             }}
           >
             I have it already
@@ -82,17 +84,23 @@ export function GateModel({ kept, onReady, onClose }: { kept?: boolean; onReady:
           <Button look="ghost" onClick={onClose}>
             Not now
           </Button>
-          <Button look="primary" disabled={main.off} onClick={main.go}>
-            {main.label}
-          </Button>
+          {byHand ? (
+            <a className="btn primary" href={CLAUDE_PAGE} target="_blank" rel="noreferrer noopener">
+              Get it from claude.com
+            </a>
+          ) : (
+            <Button look="primary" disabled={main.off} onClick={main.go}>
+              {main.label}
+            </Button>
+          )}
         </>
       }
     >
       <p>{kept ? 'Your request is kept. It starts as soon as Claude is here.' : 'You can write as soon as Claude is here.'}</p>
       <ul className="gt-steps" aria-live="polite">
-        {line(get.state, 'Getting Claude Code', get.detail || (get.state === 'done' ? 'It is on this computer' : 'From claude.ai, then it installs itself'))}
+        {line(get.state, 'Getting Claude Code', get.detail || (get.state === 'done' ? 'It is on this computer' : byHand ? 'It cannot be installed from here on this computer. Get it from its page, then press “I have it already”.' : 'From claude.ai, then it installs itself'))}
         {line(sign.state, 'Sign in', sign.detail || (sign.state === 'done' ? 'Signed in' : 'A page opens. Use the account that has your plan.'))}
-        {line(test.state, 'One short test', test.detail || 'That it runs, and that you are signed in')}
+        {line(test.state, 'A last look', test.detail || 'That it runs, and that you are signed in. It costs nothing.')}
       </ul>
       {waiting?.code && (
         <p className="k-t13">

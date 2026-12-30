@@ -23,6 +23,7 @@ const open = async (answer: Json): Promise<HTMLElement> => {
   return screen.findByRole('dialog', { name: 'Welcome to Sutra Pro' })
 }
 afterEach(async () => {
+  sessionStorage.clear()
   await act(async () => {})
   const stray = p.net.unmatched()
   cleanup()
@@ -34,8 +35,14 @@ it('says which model answers, where the files are, what leaves the computer and 
   const box = await open({ seen: false, facts: facts() })
   expect(within(box).getByText('Claude answers')).toBeInTheDocument()
   expect(within(box).getByText('In ~/.sutra-pro. 5 GB are free.')).toBeInTheDocument()
-  expect(within(box).getByText(/go to the model you chose\. Nothing else\./)).toBeInTheDocument()
+  expect(box).toHaveTextContent('go to the model you chose. Keys and passwords are taken out of a message before it goes. A builder can open pages of the web. The app looks where new versions of it are published, and fetches them. Nothing about how you use it is sent to Sutra.')
+  expect(box).not.toHaveTextContent('Nothing else')
   expect(within(box).getByText('To spend more than the budget, to send anything, and to use a folder of yours.')).toBeInTheDocument()
+})
+
+it('says nothing of new versions where the app does not look for them by itself', async () => {
+  const box = await open({ seen: false, facts: facts({ egress: { auto_update: { on: true, desktop: false } } }) })
+  expect(box).not.toHaveTextContent('new versions')
 })
 
 it('says so when no model can answer, and when the engine sends emails without asking', async () => {
@@ -52,6 +59,12 @@ it('"Start" keeps it away for good; "Show this again next time" writes nothing',
   expect(p.writes()).toEqual([])
   cleanup()
   p.close()
+  p = openPage(<Welcome />, {}) // Start is opened again in the same window: it does not even ask
+  await act(async () => {})
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  cleanup()
+  p.close()
+  sessionStorage.clear() // the app was closed and opened
   await open({ seen: false, facts: facts() })
   fireEvent.click(screen.getByRole('button', { name: 'Start' }))
   await waitFor(() => expect(p.writes().map(([c]) => c)).toEqual([SEEN]))

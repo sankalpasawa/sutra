@@ -3,6 +3,9 @@
 import { api } from './client'
 import { clean } from './settings'
 
+/** Where the owner gets Claude Code when the app cannot install it. */
+export const CLAUDE_PAGE = 'https://claude.com/claude-code'
+
 const BASE = '/api/connectors/setup'
 
 export type SetupProvider = 'claude' | 'codex'

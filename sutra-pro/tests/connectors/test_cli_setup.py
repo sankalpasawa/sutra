@@ -93,7 +93,7 @@ def test_claude_installs_connects_and_verifies(tmp_path, home):
     assert job.as_dict()["log"][-1] == "Installed claude"
 
 
-def test_a_failing_installer_fails_the_job_with_a_reason(tmp_path, home):
+def test_a_failing_installer_says_so_in_plain_words_and_the_log_holds_the_rest(tmp_path, home, caplog):
     def stream(argv, env, job, timeout_s, cwd=None):
         job.log.append("curl: (6) Could not resolve host")
         return 6
@@ -101,7 +101,8 @@ def test_a_failing_installer_fails_the_job_with_a_reason(tmp_path, home):
     _, setup = setup_for(tmp_path, home, stream=stream)
     job = setup.start("claude")
     wait(job, "failed")
-    assert "exit 6" in job.reason and "Could not resolve host" in job.reason
+    assert job.reason == "The installer of Claude Code stopped before it was done. Check the internet connection, then try again."
+    assert "exit code 6" in caplog.text and "Could not resolve host" in caplog.text
     assert job.step("install").state == "failed" and job.step("locate").state == "pending"
 
 
@@ -260,14 +261,29 @@ def test_the_sign_in_link_is_the_logins_own_not_the_installers(tmp_path, home):
     wait(job, "done")
 
 
-def test_an_unexpected_error_marks_the_step_failed(tmp_path, home):
+def test_an_unexpected_error_marks_the_step_failed(tmp_path, home, caplog):
     def stream(argv, env, job, timeout_s, cwd=None):
         raise RuntimeError("boom")
 
     _, setup = setup_for(tmp_path, home, stream=stream)
     job = setup.start("claude")
     wait(job, "failed")
-    assert job.step("install").state == "failed" and "boom" in job.reason
+    assert job.step("install").state == "failed" and job.reason == "Something went wrong while it was set up. Try again." and "boom" in caplog.text
+
+
+def test_a_download_without_a_network_says_what_to_do_and_no_words_of_a_program(tmp_path, monkeypatch, caplog):
+    import urllib.request
+    from sutra_app.connectors.cli_setup import _download
+
+    class Offline:
+        def open(self, req, timeout):
+            raise urllib.request.URLError(OSError(11001, "getaddrinfo failed"))
+
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *a: Offline())
+    with pytest.raises(SetupError) as caught:
+        _download("https://claude.ai/install.sh", tmp_path / "install.sh")
+    assert str(caught.value) == "It could not be downloaded. Check the internet connection, then try again."
+    assert "getaddrinfo failed" in caplog.text
 
 
 def test_the_download_refuses_a_redirect_to_http_and_a_page_that_is_not_a_script(tmp_path):

@@ -181,7 +181,7 @@ export async function fetchModels(): Promise<ModelsData> {
       .then((a) => groupModels(Array.isArray(a?.models) ? a.models : []))
       .catch((): ModelsByProvider => ({})),
   ])
-  if (!isObj(policy) || !isObj(policy.providers) || !isObj(policy.defaults)) throw new Refused('The routing policy could not be read.')
+  if (!isObj(policy) || !isObj(policy.providers) || !isObj(policy.defaults)) throw new Refused('What the models are set to could not be read.')
   return { policy, models }
 }
 
@@ -195,5 +195,5 @@ export async function savePolicy(edits: PolicyEdits): Promise<LivePolicy> {
 }
 
 export const POLICY_REFUSED: Partial<Record<number, string>> = {
-  422: 'That choice was refused by the routing policy check. Reload Settings and try again.',
+  422: 'That was not taken. Open this page again, then choose once more.',
 }

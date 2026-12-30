@@ -18,7 +18,7 @@ export function ModelsPage(): ReactElement {
   const setup = useCliSetup()
   const connectors = useConnectors()
   const models = useModels()
-  useFailed(setup.failed && !setup.status, setup.recheck)
+  useFailed(setup.failed && !setup.status, () => void setup.recheck())
   const [params, setParams] = useSearchParams()
   const asked = params.get('install')
   const started = useRef(false)

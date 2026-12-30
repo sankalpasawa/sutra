@@ -48,7 +48,15 @@ export function SignInLine({ url, code, detail }: { url: string; code: string; d
   )
 }
 
-const one = (s: SetupStep): ReactElement => (s.state === 'waiting' && s.id === 'sign_in' ? <SignInLine key={s.id} url={s.url} code={s.code} detail={s.detail} /> : <Line key={s.id} state={s.state} name={s.label} sub={s.detail} />)
+/** What a step is called once it is done. */
+const DONE: Record<string, string> = { download: 'Downloaded', install: 'Installed', locate: 'Connected to Sutra Pro', sign_in: 'Signed in', verify: 'It runs' }
+
+function one(s: SetupStep): ReactElement {
+  if (s.state === 'waiting' && s.id === 'sign_in') return <SignInLine key={s.id} url={s.url} code={s.code} detail={s.detail} />
+  const name = (s.state === 'done' && DONE[s.id]) || s.label
+  const sub = s.detail || (s.id === 'verify' && s.state === 'pending' ? 'It looks whether the program answers. That costs nothing.' : '')
+  return <Line key={s.id} state={s.state} name={name} sub={sub === name ? '' : sub} />
+}
 
 /** The steps of one set-up as the server runs them, with the page and the code of the sign-in, and what the installer printed for whoever wants to read it. */
 export function SetupSteps({ job }: { job: SetupJob }): ReactElement {
