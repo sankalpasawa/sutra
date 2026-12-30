@@ -24,19 +24,19 @@ describe('useFind', () => {
     expect(stray).toEqual([])
   })
 
-  it('is idle for a query too short to search (no request), and reads the server for a real one', async () => {
+  it('asks nothing for a query too short to search, and looks from the first letter of a real one until both have answered', async () => {
     net = routeFetch({ 'GET /api/find?q=bakery': FOUND, [VAULT]: NOTES })
     const { result } = renderHook(() => useFind())
     act(() => result.current.setQuery('a'))
-    expect(result.current.status).toBe('idle')
-    expect(result.current.active).toBe(false)
+    expect(result.current.searching).toBe(false)
     expect(net.calls()).toEqual([])
 
     act(() => result.current.setQuery('bakery'))
-    expect(result.current.active).toBe(true)
-    await waitFor(() => expect(result.current.status).toBe('ready'))
-    expect(net.calls().map((c) => `${c.method} ${c.url}`)).toEqual([VAULT, 'GET /api/find?q=bakery'])
-    await waitFor(() => expect(result.current.notes).toMatchObject([{ id: 'bakery-site/r1/menu.md', title: 'The menu', where: 'Bakery site', kind: 'artifact' }]))
+    expect(result.current.searching).toBe(true)
+    await waitFor(() => expect(result.current.searching).toBe(false))
+    expect(net.calls().map((c) => `${c.method} ${c.url}`)).toEqual(['GET /api/find?q=bakery', VAULT])
+    expect(result.current.missed).toBe('')
+    expect(result.current.notes).toMatchObject([{ id: 'bakery-site/r1/menu.md', title: 'The menu', where: 'Bakery site', kind: 'artifact' }])
     expect(result.current.result?.teams.map((t) => t.teamId)).toEqual(['bakery-site'])
     expect(result.current.result?.teams.every((t) => t.route?.startsWith('/team/'))).toBe(true)
   })
@@ -45,31 +45,29 @@ describe('useFind', () => {
     net = routeFetch({ 'GET /api/find?q=bakery': () => errorEnvelope(500, 'internal', 'find is down'), [VAULT]: NOTES })
     const { result } = renderHook(() => useFind())
     act(() => result.current.setQuery('bakery'))
-    await waitFor(() => expect(result.current.status).toBe('error'))
+    await waitFor(() => expect(result.current.searching).toBe(false))
     expect(result.current.result).toBeNull()
-    expect(result.current.error).not.toBe('')
+    expect(result.current.missed).toBe('It could not look in the company and its chats.')
+    expect(result.current.notes).toHaveLength(1)
   })
 
   it('still shows what else was found when the Vault cannot be searched', async () => {
     net = routeFetch({ 'GET /api/find?q=bakery': FOUND, [VAULT]: () => errorEnvelope(500, 'internal', 'no index') })
     const { result } = renderHook(() => useFind())
     act(() => result.current.setQuery('bakery'))
-    await waitFor(() => expect(result.current.status).toBe('ready'))
+    await waitFor(() => expect(result.current.searching).toBe(false))
     expect(result.current.notes).toEqual([])
+    expect(result.current.missed).toBe('It could not look in notes and files.')
     expect(result.current.result?.teams).toHaveLength(1)
   })
 
-  it('clear() empties the box and goes back to idle', async () => {
+  it('an empty box has found nothing', async () => {
     net = routeFetch({ 'GET /api/find?q=bakery': FOUND, [VAULT]: NOTES })
     const { result } = renderHook(() => useFind())
     act(() => result.current.setQuery('bakery'))
-    await waitFor(() => expect(result.current.status).toBe('ready'))
-    act(() => result.current.clear())
-    expect(result.current.query).toBe('')
-    expect(result.current.status).toBe('idle')
-    expect(result.current.result).not.toBeNull() // the empty result, not a stale one
-    expect(result.current.result?.empty).toBe(true)
-    expect(result.current.notes).toEqual([])
+    await waitFor(() => expect(result.current.notes).toHaveLength(1))
+    act(() => result.current.setQuery(''))
+    expect(result.current).toMatchObject({ query: '', searching: false, result: null, notes: [], missed: '' })
   })
 })
 

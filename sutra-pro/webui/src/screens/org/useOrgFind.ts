@@ -6,22 +6,23 @@ import type { OrgGroup, OrgTeam } from './teams'
 export interface OrgFind {
   query: string
   setQuery: (text: string) => void
-  /** Why a team is among the hits when its name does not say it: "matched on a task · ...". Null while nothing is looked for. */
+  /** Why a team is among the hits when its name does not say it: "matched on a task, ...". Null while nothing is looked for. */
   hits: ReadonlyMap<string, string> | null
   chats: readonly FindChat[]
 }
 
 /** Finds a team by its name, its purpose or its group at once, and by its work and its chats a moment later. */
 export function useOrgFind(groups: readonly OrgGroup[]): OrgFind {
-  const { query, setQuery, result, active } = useFind()
+  const { query, setQuery, result: last, searching } = useFind()
+  const result = searching ? null : last
   return useMemo(() => {
     const words = query.trim().toLowerCase()
     if (words === '') return { query, setQuery, hits: null, chats: [] }
     const hits = new Map<string, string>(), has = (s: string): boolean => s.toLowerCase().includes(words)
     for (const g of groups) for (const t of g.teams) if (has(t.name) || has(t.purpose) || has(g.name)) hits.set(t.id, '')
-    if (active) for (const t of result?.teams ?? []) if (!hits.has(t.teamId)) hits.set(t.teamId, t.why)
-    return { query, setQuery, hits, chats: active ? (result?.chats ?? []) : [] }
-  }, [groups, query, setQuery, result, active])
+    for (const t of result?.teams ?? []) if (!hits.has(t.teamId)) hits.set(t.teamId, t.why)
+    return { query, setQuery, hits, chats: result?.chats ?? [] }
+  }, [groups, query, setQuery, result])
 }
 
 export const foundIn = (groups: readonly OrgGroup[], hits: OrgFind['hits']): OrgGroup[] =>

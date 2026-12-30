@@ -1,13 +1,14 @@
 /** Find a project or its work across the whole org: the server reads team and division names, their purpose, task
- *  titles and task outcomes, then the chat search's messages — full text, best match first (the old rail's search box,
+ *  titles and task outcomes, then the messages of the owner's own chats — full text, best match first (the old rail's search box,
  *  sutra_app/ui/static/js/team_find.js).
  *
  *  The contract (sutra_app/orchestrator/api/insight.py:62-72, model sutra_app/orchestrator/team_find.py:38-50):
- *    GET /api/find?q=  -> {teams: FoundOut[], counts, truncated, messages: [{session_id, message_id, title, snippet, at, archived}]}   read, no token
+ *    GET /api/find?q=  -> {teams: FoundOut[], counts, truncated, messages: [{session_id, message_id, role, title, snippet, at, archived}]}   read, no token
  *  A query under two characters finds nothing ('one character is not a search', team_find.py:53-56); the server says
  *  the same, so the box asks only for a real query. `teams` is at most 20 rows (team_find.py:46 LIMIT); `messages` is at
  *  most 8 (insight.py:26 MESSAGE_HITS). Nothing from the wire is trusted: ids that are not ids never become a route. */
-import { ApiError, api } from './client'
+import { api } from './client'
+import { chatName } from '../lib/faces'
 import { isPlanId, isTeamId, routeOfRef } from '../lib/routes'
 
 /* ---------------- the wire ---------------- */
@@ -30,7 +31,7 @@ export interface FindTeam {
   teamId: string
   /** The team's address, "Bakery site › Menu", else its name (team_find.py:42). */
   label: string
-  /** Plain words: "matched on purpose · the snippet" (team_find.js:37-42). */
+  /** Plain words: "matched on purpose, the snippet". */
   why: string
   /** The React route that opens it, or null when the id is not one. */
   route: string | null
@@ -46,6 +47,8 @@ export interface FindChat {
   snippet: string
   /** An older, archived chat (team_find.js:54). */
   older: boolean
+  /** The owner wrote it. */
+  mine: boolean
 }
 
 export interface FindResult {
@@ -94,7 +97,7 @@ export function whyWords(row: FoundOut): string {
     .map((f) => FIELD_WORDS[f])
   const snippet = line(row.snippet)
   const lead = fields.length ? `matched on ${fields.join(', ')}` : ''
-  return lead + (lead && snippet ? ' · ' : '') + snippet
+  return [lead, snippet].filter(Boolean).join(', ')
 }
 
 export function mapFindResult(raw: unknown): FindResult {
@@ -116,9 +119,10 @@ export function mapFindResult(raw: unknown): FindResult {
       sessionId,
       messageId: typeof row.message_id === 'number' && Number.isInteger(row.message_id) && row.message_id > 0 ? row.message_id : null,
       at: line(row.at),
-      title: line(row.title) || sessionId,
+      title: chatName(sessionId, line(row.title) || sessionId),
       snippet: line(row.snippet),
       older: row.archived === true,
+      mine: row.role === 'user',
     }
   })
   return { teams, chats, truncated: r.truncated === true, empty: teams.length === 0 && chats.length === 0 }
@@ -132,10 +136,4 @@ export async function fetchFind(query: string): Promise<FindResult> {
   if (!isFindable(query)) return { teams: [], chats: [], truncated: false, empty: true }
   const q = line(query).slice(0, 200)
   return mapFindResult(await api.get<unknown>(`/api/find?q=${encodeURIComponent(q)}`))
-}
-
-/** Why a cross-org search did not run, in words. */
-export function findErrorWords(err: unknown): string {
-  if (err instanceof ApiError) return 'Search across your org is not available right now.'
-  return 'Sutra Pro could not be reached. Check that it is still open.'
 }

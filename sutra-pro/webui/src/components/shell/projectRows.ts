@@ -24,6 +24,16 @@ const PLAN: Record<string, [State, string]> = {
   stopped: ['stop', 'Stopped'],
 }
 
+/** Names that begin with the same this many letters look the same once they are cut in the sidebar. */
+const ALIKE = 16
+const TAIL = 12
+/** The last words of a name that another name begins like: they stay in sight when it is cut. '' when no other does. */
+export function tailOf(name: string, others: readonly string[]): string {
+  if (name.length <= ALIKE + TAIL || !others.some((o) => o !== name && o.slice(0, ALIKE) === name.slice(0, ALIKE))) return ''
+  const end = name.slice(-TAIL), word = end.search(/\s\S/)
+  return word < 0 ? end : end.slice(word)
+}
+
 export const rowOfTeam = (t: TeamRow): ProjectRow => ({ id: t.id, name: t.name, state: teamState(t), word: t.word, to: teamRoute(t.id) })
 
 export function rowOfPlan(p: Project): ProjectRow {

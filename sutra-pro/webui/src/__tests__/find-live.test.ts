@@ -1,8 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError } from '../api/client'
 import {
   fetchFind,
-  findErrorWords,
   findWordsFor,
   isFindable,
   mapFindResult,
@@ -46,8 +44,8 @@ describe('findWordsFor / isFindable', () => {
 
 describe('whyWords', () => {
   it('names the matched fields in the owner\'s words, then the snippet', () => {
-    expect(whyWords(answer.teams[0])).toBe('matched on name, purpose · a menu and a booking page')
-    expect(whyWords(answer.teams[1])).toBe('matched on a task · write the summer menu')
+    expect(whyWords(answer.teams[0])).toBe('matched on name, purpose, a menu and a booking page')
+    expect(whyWords(answer.teams[1])).toBe('matched on a task, write the summer menu')
     expect(whyWords({ ...answer.teams[0], matched_on: [], snippet: 'just this' })).toBe('just this')
   })
 })
@@ -55,7 +53,7 @@ describe('whyWords', () => {
 describe('mapFindResult', () => {
   const res = mapFindResult(answer)
   it('maps teams to routable rows, titled by address, with the reason; a non-id team is not routed', () => {
-    expect(res.teams[0]).toEqual({ teamId: 'bakery-site', label: 'Bakery site', why: 'matched on name, purpose · a menu and a booking page', route: '/team/bakery-site' })
+    expect(res.teams[0]).toEqual({ teamId: 'bakery-site', label: 'Bakery site', why: 'matched on name, purpose, a menu and a booking page', route: '/team/bakery-site' })
     expect(res.teams[1].label).toBe('Bakery site › Menu')
     expect(res.teams[2].route).toBeNull() // "BAD ID" is not a department id, so it never becomes a link
   })
@@ -70,7 +68,8 @@ describe('mapFindResult', () => {
     expect(rows.teams.map((t) => t.route)).toEqual(['/team/web-design', '/project/prj_0123456789ab'])
   })
   it('maps the chat hits and marks an archived one older', () => {
-    expect(res.chats[0]).toEqual({ sessionId: 'cs_0123456789ab', messageId: 3, at: '2026-11-01T00:00:00Z', title: 'Menu chat', snippet: 'the summer menu', older: true })
+    expect(res.chats[0]).toEqual({ sessionId: 'cs_0123456789ab', messageId: 3, at: '2026-11-01T00:00:00Z', title: 'Menu chat', snippet: 'the summer menu', older: true, mine: false })
+    expect(mapFindResult({ messages: [{ ...answer.messages[0], role: 'user' }] }).chats[0].mine).toBe(true)
   })
   it('carries truncated and is not empty when something matched', () => {
     expect(res.truncated).toBe(true)
@@ -97,12 +96,5 @@ describe('fetchFind', () => {
     const res = await fetchFind('a')
     expect(f).not.toHaveBeenCalled()
     expect(res.empty).toBe(true)
-  })
-})
-
-describe('findErrorWords', () => {
-  it('says the search is not available, or that Sutra Pro could not be reached', () => {
-    expect(findErrorWords(new ApiError(500, 'x'))).toMatch(/not available/)
-    expect(findErrorWords(new TypeError('Failed to fetch'))).toMatch(/could not be reached/)
   })
 })

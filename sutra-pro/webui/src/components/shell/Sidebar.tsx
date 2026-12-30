@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { IconButton } from '../ui/Button'
@@ -28,8 +28,10 @@ export const PEEK_OPEN_MS = 220
 export const PEEK_CLOSE_MS = 280
 /** The part of the strip, in px from its left edge, that the pointer must rest on. */
 export const PEEK_EDGE_PX = 14
-/** How many projects the strip has room for. */
+/** The most projects in the strip; what its other icons need, and what one project needs, in px. */
 const RAIL_PROJECTS = 7
+const RAIL_REST = 473
+const RAIL_STEP = 36
 
 const cls = (base: string) => ({ isActive }: { isActive: boolean }): string => `${base}${isActive ? ' active' : ''}`
 
@@ -62,6 +64,17 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
   const panel = useRef<HTMLElement>(null)
   const expandButton = useRef<HTMLButtonElement>(null)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // in a low window the strip has fewer projects, so that everything else stays in reach
+  const [room, setRoom] = useState(RAIL_PROJECTS)
+  useLayoutEffect(() => {
+    const fit = (): void => {
+      const high = rail.current?.clientHeight
+      setRoom(high ? Math.min(RAIL_PROJECTS, Math.max(0, Math.floor((high - RAIL_REST) / RAIL_STEP))) : RAIL_PROJECTS)
+    }
+    fit()
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [collapsed])
   // a mouse press focuses what it lands on; that is a click, not the keyboard arriving, so it does not bring the peek out
   const pressed = useRef(false)
 
@@ -176,7 +189,7 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
     const shown = [...teams.teams.filter((t) => !isArchivedTeam(doc, t.id)).map(rowOfTeam), ...plans]
       .map((t, i) => ({ t, i }))
       .sort((a, b) => rank(a.t) - rank(b.t) || a.i - b.i)
-      .slice(0, RAIL_PROJECTS)
+      .slice(0, room)
       .sort((a, b) => a.i - b.i)
     return (
       <>

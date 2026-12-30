@@ -153,7 +153,19 @@ describe('the menu of a project', () => {
     expect(s.writes()).toEqual([])
   })
 
-  it('a refused rename says why and keeps the old name', async () => {
+  it('gives the keyboard back to the row: after Escape, and after a name was kept', async () => {
+    await mount({ over: { 'PATCH /api/teams/p1': ({ body }) => ((s.rows = [dept('p1', JSON.parse(String(body)).name), ...TEAMS.slice(1)]), s.rows[0]) } })
+    const link = (name: RegExp): HTMLElement => screen.getByRole('link', { name })
+    fireEvent.keyDown(link(/Landing page/), { key: 'F2' })
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Escape' })
+    expect(link(/Landing page/)).toHaveFocus()
+    fireEvent.keyDown(link(/Landing page/), { key: 'F2' })
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Front page' } })
+    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' })
+    await waitFor(() => expect(link(/Front page/)).toHaveFocus())
+  })
+
+  it('a refused rename says why, with the name still in the box; Escape gives the old one back', async () => {
     await mount({ over: { 'PATCH /api/teams/p1': refuse(409, 'A project called Inbox agent already exists') } })
     menu('Landing page')
     fireEvent.click(item(/Rename/))
@@ -161,7 +173,25 @@ describe('the menu of a project', () => {
     fireEvent.change(box, { target: { value: 'Inbox agent' } })
     fireEvent.keyDown(box, { key: 'Enter' })
     expect(await screen.findByRole('alert')).toHaveTextContent('A project called Inbox agent already exists')
+    const again = screen.getByRole('textbox', { name: 'New name for Landing page' })
+    expect(again).toHaveValue('Inbox agent')
+    expect(again).toHaveFocus()
+    fireEvent.keyDown(again, { key: 'Escape' })
     expect(screen.getByText('Landing page')).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('names that begin alike are cut in their middle, so that their last words are seen', async () => {
+    const [a, b] = ['Website refresh for the studio, first try', 'Website refresh for the studio, third try']
+    await mount({ doc: wire([]), rows: [dept('p1', a), dept('p2', b), dept('p3', 'A long name that no other project of mine begins like')], ready: false })
+    const cut = await waitFor(() => {
+      const all = [...document.querySelectorAll('.label.cut')]
+      expect(all).toHaveLength(2)
+      return all
+    })
+    expect(cut.map((n) => n.textContent)).toEqual([b, a])
+    expect(cut.map((n) => n.lastChild?.textContent)).toEqual([' third try', ' first try'])
+    expect(screen.getByRole('link', { name: /third try/ })).toHaveAttribute('title', `${b}: Not started yet`)
   })
 
   it('asks before it deletes, says that the files stay, and leaves the page of the deleted project', async () => {
@@ -264,12 +294,29 @@ describe('the archive', () => {
     expect(screen.queryByText('Inbox agent')).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /^Archived\s*2/ }))
     const box = screen.getByRole('dialog', { name: 'Archived projects' })
-    const [section, project] = within(box).getAllByRole('button', { name: 'Bring back' })
-    expect(section.closest('.sb-arch')).toHaveTextContent('ClientsInbox agent')
-    fireEvent.click(project)
+    const bring = (name: string): HTMLElement => within(box).getByRole('button', { name: `Bring back ${name}` })
+    expect(within(box).getByRole('group', { name: 'Section Clients' })).toHaveTextContent('a section with 1 project')
+    fireEvent.click(bring('Landing page'))
     await waitFor(() => expect(s.puts()[0]).toEqual(wire([sec(CLIENTS, 'Clients', ['p2'], { archived: true })])))
-    fireEvent.click(within(box).getByRole('button', { name: 'Bring back' }))
+    fireEvent.click(bring('Clients'))
     await waitFor(() => expect(names(group('Clients'))).toEqual(['Inbox agent']))
+  })
+
+  it('opens, brings back or deletes one project of it, also one that went there with its section', async () => {
+    await mount({ ready: false, doc: wire([sec(CLIENTS, 'Clients', ['p2', 'p3'], { archived: true })], ['p1']), over: { 'DELETE /api/teams/p3': () => ((s.rows = TEAMS.slice(0, 2)), { hidden: true }) } })
+    await screen.findByRole('button', { name: /^Archived/ })
+    const list = (): HTMLElement => (fireEvent.click(screen.getByRole('button', { name: /^Archived/ })), screen.getByRole('dialog', { name: 'Archived projects' }))
+    fireEvent.click(within(list()).getByRole('link', { name: 'Landing page' }))
+    expect(screen.getByTestId('here')).toHaveTextContent('/team/p1')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    const box = list()
+    fireEvent.click(within(box).getByRole('button', { name: 'Bring back Inbox agent' }))
+    await waitFor(() => expect(s.puts()).toEqual([wire([sec(CLIENTS, 'Clients', ['p3'], { archived: true })], ['p1'])]))
+    expect(names(group('Projects'))).toEqual(['Inbox agent'])
+    fireEvent.click(within(box).getByRole('button', { name: 'Delete Hiring plan' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(s.puts()[1]).toEqual(wire([sec(CLIENTS, 'Clients', [], { archived: true })], ['p1'])))
   })
 })
 
@@ -312,6 +359,10 @@ describe('a section', () => {
     menu('section Clients')
     fireEvent.click(item(/^Delete the section/))
     await waitFor(() => expect(names(group('No section'))).toContain('Inbox agent'))
+    expect(screen.getByRole('status')).toHaveTextContent('Clients is deleted. Its project is in no section.')
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    await waitFor(() => expect(names(group('Clients'))).toEqual(['Inbox agent']))
+    await waitFor(() => expect(s.puts().at(-1)).toEqual(START))
   })
 
   it('cannot be archived while something in it works, and says how many', async () => {

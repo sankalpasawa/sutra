@@ -3,18 +3,21 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { FindDialog } from '../components/shell/FindDialog'
 import { RECENT_KEY, writeIds } from '../lib/recent'
+import { settingsNav } from '../components/shell/nav'
+import { settingsRoutes } from '../test/fixtures/settingsRoutes'
+import { closeSettings, openSettings } from '../test/openSettings'
 import { errorEnvelope, routeFetch } from '../test/liveHarness'
 import type { Harness, RouteTable } from '../test/liveHarness'
 import type { TeamRow } from '../api/orgTeams'
 
-const team = (id: string, name: string): TeamRow => ({ id, name, tone: 'idle', word: 'Not started yet', sessionId: null, purpose: '', functions: [] })
+const team = (id: string, name: string): TeamRow => ({ id, name, tone: 'idle', word: 'Not started yet', sessionId: null, purpose: '' })
 const TEAMS = [team('p1', 'Landing page'), team('p2', 'Inbox agent')]
-const LIMITS = { spend: { limit: 50, spent: 12.4, level: 'none' }, guard: {} }
+const BASE: RouteTable = { 'GET /api/limits': { spend: { limit: 50, spent: 12.4, level: 'none' }, guard: {} }, 'GET /api/sections': { version: 2, sections: [], archived_teams: [] } }
 const found = (q: string, over: RouteTable = {}): RouteTable => ({
-  'GET /api/limits': LIMITS,
+  ...BASE,
   [`GET /api/find?q=${q}`]: {
     teams: [{ team_id: 'p1', team_name: 'Landing page', matched_on: ['name'] }, { team_id: 'shop', team_name: 'Shop', address: 'Shop', matched_on: ['purpose'], snippet: 'a page to sell on' }],
-    messages: [{ session_id: 'cs_0123456789ab', message_id: 3, title: 'Shop chat', snippet: 'the page is ready', at: '2026-05-11T10:20:00', archived: false }],
+    messages: [{ session_id: 'cs_0123456789ab', message_id: 3, role: 'user', title: 'Shop chat', snippet: 'the page is ready', at: '2026-05-11T10:20:00', archived: false }],
     truncated: false,
   },
   [`GET /api/vault/search?q=${q}&offset=0&limit=6`]: {
@@ -33,7 +36,7 @@ function Here(): JSX.Element {
   const l = useLocation()
   return <i data-testid="here">{`${l.pathname}${l.search}|${JSON.stringify(l.state)}`}</i>
 }
-function open(table: RouteTable = { 'GET /api/limits': LIMITS }): HTMLElement {
+function open(table: RouteTable = BASE): HTMLElement {
   closed = 0
   net = routeFetch(table)
   render(
@@ -45,7 +48,15 @@ function open(table: RouteTable = { 'GET /api/limits': LIMITS }): HTMLElement {
   return screen.getByRole('combobox', { name: 'Find anything' })
 }
 const type = (box: HTMLElement, value: string): void => void fireEvent.change(box, { target: { value } })
-const chosen = (): string => screen.getByRole('option', { selected: true }).textContent ?? ''
+const chosen = (): string => screen.queryByRole('option', { selected: true })?.textContent ?? ''
+const foot = (): string => screen.getByRole('status').textContent ?? ''
+/** A server that answers when the test says so. */
+function slow(q: string): { table: RouteTable; answer: () => void } {
+  let answer = (): void => undefined
+  const wait = new Promise<void>((resolve) => (answer = resolve))
+  const table = found(q)
+  return { table: { ...table, [`GET /api/find?q=${q}`]: async () => (await wait, table[`GET /api/find?q=${q}`]) }, answer }
+}
 const here = (): string => screen.getByTestId('here').textContent ?? ''
 const lines = (name: string): string[] => within(screen.getByRole('group', { name })).getAllByRole('option').map((o) => o.querySelector('.k-ell')!.textContent ?? '')
 
@@ -84,7 +95,70 @@ describe('a search', () => {
     expect(lines('Notes and files')).toEqual(['Page plan'])
     expect(lines('In chats')).toEqual(['“the page is ready”'])
     expect(lines('Do')).toEqual(['Start a new project with “page”'])
-    expect(screen.getByRole('status')).toHaveTextContent('5 found')
+    expect(foot()).toBe('5 found')
+    expect(screen.getByRole('option', { name: /the page is ready/ })).toHaveTextContent('you, Shop chat')
+  })
+
+  it('says that it looks from the first letter on, never that it found nothing before it has looked', async () => {
+    const s = slow('zebra')
+    type(open(s.table), 'zebra')
+    expect(foot()).toBe('Looking…')
+    await waitFor(() => expect(net.calls().map((c) => c.url)).toContain('/api/find?q=zebra'))
+    expect(foot()).toBe('Looking…')
+    s.answer()
+    await waitFor(() => expect(foot()).toBe('5 found'))
+  })
+
+  it('keeps the row that was chosen when others come in above it', async () => {
+    const s = slow('usage'), box = open(s.table)
+    type(box, 'usage')
+    fireEvent.keyDown(box, { key: 'ArrowUp' })
+    expect(chosen()).toContain('Start a new project')
+    s.answer()
+    await screen.findByRole('group', { name: 'In chats' })
+    expect(chosen()).toContain('Start a new project')
+  })
+
+  it('an Enter before the answer waits for it, and opens what was found', async () => {
+    const s = slow('zebra'), box = open(s.table)
+    type(box, 'zebra')
+    expect(chosen()).toBe('') // nothing is sure to be the first one yet
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(closed).toBe(0)
+    s.answer()
+    await waitFor(() => expect(here()).toBe('/team/p1|null'))
+  })
+
+  it('an Enter before the answer starts no project when nothing was found; the next Enter does', async () => {
+    const box = open({ ...BASE, 'GET /api/find?q=zebra': { teams: [], messages: [] }, 'GET /api/vault/search?q=zebra&offset=0&limit=6': { documents: [] } })
+    type(box, 'zebra')
+    fireEvent.keyDown(box, { key: 'Enter' })
+    await waitFor(() => expect(foot()).toBe('Nothing found'))
+    expect(closed).toBe(0)
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(here()).toBe('/|{"say":"zebra"}')
+  })
+
+  it('a project of that name opens at once: nothing can come above it', () => {
+    const box = open(slow('landing').table)
+    type(box, 'landing')
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect(here()).toBe('/team/p1|null')
+  })
+
+  it('what was found for the words before is dim and cannot be chosen', async () => {
+    const s = slow('zebra'), box = open({ ...found('page'), ...s.table })
+    type(box, 'page')
+    await screen.findByRole('group', { name: 'In chats' })
+    type(box, 'zebra')
+    const old = screen.getByRole('option', { name: /Page flow/ })
+    expect(old).toHaveAttribute('aria-disabled', 'true')
+    fireEvent.click(old)
+    fireEvent.pointerMove(old)
+    fireEvent.keyDown(box, { key: 'Enter' })
+    expect([closed, chosen()]).toEqual([0, ''])
+    type(box, 'zebr') // the Enter was for the words before
+    s.answer()
   })
 
   it('is walked with the arrows, round the end, and Enter opens the chosen line', async () => {
@@ -117,19 +191,42 @@ describe('a search', () => {
     await waitFor(() => expect(closed).toBe(1))
   })
 
-  it('finds a page of the settings by another word for it', () => {
-    type(open(found('budget')), 'budget')
-    expect(lines('Go to')).toEqual(['Usage and limits'])
+  it('finds a page of the settings by another word for it, and each line of it by its own', () => {
+    const box = open(found('budget'))
+    type(box, 'budget')
+    expect(lines('Go to')).toEqual(['Usage and limits', 'Budget of a run'])
+    type(box, 'quiet hours')
+    expect(lines('Go to')).toEqual(['Notices'])
+    type(box, 'safe copy')
+    expect(lines('Go to')).toEqual(['Keep a safe copy'])
+    expect(screen.getByRole('option', { name: /Keep a safe copy/ })).toHaveTextContent('Settings, About')
   })
 
-  it('says so when the search is down, and still shows your own projects', async () => {
+  it('says where it could not look, and still shows the rest', async () => {
     type(open(found('page', { 'GET /api/find?q=page': () => errorEnvelope(500, 'internal', 'down') })), 'page')
-    expect(await screen.findByText('Search across your org is not available right now.')).toBeInTheDocument()
+    await waitFor(() => expect(foot()).toBe('3 found. It could not look in the company and its chats.'))
     expect(lines('Projects')).toEqual(['Landing page'])
+  })
+
+  it('says of a project that it is in the archive', async () => {
+    type(open(found('landing', { 'GET /api/sections': { version: 2, sections: [], archived_teams: ['p1'] } })), 'landing')
+    await waitFor(() => expect(screen.getByRole('option', { name: /Landing page/ })).toHaveTextContent('In the archive'))
   })
 })
 
 it('Escape closes it', () => {
   fireEvent.keyDown(open(), { key: 'Escape' })
   expect(closed).toBe(1)
+})
+
+it('every line of Settings it knows stands on the page it leads to', async () => {
+  net = routeFetch({})
+  const missing: string[] = []
+  for (const p of settingsNav.flatMap((g) => g.pages).filter((p) => p.lines)) {
+    await openSettings(settingsRoutes(), p.to)
+    // as words, or as the name of a choice
+    for (const line of p.lines!) await waitFor(() => expect(screen.queryAllByText(line).length + screen.queryAllByLabelText(line).length).toBeGreaterThan(0)).catch(() => missing.push(`${p.label}: ${line}`))
+    closeSettings()
+  }
+  expect(missing).toEqual([])
 })

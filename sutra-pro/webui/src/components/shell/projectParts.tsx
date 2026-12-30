@@ -47,8 +47,9 @@ export function DeleteProject({ team, onClose, onGone }: { team: { id: string; n
   )
 }
 
-/** The box a section or a project is named in. Enter keeps the name, Escape drops it, and leaving the box keeps what was typed. */
-export function NameBox({ initial, label, then, maxLength = SECTION_NAME_CHARS, onDone }: { initial: string; label: string; then?: string; maxLength?: number; onDone: (name: string | null) => void }): ReactElement {
+/** The box a section or a project is named in. Enter keeps the name, Escape drops it (`byKey`: the keyboard is still here), and leaving the box keeps
+ *  what was typed. */
+export function NameBox({ initial, label, then, maxLength = SECTION_NAME_CHARS, onDone }: { initial: string; label: string; then?: string; maxLength?: number; onDone: (name: string | null, byKey: boolean) => void }): ReactElement {
   const [value, setValue] = useState(initial)
   const input = useRef<HTMLInputElement>(null)
   const done = useRef(false)
@@ -62,10 +63,10 @@ export function NameBox({ initial, label, then, maxLength = SECTION_NAME_CHARS, 
     input.current?.focus()
     input.current?.select()
   }, [])
-  const finish = (name: string | null): void => {
+  const finish = (name: string | null, byKey: boolean): void => {
     if (done.current) return
     done.current = true
-    onDone(name)
+    onDone(name, byKey)
   }
   return (
     <div className="sb-name">
@@ -83,9 +84,9 @@ export function NameBox({ initial, label, then, maxLength = SECTION_NAME_CHARS, 
           if (e.key !== 'Enter' && e.key !== 'Escape') return
           e.preventDefault()
           e.stopPropagation()
-          finish(e.key === 'Enter' ? value : null)
+          finish(e.key === 'Enter' ? value : null, true)
         }}
-        onBlur={() => finish(value)}
+        onBlur={() => finish(value, false)}
       />
       {createPortal(
         <div className="k-mn sb-hint" style={at}>

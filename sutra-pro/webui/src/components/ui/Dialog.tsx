@@ -1,9 +1,8 @@
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode } from 'react'
 import { Button, IconButton } from './Button'
+import { FOCUSABLE } from './focusable'
 import './dialog.css'
-
-const FOCUSABLE = 'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])'
 
 /** The one modal dialog (D571): an overlay with a titled box. Focus moves to the box when it opens and goes back to what had it when it closes; Tab
  *  stays inside; Escape and the close control (the X) both call `onClose`, so the caller decides what "close" means (here: "Not now"). A click on the
@@ -12,14 +11,14 @@ const FOCUSABLE = 'a[href], button:not([disabled]), textarea:not([disabled]), in
 export function Dialog({ title, onClose, width, foot, bare, children }: { title: string; onClose: () => void; width?: number; foot?: ReactNode; bare?: boolean; children?: ReactNode }): ReactElement {
   const box = useRef<HTMLDivElement>(null)
   const titleId = useId()
+  const [opener] = useState(() => document.activeElement) // before a field inside takes the focus for itself
 
   useEffect(() => {
-    const opener = document.activeElement as HTMLElement | null
-    if (!box.current?.contains(opener)) box.current?.focus({ preventScroll: true })
+    if (!box.current?.contains(document.activeElement)) box.current?.focus({ preventScroll: true })
     return () => {
-      if (opener && document.contains(opener)) opener.focus({ preventScroll: true })
+      if (opener instanceof HTMLElement && document.contains(opener)) opener.focus({ preventScroll: true })
     }
-  }, [])
+  }, [opener])
 
   const onKeyDown = (e: KeyboardEvent): void => {
     if (e.key === 'Escape') {

@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { TEAMS, dept, mountSidebar, refuse, wire } from '../test/sidebarKit'
 import type { Server } from '../test/sidebarKit'
+import { keepFolded } from '../lib/folded'
 import { RECENT_KEY, readIds } from '../lib/recent'
 
 let s: Server
@@ -59,6 +60,26 @@ describe('no projects', () => {
     down = false
     fireEvent.click(again)
     expect(await screen.findByText('Hiring plan')).toBeInTheDocument()
+  })
+})
+
+describe('the strip of icons', () => {
+  const eight = Array.from({ length: 8 }, (_, i) => dept(`p${i}`, `Project ${i}`))
+  const projects = (): number => within(rail()).queryAllByRole('link', { name: /^Project \d: / }).length
+  afterEach(() => void vi.restoreAllMocks())
+
+  it('has fewer projects in a low window, so that Settings stays in reach', async () => {
+    let high = 725
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(() => high)
+    keepFolded(true)
+    await mount({ ready: false, rows: eight, doc: wire([]) })
+    await waitFor(() => expect(projects()).toBe(7))
+    for (const [px, shown] of [[724, 6], [600, 3], [400, 0]]) {
+      high = px
+      act(() => void window.dispatchEvent(new Event('resize')))
+      expect(projects()).toBe(shown)
+    }
+    expect(within(rail()).getByRole('link', { name: 'Settings and logs' })).toBeInTheDocument()
   })
 })
 

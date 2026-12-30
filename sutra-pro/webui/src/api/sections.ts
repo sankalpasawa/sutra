@@ -149,10 +149,10 @@ export function removeSection(doc: SectionsDoc, id: string): SectionsDoc {
   return build(copy.sections.filter((s) => s.id !== id), copy.archivedTeams)
 }
 
-/** Pure: a new document with that section folded the other way. */
-export function toggleSection(doc: SectionsDoc, id: string): SectionsDoc {
+/** Pure: a new document with that section folded, or open. */
+export function foldSection(doc: SectionsDoc, id: string, collapsed: boolean): SectionsDoc {
   const copy = copyDoc(doc)
-  return build(copy.sections.map((s) => (s.id === id ? { ...s, collapsed: !s.collapsed } : s)), copy.archivedTeams)
+  return build(copy.sections.map((s) => (s.id === id ? { ...s, collapsed } : s)), copy.archivedTeams)
 }
 
 /** Pure: a new document with `teamId` in `sectionId` and out of every other section AND out of the Archived group, or in
@@ -169,6 +169,26 @@ export function assignTeam(doc: SectionsDoc, teamId: string, sectionId: string |
     }),
     doc.archivedTeams.filter((t) => t !== teamId),
   )
+}
+
+/** Pure: the team stands where it stood in `before`: in the same section at the same place, in the Archived group, or in none. What else was changed
+ *  since then stays (the Undo of a move or an archive). */
+export function putTeamBack(doc: SectionsDoc, teamId: string, before: SectionsDoc): SectionsDoc {
+  const out = assignTeam(doc, teamId, null)
+  const back = (now: string[], was: string[]): void => void (was.includes(teamId) && now.splice(was.indexOf(teamId), 0, teamId))
+  out.sections.forEach((s) => back(s.teams, before.sections.find((b) => b.id === s.id)?.teams ?? []))
+  back(out.archivedTeams, before.archivedTeams)
+  return out
+}
+
+/** Pure: a section that was taken away is there again, at its place, with the teams it had that were not filed elsewhere since. */
+export function putSectionBack(doc: SectionsDoc, id: string, before: SectionsDoc): SectionsDoc {
+  const at = before.sections.findIndex((s) => s.id === id)
+  if (at < 0 || doc.sections.some((s) => s.id === id)) return copyDoc(doc)
+  const section = copySection(before.sections[at])
+  const out = copyDoc(doc)
+  out.sections.splice(at, 0, { ...section, teams: section.teams.filter((t) => sectionOfTeam(doc, t) === null && !isArchivedOnItsOwn(doc, t)) })
+  return out
 }
 
 /** Which section a team is filed under now, or null for "All projects" or the Archived group (the first section that lists it). */

@@ -167,13 +167,46 @@ describe('the store: Undo', () => {
     stop()
   })
 
-  it('the next change takes the old note away, and a change with no label leaves no Undo (it would undo two things)', async () => {
-    const { store, stop } = liveStore()
+  it('the next archive takes the old note away; a fold does not, and Undo leaves the fold as it is', async () => {
+    const { store, writes, stop } = liveStore()
     await store.settled()
     store.archiveTeam('a', 'Archived a.')
     store.archiveTeam('b', 'Archived b.')
     expect(store.getSnapshot().undo).toEqual({ label: 'Archived b.' })
-    store.toggle('sec_aaaaaa') // a fold has no label
+    store.toggle('sec_aaaaaa')
+    expect(store.getSnapshot().undo).toEqual({ label: 'Archived b.' })
+    store.undo()
+    await store.settled()
+    const [clients] = writes.at(-1)!.sections
+    expect(clients.collapsed).toBe(true)
+    expect(clients.teams).toEqual(['b']) // where it was; a was archived before it, and stays there
+    expect(writes.at(-1)!.archivedTeams).toEqual(['d', 'a'])
+    stop()
+  })
+
+  it('a deleted section can be taken back: its name, its place and its projects, but not one that was filed elsewhere since', async () => {
+    const { store, writes, stop } = liveStore()
+    await store.settled()
+    store.remove('sec_aaaaaa', 'Clients is deleted.')
+    expect(store.getSnapshot().doc.sections.map((s) => s.name)).toEqual(['Old'])
+    store.undo()
+    await store.settled()
+    expect(writes.at(-1)).toEqual(DOC)
+
+    store.remove('sec_aaaaaa', 'Clients is deleted.')
+    store.archiveTeam('b')
+    store.undo()
+    await store.settled()
+    expect(writes.at(-1)!.sections[0]).toMatchObject({ name: 'Clients', teams: ['a'] })
+    expect(writes.at(-1)!.archivedTeams).toEqual(['d', 'b'])
+    stop()
+  })
+
+  it('a project that was deleted has nothing to take back any more', async () => {
+    const { store, stop } = liveStore()
+    await store.settled()
+    store.archiveTeam('a', 'Archived a.')
+    store.move('a', null) // what the sidebar does once it is deleted
     expect(store.getSnapshot().undo).toBeNull()
     stop()
   })

@@ -6,8 +6,11 @@ import {
   cleanSectionName,
   emptySectionsDoc,
   fetchSectionsDoc,
+  foldSection,
   isArchivedOnItsOwn,
   isArchivedTeam,
+  putSectionBack,
+  putTeamBack,
   removeSection,
   renameSection,
   saveSectionsDoc,
@@ -15,7 +18,6 @@ import {
   sectionOfTeam,
   sectionsSaveProblem,
   setSectionArchived,
-  toggleSection,
   unarchiveTeam,
 } from '../api/sections'
 import type { SectionsDoc } from '../api/sections'
@@ -30,8 +32,8 @@ export interface SectionsSnapshot {
   saving: boolean
   /** The last refusal or failure, in words; '' when there is none. */
   error: string
-  /** The last move or archive, which one Undo takes back (one PUT of the document from before it); null when there is none.
-   *  It goes after UNDO_MS, when anything else is saved, or when a save fails. */
+  /** The last move, archive or deleted section, which one Undo takes back; null when there is none. It goes after UNDO_MS, when the next of these is
+   *  done, or when its own save fails. What was done beside it (a fold, a new name) stays, and so does the Undo. */
   undo: UndoNote | null
 }
 
@@ -56,7 +58,8 @@ export interface SectionsStore {
   /** Shows the new section at once and saves the whole document; resolves with its id, or why nothing was made. */
   add: (name: string) => Promise<SectionOutcome>
   rename: (id: string, name: string) => SectionOutcome
-  remove: (id: string) => SectionOutcome
+  /** Take a section away; its projects stand in no section. */
+  remove: (id: string, label?: string) => SectionOutcome
   toggle: (id: string) => SectionOutcome
   /** File a project (team id) under a section, or null for "All projects"; it leaves every other section. Shows at once
    *  and saves the whole document, like every other change. A project filed where it already is does nothing. */
@@ -67,7 +70,7 @@ export interface SectionsStore {
   /** Archive a section with its projects, or take it out of the Archived group. */
   archiveSection: (id: string, label?: string) => SectionOutcome
   unarchiveSection: (id: string, label?: string) => SectionOutcome
-  /** Takes back the last move or archive: ONE PUT of the document from before it. Does nothing when there is nothing to undo. */
+  /** Takes back that one change, and nothing that was done since. Does nothing when there is nothing to undo. */
   undo: () => void
   dismissUndo: () => void
   reload: () => Promise<void>
@@ -81,15 +84,17 @@ export interface SectionsStore {
 export const SECTIONS_NOT_READ = 'Your sections could not be read, so nothing was saved. Try again.'
 const GONE = 'That section is not there any more.'
 
-/** The sections document of the page, as the old sidebar keeps it (project_rail.js commit()): a change shows at once, and
- *  the WHOLE document goes to PUT /api/sections, one save at a time, in order. The newest answer is what stays on screen:
- *  the document as the server kept it, or after a refusal the document the server still has. Nothing is shown before
- *  the first read answers, and a failed read draws no section (never a sample one). */
+type Change = (doc: SectionsDoc) => SectionsDoc
+
+/** The sections document of the page: a change shows at once, and is then made to the document as the server has it at that moment (another window of
+ *  the app may have changed it since), which goes back WHOLE to PUT /api/sections, one save at a time, in order. The newest answer is what stays on
+ *  screen: the document as the server kept it, or after a refusal the document the server still has. Nothing is shown before the first read answers,
+ *  and a failed read draws no section (never a sample one). */
 export function createSectionsStore(deps: SectionsStoreDeps): SectionsStore {
   const fresh = (): SectionsSnapshot => ({ status: 'loading', doc: emptySectionsDoc(), saving: false, error: '', undo: null })
 
   let state = fresh()
-  let undoDoc: SectionsDoc | null = null // the document from before the change the Undo note offers to take back
+  let undoStep: { back: Change; of: string } | null = null // what the Undo note takes back, and the project or section it is about
   let undoTimer: ReturnType<typeof setTimeout> | null = null
   const listeners = new Set<() => void>()
   let gen = 0 // a reset starts a new generation: answers to an older one are dropped
@@ -137,32 +142,31 @@ export function createSectionsStore(deps: SectionsStoreDeps): SectionsStore {
   function clearUndo(): void {
     if (undoTimer) clearTimeout(undoTimer)
     undoTimer = null
-    undoDoc = null
+    undoStep = null
     if (state.undo) set({ undo: null })
   }
 
-  /** `label` set: this change can be undone, and the note says so for UNDO_MS. A change without one takes the note away (an
-   *  Undo after it would also undo it). */
-  function commit(next: SectionsDoc, label?: string): void {
+  /** `note` set: this change can be undone, and the note says so for UNDO_MS. */
+  function commit(change: Change, note?: { label: string; back: Change; of: string }): void {
     const before = state.doc
     changes += 1
-    clearUndo()
-    set({ doc: next, error: '' })
-    if (label) {
-      undoDoc = before
+    set({ doc: change(before), error: '' })
+    if (note) {
+      clearUndo()
+      undoStep = note
       undoTimer = setTimeout(clearUndo, UNDO_MS)
-      set({ undo: { label } })
+      set({ undo: { label: note.label } })
     }
     const g = gen
     pending += 1
     if (pending === 1) set({ saving: true })
     queue = queue.then(async () => {
       try {
-        const kept = await deps.write(next)
+        const kept = await deps.write(change(await deps.read()))
         if (g === gen && pending === 1) set({ doc: kept, error: '' })
       } catch (err) {
         if (g !== gen) return
-        clearUndo()
+        if (note && undoStep === note) clearUndo()
         set({ error: sectionsSaveProblem(err) })
         if (pending === 1) {
           // show what the server still keeps; when even that cannot be read, the document from before this change
@@ -184,32 +188,45 @@ export function createSectionsStore(deps: SectionsStoreDeps): SectionsStore {
     if (problem) return refuse(problem)
     // never a PUT built on a document that was not read: it would replace the owner's sections with this one alone
     if (!(await ensureRead())) return refuse(SECTIONS_NOT_READ)
-    const change = addSection(state.doc, name)
-    if (!change.ok) return refuse(change.problem)
-    commit(change.doc)
-    return { ok: true, id: change.section.id }
+    const made = addSection(state.doc, name)
+    if (!made.ok) return refuse(made.problem)
+    commit((doc) => putSectionBack(doc, made.section.id, made.doc))
+    return { ok: true, id: made.section.id }
   }
 
   function rename(id: string, name: string): SectionOutcome {
     const current = state.doc.sections.find((s) => s.id === id)
     if (!current) return refuse(GONE)
     if (cleanSectionName(name) === current.name) return { ok: true, id }
-    const change = renameSection(state.doc, id, name)
-    if (!change.ok) return refuse(change.problem)
-    commit(change.doc)
+    const problem = sectionNameProblem(cleanSectionName(name))
+    if (problem) return refuse(problem)
+    commit((doc) => {
+      const out = renameSection(doc, id, name)
+      return out.ok ? out.doc : doc
+    })
     return { ok: true, id }
   }
 
-  function remove(id: string): SectionOutcome {
+  function remove(id: string, label?: string): SectionOutcome {
     if (!state.doc.sections.some((s) => s.id === id)) return refuse(GONE)
-    commit(removeSection(state.doc, id))
+    const before = state.doc
+    commit((doc) => removeSection(doc, id), label ? { label, of: id, back: (doc) => putSectionBack(doc, id, before) } : undefined)
     return { ok: true, id }
   }
 
   function toggle(id: string): SectionOutcome {
-    if (!state.doc.sections.some((s) => s.id === id)) return refuse(GONE)
-    commit(toggleSection(state.doc, id))
+    const current = state.doc.sections.find((s) => s.id === id)
+    if (!current) return refuse(GONE)
+    commit((doc) => foldSection(doc, id, !current.collapsed))
     return { ok: true, id }
+  }
+
+  /** One project goes somewhere else. Without a label (it was deleted, or it is new) a note about the same project is over. */
+  function place(teamId: string, change: Change, label?: string): SectionOutcome {
+    const before = state.doc
+    if (!label && undoStep?.of === teamId) clearUndo()
+    commit(change, label ? { label, of: teamId, back: (doc) => putTeamBack(doc, teamId, before) } : undefined)
+    return { ok: true, id: teamId }
   }
 
   function move(teamId: string, sectionId: string | null, label?: string): SectionOutcome {
@@ -217,36 +234,33 @@ export function createSectionsStore(deps: SectionsStoreDeps): SectionsStore {
     if (sectionId !== null && !state.doc.sections.some((s) => s.id === sectionId && !s.archived)) return refuse(GONE)
     // a project already filed there does nothing; one in the Archived group is filed nowhere, so moving it out is a change
     if (sectionOfTeam(state.doc, teamId) === sectionId && !isArchivedTeam(state.doc, teamId)) return { ok: true, id: teamId }
-    commit(assignTeam(state.doc, teamId, sectionId), label)
-    return { ok: true, id: teamId }
+    return place(teamId, (doc) => assignTeam(doc, teamId, sectionId), label)
   }
 
   function archiveOne(teamId: string, label?: string): SectionOutcome {
     if (!teamId) return { ok: false, problem: GONE }
     if (isArchivedTeam(state.doc, teamId)) return { ok: true, id: teamId }
-    commit(archiveTeam(state.doc, teamId), label)
-    return { ok: true, id: teamId }
+    return place(teamId, (doc) => archiveTeam(doc, teamId), label)
   }
 
   function unarchiveOne(teamId: string, label?: string): SectionOutcome {
     if (!teamId) return { ok: false, problem: GONE }
     if (!isArchivedOnItsOwn(state.doc, teamId)) return { ok: true, id: teamId }
-    commit(unarchiveTeam(state.doc, teamId), label)
-    return { ok: true, id: teamId }
+    return place(teamId, (doc) => unarchiveTeam(doc, teamId), label)
   }
 
   function flagSection(id: string, archived: boolean, label?: string): SectionOutcome {
     const current = state.doc.sections.find((s) => s.id === id)
     if (!current) return refuse(GONE)
     if (current.archived === archived) return { ok: true, id }
-    commit(setSectionArchived(state.doc, id, archived), label)
+    commit((doc) => setSectionArchived(doc, id, archived), label ? { label, of: id, back: (doc) => setSectionArchived(doc, id, !archived) } : undefined)
     return { ok: true, id }
   }
 
   function undo(): void {
-    const back = undoDoc
-    if (!back) return
-    commit(back) // one PUT of the document from before; commit() takes the note away
+    const step = undoStep
+    clearUndo()
+    if (step) commit(step.back)
   }
 
   async function reload(): Promise<void> {
@@ -254,7 +268,7 @@ export function createSectionsStore(deps: SectionsStoreDeps): SectionsStore {
     await read()
   }
 
-  // the old sidebar reads the sections again when its tab comes back (project_rail.js:464)
+  // read again when the owner comes back to this window: another one may have changed them
   const onVisible = (): void => {
     if (document.visibilityState === 'visible' && pending === 0) void read()
   }
@@ -262,7 +276,7 @@ export function createSectionsStore(deps: SectionsStoreDeps): SectionsStore {
   function reset(): void {
     if (undoTimer) clearTimeout(undoTimer)
     undoTimer = null
-    undoDoc = null
+    undoStep = null
     gen += 1
     changes = 0
     pending = 0
@@ -275,11 +289,17 @@ export function createSectionsStore(deps: SectionsStoreDeps): SectionsStore {
     listeners.add(listener)
     if (listeners.size === 1) {
       if (state.status !== 'ready') void read()
-      if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible)
+      if (typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', onVisible)
+        window.addEventListener('focus', onVisible)
+      }
     }
     return () => {
       if (!listeners.delete(listener) || listeners.size > 0) return
-      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVisible)
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisible)
+        window.removeEventListener('focus', onVisible)
+      }
       // nobody shows the sections any more: the next reader starts over (unless a save still waits for its answer)
       if (pending === 0) reset()
     }

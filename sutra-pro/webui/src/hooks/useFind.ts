@@ -1,113 +1,59 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { fetchFind, findErrorWords, isFindable } from '../api/find'
+import { useEffect, useState } from 'react'
+import { fetchFind, isFindable } from '../api/find'
 import type { FindResult } from '../api/find'
 import { fetchVaultSearch } from '../api/vault'
 import type { VaultHit } from '../api/vault'
 
-/** The find box debounces by this before it asks the server (team_find.js:22 DEBOUNCE_MS). */
+/** How long after the last key the server is asked. */
 export const FIND_DEBOUNCE_MS = 220
-
 /** How many notes and files of the Vault one search shows. */
 export const FIND_NOTES = 6
 
-export type FindStatus = 'idle' | 'searching' | 'ready' | 'error'
+interface Answer {
+  /** The words it is for. */
+  of: string
+  result: FindResult | null
+  notes: VaultHit[]
+  /** What could not be searched, in words. */
+  missed: string
+}
+const NOTHING: Answer = { of: '', result: null, notes: [], missed: '' }
 
-export interface FindView {
+export interface FindView extends Answer {
   query: string
   setQuery: (text: string) => void
-  clear: () => void
-  status: FindStatus
-  result: FindResult | null
-  /** What the Vault has for the same words; [] when it could not be read, so the rest is still shown. */
-  notes: VaultHit[]
-  error: string
-  /** The query has a word worth searching (so results are expected). */
-  active: boolean
+  /** From the first letter until everything has answered. What was found for the words before (`of`) is still there meanwhile. */
+  searching: boolean
 }
 
-const NONE: VaultHit[] = []
-const EMPTY: FindResult = { teams: [], chats: [], truncated: false, empty: true }
-
-/** Find a project or its work across the whole org (GET /api/find). Debounced reads, 'searching' then
- *  'ready' with the server's teams and chat hits, or 'error' with nothing — never sample rows. */
+/** The words of the Find window, looked up in the whole company and its chats (GET /api/find) and in the Vault (GET /api/vault/search). The two are
+ *  shown together, so the list changes once; one that fails is named, and the other still counts. */
 export function useFind(): FindView {
-  const [query, setQueryText] = useState('')
-  const [status, setStatus] = useState<FindStatus>('idle')
-  const [result, setResult] = useState<FindResult | null>(null)
-  const [notes, setNotes] = useState<VaultHit[]>([])
-  const [error, setError] = useState('')
-  const pause = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const sequence = useRef(0)
-  const alive = useRef(true)
-
-  const active = useMemo(() => isFindable(query), [query])
+  const [query, setQuery] = useState('')
+  const [answer, setAnswer] = useState(NOTHING)
+  const words = query.trim()
+  const active = isFindable(words)
 
   useEffect(() => {
-    alive.current = true
+    if (!active) return setAnswer(NOTHING)
+    let alive = true
+    const timer = setTimeout(() => {
+      void Promise.allSettled([fetchFind(words), fetchVaultSearch(words, 0, FIND_NOTES)]).then(([org, vault]) => {
+        if (!alive) return
+        const missed = [org.status === 'rejected' && 'the company and its chats', vault.status === 'rejected' && 'notes and files'].filter(Boolean)
+        setAnswer({
+          of: words,
+          result: org.status === 'fulfilled' ? org.value : null,
+          notes: vault.status === 'fulfilled' ? vault.value.hits : [],
+          missed: missed.length ? `It could not look in ${missed.join(', nor in ')}.` : '',
+        })
+      })
+    }, FIND_DEBOUNCE_MS)
     return () => {
-      alive.current = false
-      if (pause.current) clearTimeout(pause.current)
+      alive = false
+      clearTimeout(timer)
     }
-  }, [])
+  }, [words, active])
 
-  const run = useCallback((text: string) => {
-    const mine = ++sequence.current
-    if (!isFindable(text)) {
-      setStatus('idle')
-      setResult(null)
-      setError('')
-      return
-    }
-    setStatus('searching')
-    fetchVaultSearch(text.trim(), 0, FIND_NOTES).then(
-      (page) => alive.current && mine === sequence.current && setNotes(page.hits),
-      () => alive.current && mine === sequence.current && setNotes([]),
-    )
-    fetchFind(text).then(
-      (res) => {
-        if (!alive.current || mine !== sequence.current) return
-        setResult(res)
-        setStatus('ready')
-        setError('')
-      },
-      (err: unknown) => {
-        if (!alive.current || mine !== sequence.current) return
-        setResult(null)
-        setStatus('error')
-        setError(findErrorWords(err))
-      },
-    )
-  }, [])
-
-  const setQuery = useCallback(
-    (text: string) => {
-      setQueryText(text)
-      if (pause.current) clearTimeout(pause.current)
-      pause.current = null
-      if (!isFindable(text)) {
-        sequence.current += 1 // drop any answer still on its way
-        setStatus('idle')
-        setResult(null)
-        setError('')
-        return
-      }
-      pause.current = setTimeout(() => {
-        pause.current = null
-        run(text)
-      }, FIND_DEBOUNCE_MS)
-    },
-    [run],
-  )
-
-  const clear = useCallback(() => {
-    if (pause.current) clearTimeout(pause.current)
-    pause.current = null
-    sequence.current += 1
-    setQueryText('')
-    setStatus('idle')
-    setResult(null)
-    setError('')
-  }, [])
-
-  return { query, setQuery, clear, status, result: result ?? (active ? null : EMPTY), notes: active ? notes : NONE, error, active }
+  return { ...answer, query, setQuery, searching: active && answer.of !== words }
 }

@@ -3,6 +3,7 @@ import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode } from 'reac
 import { Link } from 'react-router-dom'
 import type { FaceKind } from '../../lib/faces'
 import { Face } from './Face'
+import { FOCUSABLE } from './focusable'
 import { Icon } from './Icon'
 import type { IconName } from './Icon'
 import { Mark } from './Mark'
@@ -44,18 +45,31 @@ function Items({ items, close, back }: { items: ReadonlyArray<Entry>; close: (ba
 
   const mine = (): HTMLElement[] => Array.from(list.current?.querySelectorAll<HTMLElement>(':scope > .k-mi:not([aria-disabled="true"])') ?? [])
   const keys = (e: KeyboardEvent): void => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    const now = document.activeElement as HTMLElement
+    const own = now.closest('.k-mn-own') !== null // a select or a switch of the menu keeps its own keys
+    if (e.key === 'Tab') {
+      // the items are one stop, then comes each control the menu has beside them; past the last one the page goes on after the button
+      e.stopPropagation()
+      const all = Array.from(list.current?.querySelectorAll<HTMLElement>(':scope > .k-mn-own') ?? []).flatMap((n) => Array.from(n.querySelectorAll<HTMLElement>(FOCUSABLE)))
+      const to = all.indexOf(now) + (e.shiftKey ? -1 : 1)
+      const next = own && to < 0 ? mine()[0] : all[to]
+      if (next || e.shiftKey) e.preventDefault()
+      if (next) next.focus()
+      else close(true)
+    } else if (own && e.key !== 'Escape') return
+    else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
       e.preventDefault()
       e.stopPropagation()
       const all = mine()
-      all[(all.indexOf(document.activeElement as HTMLElement) + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus()
+      const to = e.key === 'Home' ? 0 : e.key === 'End' ? -1 : all.indexOf(now) + (e.key === 'ArrowDown' ? 1 : -1)
+      all[(to + all.length) % all.length]?.focus()
     } else if (e.key === 'ArrowRight') {
-      const at = (document.activeElement as HTMLElement | null)?.dataset.second
+      const at = now.dataset.second
       if (at) setSecond(Number(at))
     } else if ((e.key === 'ArrowLeft' || e.key === 'Escape') && back) {
       e.stopPropagation()
       back()
-    } else if (e.key === 'Tab') close()
+    }
   }
 
   const one = (x: MenuItem, i: number): ReactElement => {
@@ -157,7 +171,7 @@ function Second({ label, items, beside, close, back }: { label: string; items: R
   )
 }
 
-/** A button that opens a menu. Arrows walk it, the right arrow opens a second menu beside it, Escape and a press outside close it. */
+/** A button that opens a menu. Arrows, Home and End walk it, the right arrow opens a second menu beside it, Escape, Tab and a press outside close it. */
 export function Menu({ label, items, width = 240, align = 'end', side, trigger }: { label: string; items: ReadonlyArray<Entry>; width?: number; align?: 'start' | 'end'; side?: boolean; trigger: (p: TriggerProps) => ReactElement }): ReactElement {
   return (
     <Popover label={label} role="menu" width={width} align={align} side={side} trigger={trigger}>

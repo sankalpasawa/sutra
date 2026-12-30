@@ -15,7 +15,7 @@ import {
   sectionNameProblem,
   sectionsSaveProblem,
   toSections,
-  toggleSection,
+  foldSection,
 } from '../api/sections'
 import type { SectionsDoc } from '../api/sections'
 import { ApiError } from '../api/client'
@@ -109,7 +109,7 @@ describe('rename, remove, fold', () => {
 
   it('removes a section (its teams go back to All projects) and folds one', () => {
     expect(removeSection(DOC, 'sec_ab12cd').sections.map((s) => s.id)).toEqual(['sec_ef34gh'])
-    expect(toggleSection(DOC, 'sec_ef34gh').sections[1].collapsed).toBe(false)
+    expect(foldSection(DOC, 'sec_ef34gh', false).sections[1].collapsed).toBe(false)
     expect(DOC.sections[1].collapsed).toBe(true)
   })
 })
@@ -307,6 +307,33 @@ describe('createSectionsStore', () => {
       ['Customers:false'],
     ])
     expect(store.getSnapshot().doc.sections.map((s) => s.name)).toEqual(['Customers'])
+    stop()
+  })
+
+  it('keeps what another window did in the meantime: a change is made to what the server has at that moment', async () => {
+    const server = { doc: clone(DOC) }
+    const { store, writes, stop } = liveStore(server)
+    await store.settled()
+    // the other window: a section of its own, and a project in the archive
+    server.doc = { ...clone(DOC), sections: [...clone(DOC).sections, { id: 'sec_other1', name: 'Theirs', teams: ['new-one'], collapsed: false, archived: false }], archivedTeams: ['old-site'] }
+    store.rename('sec_ab12cd', 'Customers')
+    store.archiveTeam('blog')
+    await store.add('Research')
+    await store.settled()
+    expect(store.getSnapshot().doc.sections.map((s) => s.name)).toEqual(['Customers', 'Internal', 'Research', 'Theirs'])
+    expect(store.getSnapshot().doc.archivedTeams).toEqual(['old-site', 'blog'])
+    expect(writes.at(-1)).toEqual(server.doc)
+    stop()
+  })
+
+  it('reads them again when the owner comes back to this window', async () => {
+    const server = { doc: clone(DOC) }
+    const { store, stop } = liveStore(server)
+    await store.settled()
+    server.doc = { ...clone(DOC), archivedTeams: ['old-site'] }
+    window.dispatchEvent(new Event('focus'))
+    await store.settled()
+    expect(store.getSnapshot().doc.archivedTeams).toEqual(['old-site'])
     stop()
   })
 
