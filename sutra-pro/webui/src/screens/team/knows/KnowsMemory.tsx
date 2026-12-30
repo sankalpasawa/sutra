@@ -7,16 +7,22 @@ import { Button } from '../../../components/ui/Button'
 import { Switch } from '../../../components/ui/controls'
 import { Title } from '../../../components/ui/lists'
 import { day } from '../../../lib/when'
+import { clip } from '../../reports/words'
 import { KnownRow } from './KnownRow'
+import type { TakeOut } from './useTakeOut'
 
 const FROM: Readonly<Record<string, string>> = { run: 'from a run', chat: 'from the chat', owner: 'you wrote it', history: 'from an earlier run' }
 const says = (e: MemoryEntry): string => [FROM[e.source] ?? '', day(e.at), e.on ? '' : 'switched off'].filter(Boolean).join(', ')
 
+const lineKey = (n: number): string => `line ${n}`
+
 /** What the team remembers from one request to the next, where each line is from, and a line of your own. */
-export function KnowsMemory({ deptId, memory, reload }: { deptId: string; memory: Memory; reload: () => void }): ReactElement {
+export function KnowsMemory({ deptId, memory, out, reload }: { deptId: string; memory: Memory; out: TakeOut; reload: () => void }): ReactElement {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [line, setLine] = useState('')
+  const list = memory.entries.filter((e) => !out.gone.has(lineKey(e.n)))
+  const refused = memory.entries.some((e) => lineKey(e.n) === out.refused?.key) ? out.refused?.why : ''
 
   async function run(act: () => Promise<unknown>): Promise<boolean> {
     setBusy(true)
@@ -38,24 +44,25 @@ export function KnowsMemory({ deptId, memory, reload }: { deptId: string; memory
   const add = (e: FormEvent): void => {
     e.preventDefault()
     const text = line.trim()
-    if (text) void run(() => addMemoryLine(deptId, text)).then((ok) => ok && setLine(''))
+    // a full list makes room by dropping another line, so the one that was taken out goes first
+    if (text) void run(async () => { await out.settle(); await addMemoryLine(deptId, text) }).then((ok) => ok && setLine(''))
   }
 
   return (
     <section aria-label="What it remembers">
-      <Title n={memory.entries.length || undefined} end={<Switch small label="Remember" title="Off: nothing is remembered, and nothing of this goes along." checked={memory.enabled} disabled={busy} onChange={(on) => void run(() => setMemoryEnabled(deptId, on))} />}>
+      <Title n={list.length || undefined} end={<Switch small label="Remember" title="Off: nothing is remembered, and nothing of this goes along." checked={memory.enabled} disabled={busy} onChange={(on) => void run(() => setMemoryEnabled(deptId, on))} />}>
         What it remembers
       </Title>
-      {error && (
+      {(error || refused) && (
         <p className="k-t13 k-bad" role="alert">
-          {error}
+          {error || refused}
         </p>
       )}
-      {memory.entries.length === 0 ? (
+      {list.length === 0 ? (
         <p className="kn-none">Nothing yet. The team writes down here what it learns.</p>
       ) : (
         <ul className="kn-rows">
-          {memory.entries.map((e) => (
+          {list.map((e) => (
             <KnownRow
               key={e.n}
               text={e.text}
@@ -67,12 +74,12 @@ export function KnowsMemory({ deptId, memory, reload }: { deptId: string; memory
               max={memory.entryChars}
               onSwitch={(on) => void change(e.n, { on })}
               onText={(text) => change(e.n, { text })}
-              onRemove={() => void run(() => deleteMemoryLine(deptId, e.n))}
+              onRemove={() => out.take({ key: lineKey(e.n), text: `“${clip(e.text, 80)}” is forgotten.`, send: () => deleteMemoryLine(deptId, e.n) })}
             />
           ))}
         </ul>
       )}
-      {memory.enabled && memory.entries.length < memory.maxEntries && (
+      {memory.enabled && list.length < memory.maxEntries && (
         <form className="k-row kn-add" onSubmit={add}>
           <input className="k-in" aria-label="Something to remember" placeholder="Something to remember" value={line} maxLength={memory.entryChars} onChange={(e) => setLine(e.target.value)} />
           <Button type="submit" disabled={busy || line.trim() === ''}>

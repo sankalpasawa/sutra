@@ -1,7 +1,7 @@
 /** The page "What the team knows": the files, the rules and the remembered facts of one project, and the text that goes to the model. Every button is pressed
  *  and what it sends is read. */
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { KnowsPage, TeamKnows } from '../screens/team/knows/KnowsPage'
 import { PID, projectReads } from '../test/fixtures/project/wire'
@@ -32,6 +32,7 @@ const SENT = { off: false, mode: 'whole', sig: 's', chat_stable: 'The chat text'
 
 let h: Harness
 afterEach(() => {
+  vi.useRealTimers()
   cleanup()
   expect(h.unmatched()).toEqual([])
   h.restore()
@@ -60,11 +61,18 @@ const press = (where: HTMLElement, name: string | RegExp): void => void fireEven
 /** What the call that is being answered brought along. */
 const last = (): unknown => h.calls().at(-1)?.body
 const sent = (): unknown[] => h.calls().filter((c) => c.method !== 'GET').map((c) => [c.method, c.url.slice(AT.length), c.body])
+/** Presses a bin, and lets this much of the time for Undo pass. */
+function takeOut(text: string, name: string, ms: number): void {
+  vi.useFakeTimers()
+  press(row(text), name)
+  act(() => void vi.advanceTimersByTime(ms))
+  vi.useRealTimers()
+}
 const row = (text: string): HTMLElement => screen.getByText(text).closest('li')!
 
 describe('your files', () => {
-  it('each with its size, its day and whether it goes along; switched, renamed, taken out', async () => {
-    await open({ [`PATCH ${AT}/files/pf_1`]: FILE, [`DELETE ${AT}/files/pf_1`]: { ok: true } })
+  it('each with its size, its day and whether it goes along; switched, renamed', async () => {
+    await open({ [`PATCH ${AT}/files/pf_1`]: FILE })
     expect(row('brief.md')).toHaveTextContent('2 KB')
     expect(row('shop.png')).toHaveTextContent('3.0 MB')
     expect(row('shop.png')).toHaveTextContent('only its name goes along, switched off')
@@ -83,14 +91,59 @@ describe('your files', () => {
     fireEvent.change(again, { target: { value: ' the brief.md ' } })
     fireEvent.keyDown(again, { key: 'Enter' })
     await waitFor(() => expect(sent()).toHaveLength(2))
-    await waitFor(() => expect(within(row('brief.md')).getByRole('button', { name: 'Take out brief.md' })).toBeEnabled())
-    press(row('brief.md'), 'Take out brief.md')
-    await waitFor(() => expect(sent()).toHaveLength(3))
     expect(sent()).toEqual([
       ['PATCH', '/files/pf_1', { enabled: false }],
       ['PATCH', '/files/pf_1', { name: 'the brief.md' }],
-      ['DELETE', '/files/pf_1', undefined],
     ])
+  })
+
+  it('one that is taken out leaves the list at once and the team only after ten seconds; Undo puts it back where it stood', async () => {
+    await open({ [`DELETE ${AT}/files/pf_1`]: { ok: true } })
+    const names = (): (string | null)[] => within(region('Your files')).getAllByRole('switch').map((s) => s.getAttribute('aria-label'))
+    const both = names()
+    takeOut('brief.md', 'Take out brief.md', 9_000)
+    expect(screen.queryByText('brief.md')).toBeNull()
+    expect(screen.getByText('“brief.md” is taken out.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(names()).toEqual(both)
+    takeOut('brief.md', 'Take out brief.md', 9_000)
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    expect(names()).toEqual(both)
+    expect(sent()).toEqual([])
+
+    takeOut('brief.md', 'Take out brief.md', 10_500)
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+    await waitFor(() => expect(sent()).toEqual([['DELETE', '/files/pf_1', undefined]]))
+    expect(names()).toEqual(['Use shop.png'])
+  })
+
+  it('a second one sends the first at once, and leaving the page or the window sends what still waits', async () => {
+    await open({ [`DELETE ${AT}/files/pf_1`]: { ok: true }, [`DELETE ${AT}/files/pf_2`]: { ok: true }, [`DELETE ${AT}/memory/1`]: MEMORY })
+    press(row('brief.md'), 'Take out brief.md')
+    press(row('shop.png'), 'Take out shop.png')
+    expect(sent()).toEqual([['DELETE', '/files/pf_1', undefined]])
+    expect(screen.getByText('“shop.png” is taken out.')).toBeInTheDocument()
+    fireEvent(window, new Event('pagehide'))
+    expect(sent()).toHaveLength(2)
+    press(row('A warm palette.'), 'Forget A warm palette.')
+    expect(sent()).toHaveLength(2)
+    cleanup()
+    expect(sent().slice(1)).toEqual([['DELETE', '/files/pf_2', undefined], ['DELETE', '/memory/1', undefined]])
+  })
+
+  it('one that the server does not let go is back, with the reason', async () => {
+    await open({ [`DELETE ${AT}/files/pf_1`]: () => errorEnvelope(409, 'read_only', 'This project was deleted.') })
+    takeOut('brief.md', 'Take out brief.md', 10_500)
+    expect(await within(region('Your files')).findByRole('alert')).toHaveTextContent('This project was deleted.')
+    expect(row('brief.md')).toBeInTheDocument()
+  })
+
+  it('a file that is added again after it was taken out stays: the old one goes first', async () => {
+    await open({ [`DELETE ${AT}/files/pf_1`]: { ok: true }, [`POST ${AT}/files`]: FILE })
+    press(row('brief.md'), 'Take out brief.md')
+    fireEvent.change(screen.getByLabelText('Files to add'), { target: { files: [new File(['hi'], 'brief.md')] } })
+    await waitFor(() => expect(sent().map((c) => (c as string[])[0])).toEqual(['DELETE', 'POST']))
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
   })
 
   it('files are added one by one; one that is refused is named, and the next one still goes', async () => {
@@ -173,7 +226,11 @@ describe('what it remembers', () => {
     expect(within(it).getByRole('textbox', { name: 'Something to remember' })).toHaveValue('')
     fireEvent.click(within(row('A warm palette.')).getByRole('switch', { name: 'Use A warm palette.' }))
     await ready(2)
-    press(row('A warm palette.'), 'Forget A warm palette.')
+    takeOut('A warm palette.', 'Forget A warm palette.', 1_000)
+    expect(screen.getByText('“A warm palette.” is forgotten.')).toBeInTheDocument()
+    expect(sent()).toHaveLength(2)
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    takeOut('A warm palette.', 'Forget A warm palette.', 10_500)
     await ready(3)
     fireEvent.click(within(it).getByRole('switch', { name: 'Remember' }))
     await ready(4)

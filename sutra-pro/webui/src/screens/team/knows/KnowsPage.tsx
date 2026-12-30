@@ -11,6 +11,7 @@ import { Fold } from '../../../components/ui/Fold'
 import { Icon } from '../../../components/ui/Icon'
 import { Page, SidePanel } from '../../../components/ui/Page'
 import { Failed, Nothing, Waiting } from '../../../components/ui/States'
+import { UndoToast } from '../../../components/ui/Toast'
 import { Select } from '../../../components/ui/controls'
 import { Title } from '../../../components/ui/lists'
 import { useProjectContext } from '../../../hooks/useProjectContext'
@@ -22,6 +23,7 @@ import { NotRead, Coming } from '../side/parts'
 import { useRead } from '../side/useRead'
 import { KnowsFiles } from './KnowsFiles'
 import { KnowsMemory } from './KnowsMemory'
+import { useTakeOut } from './useTakeOut'
 import '../../../styles/run-side.css'
 
 const LABEL = 'What the team knows'
@@ -69,6 +71,7 @@ function OtherTeam({ deptId, name, project, of }: { deptId: string; name: string
 export function KnowsPage({ deptId, name, crumbs, actions }: { deptId: string; name: string; crumbs: ReadonlyArray<{ label: string; to: string }>; actions?: ReactNode }): ReactElement {
   const { state, reload } = useProjectContext(deptId)
   const [shown, setShown] = useState<CtxFile | null>(null)
+  const out = useTakeOut(reload)
   return (
     <Page
       label={LABEL}
@@ -86,13 +89,14 @@ export function KnowsPage({ deptId, name, crumbs, actions }: { deptId: string; n
       ) : (
         <>
           <div className="kn-cols">
-            <KnowsFiles deptId={deptId} files={state.data.files} reload={reload} onShow={setShown} shown={shown?.id ?? ''} />
+            <KnowsFiles deptId={deptId} files={state.data.files} out={out} reload={reload} onShow={setShown} shown={shown?.id ?? ''} />
             <Rules deptId={deptId} rules={state.data.instructions} reload={reload} />
-            <KnowsMemory deptId={deptId} memory={state.data.memory} reload={reload} />
+            <KnowsMemory deptId={deptId} memory={state.data.memory} out={out} reload={reload} />
           </div>
           <Sent context={state.data.context} />
         </>
       )}
+      {out.waiting && <UndoToast key={out.waiting.key} text={out.waiting.text} onUndo={out.undo} onGone={() => void out.settle()} />}
     </Page>
   )
 }
