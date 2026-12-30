@@ -1,27 +1,19 @@
-import { money, purposeName } from '../../../api/logs'
+import { purposeName } from '../../../api/logs'
 import type { UsageReport, UsageSums } from '../../../api/logs'
 import type { LimitsState, Spend } from '../../../api/limits'
 import { faceOf, JOB } from '../../../lib/faces'
+import { money, moneyLimit } from '../../../lib/money'
+import { capital } from '../../../lib/words'
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const two = (n: number): string => String(n).padStart(2, '0')
 const keyOf = (d: Date): string => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
 
-/** Pure: dollars as a sentence says them: "$400" for a whole number, "$131.70" for every other one. */
-export const dollars = (n: number): string => (Number.isInteger(n) ? `$${n.toLocaleString('en-US')}` : n >= 0.01 ? `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : money(n))
-
-/** Pure: a count of tokens in words: "38.2 million tokens", "640 thousand tokens", "812 tokens". */
-export function tokenWords(n: number | null): string {
-  if (n === null) return 'not known'
-  const short = (x: number): string => x.toLocaleString('en-US', { maximumFractionDigits: x < 100 ? 1 : 0 })
-  return n >= 1_000_000 ? `${short(n / 1_000_000)} million tokens` : n >= 10_000 ? `${short(Math.round(n / 1000))} thousand tokens` : `${n.toLocaleString('en-US')} tokens`
-}
-
 /** Pure: the sentence of the page, from the month the limit counts. */
 export function usageHead({ spend, guard }: LimitsState): { h1: string; sub: string } {
-  const spent = money(spend.spent)
+  const spent = capital(money(spend.spent))
   return {
-    h1: spend.limit === null ? `${spent} this month.` : `${spent} of ${dollars(spend.limit)} this month.`,
+    h1: spend.limit === null ? `${spent} this month.` : `${spent} of ${moneyLimit(spend.limit)} this month.`,
     sub: guard.holding
       ? 'Your plan is nearly used up, so new runs wait. You can let them go on below.'
       : spend.level === 'over'
@@ -32,7 +24,7 @@ export function usageHead({ spend, guard }: LimitsState): { h1: string; sub: str
 
 /** Pure: where the month stands, and where it ends at this pace. A pace is said from the second day on. */
 export function paceWords({ spent, day, days }: Pick<Spend, 'spent' | 'day' | 'days'>): string {
-  const end = spent > 0 && day > 1 && day < days ? ` At this pace the month ends at about $${Math.round((spent / day) * days).toLocaleString('en-US')}.` : ''
+  const end = spent > 0 && day > 1 && day < days ? ` At this pace the month ends at about ${moneyLimit(Math.round((spent / day) * days))}.` : ''
   return `Today is day ${day} of ${days}.${end}`
 }
 

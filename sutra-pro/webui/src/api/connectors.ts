@@ -187,14 +187,6 @@ export async function testConnector(provider: string): Promise<TestResult> {
   }
 }
 
-/** Pure: the sentence a finished test shows. */
-export function testWords(t: TestResult): string {
-  const cost = t.usd != null ? `, ${money(_cents(t.usd))}` : ''
-  return `${providerName(t.provider)} answered in ${t.seconds.toFixed(1)}s on ${t.model || 'its model'} (${num(t.tokensIn + t.tokensOut)} tokens${cost}).`
-}
-const money = (usd: number): string => `$${usd.toFixed(2)}`
-const _cents = (n: number): number => Math.round(n * 100) / 100
-
 export const TEST_REFUSED: Partial<Record<number, string>> = {
   409: 'The app runs offline, so it cannot test this.',
   503: 'It cannot be tested as it is set now. Open this page again, then try once more.',

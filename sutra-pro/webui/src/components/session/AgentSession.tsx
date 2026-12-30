@@ -7,6 +7,7 @@ import { RING_EVENTS, useSessionFeed } from '../../hooks/useSessionFeed'
 import type { SessionFeed } from '../../hooks/useSessionFeed'
 import { beforeAgain } from '../../lib/again'
 import { JOB, faceOf, isJob } from '../../lib/faces'
+import { money, tokens } from '../../lib/money'
 import { when } from '../../lib/when'
 import { modelName } from '../../screens/settings/usage/usageWords'
 import { SLOP, distance } from '../chat/scroll'
@@ -20,7 +21,7 @@ import { SessionHeader } from './SessionHeader'
 import type { SessionState } from './SessionHeader'
 import { Talk, nameIn } from './Talk'
 import type { People } from './Talk'
-import { fmtCost, fmtCount, fmtDuration } from './format'
+import { fmtDuration } from './format'
 import { ENGINE_NOT_KEPT, buildConversation } from './sessionModel'
 import type { SessionTail, Turn } from './sessionModel'
 import { useStableList } from './stableList'
@@ -97,8 +98,8 @@ function factsText(feed: SessionFeed, turns: Turn[]): string {
   return [
     when(from) && `since ${when(from)}`,
     took >= 0 && fmtDuration(took),
-    (read !== null || written !== null) && `${fmtCount(read ?? 0)} tokens read, ${fmtCount(written ?? 0)} written${feed.hasEarlier ? ' in what is loaded' : ''}`,
-    fmtCost(cost),
+    (read !== null || written !== null) && `${tokens(read ?? 0)} tokens read, ${tokens(written ?? 0)} written${feed.hasEarlier ? ' in what is loaded' : ''}`,
+    cost !== null && money(cost),
   ]
     .filter(Boolean)
     .join(', ')

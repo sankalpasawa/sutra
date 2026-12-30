@@ -17,7 +17,7 @@ describe('decisionOption: what the engine marks inside an option', () => {
 
   it('a budget raise says how much it adds, from the engine\'s own "[adds $Z]" tail', () => {
     expect(decisionOption('Add and keep going [adds $5]')).toEqual({ label: 'Add and keep going', note: 'Adds $5 to the budget', recommended: false })
-    expect(decisionOption('Go up to $125 [adds $12.50]').note).toBe('Adds $12.5 to the budget')
+    expect(decisionOption('Go up to $125 [adds $12.50]').note).toBe('Adds $12.50 to the budget')
     expect(decisionOption('Raise budget by $12.50 and go on [adds $12.50]').note).toBe('') // the label has said it
   })
 

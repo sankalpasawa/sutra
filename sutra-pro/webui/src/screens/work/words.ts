@@ -1,11 +1,12 @@
 import type { WorkItem, WorkState, WorkTotals } from '../../api/work'
 import type { State } from '../../components/ui/Mark'
+import { money } from '../../lib/money'
 import { runNames } from '../../lib/runNames'
 import { clock, day } from '../../lib/when'
 import { minutes } from '../reports/words'
 
 export const STATE_NAMES: Record<WorkState, string> = { live: 'At work', ask: 'Needs you', done: 'Done', stopped: 'Stopped' }
-export const usd = (n: number): string => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+export { moneyCell as usd } from '../../lib/money'
 
 /** How an item stands, as a mark. */
 export function markOf(item: WorkItem): State {
@@ -78,6 +79,6 @@ export function headline(t: WorkTotals, now: Date = new Date()): { h1: string; s
   const done = t.states.done === 0 ? 'None is done yet.' : t.states.done === n ? (n === 1 ? 'It is done.' : 'All of them are done.') : `${t.states.done.toLocaleString('en-US')} ${t.states.done === 1 ? 'is' : 'are'} done.`
   return {
     h1: `${n.toLocaleString('en-US')} ${n === 1 ? 'piece' : 'pieces'} of work${since ? ` since ${since}` : ''}.`,
-    sub: `${done}${t.usd > 0 ? ` ${n === 1 ? 'It' : 'Together they'} cost ${usd(t.usd)}, at API prices.` : ''}`,
+    sub: `${done}${t.usd > 0 ? ` ${n === 1 ? 'It' : 'Together they'} cost ${money(t.usd)}, at API prices.` : ''}`,
   }
 }

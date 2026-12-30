@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { Link } from 'react-router-dom'
-import { budgetPresets, fetchUsdBudget, fmtUsd, parseBudget } from '../../api/engineSettings'
+import { budgetPresets, fetchUsdBudget, parseBudget } from '../../api/engineSettings'
+import { moneyLimit } from '../../lib/money'
 import { Chip } from './Chip'
 import { Popover } from './Popover'
 import { Seg } from './controls'
@@ -36,14 +37,14 @@ export function BudgetChip({ scope = '', usd, onChange }: { scope?: string; usd:
   const take = (n: number): void => onChange(n === usual ? null : n)
 
   return (
-    <Popover label="Budget for this request" width={336} align="start" className="pad" trigger={(p) => <Chip icon="coin" {...p}>{now === null ? 'Usual budget' : `${fmtUsd(now)} budget`}</Chip>}>
+    <Popover label="Budget for this request" width={336} align="start" className="pad" trigger={(p) => <Chip icon="coin" {...p}>{now === null ? 'Usual budget' : `${moneyLimit(now)} budget`}</Chip>}>
       {(close) => (
         <>
           <span className="k-b6">Budget for this request</span>
           <Seg
             label="Budget"
             value={own.trim() ? '' : String(now)}
-            options={amounts.map((n) => ({ value: String(n), label: fmtUsd(n) }))}
+            options={amounts.map((n) => ({ value: String(n), label: moneyLimit(n) }))}
             onChange={(v) => {
               setOwn('')
               take(Number(v))
@@ -81,8 +82,8 @@ export function BudgetChip({ scope = '', usd, onChange }: { scope?: string; usd:
             <Link className="k-lk blue" to="/settings?group=engine">
               Your usual budget
             </Link>{' '}
-            {usual === null ? 'could not be read just now.' : `is ${fmtUsd(usual)}.`}
-            {usd !== null && ` You chose ${fmtUsd(usd)} for this one.`} The team asks before it goes over.
+            {usual === null ? 'could not be read just now.' : `is ${moneyLimit(usual)}.`}
+            {usd !== null && ` You chose ${moneyLimit(usd)} for this one.`} The team asks before it goes over.
           </p>
           <p className="k-t13 k-m">Counted at API prices. Your plan covers it, so nothing is billed.</p>
         </>

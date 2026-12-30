@@ -8,6 +8,7 @@ import { fetchDecisions } from '../../api/runPanels'
 import type { Decision } from '../../api/runPanels'
 import { Button, LinkButton } from '../../components/ui/Button'
 import { Mark } from '../../components/ui/Mark'
+import { money } from '../../lib/money'
 import { projectRoute, teamRoute } from '../../lib/routes'
 import { clock, day, howLong } from '../../lib/when'
 import { Again } from './Again'
@@ -24,7 +25,7 @@ export function DonePane({ done, onStarted }: { done: Finished; onStarted: (word
   const facts = [
     r && `${r.parts.map((p) => p.label).join(', ')}, ${r.fileCount} ${r.fileCount === 1 ? 'file' : 'files'}.`,
     passed && `${passed.passed} of ${passed.of} ${r?.asked ? 'checks passed' : 'workflows built'}.`,
-    [usd === null ? '' : `$${usd.toFixed(2)}`, seconds === null ? '' : howLong(seconds)].filter(Boolean).join(', '),
+    [usd === null ? '' : money(usd), seconds === null ? '' : howLong(seconds)].filter(Boolean).join(', '),
   ].filter(Boolean)
   return (
     <>

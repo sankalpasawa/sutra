@@ -9,6 +9,7 @@ import { Mark } from '../../../components/ui/Mark'
 import type { State } from '../../../components/ui/Mark'
 import { SidePanel } from '../../../components/ui/Page'
 import { ListRow } from '../../../components/ui/lists'
+import { money } from '../../../lib/money'
 import { teamRoute } from '../../../lib/routes'
 import { howLong, when } from '../../../lib/when'
 import { useRun } from '../RunContext'
@@ -17,7 +18,7 @@ import type { Nest, NestNode } from '../map/nest'
 import type { Hand } from '../run/hands'
 import { Coming, FlowLine, NotRead } from './parts'
 import { useRead } from './useRead'
-import { dollars, sentence, several, stampOf } from './words'
+import { sentence, several, stampOf } from './words'
 
 export interface Version {
   no: number
@@ -93,7 +94,7 @@ export function EarlierPanel({ onClose }: { onClose: () => void }): ReactElement
         ) : (
           earlier.map((r) => {
             const end = endOf(r)
-            return <ListRow key={r.id} sign={<Mark state={end.mark} size={14} label={end.words || 'done'} />} head={r.title || 'A run without a name'} sub={[when(r.at), r.usd !== null && dollars(r.usd), r.worked !== null && howLong(r.worked), end.words].filter(Boolean).join(', ')} to={teamRoute(deptId, { run: r.id })} title={r.title} />
+            return <ListRow key={r.id} sign={<Mark state={end.mark} size={14} label={end.words || 'done'} />} head={r.title || 'A run without a name'} sub={[when(r.at), r.usd !== null && money(r.usd), r.worked !== null && howLong(r.worked), end.words].filter(Boolean).join(', ')} to={teamRoute(deptId, { run: r.id })} title={r.title} />
           })
         )}
       </section>

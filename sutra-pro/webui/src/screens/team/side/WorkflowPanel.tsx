@@ -11,6 +11,7 @@ import { SidePanel } from '../../../components/ui/Page'
 import { Failed, Nothing } from '../../../components/ui/States'
 import { KeyValue, Wf } from '../../../components/ui/lists'
 import { isJob } from '../../../lib/faces'
+import { money } from '../../../lib/money'
 import { libraryRoute, rawRoute } from '../../../lib/routes'
 import { STANDING, skillTitle } from '../../library/words'
 import { useRun } from '../RunContext'
@@ -20,7 +21,7 @@ import type { Nest, NestNode } from '../map/nest'
 import { atIt } from '../run/hands'
 import { CheckRow, Coming, Diamond, FlowLine, Foot, Group, Line, NotRead, Part } from './parts'
 import { useRead } from './useRead'
-import { doesOf, dollars, nameOf, runsOn, sentence, several, stampOf, standsNow } from './words'
+import { doesOf, nameOf, runsOn, sentence, several, stampOf, standsNow } from './words'
 
 /** The workflow that `of` names: itself, or the one that speaks for a circle of several. */
 export function flowOf(nest: Nest, of: string): NestNode | null {
@@ -230,7 +231,7 @@ function Made({ detail, cost, going, said }: { detail: FlowDetail | null; cost: 
           on !== '' && ['Runs on', on],
           how?.template != null && ['Template', <HowTemplate key="t" t={how.template} />] as const,
           !!how?.skills.length && [how.skills.length === 1 ? 'Skill' : 'Skills', <Skills key="s" skills={how.skills} />] as const,
-          cost ? ['Cost', `${dollars(cost)}${going ? ' so far' : ''}`] : null,
+          cost ? ['Cost', `${money(cost)}${going ? ' so far' : ''}`] : null,
           how?.reason ? ['Why so', how.reason] : null,
           way ? ['The way', way] : null,
         ]}

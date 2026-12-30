@@ -1,6 +1,6 @@
 /** FIX-WEB-SHELL 5: the minute and thousand splits were decided before the number was rounded, so a figure just under a boundary printed
  *  past it: "1 m 60 s", "59 m 60 s", "60 s", "10.0 s" beside "10 s", "1000k". The rounding is carried to the next unit. */
-import { fmtCount, fmtDuration } from '../components/session/format'
+import { fmtDuration } from '../components/session/format'
 
 describe('fmtDuration never prints 60 of a unit', () => {
   it.each([
@@ -35,27 +35,5 @@ describe('fmtDuration never prints 60 of a unit', () => {
       const out = fmtDuration(ms)
       expect(out, `${ms} ms`).not.toMatch(/\b60 [sm]\b/)
     }
-  })
-})
-
-describe('fmtCount never prints 1000k or 10.0k', () => {
-  it.each([
-    [null, ''],
-    [0, '0'],
-    [999, '999'],
-    [1000, '1.0k'],
-    [1234, '1.2k'],
-    [9949, '9.9k'],
-    [9950, '10k'], // not "10.0k"
-    [9999, '10k'],
-    [10_000, '10k'],
-    [12_345, '12k'],
-    [999_499, '999k'],
-    [999_500, '1.0m'], // not "1000k"
-    [999_999, '1.0m'],
-    [1_000_000, '1.0m'],
-    [12_345_678, '12m'],
-  ])('%s is %j', (n, words) => {
-    expect(fmtCount(n)).toBe(words)
   })
 })

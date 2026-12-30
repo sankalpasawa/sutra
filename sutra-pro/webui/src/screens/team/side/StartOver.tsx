@@ -6,11 +6,12 @@ import { actionRefusal, endWaiting, resetTeam } from '../../../api/teamActions'
 import { StartOverWindow } from '../../start/StartOverWindow'
 import { useGate } from '../../start/useGate'
 import { emptyBox, keepRequest } from '../../../lib/keptRequest'
+import { moneyLimit } from '../../../lib/money'
 import { sendRequest } from '../../../lib/sendRequest'
 import { useRun } from '../RunContext'
 import { NotRead } from './parts'
 import { useRead } from './useRead'
-import { dollars, sentence } from './words'
+import { sentence } from './words'
 
 interface Came {
   id: string
@@ -82,7 +83,7 @@ export function StartOver({ onClose }: { onClose: () => void }): ReactElement {
   return (
     <>
       <StartOverWindow
-        says={`The team plans your request again and builds it from the beginning. What is built now moves to the earlier runs.${usd === null ? '' : ` It may cost up to ${dollars(usd)}.`}`}
+        says={`The team plans your request again and builds it from the beginning. What is built now moves to the earlier runs.${usd === null ? '' : ` It may cost up to ${moneyLimit(usd)}.`}`}
         yes={gone.current ? 'Send it again' : 'Start over'}
         text={text}
         onText={setText}

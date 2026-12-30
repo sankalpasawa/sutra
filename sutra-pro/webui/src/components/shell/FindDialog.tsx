@@ -17,6 +17,7 @@ import { fetchLimits } from '../../api/limits'
 import type { TeamRow } from '../../api/orgTeams'
 import type { VaultHit } from '../../api/vault'
 import { Marked } from '../ui/Marked'
+import { moneyCell, moneyLimit } from '../../lib/money'
 import { RECENT_KEY, readIds } from '../../lib/recent'
 import { vaultRoute } from '../../lib/routes'
 import { clock, day } from '../../lib/when'
@@ -71,7 +72,7 @@ export function FindDialog({ teams, plans = [], waiting, onClose }: { teams: Tea
   useEffect(() => {
     let alive = true
     fetchLimits().then(
-      ({ spend }) => alive && setSpent(`$${spend.spent.toFixed(2)}${spend.limit ? ` of $${spend.limit}` : ''} this month`),
+      ({ spend }) => alive && setSpent(`${moneyCell(spend.spent)}${spend.limit ? ` of ${moneyLimit(spend.limit)}` : ''} this month`),
       () => undefined, // without it the line says where the page is
     )
     return () => {

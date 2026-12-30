@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { errorWords } from '../../api/client'
-import { fmtUsd } from '../../api/engineSettings'
 import { deptsOf, ownBudget, startProject } from '../../api/project'
 import type { ProjectSnapshot } from '../../api/project'
 import { Button, LinkButton } from '../../components/ui/Button'
 import { Dialog } from '../../components/ui/Dialog'
+import { moneyLimit } from '../../lib/money'
 import { agentOrgRoute } from '../../lib/routes'
 import { StartOverWindow } from '../start/StartOverWindow'
 import { useGate } from '../start/useGate'
@@ -59,7 +59,7 @@ export function ProjectOver({ snapshot: { project, request, request_files: came 
         onYes={() => void start()}
         onClose={onClose}
       >
-        <p className="k-t13 k-m">{budget === null ? 'It has no budget of its own, as before.' : `Your budget of ${fmtUsd(budget)} goes with it.`}</p>
+        <p className="k-t13 k-m">{budget === null ? 'It has no budget of its own, as before.' : `Your budget of ${moneyLimit(budget)} goes with it.`}</p>
       </StartOverWindow>
       {gate}
     </>

@@ -2,7 +2,7 @@ import '../../../styles/settings-usage.css'
 import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { Link } from 'react-router-dom'
-import { money, USAGE_PERIODS, usageLinks } from '../../../api/logs'
+import { USAGE_PERIODS, usageLinks } from '../../../api/logs'
 import type { UsagePeriod, UsageReport } from '../../../api/logs'
 import { continueGuard, guardWords, parseHold, parseLimit, saveGuard, saveHold, saveMonthlyLimit } from '../../../api/limits'
 import { failureWords } from '../../../api/settings'
@@ -19,7 +19,8 @@ import { headOf, Part, problemOf, Ready, Said, Setting, ShortBox } from '../piec
 import { SettingsFrame } from '../SettingsFrame'
 import { Bars, Columns } from './charts'
 import { UsageMore } from './UsageMore'
-import { agentName, BY, columnsOf, dollars, paceWords, sharesOf, tokenWords, usageHead } from './usageWords'
+import { money, moneyLimit, tokenWords } from '../../../lib/money'
+import { agentName, BY, columnsOf, paceWords, sharesOf, usageHead } from './usageWords'
 import type { By } from './usageWords'
 
 const PERIODS = USAGE_PERIODS.map((p) => ({ value: p.key, label: p.label }))
@@ -92,7 +93,7 @@ function Limits({ limits, usage }: { limits: LiveData<LimitsState>; usage: Usage
       () => saveMonthlyLimit(value),
       (s) => {
         limits.replace(s)
-        return value === null ? 'Saved. There is no limit now.' : `Saved. New work stops at ${dollars(value)} a month.`
+        return value === null ? 'Saved. There is no limit now.' : `Saved. New work stops at ${moneyLimit(value)} a month.`
       },
       (err) => failureWords(err, 'It could not be saved, so the old limit holds. Try again.', { 422: 'That was refused, so the old limit holds. Write dollars, up to $100,000.' }),
       'limit',

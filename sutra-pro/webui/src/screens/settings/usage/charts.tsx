@@ -1,10 +1,10 @@
 import type { ReactElement } from 'react'
-import { money } from '../../../api/logs'
-import { dollars, scaleOf } from './usageWords'
+import { moneyCell, moneyLimit } from '../../../lib/money'
+import { scaleOf } from './usageWords'
 import type { Column, Share } from './usageWords'
 
 const callsWords = (n: number): string => `${n.toLocaleString('en-US')} ${n === 1 ? 'call' : 'calls'}`
-const costWords = (usd: number | null, calls: number): string => (calls === 0 ? 'nothing' : usd === null ? 'no price' : money(usd))
+const costWords = (usd: number | null, calls: number): string => (calls === 0 ? 'nothing' : usd === null ? 'no price' : moneyCell(usd))
 
 /** What each day cost, one column a day. The same numbers stand in a list for a screen reader. */
 export function Columns({ columns, label }: { columns: ReadonlyArray<Column>; label: string }): ReactElement {
@@ -17,7 +17,7 @@ export function Columns({ columns, label }: { columns: ReadonlyArray<Column>; la
       <div className="us-plot" aria-hidden="true">
         {lines.map((v) => (
           <div key={v} className="us-line" style={{ bottom: `${(100 * v) / top}%` }}>
-            <span className="k-num">{dollars(v)}</span>
+            <span className="k-num">{v > 0 && v < 0.01 ? moneyCell(v) : moneyLimit(v)}</span>
           </div>
         ))}
         <div className="us-cols">

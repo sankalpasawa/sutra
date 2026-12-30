@@ -4,6 +4,7 @@
  *    " [adds $Z]"       at the end of a budget question's "continue" option (j2.py:2658): the money a yes adds, which the card says in a line under it
  *  The words the answer posts stay the wire's own string; this only decides what the owner reads. Pure. */
 import { raiseFromText } from '../../api/attention'
+import { moneyLimit } from '../../lib/money'
 import { plainMessage } from '../../lib/addressed'
 
 export interface DecisionOption {
@@ -30,5 +31,5 @@ export function decisionOption(raw: string): DecisionOption {
   }
   label = plainMessage(label.trim())
   const told = [...label.matchAll(/\$([\d,]*\.?\d+)/g)].some((m) => Number(m[1]!.replace(/,/g, '')) === raise)
-  return { label, note: raise !== null && !told ? `Adds $${raise} to the budget` : '', recommended }
+  return { label, note: raise !== null && !told ? `Adds ${moneyLimit(raise)} to the budget` : '', recommended }
 }

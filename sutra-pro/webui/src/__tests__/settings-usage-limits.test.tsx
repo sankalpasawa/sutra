@@ -48,7 +48,7 @@ describe('what it cost', () => {
     expect(h.calls().map((c) => c.url)).not.toContain(newest)
     fireEvent.click(screen.getByRole('button', { name: 'The newest calls' }))
     const rows = within(await screen.findByRole('table', { name: 'The newest calls' })).getAllByRole('row')
-    expect(rows.map((r) => within(r).queryAllByRole('cell').map((c) => c.textContent)).filter((r) => r.length).map((r) => r.slice(1, 4))).toEqual([['Chat with Sutra', 'gpt-5.6-luna', '2,640'], ['Growth', 'Sonnet', '15,600']])
+    expect(rows.map((r) => within(r).queryAllByRole('cell').map((c) => c.textContent)).filter((r) => r.length).map((r) => r.slice(1, 4))).toEqual([['Chat with Sutra', 'gpt-5.6-luna', '3k'], ['Growth', 'Sonnet', '16k']])
     expect(rows[rows.length - 1].textContent).toMatch(/4 Dec|today|yesterday|\d\d:\d\d/)
     expect(h.calls().map((c) => c.url)).toContain(newest)
   })

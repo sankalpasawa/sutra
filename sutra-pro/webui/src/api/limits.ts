@@ -1,4 +1,5 @@
 /** Settings, Usage and limits: GET/PUT /api/limits, POST /api/limits/continue, sutra_app/orchestrator/api/limits.py. */
+import { moneyLimit } from '../lib/money'
 import { api } from './client'
 import { clean, isObj, num } from './settings'
 
@@ -141,8 +142,7 @@ export interface LimitNews {
 
 /** Pure: the news of the limits, null while all is well. The month that is used up comes first: letting the plan go on would not help it. */
 export function limitNews({ spend, guard }: LimitsState): LimitNews | null {
-  const dollars = (n: number): string => `$${Math.round(n).toLocaleString('en-US')}`
-  const used = `${dollars(spend.spent)} of ${dollars(spend.limit ?? 0)} are used this month`
+  const used = `${moneyLimit(Math.round(spend.spent))} of ${moneyLimit(spend.limit ?? 0)} are used this month`
   if (spend.level === 'over')
     return { waits: true, plan: false, head: 'The limit of this month is used up. New work waits.', line: `${used}. Raise the limit, or wait for the next month.`, start: `New work waits: ${used}.` }
   if (guard.holding) return { waits: true, plan: true, head: 'New runs wait for a limit.', line: `${guard.line}.`, start: `New work waits: ${guard.line}.` }

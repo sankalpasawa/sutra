@@ -7,6 +7,7 @@
  *    GET /api/projects/{id}/summary               how a project of several teams went, in the server's sentences
  *
  *  The mappers keep what the server sent and invent nothing. */
+import { money } from '../lib/money'
 import { isTeamId, projectRoute, teamRoute } from '../lib/routes'
 import { api, ApiError, NO_ANSWER } from './client'
 
@@ -218,7 +219,7 @@ export function mapWorkSummary(raw: unknown): WorkSummary {
     const usd = typeof st.usd === 'number' && Number.isFinite(st.usd) ? st.usd : null
     const facts: string[] = []
     if (calls > 0) facts.push(`${calls} ${calls === 1 ? 'credit' : 'credits'}`)
-    if (usd !== null) facts.push(`about $${usd.toFixed(2)}`)
+    if (usd !== null) facts.push(usd > 0 && usd < 0.01 ? money(usd) : `about ${money(usd)}`)
     if (tries > 1) facts.push(`${tries} tries`)
     return { name: line(st.name) || 'A step', state: line(st.state), stateWord: line(st.state_word), facts }
   })

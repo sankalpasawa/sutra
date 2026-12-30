@@ -58,7 +58,7 @@ describe('mapNode', () => {
     expect(v.handsTo).toEqual(['Planner', 'Reviewer'])
     // waiting function names who it waits on
     expect(v.statusWord).toBe('waits for Planner')
-    expect(v.usage).toBe('12 calls · $0.42 · 7,000 in / 2,120 out tokens')
+    expect(v.usage).toBe('12 calls · $0.42 · 7k in / 2k out tokens')
     expect(v.stats).toBe('12 calls, 41 s, 1 open, 5 done, 1 failed')
     expect(v.sessionId).toBe('cs_fn_1')
     expect(v.writable).toBe(false)
@@ -89,7 +89,8 @@ describe('usageText / statsText', () => {
   it('leaves out missing parts and never fabricates a figure', () => {
     expect(usageText({ calls: 1 })).toBe('1 call')
     expect(usageText({ usd: 0 })).toBe('$0.00')
-    expect(usageText({ usd: 0.004 })).toBe('under $0.01')
+    expect(usageText({ usd: 0.004 })).toBe('less than one cent')
+    expect(usageText({ calls: 12, usd: 0.42, tokens_in: 7000, tokens_out: 2120 })).toBe('12 calls · $0.42 · 7k in / 2k out tokens')
     expect(usageText({})).toBe('')
     expect(usageText(null)).toBe('')
     expect(statsText({ calls: 0, atoms_open: 0, atoms_closed: 0 })).toBe('0 calls, 0 s, 0 open, 0 done')

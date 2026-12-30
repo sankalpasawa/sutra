@@ -1,11 +1,12 @@
 import type { ReactElement } from 'react'
 import { Link } from 'react-router-dom'
 import { fetchUsage } from '../../../api/live'
-import { money, purposeName, tokensText, usageLinks } from '../../../api/logs'
+import { purposeName, usageLinks } from '../../../api/logs'
 import type { UsageReport } from '../../../api/logs'
 import { Disclosure } from '../../../components/ui/Disclosure'
 import { Row, Table } from '../../../components/ui/lists'
 import { useLiveData, useTeams } from '../../../hooks/useSettings'
+import { moneyCell, tokens } from '../../../lib/money'
 import { howLong, when } from '../../../lib/when'
 import { Ready } from '../pieces'
 import { agentName, modelName } from './usageWords'
@@ -39,7 +40,7 @@ function Newest({ names }: { names: ReadonlyMap<string, string> }): ReactElement
           <>
             <Table label="The newest calls" cols={CALLS}>
               {u.rows.map((r, i) => (
-                <Row key={i} cells={[when(r.at), r.dept ? nameOf(r.dept) : purposeName(r.purpose ?? ''), modelName(r.model ?? ''), tokensText((r.tokensIn ?? 0) + (r.tokensOut ?? 0)), r.seconds === undefined ? '' : howLong(r.seconds), r.usd == null ? 'no price' : money(r.usd)]} />
+                <Row key={i} cells={[when(r.at), r.dept ? nameOf(r.dept) : purposeName(r.purpose ?? ''), modelName(r.model ?? ''), tokens((r.tokensIn ?? 0) + (r.tokensOut ?? 0)), r.seconds === undefined ? '' : howLong(r.seconds), r.usd == null ? 'no price' : moneyCell(r.usd)]} />
               ))}
             </Table>
             {u.totals.calls > u.rows.length && (
@@ -77,7 +78,7 @@ export function UsageMore({ report }: { report: UsageReport }): ReactElement {
                       name
                     ),
                     a.calls,
-                    a.usd === null ? 'no price' : money(a.usd),
+                    a.usd === null ? 'no price' : moneyCell(a.usd),
                     node && (
                       <Link to={node} className="k-lk">
                         The agent

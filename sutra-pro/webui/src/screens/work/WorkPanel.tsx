@@ -13,6 +13,7 @@ import { Mark } from '../../components/ui/Mark'
 import { SidePanel } from '../../components/ui/Page'
 import { Nothing, Waiting } from '../../components/ui/States'
 import { KeyValue } from '../../components/ui/lists'
+import { money, moneyLimit } from '../../lib/money'
 import { reportRoute, teamRoute } from '../../lib/routes'
 import { Again } from '../attention/Again'
 import { when } from '../../lib/when'
@@ -22,7 +23,7 @@ import { useRead } from '../team/side/useRead'
 import { ProjectSteps, RunSteps } from './HowItWent'
 import { StartNew } from './StartNew'
 import { TagBox } from './TagBox'
-import { markOf, namesOf, tookOf, usd } from './words'
+import { markOf, namesOf, tookOf } from './words'
 
 interface Tools {
   tags: readonly WorkTag[]
@@ -140,7 +141,7 @@ function Facts({ item, d }: { item: WorkItem; d: RunDiagnostic | null }): ReactE
           item.kind === 'project' ? ['Project', 'Several teams'] : item.team !== '' && ['Project', item.dept && !item.gone ? <Link className="k-lk blue" to={teamRoute(item.dept)}>{item.team}</Link> : item.team],
           item.createdAt !== '' && ['Asked', when(item.createdAt)],
           took !== '' && ['Took', took],
-          cost !== null && ['Cost', `${usd(cost)}${limit !== null ? ` of $${limit.toLocaleString('en-US')}` : ''}`],
+          cost !== null && ['Cost', `${money(cost)}${limit !== null ? ` of ${moneyLimit(limit)}` : ''}`],
           files > 0 && ['Made', count(files, 'file')],
           models.length > 0 && ['Ran on', listed(models)],
           item.kind === 'task' && item.state !== 'live' && ['Report', <Link className="k-lk blue" to={reportRoute(item.id)}>Time, money and faults</Link>],

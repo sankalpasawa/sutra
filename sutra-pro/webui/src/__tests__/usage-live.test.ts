@@ -3,9 +3,7 @@ import {
   asPeriod,
   fetchUsage,
   mapUsage,
-  money,
   purposeName,
-  tokensText,
 } from '../api/logs'
 
 // ---------------------------------------------------------------- the usage report (ops/api.py:261-305)
@@ -51,10 +49,6 @@ describe('mapUsage', () => {
 })
 
 describe('words', () => {
-  it('money and tokens, grouped the same on every computer', () => {
-    expect([money(12.5), money(0.0031), money(0), money(null)]).toEqual(['$12.50', '$0.0031', '$0.00', 'no figure'])
-    expect([tokensText(1200000), tokensText(null)]).toEqual(['1,200,000', 'none'])
-  })
   it('what a call was for, and a word it does not know as it came', () => {
     expect([purposeName('agent_turn'), purposeName('odd')]).toEqual(['Agents at work', 'odd'])
   })

@@ -10,7 +10,7 @@ import type { Maker } from '../screens/settings/models/modelWords'
 import { changedWords } from '../screens/settings/NoticesPage'
 import { dayWords } from '../screens/settings/NotesPage'
 import { comingWords, dateWords, dayOfMonth, firstTime, oftenWords, recurringHead, runLine, taskWords } from '../screens/settings/recurring/recurringWords'
-import { agentName, columnsOf, dollars, modelName, paceWords, scaleOf, sharesOf, tokenWords, usageHead, versionName } from '../screens/settings/usage/usageWords'
+import { agentName, columnsOf, modelName, paceWords, scaleOf, sharesOf, usageHead, versionName } from '../screens/settings/usage/usageWords'
 import { wireEngineSettings } from '../test/fixtures/settings'
 
 const NOW = new Date(2026, 11, 4, 10, 0) // a Friday
@@ -31,11 +31,6 @@ describe('Usage and limits in words', () => {
     expect(at(40, 1)).toBe('Today is day 1 of 31.')
     expect(at(0, 4)).toBe('Today is day 4 of 31.')
     expect(at(40, 31)).toBe('Today is day 31 of 31.')
-  })
-
-  it('writes money and tokens the way a sentence does', () => {
-    expect([400, 131.7, 1234.5].map(dollars)).toEqual(['$400', '$131.70', '$1,234.50'])
-    expect([null, 812, 640_000, 38_240_000].map(tokenWords)).toEqual(['not known', '812 tokens', '640 thousand tokens', '38.2 million tokens'])
   })
 
   const sums = (usd: number | null, calls = 1) => ({ usd, calls, tokensIn: 0, tokensOut: 0 })

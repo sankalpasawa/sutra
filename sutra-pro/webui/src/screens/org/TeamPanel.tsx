@@ -13,11 +13,12 @@ import { KeyValue, ListRow } from '../../components/ui/lists'
 import { Mark } from '../../components/ui/Mark'
 import { SidePanel } from '../../components/ui/Page'
 import { JOB, JOBS } from '../../lib/faces'
+import { money, moneyLimit } from '../../lib/money'
 import { projectRoute, teamRoute } from '../../lib/routes'
 import { day } from '../../lib/when'
 import { NotRead, Part } from '../team/side/parts'
 import { useRead } from '../team/side/useRead'
-import { dollars, several } from '../team/side/words'
+import { several } from '../team/side/words'
 import { Link } from 'react-router-dom'
 import { Purpose } from './Purpose'
 import { RenameTeam } from './RenameTeam'
@@ -52,7 +53,7 @@ function doing(job: AgentKey, run: TeamState | null, checks: number | null, asks
     case 'adaptation':
       return planned ? `planned ${several(planned, 'workflow')}` : 'plans the work'
     case 'priority':
-      return run?.usd ? `${dollars(run.usd.used)}${run.usd.limit ? ` of $${Number(run.usd.limit.toFixed(2))}` : ' so far'}` : 'keeps the budget'
+      return run?.usd ? `${money(run.usd.used)}${run.usd.limit ? ` of ${moneyLimit(run.usd.limit)}` : ' so far'}` : 'keeps the budget'
     case 'coordination':
       return busy ? `keeps ${busy} busy` : 'hands out the work'
     case 'audit':
@@ -146,7 +147,7 @@ export function TeamPanel({ team, teams, parts, editing, onEdit, onAgent, onTeam
           rows={[
             team.standing !== null && ['Runs', runs === 0 ? 'none yet' : `${runs}${team.standing.firstAt ? `, since ${day(team.standing.firstAt)}` : ''}`],
             files > 0 && ['Results', <Link key="f" className="k-lk blue" to={teamRoute(team.id, { tab: 'files' })}>{several(files, 'file')}</Link>],
-            spent !== null && ['Cost', spent > 0 ? `${dollars(spent)} in all` : 'nothing yet'],
+            spent !== null && ['Cost', spent > 0 ? `${money(spent)} in all` : 'nothing yet'],
             used !== '' && ['Last used', used],
             project !== null && ['Project', <Link key="p" className="k-lk blue" to={projectRoute(project.id)} title="Open the project">{project.name}</Link>],
           ]}

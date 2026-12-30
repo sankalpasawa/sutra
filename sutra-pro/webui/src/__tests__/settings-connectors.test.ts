@@ -1,5 +1,5 @@
 import { ApiError } from '../api/client'
-import { cancelCodexSignIn, connState, fetchConnectors, mapConnector, mapQuota, pollCodexSignIn, saveCliPath, startCodexSignIn, testConnector, testWords } from '../api/connectors'
+import { cancelCodexSignIn, connState, fetchConnectors, mapConnector, mapQuota, pollCodexSignIn, saveCliPath, startCodexSignIn, testConnector } from '../api/connectors'
 import { limitNews, mapLimits } from '../api/limits'
 import type { LiveProvider } from '../api/connectors'
 
@@ -62,13 +62,6 @@ describe('mapConnector / mapQuota', () => {
   it('never reads a missing figure as 0 %', () => {
     const q = mapQuota({ windows: [{ key: 'w', label: 'W', used: null, resets_at: null }] }, 'Plan', '', 'api_key')
     expect(q?.windows[0].used).toBeNull()
-  })
-})
-
-describe('testWords', () => {
-  it('states who answered, how fast, the model, tokens and cost', () => {
-    const line = testWords({ provider: 'claude', model: 'sonnet', seconds: 1.2, tokensIn: 7, tokensOut: 3, usd: 0.0012, reply: 'ok' })
-    expect(line).toBe('Claude answered in 1.2s on sonnet (10 tokens, $0.00).')
   })
 })
 

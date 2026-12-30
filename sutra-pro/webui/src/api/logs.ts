@@ -353,15 +353,7 @@ export async function fetchUsage(period: UsagePeriod, includeStub: boolean): Pro
 
 // ---------------------------------------------------------------- usage/connectors in words
 
-/** 12.5 → "$12.50", 0.0031 → "$0.0031", null → "no figure". */
-export function money(usd: number | null): string {
-  if (usd === null) return 'no figure'
-  return `$${usd >= 0.01 || usd === 0 ? usd.toFixed(2) : usd.toFixed(4)}`
-}
-/** A token count grouped with commas, "none" for null. */
-export function tokensText(n: number | null): string {
-  return n === null ? 'none' : n.toLocaleString('en-US')
-}
+export { money } from '../lib/money'
 
 /** What a call was for, in the owner's words (D159). */
 export const PURPOSE_WORDS: Record<string, string> = {

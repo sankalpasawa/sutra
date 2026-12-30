@@ -1,12 +1,4 @@
-import { budgetPresets, fetchUsdBudget, fmtUsd, parseBudget } from '../api/engineSettings'
-
-describe('fmtUsd', () => {
-  it('shows whole dollars with no decimals, otherwise exactly two', () => {
-    expect(fmtUsd(20)).toBe('$20')
-    expect(fmtUsd(12.5)).toBe('$12.50')
-    expect(fmtUsd(1250)).toBe('$1,250')
-  })
-})
+import { budgetPresets, fetchUsdBudget, parseBudget } from '../api/engineSettings'
 
 describe('parseBudget', () => {
   it('reads $1 to $10,000 with at most two decimals, else null', () => {

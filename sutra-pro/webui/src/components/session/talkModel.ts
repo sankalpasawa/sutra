@@ -1,9 +1,10 @@
 /** The conversation of a session as it is shown: who said what, and under it what they did, a line each. Pure: no React, no fetch. */
 import type { CallSessions } from '../../hooks/useCallSessions'
+import { money, tokens } from '../../lib/money'
 import { clock } from '../../lib/when'
 import { count } from '../../screens/reports/words'
 import { modelName } from '../../screens/settings/usage/usageWords'
-import { fmtCost, fmtCount, fmtDuration } from './format'
+import { fmtDuration } from './format'
 import { saidIn } from './readableCall'
 import type { ReadableDetail } from './readableCall'
 import { ENGINE_CALL_NOT_KEPT, buildConversation } from './sessionModel'
@@ -43,7 +44,7 @@ export interface Said {
 export const noneKept = (turns: readonly Turn[]): boolean => turns.length > 0 && turns.every((t) => t.source === 'engine' && !t.call?.session)
 
 const factsOf = ({ footer: f }: Turn): string =>
-  [f.model && modelName(f.model), fmtDuration(f.elapsedMs), f.input !== null && `${fmtCount(f.input)} tokens read`, f.output !== null && `${fmtCount(f.output)} written`, fmtCost(f.costUsd)].filter(Boolean).join(', ')
+  [f.model && modelName(f.model), fmtDuration(f.elapsedMs), f.input !== null && `${tokens(f.input)} tokens read`, f.output !== null && `${tokens(f.output)} written`, f.costUsd !== null && money(f.costUsd)].filter(Boolean).join(', ')
 
 const GIVEN: Record<string, string> = { Charter: 'the Charter', Budget: 'the budget', Workflow: 'its workflow', Findings: 'what the Reviewer found', Lessons: 'lessons from earlier work', Proposal: 'a proposal', Offer: 'an offer', Conflict: 'a disagreement', Dispute: 'a disagreement' }
 /** "the Charter, the budget, 18 workflows, 35 messages" */

@@ -13,6 +13,7 @@ import { Menu } from '../../../components/ui/Menu'
 import { useCodexSignIn } from '../../../hooks/useCodexSignIn'
 import { useWriter } from '../../../hooks/useSettings'
 import type { CliSetupState } from '../../../hooks/useCliSetup'
+import { money } from '../../../lib/money'
 import { exampleProgram } from '../../../lib/paths'
 import { clock } from '../../../lib/when'
 import { problemOf, Said } from '../pieces'
@@ -22,7 +23,7 @@ import { SetupSteps, SignInLine } from './SetupSteps'
 
 /** Pure: what a finished test says. */
 export function testWords(name: string, t: TestResult): string {
-  const cost = t.usd === null ? '' : t.usd < 0.01 ? ', for less than one cent' : `, for $${t.usd.toFixed(2)}`
+  const cost = t.usd === null ? '' : `, for ${money(t.usd)}`
   return `${name} answered in ${t.seconds.toFixed(1)} seconds${cost}.`
 }
 

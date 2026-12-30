@@ -6,6 +6,7 @@
  *  Nothing is invented: every field below is a field of a real Pydantic model
  *  (sutra_app/orchestrator/models.py). */
 import { JOB } from '../lib/faces'
+import { money, tokens } from '../lib/money'
 import { api, ApiError, refusalText } from './client'
 
 // Every id in a URL (design 6.1); graph.py:22 and chat.py:29 use the same pattern.
@@ -229,17 +230,12 @@ const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(clean).filte
 const group = (n: number): string => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
 const unit = (n: number, one: string, many: string): string => `${group(n)} ${n === 1 ? one : many}`
 
-function money(usd: number): string {
-  if (usd === 0) return '$0.00'
-  return usd < 0.01 ? 'under $0.01' : `$${usd.toFixed(2)}`
-}
-
 function secondsText(s: number): string {
   const secs = isFiniteNum(s) && s > 0 ? s : 0
   return `${secs < 10 ? String(Math.round(secs * 10) / 10) : group(secs)} s`
 }
 
-/** "12 calls · $0.42 · 7,000 in / 2,120 out tokens"; a missing part is left out. */
+/** "12 calls · $0.42 · 7k in / 2k out tokens"; a missing part is left out. */
 export function usageText(usage: UsageTotalsWire | null | undefined): string {
   const u = usage ?? {}
   const parts: string[] = []
@@ -247,9 +243,9 @@ export function usageText(usage: UsageTotalsWire | null | undefined): string {
   if (isFiniteNum(u.usd) && u.usd >= 0) parts.push(money(u.usd))
   const ti = u.tokens_in
   const to = u.tokens_out
-  if (isFiniteNum(ti) && isFiniteNum(to)) parts.push(`${group(ti)} in / ${group(to)} out tokens`)
-  else if (isFiniteNum(ti)) parts.push(`${group(ti)} tokens in`)
-  else if (isFiniteNum(to)) parts.push(`${group(to)} tokens out`)
+  if (isFiniteNum(ti) && isFiniteNum(to)) parts.push(`${tokens(ti)} in / ${tokens(to)} out tokens`)
+  else if (isFiniteNum(ti)) parts.push(`${tokens(ti)} tokens in`)
+  else if (isFiniteNum(to)) parts.push(`${tokens(to)} tokens out`)
   return parts.join(' · ')
 }
 
