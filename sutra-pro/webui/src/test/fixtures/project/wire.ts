@@ -86,7 +86,7 @@ export function teamRoutes(t: TeamWire): RouteTable {
     [`GET /api/chats/${chat}`]: { id: chat, node_id: t.id, kind: 'department', title: t.name, writable: true, status: 'active', last_message_id: 0 },
     [`GET /api/chats/${chat}/messages?after=0&limit=200`]: { messages: [], next_after: 0 },
     [`GET /api/chats/${chat}/turn`]: { live: false, state: 'idle' },
-    [`GET /api/chats/${chat}/providers`]: { providers: [], chosen: null, kind: 'department', agent: null, own: null, effective: null, ask: false },
+    [`GET /api/chats/${chat}/providers`]: { providers: [], chosen: null, kind: 'department', agent: null, own: null, effective: { source: 'default' }, ask: false },
   }
 }
 

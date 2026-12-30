@@ -22,10 +22,9 @@ import { LIVE_FIXTURES, tableFor } from '../test/liveFixtures'
 import { bootServed, routeFetch, type Harness } from '../test/liveHarness'
 import { junkIn } from '../test/junkText'
 
-// jsdom has no WebGL and no ResizeObserver: the Three.js scenes (graph views, the Map, the step flow) are stood in for by empty boxes.
+// jsdom has no WebGL and no ResizeObserver: the Three.js scenes (graph views, the Map) are stood in for by empty boxes.
 // The data they draw is the graph pane's 2D list and the screens' own text, which this gate does read.
 vi.mock('../three/nest/NestCanvas', () => ({ default: () => <div data-testid="scene" /> }))
-vi.mock('../three/StepFlowScene', () => ({ default: () => <div data-testid="scene" /> }))
 
 /** Every screen reads these through the shell: the sidebar's sections, projects and teams, and the open questions. */
 const SHELL = ['/api/sections', '/api/departments', '/api/needs-you', '/api/projects']
@@ -50,6 +49,15 @@ const RUN = ['/api/departments/web-design', '/api/state?dept=web-design&since=0'
 /** The order of the workflows, which the plan and a finished run read. */
 const GRAPH = '/api/artifact?name=graph.json&dept=web-design'
 const RUN_CHAT = ['/api/chats?include=archived', '/api/chats/cs_dept_web-design', '/api/chats/cs_dept_web-design/messages?after=0&limit=200', '/api/teams/web-design/agents']
+
+/** What the page of a project of several teams reads whatever it shows: the project's own record, what each team did, and the chat of the first team that has one. */
+const PLAN_TEAMS = ['studio-site', 'bean-there', 'web-design']
+const PLAN_HEADING = 'The next work is being handed out.'
+const PROJECT = [
+  `/api/projects/${PLAN}`, `/api/projects/${PLAN}/audit?after=0&limit=500`, `/api/projects/${PLAN}/messages?after=0&limit=500`,
+  ...PLAN_TEAMS.flatMap((t) => [`/api/departments/${t}`, `/api/state?dept=${t}&since=0`, `/api/map?dept=${t}`, `/api/artifacts?dept=${t}`]),
+  ...RUN_CHAT.slice(1),
+]
 
 /** What every view of the Agent Org reads. */
 const ORG = ['/api/chart/standing', '/api/chart', '/api/chart/notes', '/api/chart/changes?limit=500&newest=true', '/api/chats', '/api/ops/usage?period=month&include_stub=0']
@@ -104,7 +112,7 @@ const ROUTE_URLS: RouteCase[] = [
   { path: '/settings?group=notes', heading: 'What every team knows about you.', shows: 'Invoices go out on the first Monday.', urls: INDEX },
   { path: '/settings?group=engine', heading: 'How the teams work.', shows: 'Money and time', urls: [...INDEX, '/api/engine/settings', '/api/engine/sandbox', '/api/health', '/api/config'] },
   { path: '/settings?group=look', shows: 'Size of the text', urls: INDEX },
-  { path: '/settings?group=about', shows: 'Keep a safe copy', urls: [...INDEX, '/api/ops/update-setting', '/api/ops/info'] },
+  { path: '/settings?group=about', shows: 'Keep a safe copy', urls: [...INDEX, '/api/ops/update-setting', '/api/ops/info', '/api/ops/backup'] },
   { path: '/logs?tab=health', heading: 'Everything works.', shows: 'version 3.12.7', urls: [...INDEX, '/api/ops/info'] },
   { path: '/settings/diagnostics', heading: 'Your runs waited 1 h 6 min for you.', shows: 'Letters to suppliers', urls: [...INDEX, '/api/diagnostics/overview?limit=50'] },
   { path: '/settings/diagnostics?run=tsk_00000000b002', heading: 'It took 22 minutes and $5.00. One of your points is still open.', shows: 'The app put a small fault in the plan right by itself', urls: ['/api/diagnostics/overview?limit=50', '/api/diagnostics/runs/tsk_00000000b002'] },
@@ -122,7 +130,7 @@ const ROUTE_URLS: RouteCase[] = [
   { path: '/chat/cs_org', shows: 'Yes. I am asking the web team to start on it.', urls: ['/api/chats', '/api/chats/cs_org', '/api/chats/cs_org/messages?after=0&limit=200'] },
   {
     path: '/team/web-design',
-    shows: /Pre-order form/,
+    shows: 'Reading your request.',
     urls: [...RUN, ...RUN_CHAT],
   },
   { path: '/team/web-design?tab=plan&side=workflow&of=W-3', shows: 'An order at 08:20 was taken.', urls: [...RUN, GRAPH, '/api/workflow?dept=web-design&id=W-3'] },
@@ -150,48 +158,11 @@ const ROUTE_URLS: RouteCase[] = [
     shows: 'Ask for a change to the page',
     urls: ['/api/departments/bean-there', '/api/state?dept=bean-there&since=0', '/api/artifacts?dept=bean-there', '/api/artifacts/groups?dept=bean-there', '/api/state?dept=bean-there&since=1', '/api/artifact?name=site%2Findex.html&dept=bean-there'],
   },
-  {
-    path: `/project/${PLAN}`,
-    heading: 'Gmail to Slack digest agent',
-    shows: 'Build the digest',
-    urls: [
-      `/api/projects/${PLAN}`,
-      `/api/projects/${PLAN}/audit?after=0&limit=500`,
-      `/api/projects/${PLAN}/messages?after=0&limit=500`,
-      // the Page tab: has each team of the plan made a page?
-      '/api/artifacts?dept=web-design',
-      '/api/artifacts?dept=bean-there',
-      '/api/artifacts?dept=studio-site',
-      // the five-agent strip on The work tab
-      '/api/teams/web-design/agents',
-      '/api/state?dept=web-design&since=0',
-      '/api/agent-counters?dept=web-design',
-      '/api/teams/web-design/files',
-      '/api/chats?node_id=web-design',
-      '/api/chats/cs_dept_web-design',
-      '/api/chats/cs_dept_web-design/messages?after=0&limit=200',
-    ],
-  },
-  {
-    // a plan's Page tab: the team page's own Page tab body for the first team of the plan that made a page (bean-there), after each team was asked what it made
-    path: `/project/${PLAN}?tab=page`,
-    heading: 'Gmail to Slack digest agent',
-    shows: 'Live preview: it reloads as the team works',
-    urls: [
-      `/api/projects/${PLAN}`,
-      `/api/projects/${PLAN}/audit?after=0&limit=500`,
-      `/api/projects/${PLAN}/messages?after=0&limit=500`,
-      '/api/artifacts?dept=web-design',
-      '/api/artifacts?dept=bean-there',
-      '/api/artifacts?dept=studio-site',
-      '/api/state?dept=bean-there&since=0',
-      '/api/artifact?name=site%2Findex.html&dept=bean-there',
-      '/api/teams/web-design/files',
-      '/api/chats?node_id=web-design',
-      '/api/chats/cs_dept_web-design',
-      '/api/chats/cs_dept_web-design/messages?after=0&limit=200',
-    ],
-  },
+  { path: `/project/${PLAN}`, heading: PLAN_HEADING, shows: 'Gmail to Slack digest agent', urls: PROJECT },
+  { path: `/project/${PLAN}?tab=plan`, heading: PLAN_HEADING, shows: 'what studio-site made', urls: [...PROJECT, '/api/teams/studio-site/files', '/api/teams/bean-there/files'] },
+  // two of its teams made a page: the first of them is shown
+  { path: `/project/${PLAN}?tab=page`, heading: PLAN_HEADING, shows: 'Ask for a change', urls: [...PROJECT, '/api/artifact?name=site%2Findex.html&dept=studio-site'] },
+  { path: `/project/${PLAN}?side=activity`, heading: PLAN_HEADING, shows: 'Everything', urls: [...PROJECT.filter((u) => !RUN_CHAT.includes(u)), ...PLAN_TEAMS.map((t) => `/api/decisions?dept=${t}`)] },
 ]
 
 let harness: Harness | null = null
@@ -250,7 +221,7 @@ describe('every route prints no junk, with live-shaped data, asking for exactly 
     expect(h.unmatched(), 'the route asked for a URL that is not in its list').toEqual([])
     expect(asked(h)).toEqual(want)
     expect(h.calls().every((x) => x.method === 'GET')).toBe(true)
-    expect(screen.queryByText(/This screen hit a snag/i)).toBeNull()
+    expect(screen.queryByText(/This page could not be shown/i)).toBeNull()
     expect(junkIn(document.body), 'junk text on the page').toEqual([])
     expect(drawn, `the route did not draw its data (${String(c.shows)})`).toBe(true)
   })

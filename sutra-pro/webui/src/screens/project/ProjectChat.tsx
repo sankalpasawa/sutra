@@ -1,7 +1,9 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
+import { Link } from 'react-router-dom'
 import { answerQuestion, decide } from '../../api/attention'
 import { answerStepQuestion, systemCheck, systemSkip } from '../../api/project'
+import { setDecideForMe } from '../../api/teamActions'
 import { NeedsQuestion } from '../../components/ask/NeedsQuestion'
 import type { Sending } from '../../components/ask/Question'
 import { LiveChat } from '../../components/chat/LiveChat'
@@ -10,14 +12,16 @@ import { ClampText } from '../../components/ui/ClampText'
 import { Mark } from '../../components/ui/Mark'
 import { errorWords } from '../../hooks/useNeedsAnswers'
 import { JOB } from '../../lib/faces'
-import { chatPlaceholder, isRunning } from '../team/phase'
+import { teamRoute } from '../../lib/routes'
+import { chatPlaceholder } from '../team/phase'
 import { FlowName } from '../team/run/FlowName'
 import { DecideSwitch } from '../team/side/DecideSwitch'
 import { chatStatus } from '../team/side/chatStatus'
 import { useProject } from './ProjectContext'
 import { SystemCard } from './SystemCard'
 import type { ProjectAsk } from './projectAsks'
-import { FINAL } from './projectText'
+import { isActive } from './projectNest'
+import { FINAL, whyNoWords } from './projectText'
 
 /** The chat of a project, at the right of its page: with the Chief of Staff of one of its teams, whose name stands under the face and who can be changed in
  *  the menu. What waits for you stands at its foot, from whichever team it comes, in the place of the message box, until it is answered or put off. */
@@ -29,12 +33,15 @@ export function ProjectChat(): ReactElement {
   // not before it is known whose chat this is: the chat is made anew with it, and an answer that is half written would be gone
   const open = archived || !ready ? [] : asks, now = open.find((a) => !later.has(a.key))
 
-  // the chat that you chose, else the one the question came from, else that of the first team that has begun
+  // the chat that you chose, else the one the question came from, else that of the team that was at work when the page opened: it does not change under your hands
   const chats = steps.filter((n) => teams.get(n.id)?.state && teams.get(n.id)?.dept.session_id).map((n) => n.id)
-  const step = [chatOf, now?.step ?? '', ...chats].find((s) => chats.includes(s)) ?? ''
+  const first = useRef('')
+  if (first.current === '' && ready) first.current = steps.find((n) => isActive(n) && chats.includes(n.id))?.id ?? ''
+  const step = [chatOf, now?.step ?? '', first.current, ...chats].find((s) => chats.includes(s)) ?? ''
   const run = runOf(step), dept = teams.get(step)?.dept
   const frozen = archived || run?.run !== undefined
-  const waits = open.some((a) => a.step === step)
+  const waits = open.some((a) => a.step === step), node = steps.find((n) => n.id === step), name = names.get(step) ?? ''
+  const shut = node ? whyNoWords(snapshot.project.status, isActive(node), archived, name) : ''
 
   async function send(a: ProjectAsk, act: () => Promise<unknown>): Promise<void> {
     const say = (how: Sending): void => setSent((s) => ({ ...s, [a.key]: how }))
@@ -85,15 +92,14 @@ export function ProjectChat(): ReactElement {
       who={JOB.identity}
       state={face}
       status={chats.length > 1 ? `${names.get(step)}: ${words.charAt(0).toLowerCase()}${words.slice(1)}` : words}
-      side={run && <DecideSwitch deptId={run.deptId} value={state.decideForMe} disabled={frozen || FINAL.includes(snapshot.project.status)} />}
+      side={run && <DecideSwitch value={state.decideForMe} disabled={frozen || FINAL.includes(snapshot.project.status)} save={(on) => setDecideForMe(run.deptId, on)} />}
       menu={chats.length > 1 ? [{ label: 'The chat of a team', sub: names.get(step), icon: 'users', itemsLabel: 'The chat of a team', items: chats.map((s) => ({ label: names.get(s) ?? s, on: s === step, onPick: () => setChat(s) })) }] : []}
       fold={{ folded: view.side === '', onFold: (folded) => go({ side: folded ? '' : 'chat', of: '' }) }}
       numbers={numbers}
       flows={flows}
       placeholder={run ? chatPlaceholder(run.state, run.chat, []) : undefined}
       draftSeed={asked ?? undefined}
-      teamWorking={run ? isRunning(run.state) && !frozen && !waits : false}
-      foot={card}
+      foot={card || (shut && <p className="ch-read">{shut}</p>)}
       footMessageId={now?.item?.kind === 'question' ? now.item.messageId : undefined}
     >
       {step === '' && ready && (
@@ -107,6 +113,11 @@ export function ProjectChat(): ReactElement {
           )}
           <p className="ch-none">{FINAL.includes(snapshot.project.status) ? 'No team has said anything in this project.' : 'The chat of each team stands here as soon as it begins.'}</p>
         </>
+      )}
+      {node && run && !shut && !isActive(node) && (
+        <p className="ch-none">
+          What you write now is new work of {name}. Follow it on <Link to={teamRoute(run.deptId)} className="k-lk blue">its own page</Link>.
+        </p>
       )}
       {!now && open.length > 0 && (
         <div className="k-row rs-later">

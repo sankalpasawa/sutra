@@ -33,6 +33,15 @@ const STATUS_WORDS: Record<string, string> = {
 export const ACTIVE = ['leased', 'running', 'handing_off']
 export const FINAL = ['done', 'done_with_open_items', 'stopped', 'failed']
 
+/** Why a team of a project cannot be written to, or nothing when it can. Words to a team that is not at work begin new work of that team alone: inside a
+ *  plan that still goes on, no other team would wait for it and the project would not count it. */
+export function whyNoWords(status: string, atWork: boolean, archived: boolean, name: string): string {
+  if (archived) return 'This project is archived. It can be read, not written to.'
+  if (atWork || status === 'done' || status === 'done_with_open_items') return ''
+  if (FINAL.includes(status)) return `${name} is not at work. Go on with the project, and you can write to it again.`
+  return `${name} is not at work now. You can ask it for a change when the whole project is finished.`
+}
+
 /** The owner's word for each decision token (project_view.js ANSWERS). */
 export const ANSWERS: Record<string, string> = {
   allow_once: 'Allow once',
