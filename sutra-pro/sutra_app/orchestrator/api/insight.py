@@ -51,7 +51,7 @@ def build_router() -> APIRouter:
             if stored.out.status != "pending_approval" or stored.change is None:
                 return ChangeImpactOut(change_id=change_id, status=stored.out.status)
             head = store.head().model
-            impact = ReorgPreview(services_of(request).db).describe(on_head(stored.change, head).model, head)
+            impact = ReorgPreview(services_of(request).db).describe(on_head(stored.change, head).model, head, call_it=store.one_taken() is not None)
             return ChangeImpactOut(change_id=change_id, status=stored.out.status, lines=impact.lines, notes=impact.notes)
 
         return _json(request, (await run_blocking(read)).model_dump(mode="json"))

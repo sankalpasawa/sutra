@@ -323,6 +323,11 @@ class ChartStore:
         change = on_head(change, head)
         return taken_in(change.model, self._violations(conn, change.model, head, actor="user")[0])
 
+    def one_taken(self) -> tuple[str, str] | None:
+        """The one name in use among all changes that wait, as (change, ref): what "Call it Bakery" gives another name. None when it would not say which is meant (D896)."""
+        taken = [(change.id, ref) for change in self.pending() for ref in self.taken_names(change.id)]
+        return taken[0] if len(taken) == 1 else None
+
     def unplanned(self) -> list[str]:
         """The changes that a yes made and whose request has no work yet (D896), oldest first."""
         return [r["id"] for r in self.db.conn().execute(UNPLANNED + " ORDER BY x.seq")]

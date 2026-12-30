@@ -54,4 +54,17 @@ describe('a recipe of one run', () => {
     h = routeFetch({ 'GET /api/chart/standing': [{ id: 'pay', project_id: 'prj_b', project_title: 'A plan' }], 'POST /api/projects/prj_b/save-as-recipe': made })
     expect(await draftOfRun('pay', 'Teacher pay')).toEqual(made)
   })
+
+  it('that the team did alone before the project has its own steps, and a run that is a step of the project speaks for the project', async () => {
+    const made = { title: 'Website', body: {}, draft: true }
+    h = routeFetch({
+      'GET /api/chart/standing': [{ id: 'pay', project_id: 'prj_b', project_title: 'Website' }],
+      'GET /api/projects/prj_b': { project: { id: 'prj_b' }, nodes: [{ id: 'nd_1', dept_id: 'pay', run_id: 'j2-20261230-120000-bbbb' }] },
+      [`GET /api/map?dept=pay&run=${RUN}`]: map([flow('W-1', 'Work out the pay')]),
+      [`GET /api/state?dept=pay&since=0&run=${RUN}`]: state(GOAL),
+      'POST /api/projects/prj_b/save-as-recipe': made,
+    })
+    expect((await draftOfRun('pay', 'Teacher pay', RUN)).body.procedure).toEqual(['Work out the pay'])
+    expect(await draftOfRun('pay', 'Teacher pay', 'j2-20261230-120000-bbbb')).toEqual(made)
+  })
 })

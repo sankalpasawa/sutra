@@ -77,7 +77,8 @@ class ReorgPreview:
         self.db = db
         self.rules = rules or ChartRules(db)
 
-    def describe(self, change: ChartChange, before: OrgChart) -> ImpactOut:
+    def describe(self, change: ChartChange, before: OrgChart, call_it: bool = False) -> ImpactOut:
+        """`call_it`: the chat of the company would take another name for the one that is in use (`ChartStore.one_taken`)."""
         conn = self.db.conn()
         notes: list[str] = []
         busy = self.rules.busy(conn, before, change)
@@ -89,7 +90,8 @@ class ReorgPreview:
             first = exc.violations[0].message if exc.violations else "it no longer fits"
             taken = list(taken_in(change, exc.violations).values())
             if taken:      # D896: the owner reads the names, and the way on that the chat of the company has
-                notes.append(f"{' and '.join(taken)} {'is a name' if len(taken) == 1 else 'are names'} in use, so a yes would be refused now. Write “Call it” and another name in the company's chat, and it is made")
+                notes.append(f"{' and '.join(taken)} {'is a name' if len(taken) == 1 else 'are names'} in use, so a yes would be refused now. "
+                             + ("Write “Call it” and another name in the company's chat, and it is made" if call_it else "Say No, and ask again with other names"))
             else:
                 notes.append("The chart changed since you were asked: a yes would be refused" if stale else f"A yes would be refused now: {first}")
             return _out([], notes)

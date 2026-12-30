@@ -49,6 +49,7 @@ LINES: dict[str, str] = {
     "approve_split": "Split {a} into {a} and {b}? Their chats and history stay available.",
     "approve_add": "I'd start a new project for this: {name}. Create it?",
     "name_taken": "The name {name} is in use, so I made nothing yet. Write \u201cCall it\u201d and another name here, or say No and give the work to the project that has the name.",
+    "names_taken": "{names} in use, so I made nothing yet. Say No, and ask again with other names.",
     "declined": "Okay, I left the chart as it was.",
     "already": "That was already decided.",
     "rejected": "I did not change anything: {reason}",

@@ -273,7 +273,7 @@ class TurnRunner:
                 raise AlreadyDecided(_result_of_out(change.out))
             taken = self.chart.taken_names(change.out.id) if approve and change.out.status == "pending_approval" else {}
             if taken:                                                    # said at once, where the button is; the question stays open (D896)
-                raise AppError("name_taken", line("name_taken", name=names_phrase(list(taken.values()))), {"field": "name"})
+                raise AppError("name_taken", self._in_use(list(taken.values())), {"field": "name"})
             return _Resolved(_Pick("approval", change_id=card["change_id"], approve=approve), option["label"])
         if conn.execute("SELECT 1 FROM chat_messages WHERE session_id = ? AND src_ref = ? AND state != 'error'", (ORG, f"choice:{choice.message_id}")).fetchone():
             raise AlreadyDecided(None)
@@ -388,11 +388,14 @@ class TurnRunner:
     def _other_name(self, text: str) -> tuple[str, dict[str, str]] | None:
         """"Call it Bakery" while one proposed project waits whose name is in use: that change, with the name it gets."""
         found = _CALL_IT.fullmatch(text.strip())
-        if found is None:
-            return None
-        waiting = [(c.id, self.chart.taken_names(c.id)) for c in self.chart.pending()]
-        taken = [(change_id, names) for change_id, names in waiting if names]
-        return (taken[0][0], {ref: found.group(1) for ref in taken[0][1]}) if len(taken) == 1 and len(taken[0][1]) == 1 else None
+        one = self.chart.one_taken() if found else None
+        return (one[0], {one[1]: found.group(1)}) if one else None
+
+    def _in_use(self, names: list[str]) -> str:
+        """What stands there when a yes was refused for its names. "Call it" is offered only where it is taken."""
+        if self.chart.one_taken() is not None:
+            return line("name_taken", name=names_phrase(names))
+        return line("names_taken", names=f"{names_phrase(names)} {'is a name' if len(names) == 1 else 'are names'}")
 
     # =================================================================================================================
     # the queue
@@ -727,7 +730,7 @@ class TurnRunner:
         except AppError as exc:                                            # the name is in use, or cannot be one: nothing is decided, and the question stays (D896)
             if mid is None or exc.code not in ("name_taken", "validation"):
                 raise
-            await self._finish_error(mid, line("name_taken", name=names_phrase(exc.details["names"])) if exc.code == "name_taken" else exc.message)
+            await self._finish_error(mid, await run_blocking(self._in_use, exc.details["names"]) if exc.code == "name_taken" else exc.message)
             return _result_of_out(stored.out)
         note = stored.plan if stored.out.actor == "chat_agent" else None
         if mid is not None:

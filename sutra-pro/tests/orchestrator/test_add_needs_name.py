@@ -152,10 +152,23 @@ def test_what_a_yes_would_do_names_the_taken_name_and_the_way_on_and_no_ids(conv
     assert note.startswith("Cafe site is a name in use, so a yes would be refused now.") and "“Call it”" in note and "root" not in note.lower() and "cafe-site" not in note
 
 
+def test_call_it_is_offered_only_where_one_name_is_in_use_and_no_other_change_waits_for_one(convo):
+    first = ask_for_cafe(convo)
+    convo.say("And somebody who writes its ads.", decide(change="add", reuse=(), why="no team writes ads"), change_reply(add_dept("$ads", "Cafe ads", "Adverts")))
+    second = convo.cards("approval")[-1]
+    make(convo, "Cafe site")
+    note = lambda card: convo.client.get(f"/api/chart/changes/{card['change_id']}/impact").json()["notes"][0]      # noqa: E731
+    assert "“Call it”" in note(first)
+    make(convo, "Cafe ads")                                                      # now "Call it Bakery" would not say which of the two is meant
+    assert note(first) == "Cafe site is a name in use, so a yes would be refused now. Say No, and ask again with other names" and "“Call it”" not in note(second)
+    refused = yes(convo).json()["error"]                                       # the newest card: Cafe ads
+    assert refused["message"] == "Cafe ads is a name in use, so I made nothing yet. Say No, and ask again with other names."
+
+
 def test_a_name_that_was_taken_while_the_yes_waited_leaves_the_question_open_too(convo):
     ask_for_cafe(convo)
-    real = convo.services.chart.taken_names
-    convo.services.chart.taken_names = lambda change_id: {}                    # it was free when the button was pressed
+    real, pressed = convo.services.chart.taken_names, [{}]
+    convo.services.chart.taken_names = lambda change_id: pressed.pop() if pressed else real(change_id)      # it was free when the button was pressed
     make(convo, "Cafe site")
     assert yes(convo).status_code == 202
     convo.services.chart.taken_names = real
