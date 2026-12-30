@@ -390,6 +390,7 @@ describe('what changed', () => {
         named(4, 'Back to Ha', 'The Ha to house'),
         row(3, 'Changed the purpose of Web', 'You said what the team is for.', 'You said what the team is for.'),
         row(2, 'Moved Card under Shop', 'One place for both.', 'One place for both.'),
+        { ...row(1, 'Added the Page to sell team', 'The owner made the project Page to sell', 'New project Page to sell'), added: ['page-to-sell'] },
       ],
     })
     await screen.findByText('Page to sell to friends (old)')
@@ -399,6 +400,7 @@ describe('what changed', () => {
       ['Back to Ha is now called The Ha to house', 'by you'],
       ['Web has a new purpose', 'by you'],
       ['Moved Card under Shop', 'by you, for “One place for both.”'],
+      ['Page to sell was added', 'by you'],
     ])
   })
   it('the first line of a new company is in plain words', async () => {

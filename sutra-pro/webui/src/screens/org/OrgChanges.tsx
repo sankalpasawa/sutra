@@ -53,6 +53,9 @@ function what(c: Change, teams: ReadonlyMap<string, OrgTeam>): ReactElement {
   if (named) return <><b>{named.was}</b> is now called <b>{named.now}</b></>
   const purpose = c.status === 'applied' && /^Changed the purpose of ([^;]+)$/.exec(c.summary)?.[1]
   if (purpose) return <><b>{purpose}</b> has a new purpose</>
+  // a project that is deleted by now is not among the teams, but the reason has the name you gave it
+  const made = c.status === 'applied' && /^The owner made the project (.+)$/.exec(c.reason)?.[1]
+  if (made && c.added.length > 0 && !c.added.some((id) => teams.has(id))) return <><b>{made}</b> was added</>
   const added = c.status === 'applied' && c.moved.length + c.archived.length === 0 ? c.added.flatMap((id) => teams.get(id)?.name ?? []) : []
   return added.length ? <>{names(added)} {added.length === 1 ? 'was' : 'were'} added</> : <>{c.summary || 'The company changed'}</>
 }
