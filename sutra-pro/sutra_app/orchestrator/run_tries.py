@@ -77,11 +77,16 @@ def first_try(workflows: list[dict[str, Any]]) -> dict[str, int] | None:
     return {"passed": sum(w["tries"] == 1 and w["status"] == "done" for w in had), "of": len(had)} if had else None
 
 
-def stopped_by(status: str, outcome: str) -> str | None:
-    """Why a run ended before its end: 'budget', 'you', 'closed', 'signed_out', 'offline' or 'fault'. None when it finished, goes on, or does not say."""
+def stopped_by(status: str, outcome: str, mark: Any = None) -> str | None:
+    """Why a run ended before its end: 'budget', 'you', 'closed', 'signed_out', 'offline' or 'fault'. None when it finished, goes on, or does not say.
+
+    `mark` is who asked it to stop, as its task has it (`_stopped_by`: "owner", "app" or "system"). The engine ends all three with the same words,
+    "stopped on request", so a stop of the app's would else be told as the owner's."""
     if status not in ("stopped", "crashed", "cancelled"):
         return None
     found = next((why for why, words in ENDED_BY if words.search(outcome or "")), None)
+    if mark in ("app", "system") and found in (None, "you"):
+        return "closed" if mark == "app" else None
     return found or ("you" if status == "cancelled" else "fault" if status == "crashed" else None)
 
 

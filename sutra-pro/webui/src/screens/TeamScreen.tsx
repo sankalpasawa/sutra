@@ -11,6 +11,7 @@ import { NotThere, Whole } from '../components/NotThere'
 import { LinkButton } from '../components/ui/Button'
 import { Nothing } from '../components/ui/States'
 import { useArchivedBanner } from '../hooks/useArchivedBanner'
+import { useHeld } from '../hooks/useSettings'
 import { HEARTBEAT_RUNNING_MS, useArtifacts, useRunMap, useTeamDept, useTeamRun, useWorked } from '../hooks/useTeamRun'
 import { teamRoute } from '../lib/routes'
 import { RunContext } from './team/RunContext'
@@ -65,6 +66,7 @@ function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWi
   const ready = read.status === 'ready', works = ready && isRunning(read.state)
   const recorded = ready && (read.chat.length > 0 || read.state.saved !== '' || works)
   const comes = run || works || read.status === 'loading' ? null : comesOf(dept, recorded), fresh = comes !== null && !recorded
+  const held = useHeld(comes === 'turn')
   const state = useMemo(() => (fresh ? BEGINS : ready ? settled(read.state, dept) : NOTHING), [fresh, ready, read, dept])
   const chat = useMemo(() => (ready ? read.chat : []), [ready, read])
   const stamp = recorded ? `${state.runId}|${state.total}|${state.status}|${state.versions}|${state.calls.length}|${state.live.map((l) => l.key).join()}` : ''
@@ -94,9 +96,9 @@ function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWi
   const hands = useMemo(() => handsOf(state), [state])
   const standing = useMemo(() => {
     const s = standingOf({ state, chat, asks: asks.items, dept, name, nest, hands })
-    const words = coming && comes !== 'turn' && s.kind !== 'working' ? { word: 'Starting', h1: 'It goes on from where it stopped.', sub: 'The first builder is on its way.' } : comes && comingWords(comes, dept, recorded)
+    const words = coming && comes !== 'turn' && s.kind !== 'working' ? { word: 'Starting', h1: 'It goes on from where it stopped.', sub: 'The first builder is on its way.' } : comes && comingWords(comes, dept, recorded, held)
     return words ? { ...s, ...words, kind: 'working' as const, badge: 'wait' as const } : s
-  }, [state, chat, asks.items, dept, name, nest, hands, coming, comes, recorded])
+  }, [state, chat, asks.items, dept, name, nest, hands, coming, comes, recorded, held])
 
   const hasResult = isReady(state) || isSend(state)
   // a run that stopped after its work was judged: what it came to can be read, though it is not what the run opens on
@@ -160,7 +162,7 @@ function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWi
           {begun ? (
             <>
               <Headline standing={standing} words={view.tab === 'map' || view.tab === 'result' ? words : null} usd={state.usd} worked={worked} since={goesOn(chat)} />
-              {comes === 'turn' && <StartWaits asking={false} />}
+              {comes === 'turn' && <StartWaits asking={false} limit={held} />}
               {(view.tab !== 'map' || !nest || enter(nest, nest.root, view.at) !== nest.root) && <StopNote />}
               <div className="run-body" data-tab={view.tab}>
                 {fresh ? <MapView /> : view.tab === 'result' ? <ResultView /> : view.tab === 'page' ? <PageView /> : view.tab === 'plan' ? <PlanView /> : view.tab === 'files' ? <FilesView /> : <MapView />}

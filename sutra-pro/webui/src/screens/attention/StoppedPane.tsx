@@ -13,9 +13,9 @@ import { Mark } from '../../components/ui/Mark'
 import { routeOfRef } from '../../lib/routes'
 import { day, clock, howLong } from '../../lib/when'
 import { ProjectOver } from '../project/ProjectOver'
-import { SIGNED_OUT } from '../team/run/events'
+
 import { useGate } from '../start/useGate'
-import { unanswered, whyStopped } from './entries'
+import { knownStop, unanswered, whyStopped } from './entries'
 import { useRunFacts } from './useRunFacts'
 
 /** One press at a time, and the words when it was refused. */
@@ -47,7 +47,7 @@ export function StoppedPane({ row, aside, onStarted, onLetBe }: { row: HeadsUpRo
   const { pass, gate } = useGate()
   const { busy, refused, press } = usePress()
   const name = row.deptName || 'The project', missed = unanswered(row) !== undefined
-  const known = SIGNED_OUT.test(row.outcome) || /^the app was closed/i.test(row.outcome)
+
   const start = (which: string, act: (id: string) => Promise<unknown>, said: string): void =>
     press(
       which,
@@ -78,7 +78,7 @@ export function StoppedPane({ row, aside, onStarted, onLetBe }: { row: HeadsUpRo
             <dd>{questionBody(row.asked)}</dd>
           </>
         )}
-        {row.outcome && !known && !missed && (
+        {row.outcome && !knownStop(row) && (
           <>
             <dt className="k-m">What it said</dt>
             <dd>{row.outcome}</dd>

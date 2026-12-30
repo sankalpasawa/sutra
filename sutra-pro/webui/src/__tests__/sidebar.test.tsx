@@ -49,6 +49,15 @@ describe('the pages', () => {
 })
 
 describe('no projects', () => {
+  it('has grey lines in their place while they are read', async () => {
+    let come = (): void => undefined
+    const read = new Promise<void>((done) => (come = done)), waits = (): HTMLElement | null => screen.queryByRole('status', { name: 'Your projects are being read' })
+    await mount({ ready: false, doc: wire([]), over: { 'GET /api/departments': () => read.then(() => TEAMS) } })
+    expect(waits()).toBeInTheDocument()
+    expect(screen.queryByText('Your projects come here.')).toBeNull()
+    await act(async () => come())
+    await waitFor(() => expect(waits()).toBeNull())
+  })
   it('says where they will come', async () => {
     await mount({ rows: [], doc: wire([]) })
     expect(screen.getByText('Your projects come here.')).toBeInTheDocument()

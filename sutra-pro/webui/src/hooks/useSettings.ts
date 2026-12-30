@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useOwnProjects } from './useOwnProjects'
 import { fetchConnectors } from '../api/connectors'
-import { fetchLimits } from '../api/limits'
+import { fetchLimits, limitNews } from '../api/limits'
 import { fetchModels } from '../api/models'
 import { fetchNotes } from '../api/notes'
 import { fetchAttentionPrefs } from '../api/notices'
 import { fetchRecurring } from '../api/recurring'
 import { fetchWorkdir } from '../api/workdir'
 import type { ConnectorDetail } from '../api/connectors'
-import type { LimitsState } from '../api/limits'
+import type { LimitNews, LimitsState } from '../api/limits'
 import type { ModelsData } from '../api/models'
 import type { NotesData } from '../api/notes'
 import type { AttentionPrefs } from '../api/notices'
@@ -161,6 +161,12 @@ export const useWorkdir = (): LiveData<Workdir> => useLiveData(fetchWorkdir)
 
 /** GET /api/limits. */
 export const useLimits = (): LiveData<LimitsState> => useLiveData(fetchLimits)
+
+/** The limit that holds new work back, null while none does or nobody knows. It is read only when somebody `asks`. */
+export function useHeld(asks: boolean): LimitNews | null {
+  const { state } = useLiveData(async () => (asks ? limitNews(await fetchLimits()) : null), String(asks))
+  return state.status === 'ready' && state.data?.waits ? state.data : null
+}
 
 /** GET /api/ops/attention. */
 export const useAttentionPrefs = (): LiveData<AttentionPrefs> => useLiveData(fetchAttentionPrefs)

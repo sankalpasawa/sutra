@@ -148,15 +148,18 @@ describe('the picture of circles in circles', () => {
   })
 
   it('the circle under a mouse that rests keeps its ring and its name when news comes that moves nothing', () => {
-    const b = spot('b'), ringed = (): number => (stage.redraw(), frame(), stage.shapes.count)
+    // among so many it is too small for its own name, so the name comes with the pointer
+    const many = (more: NestCircle[] = []): NestCircle => circle('all', [circle('a', Array.from({ length: 60 }, (_, i) => circle(`a${i + 1}`))), circle('b'), ...more])
+    make(many())
+    const small = spot('a2'), ringed = (): number => (stage.redraw(), frame(), stage.shapes.count)
     const plain = ringed()
-    stage.point(b.x, b.y)
+    stage.point(small.x, small.y)
     const pointed = ringed()
     expect(pointed).toBeGreaterThan(plain)
-    stage.setTree(tree())
+    stage.setTree(many())
     expect(ringed()).toBe(pointed)
-    expect(stage.picture.tip?.id).toBe('b')
-    stage.setTree(tree([circle('d')]))
+    expect(stage.picture.tip?.id).toBe('a2')
+    stage.setTree(many([circle('d')]))
     ringed()
     expect(stage.picture.tip).toBeNull()
   })

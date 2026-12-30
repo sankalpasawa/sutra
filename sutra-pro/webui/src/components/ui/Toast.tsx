@@ -19,6 +19,16 @@ export const Toast = ({ text, children, ...rest }: { text: ReactNode; children?:
     document.body,
   )
 
+/** A line that stays until you close it: what a press came to when nothing else on the page shows it. With `role="alert"` for a press that was refused. */
+export const Note = ({ text, onClose, ...rest }: { text: string; onClose: () => void } & HTMLAttributes<HTMLDivElement>): ReactElement | null =>
+  text === '' ? null : (
+    <Toast text={text} {...rest}>
+      <Button small look="ghost" onClick={onClose}>
+        Close
+      </Button>
+    </Toast>
+  )
+
 /** The line after something was moved, put away or deleted: while it stands there, the button or Control Z takes it back. The time waits while the pointer
  *  or the keyboard is on the line; then `onGone`. Give it a `key` of what was done, so that the next one has its whole time. */
 export function UndoToast({ text, onUndo, onGone }: { text: string; onUndo: () => void; onGone: () => void }): ReactElement | null {

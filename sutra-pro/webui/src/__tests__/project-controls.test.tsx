@@ -43,10 +43,14 @@ describe('hold and go on', () => {
     expect(screen.queryByRole('button', { name: 'Go on' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull()
   })
-  it('a refusal is said beside the button', async () => {
+  it('a refusal is said whole at the foot of the window, until it is closed', async () => {
     await openProject('', { [`POST ${P}/pause`]: () => errorEnvelope(409, 'conflict', 'It ended a moment ago.') })
     fireEvent.click(await button('Pause'))
-    expect(await screen.findByRole('alert')).toHaveTextContent('It ended a moment ago.')
+    const line = await screen.findByRole('alert')
+    expect(line).toHaveTextContent('It ended a moment ago.')
+    expect(line.parentElement).toBe(document.body)
+    fireEvent.click(within(line).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('alert')).toBeNull()
   })
   it.each(['stopped', 'failed', 'done_with_open_items'] as const)('%s: Go on lets the unfinished teams go on from where they stopped', async (status) => {
     const h = await openProject('', { [`GET ${P}`]: withNodes(projectSnapshot({ status }), { [PAGES]: { state: 'failed' } }), ...READY, [`POST ${P}/continue`]: projectSnapshot().project })

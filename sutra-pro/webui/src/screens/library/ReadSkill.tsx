@@ -16,7 +16,7 @@ import { readRoute, readSkill } from './SkillPanel'
 import { libraryEntry } from './libraryParams'
 import type { LibraryEntry } from './libraryParams'
 import { Part } from './pieces'
-import { skillTitle, sourceWords } from './words'
+import { needWords, skillTitle, sourceWords } from './words'
 
 /** The text without its own title, which stands over it already. */
 const bodyOf = (text: string): string => text.replace(/^\s*#\s+[^\n]*\n/, '')
@@ -26,7 +26,7 @@ export function ReadSkill({ entry }: { entry: LibraryEntry }): ReactElement {
   const navigate = useNavigate()
   const { said, say } = useSaid()
   const { read, again } = useRead(() => readSkill(entry.name), entry.name)
-  const versions: SkillVersion[] = (read.status === 'ready' && read.data?.versions) || []
+  const versions: SkillVersion[] = (read.status === 'ready' && read.data?.versions) || [], trial = (read.status === 'ready' && read.data?.skill.trial) || null
   const now = versions[0]
   const shown = versions.find((v) => v.version === entry.version) ?? (entry.version === null ? now : undefined)
   const path = shown?.path ?? null
@@ -83,7 +83,7 @@ export function ReadSkill({ entry }: { entry: LibraryEntry }): ReactElement {
               {versions.map((v) => (
                 <li key={v.version}>
                   Version {v.version}
-                  {v.at && `, ${when(v.at)}`}: {sourceWords(v.from, read.status === 'ready' ? (read.data?.skill.trial ?? null) : null)}.
+                  {v.at && `, ${when(v.at)}`}: {sourceWords(v.from, trial)}. {needWords(v.from, trial)}
                 </li>
               ))}
             </ul>

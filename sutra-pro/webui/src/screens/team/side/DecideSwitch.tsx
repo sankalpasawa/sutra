@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { actionRefusal } from '../../../api/teamActions'
 import { Switch } from '../../../components/ui/controls'
-import { IconButton } from '../../../components/ui/Button'
-import { Toast } from '../../../components/ui/Toast'
+import { Note } from '../../../components/ui/Toast'
 
 /** "Decide for me": the team answers its own questions. A press shows at once; the engine's answer (`save`) then wins, and a refusal puts the old value
  *  back and says why. */
@@ -33,11 +32,7 @@ export function DecideSwitch({ value, disabled, title = 'The team answers its ow
   return (
     <>
       <Switch small label="Decide for me" title={title} checked={now} disabled={disabled} onChange={(on) => void flip(on)} />
-      {refused && (
-        <Toast text={refused}>
-          <IconButton small icon="x" label="Dismiss" onClick={() => setRefused('')} />
-        </Toast>
-      )}
+      <Note text={refused} role="alert" onClose={() => setRefused('')} />
     </>
   )
 }

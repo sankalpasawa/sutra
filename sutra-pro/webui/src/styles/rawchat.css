@@ -16,7 +16,8 @@
 .rc-head > .k-gr { min-width: 0; }
 .rc-back.iconbtn { display: none; }
 /* the parts of a call are names over a line, not a row of buttons */
-.rc-parts { flex: none; display: flex; align-items: center; gap: 2px; margin: 14px 32px 0 24px; border-bottom: 1px solid var(--border); }
+.rc-parts { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 14px 32px 0 24px; border-bottom: 1px solid var(--border); }
+.rc-parts > .btn { margin-left: auto; }
 .rc-parts .k-tabs { gap: 18px; padding: 0; border-radius: 0; background: none; }
 .rc-parts .k-tab { height: 37px; padding: 0; border-radius: 0; font-size: 14px; font-weight: 400; }
 .rc-parts .k-tab[aria-selected='true'] { background: none; font-weight: 600; box-shadow: inset 0 -2px 0 var(--fg); }
@@ -28,8 +29,9 @@
 .rc-lines:focus-visible { outline: var(--ring); outline-offset: -2px; }
 .rc-pane > .k-none,
 .rc-pane > [role='alert'] { flex: 1; min-height: 0; padding-left: 24px; }
-.rc-foot { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 32px 12px 24px; border-top: 1px solid var(--border); }
-.rc-foot > * { white-space: nowrap; }
+/* what does not fit beside the rest comes under it */
+.rc-foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 10px 32px 12px 24px; border-top: 1px solid var(--border); }
+.rc-foot > .k-gr { flex: 1 1 auto; }
 
 @media (max-width: 1160px) {
   .rc-list { width: 320px; }
@@ -37,8 +39,7 @@
   .rc-head h2,
   .rc-head p { white-space: normal; }
   .rc-head h2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
-  .rc-foot { flex-wrap: wrap; }
-  .rc-parts { flex-wrap: wrap; margin-right: 20px; }
+  .rc-parts { margin-right: 20px; }
 }
 /* one of the two at a time: the list, or what was opened from it */
 @media (max-width: 900px) {

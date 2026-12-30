@@ -1,5 +1,5 @@
 import type { Standing } from '../../api/org'
-import type { TeamRow } from '../../api/orgTeams'
+import { UNCHECKED_WORDS, type TeamRow } from '../../api/orgTeams'
 import { isArchivedTeam } from '../../api/sections'
 import type { SectionsDoc } from '../../api/sections'
 import { teamState } from '../../components/shell/teamState'
@@ -41,7 +41,7 @@ const QUIET: Partial<Record<State, string>> = { ask: 'needs you', bad: 'did not 
 export function orgTeam(t: TeamRow, standing: Standing | null, archived: boolean, news: boolean): OrgTeam {
   const state = teamState(t), total = standing?.total ?? 0, done = standing?.done ?? 0
   const built = state === 'live' && total > 0 ? `${done} of ${total}` : ''
-  const unchecked = state === 'done' && /did not pass/.test(t.word), open = state === 'done' && Boolean(t.open)
+  const unchecked = state === 'done' && t.word === UNCHECKED_WORDS, open = state === 'done' && Boolean(t.open)
   const word = built || (t.queued ? 'waits' : state === 'done' ? (unchecked ? 'not all passed' : open ? 'left open' : 'ready') : (QUIET[state] ?? ''))
   const says = built ? `${built} built` : t.queued ? 'waits for its turn' : unchecked ? 'ready, not all checks passed' : open ? 'something left open' : word
   return { id: t.id, name: t.name, purpose: t.purpose, state, word, says, open, news, part: total > 0 ? done / total : 0, standing, archived, sessionId: t.sessionId }

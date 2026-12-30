@@ -6,6 +6,7 @@ import { Icon } from '../../../components/ui/Icon'
 import type { IconName } from '../../../components/ui/Icon'
 import { StateBadge } from '../../../components/ui/Mark'
 import { TopBar } from '../../../components/ui/Page'
+import { Note } from '../../../components/ui/Toast'
 import { Tabs } from '../../../components/ui/controls'
 import { useProjects } from '../../../hooks/useProjects'
 import { projectRoute, teamRoute } from '../../../lib/routes'
@@ -41,11 +42,7 @@ function MainAction(): ReactElement | null {
   const goOn = (look: 'primary' | 'outline'): ReactElement | false =>
     on.can && (
       <>
-        {on.refused && (
-          <span role="alert" className="k-t13 k-bad k-ell">
-            {on.refused}
-          </span>
-        )}
+        <Note text={on.refused} role="alert" onClose={on.clear} />
         <Button look={look} icon="play" disabled={on.busy} onClick={on.start} title="From where it stopped. What is built stays.">
           Go on
         </Button>

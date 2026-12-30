@@ -7,6 +7,7 @@ from orchestrator.test_vault_library import RUN, body, get, lib  # noqa: F401
 from orchestrator.vault_rig import make_run
 
 from sutra_app.engine import wf_skills
+from sutra_app.orchestrator.vault import library
 
 BODY = ("## Steps\n\n1. Read the service's own page on paging before you write the loop.\n2. Ask for the next page with the token "
         "the last reply gave, until a reply gives none.\n\n## Gotchas\n\n- A page may come back empty while a token is still given: go on.\n")
@@ -49,6 +50,7 @@ def test_a_workflow_skill_is_listed_with_its_status_and_its_record(lib):  # noqa
     assert doc["content"].startswith(DESC + "\n\n**On trial**, version 1. 2 builds used it, and 1 passed their checks.\n\n---\n\n## Steps")
     assert "name: paged-services" not in doc["content"] and "description:" not in doc["content"], "the front matter is not printed as raw fields"
     assert item["need"] == "paging"
+    assert library._need("a need of many words " * 30) == ("a need of many words " * 19)[:-1] + "…" and library._need(" " * 9) is None      # it ends at a word
 
 
 def test_a_proven_skill_says_so_and_a_dropped_one_says_why(lib):  # noqa: F811
@@ -108,7 +110,7 @@ def test_a_skill_on_trial_says_what_its_test_waits_for(lib):  # noqa: F811
     wf_skills.record_use("paged-services", 1, True, lib=store)
     wf_skills.record_use("paged-services", 1, True, lib=store)
     item = skills(client)["items"][0]
-    assert item["ready"] is False and "kept its folder whole" in item["waiting"] and item["test_command"] is None
+    assert item["ready"] is False and item["waiting"] == "It can be tested after the next build that uses it." and item["test_command"] is None
 
 
 

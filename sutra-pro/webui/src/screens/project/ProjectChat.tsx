@@ -28,6 +28,9 @@ import { isActive } from './projectNest'
 import { FINAL, listed, whyNoWords } from './projectText'
 import { whoDecides } from './wholeRun'
 
+/** What the line under the name says about one team alone names that team; "Nothing needs you" is true of the project. */
+const OF_TEAM: Readonly<Record<string, string>> = { 'Waits for you': 'waits for you', 'The work stopped': 'stopped', Stopped: 'stopped', 'The work is done': 'is done', 'Nothing is running': 'is not at work' }
+
 /** The chat of a project, at the right of its page: with the Chief of Staff of one of its teams, whose name stands under the face and who can be changed in
  *  the menu. What waits for you stands at its foot, from whichever team it comes, in the place of the message box: one card, which stays until it is answered,
  *  put off or settled. What comes later waits behind it, and can be turned to. */
@@ -122,8 +125,9 @@ export function ProjectChat(): ReactElement {
       deptId={run?.deptId}
       who={JOB.identity}
       state={face}
-      status={chats.length > 1 ? <span className="pj-says" title={`${names.get(step)}: ${words}`}><span className="k-ell">{names.get(step)}</span><span className="k-ell">{`: ${words.charAt(0).toLowerCase()}${words.slice(1)}`}</span></span> : words}
+      status={chats.length > 1 && OF_TEAM[words] ? <span className="pj-says" title={`${names.get(step)} ${OF_TEAM[words]}`}><span className="k-ell">{names.get(step)}</span><span>{` ${OF_TEAM[words]}`}</span></span> : words}
       side={run && <DecideSwitch value={state.decideForMe} title={`${mixed}For the whole project: every team takes its own suggestion and goes on. ${DECIDE_GIVES}`} disabled={archived || FINAL.includes(snapshot.project.status)} save={(on) => decideForProject(id, on)} />}
+      team={chats.length > 1 ? name : ''}
       menu={chats.length > 1 ? [{ label: 'The chat of a team', sub: names.get(step), icon: 'users', itemsLabel: 'The chat of a team', items: chats.map((s) => ({ label: names.get(s) ?? s, on: s === step, onPick: () => setChat(s) })) }] : []}
       fold={{ folded: view.side === '', onFold: (folded) => go({ side: folded ? '' : 'chat', of: '' }) }}
       numbers={numbers}

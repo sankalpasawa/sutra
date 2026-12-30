@@ -5,10 +5,10 @@ import { showArtifactInFolder } from '../../api/catalog'
 import { saveAsRecipe } from '../../api/recipes'
 import { taskOfRun } from '../../api/runPanels'
 import { archiveHref, copyText, fetchFolderPath } from '../../api/teamExports'
-import { Button, IconButton } from '../../components/ui/Button'
+import { IconButton } from '../../components/ui/Button'
 import { Menu } from '../../components/ui/Menu'
 import type { MenuEntry } from '../../components/ui/Menu'
-import { Toast } from '../../components/ui/Toast'
+import { Note } from '../../components/ui/Toast'
 import type { IconName } from '../../components/ui/Icon'
 import { knowsRoute, reportRoute, teamRoute } from '../../lib/routes'
 import { flowsIn } from '../team/map/nest'
@@ -77,13 +77,7 @@ export function ProjectMenu(): ReactElement {
     <>
       <Menu label={`${name} options`} width={280} items={items} trigger={(p) => <IconButton icon="more" label={`More for ${name}`} {...p} />} />
       {over && <ProjectOver snapshot={snapshot} onClose={() => setOver(false)} />}
-      {note && (
-        <Toast text={note}>
-          <Button small look="ghost" onClick={() => setNote('')}>
-            Close
-          </Button>
-        </Toast>
-      )}
+      <Note text={note} onClose={() => setNote('')} />
     </>
   )
 }

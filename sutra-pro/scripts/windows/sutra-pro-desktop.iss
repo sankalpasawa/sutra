@@ -74,6 +74,10 @@ Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Description: "Start {#AppName}
 ; for the Restart Manager to restart, and the line above is skipped on a silent install, so this one starts the app again (only when asked to)
 Filename: "{app}\{#AppExe}"; WorkingDir: "{app}"; Flags: nowait; Check: RelaunchRequested
 
+[UninstallDelete]
+; the entry that Electron writes for the app's notices, beside the group of [Icons]
+Type: files; Name: "{userprograms}\{#AppName}.lnk"
+
 [UninstallRun]
 ; a server that outlives the window (one the command line started) holds its files: ask it to stop. If nothing is running this does nothing
 Filename: "{app}\resources\python\python.exe"; Parameters: "-I -B -X utf8 -m sutra_app stop --wait 20"; WorkingDir: "{app}"; Flags: runhidden; RunOnceId: "StopSutraPro"

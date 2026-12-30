@@ -105,13 +105,13 @@ run needs a model or the engine's whole scripted path, which this job does not s
 
 Only worth running on a PC that differs from the two machines above. It never installs, never elevates, never calls a model, and nothing is sent anywhere.
 
-1. Open Sutra Pro, Settings, Engine, **Sandbox**: it must say what is true of this PC. If it says "needs one-time setup", press **Set up the sandbox** (one Windows prompt).
+1. Open Sutra Pro, Settings, Engine, the card of the closed room (the pages' name for the sandbox): it must say what is true of this PC. If it says "needs one-time setup", press **Set up the closed room** (one Windows prompt).
 2. In the folder that holds `scripts` (a checkout, or the installed app's folder), with the Python of the checkout or the app's own:
    `python scripts\windows_sandbox_check.py --assert --json-out check.json`
    It prints the report, then one line `CHECK FAILED <field>: was <what it was>, must be <what it must be>` for each field above that differs, and exits 1. Add
    `--workroot "C:\Users\<you>\Zoë"` to try a folder with an accented letter. `--online` also asks one allowed host on the public internet.
-3. The switch (optional, 2 minutes, no model call, only while the sandbox is not ready): on the Sandbox card press **Run without the sandbox**; expect the question
-   "Run without the sandbox on this PC?" with **Yes, run without the sandbox** and **Cancel** (Cancel changes nothing); after Yes the card says **Not fenced** and shows
+3. The switch (optional, 2 minutes, no model call, only while the sandbox is not ready): on the same card press **Run without the closed room**; expect the question
+   "Run without the closed room on this PC?" with **Yes, run without it** and **Cancel** (Cancel changes nothing); after Yes the card says **Not fenced** and shows
    **Turn it off**, and `GET /api/engine/sandbox` has `"bypass": {"available": true, "on": true}`. **Turn it off** asks nothing. Turn it on, then run the setup: when the card
    says the sandbox is ready the switch must be gone and `bypass` must read `{"available": false, "on": false}`.
 4. To take the sandbox away: `<node> <the folder that holds srt.mjs>\srt.mjs windows-uninstall` (one prompt; with the app's own executable and `ELECTRON_RUN_AS_NODE=1` when no

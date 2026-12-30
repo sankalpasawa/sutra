@@ -19,7 +19,6 @@ const { packageFields } = require('../src/channel.js');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const icons = path.resolve(root, '..', 'assets', 'icon');
 
-export const APP_NAME = channels.stable.appName;
 export const BUNDLE_ID = channels.stable.appId;   // 'os.sutra.pro': the id of the Mac app since 0.1.0, so the new app replaces the old one in place
 const VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
 
@@ -62,9 +61,9 @@ export function packagerOptions({ platform, arch, out, version, channel = 'stabl
   if (platform === 'darwin') {
     Object.assign(options, { appBundleId: identity.appId, appCategoryType: 'public.app-category.developer-tools', darwinDarkModeSupport: true });
   } else {
-    options.win32metadata = {
-      CompanyName: 'Sutra', FileDescription: APP_NAME, ProductName: APP_NAME, InternalName: APP_NAME, OriginalFilename: `${APP_NAME}.exe`,
-    };
+    // the Start-menu entry that Electron keeps for the notices has the name of ProductName: a beta called "Sutra Pro" there would open under the stable app's name
+    const name = identity.appName;
+    options.win32metadata = { CompanyName: 'Sutra', FileDescription: name, ProductName: name, InternalName: name, OriginalFilename: `${name}.exe` };
   }
   return options;
 }

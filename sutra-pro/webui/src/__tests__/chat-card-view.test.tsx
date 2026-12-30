@@ -6,11 +6,11 @@ import { parseCard } from '../api/chatCards'
 import { ChatCardView } from '../components/chat/ChatCardView'
 import { cards } from '../test/fixtures/chatWire'
 
-const draw = (raw: unknown, answered = false): HTMLElement => {
+const draw = (raw: unknown, answered = false, at = '/'): HTMLElement => {
   const card = parseCard(raw)
   if (!card) throw new Error('the fixture is not a card')
   const { container } = render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[at]}>
       <ChatCardView card={card} answered={answered} />
     </MemoryRouter>,
   )
@@ -123,6 +123,8 @@ describe('ChatCardView: title and link of each card type', () => {
     expect(c.querySelector('strong')?.textContent).toBe('done')
     expect(screen.getByText('index.html')).toBeInTheDocument()
     expect(hrefs(c)).toEqual(['/team/web-design'])
+    cleanup()
+    expect(hrefs(draw(cards.deliverable, false, '/team/web-design?tab=map'))).toEqual([]) // it stands on that page
   })
 
   it('deliverable with git saying nothing changed says so; with no `changes` it says nothing of files', () => {

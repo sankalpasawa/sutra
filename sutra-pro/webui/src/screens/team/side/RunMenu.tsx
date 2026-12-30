@@ -7,10 +7,10 @@ import { planOf, taskOfRun } from '../../../api/runPanels'
 import { isArchivedOnItsOwn, sectionOfTeam } from '../../../api/sections'
 import { archiveHref, copyText, fetchFolderPath } from '../../../api/teamExports'
 import { DeleteProject } from '../../../components/shell/projectParts'
-import { Button, IconButton } from '../../../components/ui/Button'
+import { IconButton } from '../../../components/ui/Button'
 import { Menu } from '../../../components/ui/Menu'
 import type { MenuEntry } from '../../../components/ui/Menu'
-import { Toast } from '../../../components/ui/Toast'
+import { Note } from '../../../components/ui/Toast'
 import { sectionsStore, useSectionsStore } from '../../../hooks/useSections'
 import { useTeamList } from '../../../hooks/useTeamList'
 import { knowsRoute, reportRoute, teamRoute } from '../../../lib/routes'
@@ -119,13 +119,7 @@ export function RunMenu({ onRename }: { onRename: () => void }): ReactElement {
           }}
         />
       )}
-      {note && (
-        <Toast text={note}>
-          <Button small look="ghost" onClick={() => setNote('')}>
-            Close
-          </Button>
-        </Toast>
-      )}
+      <Note text={note} onClose={() => setNote('')} />
     </>
   )
 }

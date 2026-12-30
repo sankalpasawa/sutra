@@ -34,8 +34,9 @@
 form .rq-send.btn { width: 36px; height: 36px; margin-left: auto; padding: 0; border-radius: 50%; justify-content: center; }
 .chip { display: inline-flex; align-items: center; gap: 7px; min-width: 0; max-width: 260px; height: 32px; padding: 0 11px; border: 1px solid var(--border2); border-radius: var(--radius-sm); background: transparent; color: var(--fg2); font: inherit; font-size: 14px; line-height: 20px; white-space: nowrap; }
 .chip > .icon { flex: none; color: var(--muted); }
-.chip:hover,
+.chip:hover:enabled,
 .chip[aria-expanded='true'] { background: var(--sel); color: var(--fg); }
+.chip:disabled { opacity: 0.6; cursor: default; }
 .pp-find { padding: 4px 4px 6px; }
 .pp-find .k-find { width: 100%; }
 .bg-own { gap: 12px; }

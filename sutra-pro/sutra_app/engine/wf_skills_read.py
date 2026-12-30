@@ -268,8 +268,7 @@ def waiting(rec: dict, c: Dict[str, int], lib: Optional[str], cfg: dict) -> str:
         return f"It needs {left} more build{'s' if left != 1 else ''} to use it before it can be tested."
     if c["passed"] < 1:
         return "It needs one build that used it to pass its checks before it can be tested."
-    return ("No build that used it kept its folder whole for a test (a build with tools keeps one; a folder over the size limit, "
-            "one with a secret file, or an old one does not). The next build with tools that uses it makes it ready.")
+    return "It can be tested after the next build that uses it."      # none of its builds kept its folder whole: one without tools, one over the size limit or with a secret file does not
 
 
 def _replay_dir(rid: str, lib: Optional[str]) -> str:

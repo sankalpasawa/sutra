@@ -104,9 +104,9 @@
 .k-pks { display: flex; flex-direction: column; gap: 8px; }
 .k-pks.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
 .k-pk { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; border: 1px solid var(--border2); border-radius: var(--radius-lg); cursor: pointer; font-size: 14px; line-height: 20px; }
-.k-pk input { appearance: none; width: 16px; height: 16px; margin: 2px 0 0; border: 1.5px solid var(--idle); border-radius: 50%; flex: none; }
+.k-pk input[type='radio'] { appearance: none; width: 16px; height: 16px; margin: 2px 0 0; border: 1.5px solid var(--idle); border-radius: 50%; flex: none; }
 .k-pk input:checked { border: 5px solid var(--primary); }
-.k-pk input:focus-visible { border-radius: 50%; }
+.k-pk input[type='radio']:focus-visible { border-radius: 50%; }
 .k-pk:hover { background: var(--faint); }
 .k-pk:has(input:checked) { border-color: var(--primary); background: var(--sel); }
 .k-pk:has(input:disabled) { opacity: 0.45; cursor: default; }

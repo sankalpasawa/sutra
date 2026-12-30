@@ -75,14 +75,15 @@ const UNANSWERED: ReadonlyArray<readonly [RegExp, string]> = [
 /** What was in the way of an answer to the whole project; undefined when it stopped for another reason. */
 export const unanswered = (row: HeadsUpRow): string | undefined => UNANSWERED.find(([words]) => words.test(row.outcome))?.[1]
 
-/** Why a run stopped, in the words of its record. */
-export function whyStopped(row: HeadsUpRow): string {
+/** Why a run stopped, when its record has a reason that means something to you; '' when it has none. */
+export function knownStop(row: HeadsUpRow): string {
   const missed = unanswered(row)
   if (missed) return `It was stopped: ${missed}`
   if (SIGNED_OUT.test(row.outcome)) return `It stopped: ${/codex/i.test(row.outcome) ? 'Codex' : 'Claude'} was signed out`
-  if (APP_CLOSED.test(row.outcome) || /when the app closed$/.test(row.text)) return 'It stopped: the app was closed'
-  return row.status === 'crashed' ? 'Something went wrong, and it stopped' : 'It stopped before it was finished'
+  return APP_CLOSED.test(row.outcome) || /when the app closed$/.test(row.text) ? 'It stopped: the app was closed' : ''
 }
+/** The same as a headline, with or without a reason. */
+export const whyStopped = (row: HeadsUpRow): string => knownStop(row) || (row.status === 'crashed' ? 'Something went wrong, and it stopped' : 'It stopped before it was finished')
 
 /** The finished work, newest first: the rows of the last day, then the older results. One request is one line, its newest result. */
 export function finishedWork(heads: readonly HeadsUpRow[], results: readonly Result[]): Finished[] {

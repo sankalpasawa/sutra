@@ -29,6 +29,13 @@ describe('a run that stopped', () => {
     expect(await screen.findByRole('heading', { name: 'It stopped: Claude was signed out.' })).toBeInTheDocument()
   })
 
+  it('says once that the app was closed, not also the words of the engine', async () => {
+    await openAttention([], [stopped({ outcome: 'Stopped: stopped on request', text: 'Sorting was working on "Sort the inbox by sender" when the app closed' })])
+    expect(await screen.findByRole('heading', { name: 'It stopped: the app was closed.' })).toBeInTheDocument()
+    expect(screen.queryByText('What it said')).toBeNull()
+    expect(screen.queryByText(/stopped on request/)).toBeNull()
+  })
+
   it('says so when it cannot go on', async () => {
     await openAttention([], [stopped()], { [`POST /api/tasks/${TASK}/continue`]: () => errorEnvelope(500, 'internal', 'the disk is full') })
     fireEvent.click(await screen.findByRole('button', { name: 'Continue from where it stopped' }))

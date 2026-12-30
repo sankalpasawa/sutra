@@ -353,6 +353,13 @@ export function SidebarProjects({ teams, plans = [], teamsStatus, reload }: { te
         </p>
       )}
 
+      {teamsStatus === 'loading' && (
+        <div role="status" aria-label="Your projects are being read" className="sb-wait">
+          {[62, 48, 70, 55].map((w) => (
+            <span key={w} className="k-sk" style={{ width: `${w}%` }} />
+          ))}
+        </div>
+      )}
       {grouped.sections.map(section)}
       {teamsStatus === 'ready' && teams.length + plans.length === 0 && <p className="sb-note">Your projects come here.</p>}
       {(grouped.rest.length + plans.length > 0 || dragId !== '') &&

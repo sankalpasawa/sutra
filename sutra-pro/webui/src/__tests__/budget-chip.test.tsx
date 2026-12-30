@@ -1,5 +1,5 @@
 /** What one request may use: the usual amount of its project, three times and six times of it, or one of your own. */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { BudgetChip } from '../components/ui/BudgetChip'
@@ -25,15 +25,16 @@ afterEach(async () => {
   expect(stray).toEqual([])
 })
 
-it('is not drawn before the usual budget is known, and shows that of its project', async () => {
+it('has its place, and claims no amount, before the usual budget is known; then it shows that of its project', async () => {
   open({ 'GET /api/engine/settings?dept=web': { effective: { usd_budget: 12 } } }, 'web')
-  expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Usual budget' })).toBeDisabled()
   expect(await screen.findByRole('button', { name: '$12 budget' })).toBeInTheDocument()
 })
 
 it('claims no amount when the budget cannot be read, and still offers some', async () => {
   open({ 'GET /api/engine/settings': () => errorEnvelope(500, 'internal', 'x') })
-  fireEvent.click(await screen.findByRole('button', { name: 'Usual budget' }))
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Usual budget' })).toBeEnabled())
+  fireEvent.click(screen.getByRole('button', { name: 'Usual budget' }))
   expect(screen.getByText(/could not be read just now\./)).toBeInTheDocument()
   fireEvent.click(screen.getByRole('radio', { name: '$60' }))
   expect(screen.getByRole('button', { name: '$60 budget' })).toBeInTheDocument()

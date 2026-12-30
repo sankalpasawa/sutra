@@ -1,6 +1,7 @@
 /** Where a team's run is, in plain words. Pure: the state and the chat rows in, words out. */
 import { questionBody } from '../../api/attention'
 import type { NeedsYouItem } from '../../api/attention'
+import type { LimitNews } from '../../api/limits'
 import type { DepartmentWire } from '../../api/orgTeams'
 import { inLine } from '../../api/teamActions'
 import { WAITING_WORD } from '../../api/teamRun'
@@ -23,10 +24,12 @@ export function comesOf(dept: Pick<DepartmentWire, 'last_status' | 'live_task_id
 /** Its newest work was asked for and has not ended: its record can change at any moment. */
 export const isOpen = (dept: Pick<DepartmentWire, 'last_status' | 'live_task_id'>): boolean => inLine(dept) || dept.last_status === 'starting' || dept.last_status === 'running'
 
-/** The words over such a request. */
-export function comingWords(comes: Comes, dept: Pick<DepartmentWire, 'last_status' | 'project_id'>, again: boolean): { word: string; h1: string; sub: string } {
+/** The words over such a request. `held`: the limit that holds it back. */
+export function comingWords(comes: Comes, dept: Pick<DepartmentWire, 'last_status' | 'project_id'>, again: boolean, held: LimitNews | null): { word: string; h1: string; sub: string } {
   if (comes === 'start') return again ? { word: 'Starting', h1: 'The team starts.', sub: 'It takes a few seconds.' } : { word: 'Starting', h1: 'Your request is with the team.', sub: 'The Chief of Staff reads it first.' }
   if (dept.last_status === 'blocked') return { word: 'Waits', h1: 'It waits for the work before it.', sub: `It begins by itself when that is done${dept.project_id ? ', in its project' : ''}.` }
+  if (held?.plan) return { word: 'Waits', h1: 'It waits: a limit of your plan is near.', sub: 'It begins by itself when that has room again, or when you let it go on.' }
+  if (held) return { word: 'Waits', h1: 'It waits: the limit of this month is used up.', sub: 'It begins by itself when you raise it, or in the new month.' }
   return { word: 'Waits', h1: 'It waits for its turn.', sub: 'It begins by itself as soon as there is room for it.' }
 }
 

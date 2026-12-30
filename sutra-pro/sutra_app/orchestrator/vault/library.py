@@ -35,6 +35,7 @@ STANDINGS = ("proven", "provisional", "dropped")
 PAGE_DEFAULT = 24
 PAGE_MAX = 100
 _TEXT_MAX = 200
+_NEED_MAX = 400
 _SKILL_TEXT_MAX = 1024                                           # a workflow skill's description says when to use it: shown whole (the engine's lint holds it to this length)
 
 SeedKey = tuple[str, str, str, int]                              # (artifact, section slug, slug, version)
@@ -42,6 +43,12 @@ SeedKey = tuple[str, str, str, int]                              # (artifact, se
 
 def _text(value: Any) -> str | None:
     return value.strip()[:_TEXT_MAX] if isinstance(value, str) and value.strip() else None
+
+
+def _need(value: Any) -> str | None:
+    """The need a skill was written for. The engine keeps its first 400 letters (`wf_skills.py`), so one of that length ends at a word, with "…"."""
+    said = value.strip()[:_NEED_MAX] if isinstance(value, str) else ""
+    return (said if len(said) < _NEED_MAX else said[:said.rfind(" ")] + "…") or None
 
 
 def seed_rows(doc: Any) -> dict[SeedKey, tuple[str | None, bool]]:
@@ -197,7 +204,7 @@ def _workflow_skill(note: Note) -> dict[str, Any]:
     return {"description": str(view.get("description") or "").strip()[:_SKILL_TEXT_MAX], "status": view.get("status"), "used": int(view.get("used") or 0), "passed": int(view.get("passed") or 0),
             "ready": view.get("ready") is True, "from": source.get("kind") if source.get("kind") in ("written", "internet", "rewrite") else None,
             "from_source": _text(source.get("source")) if source.get("kind") == "internet" else None,
-            "need": _text(source.get("need")) if source.get("kind") == "written" else None,      # the need it was written for, in the planner's own words
+            "need": _need(source.get("need")) if source.get("kind") == "written" else None,      # the need it was written for, in the planner's own words
             "test_command": str(view["test_command"])[:_SKILL_TEXT_MAX] if view.get("ready") is True and isinstance(view.get("test_command"), str) else None,
             "waiting": str(view["waiting"])[:_SKILL_TEXT_MAX] if view.get("status") == "provisional" and isinstance(view.get("waiting"), str) else None,
             "last_used": view.get("last_used"), "version_used": int(view.get("version_used") or 0), "version_passed": int(view.get("version_passed") or 0),

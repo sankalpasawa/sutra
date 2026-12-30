@@ -175,6 +175,7 @@ describe('how a run stands', () => {
 
   it.each([
     ['nothing ran yet', { state: st({ status: '' }) }, 'idle', 'Not started', ''],
+    ['nothing ran yet, as the server says it', { state: st({ status: 'idle', run_id: null }) }, 'idle', 'Not started', ''],
     ['reading the request', { state: st({ status: 'running', step: 1 }) }, 'working', 'Working', 'Reading your request.'],
     ['planning', { state: st({ status: 'running', step: 3 }), nest: four(0) }, 'working', 'Working', 'The plan has 4 workflows so far.'],
     ['building', { state: st({ status: 'running', step: 6 }), nest: four(2, ['W-3', 'W-4']) }, 'working', 'Working', '2 builders are at work.'],
@@ -183,6 +184,8 @@ describe('how a run stands', () => {
     ['you stopped it', { state: st({ status: 'waiting', step: 6 }), dept: { last_status: 'stopped' } as Facts['dept'], nest: four(3) }, 'stopped', 'Stopped', 'You stopped it.'],
     ['the budget is used', { state: st({ status: 'waiting', outcome: 'Stopped: budget reached' }) }, 'budget', 'Stopped', 'The budget is used.'],
     ['it crashed', { state: st({ status: 'waiting', outcome: 'Crashed: boom' }) }, 'crashed', 'Stopped', 'Something went wrong, and it stopped.'],
+    ['the app was closed over it', { state: st({ status: 'waiting', outcome: '' }), dept: { last_status: 'crashed', app_closed: true } as Facts['dept'], nest: four(3) }, 'stopped', 'Stopped', 'The app was closed while it ran.'],
+    ['the app asked it to stop when it was closed', { state: st({ status: 'waiting', outcome: 'Stopped: stopped on request' }), dept: { last_status: 'stopped', app_closed: true } as Facts['dept'] }, 'stopped', 'Stopped', 'The app was closed while it ran.'],
     ['Claude was signed out', { state: st({ status: 'waiting', error: 'Claude is not signed in' }) }, 'signed-out', 'Stopped', 'Claude was signed out.'],
     ['ready', { state: st({ status: 'waiting', outcome: 'Done' }), nest: four(4) }, 'ready', 'Ready', 'Studio is ready.'],
     ['ready with something open that nobody named', { state: st({ status: 'waiting', outcome: 'Done with open items' }) }, 'ready', 'Ready', 'Studio is done, with something left open.'],

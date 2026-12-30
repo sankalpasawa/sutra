@@ -30,6 +30,13 @@ test('the Windows app is x64, with the same name and its own Windows icon', asyn
   assert.equal('appBundleId' in options, false);
 });
 
+test('the Windows program of a beta has the name of the beta everywhere: its notices keep a Start-menu entry of that name', async () => {
+  const { packagerOptions } = await load();
+  const { CompanyName, ...names } = packagerOptions({ platform: 'win32', arch: 'x64', out: 'out', version: '1.2.3', channel: 'beta' }).win32metadata;
+  assert.equal(CompanyName, 'Sutra');
+  assert.deepEqual(names, { FileDescription: 'Sutra Pro Beta', ProductName: 'Sutra Pro Beta', InternalName: 'Sutra Pro Beta', OriginalFilename: 'Sutra Pro Beta.exe' });
+});
+
 test('a platform, an architecture or a version it cannot build is refused', async () => {
   const { packagerOptions } = await load();
   const ok = { platform: 'darwin', arch: 'x64', out: 'o', version: '0.2.0' };

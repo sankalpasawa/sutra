@@ -8,9 +8,9 @@ import { Seg } from './controls'
 
 /** What one request may use, in dollars at API prices (D423): the usual amounts, or one of your own. It goes with the NEXT request only;
  *  `onChange(null)` means the usual budget, so nothing is sent for it. The usual budget is the one the scope would run with
- *  (GET /api/engine/settings, `effective.usd_budget`). Until it is read the chip is not drawn; when it cannot be read it says so, and offers the amounts
- *  around the engine's own default. */
-export function BudgetChip({ scope = '', usd, onChange }: { scope?: string; usd: number | null; onChange: (usd: number | null) => void }): ReactElement | null {
+ *  (GET /api/engine/settings, `effective.usd_budget`). Until it is read the chip has its place and cannot be pressed, so that nothing beside it moves;
+ *  when it cannot be read it says so, and offers the amounts around the engine's own default. */
+export function BudgetChip({ scope = '', usd, onChange }: { scope?: string; usd: number | null; onChange: (usd: number | null) => void }): ReactElement {
   const [usual, setUsual] = useState<number | null | undefined>(undefined)
   const [own, setOwn] = useState('')
   useEffect(() => {
@@ -24,7 +24,12 @@ export function BudgetChip({ scope = '', usd, onChange }: { scope?: string; usd:
     }
   }, [scope])
 
-  if (usual === undefined) return null
+  if (usual === undefined)
+    return (
+      <Chip icon="coin" disabled>
+        Usual budget
+      </Chip>
+    )
   const now = usd ?? usual
   const amounts = budgetPresets(usual ?? 20)
   const wrong = own.trim() !== '' && parseBudget(own) === null

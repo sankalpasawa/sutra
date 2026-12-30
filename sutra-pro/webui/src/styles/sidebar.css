@@ -55,6 +55,7 @@
 .sb-head:has(.iconbtn:focus-visible) .n:has(+ .iconbtn),
 .sb-head:has(.iconbtn[aria-expanded='true']) .n { opacity: 0; }
 .sb-note { padding: 6px 10px; font-size: 12px; line-height: 18px; color: var(--muted); }
+.sb-wait { display: flex; flex-direction: column; gap: 20px; padding: 14px 10px; }
 .sb-tail { margin-top: 6px; }
 .sb-err { display: flex; align-items: flex-start; gap: 4px; margin-top: 10px; padding: 6px 4px 6px 10px; border-radius: var(--radius-sm); background: var(--badbg); color: var(--bad); font-size: 12px; line-height: 18px; }
 .sb-name { padding: 2px 0; }

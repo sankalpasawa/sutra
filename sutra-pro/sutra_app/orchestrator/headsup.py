@@ -82,6 +82,11 @@ def _stopped_by(settings_json: str | None) -> str:
     return found if isinstance(found, str) else ""
 
 
+def closed_by_app(settings_json: str | None, outcome: str) -> bool:
+    """A task that ended because the app was closed: the app asked it to stop, or found it at the next start without its process."""
+    return _stopped_by(settings_json) == "app" or outcome.lower().startswith("the app was closed")
+
+
 class HeadsUp:
     """Reads only; one call is one consistent read of `tasks` (a `db.read()` block)."""
 
@@ -171,7 +176,7 @@ class HeadsUp:
         step = bool(self.nodes) and status in ("stopped", "crashed", "done_with_open_items") and self._of_a_step(conn, r["id"])    # D398: a step is tried again by its project, never from here
         since = max(0, now - int(r["ended_at"]))
         ended = dict(at=iso_z(r["ended_at"]), since_s=since)
-        app_closed = outcome.lower().startswith("the app was closed")
+        app_closed = closed_by_app(r["settings_json"], outcome)
         if status == "done":
             return HeadsUpOut(kind="finished", tone="ok", text=f'{team} finished "{title}"', **ended, **base)
         if status == "done_with_open_items":
@@ -183,8 +188,7 @@ class HeadsUp:
                 return None                                                   # the owner knows: they pressed Stop
             if self._replaced(conn, r):
                 return None
-            text = (f'{team} was working on "{title}" when the app closed' if by == "app" or app_closed
-                    else f'{team} stopped before it finished "{title}"')
+            text = f'{team} was working on "{title}" when the app closed' if app_closed else f'{team} stopped before it finished "{title}"'
             return HeadsUpOut(kind="problem", tone="stop", text=text, retry=not step, asked=self._asked(conn, r["id"]), **ended, **base)
         if self._replaced(conn, r):                                            # crashed
             return None

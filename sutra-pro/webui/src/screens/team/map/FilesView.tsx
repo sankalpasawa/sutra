@@ -2,7 +2,7 @@ import type { ReactElement } from 'react'
 import { Button } from '../../../components/ui/Button'
 import { Icon } from '../../../components/ui/Icon'
 import { Mark } from '../../../components/ui/Mark'
-import type { Laid, Row } from './files'
+import { NOT_SAID, type Laid, type Row } from './files'
 import type { Frame } from './frame'
 import { Diamond } from './MarksKey'
 import type { NestNode } from './nest'
@@ -119,7 +119,7 @@ export function FilesFar({ node, laid, say, onHot, onOpen, onWalk }: FilesProps)
         {r.name}
       </span>
       {file && r.kind === 'file' && <span className="e">{r.tag}</span>}
-      {r.kind === 'flow' && r.sub.includes('not recorded') && <span className="e">file not recorded</span>}
+      {r.kind === 'flow' && r.sub.includes(NOT_SAID) && <span className="e">file not recorded</span>}
     </button>
   )
   return (

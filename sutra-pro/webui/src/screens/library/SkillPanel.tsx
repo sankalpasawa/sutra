@@ -18,7 +18,7 @@ import { useRead } from '../team/side/useRead'
 import { addressOf, libraryEntry, libraryParams } from './libraryParams'
 import type { LibraryEntry } from './libraryParams'
 import { Part, RunLink } from './pieces'
-import { STANDING, several, skillTitle, sourceWords, standingWords, tagOf } from './words'
+import { STANDING, needWords, several, skillTitle, sourceWords, standingWords, tagOf } from './words'
 
 /** Builds shown before "Show all". */
 const FEW = 8
@@ -142,7 +142,7 @@ function Body({ d, t, asked }: { d: SkillDetail; t: SkillTrial; asked: number | 
                   </RunLink>
                 </>
               )}
-              .
+              . {needWords(v.from, t)}
             </li>
           ))}
         </ul>

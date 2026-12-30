@@ -28,7 +28,7 @@ export interface Facts {
   state: TeamState
   chat: readonly ChatRow[]
   asks: TeamAsks
-  dept: Pick<DepartmentWire, 'last_status' | 'live_task_id'>
+  dept: Pick<DepartmentWire, 'last_status' | 'live_task_id' | 'app_closed'>
   name: string
   nest: Nest | null
   hands: ReadonlyMap<string, Hand>
@@ -54,7 +54,7 @@ export const mending = (nest: Nest | null, hands: ReadonlyMap<string, Hand>): Ne
  *  ended: nothing of it goes on, and nobody waits. */
 export function standingOf(f: Facts): Standing {
   const state = settled(f.state, f.dept), { nest, chat, asks, hands, name } = f
-  if (!state.status && !chat.length) return { kind: 'idle', badge: 'next', word: 'Not started', h1: '', sub: '', step: 0 }
+  if ((!state.status || (state.status === 'idle' && !state.runId)) && !chat.length) return { kind: 'idle', badge: 'next', word: 'Not started', h1: '', sub: '', step: 0 }
   const total = nest?.root.total ?? 0, done = nest?.root.done ?? 0
   const built = total ? `${done} of ${several(total, 'workflow')} built.` : ''
   const ended = state.saved ? day(lastMoment(state, chat)) : '', on = ended === 'today' || ended === 'yesterday' ? ended : `on ${ended}`
@@ -98,6 +98,7 @@ export function standingOf(f: Facts): Standing {
     if (isSend(state)) return at('asks', 'ask', 'Needs you', 'The messages are ready to go out.', 'The practice run sent nothing. Nothing goes out until you answer.')
     return at('asks', 'ask', 'Needs you', question.length <= 90 && !question.includes('\n') ? question : 'The team has a question for you.', `${built} It goes on when you have answered.`.trim())
   }
+  if (!state.saved && f.dept.app_closed) return at('stopped', 'stop', 'Stopped', stoppedOn(state, chat, 'The app was closed while it ran.'), further('You can go on from there.'))
   // the program of the run is gone: its task knows whether you stopped it, and of a saved run its last words do
   if (state.saved ? /^Stopped: stopped on request/.test(state.outcome) : f.dept.last_status === 'stopped') return at('stopped', 'stop', 'Stopped', 'You stopped it.', total ? further(total > done && done > 0 ? `${total - done === 1 ? 'The other one waits' : `The other ${total - done} wait`} until you go on.` : '').trim() : state.saved ? safe : 'It waits until you go on.')
   if (state.error || /^(Crashed|Stopped)/.test(state.outcome)) return at('crashed', 'bad', 'Stopped', 'Something went wrong, and it stopped.', further('You can go on from there.'))

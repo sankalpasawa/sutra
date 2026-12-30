@@ -96,6 +96,21 @@ def test_the_last_status_says_a_team_finished_once_it_is_idle_again(built, store
     assert out.last_task_id is not None and out.last_task_id.startswith("tsk_")      # D699: the task Continue continues
 
 
+@pytest.mark.parametrize("status, outcome, by, closed", [
+    ("crashed", "the app was closed while it ran", None, True),
+    ("stopped", "Stopped: stopped on request", "app", True),
+    ("stopped", "Stopped: stopped on request", "owner", False),
+    ("crashed", "Crashed: KeyError", None, False),
+    ("done", "Done", "app", False),
+])
+def test_it_tells_work_that_ended_with_the_app_from_a_fault_and_from_your_stop(built, store, status, outcome, by, closed):
+    task = add_task(built, 1, "web", status, run="j2-20261104-100001-aaaa")
+    built.sql("UPDATE tasks SET outcome = ?, settings_json = ? WHERE id = ?", outcome, json.dumps({"_stopped_by": by} if by else {}), task)
+    assert store.get("web").app_closed is closed
+    add_task(built, 2, "web", "queued")
+    assert store.get("web").app_closed is False          # only the newest work counts
+
+
 def test_the_list_is_in_chart_order_and_an_unknown_department_is_not_found(built, store):
     assert [d.id for d in store.listing()] == ["sales", "web"]
     built.apply(dept_op("$s", "Support"))

@@ -273,7 +273,7 @@ describe('a request that was taken', () => {
   it('what holds it back stands under the sentence', async () => {
     const spend = { window: 'calendar_month', limit: 25, spent: 25.4, pct: 1.02, level: 'over' }
     mount('/team/web-design', { ...asked('queued'), 'GET /api/limits': { spend, guard: { on: true, level: 'ok', holding: false, line: '' }, limits: { monthly_usd: 25 } }, 'GET /api/usage/limits': { spend } })
-    expect(await screen.findByRole('heading', { level: 1, name: 'It waits for its turn.' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { level: 1, name: 'It waits: the limit of this month is used up.' })).toBeInTheDocument()
     expect(await screen.findByText('New work waits: $25 of $25 are used this month.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Open the limits' })).toHaveAttribute('href', expect.stringContaining('/settings?group=usage'))
   })

@@ -7,6 +7,7 @@ import { Confirm } from '../../components/ui/Dialog'
 import type { IconName } from '../../components/ui/Icon'
 import { StateBadge } from '../../components/ui/Mark'
 import { TopBar } from '../../components/ui/Page'
+import { Note } from '../../components/ui/Toast'
 import { Tabs } from '../../components/ui/controls'
 import { teamRoute } from '../../lib/routes'
 import { useGate } from '../start/useGate'
@@ -67,11 +68,7 @@ function Actions({ hasPage }: { hasPage: boolean }): ReactElement | null {
       setBusy(false)
     }
   }
-  const says = refused && !asking && (
-    <span role="alert" className="k-t13 k-bad k-ell" title={refused}>
-      {refused}
-    </span>
-  )
+  const says = <Note text={asking ? '' : refused} role="alert" onClose={() => setRefused('')} />
 
   if (status === 'done')
     return hasPage && view.tab !== 'page' ? (

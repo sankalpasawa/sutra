@@ -5,7 +5,7 @@
  *  "Card (<type>)" line, never blank. The words come from api/chatCards.ts `parseCard`, which has already made every
  *  field a plain string. What the engine or a broken program wrote about itself is not among them: it is in the project's Raw chat. */
 import type { ReactElement, ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import type { ChatCard } from '../../api/chatCards'
 import { agentOrgRoute, projectRoute, teamRoute } from '../../lib/routes'
 import { SANDBOX_REFUSAL_MARK, closedRoom, isSandboxRefusal } from '../../lib/sandboxRefusal'
@@ -116,12 +116,13 @@ function List({ items, ordered = false, label }: { items: string[]; ordered?: bo
 const ANSWER = { to: ATTENTION_ROUTE, label: 'Answer in Attention' }
 
 function Card({ type, title, link, answered = false, children }: { type: string; title: string; link?: { to: string; label: string } | null; answered?: boolean; children?: ReactNode }): ReactElement {
+  const here = useLocation().pathname
   return (
     <div className="cc" data-card={type}>
       <div className="cc-title">{title}</div>
       {children}
       {answered && <div className="cc-meta">Answered.</div>}
-      {link && !(answered && link === ANSWER) && (
+      {link && link.to !== here && !(answered && link === ANSWER) && (
         <Link className="cc-link" to={link.to}>
           {link.label}
         </Link>

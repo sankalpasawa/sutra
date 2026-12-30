@@ -90,7 +90,7 @@ export function fold(items: Item[], me: NestNode): Group[] {
   return [...groups.slice(0, MOST - 1), { key: `${rest[0]!.key[0]} more`, items: rest.flatMap((g) => g.items), node: null }]
 }
 
-const NOT_SAID = 'which file is not recorded'
+export const NOT_SAID = 'which file is not recorded'
 const waits = (n: NestNode): boolean => n.state === 'next' && !awaits(n)
 const has = (list: readonly string[], x: string): boolean => list.includes(x)
 

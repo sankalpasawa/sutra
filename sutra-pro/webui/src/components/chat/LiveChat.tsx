@@ -56,6 +56,8 @@ export interface LiveChatProps {
   fold?: { folded: boolean; onFold: (folded: boolean) => void }
   /** The page's own entries at the top of the menu under the name. */
   menu?: ReadonlyArray<MenuEntry>
+  /** The team that takes a change, by its name, where the page has the chats of several. */
+  team?: string
   /** The team whose agents can be talked to, and the numbers the page gives its builders (by workflow id). */
   deptId?: string
   numbers?: Readonly<Record<string, number>>
@@ -132,6 +134,7 @@ function Chat({
   side,
   fold,
   menu = [],
+  team,
   deptId,
   numbers = {},
   flows,
@@ -269,7 +272,7 @@ function Chat({
     ? `A note for the ${title}, read at the next step…`
     : ask
       ? 'Ask a question. Nothing is changed…'
-      : 'Ask anything, or tell the team a change…'
+      : `Ask anything, or tell ${(home && team) || 'the team'} a change…`
 
   return (
     <aside className={`chat${fold ? ' col' : ''}`} aria-label={(home && name) || agent ? `Chat with the ${title}` : `Chat, ${title}`}>

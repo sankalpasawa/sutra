@@ -35,9 +35,8 @@
 
 /* ---- a team that could not be read ---- */
 .pj-says { display: flex; min-width: 0; white-space: pre; }
-/* the words give way before the name; only a long name is cut, and most of it stays */
-.pj-says > :first-child { flex: 0 1 auto; max-width: 70%; }
-.pj-says > :last-child { flex: 0 1000 auto; }
+/* what is said stays whole; only a long name is cut */
+.pj-says > :last-child { flex: none; }
 .pj-lost { flex: none; padding: 6px 32px 8px; }
 
 /* ---- a permission that only the computer can give ---- */

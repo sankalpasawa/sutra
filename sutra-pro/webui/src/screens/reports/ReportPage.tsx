@@ -12,7 +12,7 @@ import { Menu } from '../../components/ui/Menu'
 import type { MenuEntry } from '../../components/ui/Menu'
 import { Page } from '../../components/ui/Page'
 import { Nothing } from '../../components/ui/States'
-import { Toast } from '../../components/ui/Toast'
+import { Note } from '../../components/ui/Toast'
 import { useLiveData } from '../../hooks/useSettings'
 import { rawRoute, reportRoute, teamRoute } from '../../lib/routes'
 import type { ReportTab } from '../../lib/routes'
@@ -175,13 +175,7 @@ export function ReportPage({ task, tab, beside }: { task: string; tab: ReportTab
           {tab === 'record' && <RecordTab run={run} rows={rows} on={open?.kind === 'row' ? open.row.no : undefined} onOpen={setOpen} onSave={() => save(d)} />}
         </div>
       </Page>
-      {note && (
-        <Toast text={note}>
-          <Button small look="ghost" onClick={() => setNote('')}>
-            Close
-          </Button>
-        </Toast>
-      )}
+      <Note text={note} onClose={() => setNote('')} />
     </>
   )
 }

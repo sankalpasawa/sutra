@@ -67,7 +67,7 @@ describe('Decide for me', () => {
     fireEvent.click(sw())
     expect(await screen.findByText('The setting did not change. Try again.')).toBeInTheDocument()
     expect(sw()).toBeChecked()
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }))
     expect(screen.queryByText('The setting did not change. Try again.')).toBeNull()
   })
 })

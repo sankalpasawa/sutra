@@ -30,6 +30,8 @@ export interface DepartmentWire {
   last_status?: string | null
   /** D699: the newest task, the one "Continue from where it stopped" continues. */
   last_task_id?: string | null
+  /** Its newest work ended because the app was closed: nothing broke, and nobody pressed Stop. */
+  app_closed?: boolean
   session_id?: string | null
   /** The newest project that it is one of several teams of. */
   project_id?: string | null
@@ -44,7 +46,7 @@ export interface NeedsYouWire {
 /* ---------------- the view ---------------- */
 
 /** What a team whose boxes are done but whose checks did not pass says (the map's own words, `done · checks did not pass`, D598): never plain "Done". */
-const UNCHECKED_WORDS = 'Done, checks did not pass'
+export const UNCHECKED_WORDS = 'Done, checks did not pass'
 /** One that ended although not everything you asked for is met: never plain "Done" either. */
 const OPEN_WORDS = 'Done, with something left open'
 const ID = /^[A-Za-z0-9_.:-]{1,120}$/

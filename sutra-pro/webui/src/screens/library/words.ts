@@ -34,9 +34,11 @@ export function standingWords(t: SkillTrial): string {
 export function sourceWords(from: SkillVersion['from'], t: SkillTrial | null): string {
   if (from === 'internet') return t?.fromSource ? `Taken from ${t.fromSource}, a source you listed` : 'Taken from a source you listed'
   if (from === 'rewrite') return 'Corrected from a builder’s notes'
-  if (from === 'written') return t?.need ? `The Planner wrote it for this need: ${t.need}` : 'The Planner wrote it'
+  if (from === 'written') return 'The Planner wrote it'
   return 'Where it came from is not recorded'
 }
+/** What the Planner wrote it for, in its own words, as a sentence beside the one above. */
+export const needWords = (from: SkillVersion['from'], t: SkillTrial | null): string => (from === 'written' && t?.need ? `It was needed for this: ${t.need}${/[.!?…]$/.test(t.need) ? '' : '.'}` : '')
 export const SOURCE: Record<NonNullable<SkillTrial['from']>, string> = { written: 'the Planner', internet: 'a listed source', rewrite: 'a builder’s notes' }
 
 /** How often a template was used, counted as the Library's card counts: the run that made it is left out. */

@@ -61,7 +61,7 @@ describe('one skill', () => {
 
   it('on trial: what that means, how its builds went, what it still needs, where it comes from and who used it', async () => {
     const panel = await open()
-    for (const words of ['On trial: it stays only if builds with it do better than builds without.', '3 builds used it, 2 passed.', 'It needs 1 more build before it can be tested.', 'The Planner wrote it for this need: Read a list']) expect(panel).toHaveTextContent(words)
+    for (const words of ['On trial: it stays only if builds with it do better than builds without.', '3 builds used it, 2 passed.', 'It needs 1 more build before it can be tested.', 'The Planner wrote it, ', 'It was needed for this: Read a list']) expect(panel).toHaveTextContent(words)
     expect(within(panel).getByRole('img', { name: 'passed' }).closest('li')).toHaveTextContent('Read the list')
     const failed = within(panel).getByRole('img', { name: 'did not pass' }).closest('li') as HTMLElement
     expect(failed).toHaveTextContent('W3.1')

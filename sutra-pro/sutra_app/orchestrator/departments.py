@@ -27,6 +27,7 @@ from sutra_app.engine.spec import DEPT_ID_RE
 from sutra_app.library.types import FUNCTIONS, function_node_id
 from sutra_app.orchestrator.db import Database
 from sutra_app.orchestrator.errors import NotFound
+from sutra_app.orchestrator.headsup import closed_by_app
 from sutra_app.orchestrator.ids import Clock, SystemClock, iso_z
 from sutra_app.orchestrator.models import LIVE_STATUSES, DepartmentOut, DeptRow, FunctionChip, RunRef, StandingOut
 from sutra_app.orchestrator.run_figures import RunFiles, spent
@@ -152,7 +153,7 @@ class DepartmentStore:
         live = conn.execute(
             f"SELECT id FROM tasks WHERE dept_id = ? AND status IN ({marks}) ORDER BY created_at DESC, rowid DESC LIMIT 1",
             (dept_id, *LIVE_STATUSES)).fetchone()
-        last = conn.execute("SELECT id, status FROM tasks WHERE dept_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1", (dept_id,)).fetchone()
+        last = conn.execute("SELECT id, status, outcome, settings_json FROM tasks WHERE dept_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1", (dept_id,)).fetchone()
         chips: list[FunctionChip] = []
         for fn in FUNCTIONS:
             found = conn.execute("SELECT state, chat_session_id FROM graph_nodes WHERE id = ?", (function_node_id(dept_id, fn),)).fetchone()
@@ -161,7 +162,7 @@ class DepartmentStore:
         return DepartmentOut(
             id=dept_id, name=node["name"], purpose=node["purpose"], node_status=graph["state"] if graph is not None else "idle",
             live_task_id=live["id"] if live is not None else None, last_status=last["status"] if last is not None else None, last_task_id=last["id"] if last is not None else None, project_id=projects[dept_id]["id"] if dept_id in projects else None, session_id=graph["chat_session_id"] if graph is not None else None,
-            functions=chips)
+            app_closed=last is not None and last["status"] in ("stopped", "crashed") and closed_by_app(last["settings_json"], last["outcome"]), functions=chips)
 
     # ---- invariant I4 ------------------------------------------------------------------------------------------------
 

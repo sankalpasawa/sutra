@@ -272,6 +272,21 @@ def test_why_a_run_ended_is_read_from_its_own_words(status, outcome, why):
     assert stopped_by(status, outcome) == why
 
 
+@pytest.mark.parametrize("mark, outcome, why", [
+    ("app", "Stopped: stopped on request", "closed"), ("owner", "Stopped: stopped on request", "you"), ("system", "Stopped: stopped on request", None),
+    ("app", "Stopped: budget reached, $59.10 of $59", "budget")])
+def test_a_stop_of_the_apps_own_is_never_told_as_yours(mark, outcome, why):
+    assert stopped_by("stopped", outcome, mark) == why
+
+
+def test_the_report_of_a_run_that_the_closing_app_stopped_says_so(env, settings, clock):
+    _seed(env, settings)
+    env.sql("UPDATE tasks SET status = 'stopped', outcome = 'Stopped: stopped on request', settings_json = '{\"_stopped_by\": \"app\"}'")
+    client = _client(env, settings, clock)
+    assert client.get("/api/diagnostics/runs/tsk_000000000001").json()["run"]["stopped_by"] == "closed"
+    assert client.get("/api/diagnostics/overview").json()["projects"][0]["runs"][0]["stopped_by"] == "closed"
+
+
 def test_the_reviewers_last_words_and_the_questions_to_you(tmp_path):
     folder = _write_run(tmp_path / "run")
     said = [{"t": "say", "who": "audit", "text": "first"}, {"t": "say", "who": "identity", "text": "no"}, {"t": "say", "who": "audit", "text": " The sum is right. "}]

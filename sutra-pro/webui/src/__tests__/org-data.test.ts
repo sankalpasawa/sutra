@@ -40,7 +40,7 @@ describe('what the server says of the company', () => {
     })
     expect([...(await fetchTeamCosts('all'))]).toEqual([['shop', 2], ['menu', 0]])
     expect((await fetchChartNotes()).map((n) => n.kind)).toEqual(['no_purpose', 'quiet', 'overlap', 'quiet'])
-    expect(await fetchImpact('chg-0011')).toEqual({ lines: ['One.', 'Two.'], refused: false })
+    expect(await fetchImpact('chg-0011')).toEqual({ lines: ['One.', 'Two.'], refused: false, taken: false })
   })
   it('an answer of another shape is an empty one, never a sample', async () => {
     serve({ 'GET /api/chart/standing': {}, 'GET /api/chart/changes?limit=500&newest=true': null, 'GET /api/chart/notes': {}, 'GET /api/chart': {} })
