@@ -43,14 +43,10 @@ export function GateModel({ kept, onReady, onClose }: { kept?: boolean; onReady:
   const running = job?.state === 'running'
   const over = job?.state === 'failed' || job?.state === 'cancelled'
 
-  // the installer opens the page itself; the button opens it again when it was closed or blocked
-  const openPage = (): void => void (waiting?.url && window.open(waiting.url, '_blank', 'noopener'))
-  const main = running
-    ? { label: 'Sign in', off: !waiting?.url, go: openPage }
-    : { label: over ? 'Try again' : claude?.installed ? 'Sign in' : 'Get Claude Code', off: !claude?.canInstall || s.busy, go: () => s.begin('claude') }
-
   // this computer cannot run the installer: the owner gets it from its own page, then says that it is there
   const byHand = !!claude && !claude.canInstall && !claude.installed
+  // the installer opens the sign-in itself; the button opens it again when it was closed or blocked
+  const page = byHand ? { to: CLAUDE_PAGE, label: 'Get it from claude.com' } : running && waiting?.url ? { to: waiting.url, label: 'Sign in' } : null
   const line = (state: State, head: string, text: string): ReactElement => (
     <li>
       <Mark state={state} />
@@ -84,13 +80,13 @@ export function GateModel({ kept, onReady, onClose }: { kept?: boolean; onReady:
           <Button look="ghost" onClick={onClose}>
             Not now
           </Button>
-          {byHand ? (
-            <a className="btn primary" href={CLAUDE_PAGE} target="_blank" rel="noreferrer noopener">
-              Get it from claude.com
+          {page ? (
+            <a className="btn primary" href={page.to} target="_blank" rel="noreferrer noopener">
+              {page.label}
             </a>
           ) : (
-            <Button look="primary" disabled={main.off} onClick={main.go}>
-              {main.label}
+            <Button look="primary" disabled={running || !claude?.canInstall || s.busy} onClick={() => s.begin('claude')}>
+              {over ? 'Try again' : claude?.installed || running ? 'Sign in' : 'Get Claude Code'}
             </Button>
           )}
         </>

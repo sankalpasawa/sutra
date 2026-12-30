@@ -104,13 +104,12 @@ describe('where the items lead', () => {
 
 describe('the files', () => {
   it('Download all files is the archive of the run that is shown', async () => {
-    const assign = vi.fn()
-    vi.stubGlobal('location', { ...window.location, assign })
     const { menu, page } = await open(FINISHED)
-    fireEvent.click(item(menu, /^Download all files/))
+    expect(item(menu, /^Download all files/)).toHaveAttribute('href', '/api/teams/web-design/archive')
+    expect(item(menu, /^Download all files/)).toHaveAttribute('download')
+    fireEvent.keyDown(menu, { key: 'Escape' })
     page.now({ run: SAVED })
-    fireEvent.click(item(await openAgain(), /^Download all files/))
-    expect(assign.mock.calls).toEqual([['/api/teams/web-design/archive'], [`/api/teams/web-design/archive?run=${SAVED}`]])
+    expect(item(await openAgain(), /^Download all files/)).toHaveAttribute('href', `/api/teams/web-design/archive?run=${SAVED}`)
   })
 
   it('Open the folder shows the first result there; while there is none, what a workflow wrote', async () => {

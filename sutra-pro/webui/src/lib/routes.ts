@@ -86,6 +86,11 @@ export function libraryRoute(o: LibraryRouteOpts = {}): string {
   return `/library${query({ entry: o.entry, family: o.family, tab: o.tab })}`
 }
 
+/** `/vault`: a note, by its path, and the picture of all notes and how they lead to each other. */
+export function vaultRoute(o: { note?: string; view?: 'links' } = {}): string {
+  return `/vault${query({ note: o.note, view: o.view })}`
+}
+
 /** The Agent Org as circles, as a list, and what changed in it. */
 export type OrgView = 'map' | 'list' | 'changes'
 export interface AgentOrgRouteOpts {

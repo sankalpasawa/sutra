@@ -18,6 +18,7 @@ import type { TeamRow } from '../../api/orgTeams'
 import type { VaultHit } from '../../api/vault'
 import { Marked } from '../ui/Marked'
 import { RECENT_KEY, readIds } from '../../lib/recent'
+import { vaultRoute } from '../../lib/routes'
 import { clock, day } from '../../lib/when'
 import { ENGINE_GROUPS } from '../../screens/settings/engine/engineGroups'
 
@@ -49,7 +50,7 @@ const LINES: ReadonlyArray<Hit> = settingsNav.flatMap((g) =>
 /** A note or a file of the Vault. A saved workflow is one too, and stands in its own group. */
 const note = (h: VaultHit): Hit => {
   const file = h.kind === 'artifact' || h.kind === 'file'
-  return { key: h.id, sign: sign(h.kind === 'template' ? 'work' : file ? 'file' : 'vault'), head: h.title, sub: h.kind === 'template' ? h.where || 'A saved workflow, in the Library' : [!file && 'Vault', h.where || 'the whole company', day(h.at)].filter(Boolean).join(', '), to: `/vault?note=${encodeURIComponent(h.id)}` }
+  return { key: h.id, sign: sign(h.kind === 'template' ? 'work' : file ? 'file' : 'vault'), head: h.title, sub: h.kind === 'template' ? h.where || 'A saved workflow, in the Library' : [!file && 'Vault', h.where || 'the whole company', day(h.at)].filter(Boolean).join(', '), to: vaultRoute({ note: h.id }) }
 }
 
 /** One window that finds anything (Ctrl K on every page): the owner's projects at once, then what the server finds in the whole company, in its

@@ -65,7 +65,6 @@ describe('Claude', () => {
   it('is fetched, signed in and tried, a line each, and then the request goes on by itself', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     let now = setup(provider())
-    const opened = vi.spyOn(window, 'open').mockReturnValue(null)
     await send({
       [SETUP]: () => now,
       [FRESH]: () => now,
@@ -83,8 +82,7 @@ describe('Claude', () => {
     now = setup(provider({ installed: true, job: job('running', [step('download', 'done'), step('sign_in', 'waiting', { extra: { url: 'https://claude.ai/x', code: 'AB-12' } }), step('verify', 'pending')]) }))
     await act(() => vi.advanceTimersByTimeAsync(2000))
     expect(within(box).getByText('AB-12')).toBeInTheDocument()
-    fireEvent.click(within(box).getByRole('button', { name: 'Sign in' }))
-    expect(opened).toHaveBeenCalledWith('https://claude.ai/x', '_blank', 'noopener')
+    expect(within(box).getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', 'https://claude.ai/x')
 
     now = setup(provider({ installed: true, signed_in: true }), true)
     await act(() => vi.advanceTimersByTimeAsync(2000))

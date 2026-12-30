@@ -10,6 +10,7 @@ import { Page } from '../components/ui/Page'
 import { Failed, Nothing, Waiting } from '../components/ui/States'
 import { useSaid } from '../components/ui/useSaid'
 import { useVault } from '../hooks/useVault'
+import { vaultRoute } from '../lib/routes'
 import { useRead } from './team/side/useRead'
 import { several } from './team/side/words'
 import { HitsPane } from './vault/HitsPane'
@@ -77,7 +78,7 @@ function Notes({ path, q, map, status, again, go }: { path: string; q: string; g
   const inFolder = Boolean(note && note.kind === 'artifact' && note.team?.id && note.run?.id)
   const empty = map !== null && map.places.length === 0
   const everyNote = useMemo(() => (map ? map.places.reduce((n, p) => n + p.notes.length, 0) : 0), [map])
-  const wholeTo = `/vault?view=links${path ? `&note=${encodeURIComponent(path)}` : ''}`
+  const wholeTo = vaultRoute({ note: path, view: 'links' })
   const middle = (): ReactElement => {
     if (path) return <NoteView note={note} article={article} words={words} notice={notice} onLink={follow} onRetry={noteAgain} />
     return (

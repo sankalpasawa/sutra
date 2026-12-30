@@ -6,7 +6,7 @@
  *  end: a team id sent to a plan page, a link that works in one place and 404s in another.
  *
  *  This test reads every production source file (not tests, not the e2e gate, not src/test helpers; and not lib/routes.ts itself) and
- *  fails on any string or template literal that carries `/project/`, `/team/`, `/p/`, `/agent-org`, `/library` or `/raw` as a route, or `?view=`.
+ *  fails on any string or template literal that carries `/project/`, `/team/`, `/p/`, `/agent-org`, `/library` or `/raw` as a route, `/vault?` or `?view=`.
  *  The fix is a builder from lib/routes.ts. Two places may name a top-level screen: components/shell/nav.ts (the sidebar's one list of
  *  destinations; those screens have no query to build) and the KNOWN list below, debt that can only shrink (a stale entry fails too).
  *
@@ -19,7 +19,7 @@ import { describe, expect, it } from 'vitest'
 
 /** The text between a literal's quotes must not carry one of these. A route has `/` before the word and no word character, `.` or `-`
  *  before that `/`: so `./team/AgentPanel` (an import), `../screens/project/x` (an import) and `/api/teams/x` (an API path) are not routes. */
-const ROUTE = /(^|[^A-Za-z0-9_.-])\/(?:(?:project|team|p)\/|(?:agent-org|library|raw)\b)|\?view=/
+const ROUTE = /(^|[^A-Za-z0-9_.-])\/(?:(?:project|team|p)\/|(?:agent-org|library|raw)\b|vault\?)|\?view=/
 
 /** Code with comment text blanked (a comment may quote a route to explain it; that is not a route). */
 function stripComments(code: string): string {
@@ -145,6 +145,8 @@ describe('the scanner itself (so the guard cannot go quietly blind)', () => {
     expect(hit("const href = '#/library?entry=prd-problem%402'")).toBe(1)
     expect(hit("navigate(`/project/${id}?tab=page`)")).toBe(1)
     expect(hit('<Link to="/raw">x</Link>')).toBe(1)
+    expect(hit("navigate(`/vault?note=${path}`)")).toBe(1)
+    expect(hit("{ to: '/vault', label: 'Vault' }")).toBe(0) // a screen by its bare name builds nothing
     expect(hit("api.get('/api/library/skills')")).toBe(0)
     expect(hit("api.get('/api/raw/calls')")).toBe(0)
     expect(hit("import { x } from '../screens/library/Catalog'")).toBe(0)

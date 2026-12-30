@@ -9,6 +9,7 @@ import { Page } from '../../components/ui/Page'
 import { Failed, Nothing, Waiting } from '../../components/ui/States'
 import { useBox } from '../../hooks/useBox'
 import type { useVault } from '../../hooks/useVault'
+import { vaultRoute } from '../../lib/routes'
 import { NoteScene } from '../../three/notes/NoteScene'
 import type { NoteControls } from '../../three/notes/NoteScene'
 import { wholeMap } from '../../three/notes/noteMap'
@@ -55,7 +56,7 @@ export function WholeVault({ map, status, again, picked, onPick, onRead }: { pic
   return (
     <Page
       label="How the notes connect"
-      crumbs={[{ label: 'Vault', to: `/vault${picked ? `?note=${encodeURIComponent(picked)}` : ''}` }]}
+      crumbs={[{ label: 'Vault', to: vaultRoute({ note: picked }) }]}
       title="How the notes connect"
       flush
       fixed

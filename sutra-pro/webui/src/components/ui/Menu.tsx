@@ -27,6 +27,8 @@ export interface MenuItem {
   /** Why it cannot be used now: it takes the place of the quiet line. */
   off?: string
   to?: string
+  /** A file that the server sends: it is saved, and the page stays. */
+  href?: string
   onPick?: () => void
   /** A second menu, beside this one. */
   items?: ReadonlyArray<Entry>
@@ -92,6 +94,12 @@ function Items({ items, close, back }: { items: ReadonlyArray<Entry>; close: (ba
         <Link key={i} to={x.to} role="menuitem" className={cls} onClick={() => close()} onPointerEnter={() => setSecond(-1)}>
           {inner}
         </Link>
+      )
+    if (x.href !== undefined && !x.off)
+      return (
+        <a key={i} href={x.href} download="" role="menuitem" className={cls} onClick={() => close()} onPointerEnter={() => setSecond(-1)}>
+          {inner}
+        </a>
       )
     return (
       <button

@@ -1,4 +1,4 @@
-import { agentOrgRoute, isPlanId, isTeamId, projectRoute, routeOfRef, teamRoute } from '../lib/routes'
+import { agentOrgRoute, isPlanId, isTeamId, projectRoute, routeOfRef, teamRoute, vaultRoute } from '../lib/routes'
 
 describe('teamRoute / projectRoute', () => {
   it('builds the exact team and plan routes', () => {
@@ -37,6 +37,12 @@ describe('the other builders', () => {
     expect(agentOrgRoute()).toBe('/agent-org')
     expect(agentOrgRoute({ view: 'list', node: 'web-design.adaptation' })).toBe('/agent-org?node=web-design.adaptation&view=list')
     expect(agentOrgRoute({ change: 7 })).toBe('/agent-org?change=7')
+  })
+
+  it('vaultRoute names a note by its path, and the picture of all of them', () => {
+    expect(vaultRoute({ note: '' })).toBe('/vault')
+    expect(vaultRoute({ note: 'departments/web/report.md' })).toBe('/vault?note=departments%2Fweb%2Freport.md')
+    expect(vaultRoute({ note: 'a.md', view: 'links' })).toBe('/vault?note=a.md&view=links')
   })
 })
 

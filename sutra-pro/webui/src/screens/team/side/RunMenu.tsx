@@ -87,7 +87,7 @@ export function RunMenu({ onRename }: { onRename: () => void }): ReactElement {
     '-',
     begun && { label: 'Open the folder', icon: 'open', off: first ? undefined : 'Nothing is made yet', onPick: () => void openFolder() },
     { label: 'Copy the folder’s path', icon: 'copy', onPick: () => void copyFolder() },
-    begun && { label: 'Download all files', icon: 'download', off: any ? undefined : 'Nothing is made yet', onPick: () => window.location.assign(archiveHref(deptId, run)) },
+    begun && { label: 'Download all files', icon: 'download', off: any ? undefined : 'Nothing is made yet', href: archiveHref(deptId, run) },
     begun && { label: 'Save as a recipe', icon: 'recipe', off: standing.kind === 'ready' ? undefined : 'When the work is finished', onPick: () => void recipe() },
     !archived && '-',
     begun && !archived && run === undefined && { label: 'Start over', icon: 'redo', off: working ? BUSY : undefined, onPick: () => setAsking('over') },
