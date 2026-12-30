@@ -159,11 +159,11 @@ class HeadsUp:
         return is_node_task(conn, task_id)
 
     def _asked(self, conn: sqlite3.Connection, task_id: str) -> str | None:
-        """The newest question of the task that nobody answered, without its options. One that the team answered itself ("Decide for me") has no line in the chat."""
+        """The newest question of the task that nobody answered, without its options and in its own lines: several questions in one are a list. One that the team answered itself ("Decide for me") has no line in the chat."""
         row = conn.execute("SELECT text, src_ref FROM chat_messages WHERE task_id = ? AND kind = 'question' AND answered_by IS NULL ORDER BY id DESC LIMIT 1", (task_id,)).fetchone()
         if row is None or answered(row["src_ref"], self.folder_of, by_itself=True):
             return None
-        return _one_line(trailing_options(row["text"])[0], 600) or None
+        return clip(trailing_options(row["text"])[0].strip(), 600) or None
 
     def _item(self, conn: sqlite3.Connection, r: sqlite3.Row, now: int) -> HeadsUpOut | None:
         status = r["status"]

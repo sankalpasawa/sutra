@@ -56,6 +56,13 @@ describe('a run that stopped', () => {
     expect((await screen.findByText('It had asked')).nextElementSibling).toHaveTextContent('Which colours?')
   })
 
+  it('a question in several parts is called by the words before them, and has them under each other', async () => {
+    const parts = '1. Who is it for?\n2. What must it contain?\n3. Any rules?'
+    await openAttention([], [stopped({ outcome: 'the app was closed while it ran', asked: `Before we start, a few quick questions.\nPlease send these:\n${parts}` })])
+    expect(within(await screen.findByRole('navigation', { name: 'What is on Attention' })).getByText('Before we start, a few quick questions.')).toBeInTheDocument()
+    expect((await screen.findByText('It had asked')).nextElementSibling!.textContent).toContain(parts)
+  })
+
   it('leaves the list when it was started again, and the next one opens', async () => {
     let heads = [stopped(), stopped({ task_id: 'tsk_0000000000aa', dept_name: 'Books', title: 'Close the books' })]
     await openAttention([], () => heads, { [`POST /api/tasks/${TASK}/continue`]: () => ((heads = heads.slice(1)), {}) })

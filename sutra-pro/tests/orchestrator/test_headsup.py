@@ -98,6 +98,12 @@ def test_a_run_that_ended_with_a_question_nobody_answered_says_what_it_had_asked
     last = say("web", stop, "Which colours?\n   Option 1: Green\n   Option 2: Blue", kind="question")
     shown = {i.task_id: i.model_dump(mode="json") for i in HeadsUp(db).items(NOW)}
     assert shown[stop]["asked"] == "Which colours?" and "asked" not in shown[crash]              # the newest one, without its options
+    parts = "Before we start, a few quick questions.\nPlease send these:\n1. Who is it for?\n2. Any rules?"
+    say("sales", crash, parts, kind="question")
+    asked = next(i for i in HeadsUp(db).items(NOW) if i.task_id == crash)
+    assert asked.asked == parts                                                                  # several parts keep their lines: the page makes the list from them
+    with db.tx() as tx:
+        tx.conn.execute("DELETE FROM chat_messages WHERE task_id = ?", (crash,))
     answer = say("web", stop, "Green", who="user")
     with db.tx() as tx:
         chats.mark_answered(tx, last.id, answer.id)
