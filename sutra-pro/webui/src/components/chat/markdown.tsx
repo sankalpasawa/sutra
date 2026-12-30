@@ -518,6 +518,12 @@ export function holdStreaming(value: string): string {
   return lines.length === 0 ? '' : lines.join('\n') + '\n'
 }
 
+/** One line with its marks (code, bold), for a title or a choice: no block around it. */
+export function MarkedLine({ text }: { text: string }): ReactElement {
+  let n = 0
+  return <>{renderInline(parseInline(text), () => (n += 1))}</>
+}
+
 /** Render a model reply as formatted React. `streaming` holds the reshaping tail; `renderText` decorates plain-text
  *  runs only (never code); `className` adds a type scale such as `md-doc` for a whole document. */
 export function Markdown({

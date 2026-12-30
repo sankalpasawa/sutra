@@ -6,7 +6,7 @@
  *  Nothing is invented: every field below is a field of a real Pydantic model
  *  (sutra_app/orchestrator/models.py). */
 import { JOB } from '../lib/faces'
-import { api, ApiError } from './client'
+import { api, ApiError, refusalText } from './client'
 
 // Every id in a URL (design 6.1); graph.py:22 and chat.py:29 use the same pattern.
 const ID_PATTERN = /^[A-Za-z0-9_.:\-]{1,120}$/
@@ -447,7 +447,7 @@ export function mapNode(detail: NodeDetailWire): NodeView {
 /** GET /api/graph/nodes/{node_id}. An id the server could never answer is a local 404
  *  (never sent), mirroring the recipes client. */
 export async function fetchNode(nodeId: string): Promise<NodeView> {
-  if (!ID_PATTERN.test(nodeId)) throw new ApiError(404, `GET /api/graph/nodes/${nodeId} -> 404`, 'not_found')
+  if (!ID_PATTERN.test(nodeId)) throw new ApiError(404, refusalText(404), 'not_found')
   const raw = await api.get<NodeDetailWire>(`/api/graph/nodes/${nodeId}`)
   return mapNode(raw)
 }

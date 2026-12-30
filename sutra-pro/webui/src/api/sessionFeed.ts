@@ -11,7 +11,7 @@
  *  The client names only the chat session id (`cs_...`) — never a path, a Claude uuid or a folder.
  *  The cursor is a byte offset into the session file: `after` tails newer events, `before` pages earlier
  *  ones, neither reads the newest `limit`. Nothing here writes, and nothing here is sample data. */
-import { api, ApiError } from './client'
+import { api, ApiError, refusalText } from './client'
 import { fetchNodeChatSessions, fetchTeamAgents } from './chat'
 import type { TeamAgent } from './chat'
 import type { NodeDetailWire, UsageTotalsWire } from './node'
@@ -151,7 +151,7 @@ export interface TranscriptOpts {
   call?: number
 }
 
-const notFound = (path: string): ApiError => new ApiError(404, `GET ${path} -> 404`, 'not_found')
+const notFound = (): ApiError => new ApiError(404, refusalText(404), 'not_found')
 
 function offset(name: string, n: number): number {
   if (!Number.isInteger(n) || n < 0) throw new ApiError(422, `${name} must be a whole number of bytes, 0 or more`, 'validation')
@@ -163,7 +163,7 @@ function offset(name: string, n: number): number {
  *  never answer is a local 404 (never sent). */
 export function fetchTranscript(sid: string, opts: TranscriptOpts = {}): Promise<TranscriptPage> {
   const base = `/api/chats/${enc(sid)}/transcript`
-  if (!ID_PATTERN.test(sid)) return Promise.reject(notFound(base))
+  if (!ID_PATTERN.test(sid)) return Promise.reject(notFound())
   const { after, before, call, q } = opts
   if (after !== undefined && before !== undefined) {
     return Promise.reject(new ApiError(422, 'after and before cannot be used together', 'validation'))
@@ -191,7 +191,7 @@ export function transcriptDownloadHref(sid: string): string {
 /** GET /api/tasks/{id} — the task behind a step: its run, its team, its state. */
 export function fetchTask(taskId: string): Promise<TaskOut> {
   const path = `/api/tasks/${enc(taskId)}`
-  if (!ID_PATTERN.test(taskId)) return Promise.reject(notFound(path))
+  if (!ID_PATTERN.test(taskId)) return Promise.reject(notFound())
   return api.get<TaskOut>(path)
 }
 
@@ -218,7 +218,7 @@ export async function resolveSessionTarget(target: SessionTarget): Promise<Sessi
   if (sessionId) return { kind: 'session', sid: sessionId }
 
   if (nodeId) {
-    if (!ID_PATTERN.test(nodeId)) throw notFound(`/api/graph/nodes/${enc(nodeId)}`)
+    if (!ID_PATTERN.test(nodeId)) throw notFound()
     const detail = await api.get<NodeDetailWire>(`/api/graph/nodes/${enc(nodeId)}`)
     const sid = detail.session?.id
     return sid ? { kind: 'session', sid } : { kind: 'none', reason: 'This node has no chat yet.' }

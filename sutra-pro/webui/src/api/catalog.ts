@@ -8,7 +8,7 @@
  *
  *  Every engine route carries `?dept=` (the team). A file is named by its run and its path in the run's own folder. */
 import { extOf } from '../lib/files'
-import { api } from './client'
+import { api, refusalText } from './client'
 
 export interface ProgramFacts {
   entry: string[]
@@ -64,7 +64,7 @@ const deptQ = (dept: string): string => (dept ? `?dept=${encodeURIComponent(dept
 export async function fetchArtifactText(dept: string, name: string, run: string): Promise<string> {
   // the file route answers text/plain, not JSON — go through fetch and attach the token like client.ts.
   const res = await fetch(artifactUrl(dept, name, run), { headers: { 'X-Sutra-Token': api.token }, cache: 'no-store' })
-  if (!res.ok) throw new Error(`GET /api/artifact -> ${res.status}`)
+  if (!res.ok) throw new Error(refusalText(res.status))
   return res.text()
 }
 

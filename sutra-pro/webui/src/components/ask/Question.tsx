@@ -1,6 +1,7 @@
 import { useEffect, useId, useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import { Button, LinkButton } from '../ui/Button'
+import { MarkedLine } from '../chat/markdown'
 import { ClampText } from '../ui/ClampText'
 import { Face } from '../ui/Face'
 import { Kbd } from '../ui/controls'
@@ -123,7 +124,9 @@ export function Question({
             ))}
         </header>
       )}
-      <h2>{q}</h2>
+      <h2>
+        <MarkedLine text={q} />
+      </h2>
       {why && <ClampText className="ask-why" text={why} />}
       {children}
       {options.length > 0 && (
@@ -132,7 +135,7 @@ export function Question({
             <label key={i} className="k-pk">
               <input type="radio" name={name} checked={picked === i && !words.trim()} disabled={off} onChange={() => pick(i)} />
               <span className="k-gr">
-                <span className="k-b5 k-wrap">{o.label}</span>
+                <span className="k-b5 k-wrap">{typeof o.label === 'string' ? <MarkedLine text={o.label} /> : o.label}</span>
                 {(o.note || o.suggested) && <span className="ask-note">{o.note || 'What the team suggests.'}</span>}
                 {picked === i && !words.trim() && o.field}
               </span>

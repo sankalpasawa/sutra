@@ -88,6 +88,23 @@ Words on a page are plain: no engine word, no raw error, no invented number. Wha
 
 Anything that is deleted asks first or can be undone for 10 seconds, and nothing is sent without a yes.
 
+### What the pages leave out
+
+The design shows a little more than the record and the routes of the server hold. Each of these needs a new record or a new route first; until then it is not on a page.
+
+| Page | Left out | What is missing |
+|---|---|---|
+| Map, Files | The files a workflow will make, and which workflows are still to be cut into pieces | A plan does not say it |
+| Map, Files | Which file was read, for many reads of an older run ("which file is not recorded") | Those reads were kept as a count |
+| Map | The pieces of a workflow that was cut before P325: they stand beside it, not in it | The change row did not name them |
+| Result | The tests of each promise, and the text of each message before a yes | Only totals, recipients and the template are kept |
+| Start, New project | Rename, file or archive a plan of several teams; copy a folder into a new project | No route |
+| Find | A workflow of a run, the writer of a chat line, "21 of 50 built" | The search answers with saved workflows and the state alone |
+| Library | Copy a template to a team, take out a template or a result, pass on a skill, compare with and without a skill | No route |
+| Settings, Models | "Make first" for a model that is off, sign out | No route |
+| Settings, Recurring | A monthly rhythm, a budget for one time | The scheduler has neither |
+| Settings, About | Restart, reset | No route |
+
 ## Routing and motion (every screen inherits these)
 
 - **Router** — `react-router-dom` v6 with **HashRouter** (routes live in the URL fragment, so the server serves one page and needs no catch-all). Nested layout

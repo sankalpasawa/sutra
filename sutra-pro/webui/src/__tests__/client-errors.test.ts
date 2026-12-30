@@ -28,15 +28,26 @@ describe('api client errors', () => {
     expect(err.details).toEqual({ field: 'name' })
   })
 
-  it('falls back to the method, path and status when the body is not the envelope', async () => {
+  it('says it in plain words, with no method and no path, when the body is not the envelope', async () => {
     vi.stubGlobal('fetch', () => Promise.resolve(reply(502, '<html>Bad gateway</html>', 'text/html')))
     const err = await caught(api.get('/api/projects/prj_1'))
-    expect(err.message).toBe('GET /api/projects/prj_1 -> 502')
+    expect(err.message).toBe('Sutra Pro could not do that (fault 502). Try again.')
     expect(err.code).toBeUndefined()
 
     vi.stubGlobal('fetch', () => Promise.resolve(reply(500, JSON.stringify({ error: { code: 'internal', message: '  ' } }))))
     const blank = await caught(api.del('/api/x'))
-    expect(blank.message).toBe('DELETE /api/x -> 500')
+    expect(blank.message).toBe('Sutra Pro could not do that (fault 500). Try again.')
     expect(blank.code).toBe('internal')
+
+    vi.stubGlobal('fetch', () => Promise.resolve(reply(404, 'nothing', 'text/plain')))
+    expect((await caught(api.get('/api/x'))).message).toBe('It is not there any more.')
+  })
+
+  it('says that nobody answered in plain words, and lets a read that was given up pass as it is', async () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
+    await expect(api.get('/api/x')).rejects.toThrow(new TypeError('Sutra Pro did not answer. Check that it is still open, then try again.'))
+    const gone = new DOMException('The user aborted a request.', 'AbortError')
+    vi.stubGlobal('fetch', () => Promise.reject(gone))
+    await expect(api.get('/api/x')).rejects.toBe(gone)
   })
 })

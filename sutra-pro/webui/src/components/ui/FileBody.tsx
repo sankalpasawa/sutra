@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import { api } from '../../api/client'
+import { api, refusalText } from '../../api/client'
 import { imageTypeOf } from '../../api/catalog'
 import { pageSlice, usePagedList } from '../../hooks/usePagedList'
 import { baseName, parseTable } from '../../lib/files'
@@ -158,7 +158,7 @@ export function FileImage({ src, file, alt }: { src: string; file: string; alt?:
     setFailed(false)
     fetch(src, { headers: { 'X-Sutra-Token': api.token }, cache: 'no-store' })
       .then(async (res) => {
-        if (!res.ok) throw new Error(`GET ${src} -> ${res.status}`)
+        if (!res.ok) throw new Error(refusalText(res.status))
         return new Blob([await res.arrayBuffer()], { type: imageTypeOf(file) })
       })
       .then((b) => {

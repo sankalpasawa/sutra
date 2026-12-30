@@ -13,7 +13,7 @@
  *    GET  /view?name=&dept=[&run=]                                the same file as a page for a sandboxed frame
  *
  *  The mappers keep what the server sent and invent nothing: a missing field is its empty value, never a sample. */
-import { api } from './client'
+import { api, refusalText } from './client'
 
 const enc = encodeURIComponent
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -374,6 +374,6 @@ export const siteHref = (dept: string, run?: string): string => `/site/latest?de
  *  not JSON, so it goes through fetch and carries the token as client.ts does. A refusal throws. */
 export async function fetchFileText(dept: string, name: string, run?: string): Promise<string> {
   const res = await fetch(fileSrc(dept, name, run), { headers: { 'X-Sutra-Token': api.token }, cache: 'no-store' })
-  if (!res.ok) throw new Error(`GET /api/artifact -> ${res.status}`)
+  if (!res.ok) throw new Error(refusalText(res.status))
   return res.text()
 }

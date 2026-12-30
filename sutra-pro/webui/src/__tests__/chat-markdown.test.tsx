@@ -1,5 +1,5 @@
 import { render } from '@testing-library/react'
-import { Markdown, parseBlocks, parseInline, holdStreaming } from '../components/chat/markdown'
+import { MarkedLine, Markdown, parseBlocks, parseInline, holdStreaming } from '../components/chat/markdown'
 
 describe('markdown block parse', () => {
   it('parses headings, rules, fenced code, quotes', () => {
@@ -67,6 +67,11 @@ describe('Markdown render — formatted, never HTML', () => {
     const { container } = render(<Markdown text={'ids: /p/prj_xyz and http://h/p/prj_0123456789ab'} />)
     expect(container.querySelector('a')).toBeNull()
     expect(container.textContent).toBe('ids: /p/prj_xyz and http://h/p/prj_0123456789ab')
+  })
+
+  it('draws the marks of one line, for a title or a choice, without a block around it', () => {
+    const { container } = render(<MarkedLine text="Run `python -m pulse` **once**" />)
+    expect(container.innerHTML).toBe('Run <code class="md-code">python -m pulse</code> <strong>once</strong>')
   })
 
   it('holds a reshaping table tail while streaming', () => {

@@ -8,7 +8,7 @@
  *      `rev` is the rev of the list the owner read: a list that changed since is refused (409-ish, `details.current`).
  *
  *  The PUT is a write but spends no model quota, so it is wired here; tests stub fetch. */
-import { api, ApiError } from './client'
+import { api, ApiError, refusalText } from './client'
 
 const ID_PATTERN = /^[A-Za-z0-9_.:\-]{1,120}$/
 
@@ -59,14 +59,14 @@ export function mapRules(out: TeamRulesOut): TeamRulesView {
 
 /** GET /api/departments/{id}/rules. */
 export async function fetchRules(deptId: string): Promise<TeamRulesView> {
-  if (!ID_PATTERN.test(deptId)) throw new ApiError(404, `GET /api/departments/${deptId}/rules -> 404`, 'not_found')
+  if (!ID_PATTERN.test(deptId)) throw new ApiError(404, refusalText(404), 'not_found')
   const out = await api.get<TeamRulesOut>(`/api/departments/${deptId}/rules`)
   return mapRules(out)
 }
 
 /** PUT /api/departments/{id}/rules — replaces the whole owner list (with `rev` for a safe save). */
 export async function putRules(deptId: string, rules: RuleOut[], rev: string): Promise<TeamRulesView> {
-  if (!ID_PATTERN.test(deptId)) throw new ApiError(404, `PUT /api/departments/${deptId}/rules -> 404`, 'not_found')
+  if (!ID_PATTERN.test(deptId)) throw new ApiError(404, refusalText(404), 'not_found')
   const out = await api.put<TeamRulesOut>(`/api/departments/${deptId}/rules`, { rules, rev })
   return mapRules(out)
 }

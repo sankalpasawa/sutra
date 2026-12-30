@@ -48,8 +48,8 @@ const SMALLEST = 11
 /** The height of a line of this size. */
 export const lineOf = (size: number): number => size + (size < 12 ? 3 : 4)
 
-/** The parts a name may be broken into: at its spaces, and after a hyphen, an underscore or a slash inside a word. */
-const partsOf = (name: string): string[] => name.split(/(?<=\s)|(?<=[^\s-][-_/])(?=[^\s])/).filter((p) => p.trim())
+/** The parts a name may be broken into: at its spaces, and after a hyphen, an underscore or a slash inside a word, but not inside "W-24" or "e-mail". */
+const partsOf = (name: string): string[] => name.split(/(?<=\s)|(?<=[^\s-][^\s-][-_/])(?=[^\s])/).filter((p) => p.trim())
 
 /** How wide each of `n` lines may be in a circle of radius `F`. */
 function chords(F: number, n: number, lh: number): number[] {

@@ -20,10 +20,16 @@ export class ApiError extends Error {
 const boot = readBoot()
 let currentToken = boot.token
 
+/** What a refusal says that brings no words of its own. Pages show the words of an error, so no method and no path stand in them. */
+export const refusalText = (status: number): string =>
+  status === 404 ? 'It is not there any more.' : status === 503 ? 'Sutra Pro is busy. Try again in a moment.' : `Sutra Pro could not do that (fault ${status}). Try again.`
+/** No answer at all. The browser's own words for it ("Failed to fetch") say nothing to a person. */
+const SILENT = 'Sutra Pro did not answer. Check that it is still open, then try again.'
+
 /** The server's refusal as an ApiError. The message is the server's own words from the
- *  `{error: {code, message, details}}` envelope; without one, the method, path and status. */
-export async function apiErrorFrom(res: Response, method: string, path: string): Promise<ApiError> {
-  const fallback = `${method} ${path} -> ${res.status}`
+ *  `{error: {code, message, details}}` envelope; without one, the plain words above. */
+export async function apiErrorFrom(res: Response): Promise<ApiError> {
+  const fallback = refusalText(res.status)
   try {
     const body: unknown = await res.json()
     const err = body && typeof body === 'object' ? (body as { error?: unknown }).error : undefined
@@ -45,18 +51,20 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     if (init.body != null && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json')
     }
-    return fetch(path, { ...init, headers })
+    return fetch(path, { ...init, headers }).catch((err: unknown) => {
+      throw err instanceof TypeError ? new TypeError(SILENT) : err
+    })
   }
   let res = await attempt()
   if (!res.ok) {
-    const err = await apiErrorFrom(res, init.method ?? 'GET', path)
+    const err = await apiErrorFrom(res)
     // after a server restart the launch token dies (401 bad_token); re-read the boot block and retry once (tab_heal.js)
     if (!isDeadToken(err)) throw err
     const fresh = await healToken({ fetchFn: fetch, expect: { page: boot.page, dept: boot.dept }, current: currentToken })
     if (!fresh) throw err
     currentToken = fresh
     res = await attempt()
-    if (!res.ok) throw await apiErrorFrom(res, init.method ?? 'GET', path)
+    if (!res.ok) throw await apiErrorFrom(res)
   }
   if (res.status === 204) return undefined as T
   return (await res.json()) as T

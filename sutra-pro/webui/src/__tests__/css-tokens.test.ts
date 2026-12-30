@@ -14,8 +14,8 @@
 import { describe, expect, it } from 'vitest'
 import baseline from './css-token-baseline.json'
 
-/** Where colours are written: the tokens of the design, and the old names that sheets of pages in the old look still read. */
-const TOKENS = ['styles/tokens.css', 'styles/tokens-old.css']
+/** Where colours are written: the tokens of the design. */
+const TOKENS = ['styles/tokens.css']
 
 const LITERAL = /#[0-9a-fA-F]{3,8}\b|\b(?:rgb|rgba|hsl|hsla)\(/g
 

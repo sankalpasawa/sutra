@@ -241,6 +241,9 @@ describe('a name in its circle', () => {
     expect(lines.length).toBeGreaterThan(1)
     expect(size).toBeLessThanOrEqual(13)
   })
+  it('keeps a number like W-24 on one line', () => {
+    for (let F = 30; F <= 70; F += 2) expect(setName('Revise W-24: one import', F, 12, 4).lines.some((l) => l.endsWith('W-')), `at ${F}`).toBe(false)
+  })
   it('ends with a dot-dot-dot when nothing helps, never under 11 pixels', () => {
     const { size, lines } = setName('Incomprehensibilities of the internationalisation', 33, 12, 3)
     expect(size).toBe(11)
