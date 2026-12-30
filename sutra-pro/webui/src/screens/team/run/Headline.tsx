@@ -59,8 +59,8 @@ export function Headline({ standing, words, usd, worked, since = false }: Props)
               </span>
             </span>
           )}
-        </div>
           {since && (worked !== null || usd) && <span className="run-since">since it went on</span>}
+        </div>
       </div>
       <ol className="run-steps" aria-label="How far the run is">
         {STEPS.map((s, i) => {

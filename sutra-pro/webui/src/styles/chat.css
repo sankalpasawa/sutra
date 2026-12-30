@@ -32,7 +32,6 @@
 .ch-opts li { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 18px; color: var(--muted); }
 .ch-opts li.on { color: var(--fg); }
 .ch-opt { flex: none; width: 4px; height: 4px; margin: 7px 5.5px 0; border-radius: 50%; background: var(--idle); }
-.ch-opt { flex: none; width: 4px; height: 4px; margin: 7px 5.5px 0; border-radius: 50%; background: var(--idle); }
 .ch-opts .ask-note { display: block; font-size: 12px; line-height: 16px; color: var(--muted); }
 .ch-tools { display: flex; flex-direction: column; gap: 4px; }
 [data-mid][aria-current] { border-radius: var(--radius); outline: 2px solid var(--primary); outline-offset: 6px; }
@@ -55,9 +54,9 @@
 .ch-write textarea::placeholder { color: var(--muted); opacity: 1; }
 .ch-team { display: flex; align-items: center; gap: 10px; }
 .iconbtn.ch-send { border: 1px solid var(--border2); border-radius: 50%; }
+.iconbtn.ch-send:not(:disabled) { border-color: transparent; background: var(--primary); color: var(--primary-fg); }
 .iconbtn.ch-send.ch-stop { background: var(--fg); color: var(--bg); }
 .ch-stop > .icon { fill: currentColor; }
-.iconbtn.ch-send:not(:disabled) { border-color: transparent; background: var(--primary); color: var(--primary-fg); }
 .ch-over { flex: none; gap: 10px; width: 100%; max-width: 752px; margin: 0 auto; padding: 0 16px 10px; }
 .ch-missed { display: block; }
 .ch-many { flex: none; gap: 4px; margin: 0 16px 6px; }
