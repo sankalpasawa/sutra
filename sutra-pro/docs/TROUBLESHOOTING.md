@@ -12,10 +12,10 @@ Where to look first: the line in `<data>/logs/server.log` (every error page and 
 Each entry: what you see, what the app did about it, what you do.
 
 ### F1 Claude or Codex cannot be reached
-- **You see:** "I can't reach Claude or Codex right now (hint). Nothing was changed." in the org chat, a Retry button, and the request marked as an error. The cause is a CLI that is missing, signed out, out of quota, or no connector at all.
+- **You see:** "I can't reach Claude or Codex right now (hint). Nothing was changed." in the org chat, a **Try again** button, and the request marked as an error. The cause is a CLI that is missing, signed out, out of quota, or no connector at all.
 - **The app:** checks the connectors before it stores your message (a 503 with `provider_unavailable` or `cli_missing`), changes nothing on the chart, and does not retry in the middle of a turn.
 - **Do:** run `sutra-pro doctor`. Missing CLI: install it. The app looks on `PATH` and in the folders installers use (`~/.local/bin`, `~/.claude/local`, Homebrew, npm, yarn, bun, Volta, pnpm, mise, asdf, nodenv, n, fnm and every `~/.nvm` node version); it never runs your shell. If it still says "not installed", open Settings, Models, the menu beside the model, **Choose another program file**, type the full path (`which claude` in Terminal prints it) and press **Use this file**: it is checked, kept in `<data>/connectors/bins.json` and survives a relaunch. "Claude Desktop is installed, but Sutra needs Claude Code": Claude Desktop is a different product with no `claude` command; install Claude Code. Signed out: `claude auth login` or `codex login`
-  (or Settings, Models, Sign in). Out of quota: the chip says "Out of quota until 14:05" and each usage window has a bar with its reset time in Settings, on the pill and in `/console` (kept across a restart in `<data>/connectors/quota.json`); wait for the reset, or sign in to the other CLI; calls move to it by themselves when the policy allows. Then press Retry. To look around with no model, start with `--offline`.
+  (or Settings, Models, Sign in). Out of quota: the chip says "Out of quota until 14:05" and each usage window has a bar with its reset time in Settings, on the pill and in `/console` (kept across a restart in `<data>/connectors/quota.json`); wait for the reset, or sign in to the other CLI; calls move to it by themselves when the policy allows. Then press **Try again**. To look around with no model, start with `--offline`.
 
 ### F2 The model's answer was unusable
 - **You see:** nothing, usually; the plan line is the normal template text, and the chart change says it was planned by keywords.
@@ -37,18 +37,18 @@ Each entry: what you see, what the app did about it, what you do.
 - **Do:** run `sutra-pro doctor` (checks `disk`, `data_dir`, `database`), free space or fix permissions, send it again.
 
 ### F6 A team will not start
-- **You see:** a note "could not start: ..." on the team with Retry; the team's node turns red with `!`. The run ended `crashed` with the code `start_failed`. The chart change stays; other teams go on.
-- **Do:** read the text after "could not start": it names the cause (a missing run folder, a bad task file, a CLI that is not on `PATH` for the engine). Run `sutra-pro doctor`, fix, press Retry. The team's `run.stderr.log` has the engine's own message.
+- **You see:** a line "could not start: ..." in the team's chat; its page and Attention say that something went wrong and it stopped. The run ended `crashed` with the code `start_failed`. The chart change stays; other teams go on.
+- **Do:** read the text after "could not start": it names the cause (a missing run folder, a bad task file, a CLI that is not on `PATH` for the engine). Run `sutra-pro doctor`, fix, press **Plan again** (**Go on**, when it had a plan already). The team's `run.stderr.log` has the engine's own message.
 
 ### F7 A run crashed or vanished
-- **You see:** "Something went wrong. Try again." in the team chat, Retry, a red node. Teams that waited on it are cancelled. The code is `process_gone` when the process died without saying why, or the connector's code when a model call ended it.
-- **Do:** Retry starts a fresh run (it does not resume the broken one); the new run is told how the earlier attempts ended, which done-when items their audit had met, what they left open and the end of a crash's error log. Look at `run.stderr.log` and `trace.jsonl` in the run folder. A run that went silent for 30 seconds is flagged on its step node; the server settles it at the next start.
+- **You see:** "Something went wrong. Try again." in the team chat, and "Something went wrong, and it stopped" on Attention. Teams that waited on it are cancelled. The code is `process_gone` when the process died without saying why, or the connector's code when a model call ended it.
+- **Do:** press **Go on** on the team's page (on Attention: **Continue from where it stopped**): the next run keeps the plan and what was built. **Start over** on Attention begins anew; that run is told how the earlier attempts ended, which done-when items their audit had met, what they left open and the end of a crash's error log. Look at `run.stderr.log` and `trace.jsonl` in the run folder. A run that went silent for 30 seconds is flagged on its step node; the server settles it at the next start.
 
 ### F8 The app was closed while teams worked
 - **You see:** after the next start, the team's page says "The app was closed while it ran." and offers **Go on**. The teams of a project of several teams go on by themselves, and the company's chat says so.
 - **The app:** live runs were stopped cleanly, or, after a crash of the server itself or a power cut, settled at the next start. The plan and what was built stay; what was in the middle of being built is done again.
 - **Do:** press **Go on** on the page of a team that works alone; the next run starts from the old records. For a project of several teams there is nothing to do, except to answer a question that stood open: it is asked again. No data is lost either way (see [OPERATIONS.md](OPERATIONS.md), section 2).
-- **A request you had just sent in the org chat:** if the app stopped before Sutra answered it, the bubble comes back marked as failed with Retry, and Sutra says "The app stopped before I finished your request. Please try again." Press Retry (it runs your newest request again), or send it again. Check the org chart first when the request was about changing it: a change made before the stop stays.
+- **A request you had just sent in the org chat:** if the app stopped before Sutra answered it, the bubble comes back marked as failed with **Try again**, and Sutra says "The app stopped before I finished your request. Please try again." Press it (it runs your newest request again), or send it again. Check the org chart first when the request was about changing it: a change made before the stop stays.
 
 ### F9 A bad line in a run's event file
 - **You see:** nothing.

@@ -415,10 +415,12 @@ def test_half_a_file_of_a_run_that_was_ended_hard_is_mended_from_what_it_showed_
     assert (source / name).read_text(encoding="utf-8") == text[:len(text) // 2 or 1], "nothing is written into the old folder"
 
 
-def test_a_run_goes_on_without_what_the_power_cut_left_as_zeros(j2, source, new_run):
-    """D896: the summary was never written, and what the run showed last is the file that is written most often. The plan still names what is made; the record of how it was judged is not needed."""
+@pytest.mark.parametrize("ended", [False, True])
+def test_a_run_goes_on_without_what_the_power_cut_left_as_zeros(j2, source, new_run, ended):
+    """D896: the summary was never written, or a moment before the cut, and what the run showed last is the file that is written most often. The plan still names what is made;
+    the record of how it was judged is not needed."""
     (source / "summary.json").unlink()
-    for name in ("snapshot.json", "realization.json"):
+    for name in ("snapshot.json", "realization.json", *(["summary.json"] if ended else [])):
         (source / name).write_bytes(bytes(400))
     built = [w["id"] for w in json.loads((source / "workflows.json").read_text(encoding="utf-8")) if w["status"] == "done"]
     follow = new_run()
@@ -604,7 +606,7 @@ def test_a_source_without_its_charter_or_workflows_is_refused(j2, source, new_ru
     assert refused(new_run(), source) == reason
 
 
-@pytest.mark.parametrize("name", ["goal.json", "workflows.json", "summary.json", "sections.json"])
+@pytest.mark.parametrize("name", ["goal.json", "workflows.json", "sections.json"])
 def test_an_unreadable_file_is_refused(j2, source, new_run, name):
     (source / name).write_text("{not json")
     assert refused(new_run(), source) == f"{name} cannot be read"

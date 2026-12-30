@@ -262,9 +262,8 @@ def _ending(src: Path, chat: list, shown: dict) -> dict:
     """How the run ended, as its `summary.json` has it. A run whose process was ended hard (a power cut, a restart of Windows by itself) wrote none; if it had gone on from
     an earlier run, the summary beside it may be that one's (runs from before D896 copied it). Then what the run showed last and its chat stand in for it. Nothing is written into the old folder."""
     cut_off = shown.get("status") == "running" or bool(shown.get("paused"))
-    if (src / "summary.json").is_file() and not cut_off:
-        return _json(src, "summary.json", "summary.json cannot be read", dict)
-    return {"status": "crashed", "outcome": "Crashed: the app was closed while it ran.", "output_type": shown.get("output"),
+    told = {} if cut_off else _known(src, "summary.json")
+    return told or {"status": "crashed", "outcome": "Crashed: the app was closed while it ran.", "output_type": shown.get("output"),
             "budget": {"used": shown.get("spent"), "granted": shown.get("budget")}, "ai_calls": shown.get("calls"),
             "cycles": shown.get("cycle"), "site_versions": shown.get("versions"), "questions_to_user": _answered(chat)}
 
