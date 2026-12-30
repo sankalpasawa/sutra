@@ -459,9 +459,9 @@ def test_the_time_of_a_task_is_the_time_at_work_without_the_waits(rig, settings)
     folder = settings.data_dir / home / "runs" / run_id
     folder.mkdir(parents=True)
     events = [{"t": "run.started", "at": "2026-12-01T10:00:00Z"}, {"t": "node", "fn": "identity", "status": "waiting_on_you", "at": "2026-12-01T10:01:00Z"},
-              {"t": "node", "fn": "identity", "status": "working", "at": "2026-12-01T10:31:00Z"}, {"t": "run.ended", "at": "2026-12-01T10:35:00Z"}]
+              {"t": "node", "fn": "identity", "status": "working", "at": "2026-12-01T10:31:00Z"}, {"t": "run.ended", "at": "2026-12-01T10:35:02Z"}]
     (folder / "events.jsonl").write_text("\n".join(json.dumps(e) for e in events), encoding="utf-8")
-    assert work.items()[0]["minutes"] == 5.0                                                                             # 35 minutes, 30 of them the owner's
+    assert work.items()[0]["minutes"] == 5.033  # 35 minutes, 30 of them the owner's
 
 
 # ---- the length and the cost of a task are those of its run report (D896) --------------------------------------------------------------

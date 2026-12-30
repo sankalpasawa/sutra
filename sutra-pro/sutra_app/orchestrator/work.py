@@ -196,7 +196,7 @@ class WorkService:
                 r["began"], r["last"] = began, last if r["ended_at"] is not None else None
                 spent_usd[r["id"]] = self._cost(folder, spent_usd.get(r["id"]))
                 worked = self.files.worked(folder, now if r["ended_at"] is None else None)
-                r["minutes"] = None if worked is None else round(worked / 60, 1)
+                r["minutes"] = None if worked is None else round(worked / 60, 3)
                 r["open"] = self.files.open_points(folder) if r["status"] == "done_with_open_items" else 0
         return [{"kind": r["kind"], "id": r["id"], "title": r["title"], "request": r["request"][:REQUEST_CHARS], "status": r["status"], "status_word": STATUS_WORDS.get(r["status"], r["status"]), "team": r["team"],
                  **({"dept": r["dept"], "archived": r["archived"], "deleted": r["deleted"], "minutes": r.get("minutes")} if r["kind"] == "task" else {"minutes": project_minutes(conn, r["id"], int(self.clock.now()))}), "created_at": iso_z(r["created_at"]),
