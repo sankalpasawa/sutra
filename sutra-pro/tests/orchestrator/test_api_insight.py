@@ -63,11 +63,16 @@ def test_a_change_that_is_not_waiting_any_more_has_no_impact_to_say(client, buil
     assert (out.status, out.lines, out.notes) == ("applied", [], [])
 
 
-def test_a_pending_change_the_chart_moved_on_from_says_so(client, built):
+def test_a_pending_change_is_told_on_the_chart_as_it_is_now(client, built):
+    """D896: a chart that changed elsewhere takes nothing from a question; one that lost what the question is about does."""
     pending = built.apply(merge_op("quotes", "leads"))
-    built.apply(rename_op("menu", name="Dishes"))
+    built.apply(rename_op("quotes", name="Offers"))
     out = ChangeImpactOut.model_validate(client.get(f"/api/chart/changes/{pending.id}/impact").json())
-    assert out.lines == [] and out.notes == ["The chart changed since you were asked: a yes would be refused"]
+    assert any("becomes read-only history under Offers" in line for line in out.lines) and out.notes == []
+    other = built.apply(merge_op("menu", "leads"))
+    assert built.chart.decide(other.id, True).status == "applied"
+    out = ChangeImpactOut.model_validate(client.get(f"/api/chart/changes/{pending.id}/impact").json())
+    assert out.lines == [] and len(out.notes) == 1 and out.notes[0].startswith("A yes would be refused now: ")
 
 
 def test_an_unknown_change_is_404_and_a_malformed_id_is_422(client):

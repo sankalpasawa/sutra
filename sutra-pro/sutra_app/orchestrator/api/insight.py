@@ -13,7 +13,7 @@ existing chat search's rows (`ChatSearch`, at most 8), shown by the page as a se
 from fastapi import APIRouter, Path, Query, Request
 
 from sutra_app.orchestrator.api.deps import RedactedJSONResponse, services_of
-from sutra_app.orchestrator.chart import ChartStore
+from sutra_app.orchestrator.chart import ChartStore, on_head
 from sutra_app.orchestrator.chart_health import ChartHealth
 from sutra_app.orchestrator.chat_v2 import ChatSearch
 from sutra_app.orchestrator.db import run_blocking
@@ -50,7 +50,8 @@ def build_router() -> APIRouter:
             stored = store.record(change_id)
             if stored.out.status != "pending_approval" or stored.change is None:
                 return ChangeImpactOut(change_id=change_id, status=stored.out.status)
-            impact = ReorgPreview(services_of(request).db).describe(stored.change.model, store.head().model)
+            head = store.head().model
+            impact = ReorgPreview(services_of(request).db).describe(on_head(stored.change, head).model, head)
             return ChangeImpactOut(change_id=change_id, status=stored.out.status, lines=impact.lines, notes=impact.notes)
 
         return _json(request, (await run_blocking(read)).model_dump(mode="json"))

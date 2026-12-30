@@ -424,12 +424,54 @@ def test_the_route_decision_finishes_the_request_like_a_yes(renv):
         renv.go(lambda: renv.runner.decide(pending.id, True))
 
 
-def test_yes_after_the_chart_moved_is_refused_with_the_reason(renv):
+def test_a_yes_still_does_it_when_the_chart_changed_elsewhere_in_the_meantime(renv):
+    """D896: a team that was added while the question waited took the yes away: it was refused with a line in this chat, and every page said that it was done."""
     merge_request(renv)
     renv.env.apply(add_dept_op("Zed"))
     renv.say("yes")
-    assert renv.sutra()[-1] == ("text", "I did not change anything: The chart changed since you were asked, so nothing was changed.")
-    assert renv.chart.head().model.node("leads") is not None and renv.chart.pending() == []
+    head = renv.chart.head().model
+    assert head.node("leads") is None and any(n.name == "Zed" for n in head.nodes) and renv.chart.pending() == []
+    assert renv.sutra()[-2:] == [("text", "I merged Leads into Quotes."), ("card", "chart_change")]
+    card = renv.cards("chart_change")[-1]
+    assert [(a.id, a.name, a.into_name) for a in card.archived] == [("leads", "Leads", "Quotes")] and card.added == []      # what this yes did, not what else happened
+
+
+def test_a_yes_to_what_does_not_fit_any_more_is_refused_with_the_reason(renv):
+    from factories_org import merge_op
+    merge_request(renv)
+    other = renv.env.apply(merge_op("menu", "leads"))
+    assert renv.chart.decide(other.id, True).status == "applied"                       # Leads is gone by another way
+    renv.say("yes")
+    kind, said = renv.sutra()[-1]
+    assert kind == "text" and said.startswith("I did not change anything: ") and "leads" in said and renv.chart.pending() == []
+
+
+def test_an_answer_that_waits_for_its_turn_is_an_answer_and_one_whose_turn_failed_can_be_given_again(renv):
+    """D896: the company's chat was busy with another request, so the question came back on Attention as if nobody had answered; and an answer that the app lost when it closed could never be given again."""
+    merge_request(renv)
+    [card_id] = [n.message_id for n in renv.chats.needs_you()]
+    yes = ChatChoice(message_id=card_id, option="yes")
+
+    async def busy():
+        gate = asyncio.Event()
+
+        async def slow(call):
+            await gate.wait()
+            return decide("smalltalk", "none", reuse=())
+        renv.connector.push(slow)
+        await renv.runner.post_user_message(ORG, "something else first")
+        assert (await renv.runner.post_user_message(ORG, "Yes", yes)).turn == "queued"
+        seen = renv.chats.needs_you(), renv.chats.needs_you_count()
+        with pytest.raises(AlreadyDecided):
+            await renv.runner.post_user_message(ORG, "Yes", yes)
+        await renv.runner.close()                                                       # the app closes before the turn of the answer
+        gate.set()
+        return seen
+    assert renv.run(busy()) == ([], 0) and renv.chart.pending()
+    renv.runner.recover()
+    assert [n.message_id for n in renv.chats.needs_you()] == [card_id] and renv.chats.needs_you_count() == 1
+    renv.say("Yes", choice=yes)
+    assert renv.chart.head().model.node("leads") is None and renv.chats.needs_you() == []
 
 
 def add_dept_op(name):

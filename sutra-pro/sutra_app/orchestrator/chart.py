@@ -48,7 +48,7 @@ from sutra_app.orchestrator.nodes import ensure_node, node_init
 from sutra_app.orchestrator.records import ChatMessage, ChatSession
 from sutra_app.orchestrator.textutil import one_line_title
 
-__all__ = ["ChartStore", "ChangeFailed", "StoredChange", "ACTORS", "BOOTSTRAP_SUMMARY", "BOOTSTRAP_REASON", "GREETING", "TITLE_CHARS"]
+__all__ = ["ChartStore", "ChangeFailed", "StoredChange", "on_head", "ACTORS", "BOOTSTRAP_SUMMARY", "BOOTSTRAP_REASON", "GREETING", "TITLE_CHARS"]
 
 log = logging.getLogger(__name__)
 ACTORS = ("chat_agent", "user", "system")
@@ -268,7 +268,7 @@ class ChartStore:
 
     def decide(self, change_id: str, approve: bool, *, names: dict[str, str] | None = None) -> ChangeResult:
         """Answer a pending approval. No: the row becomes `rejected`. Yes: the stored change is checked again against the live
-        chart; if it now fails (including a chart that moved on) the row becomes `rejected` with the reasons, else it is applied.
+        chart (`on_head`); if it does not fit that one the row becomes `rejected` with the reasons, else it is applied.
         A change that was decided already raises `AlreadyDecided` carrying the first result, so a double click is harmless.
         `names` (D427) maps an added team's ref to the name the owner gave it: the stored change is applied under those names, and judged as
         the owner's (no similar-name rule)."""
@@ -290,10 +290,9 @@ class ChartStore:
                     change = _renamed(change, names)
                     rules_actor = "user"
                 head = self._head_in(tx.conn)
+                change = on_head(change, head.model)
                 found, _ = self._violations(tx.conn, change.model, head.model, actor=rules_actor)
                 if found:
-                    if any(v.code == "stale_base" for v in found):
-                        found = [violation("", "stale_base", "The chart changed since you were asked, so nothing was changed.")]
                     return self._reject(tx, existing, found, lists)
                 ctx = ChangeContext(session_id=existing["session_id"] or "cs_org", message_id=existing["message_id"],
                                     request_id=existing["task_id"], request_title=existing["task_title"])
@@ -717,6 +716,13 @@ def _stored_of(row: sqlite3.Row) -> StoredChange:
         out=_out_of(row), change=GATE.check("chart_change", row["body"]) if is_change else None,
         plan=json.loads(row["plan_json"]) if row["plan_json"] else None, violations=json.loads(row["violations"]) if row["violations"] else [],
         session_id=row["session_id"], message_id=row["message_id"])
+
+
+def on_head(change: Checked, chart: OrgChart) -> Checked:
+    """A change that waited for its yes, asked of the chart as it is now (D896). Its ops name what they do, so what changed elsewhere in the meantime takes nothing from it; whether it still
+    fits is for the rules, which judge it on this chart."""
+    model = change.model
+    return change if model.base_revision == chart.revision else GATE.check("chart_change", model.evolve(base_revision=chart.revision))
 
 
 def _renamed(change: Checked, names: dict[str, str]) -> Checked:

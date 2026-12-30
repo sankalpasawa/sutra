@@ -405,12 +405,24 @@ def test_a_decision_on_an_unknown_change_is_not_found(built):
         built.chart.decide("chg-0999", True)
 
 
-def test_a_yes_after_the_chart_moved_on_rejects_with_the_reason(built):
+def test_a_yes_after_the_chart_changed_elsewhere_is_done_on_the_chart_as_it_is(built):
+    """D896: what was asked still fits, so the yes does it, and what changed in the meantime stays."""
     pending = built.apply(merge_op("quotes", "leads"))
     built.apply(rename_op("web", name="Web Studio"))
+    before = built.chart.head().model.revision
     result = built.chart.decide(pending.id, True)
-    assert result.status == "rejected" and built.graph.get("leads") is not None
-    assert "changed since" in built.chart.record(pending.id).violations[0]["message"]
+    head = built.chart.head().model
+    assert result.status == "applied" and result.revision == head.revision == before + 1
+    assert head.node("leads") is None and head.node("web").name == "Web Studio"
+
+
+def test_a_yes_to_what_the_chart_has_lost_rejects_with_the_reason(built):
+    pending, other = built.apply(merge_op("quotes", "leads")), built.apply(merge_op("menu", "leads"))
+    assert built.chart.decide(other.id, True).status == "applied"
+    sha = built.chart.head().sha256
+    assert built.chart.decide(pending.id, True).status == "rejected" and built.chart.head().sha256 == sha
+    [reason] = built.chart.record(pending.id).violations
+    assert reason["code"] != "stale_base" and "leads" in reason["message"]
 
 
 def test_a_yes_when_a_task_now_holds_the_division_rejects_with_busy(built):

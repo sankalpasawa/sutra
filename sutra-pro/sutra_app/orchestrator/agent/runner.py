@@ -267,7 +267,7 @@ class TurnRunner:
             if change.out.status != "pending_approval":
                 raise AlreadyDecided(_result_of_out(change.out))
             return _Resolved(_Pick("approval", change_id=card["change_id"], approve=option["id"] == YES), option["label"])
-        if conn.execute("SELECT 1 FROM chat_messages WHERE session_id = ? AND src_ref = ?", (ORG, f"choice:{choice.message_id}")).fetchone():
+        if conn.execute("SELECT 1 FROM chat_messages WHERE session_id = ? AND src_ref = ? AND state != 'error'", (ORG, f"choice:{choice.message_id}")).fetchone():
             raise AlreadyDecided(None)
         offered = suggest.parse_ref(row["src_ref"])
         if offered is not None:                                    # a practice suggestion after an add (GAP2 rules-notes): Yes or No
@@ -283,6 +283,8 @@ class TurnRunner:
                          output: str | None = None, team_id: str | None = None) -> int:
         with self.db.tx() as tx:
             src = f"choice:{choice.message_id}" if choice is not None else f"{PROJECT_SRC}{client_id}" if client_id else None
+            if choice is not None:      # an answer whose turn failed (the app closed in the middle of it) did not count: the question can be answered again (D896)
+                tx.conn.execute("UPDATE chat_messages SET src_ref = NULL WHERE session_id = ? AND src_ref = ? AND state = 'error'", (ORG, src))
             posted = self._post(tx, kind="text", text=text, role="user", who="user", state="pending", src_ref=src)
             if posted is None:
                 raise AlreadyDecided(None)
@@ -719,9 +721,9 @@ class TurnRunner:
         return _Applied(result, before, after)
 
     def _applied_of(self, change: Checked, result: ChangeResult) -> _Applied:
-        """The chart before and after an approved change (the revision it was based on, and the head)."""
+        """The chart before and after an approved change (the revision before the one it made, and the head)."""
         conn = self.db.conn()
-        row = conn.execute("SELECT body FROM org_charts WHERE revision = ?", (change.model.base_revision,)).fetchone()
+        row = conn.execute("SELECT body FROM org_charts WHERE revision = ?", ((result.revision or 0) - 1,)).fetchone()
         before = GATE.check("org_chart", row["body"]).model if row is not None else self.chart.head().model
         return _Applied(result, before, self.chart.head().model)
 

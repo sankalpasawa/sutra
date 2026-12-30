@@ -39,6 +39,7 @@ __all__ = [
 # D296 (a closed laptop is a refusal), designed now and built in MAN-7 and MAN-8: the words a node is cancelled with, and the audit actions, so that every package uses the same ones.
 GATE_REFUSED_SLEEP = "the computer went to sleep before you answered"
 GATE_REFUSED_CLOSED = "Sutra was closed before you answered"
+GATE_REFUSED_TIME = "not approved: the question ran out of time"
 GATE_REFUSED_ACTION = "gate.refused"          # one row per open gate of the project, reason = one of the two sentences above, decision = deny, actor = system
 PROJECT_STOPPED_ACTION = "project.stopped"    # one row when the project is stopped because of it
 AUDIT_ACTORS = ("conductor", "gatekeeper", "node", "owner", "system")

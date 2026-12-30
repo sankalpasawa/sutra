@@ -774,6 +774,9 @@ class NeedsYouApproval(Value):
     approval_id: ApprovalId
     about: Annotated[str, StringConstraints(max_length=40)] = ""
     item: Annotated[str, StringConstraints(max_length=40)] = ""
+    step: Name = ""                         # the team of the step that asks; empty when the question is about the whole project (D896)
+    until: Iso                              # without an answer until then it is a no (D296), and the whole project stops ...
+    late: bool = False                      # ... unless this is set: then only the steps that need it are left out
 
 
 class NeedsYouOut(Value):

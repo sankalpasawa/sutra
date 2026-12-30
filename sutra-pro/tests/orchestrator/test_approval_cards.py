@@ -40,6 +40,19 @@ def test_an_open_question_makes_one_card_and_one_needs_you_item_and_an_answer_cl
     assert len(cards(rig)) == 1
 
 
+def test_the_row_says_which_step_asks_and_until_when_and_whether_the_whole_project_hangs_on_it(rig):
+    """D896: Attention named only the project, and not that no answer is a no."""
+    reservation, tasks = asking(rig)
+    [approval] = rig.store.approvals(reservation.project_id)
+    [item] = rig.t.chats.needs_you()
+    assert item.approval.step == "Sales" and item.approval.until == json.loads(cards(rig)[0]["card_json"])["expires_at"] and item.approval.late is False
+    with rig.t.db.tx() as tx:
+        tx.conn.execute("UPDATE approvals SET request_json = json_set(request_json, '$.late', 1) WHERE id = ?", (approval.id,))
+        tx.conn.execute("UPDATE chat_messages SET card_json = json_set(card_json, '$.node_id', '') WHERE id = ?", (item.message_id,))
+    [item] = rig.t.chats.needs_you()
+    assert item.approval.step == "" and item.approval.late is True
+
+
 def test_needs_you_changed_is_sent_when_a_question_opens_and_when_it_ends(rig):
     before = len(rig.t.env.events.events)
     reservation, tasks = asking(rig)

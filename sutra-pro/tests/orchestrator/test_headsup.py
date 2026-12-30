@@ -14,6 +14,7 @@ from sutra_app.orchestrator.api import chat as chat_api
 from sutra_app.orchestrator.api.deps import install_error_handlers, redacted_response_class
 from sutra_app.orchestrator.chats import ChatStore
 from sutra_app.orchestrator.headsup import QUIET_AFTER_S, STOP_KEY, WINDOW_S, HeadsUp, HeadsUpOut
+from sutra_app.orchestrator.nodes_store import GATE_REFUSED_CLOSED, GATE_REFUSED_SLEEP, GATE_REFUSED_TIME
 from sutra_app.orchestrator.redact import Redactor
 from sutra_app.orchestrator.services import Services
 from sutra_app.orchestrator.testing import FakeClock
@@ -210,6 +211,22 @@ def test_a_step_of_a_stopped_project_is_not_listed_with_try_again_whoever_stoppe
         world.sql("DELETE FROM agent_nodes")
         world.sql("DELETE FROM projects")
         world.sql("DELETE FROM tasks")
+
+
+def test_a_project_that_ended_because_nobody_answered_in_time_is_told_for_a_day(db, clock):
+    """D896: its steps were cancelled before they began, so nothing on Attention said that the project was gone."""
+    world = World(db, clock)
+    task = put(world, 15, "web", "cancelled", ended=NOW - HOUR, outcome=GATE_REFUSED_SLEEP)
+    crash = put(world, 16, "sales", "crashed", ended=NOW - 2 * HOUR, outcome="The team stopped unexpectedly.")
+    _step_of(world, task, "stopped")
+    for why, words in ((GATE_REFUSED_SLEEP, GATE_REFUSED_SLEEP), (GATE_REFUSED_CLOSED, GATE_REFUSED_CLOSED), (GATE_REFUSED_TIME, "the question ran out of time")):
+        world.sql("UPDATE projects SET ended_at = ?, stop_reason = ?", NOW - HOUR, why)
+        first, second = HeadsUp(db, nodes=True).items(NOW)
+        assert (first.kind, first.project_id, first.task_id, first.dept_name, first.outcome, first.retry) == ("problem", "prj_0123456789ab", task, "A project", why, False)
+        assert first.text == f'"A project" was stopped: {words}' and second.task_id == crash
+    assert [i.task_id for i in HeadsUp(db, nodes=True).items(NOW + 24 * HOUR)] == [] and [i.task_id for i in HeadsUp(db).items(NOW)] == [crash]
+    world.sql("UPDATE projects SET stop_reason = 'stopped by you'")
+    assert [i.task_id for i in HeadsUp(db, nodes=True).items(NOW)] == [crash], "the owner knows: they pressed Stop"
 
 
 def test_a_step_of_a_project_that_still_runs_keeps_its_row(db, clock):

@@ -31,7 +31,7 @@ from sutra_app.engine import llm
 from sutra_app.orchestrator.models import PROJECT_FINAL, ProjectOut
 from sutra_app.orchestrator.stopwords import plain_cap
 from sutra_app.syspermissions import is_permission_failure
-from sutra_app.orchestrator.nodes_store import GATE_REFUSED_ACTION, GATE_REFUSED_CLOSED, GATE_REFUSED_SLEEP, PROJECT_STOPPED_ACTION, NodeBlockError, node_block_of
+from sutra_app.orchestrator.nodes_store import GATE_REFUSED_ACTION, GATE_REFUSED_CLOSED, GATE_REFUSED_SLEEP, GATE_REFUSED_TIME, PROJECT_STOPPED_ACTION, NodeBlockError, node_block_of
 
 log = logging.getLogger(__name__)
 NODE_FINAL = ("done", "failed", "cancelled")
@@ -840,7 +840,7 @@ class Conductor:
                     for approval in ran_out:
                         self.store.audit(tx, actor="system", action=GATE_REFUSED_ACTION, project_id=project["id"], node_id=approval.node_id or None, tier=approval.tier, decision="deny",
                                          reason="the question ran out of time", ref=approval.id)
-                    reason = "not approved: the question ran out of time"
+                    reason = GATE_REFUSED_TIME
                 elif slept and tx.conn.execute("SELECT 1 FROM approvals WHERE project_id = ? AND status = 'open' AND request_json NOT LIKE '%\"late\":1%'", (project["id"],)).fetchone() is not None:
                     reason = GATE_REFUSED_SLEEP
                 elif project["status"] == "awaiting_approval" and tx.conn.execute("SELECT 1 FROM approvals WHERE project_id = ? AND status = 'open'", (project["id"],)).fetchone() is None:

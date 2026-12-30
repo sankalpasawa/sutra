@@ -51,6 +51,8 @@ STEER_REF = "steer:"            # the src_ref prefix of the owner's note to an a
 # A message in a session of a project the owner deleted (`departments.hidden_at`, D426): it waits for nobody, so it is not Needs you.
 _NOT_DELETED = " AND m.session_id NOT IN (SELECT id FROM chat_sessions WHERE node_id IN (SELECT id FROM departments WHERE hidden_at IS NOT NULL))"
 # A question waits for the owner while the run that asked it does. When that run is over nobody waits, and an answer would be a new run (D896).
+# a yes or no to a change of the chart that waits for its turn in the company's chat is an answer; when that turn fails the question is there again (D896)
+_NO_ANSWER_WAITS = " AND NOT EXISTS (SELECT 1 FROM chat_messages c WHERE c.session_id = m.session_id AND c.src_ref = 'choice:' || m.id AND c.state = 'pending')"
 STILL_ASKED = " AND (m.task_id IS NULL OR m.task_id IN (SELECT id FROM tasks WHERE status IN ('starting','running','waiting_user')))"
 ASK_REF = "ask:"                # the src_ref prefix of the owner's question to a function and of its answer (agent_ask.py); the tail says which: `ask:<id>`, `ask:<id>:records`, `ask:<id>:model`
 # A question is answered by the owner line stored in its `answered_by`. An approval or choice card has no stored value: pressing one of its buttons
@@ -440,17 +442,20 @@ class ChatStore:
         for r in conn.execute(
                 "SELECT m.id, m.session_id, m.card_json, m.at FROM chat_messages m WHERE m.kind = 'card'"
                 " AND json_extract(m.card_json, '$.type') = 'approval' AND json_extract(m.card_json, '$.change_id') IN"
-                " (SELECT id FROM chart_changes WHERE status = 'pending_approval') ORDER BY m.id"):
+                " (SELECT id FROM chart_changes WHERE status = 'pending_approval')" + _NO_ANSWER_WAITS + " ORDER BY m.id"):
             card = json.loads(r["card_json"])
             out.append(NeedsYouOut(
                 message_id=r["id"], session_id=r["session_id"], kind="approval", text=card["question"],
                 options=[o["label"] for o in card["options"]], asked_at=iso_z(r["at"]), change_id=card["change_id"],
                 adds=card.get("adds") or [], **age(r["at"])))
-        for r in conn.execute("SELECT m.id, m.session_id, m.card_json, m.at, p.title FROM chat_messages m LEFT JOIN projects p ON p.id = json_extract(m.card_json, '$.project_id')"
+        for r in conn.execute("SELECT m.id, m.session_id, m.card_json, m.at, p.title, o.name AS step, json_extract(a.request_json, '$.late') AS late FROM chat_messages m"
+                              " LEFT JOIN projects p ON p.id = json_extract(m.card_json, '$.project_id') LEFT JOIN approvals a ON a.id = json_extract(m.card_json, '$.approval_id')"
+                              " LEFT JOIN agent_nodes n ON n.id = json_extract(m.card_json, '$.node_id') LEFT JOIN tasks t ON t.id = n.task_id LEFT JOIN org_nodes o ON o.id = t.dept_id"
                               " WHERE m.kind = 'card' AND json_extract(m.card_json, '$.type') = 'node_approval' AND m.answered_by IS NULL" + _NOT_DELETED + " ORDER BY m.id"):                     # the open questions of a multi-agent project (D317); no such row exists while SUTRA_NODES_V1 is off
             card = json.loads(r["card_json"])
             out.append(NeedsYouOut(message_id=r["id"], session_id=r["session_id"], kind="node_approval", text=card["question"], options=[str(o) for o in card["options"]],
-                                   approval=NeedsYouApproval(project_id=card["project_id"], title=(r["title"] or "")[:200], approval_id=card["approval_id"], about=card["kind"], item=card.get("item", "")),
+                                   approval=NeedsYouApproval(project_id=card["project_id"], title=(r["title"] or "")[:200], approval_id=card["approval_id"], about=card["kind"], item=card.get("item", ""),
+                                                             step=r["step"] or "", until=card["expires_at"], late=bool(r["late"])),
                                    asked_at=iso_z(r["at"]), **age(r["at"])))
         return sorted(out, key=lambda item: item.message_id)
 
@@ -468,7 +473,7 @@ class ChatStore:
             " WHERE m.kind = 'question' AND m.answered_by IS NULL AND s.kind = 'department'" + STILL_ASKED + _NOT_DELETED).fetchone()[0]
         approvals = conn.execute(
             "SELECT count(*) FROM chat_messages m WHERE m.kind = 'card' AND json_extract(m.card_json, '$.type') = 'approval'"
-            " AND json_extract(m.card_json, '$.change_id') IN (SELECT id FROM chart_changes WHERE status = 'pending_approval')").fetchone()[0]
+            " AND json_extract(m.card_json, '$.change_id') IN (SELECT id FROM chart_changes WHERE status = 'pending_approval')" + _NO_ANSWER_WAITS).fetchone()[0]
         projects = conn.execute("SELECT count(*) FROM chat_messages m WHERE m.kind = 'card' AND json_extract(m.card_json, '$.type') = 'node_approval' AND m.answered_by IS NULL"
                                 + _NOT_DELETED).fetchone()[0]
         return int(questions + approvals + projects)

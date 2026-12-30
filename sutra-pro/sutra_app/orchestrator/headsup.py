@@ -6,7 +6,9 @@ Three kinds of row, all derived at read time from the `tasks` table (nothing is 
 
     problem    a task that crashed, or stopped without the owner asking, in the last 24 h, and that nothing newer has replaced: no
                retry of it (`parent_task_id`) and no later task of that team (a follow-up the owner wrote supersedes it). It offers
-               Try again (the existing POST /api/tasks/{id}/retry) and it counts on the badge.
+               Try again (the existing POST /api/tasks/{id}/retry) and it counts on the badge. A project that ended because its question
+               had no answer in time is one too (D896): its steps were cancelled, not stopped, so no task tells it. Its row bears the
+               project's title in the place of a team, and the first of its steps.
     quiet      a task starting or running whose last sign of life (`last_event_at`) is 10 minutes old or more. Computed, so it clears
                itself the moment the team writes again. Never counted.
     finished   a task done, or done with open items, in the last 24 h: a quiet FYI row. Done with open items offers Try again while
@@ -27,7 +29,7 @@ from sutra_app.library.types import clip
 from sutra_app.orchestrator.chats import trailing_options
 from sutra_app.orchestrator.db import Database
 from sutra_app.orchestrator.ids import iso_z
-from sutra_app.orchestrator.nodes_store import is_node_task, project_of_task
+from sutra_app.orchestrator.nodes_store import GATE_REFUSED_CLOSED, GATE_REFUSED_SLEEP, GATE_REFUSED_TIME, is_node_task, project_of_task
 from sutra_app.orchestrator.models import Count, Iso, Name, NodeId, TaskId, TaskStatus
 from sutra_app.orchestrator.waiting import age_words
 
@@ -101,7 +103,23 @@ class HeadsUp:
                 if item is None:
                     continue
                 {"problem": problems, "quiet": quiet, "finished": finished}[item.kind].append(item)
+            if self.nodes:
+                problems = sorted([*problems, *self._unanswered(conn, int(now))], key=lambda item: item.since_s)
         return problems + quiet + finished[:MAX_FINISHED]
+
+    @staticmethod
+    def _unanswered(conn: sqlite3.Connection, now: int) -> list[HeadsUpOut]:
+        rows = conn.execute(
+            "SELECT p.id, p.title, p.ended_at, p.stop_reason, t.id AS task, t.dept_id, t.status, min(n.rowid) FROM projects p JOIN agent_nodes n ON n.project_id = p.id"
+            " JOIN tasks t ON t.id = n.task_id WHERE p.status = 'stopped' AND p.ended_at >= ? AND p.stop_reason IN (?,?,?) GROUP BY p.id",
+            (now - WINDOW_S, GATE_REFUSED_SLEEP, GATE_REFUSED_CLOSED, GATE_REFUSED_TIME)).fetchall()
+        out = []
+        for r in rows:
+            title, why = _one_line(r["title"], 200) or "A project", _one_line(r["stop_reason"], 300)
+            out.append(HeadsUpOut(kind="problem", tone="stop", task_id=r["task"], dept_id=r["dept_id"], dept_name=title, title=title, status=r["status"],
+                                  text=f'"{title}" was stopped: {why.removeprefix("not approved: ")}', outcome=why, at=iso_z(r["ended_at"]),
+                                  since_s=max(0, now - int(r["ended_at"])), project_id=r["id"]))
+        return out
 
     @staticmethod
     def _replaced(conn: sqlite3.Connection, r: sqlite3.Row) -> bool:
