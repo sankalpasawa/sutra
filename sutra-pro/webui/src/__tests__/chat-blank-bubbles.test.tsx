@@ -174,11 +174,14 @@ describe('the live turn: one line that says it is working, and a finished agent 
 
   it('19. chat.partial {done:true, delta:""} clears the live turn and the Stop button goes', async () => {
     const root = await mount([])
+    expect(root.querySelector('.ch-scroll')).not.toHaveClass('low')
     partial({ who: 'Audit', delta: 'Working on it', reset: true })
     expect(await screen.findByRole('button', { name: 'Stop the answer' })).toBeInTheDocument()
     partial({ who: 'Audit', delta: '', reset: true, done: true })
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Stop the answer' })).toBeNull())
     expect(root.querySelector('[aria-live]')).toBeNull()
+    // the newest words stay over the message box when the answer is whole
+    expect(root.querySelector('.ch-scroll')).toHaveClass('low')
   })
 
   it('"Stop the answer" asks the server to stop this chat, once', async () => {

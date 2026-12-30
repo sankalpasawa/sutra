@@ -188,7 +188,7 @@ export function Composer({
           </>
         )}
         {replying && text.trim() === '' ? (
-          <button type="button" className="iconbtn ch-send" aria-label="Stop the answer" title="Stop the answer" onClick={onStop}>
+          <button type="button" className="iconbtn ch-send ch-stop" aria-label="Stop the answer" title="Stop the answer" onClick={onStop}>
             <Icon name="stop" size={14} />
           </button>
         ) : (

@@ -33,7 +33,7 @@ function MainAction(): ReactElement | null {
   const on = useGoOn(), wide = useWide()
   if (run)
     return (
-      <LinkButton to={teamRoute(deptId)} icon="back">
+      <LinkButton to={teamRoute(deptId)} icon="back" className="run-past">
         Back to now
       </LinkButton>
     )

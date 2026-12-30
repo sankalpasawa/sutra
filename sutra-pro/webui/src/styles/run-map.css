@@ -19,9 +19,9 @@
 .rm-you:hover > i { background: var(--sel); }
 .rm-you > .n { padding: 0 6px; margin: 0 -6px; background: var(--bg); }
 .rm-job { top: 0; height: 40px; margin-left: -20px; padding: 0 7px; border-radius: var(--radius); display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; white-space: nowrap; }
-.rm-job > .face { opacity: 0.72; }
+/* at rest only the colour is weaker: the eyes stay black */
+.rm-job:not([data-on], :hover, :focus-visible) .face-head > path { opacity: 0.72; }
 .rm-job > .n { padding: 0 6px; margin: 0 -6px; border-radius: 6px; opacity: 0; pointer-events: none; }
-.rm-job:is([data-on], :hover, :focus-visible) > .face { opacity: 1; }
 .rm-job:is([data-on], :hover, :focus-visible) > .n { opacity: 1; }
 .rm-job[data-on='asks']::after { content: ''; position: absolute; left: 28px; top: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--warn); box-shadow: 0 0 0 2px var(--bg); }
 
@@ -53,7 +53,8 @@
 .rm-head { flex: none; display: flex; align-items: flex-start; gap: 10px; text-align: left; }
 .rm-head b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 16px; line-height: 22px; font-weight: 600; overflow-wrap: anywhere; }
 .rm-head .s { display: block; margin-top: 2px; font-size: 14px; line-height: 20px; color: var(--fg2); }
-.rm-head > .face { margin: -4px -4px 0 -6px; }
+/* a face that moves has empty room around it */
+.rm-head > .rm-mover { flex: none; margin: -4px -4px 0 -6px; }
 .rm-rows { list-style: none; margin: 0 -8px; padding: 6px 0 0; min-height: 0; overflow-y: auto; position: relative; }
 .rm-rows::before { content: ''; position: absolute; left: 8px; right: 8px; top: 0; border-top: 1px solid var(--border); }
 .rm-row,

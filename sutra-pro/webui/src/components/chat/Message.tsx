@@ -123,7 +123,11 @@ const Question = ({ asked, flows }: { asked: Asked; flows?: FlowNames }): ReactE
         </li>
       ))}
     </ul>}
-    {asked.said && <p className="k-wrap">You answered: “{asked.said}”</p>}
+    {asked.said && (
+      <ClampText text={asked.said} className="k-wrap">
+        You answered: “{asked.said}”
+      </ClampText>
+    )}
   </>
 )
 

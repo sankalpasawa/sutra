@@ -66,7 +66,9 @@ describe('the frame', () => {
 
   it('says that the page is only here, and which part is newest', async () => {
     boot({ flows: [flow('W-1', { name: 'Top of the page' }), flow('W-2', { name: 'Menu' })], state: { status: 'running', call_log: [call(1, 'W-1', '09:10:00', 60), call(2, 'W-2', '09:20:00', 60)] } })
-    expect(screen.getByText(/on this computer only/)).toHaveTextContent('Newest: W2 Menu')
+    expect(screen.getByText(/on this computer only/).parentElement).toHaveTextContent(/^on this computer only\. Newest: W2 Menu, .+$/)
+    // where the line is too long the name gives way, and not the time after it
+    expect(screen.getByTitle('W2 Menu')).toHaveClass('pf-name')
     await waitFor(() => expect(reads()).toEqual([SOURCE]))
   })
 
@@ -107,8 +109,12 @@ describe('asking for a change', () => {
     ['has no parts to name', () => text('<html><body><p>Just words</p></body></html>')],
     ['cannot be read', () => errorEnvelope(404, 'not_found', 'no such file')],
   ])('a page that %s can still be asked about as a whole', async (_, source) => {
-    boot({}, source)
-    expect(await parts()).toEqual(['The whole page'])
+    const page = boot({}, source)
+    await waitFor(() => expect(reads()).toHaveLength(1))
+    await act(async () => new Promise<void>((r) => setTimeout(r, 20)))
+    fireEvent.click(screen.getByRole('button', { name: 'Ask for a change' }))
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(page.went).toEqual([{ side: 'chat', of: '' }])
   })
 
   it('a script in the source of the page never runs and never reaches the app', async () => {

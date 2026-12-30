@@ -27,7 +27,11 @@ export function Band({ frame, nodes, busy, asks, plan, onYou, onJob }: BandProps
   return (
     <div className="rm-band" role="group" aria-label="You and the five functions">
       <span className="rm-bar" style={{ left: band.left, right: band.right }} />
-      <span className="rm-wire" style={{ left: you + 18, width: faces[4]! - you - 18 }} />
+      {/* from one face to the next, with 5 px free before each */}
+      {faces.map((x, i) => {
+        const before = i === 0 ? you : faces[i - 1]!
+        return <span key={x} className="rm-wire" style={{ left: before + 18, width: x - before - 36 }} />
+      })}
       {plan && <span className="rm-flow" style={{ left: from + 18, width: to - from - 36 }} />}
       <button type="button" className="rm-you" data-on={asks ? 'asks' : undefined} style={{ left: you }} onClick={onYou} aria-label={asks ? 'You: a question waits for your answer' : 'You: the chat with the Chief of Staff'} title={asks ? 'A question waits for your answer' : 'You'}>
         <i>

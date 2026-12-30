@@ -30,7 +30,7 @@ export function runsOn(model: string | null | undefined, effort: string | null |
 /** Who a name on the wire is: a job, a builder by number, or '' for nobody we know. */
 export function nameOf(key: string, hands: ReadonlyMap<string, Hand>): string {
   if (isJob(key)) return JOB[key]
-  const face = faceOf(key)
+  const face = faceOf(key.slice(key.indexOf('/') + 1)) // in a project the step stands before the workflow
   if (face === undefined) return ''
   if (face !== 'builder') return JOB[face]
   const no = hands.get(key)?.builder

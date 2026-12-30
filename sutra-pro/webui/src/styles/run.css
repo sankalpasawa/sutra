@@ -7,6 +7,9 @@
 .run-hl h1 { font-size: 26px; line-height: 32px; font-weight: 600; letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .run-hl h1:focus { outline: 0; }
 .run-hl p { margin-top: 5px; font-size: 14px; line-height: 20px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-hl .k-meta { gap: 4px; padding-top: 5px; }
+/* a third line that takes no height, so that nothing under it moves */
+.run-hl .run-since { margin-bottom: -12px; }
 .run-steps { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; gap: 10px; font-size: 12px; line-height: 16px; }
 .run-steps li { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; color: var(--muted); }
 .run-steps li + li::before { content: ''; width: 72px; height: 1px; margin-right: 3px; background: var(--border2); }
@@ -63,6 +66,10 @@
 .run-folder > .k-row { gap: 0; }
 .run-may { flex: none; }
 
+/* an earlier run has a wide button back to now: its name stays, and the way back to all projects stands in the sidebar too */
+@media (max-width: 1100px) {
+  .k-tb:has(.run-past) > .k-row:has(.k-crumb) { display: none; }
+}
 @media (max-width: 900px) {
   .run-steps li + li::before { width: 20px; }
 }
@@ -71,6 +78,7 @@
   .run-hl-top { flex-direction: column; gap: 6px; }
   .run-hl h1, .run-hl p { white-space: normal; }
   .run-hl .k-meta { flex-direction: row; gap: 14px; padding-top: 0; }
+  .run-hl .run-since { margin: 0; }
   /* the five signs, and the name of the step that it stands at */
   .run-steps li:not([data-at='now'], [data-at='done']:last-child) { gap: 0; font-size: 0; }
   .run-steps li + li::before { display: none; }

@@ -114,6 +114,7 @@ describe('how long the team worked, and what it cost', () => {
     mount('/team/web-design', { ...served({ ...fixture, ...cost, chat, status: 'running' }), [REFS]: [{ run_id: RUN, worked_s: 420 }] })
     expect(await screen.findByTitle('How long the team worked since it went on, without the times it waited for you')).toHaveTextContent('7 min')
     expect(screen.getByTitle('What the model calls cost since it went on, and what they may cost')).toBeInTheDocument()
+    expect(screen.getByText('since it went on')).toBeInTheDocument()
   })
 })
 

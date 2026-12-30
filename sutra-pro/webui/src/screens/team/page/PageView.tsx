@@ -80,22 +80,26 @@ function Newest(): ReactElement {
   const last = done.sort((a, b) => hands.get(b.id)!.to! - hands.get(a.id)!.to!)[0]
   const at = last && hands.get(last.id)!.to!, left = nest ? missing(nest, hands) : []
   return (
-    <>
-      on this computer only
+    <span className="pf-line">
+      <span className="pf-where">on this computer only{(left.length > 0 || at) && '. '}</span>
       {left.length > 0 && (
-        <>
-          .{' '}
+        <span>
           <button type="button" className="k-lk blue" title={left.join('\n')} onClick={() => go({ tab: 'plan', at: '' })}>
             {left.length === 1 ? '1 part is' : `${left.length} parts are`} not built yet
           </button>
-        </>
+          {at && '. '}
+        </span>
       )}
       {last && at && (
         <>
-          . Newest: <Wf tag={last.tag} name={last.name} />, {day(at) === 'today' ? `at ${clock(at)}` : day(at)}
+          <span>Newest: </span>
+          <span className="pf-name" title={fullName(last)}>
+            <Wf tag={last.tag} name={last.name} />
+          </span>
+          <span>, {day(at) === 'today' ? `at ${clock(at)}` : day(at)}</span>
         </>
       )}
-    </>
+    </span>
   )
 }
 
@@ -103,10 +107,17 @@ function Newest(): ReactElement {
 function AskForChange({ source }: { source: string }): ReactElement {
   const { ask, archived } = useRun()
   const parts = useMemo(() => parsePageParts(source), [source])
+  const whole = (): void => ask(WHOLE_PAGE_DRAFT)
+  if (parts.length === 0)
+    return (
+      <Button small disabled={archived} onClick={whole}>
+        Ask for a change
+      </Button>
+    )
   return (
     <Menu
       label="What should change?"
-      items={[{ label: 'The whole page', onPick: () => ask(WHOLE_PAGE_DRAFT) }, parts.length > 0 && 'One part of it', ...parts.map((p) => ({ label: p.title, onPick: () => ask(changeDraft(p.title)) }))]}
+      items={[{ label: 'The whole page', onPick: whole }, 'One part of it', ...parts.map((p) => ({ label: p.title, onPick: () => ask(changeDraft(p.title)) }))]}
       trigger={(p) => (
         <Button {...p} small disabled={archived}>
           Ask for a change

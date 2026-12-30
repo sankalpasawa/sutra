@@ -1,6 +1,16 @@
 /* A built page in its sandboxed frame, as a laptop or a phone shows it (components/ui/PageFrame). It is only moved and scaled, never laid out again. */
 .pf { flex: 1; min-width: 0; min-height: 420px; display: flex; flex-direction: column; border: 1px solid var(--border2); border-radius: var(--radius-lg); overflow: hidden; background: var(--card); }
 .pf-bar { flex: none; height: 45px; display: flex; align-items: center; gap: 10px; padding: 0 8px 0 14px; border-bottom: 1px solid var(--border); font-size: 13px; line-height: 18px; color: var(--muted); }
+/* where it is narrow the words before the numbers go first, then the name of the newest part gives way, and its time stays */
+.pf-bar > .k-ell { container-type: inline-size; }
+.pf-line { display: flex; white-space: pre; }
+.pf-line > span { flex: none; }
+.pf-line > .pf-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+@media (min-width: 641px) {
+  @container (max-width: 460px) {
+    .pf-where:not(:last-child) { display: none; }
+  }
+}
 .pf-note { flex: none; padding: 5px 14px; border-bottom: 1px solid var(--border); font-size: 13px; line-height: 18px; color: var(--muted); }
 .pf-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--bg); }
 .pf-device { position: absolute; left: 50%; top: 0; width: var(--w); height: var(--h); transform: translateX(-50%) scale(var(--s)); transform-origin: top center; }
@@ -9,5 +19,6 @@
 @media (max-width: 640px) {
   .pf-bar { height: auto; flex-wrap: wrap; row-gap: 6px; padding-block: 8px; }
   .pf-bar > .k-ell { flex: 1 0 100%; white-space: normal; }
+  .pf-line { display: inline; white-space: normal; }
   .pf-bar > .icon:first-child { display: none; }
 }

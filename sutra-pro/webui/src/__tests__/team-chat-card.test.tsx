@@ -182,6 +182,14 @@ describe('what the record of the run knows better than the chat', () => {
     // a choice that nobody took is a line of words, with no empty ring that could be pressed
     expect([...second.querySelectorAll('li')].map((l) => l.querySelectorAll('svg').length)).toEqual([0, 1])
   })
+  it('a long answer of yours is cut like every other long text, and opens', async () => {
+    const long = Array.from({ length: 20 }, (_, i) => `Line ${i + 1}`).join('\n')
+    open({ chat: [pause(1, question), said(2, 'user', long)] }, chatReads(SID, [wire({ id: 1, session_id: SID, kind: 'question', text: question }), wire({ id: 2, session_id: SID, text: 'A reminder' })]))
+    const answer = await screen.findByText(/^You answered: “Line 1/)
+    expect(answer).toHaveAttribute('data-clamped', 'true')
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }))
+    expect(answer).toHaveAttribute('data-clamped', 'false')
+  })
   it('a run that broke off says what stopped it, once, and offers no press that does nothing', async () => {
     const broke = (id: number, task: string) => wire({ id, session_id: SID, role: 'system', who: 'sutra', kind: 'error', text: 'Something went wrong. Try again.', task_id: task })
     open({}, { ...chatReads(SID, [broke(1, 'tsk_a'), broke(2, 'tsk_b')]), 'GET /api/tasks/tsk_b': { outcome: 'the app was closed while it ran' } })

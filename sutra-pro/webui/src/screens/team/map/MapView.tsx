@@ -210,7 +210,7 @@ function Picture({ nest, frame }: { nest: Nest; frame: Frame }): ReactElement {
         )}
         {!open &&
           (planner && reads ? null : planner ? ( // the Chief of Staff reads the request first, as the headline says
-            <Card label="The Planner" folded={frame.folded} title="Planner" sub="Plans the work: splits your request into workflows" sign={<Face kind="adaptation" size={40} state={busy.has('adaptation') ? 'work' : 'idle'} move="thread" />}>
+            <Card label="The Planner" folded={frame.folded} title="Planner" sub="Plans the work: splits your request into workflows" sign={<span className="rm-mover"><Face kind="adaptation" size={40} state={busy.has('adaptation') ? 'work' : 'idle'} move="thread" /></span>}>
               {doing && <p className="rm-now">Now: {doing}</p>}
               <div className="rm-feet">
                 <Foot icon={<Icon name="list" size={12} />} onClick={() => go({ side: 'agent', of: 'adaptation' })}>
