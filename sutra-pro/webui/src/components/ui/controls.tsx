@@ -71,19 +71,18 @@ export function Seg<K extends string>({ label, options, value, onChange, small }
   )
 }
 
-/** One of a few, each with a line that says what it means. `keys` shows the number that picks it (the caller listens to the key). */
-export function Picks<K extends string>({ label, options, value, onChange, keys, cols, disabled }: { label: string; options: ReadonlyArray<Choice<K>>; value: K | null; onChange: (value: K) => void; keys?: boolean; cols?: boolean; disabled?: boolean }): ReactElement {
+/** One of a few, each with a line that says what it means. */
+export function Picks<K extends string>({ label, options, value, onChange, cols, disabled }: { label: string; options: ReadonlyArray<Choice<K>>; value: K | null; onChange: (value: K) => void; cols?: boolean; disabled?: boolean }): ReactElement {
   const name = useId()
   return (
     <div className={`k-pks${cols ? ' cols' : ''}`} role="radiogroup" aria-label={label}>
-      {options.map((o, i) => (
+      {options.map((o) => (
         <label key={o.value} className="k-pk">
           <input type="radio" name={name} value={o.value} checked={o.value === value} disabled={disabled || o.disabled} onChange={() => onChange(o.value)} />
           <span className="k-gr">
             <span className="k-b5 k-wrap">{o.label}</span>
             {o.sub && <span className="k-m k-t13" style={{ display: 'block' }}>{o.sub}</span>}
           </span>
-          {keys && i < 9 && <Kbd>{i + 1}</Kbd>}
         </label>
       ))}
     </div>
@@ -156,9 +155,8 @@ export function Meter({ value, total, tone, width, label }: { value: number; tot
 
 export const Kbd = ({ children }: { children: ReactNode }): ReactElement => <kbd className="k-kbd">{children}</kbd>
 
-export const Tag = ({ icon, title, children }: { icon?: IconName; title?: string; children: ReactNode }): ReactElement => (
+export const Tag = ({ title, children }: { title?: string; children: ReactNode }): ReactElement => (
   <span className="k-tg" title={title}>
-    {icon && <Icon name={icon} size={12} />}
     {children}
   </span>
 )

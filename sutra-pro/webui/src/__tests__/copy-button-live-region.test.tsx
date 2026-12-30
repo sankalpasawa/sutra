@@ -47,12 +47,12 @@ describe('CopyButton says what happened to a screen reader', () => {
 
   it('a copy that worked announces "Copied", writes exactly the value, and the visible label says Copied too', async () => {
     const { writes } = clipboard(() => Promise.resolve())
-    render(<CopyButton label="Claude Code command" value="cd ~/work && claude --resume abc" text="Open in Claude Code" ariaLabel="Open in Claude Code: copy the command" />)
+    render(<CopyButton label="Claude Code command" value="cd ~/work && claude --resume abc" text="Copy the command" />)
     await press()
     expect(writes).toEqual(['cd ~/work && claude --resume abc'])
     expect(region().textContent).toBe('Copied')
     expect(screen.getByRole('button').textContent).toBe('Copied')
-    expect(screen.getByRole('button')).toHaveAccessibleName('Open in Claude Code: copy the command')
+    expect(screen.getByRole('button')).toHaveAccessibleName('Copy the claude code command')
   })
 
   it('a rejected clipboard write announces "Copy failed" instead of staying silent', async () => {

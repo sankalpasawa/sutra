@@ -25,4 +25,4 @@
 .us-bars i { display: block; height: 100%; min-width: 2px; border-radius: 0 4px 4px 0; background: var(--fg2); }
 .us-bars > li > :last-child { text-align: right; white-space: nowrap; }
 .us-more { display: flex; flex-direction: column; gap: 2px; margin: 0 -8px; }
-.us-more .ui-disc-section > .ui-disc-panel { padding: 0 0 8px 18px; }
+.us-more .ui-disc > .ui-disc-panel { padding: 0 0 8px 18px; }

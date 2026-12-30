@@ -21,7 +21,6 @@ export function NeedsQuestion({
   builder,
   show,
   sending,
-  disabled,
   unsure,
   noYes = false,
   onOption,
@@ -37,7 +36,6 @@ export function NeedsQuestion({
   builder?: number
   show?: { to: string } | { onOpen: () => void }
   sending?: Sending
-  disabled?: boolean
   unsure?: boolean
   noYes?: boolean
   onOption: (index: number) => void
@@ -86,7 +84,7 @@ export function NeedsQuestion({
             onKeyDown={(e) => {
               if (e.key !== 'Enter') return
               e.preventDefault()
-              if (!e.repeat && !disabled && sending?.status !== 'pending') answer({ index: given.length })
+              if (!e.repeat && sending?.status !== 'pending') answer({ index: given.length })
             }}
           />
           <span className="k-m k-t12">at API prices</span>
@@ -114,7 +112,6 @@ export function NeedsQuestion({
       options={options}
       own={approval ? undefined : options.length ? 'Or type your own answer' : 'Your answer'}
       big={big}
-      disabled={disabled}
       unsure={unsure}
       sending={wrong ? { status: 'failed', error: wrong } : sending}
       onAnswer={answer}

@@ -5,7 +5,7 @@
 .en-group .ui-disc-title { display: flex; align-items: baseline; gap: 8px; }
 .en-group .ui-disc-title > .k-t16 { flex: none; }
 .en-group .ui-disc-title > .k-t13 { font-weight: 400; }
-.en-group.ui-disc-section > .ui-disc-panel { padding: 0; }
+.en-group.ui-disc > .ui-disc-panel { padding: 0; }
 .en-fields { padding: 4px 0 6px 22px; }
 .en-fields .st-short > .k-in + .k-m { width: 60px; } /* the boxes stand under each other, whatever their unit is */
 .en-sandbox { align-items: flex-start; }

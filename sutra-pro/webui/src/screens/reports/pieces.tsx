@@ -64,10 +64,10 @@ export function Bars({ label, rows, wide }: { label: string; rows: readonly BarR
 }
 
 /** Someone of the run: the face and the name. */
-export const Person = ({ who, size = 26, children }: { who: Who; size?: number; children?: ReactNode }): ReactElement => (
+export const Person = ({ who, size = 26 }: { who: Who; size?: number }): ReactElement => (
   <span className="rr-person">
     {who.face ? <Face kind={who.face} no={who.no} size={size} /> : <span className="rr-noface" aria-hidden="true" style={{ width: size, height: size }}><Icon name={who.name === 'You' ? 'user' : 'box'} size={Math.round(size / 2)} /></span>}
-    <span className="k-ell">{children ?? who.name}</span>
+    <span className="k-ell">{who.name}</span>
   </span>
 )
 

@@ -4,7 +4,7 @@
 .hl-problem > .k-gr { display: flex; flex-direction: column; gap: 6px; text-wrap: pretty; }
 .hl-problem b { font-weight: 600; }
 .hl-raw > .ui-disc-head { min-height: 24px; padding: 0; color: var(--fg2); font-size: 13px; font-weight: 400; }
-.hl-raw.ui-disc-section > .ui-disc-panel { padding: 4px 0 0 20px; }
+.hl-raw.ui-disc > .ui-disc-panel { padding: 4px 0 0 20px; }
 /* two columns while an answer has room beside its name, else one */
 .hl-fine { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 0 40px; list-style: none; font-size: 14px; line-height: 20px; }
 .hl-fine > li { display: grid; grid-template-columns: 15px 136px minmax(0, 1fr); align-items: start; gap: 2px 12px; padding: 8px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }

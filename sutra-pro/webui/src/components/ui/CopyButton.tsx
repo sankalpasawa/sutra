@@ -2,20 +2,16 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 
 /** A text button that copies `value` to the clipboard and says so ("Copied" / "Copy failed") for a moment, on screen and (polite live
- *  region) to a screen reader.
- *  Moved from screens/RawChatScreen.tsx (the old copy goes with the Raw AI chat rebuild). `text` is the idle label
- *  (default "Copy"); `ariaLabel` replaces the generated "Copy the <label>" name when the visible text says more. */
+ *  region) to a screen reader. `text` is what it says at rest; its name is always "Copy the <label>". */
 export function CopyButton({
   label,
   value,
   text = 'Copy',
-  ariaLabel,
   className = 'cp-btn',
 }: {
   label: string
   value: string
   text?: string
-  ariaLabel?: string
   className?: string
 }): ReactElement {
   const [said, setSaid] = useState<'' | 'ok' | 'fail'>('')
@@ -43,7 +39,7 @@ export function CopyButton({
   }
   return (
     <>
-      <button type="button" className={className} onClick={copy} aria-label={ariaLabel ?? `Copy the ${label.toLowerCase()}`}>
+      <button type="button" className={className} onClick={copy} aria-label={`Copy the ${label.toLowerCase()}`}>
         {said === 'ok' ? 'Copied' : said === 'fail' ? 'Copy failed' : text}
       </button>
       {/* the button's name (aria-label) hides its visible words from a screen reader, so the result is said here: a failed copy is

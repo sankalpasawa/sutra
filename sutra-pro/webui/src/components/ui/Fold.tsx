@@ -9,12 +9,10 @@ import { DUR, EASE_OUT } from '../../motion/transitions'
 export function Fold({
   open,
   children,
-  className,
   onExitComplete,
 }: {
   open: boolean
   children: ReactNode
-  className?: string
   /** Called once the closing tween has finished and the children are gone (at once under reduced motion). */
   onExitComplete?: () => void
 }): ReactElement {
@@ -25,7 +23,6 @@ export function Fold({
       {open && (
         <motion.div
           key="fold"
-          className={className}
           style={{ overflow: 'hidden' }}
           initial={{ height: 0, opacity: 0 }}
           animate={{ height: 'auto', opacity: 1 }}

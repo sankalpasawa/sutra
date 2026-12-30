@@ -42,11 +42,8 @@ export function Question({
   why,
   options,
   own,
-  yes = 'Answer',
-  hint,
   unsure = false,
   big = false,
-  disabled = false,
   sending = { status: 'idle' },
   onAnswer,
   onLater,
@@ -63,12 +60,9 @@ export function Question({
   options: ReadonlyArray<QuestionOption>
   /** The hint of the box for the owner's own words; without it there is no box. */
   own?: string
-  yes?: string
-  hint?: ReactNode
   /** Something that the answer hangs on is not known (yet): nothing is chosen for you. */
   unsure?: boolean
   big?: boolean
-  disabled?: boolean
   sending?: Sending
   onAnswer: (reply: Reply) => void
   onLater?: () => void
@@ -80,7 +74,7 @@ export function Question({
   const [aside, setAside] = useState(false) // an option was pressed after the words were typed
   const [chosen, setChosen] = useState(false)
   const name = useId()
-  const off = disabled || sending.status === 'pending'
+  const off = sending.status === 'pending'
   const text = aside ? '' : words.trim()
   const reply: Reply | null = text ? { text } : options[picked] && !options[picked].off ? { index: picked } : null
   const answer = (say = reply): void => {
@@ -194,14 +188,14 @@ export function Question({
         </p>
       )}
       <footer>
-        <span className="k-gr k-t12 k-m">{hint}</span>
+        <span className="k-gr" />
         {onLater && (
           <Button look="ghost" onClick={onLater}>
             Later
           </Button>
         )}
         <Button look="primary" disabled={off || !reply} onClick={() => answer()}>
-          {sending.status === 'pending' ? 'Sending…' : yes}
+          {sending.status === 'pending' ? 'Sending…' : 'Answer'}
         </Button>
       </footer>
     </article>

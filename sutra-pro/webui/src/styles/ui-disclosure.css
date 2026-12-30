@@ -43,12 +43,6 @@
 .ui-disc[data-open='true'] > .ui-disc-head > .ui-disc-chev {
   transform: rotate(0deg);
 }
-.ui-disc-icon {
-  display: inline-flex;
-  align-items: center;
-  flex: 0 0 auto;
-  color: var(--muted);
-}
 .ui-disc-title {
   flex: 1 1 auto;
   min-width: 0;
@@ -66,21 +60,11 @@
   min-width: 0;
 }
 
-/* section: a heading row */
-.ui-disc-section > .ui-disc-head {
+.ui-disc > .ui-disc-head {
   font-weight: 600;
 }
-.ui-disc-section .ui-disc-panel {
+.ui-disc .ui-disc-panel {
   padding: 4px 8px 8px 30px;
-}
-
-/* row: compact, the body steps in under the chevron */
-.ui-disc-row > .ui-disc-head {
-  min-height: 28px;
-  font-size: 13px;
-}
-.ui-disc-row .ui-disc-panel {
-  padding-left: 22px;
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -46,7 +46,6 @@ export function Page({
   meta,
   tools,
   banner,
-  foot,
   right,
   flush,
   fixed,
@@ -61,7 +60,6 @@ export function Page({
   meta?: ReactNode
   tools?: ReactNode
   banner?: ReactNode
-  foot?: ReactNode
   right?: ReactNode
   flush?: boolean
   fixed?: boolean
@@ -87,7 +85,6 @@ export function Page({
         <motion.div animate={fade} className={`k-bd${flush ? ' flush' : ''}${fixed ? ' fix' : ''}`}>
           {children}
         </motion.div>
-        {foot}
       </section>
       {right}
     </div>

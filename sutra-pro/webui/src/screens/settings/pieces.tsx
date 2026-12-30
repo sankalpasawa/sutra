@@ -29,7 +29,7 @@ export function Setting({ label, hint, error, tag, children }: { label: ReactNod
   )
 }
 
-export const Yours = ({ children = 'yours', title }: { children?: ReactNode; title?: string }): ReactElement => <Tag title={title}>{children}</Tag>
+export const Yours = ({ children = 'yours' }: { children?: ReactNode }): ReactElement => <Tag>{children}</Tag>
 
 /** A box for a short value (a number, a time) with its unit. With `onCommit` it is kept when you press Enter or leave it, and Escape brings
  *  the old value back. While `disabled` it can be read and keeps its place, but takes nothing: a field that is switched off is left, and would be kept twice. */
