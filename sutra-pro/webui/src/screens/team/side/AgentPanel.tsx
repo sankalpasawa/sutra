@@ -24,7 +24,7 @@ import type { Run } from '../RunContext'
 import { toolIcon } from '../run/Strip'
 import { Coming, Did, Foot, Line, NotRead, Part } from './parts'
 import { useRead } from './useRead'
-import { dollars, lasting, nameOf, runsOn, several, stampOf } from './words'
+import { capital, dollars, lasting, nameOf, runsOn, several, stampOf } from './words'
 
 /** What each function is there for. */
 const DOES: Readonly<Record<AgentKey, string>> = {
@@ -152,7 +152,7 @@ function Agent({ who, onClose }: { who: string; onClose: () => void }): ReactEle
             )}
             {rows.map((r) => (
               <Did key={r.id} at={r.t.slice(0, 5)} icon={SIGN[r.mark]} note={noteOf(r, who, flows)}>
-                <ClampText lines={3} text={plainMessage(r.from === undefined ? r.what : addressed(r.what).text, flows)} />
+                <ClampText lines={3} text={capital(plainMessage(r.from === undefined ? r.what : addressed(r.what).text, flows))} />
               </Did>
             ))}
           </ul>

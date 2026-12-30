@@ -85,10 +85,7 @@ interface NeedsYouOut {
 
 const NEEDS_KINDS: NeedsYouKind[] = ['question', 'approval', 'node_approval']
 
-/** Pure: one NeedsYouOut row -> a NeedsYouItem. Faithful to models.py:707-728 —
- *  no invented fields, unknown kinds fall back to 'question'. `adds` keeps only entries with both
- *  a ref and a name (front_door.js addOf) and, like the wire (models.py:721-727), the key is left
- *  out when there are none. */
+/** One row of the wire as the page reads it. An unknown kind reads as a question; `adds` keeps only entries with a ref and a name. */
 export function mapNeedsYou(r: NeedsYouOut): NeedsYouItem {
   const kind = (NEEDS_KINDS as string[]).includes(r.kind) ? (r.kind as NeedsYouKind) : 'question'
   const adds = (Array.isArray(r.adds) ? r.adds : [])
@@ -123,11 +120,14 @@ const OPTION_LINE = /^\s*Option\s+\d+\s*[:).\-]/i
 
 /** The question as the owner reads it: the trailing run of "Option N: ..." lines is
  *  the buttons (chats.py trailing_options, D401), so it is dropped from the body. */
-export function questionBody(text: string): string {
-  const lines = (text ?? '').replace(/\s+$/, '').split('\n')
+export const questionBody = (text: string): string => plainMessage(withoutOptions(text ?? '')).trim() || plainMessage(text ?? '').trim()
+
+/** The words before the choices; '' when there is nothing but choices. */
+export function withoutOptions(text: string): string {
+  const lines = text.trimEnd().split('\n')
   let end = lines.length
-  while (end > 0 && OPTION_LINE.test(lines[end - 1])) end -= 1
-  return plainMessage(lines.slice(0, end).join('\n')).trim() || plainMessage(text ?? '').trim()
+  while (end > 0 && OPTION_LINE.test(lines[end - 1]!)) end -= 1
+  return lines.slice(0, end).join('\n')
 }
 
 /** The choices that a question ends with, as the engine wrote them, without their numbers. */
@@ -216,13 +216,10 @@ export async function fetchHeadsUp(): Promise<HeadsUpRow[]> {
 
 /* ------------------------------- writes ----------------------------------- */
 
-/** The 1-based label the backend expects for the i-th option button (home.js
- *  answerFront: "Option " + (i+1); chats.py numbers options from 1). */
+/** The words that choose the i-th option of a question; the server counts from 1. */
 export const optionText = (index: number): string => `Option ${index + 1}`
 
-/** Answer a team's question in place: POST /api/chats/{sid}/messages {text}
- *  (agent.py:78-93 -> TaskService.deliver). `text` is `optionText(i)` for an
- *  option button, or the owner's typed reply for a free-text question. */
+/** Answers a team's question in its chat: `text` is `optionText(i)` for an option, or the owner's own words. */
 export async function answerQuestion(sessionId: string, text: string): Promise<void> {
   await api.post(`/api/chats/${encodeURIComponent(sessionId)}/messages`, { text })
 }
@@ -237,35 +234,26 @@ export async function decide(item: Pick<NeedsYouItem, 'sessionId' | 'messageId' 
   else await answerApproval(a.projectId, a.approvalId, option as ApprovalDecision)
 }
 
-/** Heads-up "Try again": POST /api/tasks/{id}/retry (tasks.py:156) — a fresh task
- *  whose parent is this one. */
+/** The work of a stopped run once more, from the start. */
 export async function retryTask(taskId: string): Promise<void> {
   await api.post(`/api/tasks/${encodeURIComponent(taskId)}/retry`)
 }
 
 /* ------------------------- D423: the dollar raise ------------------------- */
 
-/** The "[adds $Z]" tail the engine writes on a budget question's continue option
- *  (j2.py:2658) — the raise it suggests, in dollars. Null when the question is not
- *  about money. The pure twin of budget_chip.js raiseFromText. */
+/** The dollars that a yes adds, from the mark the engine writes; null when the question is not about money. */
 export function raiseFromText(text: string): number | null {
   const found = /\[adds \$([\d,]+(?:\.\d{1,2})?)\]/.exec(String(text ?? ''))
   return found ? parseBudget(found[1]) : null
 }
 
-/** True when the run is STOPPED at its budget (D467): its question reads "Raise budget
- *  by $X…", so the button says "Raise budget" instead of "Add and keep going"
- *  (front_door.js:196; the question's words j2.py:5506). */
+/** True when the run already stopped at its budget; otherwise it only comes near. */
 export const raiseStopped = (text: string): boolean => /\bRaise budget by \$/.test(String(text ?? ''))
 
-/** What a typed raise answers with — the exact words code reads back (j2.py:108
- *  `USD_RAISE_TEXT`, j2.py:5513-5516 `_budget_answer` → `stated_usd`), as the old card
- *  sent them (home.js:1097-1102 "Add $" + n + " and keep going"). */
+/** The words the engine reads an amount from. */
 export const raiseAnswer = (usd: number): string => `Add $${usd} and keep going`
 
-/** An option as the owner reads it: the engine's "[adds $Z]" tail is its own bookkeeping,
- *  not words for the owner (front_door.js:142). Display only — the label a decision posts
- *  stays the one the wire gave. */
+/** An option without the engine's "[adds $Z]" mark. Only for reading: the answer posts the option as it came. */
 export const optionLabel = (label: string): string => String(label ?? '').replace(/ \[adds [^\]]*\]$/, '')
 
 /** One button of a needs-you card: the words the answer posts, and the words the owner reads. */
@@ -274,12 +262,7 @@ export interface CardOption {
   label: string
 }
 
-/** The buttons a needs-you card draws. Normally one per option the wire gave (read without the
- *  engine's "[adds $Z]" bookkeeping). A CARD with no options of its own — an approval whose
- *  `options` list came back empty — still offers the default yes/no the old front door drew:
- *  "Approve" and "Not now", answering with the words "Yes" and "No"
- *  (front_door.js:168-170, :175-178). Without this a card has nothing to press at all. A plain
- *  question with no options keeps none: it is answered in the reply box. */
+/** What can be chosen. An approval without options of its own still has a yes and a no; a question without options is answered in words. */
 export function cardOptions(item: Pick<NeedsYouItem, 'kind' | 'options'>): CardOption[] {
   if (item.options.length > 0) return item.options.map((o) => ({ send: o, label: optionLabel(o) }))
   if (item.kind === 'question') return []
@@ -287,18 +270,4 @@ export function cardOptions(item: Pick<NeedsYouItem, 'kind' | 'options'>): CardO
     { send: 'Yes', label: 'Approve' },
     { send: 'No', label: 'Not now' },
   ]
-}
-
-/* ---------------------------- presentation -------------------------------- */
-
-/** "4m", "2h", "3d" from seconds — the waited/since label (headsup.py age_words,
- *  home.js ageWords). Null/negative -> ''. */
-export function waitedWords(seconds: number | null): string {
-  if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return ''
-  if (seconds < 60) return 'just now'
-  const m = Math.floor(seconds / 60)
-  if (m < 60) return `${m}m`
-  const h = Math.floor(m / 60)
-  if (h < 24) return `${h}h`
-  return `${Math.floor(h / 24)}d`
 }

@@ -93,7 +93,7 @@ function Everything(): ReactElement {
               </li>
             ),
             <Did key={e.key} at={clock(e.at)} icon={signOf(e)} note={e.note}>
-              <EventWords e={e} onOpen={open} />
+              <EventWords e={e.flow && e.after === '.' ? { ...e, after: '' } : e} onOpen={open} />
             </Did>,
           ]
         })}

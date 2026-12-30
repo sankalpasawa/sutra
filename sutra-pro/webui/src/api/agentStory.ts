@@ -12,6 +12,7 @@
  *        the workflows that wrote it and its version.
  *
  *  Nothing here is invented: a row the server did not send is not drawn, and a missing field is its empty value. Reads only. */
+import { withoutOptions } from './attention'
 import { toShapeFit, type ShapeFit } from './templateDetail'
 import { api, ApiError } from './client'
 
@@ -110,7 +111,7 @@ export function mapActivity(raw: unknown): LogRow[] {
     const t = str(e.t)
     if (kind === 'msg') {
       const m = isObj(e.msg) ? e.msg : {}
-      const what = oneLine(str(m.text))
+      const what = oneLine(withoutOptions(str(m.text)) || str(m.text))
       if (!what) return
       const from = str(m.from) || str(m.who)
       const sent = m.sent === true || (from !== '' && from === me)

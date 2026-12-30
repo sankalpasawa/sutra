@@ -63,3 +63,5 @@ export function standsNow(n: NestNode, hand: Hand | undefined, waitsFor: readonl
 export const stampOf = (s: TeamState): string => `${s.runId}|${s.total}|${s.calls.length}|${s.status}|${s.live.map((l) => `${l.key}${l.tool}`).join()}`
 
 export const sentence = (text: string): string => (text === '' || /[.!?…]$/.test(text) ? text : `${text}.`)
+
+export const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
