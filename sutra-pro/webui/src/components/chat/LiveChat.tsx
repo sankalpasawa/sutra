@@ -258,7 +258,8 @@ function Chat({
   // the raw session is read again whenever the chat moves
   const moved = `${session?.live?.seq ?? ''}:${lastId(chat.messages)}:${chat.live?.state ?? ''}:${chat.live?.blocks.length ?? 0}`
 
-  const takes = chat.canAskModel ? (sid === 'cs_org' ? 'team' : home ? words : undefined) : 'team'
+  // words for a team at work never begin a run by themselves: the work can end while they are on their way
+  const takes = !chat.canAskModel || shown === 'cs_org' ? 'team' : !home ? undefined : words === 'team' ? 'aside' : words
   const give: typeof chat.say = (text, files, via) => {
     chat.say(text, files, via)
     setParked(false)
@@ -386,7 +387,7 @@ function Chat({
                 known={session !== undefined}
                 note={chat.isAgentChat}
                 replying={chat.replying}
-                onSend={(text, files) => give(text, files, ask ? 'ask' : takes === 'team' ? 'team' : 'chat')}
+                onSend={(text, files) => give(text, files, ask ? 'ask' : (takes ?? 'chat'))}
                 onTeam={takes || ask || chat.isAgentChat ? undefined : (text, files) => give(text, files, 'team')}
                 onStop={chat.stop}
                 onWriting={home ? onWriting : undefined}

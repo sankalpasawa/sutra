@@ -7,7 +7,7 @@ import { LiveChat } from '../components/chat/LiveChat'
 import type { LiveChatProps } from '../components/chat/LiveChat'
 import { sessionWire, wire } from '../test/fixtures/chatWire'
 import { errorEnvelope, routeFetch } from '../test/liveHarness'
-import type { Harness, Json, RouteTable } from '../test/liveHarness'
+import type { Handler, Harness, Json, RouteTable } from '../test/liveHarness'
 import { GOLDEN, tailUrl } from '../test/sessionKit'
 
 const TEAM = 'cs_team'
@@ -115,7 +115,12 @@ describe('where the words go', () => {
     fireEvent.change(box()!, { target: { value: text } })
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
   }
-  const sent = (): Array<[string, unknown]> => h.calls().filter((c) => c.method === 'POST').map((c) => [`${c.method} ${c.url}`, (c.body as { mode?: string }).mode])
+  /** Every write, and what it says that it is. */
+  const sent = (): Array<[string, unknown]> =>
+    h.calls().filter((c) => c.method === 'POST').map((c) => {
+      const b = c.body as { mode?: string; aside?: boolean; start?: boolean }
+      return [`${c.method} ${c.url}`, b.mode ?? (b.aside ? 'aside' : b.start ? 'start' : undefined)]
+    })
   const ANSWERS: RouteTable = { [ONLY_ASKED]: { message_id: 7, turn: 'started' }, [TO_THE_TEAM]: { message_id: 7, turn: 'started' }, [`GET /api/chats/${TEAM}/providers`]: { providers: [], chosen: null, effective: {}, ask: true } }
 
   const toTeam = (): HTMLElement | null => screen.queryByRole('button', { name: 'Let the team do it' })
@@ -128,7 +133,7 @@ describe('where the words go', () => {
     await waitFor(() => expect(sent()).toEqual([[ONLY_ASKED, undefined]]))
     fireEvent.change(box()!, { target: { value: 'Make a page for the prices' } })
     fireEvent.click(toTeam()!)
-    await waitFor(() => expect(sent()).toEqual([[ONLY_ASKED, undefined], [TO_THE_TEAM, undefined]]))
+    await waitFor(() => expect(sent()).toEqual([[ONLY_ASKED, undefined], [TO_THE_TEAM, 'start']]))
     expect(box()).toHaveValue('')
   })
 
@@ -148,12 +153,46 @@ describe('where the words go', () => {
     fireEvent.change(box()!, { target: { value: 'make it blue' } })
     expect(toTeam()).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
-    await waitFor(() => expect(sent()).toEqual([[TO_THE_TEAM, undefined]]))
+    await waitFor(() => expect(sent()).toEqual([[TO_THE_TEAM, 'aside']]))
     cleanup()
     h.restore()
     await open({ words: 'chat' }, ANSWERS)
     fireEvent.change(box()!, { target: { value: 'what does it mean?' } })
     expect(toTeam()).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(sent()).toEqual([[ONLY_ASKED, undefined]]))
+  })
+
+  it.each([
+    ['Ask the chat', ONLY_ASKED, undefined],
+    ['Let the team do it', TO_THE_TEAM, 'start'],
+  ])('what a team did not get any more stays in its line, with the two ways on: %s', async (press, to, what) => {
+    const team: Handler = (c) =>
+      String(c.body).includes('aside') ? errorEnvelope(409, 'not_working', 'The team has finished, so this did not go to it.') : { message_id: 7, delivered: 'follow_up', task_id: 't' }
+    await open({ words: 'team' }, { ...ANSWERS, [TO_THE_TEAM]: team })
+    send('leave the colour')
+    const said = await screen.findByRole('alert')
+    expect(said).toHaveTextContent('The team has finished, so this did not go to it.')
+    expect(within(said).queryByRole('button', { name: 'Try again' })).toBeNull()
+    expect(within(said).getByRole('button', { name: 'Take it out' })).toBeInTheDocument()
+    expect(screen.getByText('leave the colour')).toBeInTheDocument()
+    expect(sent()).toEqual([[TO_THE_TEAM, 'aside']]) // nothing went out by itself
+    fireEvent.click(within(said).getByRole('button', { name: press }))
+    await waitFor(() => expect(sent()).toEqual([[TO_THE_TEAM, 'aside'], [to, what]]))
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  })
+
+  it("a team's chat that opens in the column of the company's gives no words to the team without its button", async () => {
+    const hit = { session_id: TEAM, message_id: 1, node_id: 'web-design', kind: 'department', title: 'Web Design', status: 'active', who: 'Identity', at: '', snippet: 'the shipping plan' }
+    await open({ sid: 'cs_org' }, { ...ANSWERS, ...chatOf('cs_org', { kind: 'org', title: 'Company' }, 'The plan is ready.'), ...chatOf(TEAM, {}, 'We ship on Monday.'), 'GET /api/chats/search?q=shipping&scope=dept%3Aweb-design&include=archived': { results: [hit] }, 'GET /api/chats/search?q=shipping&scope=all&include=archived': { results: [hit] } })
+    pick('Look something up in this chat')
+    fireEvent.change(await screen.findByRole('searchbox', { name: 'Look something up' }), { target: { value: 'shipping' } })
+    fireEvent.click(await screen.findByRole('button', { name: /the shipping plan/ }))
+    await screen.findByText('We ship on Monday.')
+    await waitFor(() => expect(box()).toBeInTheDocument())
+    fireEvent.change(box()!, { target: { value: 'what does it cost?' } })
+    expect(await screen.findByRole('button', { name: 'Let the team do it' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeEnabled())
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
     await waitFor(() => expect(sent()).toEqual([[ONLY_ASKED, undefined]]))
   })

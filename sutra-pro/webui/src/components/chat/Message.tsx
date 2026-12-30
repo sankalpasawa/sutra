@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { api } from '../../api/client'
 import { stopWords } from '../../screens/project/projectText'
-import type { FullMessage, LiveTurnView } from '../../hooks/useLiveChat'
+import type { FullMessage, LiveTurnView, Via } from '../../hooks/useLiveChat'
 import { faceOf } from '../../lib/faces'
 import type { FaceKind } from '../../lib/faces'
 import { plainMessage } from '../../lib/addressed'
@@ -57,7 +57,7 @@ function Body({ part, answered }: { part: Part; answered?: boolean }): ReactElem
 }
 
 /** The files that went with a message, and what became of it when it has not arrived. */
-function Tail({ parts, onRetry, onDrop }: { parts: Part[]; onRetry?: () => void; onDrop?: () => void }): ReactElement {
+function Tail({ parts, onRetry, onDrop }: { parts: Part[]; onRetry?: (via?: Via) => void; onDrop?: () => void }): ReactElement {
   const names = parts.flatMap((p) => (p.t === 'files' ? p.names : []))
   return (
     <>
@@ -77,9 +77,20 @@ function Tail({ parts, onRetry, onDrop }: { parts: Part[]; onRetry?: () => void;
             {p.retry && onRetry ? beforeAgain(p.text) : p.text}{' '}
             {p.retry && onRetry && (
               <>
-                <button type="button" className="k-lk blue" onClick={onRetry}>
-                  Try again
-                </button>
+                {p.over ? (
+                  <>
+                    <button type="button" className="k-lk blue" title="This chat answers itself" onClick={() => onRetry('chat')}>
+                      Ask the chat
+                    </button>
+                    <button type="button" className="k-lk blue ch-drop" title="They start a new run with it, up to your usual budget" onClick={() => onRetry('team')}>
+                      Let the team do it
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" className="k-lk blue" onClick={() => onRetry()}>
+                    Try again
+                  </button>
+                )}
                 {onDrop && (
                   <button type="button" className="k-lk ch-drop" onClick={onDrop}>
                     Take it out
@@ -136,7 +147,7 @@ function BrokeOff({ task }: { task?: string }): ReactElement {
 
 /** One message of the chat: yours in a bubble at the right, an answer beside the face of whoever gave it, a note of the app itself as one quiet
  *  line. It draws what `messageParts` says; a message with nothing to show is not drawn. */
-export function Message({ m, speaker, hit = false, asked, words, flows, onRetry, onDrop }: { m: FullMessage; speaker: Speaker; hit?: boolean; asked?: Asked; words?: string; flows?: FlowNames; onRetry: (id: string) => void; onDrop: (id: string) => void }): ReactElement | null {
+export function Message({ m, speaker, hit = false, asked, words, flows, onRetry, onDrop }: { m: FullMessage; speaker: Speaker; hit?: boolean; asked?: Asked; words?: string; flows?: FlowNames; onRetry: (id: string, via?: Via) => void; onDrop: (id: string) => void }): ReactElement | null {
   const parts = messageParts(m)
   if (isBlank(parts)) return null
   const at = { 'data-mid': m.id, 'aria-current': hit ? ('true' as const) : undefined }
@@ -149,7 +160,7 @@ export function Message({ m, speaker, hit = false, asked, words, flows, onRetry,
             <ClampText text={words ?? m.text} lines={8} className="ch-plain" />
           </div>
         )}
-        <Tail parts={parts} onRetry={() => onRetry(m.id)} onDrop={() => onDrop(m.id)} />
+        <Tail parts={parts} onRetry={(via) => onRetry(m.id, via)} onDrop={() => onDrop(m.id)} />
       </div>
     )
   const body = parts.filter((p) => p.t !== 'files' && p.t !== 'notice').map((p) => (p.t === 'text' ? { ...p, text: plainMessage(p.text, flows) } : p))

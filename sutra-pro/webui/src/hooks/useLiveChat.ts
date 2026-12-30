@@ -5,7 +5,7 @@
  *    - streams a live reply in via the SSE `chat.live` / `chat.partial` frames (api/events.ts,
  *      topic 'chat'), through the intake (components/chat/liveIntake.ts), seeding itself from the
  *      turn snapshot (GET /api/chats/{sid}/turn) on a gap or when it attaches to a turn in flight,
- *    - sends the owner's line to the team (POST /api/chats/{sid}/messages), to the chat's own model
+ *    - sends the owner's line to the team (POST /api/chats/{sid}/messages, as words for the work that goes on or as the start of a run), to the chat's own model
  *      (POST /api/chats/{sid}/direct, with `mode: "ask"` when nothing may change), or to one agent as
  *      a note (POST /api/chats/{sid}/steer), each with an honest pending/sent/failed state,
  *    - stops a turn (…/direct/stop) and retries the last one (…/direct/retry), and pins the
@@ -21,6 +21,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { subscribeEvents } from '../api/events'
 import { ApiError } from '../api/client'
+import { ORG_SESSION_ID } from '../api/orgChat'
 import {
   fetchChatTail,
   fetchChatSession,
@@ -44,6 +45,7 @@ import type { BlockView } from '../components/chat/messageModel'
 import { changeUnsent, useUnsent } from '../lib/unsent'
 import type { UnsentLine } from '../lib/unsent'
 
+export type Via = Exclude<UnsentLine['via'], 'note'>
 export type ChatStatus = 'loading' | 'ready' | 'error'
 
 export interface LiveTurnView {
@@ -85,17 +87,18 @@ export interface LiveChatView {
   canAskModel: boolean
   /** an agent chat (function/step): only a note is accepted. */
   isAgentChat: boolean
-  /** Send the owner's line, with the files that go with it (D451): to the team, which starts to work with it, or to the model of this chat, which
-   *  answers itself (`ask`: and changes nothing, DV-1). In the chat of an agent it is a note that is read at the next call. */
-  say: (text: string, files?: UnsentLine['files'], via?: 'team' | 'chat' | 'ask') => void
+  /** Send the owner's line, with the files that go with it (D451): to the team, which starts to work with it, to the work that goes on (`aside`: it never
+   *  begins a run), or to the model of this chat, which answers itself (`ask`: and changes nothing, DV-1). In the chat of an agent it is a note that is
+   *  read at the next call. */
+  say: (text: string, files?: UnsentLine['files'], via?: Via) => void
   /** Why the last Stop or "Try again" did nothing, '' when nothing went wrong. */
   trouble: string
   /** stop the turn that is answering (POST /direct/stop). */
   stop: () => void
   /** answer the owner's last line again (POST /direct/retry). */
   retryTurn: (messageId: number) => void
-  /** retry a failed optimistic line (team/direct send that never reached the server). */
-  retrySend: (id: string) => void
+  /** send a line again that did not arrive, to where it was for or to another place. */
+  retrySend: (id: string, via?: Via) => void
   /** take a failed line away. */
   dropSend: (id: string) => void
   /** pin the provider / model / effort (PUT /choice); refetches the pill after. */
@@ -391,12 +394,12 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
       const going: Promise<{ message_id: number | null }> =
         via === 'note'
           ? postSteer(sid, text)
-          : via === 'team'
-            ? sendChatMessage(sid, text, files)
+          : via === 'team' || via === 'aside'
+            ? sendChatMessage(sid, text, files, sid === ORG_SESSION_ID ? undefined : via === 'aside' ? 'aside' : 'start')
             : postDirect(sid, { text, ...(via === 'ask' ? { mode: 'ask' as const } : {}), client_id: key, ...(files?.length ? { attachments: files.map((f) => f.id), names: files.map((f) => f.name) } : {}) })
       going.then(
         (res) => mark(key, { send: 'sent', serverId: res.message_id ?? undefined }),
-        (err: unknown) => mark(key, { send: 'failed', error: errText(err) }),
+        (err: unknown) => mark(key, { send: 'failed', error: errText(err), over: err instanceof ApiError && err.code === 'not_working' }),
       )
     },
     [sid, mark],
@@ -404,7 +407,7 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
   const kind = session?.kind
   const isAgentChat = kind === 'function' || kind === 'step'
   const say = useCallback(
-    (raw: string, files?: UnsentLine['files'], via: 'team' | 'chat' | 'ask' = 'team'): void => {
+    (raw: string, files?: UnsentLine['files'], via: Via = 'team'): void => {
       const text = raw.trim()
       if (!sid || !text) return
       setTrouble('')
@@ -432,11 +435,12 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
   )
 
   const retrySend = useCallback(
-    (id: string) => {
+    (id: string, via?: Via) => {
       const line = pending.find((p) => p.key === id)
       if (!line) return
-      mark(id, { send: 'pending', error: undefined })
-      post(line)
+      const to = via ?? line.via
+      mark(id, { via: to, send: 'pending', error: undefined, over: undefined })
+      post({ ...line, via: to })
     },
     [pending, mark, post],
   )
@@ -479,7 +483,7 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
     const seen = new Set(visible.map((m) => m.id))
     const extra = pending
       .filter((p) => !(p.serverId != null && seen.has(`m-${p.serverId}`)))
-      .map<FullMessage>((p) => ({ id: p.key, role: 'user', who: 'user', text: p.text, kind: 'text', attachments: p.files?.map((f) => ({ ...f })), send: p.send, error: p.error } as FullMessage))
+      .map<FullMessage>((p) => ({ id: p.key, role: 'user', who: 'user', text: p.text, kind: 'text', attachments: p.files?.map((f) => ({ ...f })), send: p.send, error: p.error, over: p.over } as FullMessage))
     return [...visible, ...extra]
   }, [stored, pending])
 

@@ -74,7 +74,7 @@ export interface SendAccepted {
 }
 export interface SendDelivery {
   message_id: number
-  delivered: 'answer' | 'follow_up'
+  delivered: 'answer' | 'follow_up' | 'aside'
   task_id: string
 }
 export type SendResult = SendAccepted | SendDelivery
@@ -98,6 +98,8 @@ export interface ThreadMessage {
   send?: SendState
   /** the server's words when `send` is 'failed'. */
   error?: string
+  /** it was for work that had ended when it arrived. */
+  over?: boolean
 }
 
 /* ---------------- reads ---------------- */
@@ -153,10 +155,11 @@ export function fetchChatTurn(sid: string): Promise<TurnSnapshot> {
 /** The longest line the composer and the store accept (ChatPost.text, models.py:566). */
 export const MAX_MESSAGE_CHARS = 200000 // D638: direct_turns.MAX_TEXT, what the store holds (was 8000)
 
-/** POST /api/chats/{sid}/messages {text}. Returns the stored id of the owner's line
- *  (Accepted for the org chat, Delivery for a team chat). */
-export function sendChatMessage(sid: string, text: string, files: ReadonlyArray<{ id: string; name: string }> = []): Promise<SendResult> {
-  return api.post<SendResult>(`/api/chats/${enc(sid)}/messages`, files.length ? { text, files: files.map(({ id, name }) => ({ id, name })) } : { text })
+/** POST /api/chats/{sid}/messages {text}. Returns the stored id of the owner's line (Accepted for the org chat, Delivery for a team chat). In the chat of
+ *  a team the line says what it is: `aside`, for the work that goes on (409 `not_working` when that is over), or `start`, which begins a run (409 `busy`
+ *  while the team works or waits for an answer). */
+export function sendChatMessage(sid: string, text: string, files: ReadonlyArray<{ id: string; name: string }> = [], what?: 'aside' | 'start'): Promise<SendResult> {
+  return api.post<SendResult>(`/api/chats/${enc(sid)}/messages`, { text, ...(files.length ? { files: files.map(({ id, name }) => ({ id, name })) } : {}), ...(what ? { [what]: true } : {}) })
 }
 
 /* ======================================================================================

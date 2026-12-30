@@ -4,12 +4,15 @@ import { useSyncExternalStore } from 'react'
 export interface UnsentLine {
   key: string
   text: string
-  /** To the team, to the model of this chat (`ask`: which then changes nothing), or as a note to one agent. */
-  via: 'team' | 'chat' | 'ask' | 'note'
+  /** To the team at work (`aside`), to the team, which starts to work with it (`team`), to the model of this chat (`ask`: which then changes nothing), or
+   *  as a note to one agent. */
+  via: 'aside' | 'team' | 'chat' | 'ask' | 'note'
   files?: ReadonlyArray<{ id: string; name: string }>
   send: 'pending' | 'sent' | 'failed'
   serverId?: number
   error?: string
+  /** The work it was for had ended: it is the owner's to say where the words go now. */
+  over?: boolean
 }
 
 /** They stand here and not in the page: a line that did not arrive is still there, with its "Try again", when the owner comes back to the chat. */

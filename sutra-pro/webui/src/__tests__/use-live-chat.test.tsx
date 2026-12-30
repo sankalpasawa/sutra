@@ -24,6 +24,7 @@ let calls: Call[]
 let history: ChatMessageFull[]
 let session: ChatSessionOut
 let refuse = false // every write is refused
+let over = false // the team has ended its work
 let closed = false // the session cannot be read
 const SID = 'cs_team'
 const GEN = 'gen-1'
@@ -35,7 +36,7 @@ beforeEach(() => {
   calls = []
   history = []
   session = sessionOut()
-  refuse = closed = false
+  refuse = closed = over = false
   handler = null
   unsub.mockClear()
   vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
@@ -44,6 +45,7 @@ beforeEach(() => {
     if (call.method === 'POST' && refuse) return Promise.resolve(json(500, { error: { code: 'internal', message: 'The disk is full.' } }))
     if (call.method === 'POST' && url.endsWith('/steer')) return Promise.resolve(json(200, { message_id: 7, session_id: SID, applies: 'next_call' }))
     if (call.method === 'POST' && url.includes('/direct')) return Promise.resolve(json(202, { message_id: 7, turn: 'started', generation_id: GEN, attempt_no: 1 }))
+    if (call.method === 'POST' && over && (call.body as { aside?: boolean }).aside) return Promise.resolve(json(409, { error: { code: 'not_working', message: 'The team has finished, so this did not go to it.' } }))
     if (call.method === 'POST' && url.includes('/messages')) return Promise.resolve(json(200, { message_id: 7, delivered: 'answer', task_id: 't1' }))
     if (call.method === 'PUT' && url.includes('/choice')) return Promise.resolve(json(200, { session_id: SID, provider: 'claude', model: 'opus', effort: 'high', source: 'own', effective: { provider: 'claude', model: 'opus', source: 'own' } }))
     if (call.method === 'GET' && url.includes('/providers')) return Promise.resolve(json(200, { providers: [], chosen: 'claude', kind: 'department', agent: null, own: null, effective: { provider: 'claude' } }))
@@ -81,11 +83,29 @@ describe('useLiveChat', () => {
     expect(result.current.messages.map((m) => [m.id, m.answered])).toEqual([['m-2', false], ['m-3', false], ['m-4', false], ['m-5', true]])
   })
 
+  it('words for a team at work say so; when it has finished they stay, and go only where they are sent next', async () => {
+    over = true
+    const { result } = renderHook(() => useLiveChat(SID, []))
+    await waitFor(() => expect(result.current.status).toBe('ready'))
+    const url = `/api/chats/${SID}/messages`, files = [{ id: 'at1', name: 'prices.csv' }]
+    act(() => result.current.say('leave the colour', files, 'aside'))
+    expect(posts()).toEqual([{ method: 'POST', url, body: { text: 'leave the colour', files, aside: true } }])
+    await waitFor(() => expect(result.current.messages.at(-1)).toMatchObject({ text: 'leave the colour', send: 'failed', over: true, error: 'The team has finished, so this did not go to it.' }))
+    act(() => result.current.retrySend(result.current.messages.at(-1)!.id)) // "Try again" stays the same line
+    expect(posts().at(-1)?.body).toEqual({ text: 'leave the colour', files, aside: true })
+    await waitFor(() => expect(result.current.messages.at(-1)).toMatchObject({ send: 'failed', over: true }))
+    act(() => result.current.retrySend(result.current.messages.at(-1)!.id, 'team'))
+    expect(posts().at(-1)?.body).toEqual({ text: 'leave the colour', files, start: true })
+    await waitFor(() => expect(result.current.messages.at(-1)).toMatchObject({ send: 'sent' }))
+    expect(result.current.messages.at(-1)?.over).toBeFalsy()
+    expect(posts()).toHaveLength(3)
+  })
+
   it('the words go to the team, with their files', async () => {
     const { result } = renderHook(() => useLiveChat(SID, []))
     await waitFor(() => expect(result.current.status).toBe('ready'))
     act(() => result.current.say(' make it blue ', [{ id: 'at1', name: 'prices.csv' }]))
-    expect(posts()).toEqual([{ method: 'POST', url: `/api/chats/${SID}/messages`, body: { text: 'make it blue', files: [{ id: 'at1', name: 'prices.csv' }] } }])
+    expect(posts()).toEqual([{ method: 'POST', url: `/api/chats/${SID}/messages`, body: { text: 'make it blue', files: [{ id: 'at1', name: 'prices.csv' }], start: true } }])
     expect(result.current.messages.at(-1)).toMatchObject({ text: 'make it blue', send: 'pending' })
     await waitFor(() => expect(result.current.messages.at(-1)?.send).toBe('sent'))
   })

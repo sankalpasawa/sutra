@@ -34,7 +34,7 @@ export type Part =
   | { t: 'tools'; blocks: BlockView[]; live?: boolean }
   | { t: 'card'; card: ChatCard }
   | { t: 'files'; names: string[] }
-  | { t: 'notice'; text: string; tone?: 'bad'; retry?: boolean }
+  | { t: 'notice'; text: string; tone?: 'bad'; retry?: boolean; over?: boolean }
 
 /** The fields of a message the model reads (a FullMessage of useLiveChat satisfies it). */
 export interface MessageLike {
@@ -48,6 +48,7 @@ export interface MessageLike {
   attachments?: Array<Record<string, unknown>>
   send?: 'pending' | 'sent' | 'failed'
   error?: string
+  over?: boolean
 }
 
 export const ERROR_TEXT = 'The model could not answer.'
@@ -137,7 +138,7 @@ export function messageParts(m: MessageLike): Part[] {
   const text = typeof m.text === 'string' ? m.text : ''
   const sendState = (): void => {
     if (m.send === 'pending') parts.push({ t: 'notice', text: 'Sending…' })
-    if (m.send === 'failed') parts.push({ t: 'notice', text: m.error ?? 'Not sent.', tone: 'bad', retry: true })
+    if (m.send === 'failed') parts.push({ t: 'notice', text: m.error ?? 'Not sent.', tone: 'bad', retry: true, ...(m.over ? { over: true } : {}) })
   }
 
   if (m.role === 'user') {
