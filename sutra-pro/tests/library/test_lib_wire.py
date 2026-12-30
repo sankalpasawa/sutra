@@ -147,7 +147,7 @@ def says(errors, *words) -> bool:
 
 
 # what `engine/map_links.py` adds to a map that is served, from the records of the run (D896); map.json never has it
-LINKS = {"purpose", "covers", "method", "stage", "cycle", "later", "revises", "awaiting_real_run", "unbuilt", "files", "plans", "given"}
+LINKS = {"purpose", "covers", "method", "stage", "cycle", "later", "revises", "awaiting_real_run", "unbuilt", "stopped", "not_needed", "files", "plans", "given"}
 
 
 def the_map(folder: Path, name: str) -> dict:
