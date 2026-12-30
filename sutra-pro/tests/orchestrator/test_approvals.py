@@ -53,8 +53,8 @@ def test_an_allow_rewrites_the_grant_of_the_waiting_node_and_the_project_starts(
     assert len(issued) == 2 and [r["action"] for r in rig.audit("gate.decided")] == ["gate.decided"] and "decided_by owner" in rig.audit("gate.decided")[0]["reason"]
 
 
-def test_a_budget_in_dollars_is_never_followed_by_the_question_about_a_large_plan(rig):                               # D896: not at the start, and not when an answer judges the plan again
-    reservation, tasks = rig.request([(f"a{i}", "web", []) for i in range(1, 9)], needs={"a8": ("github",)}, usd=40.0)
+def test_a_budget_in_dollars_is_never_followed_by_the_question_about_a_large_plan(rig):                               # D896: the owner gave the amount already
+    reservation, tasks = rig.request([("a1", "web", []), ("a2", "sales", [])], needs={"a2": ("github",)}, estimates={"a1": 400, "a2": 400}, usd=40.0)
     [asked] = rig.store.approvals(reservation.project_id, status="open")
     assert asked.request["kind"] == "tier"
     snapshot = answer(rig, reservation.project_id, asked.id, "allow_once")
