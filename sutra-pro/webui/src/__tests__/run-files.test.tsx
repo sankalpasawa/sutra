@@ -105,6 +105,18 @@ describe('an open file', () => {
     expect(page.went).toEqual([{ side: 'workflow', of: 'W-1' }, { tab: 'map', at: 'W-1', through: true }])
   })
 
+  it.each([[900, true], [300, false]])('in a bar of %i px the button of the folder has its words only while the whole line of who made the file fits', async (room, words) => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(room)
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) {
+      return this.classList.contains('rf-by') ? 420 : 0
+    })
+    boot()
+    await open(/read\.py/)
+    const bar = within(await screen.findByRole('region', { name: 'read.py' }))
+    expect(bar.getByText(/^made by/)).toHaveTextContent('made by W1 Read the file')
+    expect(bar.getByRole('button', { name: 'Open the folder' }).closest('header')!.hasAttribute('data-words')).toBe(words)
+    vi.restoreAllMocks()
+  })
   it('says over what is in it when the Reviewer did not pass the work it belongs to, and nothing when it did', async () => {
     const judged = (path: string, items: number[]): object => ({ path, result: 'NEEDS_REVISION', passed: false, items })
     const point = (item: number, verdict: string): object => ({ item, verdict, passed: verdict === 'PASS' })

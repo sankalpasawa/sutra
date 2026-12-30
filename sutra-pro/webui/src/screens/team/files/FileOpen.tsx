@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import { fetchAuditScores, resultOf } from '../../../api/auditScores'
 import type { AuditScores } from '../../../api/auditScores'
@@ -84,7 +84,7 @@ export function FileOpen({ file, doc, receipts }: { file: TreeFile; doc: DocRow 
               {proof.state !== 'done' && proof.words}
             </button>
           )}
-          <span className={`rf-tools${copies.length > 0 || changes || page ? ' many' : ''}`}>
+          <span className="rf-tools">
           {copies.length > 0 && <Select small label="Version" value={picked} onChange={setPicked} options={copies.map((c) => ({ value: c.file, label: c.label }))} />}
           {(changes || page) && <Seg small label="What to show" value={mode} onChange={setMode} options={[{ value: 'read', label: page ? 'Page' : 'Read' }, ...(page ? [{ value: 'code' as const, label: 'Code' }] : []), ...(changes ? [{ value: 'changes' as const, label: 'Changes' }] : [])]} />}
           <IconButton icon="history" label="Earlier versions" onClick={() => go({ side: 'earlier', of: '' })} />
@@ -168,27 +168,43 @@ function notMet(scores: AuditScores, path: string): { all: number; not: number[]
 const bodyOf = (path: string, text: string): string => (path === CHARTER ? charterText(text) || text : text)
 const kindOf = (path: string, text: string): 'markdown' | 'text' | 'code' | 'table' | 'json' => (path === CHARTER && charterText(text) ? 'markdown' : (fileKind(path) as 'text'))
 
-/** The head of an open file and what is under it. */
-export const Viewer = ({ name, title, by, tools, children }: { name: string; title?: string; by?: ReactNode; tools?: ReactNode; children: ReactNode }): ReactElement => (
-  <section className="rf-view" aria-label={name}>
-    <header>
-      <h2 className="k-ell" title={title}>
-        {name}
-      </h2>
-      <span className="k-t13 k-m rf-by">
-        {typeof by === 'string' ? (
-          <span className="k-ell" title={by}>
-            {by}
-          </span>
-        ) : (
-          by
-        )}
-      </span>
-      {tools}
-    </header>
-    <div className="rf-body">{children}</div>
-  </section>
-)
+/** The head of an open file and what is under it. The words of its buttons stand there as long as its name and the line beside it are whole. */
+export function Viewer({ name, title, by, tools, children }: { name: string; title?: string; by?: ReactNode; tools?: ReactNode; children: ReactNode }): ReactElement {
+  const head = useRef<HTMLElement>(null)
+  const fit = useCallback(() => {
+    const el = head.current
+    if (!el) return
+    el.dataset.words = ''
+    if ([...el.children].slice(0, 2).some((c) => c.scrollWidth > c.clientWidth)) delete el.dataset.words
+  }, [])
+  useLayoutEffect(fit)
+  useEffect(() => {
+    if (!head.current || typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(fit)
+    watch.observe(head.current)
+    return () => watch.disconnect()
+  }, [fit])
+  return (
+    <section className="rf-view" aria-label={name}>
+      <header ref={head}>
+        <h2 className="k-ell" title={title}>
+          {name}
+        </h2>
+        <span className="k-t13 k-m rf-by">
+          {typeof by === 'string' ? (
+            <span className="k-ell" title={by}>
+              {by}
+            </span>
+          ) : (
+            by
+          )}
+        </span>
+        {tools}
+      </header>
+      <div className="rf-body">{children}</div>
+    </section>
+  )
+}
 
 /** "made by W3.2 Refund rules, read by 6 workflows": the one leads to the workflow, the others to its circle with the files open. */
 function By({ file: { by, path } }: { file: TreeFile }): ReactElement | null {
@@ -197,18 +213,20 @@ function By({ file: { by, path } }: { file: TreeFile }): ReactElement | null {
   const readers = new Set(through(nest, by).readers.filter((r) => r.files.length === 0 || r.files.includes(path)).map((r) => r.node.id)).size
   return (
     <>
-      made by{' '}
-      {team && `${team}, `}
-      <button type="button" className="k-lk k-ell" title={`${by.tag} ${by.name}`} onClick={() => go({ side: 'workflow', of: by.id })}>
-        <Wf tag={by.tag} name={by.name} />
-      </button>
+      <span className="rf-made">
+        made by{' '}
+        {team && `${team}, `}
+        <button type="button" className="k-lk k-ell" title={`${by.tag} ${by.name}`} onClick={() => go({ side: 'workflow', of: by.id })}>
+          <Wf tag={by.tag} name={by.name} />
+        </button>
+      </span>
       {readers > 0 && (
-        <>
+        <span className="rf-reads">
           , read by{' '}
           <button type="button" className="k-lk" onClick={() => go({ tab: 'map', at: by.id, through: true })}>
             {several(readers, 'workflow')}
           </button>
-        </>
+        </span>
       )}
     </>
   )
