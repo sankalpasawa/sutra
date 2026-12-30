@@ -1,7 +1,7 @@
 """The inbox: the tailer of `inbox.jsonl` and the FIFO (engine design 4.5 "Inbox rule", S1-contracts-13).
 
 The server appends one JSON object per line: `{"n": int, "kind": "user"|"override"|"stop"|"setting", "text"?: str, "cmd"?: str,
-"decide_for_me"?: bool, "at": iso}`.
+"decide_for_me"?: bool, "to"?: int, "at": iso}`.
 `InboxTailer` reads the complete lines that arrived since its last call (a half-written line waits for its newline), checks
 each one, puts a batch in `n` order and writes an `inbox.skipped` trace line for what it cannot use (bad JSON, bad shape,
 an unknown kind, a repeated `n`). `Inbox` adds the FIFO and the delivery rule:
@@ -9,6 +9,8 @@ an unknown kind, a repeated `n`). `Inbox` adds the FIFO and the delivery rule:
 * lines are delivered one at a time, in `n` order, the head first;
 * a `user` line is delivered only while `run.status == "waiting"` (paused, or finished but not yet ended) and when
   `run.user_says` takes it; an `override` line goes to `run.apply_override`;
+* a `user` line with `to` (the chat line of the question it answers) is dropped with an `inbox.discarded` trace line when the run has
+  gone past that question by itself (Decide for me): it is no answer to a later question and no new request;
 * a `setting` line (J2 sync 4: `{"kind": "setting", "decide_for_me": bool}`, the Simple view's Decide for me switch) is not an answer: it
   is applied with `run.set_auto` as soon as the host looks, whatever the run is doing and whatever waits ahead of it;
 * a head that cannot be delivered now stays the head and writes ONE `inbox.deferred` trace line (a normal path: the `say`
@@ -42,6 +44,7 @@ class InboxLine:
     cmd: Optional[str] = None
     at: Optional[str] = None
     decide_for_me: Optional[bool] = None
+    to: Optional[int] = None
 
 
 def _parse(raw: bytes) -> InboxLine:
@@ -65,8 +68,19 @@ def _parse(raw: bytes) -> InboxLine:
     decide = data.get("decide_for_me")
     if kind == "setting" and not isinstance(decide, bool):
         raise ValueError("a setting line needs decide_for_me, true or false")
-    return InboxLine(n=n, kind=kind, text=text if kind in ("user", "aside") else None, cmd=cmd if kind == "override" else None,
+    to = data.get("to")
+    return InboxLine(n=n, kind=kind, to=to if kind == "user" and isinstance(to, int) and not isinstance(to, bool) else None, text=text if kind in ("user", "aside") else None, cmd=cmd if kind == "override" else None,
                      at=at if isinstance(at, str) else None, decide_for_me=decide if kind == "setting" else None)
+
+
+def _too_late(run, line: InboxLine) -> bool:
+    """Whether a waiting run no longer waits for the question this line answers: it asks a later one, or nothing at all."""
+    if line.to is None or run.status != "waiting":
+        return False
+    paused = getattr(run, "paused", None)
+    if not paused:
+        return True
+    return paused.get("kind") != "wait" and isinstance(paused.get("msg"), int) and paused["msg"] > line.to
 
 
 class InboxTailer:
@@ -161,6 +175,11 @@ class Inbox:
                 del self.fifo[i]
                 run.owner_aside(line.text)
                 return True
+        while self.fifo and _too_late(run, self.fifo[0]):
+            late = self.fifo.popleft()
+            self.trace("inbox.discarded", {"n": late.n, "kind": late.kind, "to": late.to})
+        if not self.fifo:
+            return False
         head = self.fifo[0]
         if head.kind in ("user", "aside"):      # D698: an aside that finds the run waiting is the owner's next message
             taken = run.status == "waiting" and bool(run.user_says(head.text))

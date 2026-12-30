@@ -169,3 +169,30 @@ def test_decide_for_me_is_an_engine_setting_and_the_seventh_task_key():         
     assert EngineSettings.layered({"J2_DECIDE_FOR_ME": "on"}, None, None, {}).decide_for_me is True
     with pytest.raises(Exception):
         EngineSettings.layered({}, None, None, {"J2_DECIDE_FOR_ME": "maybe"})
+
+
+# ---- an answer that comes after the team answered itself ---------------------------------------------------------------------
+@pytest.mark.parametrize(("paused", "taken"), [({"kind": "info", "msg": 7}, True), ({"kind": "approval", "msg": 12}, False), (None, False),
+                                               ({"kind": "wait", "msg": 12}, True)])
+def test_an_answer_goes_to_its_own_question_or_nowhere(tmp_path, paused, taken):
+    """D896: with "Decide for me" the team had answered itself. The owner's answer to that question stayed in the queue and became the "yes" to the next
+    one, or a new request to a run that was ready."""
+    path, seen = tmp_path / "inbox.jsonl", []
+    inbox = Inbox(path, lambda type, data: seen.append((type, data)))
+    path.write_text(line(1, "user", text="1", to=7))
+    inbox.poll()
+    run = FakeRun(status="running")
+    run.paused = None
+    assert inbox.deliver(run) is False and len(inbox) == 1, "while the run works the answer waits"
+    run.status, run.paused = "waiting", paused
+    assert inbox.deliver(run) is taken and run.said == (["1"] if taken else []) and len(inbox) == 0
+    assert [d for t, d in seen if t == "inbox.discarded"] == ([] if taken else [{"n": 1, "kind": "user", "to": 7}])
+
+
+def test_words_behind_a_late_answer_are_still_delivered(tmp_path):
+    path = tmp_path / "inbox.jsonl"
+    inbox, run = Inbox(path), FakeRun()
+    run.paused = None
+    path.write_text(line(1, "user", text="1", to=7) + line(2, "user", text="make it blue"))
+    inbox.poll()
+    assert inbox.deliver(run) is True and run.said == ["make it blue"] and len(inbox) == 0

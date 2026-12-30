@@ -368,6 +368,7 @@ def test_an_answer_goes_to_the_waiting_team_and_the_question_is_answered(tenv):
     result = tenv.service.deliver_to_department("web", "  Sweet Bean, in Leeds  ")
     assert (result.delivered, result.task_id) == ("answer", task)
     inbox = [json.loads(line) for line in (tenv.run_dir(task) / "inbox.jsonl").read_text().splitlines()]
+    assert inbox[0]["to"] == 1, "the line names the question it answers, so a team that answered it itself drops it"
     assert len(inbox) == 1 and (inbox[0]["n"], inbox[0]["kind"], inbox[0]["text"]) == (1, "user", "Sweet Bean, in Leeds")
     assert tenv.row(task).status == "running" and tenv.row(task).inbox_seq == 1
     question, answer = dept_messages(tenv)[-2:]

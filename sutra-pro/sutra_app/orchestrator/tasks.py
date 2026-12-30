@@ -1039,9 +1039,11 @@ class TaskService:
         the task and Identity back to `running`."""
         posted = self._post(tx, sid, role="user", who="user", kind="text", text=shown, task_id=live.id)
         run_dir = self.store.run_dir_of(live)
-        n = self.launcher.send(run_dir, {**line, "at": iso_z(tx.now())})
+        asked = self._open_questions(tx.conn, sid, live.id) if answered else []
+        to = (asked[-1]["src_ref"] or "").rpartition("#chat:")[2] if asked else ""
+        n = self.launcher.send(run_dir, {**line, **({"to": int(to)} if to.isdecimal() else {}), "at": iso_z(tx.now())})
         if answered:
-            for q in self._open_questions(tx.conn, sid, live.id):
+            for q in asked:
                 self.chats.mark_answered(tx, q["id"], posted.id)
         row = self.store.update(tx, live.id, status="running", inbox_seq=n) if live.status == "waiting_user" else live
         identity = tx.ctx.get("node", f"{live.dept_id}.identity")
@@ -1064,8 +1066,8 @@ class TaskService:
 
     @staticmethod
     def _open_questions(conn: sqlite3.Connection, sid: str, task_id: str) -> list[sqlite3.Row]:
-        """The task's unanswered questions in the team's chat, oldest first (id, text)."""
-        return conn.execute("SELECT id, text FROM chat_messages WHERE session_id = ? AND kind = 'question' AND answered_by IS NULL AND task_id = ? ORDER BY id",
+        """The task's unanswered questions in the team's chat, oldest first (id, text, src_ref)."""
+        return conn.execute("SELECT id, text, src_ref FROM chat_messages WHERE session_id = ? AND kind = 'question' AND answered_by IS NULL AND task_id = ? ORDER BY id",
                             (sid, task_id)).fetchall()
 
     def _candidates(self, conn: sqlite3.Connection, dept_id: str, sid: str) -> list[tuple[TaskRow, str]]:
