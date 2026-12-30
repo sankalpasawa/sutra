@@ -13,8 +13,8 @@
  *  The other direction fails as well: an exported builder in lib/routes.ts that no production file calls is dead code (libraryRoute and
  *  rawRoute lived on for months with only their own test as a caller), so it is deleted, not kept.
  *
- *  The old server pages (`/d/<team>/`, `/console`) are guarded by ui-stack-rules.test.ts (its legacy-route rule and its shrink-only KNOWN
- *  list), which already fails any new one; they are not repeated here. */
+ *  The old server pages (`/d/<team>/`, `/console`) are guarded by ui-stack-rules.test.ts (its legacy-route rule), which fails any new
+ *  one; they are not repeated here. */
 import { describe, expect, it } from 'vitest'
 
 /** The text between a literal's quotes must not carry one of these. A route has `/` before the word and no word character, `.` or `-`

@@ -8,16 +8,16 @@ It talks to the **existing** backend — the `/api/*` routes and the SSE stream 
 1. **Everything is React + TypeScript.** Every screen, panel, drawer, dialog, list, form and chat is a component. No static HTML content pages, no
    server-rendered HTML, no `innerHTML` / `dangerouslySetInnerHTML`, no hand-written DOM code. The only `.html` is Vite's entry `index.html`.
 2. **Three.js draws the graph and spatial views** (the circles of a run, a project and the Agent Org, and the graph of the Vault),
-   through react-three-fiber and drei, in `src/three/`. Each is lazy-loaded, sits inside `WebGLBoundary` with a 2D or List fallback, and honours
-   `prefers-reduced-motion`. Every flat screen is plain React: Three.js is not for forms, tables, chat or settings.
+   through react-three-fiber, in `src/three/`. Each is lazy-loaded, sits inside `WebGLBoundary` with a 2D or List fallback, and moves as much as
+   Settings, Look says. Every flat screen is plain React: Three.js is not for forms, tables, chat or settings.
 3. **Links stay inside the app.** Use React Router (`<Link to>` / `navigate`, HashRouter). Never link to the old server pages (`/d/<team>/`, `/console`).
 4. **No mock or sample data in production source.** The network is the only runtime path; fixtures live in tests; a failed read shows an honest empty or error state.
    Enforced by `src/__tests__/no-sample-data.guard.test.ts` and by `npm run build` (`scripts/check-bundle.mjs` fails the build when a sample string is found in `dist/`).
 5. **One shell, one theme source.** Tokens come from `src/styles/tokens.css`; light and dark; no per-screen colours.
 6. **Fluid motion** on every navigation (route, tab, panel, drawer) via Framer Motion, never an instant swap.
 
-Enforced by `src/__tests__/ui-stack-rules.test.ts` (no DOM-string injection, no `.html`/`.js` in `src/`, no link out of the app; its `KNOWN` list is the remaining
-debt and can only shrink) and `../tests/ui/test_legacy_ui_frozen.py` (no new file under `sutra_app/ui`). The old server-rendered UI
+Enforced by `src/__tests__/ui-stack-rules.test.ts` (no DOM-string injection, no `.html`/`.js` in `src/`, no link out of the app,
+Three.js in `src/three/` alone, loaded late and with a fallback) and `../tests/ui/test_legacy_ui_frozen.py` (no new file under `sutra_app/ui`). The old server-rendered UI
 (`sutra_app/ui/pages`, `sutra_app/ui/static`) is frozen legacy that stays only until this app has replaced it; see `../AGENTS.md`.
 
 ## State
@@ -60,13 +60,14 @@ webui/
     api/                # typed client (X-Sutra-Token, error envelope, tab-heal), one module per backend area, SSE (events.ts), boot block (config.ts)
     hooks/              # data hooks (live reads + SSE refetch)
     screens/            # one component per route (Start, Project, Attention, Agent Org, Vault, Library, Work, Recipes, Logs, Settings, Raw chat, ...)
-    components/         # chat/ (the live chat engine), node/ (node drawer), org/, shell/ (sidebar, layouts), ui/ (Icon, Pill, ...), common/
+    components/         # ask/ (a question of a team), chat/ (the live chat), sandbox/, session/ (a whole session of an agent), setup/ (Claude Code and Codex),
+                        # shell/ (sidebar, Find, layouts), ui/ (the kit: Page, Button, Mark, Face, ...)
     three/              # Three.js graph and spatial views + their fallbacks (WebGLBoundary)
     motion/             # Framer Motion: how what comes in moves, and the setting for it
     styles/             # tokens (light + dark), base, shell, per-screen css
-    lib/theme.ts        # light/dark (data-theme + localStorage)
+    lib/                # light and dark (theme.ts), routes, the words for money and time, what the browser keeps
     e2e/                # the e2e gate
-    test/               # test setup
+    test/               # what the tests share: the set-up, the server they pretend, recorded answers (fixtures/)
     __tests__/          # unit and component tests
 ```
 
