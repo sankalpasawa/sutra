@@ -103,6 +103,16 @@ describe('the limits', () => {
     await waitFor(() => expect(writes(h).map((c) => c.body)).toEqual([{ monthly_usd: 80 }, { monthly_usd: null }]))
   })
 
+  it('Refresh reads the month and the numbers under it', async () => {
+    const h = await open()
+    await screen.findByRole('region', { name: 'Where it went' })
+    const reads = (part: string): number => h.calls().filter((c) => c.url.startsWith(part)).length
+    const before = [reads('/api/limits'), reads('/api/ops/usage')]
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+    await waitFor(() => expect(reads('/api/limits')).toBeGreaterThan(before[0]!))
+    await waitFor(() => expect(reads('/api/ops/usage')).toBeGreaterThan(before[1]!))
+  })
+
   it('reads the month again whenever the numbers under it are read again', async () => {
     let spent = 12.4
     const h = await open({ 'GET /api/limits': () => limits({ spent }) })

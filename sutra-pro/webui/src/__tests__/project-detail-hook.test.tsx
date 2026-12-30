@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react'
+import { act, renderHook, waitFor } from '@testing-library/react'
 import { useProjectDetail } from '../hooks/useProjectDetail'
 import { errorEnvelope, routeFetch, type Harness } from '../test/liveHarness'
 import { AUDIT, MESSAGES, PID, projectPageRoutes, projectSnapshot } from '../test/fixtures/project/wire'
@@ -42,6 +42,23 @@ describe('useProjectDetail — reads the server', () => {
     await waitFor(() => expect(reads).toBe(3))
   })
 
+  it.each([
+    ['running', 3],
+    ['done', 1],
+  ] as const)('a project that is %s is read %i times in 40 seconds, when no event comes', async (status, times) => {
+    let reads = 0
+    net = routeFetch({ ...projectPageRoutes(), [`GET /api/projects/${PID}`]: () => (reads += 1, projectSnapshot({ status })) })
+    vi.useFakeTimers()
+    try {
+      const { unmount } = renderHook(() => useProjectDetail(PID))
+      await act(async () => void (await vi.advanceTimersByTimeAsync(41_000)))
+      expect(reads).toBe(times)
+      unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('every state it passes through on the way is `loading` or `ready`: never `missing` or a sample first', async () => {
     net = routeFetch(projectPageRoutes())
     const seen: string[] = []
@@ -64,7 +81,7 @@ describe('useProjectDetail — reads the server', () => {
   it('another failure is `error` with the server sentence', async () => {
     net = routeFetch({ ...projectPageRoutes(), [`GET /api/projects/${PID}`]: errorEnvelope(500, 'internal', 'the store is locked') })
     const { result } = renderHook(() => useProjectDetail(PID))
-    await waitFor(() => expect(result.current.state).toEqual({ status: 'error', message: 'the store is locked' }))
+    await waitFor(() => expect(result.current.state).toMatchObject({ status: 'error', error: { message: 'the store is locked' } }))
   })
 
   it('no id is `missing` and asks for nothing', async () => {

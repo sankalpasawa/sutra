@@ -187,6 +187,23 @@ describe('messages that wait for a yes', () => {
     expect(h!.calls().every((c) => c.method === 'GET')).toBe(true)
   })
 
+  it('a page that goes out as a message stands in a frame that runs no script; the other texts and the practice run are one press away', async () => {
+    const printed = { schema: 'run-output/1', receipt: 'rr-1', status: 'ok', results: [], stdout: { tail: 'Would send 3 messages', lines_total: 1, truncated: false } }
+    boot(
+      list([]),
+      { [read('receipts.jsonl')]: plain(SENDS.map((x) => JSON.stringify(x)).join('\n')), [read('short.md')]: plain('Dear Ann'), [`GET /api/run-output?${D}&id=rr-1`]: printed },
+      { ...given, flows: [flow('W-1', { files: [file('letter.html'), file('short.md')] }), flow('W-2', { name: 'Send', reads: ['W-1'] })] },
+    )
+    const frame = await screen.findByTitle('letter.html')
+    expect(frame).toHaveAttribute('sandbox', '')
+    expect(frame).toHaveAttribute('src', `/view?name=letter.html&${D}`)
+    fireEvent.change(screen.getByRole('combobox', { name: 'Which text' }), { target: { value: 'short.md' } })
+    expect(await screen.findByText('Dear Ann')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: 'The practice run' }))
+    expect(await screen.findByText(/Would send 3 messages/)).toBeInTheDocument()
+    expect(screen.queryByText('Dear Ann')).toBeNull()
+  })
+
   it('after a no it says that nothing was sent; after the run for real, when it went out', async () => {
     const answer = (yes: boolean, more: object[] = []): string => [...SENDS, { type: 'send_approval', workflow: 'W-2', answer: yes ? 'yes' : 'no' }, ...more].map((x) => JSON.stringify(x)).join('\n')
     boot(list([]), { [read('receipts.jsonl')]: plain(answer(false)), [read('letter.md')]: plain('Dear') }, given)

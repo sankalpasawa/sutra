@@ -2,7 +2,8 @@
  *  reachable); code has its line numbers in a column of their own. */
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CodeBody, TextBody } from '../components/ui/FileBody'
+import { CodeBody, FileImage, TextBody } from '../components/ui/FileBody'
+import { errorEnvelope, routeFetch } from '../test/liveHarness'
 
 afterEach(cleanup)
 
@@ -62,6 +63,17 @@ describe('the outline ("On this page")', () => {
     render(<TextBody kind="markdown" text={'# Only one\n\nText.'} file="a.md" />)
     expect(screen.queryByRole('navigation', { name: 'On this page' })).toBeNull()
   })
+})
+
+it('a picture that the server refuses says so, and draws no broken one', async () => {
+  const h = routeFetch({ 'GET /api/artifact?name=map.png': errorEnvelope(413, 'too_large', 'x') })
+  try {
+    render(<FileImage src="/api/artifact?name=map.png" file="map.png" />)
+    expect(await screen.findByRole('alert')).toHaveTextContent('This picture cannot be shown here. It may be over 2 MB.')
+    expect(document.querySelector('img')).toBeNull()
+  } finally {
+    h.restore()
+  }
 })
 
 describe('code', () => {

@@ -203,6 +203,13 @@ describe('where the words go', () => {
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
   })
 
+  it('how hard it thinks is sent with the model it is for', async () => {
+    const pill = { name: 'claude', ready: true, model: 'opus', chat_model: 'opus', can_pick: true, model_options: [{ slug: 'opus', label: 'Opus', efforts: ['low', 'high'] }] }
+    await open({}, { [`GET /api/chats/${TEAM}/providers`]: { providers: [pill], chosen: null, effective: { provider: 'claude' } } as unknown as Json, [`PUT /api/chats/${TEAM}/choice`]: { session_id: TEAM, provider: 'claude' } })
+    fireEvent.change(await within(menu()).findByRole('combobox', { name: 'Effort of this chat' }), { target: { value: 'high' } })
+    await waitFor(() => expect(h.calls().filter((c) => c.method === 'PUT').map((c) => [c.url, c.body])).toEqual([[`/api/chats/${TEAM}/choice`, { provider: 'claude', effort: 'high' }]]))
+  })
+
   it('a model that was chosen and not kept says so beside the choice', async () => {
     const pill = { name: 'claude', ready: true, model: 'opus', chat_model: 'opus', can_pick: true, model_options: [{ slug: 'opus', label: 'Opus' }, { slug: 'sonnet', label: 'Sonnet' }] }
     await open({}, { [`GET /api/chats/${TEAM}/providers`]: { providers: [pill], chosen: null, effective: { provider: 'claude' } } as unknown as Json, [`PUT /api/chats/${TEAM}/choice`]: () => errorEnvelope(500, 'internal', 'x') })

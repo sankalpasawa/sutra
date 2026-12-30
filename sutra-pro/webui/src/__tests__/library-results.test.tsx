@@ -106,7 +106,7 @@ describe('one result', () => {
   })
 
   it('a file is opened in its own app or shown in its folder, and a refusal is said in the server’s words', async () => {
-    const { panel, net } = await open(wireResult(1), { 'POST /api/artifact/open?dept=web': () => jsonResponse({ ok: false, error: 'That kind of file is not opened from here.' }, 409), 'POST /api/artifact/reveal?dept=web': { ok: true } })
+    const { panel, net } = await open(wireResult(1), { 'POST /api/artifact/open?dept=web': () => jsonResponse({ ok: false, error: 'That kind of file is not opened from here.' }, 409), 'POST /api/artifact/folder?dept=web': { ok: true } })
     const menu = async (item: string): Promise<void> => {
       fireEvent.click(within(panel).getByRole('button', { name: 'More for report-1.md' }))
       fireEvent.click(await screen.findByRole('menuitem', { name: item }))
@@ -114,6 +114,8 @@ describe('one result', () => {
     await menu('Open in its own app')
     expect(await screen.findByText('That kind of file is not opened from here.')).toBeInTheDocument()
     expect(net.calls().at(-1)).toMatchObject({ method: 'POST', body: { name: 'out/report-1.md', run: 'j2-run1' } })
+    await menu('Show it in its folder')
+    await waitFor(() => expect(net.calls().at(-1)).toMatchObject({ method: 'POST', url: '/api/artifact/folder?dept=web', body: { name: 'out/report-1.md', run: 'j2-run1' } }))
   })
 
   it('a program says how it is started and how its tests went, only as recorded, and can be passed on', async () => {

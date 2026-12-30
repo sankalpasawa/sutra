@@ -109,6 +109,16 @@ describe('every run', () => {
     await waitFor(() => expect(path).toBe(`${PAGE}?run=${NOW}`))
   })
 
+  it('looks further back when there are more runs than it shows', async () => {
+    const list = structuredClone(live['/api/diagnostics/overview?limit=50'])
+    const runs: Array<{ task_id: string }> = list.projects[0]!.runs
+    for (let n = runs.length; n < 50; n++) runs.push({ ...runs[0]!, task_id: `tsk_c${n}` })
+    const { calls } = open(PAGE, { [LIST]: list, 'GET /api/diagnostics/overview?limit=200': list })
+    fireEvent.click(await screen.findByRole('button', { name: 'Look further back' }))
+    await waitFor(() => expect(calls().map((c) => c.url)).toContain('/api/diagnostics/overview?limit=200'))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Look further back' })).toBeNull())
+  })
+
   it('says that there is no run, and that a read failed', async () => {
     open(PAGE, { [LIST]: none['/api/diagnostics/overview?limit=50'] })
     await says('No run has a report yet.')
@@ -327,6 +337,39 @@ describe('the report of one run', () => {
     expect(await screen.findByText(/That was asked of another project, Studio docs/)).toBeInTheDocument()
     const lines = within(await screen.findByRole('table', { name: 'Two runs side by side' })).getAllByRole('row').map((r) => r.textContent)
     for (const name of ['Tokens read and written', 'Calls that did not finish', 'Tried again', 'Points still open']) expect(lines.some((l) => l!.startsWith(name))).toBe(true)
+  })
+
+  it('the record: the text for the makers is read beside it, one or all of them, and all of it is saved as a file', async () => {
+    report('record')
+    await says(/^\d+ records\./)
+    fireEvent.click(screen.getByRole('button', { name: 'Read the text' }))
+    expect(await screen.findByRole('complementary', { name: 'What was found' })).toHaveTextContent('A report to the makers of Sutra')
+    const saved: string[] = []
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) { saved.push(this.download) })
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:1', revokeObjectURL: () => undefined }))
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Save all as a file' }))
+      expect(saved).toEqual(['run-report-j2-20261204-100000.json'])
+    } finally {
+      click.mockRestore()
+      vi.unstubAllGlobals()
+    }
+    cleanup()
+    h!.restore()
+    report('record', changed((d) => void d.findings.push({ ...d.findings.find((f) => f.github)!, id: 'F-9' } as never)))
+    await says(/^\d+ records\./)
+    fireEvent.click(screen.getByRole('button', { name: 'Read the texts' }))
+    expect(await screen.findByRole('complementary', { name: 'For the makers of Sutra' })).toBeInTheDocument()
+  })
+
+  it('is read again from its menu', async () => {
+    const { calls } = report('work')
+    await says(/^4 workflows/)
+    const reads = (): number => calls().filter((c) => c.url === ONE.slice(4)).length
+    const before = reads()
+    fireEvent.click(screen.getByRole('button', { name: 'Another run, save, what was said' }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Bring it up to date' }))
+    await waitFor(() => expect(reads()).toBe(before + 1))
   })
 
   it('goes from view to view by its tabs, and understands the links that were made before them', async () => {

@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { mapSkillDetail } from '../api/skillDetail'
 import { skillTitle } from '../screens/library/words'
 import { libraryPage, wireSkill, wireSkillDetail, wireTrial } from '../test/fixtures/library'
@@ -115,6 +116,20 @@ describe('its text', () => {
     fireEvent.click(within(nav).getByRole('button', { name: 'Faults' }))
     expect(screen.getByRole('heading', { name: 'Faults' })).toHaveFocus()
     expect(screen.getByText(/^Version 2, .*Corrected from a builder’s notes\.$/)).toBeInTheDocument()
+  })
+
+  it('its text is copied as it is written', async () => {
+    const writeText = vi.fn(async () => undefined)
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator) as Navigator, { clipboard: { writeText } }))
+    try {
+      await mountLibrary(at, table)
+      await screen.findByText('Read this first.')
+      fireEvent.click(screen.getByRole('button', { name: 'Copy the text' }))
+      expect(await screen.findByText('Copied.')).toBeInTheDocument()
+      expect(writeText).toHaveBeenCalledWith(TEXT)
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 
   it('an earlier version is chosen at the top', async () => {

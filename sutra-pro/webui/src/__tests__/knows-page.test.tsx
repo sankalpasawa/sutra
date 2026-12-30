@@ -97,6 +97,31 @@ describe('your files', () => {
     ])
   })
 
+  it('a new name can be left again with the cross: the old one stands, and nothing is sent', async () => {
+    await open()
+    press(row('brief.md'), 'Rename brief.md')
+    fireEvent.change(screen.getByRole('textbox', { name: 'Rename: brief.md' }), { target: { value: 'other.md' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Leave it as it was' }))
+    expect(screen.queryByRole('textbox', { name: 'Rename: brief.md' })).toBeNull()
+    expect(row('brief.md')).toBeInTheDocument()
+    expect(sent()).toEqual([])
+  })
+
+  it('files and a whole folder are each asked for in a window of their own', async () => {
+    const asked: (string | null)[] = []
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (this: HTMLInputElement) { asked.push(this.getAttribute('aria-label')) })
+    try {
+      await open()
+      for (const name of ['Some files…', 'A whole folder…']) {
+        fireEvent.click(within(region('Your files')).getAllByRole('button').find((b) => b.getAttribute('aria-haspopup') === 'menu')!)
+        fireEvent.click(await screen.findByRole('menuitem', { name }))
+      }
+      expect(asked).toEqual(['Files to add', 'A folder to add'])
+    } finally {
+      click.mockRestore()
+    }
+  })
+
   it('one that is taken out leaves the list at once and the team only after ten seconds; Undo puts it back where it stood', async () => {
     await open({ [`DELETE ${AT}/files/pf_1`]: { ok: true } })
     const names = (): (string | null)[] => within(region('Your files')).getAllByRole('switch').map((s) => s.getAttribute('aria-label'))

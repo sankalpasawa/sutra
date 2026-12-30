@@ -175,6 +175,8 @@ describe('the steps', () => {
     press('Take step 2 out')
     expect(steps()).toEqual(['Ask'])
     expect(screen.getByRole('button', { name: 'Take step 1 out' })).toBeDisabled()
+    press('Add a step')
+    expect(steps()).toEqual(['Ask', ''])
   })
 
   it('the arrow keys on the handle move a step, and a pasted list becomes a step for each line', async () => {
@@ -218,9 +220,9 @@ describe('a change', () => {
 })
 
 const IMPORT: RouteTable = { 'POST /api/recipes/import': { title: 'Menu', body: { overview: '', procedure: ['Ask'] }, draft: true } }
-const pickFile = async (): Promise<void> => {
+const pickFile = async (text = '# Menu\n## Procedure\n1. Ask'): Promise<void> => {
   const file = new File(['x'], 'menu.md')
-  Object.defineProperty(file, 'text', { value: () => Promise.resolve('# Menu\n## Procedure\n1. Ask') })
+  Object.defineProperty(file, 'text', { value: () => Promise.resolve(text) })
   fireEvent.change(await screen.findByLabelText('A recipe file'), { target: { files: [file] } })
 }
 
@@ -229,6 +231,13 @@ it('a file is read into the editor, and nothing is saved', async () => {
   await pickFile()
   expect(await screen.findByRole('textbox', { name: 'Name' })).toHaveValue('Menu')
   expect(page.writes()).toEqual([['POST /api/recipes/import', { markdown: '# Menu\n## Procedure\n1. Ask' }]])
+})
+
+it('a file that is far too long is refused, and the server does not see it', async () => {
+  page = openPage(<RecipesScreen />, { ...(recipeReads() as RouteTable), ...IMPORT }, '/recipes')
+  await pickFile('a'.repeat(30_001))
+  expect(await screen.findByRole('alert')).toHaveTextContent('menu.md is too long for a recipe: the most is 30,000 characters.')
+  expect(page.writes()).toEqual([])
 })
 
 it('a file is a draft of its own beside the one you began, and Undo takes it away until you write in it', async () => {

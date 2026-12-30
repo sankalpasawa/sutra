@@ -142,6 +142,7 @@ describe('a note', () => {
     expect(document.body).not.toHaveTextContent('[object Object]')
     const side = screen.getByRole('complementary', { name: 'What it is linked with' })
     expect(await within(side).findByText('“see the report”')).toBeInTheDocument()
+    expect(within(side).getByRole('link', { name: 'See them all' })).toHaveAttribute('href', `/vault?note=${enc(REPORT_PATH)}&view=links`)
     fireEvent.click(button(/^Other note/, side))
     await note('Other note')
     expect(address().get('note')).toBe(OTHER)
@@ -318,12 +319,20 @@ describe('all notes as one picture', () => {
     expect(at('Web')).toEqual([place[0]! + 40, place[1]! + 20])
   })
   it('the find box and the filter say which notes are meant', async () => {
-    mount('/vault?view=links', GRAPH)
-    await screen.findByRole('group', { name: /^5 notes/ })
+    const [web, ...rest] = TREE.departments
+    const more = { ...web!.runs[0]!, id: 'r9', docs: [{ path: 'departments/web/runs/r9/code.md', title: 'A code file', kind: 'file' }] }
+    mount('/vault?view=links', { ...GRAPH, 'GET /api/vault/tree': { ...TREE, departments: [{ ...web!, runs: [...web!.runs, more] }, ...rest] } })
+    await screen.findByRole('group', { name: /^6 notes/ })
     fireEvent.change(screen.getByRole('searchbox', { name: 'Find a note' }), { target: { value: 'plan' } })
     expect(cards('Notes found')).toHaveTextContent('1 note found')
     fireEvent.change(screen.getByRole('searchbox', { name: 'Find a note' }), { target: { value: 'nothing like it' } })
     expect(cards('Notes found')).toHaveTextContent('No note is called that')
+    fireEvent.click(button('Clear the search'))
+    expect(screen.getByRole('searchbox', { name: 'Find a note' })).toHaveValue('')
+    expect(screen.queryByRole('region', { name: 'Notes found' })).toBeNull()
+    fireEvent.change(screen.getByRole('combobox', { name: 'Kind of note' }), { target: { value: 'file' } })
+    expect(cards('Notes found')).toHaveTextContent('1 note found')
+    expect(cards('Notes found')).toHaveTextContent('A code file')
   })
   it('a computer that cannot draw it gets every note in a list by project, and the find box still works', async () => {
     canvas.fails = true

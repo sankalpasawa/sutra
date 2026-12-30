@@ -1,5 +1,5 @@
 /** Raw chat as served: the list of calls, one call word for word, an agent that writes now, and every state before there is a list. */
-import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { ENTRY, WEB, asked, callRow, calls, callsPage, callsUrl, closeRaw, fullCall, heads, openRaw, pane, where } from '../test/openRaw'
 import { errorEnvelope } from '../test/liveHarness'
 import { page } from '../test/sessionKit'
@@ -121,6 +121,8 @@ describe('an agent that writes now', () => {
   it('that has finished since says where its answer is', async () => {
     await openRaw(WEB, `${ENTRY}&call=live:audit`)
     expect(await screen.findByRole('heading', { name: 'Reviewer has finished this answer' })).toBeInTheDocument()
+    fireEvent.click(within(pane()).getByRole('button', { name: 'Show the newest call' }))
+    await opened(2)
   })
 })
 
@@ -133,6 +135,19 @@ it('one lost answer of a run at work says so, keeps the list, and is made good b
   await waitFor(() => expect(heads()).toEqual(['Answer 3', 'Answer 1']), { timeout: 4000 })
   expect(screen.queryByText(/could not be read again/)).toBeNull()
 }, 12_000)
+
+it('a run that has ended is read once, and nobody is asked who writes', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  try {
+    const h = await openRaw(WEB, ENTRY)
+    await opened(2)
+    await act(async () => void (await vi.advanceTimersByTimeAsync(20_000)))
+    expect(asked(h, '/api/calls')).toHaveLength(1)
+    expect(asked(h, '/api/agent-live')).toEqual([])
+  } finally {
+    vi.useRealTimers()
+  }
+})
 
 describe('before there is a list', () => {
   const wait = (): Promise<never> => new Promise(() => undefined)

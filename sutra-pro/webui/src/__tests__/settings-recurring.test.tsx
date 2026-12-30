@@ -53,6 +53,13 @@ it('pauses it and lets it go on', async () => {
   expect(writes(h).map((c) => c.body)).toEqual([{ enabled: false }, { enabled: true }])
 })
 
+it('one that is paused can be run once from its menu, and stays paused', async () => {
+  const h = await open({ 'GET /api/recurring': [{ ...ONE, enabled: false }], [`POST ${AT}/run`]: { ...wireRuns[0], trigger: 'manual', result: 'working' } })
+  await pick(/^Run it now/)
+  expect(await screen.findByText('Pulse has begun.')).toBeTruthy()
+  expect(writes(h).map((c) => c.url)).toEqual([`${AT}/run`])
+})
+
 it('leads you to the team when it waits for you', async () => {
   await open({ 'GET /api/recurring': [{ ...ONE, waits_for_you: true }] })
   expect(within(await line()).getByRole('link', { name: 'Look' }).getAttribute('href')).toBe('/team/pulse')
