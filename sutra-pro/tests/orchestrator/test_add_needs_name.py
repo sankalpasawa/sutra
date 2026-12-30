@@ -145,6 +145,13 @@ def test_a_yes_to_a_name_in_use_leaves_the_question_open_and_takes_another_name(
     assert convo.one("SELECT user_text FROM tasks WHERE dept_id = 'bakery'") == "I need a landing page for my cafe."
 
 
+def test_what_a_yes_would_do_names_the_taken_name_and_the_way_on_and_no_ids(convo):
+    card = ask_for_cafe(convo)
+    make(convo, "Cafe site")
+    [note] = convo.client.get(f"/api/chart/changes/{card['change_id']}/impact").json()["notes"]
+    assert note.startswith("Cafe site is a name in use, so a yes would be refused now.") and "“Call it”" in note and "root" not in note.lower() and "cafe-site" not in note
+
+
 def test_a_name_that_was_taken_while_the_yes_waited_leaves_the_question_open_too(convo):
     ask_for_cafe(convo)
     real = convo.services.chart.taken_names

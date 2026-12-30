@@ -293,7 +293,7 @@ class ChartStore:
                 head = self._head_in(tx.conn)
                 change = on_head(change, head.model)
                 found, _ = self._violations(tx.conn, change.model, head.model, actor="user")
-                taken = _taken(change.model, found)
+                taken = taken_in(change.model, found)
                 if taken:
                     raise AppError("name_taken", f"A project called {', '.join(taken.values())} already exists", {"field": "name", "names": list(taken.values())})
                 if found:
@@ -321,7 +321,7 @@ class ChartStore:
         conn = self.db.conn()
         head = self._head_in(conn).model
         change = on_head(change, head)
-        return _taken(change.model, self._violations(conn, change.model, head, actor="user")[0])
+        return taken_in(change.model, self._violations(conn, change.model, head, actor="user")[0])
 
     def unplanned(self) -> list[str]:
         """The changes that a yes made and whose request has no work yet (D896), oldest first."""
@@ -767,7 +767,7 @@ def on_head(change: Checked, chart: OrgChart) -> Checked:
     return change if model.base_revision == chart.revision else GATE.check("chart_change", model.evolve(base_revision=chart.revision))
 
 
-def _taken(change: ChartChange, found: Sequence[Violation]) -> dict[str, str]:
+def taken_in(change: ChartChange, found: Sequence[Violation]) -> dict[str, str]:
     """ref -> name of the new projects whose names are in use, when that is all that stands against the change."""
     out: dict[str, str] = {}
     for v in found:

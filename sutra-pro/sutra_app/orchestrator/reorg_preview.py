@@ -30,6 +30,7 @@ from sutra_app.library.org_chart import (
     resolve_alias, slug_id,
 )
 from sutra_app.library.types import clip
+from sutra_app.orchestrator.chart import taken_in
 from sutra_app.orchestrator.chart_health import OVERLAP_WARN, items_of, labels_of, overlap_pairs, percent
 from sutra_app.orchestrator.chart_rules import ChartRules
 from sutra_app.orchestrator.db import Database
@@ -86,7 +87,11 @@ class ReorgPreview:
         except ChartChangeInvalid as exc:
             stale = any(v.code == "stale_base" for v in exc.violations)
             first = exc.violations[0].message if exc.violations else "it no longer fits"
-            notes.append("The chart changed since you were asked: a yes would be refused" if stale else f"A yes would be refused now: {first}")
+            taken = list(taken_in(change, exc.violations).values())
+            if taken:      # D896: the owner reads the names, and the way on that the chat of the company has
+                notes.append(f"{' and '.join(taken)} {'is a name' if len(taken) == 1 else 'are names'} in use, so a yes would be refused now. Write “Call it” and another name in the company's chat, and it is made")
+            else:
+                notes.append("The chart changed since you were asked: a yes would be refused" if stale else f"A yes would be refused now: {first}")
             return _out([], notes)
         lines = _Lines(conn, before, result, change)
         out = lines.collect()
