@@ -24,4 +24,7 @@ export function mapFolders(raw: unknown): ProjectFolder[] {
     .map((r) => ({ id: text(r.team_id), name: text(r.name) || text(r.team_id), path: text(r.path), access: r.access === 'read' ? 'read' : 'edit', usable: r.usable !== false }))
 }
 
+/** PUT /api/teams/{id}/folder {access}: what the team may do in its folder, from its next step on. Refused while it works. */
+export const saveFolderAccess = (id: string, access: Access): Promise<unknown> => api.put(`/api/teams/${encodeURIComponent(id)}/folder`, { access })
+
 export const fetchProjectFolders = async (): Promise<ProjectFolder[]> => mapFolders(await api.get<unknown>('/api/teams/folders'))

@@ -83,7 +83,7 @@ export function ReportPage({ task, tab, beside }: { task: string; tab: ReportTab
             </LinkButton>
           </Nothing>
         ) : (
-          <Ready state={state} what="the report" rows={6} onRetry={() => void reload()}>
+          <Ready state={state} what="the report" rows={6}>
             {() => null}
           </Ready>
         )}
@@ -149,7 +149,7 @@ export function ReportPage({ task, tab, beside }: { task: string; tab: ReportTab
           {tab === 'work' && <WorkTab run={run} on={open?.kind === 'flow' ? open.id : undefined} onOpen={setOpen} />}
           {tab === 'time' && <TimeTab run={run} />}
           {tab === 'agents' && <AgentsTab run={run} on={open?.kind === 'agent' ? open.key : undefined} onOpen={setOpen} />}
-          {tab === 'compare' && <CompareTab run={run} cards={cards} other={other} theirs={ready ? theirs.state : { status: 'loading' }} onRetry={() => void theirs.reload()} onPick={(id) => go({ beside: id })} />}
+          {tab === 'compare' && <CompareTab run={run} cards={cards} other={other} theirs={ready ? theirs.state : { status: 'loading' }} onPick={(id) => go({ beside: id })} />}
           {tab === 'record' && <RecordTab run={run} rows={rows} on={open?.kind === 'row' ? open.row.no : undefined} onOpen={setOpen} onSave={() => save(d)} />}
         </div>
       </Page>

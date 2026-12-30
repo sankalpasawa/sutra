@@ -66,7 +66,7 @@ function CameUp({ list, on, onPick }: { list: Again[]; on: string; onPick: (key:
 export function ReportsPage(): ReactElement {
   const navigate = useNavigate()
   const [limit, setLimit] = useState(OVERVIEW_LIMIT)
-  const { state, reload } = useLiveData(() => fetchOverview(limit), String(limit))
+  const { state } = useLiveData(() => fetchOverview(limit), String(limit))
   const [project, setProject] = useState('')
   const [end, setEnd] = useState<State | ''>('')
   const [find, setFind] = useState('')
@@ -139,7 +139,7 @@ export function ReportsPage(): ReactElement {
         )
       }
     >
-      <Ready state={state} what="the reports" rows={8} onRetry={() => void reload()}>
+      <Ready state={state} what="the reports" rows={8}>
         {() =>
           runs.length === 0 ? (
             <Nothing left title="No run yet" text="Each run gets a report: what it took, what it cost, what went wrong and what was done about it." />

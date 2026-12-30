@@ -8,6 +8,7 @@
     GET    /api/teams/{dept_id}/archive[?run=j2-...]                      -> a zip         every file of the team's run that its Files tab lists (the current run, or the saved `run`); 404 when there is none. A read: no token
     GET    /api/teams/folders                                             -> [{team_id, name, path, access, usable}]   every project that has a folder of its own, by name; a read
     GET    /api/teams/{dept_id}/folder                                    -> {path}        the team's own folder as `~/...` (or as it is outside the home folder), "" when it has none; a read
+    PUT    /api/teams/{dept_id}/folder       {access: edit|read}          -> {access}      what the team may do in that folder; 409 while it works, 422 for a project with no folder of its own
     GET    /api/teams/{dept_id}/file-path?name=<file>[&run=j2-...]        -> {path}        where one file of the run's own list is on this computer, a full real path; 404 for a file `GET /api/artifact` would not serve.
                                                                                            A read (D570: the desktop app's "Open in default app" sends this path to the app, which checks it again)
 
@@ -44,6 +45,11 @@ class TeamIn(BaseModel):
 class RenameIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(max_length=2000)
+
+
+class AccessIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    access: str = Field(max_length=8)
 
 
 class PickIn(BaseModel):
@@ -145,6 +151,10 @@ def build_router() -> APIRouter:
             found = _admin(request).folders.for_team(dept_id).get()
             return tilde(found, os.path.expanduser("~")) if found else ""
         return _json(request, {"path": await run_blocking(read)})
+
+    @router.put("/{dept_id}/folder", summary="Change what the team may do in the project's own folder", dependencies=guard)
+    async def put_folder(request: Request, body: AccessIn, dept_id: str = Path(pattern=DEPT_ID_RE)) -> RedactedJSONResponse:
+        return _json(request, {"access": await run_blocking(_admin(request).set_access, dept_id, body.access)})
 
     return router
 

@@ -42,6 +42,45 @@ describe('Settings, Working folder', () => {
     expect(writes(h).map((c) => [c.method, c.body])).toEqual([['PUT', { path: '~/Work/atlas' }], ['PUT', { access: 'read' }], ['DELETE', undefined]])
   })
 
+  it('changes what one team may do in its own folder, and says why it cannot while that team works', async () => {
+    const h = await open({ 'PUT /api/teams/pulse/folder': (init) => JSON.parse(String(init.body)) })
+    const may = (): Promise<HTMLSelectElement> => screen.findByRole('combobox', { name: 'What the team of Pulse may do' })
+    fireEvent.change(await may(), { target: { value: 'read' } })
+    expect(await screen.findByText('Saved. The team of Pulse only reads its folder.')).toBeTruthy()
+    expect((await may()).value).toBe('read')
+    expect(writes(h).map((c) => [c.url, c.body])).toEqual([['/api/teams/pulse/folder', { access: 'read' }]])
+    cleanup()
+    closeSettings()
+    await open({ 'PUT /api/teams/pulse/folder': () => errorEnvelope(409, 'busy', 'Pulse is working. Change this when it is done.') })
+    fireEvent.change(await may(), { target: { value: 'read' } })
+    expect((await screen.findByRole('alert')).textContent).toBe('Pulse is working. You can change what its team may do when it is done.')
+    expect((await may()).value).toBe('edit')
+  })
+
+  it('keeps a path that is being typed, and brings back the folder that "Use none" took away as it was', async () => {
+    const read = { ...wireWorkdir, access: 'read' }
+    const h = await open({ 'GET /api/connectors/workdir': read, 'PUT /api/connectors/workdir': (init) => ({ ...read, ...JSON.parse(String(init.body)) }), 'DELETE /api/connectors/workdir': NONE })
+    fireEvent.change(await path(), { target: { value: '~/Work/at' } })
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'What the teams may do' })).getByRole('radio', { name: 'Read and change' }))
+    expect(await screen.findByText('Saved. The teams may change files in this folder.')).toBeTruthy()
+    expect((await path()).value).toBe('~/Work/at')
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'What the teams may do' })).getByRole('radio', { name: 'Only read' }))
+    await screen.findByText('Saved. The teams only read this folder.')
+    fireEvent.click(screen.getByRole('button', { name: 'Use none' }))
+    await waitFor(() => expect(h1()).toBe('The teams see none of your files.'))
+    expect((await path()).value).toBe('~/Documents/my-project')
+    fireEvent.click(screen.getByRole('button', { name: 'Use this folder' }))
+    await waitFor(() => expect(h1()).toBe('The teams work in ~/Documents/my-project.'))
+    expect(writes(h).at(-1)?.body).toEqual({ path: '~/Documents/my-project', access: 'read' })
+  })
+
+  it('writes the example of a path like this computer does', async () => {
+    vi.spyOn(window.navigator, 'platform', 'get').mockReturnValue('Win32')
+    await open({ 'GET /api/connectors/workdir': NONE })
+    expect((await path()).placeholder).toBe('D:\\Work\\my-project')
+    vi.restoreAllMocks()
+  })
+
   it('says why a folder is refused and keeps the old one', async () => {
     await open({ 'PUT /api/connectors/workdir': () => errorEnvelope(422, 'bad_folder', 'ENOENT /nope') })
     fireEvent.change(await path(), { target: { value: '/nope' } })

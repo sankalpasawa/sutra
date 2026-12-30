@@ -195,9 +195,8 @@ class TeamAdmin:
         """Delete a project for the owner: refused while it works; else renamed "<name> (deleted <d Mon>)" and hidden. Nothing on disk goes."""
         with self._lock:
             team = self._visible(dept_id)
-            marks = ",".join("?" * len(OPEN_STATUSES))
             with self.db.tx() as tx:                    # the busy check and the mark in ONE transaction: no new work slips in between
-                if tx.conn.execute(f"SELECT 1 FROM tasks WHERE dept_id = ? AND status IN ({marks}) LIMIT 1", (dept_id, *OPEN_STATUSES)).fetchone() is not None:
+                if self._works(tx.conn, dept_id):
                     raise Busy(f"{team.name} is working. Stop it first.")
                 tx.conn.execute("UPDATE departments SET hidden_at = ? WHERE id = ?", (tx.now(), dept_id))
             try:
@@ -212,6 +211,24 @@ class TeamAdmin:
                 with self.db.tx() as tx:                # the rename failed: the project is back as it was, visible under its own name
                     tx.conn.execute("UPDATE departments SET hidden_at = NULL WHERE id = ?", (dept_id,))
                 raise
+
+    @staticmethod
+    def _works(conn: Any, dept_id: str) -> bool:
+        marks = ",".join("?" * len(OPEN_STATUSES))
+        return conn.execute(f"SELECT 1 FROM tasks WHERE dept_id = ? AND status IN ({marks}) LIMIT 1", (dept_id, *OPEN_STATUSES)).fetchone() is not None
+
+    def set_access(self, dept_id: str, access: Any) -> str:
+        """What the team may do in the project's own folder. Refused while it works, so one run never has two rights; the folder is checked again like at the start."""
+        with self._lock:
+            team, access = self._visible(dept_id), self._access(access)
+            with self.db.tx() as tx:                    # written inside the transaction of the busy check: no new work slips in between
+                if self._works(tx.conn, dept_id):
+                    raise Busy(f"{team.name} is working. Change this when it is done.")
+                try:
+                    self.folders.for_team(dept_id).set_access(access)
+                except InvalidRequestError as exc:
+                    raise AppError("validation", exc.user_message(), {"field": "folder"}) from None
+        return access
 
     def _rename(self, dept_id: str, name: str) -> None:
         for attempt in (1, 2):

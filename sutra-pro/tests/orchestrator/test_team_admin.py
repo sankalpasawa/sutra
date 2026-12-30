@@ -193,6 +193,27 @@ def test_delete_is_refused_while_the_team_works(client, auth, built):
     assert team_id in [d["id"] for d in client.get("/api/departments").json()]
 
 
+def test_the_owner_changes_what_a_team_may_do_in_its_folder(client, auth, settings):
+    body = made(client, auth)
+    team_id = body["team"]["id"]
+    store = WorkFolder(settings.data_dir, dept_id=team_id)
+    assert client.put(f"/api/teams/{team_id}/folder", json={"access": "read"}, headers=auth).json() == {"access": "read"}
+    assert (store.stored_access(), store.stored()) == ("read", body["folder"])          # the folder itself stays
+    error_of(client.put(f"/api/teams/{team_id}/folder", json={"access": "all"}, headers=auth), 422, "validation")
+    error_of(client.put(f"/api/teams/{team_id}/folder", json={"access": "edit"}), 401, "bad_token")
+    error_of(client.put("/api/teams/nowhere/folder", json={"access": "read"}, headers=auth), 404, "not_found")
+    error_of(client.put("/api/teams/web/folder", json={"access": "read"}, headers=auth), 422, "validation")          # it has no folder of its own
+    assert store.stored_access() == "read"
+
+
+def test_what_a_team_may_do_stays_while_it_works(client, auth, built, settings):
+    team_id = made(client, auth)["team"]["id"]
+    add_task(built, 1, team_id, "running")
+    error = error_of(client.put(f"/api/teams/{team_id}/folder", json={"access": "read"}, headers=auth), 409, "busy")
+    assert error["message"] == "Pulse is working. Change this when it is done."
+    assert WorkFolder(settings.data_dir, dept_id=team_id).stored_access() == "edit"
+
+
 def test_delete_needs_the_token(client, auth):
     team_id = made(client, auth)["team"]["id"]
     error_of(client.delete(f"/api/teams/{team_id}"), 401, "bad_token")

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent, ReactElement } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { FOLDER_CHARS, NAME_CHARS, canCreate, desktopFolderPicker, isWindows, sutraFolder } from '../api/newProject'
+import { FOLDER_CHARS, NAME_CHARS, canCreate, desktopFolderPicker, sutraFolder } from '../api/newProject'
 import type { Access } from '../api/newProject'
 import { toSections } from '../api/sections'
 import { Button, LinkButton } from '../components/ui/Button'
@@ -16,6 +16,7 @@ import { OptionsPick } from './start/OptionsPick'
 import { RequestBox } from './start/RequestBox'
 import { folderBasename, folderSeed } from './start/folderDrop'
 import { useKept } from '../lib/keptRequest'
+import { exampleFolder, isWindows } from '../lib/paths'
 import { useDrop } from './start/useDrop'
 import { useRequest } from './start/useRequest'
 import { useRunOptions } from './start/useRunOptions'
@@ -83,7 +84,7 @@ export function NewProjectScreen(): ReactElement {
     }, first)
   }
 
-  const example = isWindows() ? 'D:\\Work\\Bookings' : '~/Documents/Bookings'
+  const example = exampleFolder('Bookings')
   return (
     <Page label="New project" title="New project">
       <div className="nw" {...drop.on}>

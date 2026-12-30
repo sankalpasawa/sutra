@@ -11,6 +11,7 @@ import { Menu } from '../../../components/ui/Menu'
 import { useCodexSignIn } from '../../../hooks/useCodexSignIn'
 import { useWriter } from '../../../hooks/useSettings'
 import type { CliSetupState } from '../../../hooks/useCliSetup'
+import { exampleProgram } from '../../../lib/paths'
 import { problemOf, Said } from '../pieces'
 import { againWords, makerState, percentOf, SHORT } from './modelWords'
 import type { Maker } from './modelWords'
@@ -60,7 +61,7 @@ function ProgramFile({ maker, onDone, onClose }: { maker: Maker; onDone: (text: 
         autoComplete="off"
         spellCheck={false}
         aria-label={`Full path of the program file of ${maker.label}`}
-        placeholder={`~/.local/bin/${maker.name}`}
+        placeholder={exampleProgram(maker.name)}
         value={path}
         onChange={(e) => setPath(e.target.value)}
         onKeyDown={(e) => e.key === 'Enter' && path.trim() !== '' && void save(path)}

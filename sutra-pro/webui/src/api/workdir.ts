@@ -1,6 +1,6 @@
 /** Settings, Working folder: GET/PUT/DELETE /api/connectors/workdir, sutra_app/connectors/api.py. */
 import { api } from './client'
-import { clean, isObj, num, Refused } from './settings'
+import { clean, isObj, num } from './settings'
 
 const WORKDIR_PATH = '/api/connectors/workdir'
 
@@ -53,11 +53,10 @@ export function mapWorkdir(raw: LiveWorkdir): Workdir {
 
 export const fetchWorkdir = async (): Promise<Workdir> => mapWorkdir(await api.get<LiveWorkdir>(WORKDIR_PATH))
 
-/** PUT {path}: the folder is checked first; a refusal writes nothing. */
-export async function saveWorkdir(path: string): Promise<Workdir> {
+/** PUT {path[, access]}: the folder is checked first; a refusal writes nothing. Without `access` a new folder may be read and changed. */
+export async function saveWorkdir(path: string, access?: Access): Promise<Workdir> {
   const chosen = path.trim()
-  if (!chosen) throw new Refused('Write the full path of the folder, for example ~/Documents/my-project.')
-  return mapWorkdir(await api.put<LiveWorkdir>(WORKDIR_PATH, { path: chosen }))
+  return mapWorkdir(await api.put<LiveWorkdir>(WORKDIR_PATH, access ? { path: chosen, access } : { path: chosen }))
 }
 
 /** PUT {access} with no path: only what a team may do in the folder already chosen changes. */

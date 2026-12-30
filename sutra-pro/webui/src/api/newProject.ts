@@ -259,9 +259,6 @@ export function mapTeamMade(raw: unknown, typed: string): TeamMade {
   }
 }
 
-export const isWindows = (platform: string = typeof navigator === 'undefined' ? '' : navigator.platform): boolean =>
-  /Win/i.test(platform)
-
 /** The desktop app's folder dialog (desktop/src/preload.js: window.sutraDesktop.chooseFolder(), D125): the
  *  chosen absolute path, or null when closed. null in a browser, which can only take a typed path. */
 export function desktopFolderPicker(host: unknown = typeof window === 'undefined' ? undefined : window): (() => Promise<string | null>) | null {

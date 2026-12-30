@@ -71,7 +71,7 @@ function shortName(card: RunCard, beside: number): string {
 }
 
 /** Two runs beside each other. `theirs` is the read of the other run; null stands for the middle of all runs. */
-export function CompareTab({ run, cards, other, theirs, onRetry, onPick }: { run: Run; cards: RunCard[]; other: string; theirs: Loaded<Run | null>; onRetry: () => void; onPick: (task: string) => void }): ReactElement {
+export function CompareTab({ run, cards, other, theirs, onPick }: { run: Run; cards: RunCard[]; other: string; theirs: Loaded<Run | null>; onPick: (task: string) => void }): ReactElement {
   const all = choices(run, cards)
   if (all.length === 0) return <Nothing left title="There is no other run yet" text="When this or another project has run once more, the two stand beside each other here." />
   const select = (
@@ -81,7 +81,7 @@ export function CompareTab({ run, cards, other, theirs, onRetry, onPick }: { run
   const mine = sideOf(run)
   const mineName = 'This run'
   return (
-    <Ready state={theirs} what="the other run" onRetry={onRetry}>
+    <Ready state={theirs} what="the other run">
       {(b) => {
         const otherName = b === null ? 'Middle' : card ? shortName(card, run.from) : 'Other'
         const sides = <Sides mine={mine} other={b === null ? middleOf(cards) : sideOf(b)} mineName={mineName} otherName={otherName} select={select} />
