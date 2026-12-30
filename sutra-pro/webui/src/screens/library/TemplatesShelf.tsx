@@ -15,7 +15,7 @@ import { familyOf, libraryEntry } from './libraryParams'
 import type { LibraryEntry } from './libraryParams'
 import { Find, Line, Passed, useLibraryAddress } from './pieces'
 import { useLibraryPager } from './useLibraryPager'
-import { hiddenWords, tagOf, usedBy } from './words'
+import { hiddenWords, tagOf, templateAbout, templateTitle, usedBy } from './words'
 import { several } from '../../lib/words'
 
 const COLS = [
@@ -86,7 +86,7 @@ export function TemplatesShelf({ entry }: { entry: LibraryEntry | null }): React
                     key={t.id}
                     on={isOn(t)}
                     onOpen={() => open(isOn(t) ? { entry: undefined } : { entry: libraryEntry(t.name, t.version.replace(/^v/, '')), family: t.family ?? undefined })}
-                    cells={[<Line key="n">{t.name}</Line>, <Line key="a" soft>{t.about ?? madeFrom(t)}</Line>, ...(entry ? [] : middle), used, <span key="l" className="k-m">{t.lastUsed ? day(`${t.lastUsed}T12:00:00`) : 'never'}</span>]}
+                    cells={[<Line key="n">{templateTitle(t.name)}</Line>, <Line key="a" soft>{t.about ?? (templateAbout(t.name) || madeFrom(t))}</Line>, ...(entry ? [] : middle), used, <span key="l" className="k-m">{t.lastUsed ? day(`${t.lastUsed}T12:00:00`) : 'never'}</span>]}
                   />
                 )
               })}

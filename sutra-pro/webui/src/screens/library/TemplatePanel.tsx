@@ -20,7 +20,7 @@ import { ShareDialog } from './ShareDialog'
 import { libraryEntry, libraryParams } from './libraryParams'
 import type { LibraryEntry } from './libraryParams'
 import { Part, RunLink, useLibraryAddress } from './pieces'
-import { fieldWords, tagOf, useMark, whyWords } from './words'
+import { fieldWords, tagOf, templateTitle, useMark, whyWords } from './words'
 import { sentence, several } from '../../lib/words'
 
 /** Uses shown before "Show all". */
@@ -59,7 +59,7 @@ export function TemplatePanel({ entry, family, onClose }: { entry: LibraryEntry;
     `${asked}|${family ?? ''}`,
   )
   const frame = (body: ReactElement): ReactElement => (
-    <SidePanel label="Template" title={entry.name} sign={<Icon name="tree" size={16} />} onClose={onClose}>
+    <SidePanel label="Template" title={templateTitle(entry.name)} sign={<Icon name="tree" size={16} />} onClose={onClose}>
       {body}
     </SidePanel>
   )

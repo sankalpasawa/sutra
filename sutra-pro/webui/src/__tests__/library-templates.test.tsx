@@ -12,6 +12,18 @@ const T = (qs: string): string => `GET /api/vault/library?kind=template&${qs}`
 const pageSays = (text: string): Promise<void> => waitFor(() => expect(screen.getByRole('navigation', { name: 'Templates pages' }).parentElement).toHaveTextContent(text))
 const row = (name: string): HTMLElement => screen.getByRole('button', { name }).closest('[role="row"]') as HTMLElement
 
+describe('the templates that come with Sutra', () => {
+  it('have a name and a sentence for you, in the list and beside it, and open by the name of their record', async () => {
+    await mountLibrary('/library', { [T('offset=0&limit=10')]: libraryPage('template', ['DESIGN', 'GOAL', 'WEBSITE'].map((n, i) => wireTemplate(i + 1, { title: `${n} generic template`, about: null })), 3, 0, 10) })
+    expect(within((await screen.findByText('Look of a brand')).closest('[role="row"]') as HTMLElement).getByText('Colours, letters and spaces in one place')).toBeInTheDocument()
+    expect(within(screen.getByText('Goal').closest('[role="row"]') as HTMLElement).getByText('What the work is for, the facts it rests on, and what was assumed')).toBeInTheDocument()
+    expect(within(screen.getByText('Part of a page').closest('[role="row"]') as HTMLElement).getByText('What one part of a website says and looks like, and the facts behind it')).toBeInTheDocument()
+    fireEvent.click(row('Part of a page'))
+    expect(within(await screen.findByRole('complementary', { name: 'Template' })).getByText('Part of a page')).toBeInTheDocument()
+    expect(where()).toContain('entry=WEBSITE+generic+template')
+  })
+})
+
 describe('what it asks', () => {
   it('waits until you pause, asks once, and keeps one step of history for the whole search', async () => {
     const { net } = await mountLibrary('/library', { [T('q=prd&offset=0&limit=10')]: libraryPage('template', [wireTemplate(7, { title: 'PRD base' })], 1, 0, 10) })

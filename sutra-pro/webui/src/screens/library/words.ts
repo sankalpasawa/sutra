@@ -40,6 +40,15 @@ export function sourceWords(from: SkillVersion['from'], t: SkillTrial | null): s
 export const needWords = (from: SkillVersion['from'], t: SkillTrial | null): string => (from === 'written' && t?.need ? `It was needed for this: ${t.need}${/[.!?…]$/.test(t.need) ? '' : '.'}` : '')
 export const SOURCE: Record<NonNullable<SkillTrial['from']>, string> = { written: 'the Planner', internet: 'a listed source', rewrite: 'a builder’s notes' }
 
+/** The templates that come with Sutra, in words for you: their record holds a machine's name ("DESIGN generic template") and no sentence. */
+const OWN: Record<string, { title: string; about: string }> = {
+  'design generic template': { title: 'Look of a brand', about: 'Colours, letters and spaces in one place' },
+  'goal generic template': { title: 'Goal', about: 'What the work is for, the facts it rests on, and what was assumed' },
+  'website generic template': { title: 'Part of a page', about: 'What one part of a website says and looks like, and the facts behind it' },
+}
+export const templateTitle = (name: string): string => OWN[name.toLowerCase()]?.title ?? name
+export const templateAbout = (name: string): string => OWN[name.toLowerCase()]?.about ?? ''
+
 /** How often a template was used, counted as the Library's card counts: the run that made it is left out. */
 export const usedBy = (t: LibraryTemplate): number => Math.max(t.checked, t.usedRuns)
 
