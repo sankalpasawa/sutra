@@ -764,7 +764,8 @@ class Conductor:
         now = tx.now()
         tx.conn.execute("UPDATE agent_nodes SET task_id = ?, attempt = attempt + 1, state = 'queued', failure_reason = '', lease_expires_at = NULL, last_beat_at = NULL, ended_at = NULL, "
                         "torn_down_at = NULL WHERE id = ?", (new.id, node["id"]))
-        for row in tx.conn.execute("SELECT t.id AS id, t.depends_on AS deps FROM tasks t WHERE t.status IN ('blocked','queued') AND t.id <> ? AND EXISTS "
+        # one that was cancelled with it too: made anew after it, it waits for what its old task names (D896)
+        for row in tx.conn.execute("SELECT t.id AS id, t.depends_on AS deps FROM tasks t WHERE t.status IN ('blocked','queued','cancelled') AND t.id <> ? AND EXISTS "
                                    "(SELECT 1 FROM json_each(t.depends_on) j WHERE j.value = ?)", (new.id, old_task)).fetchall():
             tx.conn.execute("UPDATE tasks SET depends_on = ? WHERE id = ?", (json.dumps([new.id if dep == old_task else dep for dep in json.loads(row["deps"])]), row["id"]))
         self._extended.pop(node["id"], None)
@@ -1416,7 +1417,7 @@ class Conductor:
                 if found["status"] not in ("stopped", "failed", "done_with_open_items"):
                     raise AppError("busy", "Only a project that stopped or did not finish can be continued")
                 nodes = tx.conn.execute("SELECT * FROM agent_nodes WHERE project_id = ? AND role = 'worker' AND state IN ('failed', 'cancelled') AND task_id IS NOT NULL "
-                                        "ORDER BY id", (project_id,)).fetchall()
+                                        "ORDER BY rowid", (project_id,)).fetchall()                 # as they were made: a step after the ones that it waits for
                 if not nodes:
                     raise AppError("busy", "Every step of this project finished, so there is nothing to continue")
                 tx.conn.execute("UPDATE projects SET status = 'running', ended_at = NULL, stop_reason = '' WHERE id = ?", (project_id,))

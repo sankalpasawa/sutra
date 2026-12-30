@@ -43,6 +43,35 @@ def test_a_stopped_project_continues_each_step_from_its_own_run(rig):
     assert [r["action"] for r in rig.audit("project.continued")] == ["project.continued"]
 
 
+@pytest.mark.parametrize("whole", [True, False])
+@pytest.mark.parametrize("names", ["abc", "cba"])
+def test_steps_that_wait_for_each_other_go_on_one_after_the_other(rig, monkeypatch, names, whole):
+    """D896: a step that waited for the stopped one named its old task, was cancelled in the moment it was made, and the project said "Working" for ever. Whether it did so was
+    left to the order of the random ids."""
+    ids = iter(f"nd_{letter * 12}" for letter in names)
+    monkeypatch.setattr(rig.t.ids, "node_id", lambda: next(ids))
+    reservation, tasks = rig.request([("a1", "web", []), ("a2", "sales", ["a1"]), ("a3", "ops", ["a2"])])
+    pid = reservation.project_id
+    rig.start()
+    rig.go(tasks["a1"])
+    if whole:
+        rig.t.run(rig.projects.stop(pid))
+    else:
+        rig.t.run(rig.t.service.stop(tasks["a1"]))
+    if rig.t.status(tasks["a1"]) != "stopped":
+        rig.finish(tasks["a1"], status="stopped", outcome="stopped by you")
+    assert [rig.t.status(tasks[ref]) for ref in ("a2", "a3")] == ["cancelled", "cancelled"] and rig.project(pid)["status"] != "running"
+
+    rig.t.run(rig.projects.continue_project(pid))
+    for ref, waiting in (("a1", ["a2", "a3"]), ("a2", ["a3"]), ("a3", [])):
+        now = {r["plan_ref"]: r["task_id"] for r in rig.sql("SELECT plan_ref, task_id FROM agent_nodes WHERE project_id = ? AND role = 'worker'", pid).fetchall()}
+        assert [rig.t.status(now[r]) for r in waiting] == ["blocked"] * len(waiting)
+        rig.start()
+        rig.go(now[ref])
+        rig.finish(now[ref])
+    assert rig.project(pid)["status"] == "done"
+
+
 @pytest.mark.parametrize("status, outcome", [("crashed", "the app was closed while it ran"), ("stopped", "the app was closed")])
 @pytest.mark.parametrize("planned", [True, False])
 def test_a_step_that_the_closing_of_the_app_cut_off_goes_on_without_being_asked(rig, status, outcome, planned):
