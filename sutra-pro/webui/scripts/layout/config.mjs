@@ -57,6 +57,8 @@ export default {
     '/chat/cs_org_files',
     '/project/prj_0a1b2c3d4e5f',
     '/project/prj_0a1b2c3d4e5f?tab=page',
+    '/project/prj_0a1b2c3d4e5f?tab=plan',
+    '/project/prj_0a1b2c3d4e5f?side=activity',
     '/team/bean-there?tab=page',
     '/team/web-design',
     '/team/web-design?tab=plan&side=workflow&of=W-3',
@@ -282,77 +284,27 @@ export default {
     // ---- Team page with a built page: the Phone switch, the parts of the page and of the plan
     { name: 'page tab, phone switch on, parts of the page open', route: '/team/bean-there?tab=page', states: ['full'], steps: [{ click: { role: 'button', name: 'Phone' } }, { click: { role: 'button', name: 'Parts of the page5 parts' } }] },
     { name: 'page tab, parts of the plan open', route: '/team/bean-there?tab=page', states: ['full'], steps: [{ click: { role: 'button', name: 'Parts of the plan2 of 5 made' } }] },
-    // ---- Project page (a multi-team plan): the header, the live line, a step opened with an agent tag's role card, the agent record, the session
-    { name: 'header menu open', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'More actions' } }] },
-    { name: 'live line popover open', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'A step is working on “Build the digest”' } }] },
-    { name: 'a step opened', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'W-2Build the digest', contains: true } }] },
-    // D569: the opened step's story holds the plan's score as a meter with the gate marked, a disclosure of each workflow's score (closed first, 12 to a page) and a result chip on each file it made
+    // ---- A project of several teams: its menu, the question before all of it stops, the page of the other team, and one team's part of the plan with how it was judged
+    { name: 'menu of a project open', route: '/project/prj_0a1b2c3d4e5f', states: ['full'], steps: [{ click: { role: 'button', name: 'More for', contains: true } }] },
+    { name: 'the question before it stops', route: '/project/prj_0a1b2c3d4e5f', states: ['full'], steps: [{ click: { role: 'button', name: 'Stop' } }] },
     {
-      name: 'a step opened, its score and the workflows scored',
-      route: '/project/prj_0a1b2c3d4e5f',
+      name: 'the plan of a team, its workflows scored',
+      route: '/project/prj_0a1b2c3d4e5f?tab=plan',
       states: ['full'],
-      steps: [{ click: { role: 'button', name: 'W-2Build the digest', contains: true } }, { click: { role: 'button', name: 'Each workflow', contains: true } }],
+      steps: [{ click: { role: 'button', name: 'sutra-pulse', contains: true, nth: 0 } }, { click: { role: 'button', name: 'Each workflow', contains: true } }],
       assertions: [
         {
-          name: 'the plan score is a meter with its exact number and the gate on its bar, the workflows are paged 12 to a page, and the files carry Audit’s word',
+          name: 'the score of the plan is a meter that says its number, and every workflow has a row',
           expr: `(() => {
-            const m = document.querySelector('.aud-run [role="meter"]')
-            if (!m) return 'no score meter in the step story'
-            if (m.getAttribute('aria-valuenow') !== '0.62') return 'the meter says ' + m.getAttribute('aria-valuenow') + ', the fixture scored 0.62'
-            if (!m.querySelector('.aud-gate')) return 'the gate is not marked on the bar'
-            const rows = document.querySelectorAll('.aud-row').length
-            if (rows !== 12) return rows + ' workflow rows on the first page, not 12'
-            if (!document.querySelector('.ss-made .aud-chip')) return 'no result chip on the files the step made'
-            return true
+            const m = document.querySelector('.pj-score [role="img"]')
+            if (!m) return 'no score of the plan'
+            if (m.getAttribute('aria-label') !== 'The plan: 0.62') return 'the meter says ' + m.getAttribute('aria-label') + ', the fixture scored 0.62'
+            const rows = document.querySelectorAll('.pj-judged .k-tr:not(.th)').length
+            return rows === 14 ? true : rows + ' workflow rows, not 14'
           })()`,
         },
       ],
     },
-    {
-      name: 'agent record dialog open',
-      route: '/project/prj_0a1b2c3d4e5f',
-      steps: [{ click: { role: 'button', name: 'See everything it did', nth: 0 } }],
-      // D578: Identity's record holds what it is for, then its counts, then what it did newest first
-      assertions: [
-        {
-          name: 'the record of Identity says its three counts between what it is for and what it did',
-          expr: `(() => {
-            const aside = document.querySelector('.ar-aside')
-            if (!aside) return 'the record is not open'
-            const said = Array.from(aside.querySelectorAll('.ar-facts .agf-row')).map((r) => r.textContent.replace(/\\s+/g, ' ').trim()).join('|')
-            if (said !== 'Charter items12|Questions to you2|Conflicts decided1') return 'the counts are ' + JSON.stringify(said)
-            const order = Array.from(aside.children).map((c) => c.className.split(' ')[0])
-            return order.join() === 'ar-role,ar-about,agf,ar-log' || order.join() === 'ar-role,ar-about,ar-facts,ar-log' ? true : 'the record is ordered ' + order.join()
-          })()`,
-        },
-      ],
-    },
-    // D578: a card's About is closed until it is clicked, then says what the agent is for
-    {
-      name: 'a card’s About open',
-      route: '/project/prj_0a1b2c3d4e5f',
-      steps: [{ click: { role: 'button', name: 'About', nth: 0 } }],
-      assertions: [
-        {
-          name: 'the first card shows its counts and, once About is opened, its sentence; every other About stays closed',
-          expr: `(() => {
-            const cards = Array.from(document.querySelectorAll('.fs-card'))
-            if (cards.length !== 5) return cards.length + ' agent cards, not 5'
-            const open = cards.filter((c) => c.querySelector('.fs-about [aria-expanded="true"]'))
-            if (open.length !== 1 || open[0] !== cards[0]) return open.length + ' About open'
-            const text = cards[0].querySelector('.fs-about-text')?.textContent ?? ''
-            if (!text.startsWith('The only agent that talks to you')) return 'the sentence is ' + JSON.stringify(text.slice(0, 40))
-            const facts = Array.from(cards[0].querySelectorAll('.fs-facts .agf-row')).length
-            return facts === 3 ? true : facts + ' facts on the Identity card, not 3'
-          })()`,
-        },
-      ],
-    },
-    { name: 'agent record, raw', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'See everything it did', nth: 0 } }, { click: { role: 'button', name: 'Raw' } }] },
-    // the Page tab of a plan whose teams (bean-there, studio-site) both made a page: the choice of whose page, and the other team's page
-    { name: 'page tab, the other team chosen', route: '/project/prj_0a1b2c3d4e5f?tab=page', states: ['full'], steps: [{ click: { role: 'radio', name: 'studio-site' } }] },
-    // the chat is a column beside the work from 981px and a drawer that starts closed below it
-    { name: 'identity chat session, conversation', route: '/project/prj_0a1b2c3d4e5f', steps: [{ click: { role: 'button', name: 'Chat with Identity', contains: true }, unless: '.proj-body > .chat' }, { click: { role: 'button', name: 'Session' } }] },
   ],
   /** Per route, checks on the page as it first paints (route -> [{ name, expr }]); an `expr` reads `ctx` ({ theme, width, state }) and passes on `true`. */
   assertions: {
@@ -458,20 +410,19 @@ export default {
         })()`,
       },
     ],
-    // The project header keeps its status, its parts and its spend at every width. A rule from the first build hid the whole block below 1180px (the owner at 1024px or 768px saw no
-    // status, no parts and no money spent, which deck screen 00 puts in the header); it now takes its own row. Measured in the built app, at the width the audit is at.
+    // Where a project of several teams stands and what it spent is on its page at every width.
     '/project/prj_0a1b2c3d4e5f': [
       {
-        name: 'the project header draws its status, its parts and its spend at every width, inside the window',
+        name: 'the page of a project says how it stands and what it spent at every width, inside the window',
         expr: `(() => {
-          if (ctx.state !== 'full') return true // the empty server has no plan to draw
-          const mid = document.querySelector('.ph-mid')
-          if (!mid || mid.getClientRects().length === 0) return 'the header status block is not drawn at ' + ctx.width + 'px'
-          const text = mid.innerText
-          if (!/\\d+ of \\d+ parts/.test(text)) return 'no parts count in ' + JSON.stringify(text)
+          if (ctx.state !== 'full') return true // the empty server has no project to draw
+          const top = document.querySelector('.run-hl-top')
+          if (!top || top.getClientRects().length === 0) return 'the headline is not drawn at ' + ctx.width + 'px'
+          const text = top.innerText
+          if (!/\\d+ of \\d+ workflows built/.test(text)) return 'no count of workflows in ' + JSON.stringify(text)
           if (!/\\$\\d+(\\.\\d+)? of \\$\\d+/.test(text)) return 'no spend in ' + JSON.stringify(text)
-          const r = mid.getBoundingClientRect()
-          return r.left >= 0 && r.right <= window.innerWidth ? true : 'the block runs outside the window: ' + Math.round(r.left) + ' to ' + Math.round(r.right) + ' of ' + window.innerWidth
+          const r = top.getBoundingClientRect()
+          return r.left >= 0 && r.right <= window.innerWidth ? true : 'the headline runs outside the window: ' + Math.round(r.left) + ' to ' + Math.round(r.right) + ' of ' + window.innerWidth
         })()`,
       },
     ],

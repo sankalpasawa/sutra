@@ -336,7 +336,7 @@ function Chat({
                   </button>
                 </p>
               )}
-              {chat.status === 'ready' && chat.messages.length === 0 && !chat.live && <p className="ch-none">{chat.isAgentChat ? 'Nothing was said here yet.' : 'Nothing yet. Write the first line.'}</p>}
+              {shown !== undefined && chat.status === 'ready' && chat.messages.length === 0 && !chat.live && <p className="ch-none">{chat.isAgentChat ? 'Nothing was said here yet.' : 'Nothing yet. Write the first line.'}</p>}
               {hidden > 0 && (
                 <Button
                   look="ghost"

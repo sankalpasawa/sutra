@@ -119,6 +119,11 @@
 @media (max-width: 1180px) {
   .rm-job > .n { background: var(--bg); }
 }
+/* the faces stand too close together for a name between them: it comes with the pointer or the keys alone */
+@media (max-width: 900px) {
+  .rm-job[data-on]:not(:hover, :focus-visible) > .n,
+  .rm-you > .n { opacity: 0; }
+}
 @media (max-width: 696px) {
   .rm-card,
   .rm-acts { right: 12px; }

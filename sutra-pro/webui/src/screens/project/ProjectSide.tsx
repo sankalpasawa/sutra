@@ -21,10 +21,10 @@ export function ProjectSide(): ReactElement {
       {(close, ask) => {
         if (view.side === 'activity' || view.side === 'decisions') return <ProjectActivity onClose={close} />
         if (view.side === '' || view.side === 'chat') return <ProjectChat />
-        const named = split(view.of), job = isJob(view.of) ? view.of : isJob(named.id) ? named.id : ''
-        // without a team in the address it is the one where this function is at work, else the one that is at work, else the last that began
+        const named = split(view.of), open = split(view.file).key, job = isJob(view.of) ? view.of : isJob(named.id) ? named.id : ''
+        // without a team in the address it is the one where this function is at work, else the one whose file is open, else the one that is at work, else the last that began
         const at = (step: string): boolean => job !== '' && (teams.get(step)?.state?.live.some((l) => l.key === job) ?? false)
-        const step = begun.includes(named.key) ? named.key : (begun.find(at) ?? steps.find((n) => isActive(n) && begun.includes(n.id))?.id ?? begun[begun.length - 1] ?? '')
+        const step = begun.includes(named.key) ? named.key : (begun.find(at) ?? begun.find((id) => id === open) ?? steps.find((n) => isActive(n) && begun.includes(n.id))?.id ?? begun[begun.length - 1] ?? '')
         const choose = <TeamSelect value={step} of={begun} onChange={(to) => go({ of: job ? under(to, job) : to })} />
         const none = (
           <SidePanel label="This team" title="This team" onClose={close}>

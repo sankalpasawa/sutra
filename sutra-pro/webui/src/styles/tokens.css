@@ -148,8 +148,6 @@
   --chat-w-folded: 48px;
 
   /* badge on an icon corner */
-  --badge-size: 16px;
-  --badge-ring: var(--bg);
 
   /* one focus ring */
   --ring: 2px solid var(--primary);

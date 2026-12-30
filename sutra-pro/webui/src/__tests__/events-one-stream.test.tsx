@@ -12,7 +12,6 @@ import { bootServed, routeFetch, type Harness } from '../test/liveHarness'
 
 // jsdom has no WebGL: the Three.js scenes are stood in for by empty boxes (their data is read by the screens' own text).
 vi.mock('../three/nest/NestCanvas', () => ({ default: () => <div data-testid="scene" /> }))
-vi.mock('../three/StepFlowScene', () => ({ default: () => <div data-testid="scene" /> }))
 
 const SHELL = ['/api/sections', '/api/departments', '/api/needs-you', '/api/projects', '/api/engine/sandbox']
 /** A page where a chat starts also asks whether a model is set up (D685), and Settings reads the setup group. */

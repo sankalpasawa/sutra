@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flightMs, wayBetween } from '../three/nest/camera'
 import type { NestCircle } from '../three/nest/circle'
+import { troubleOf } from '../three/nest/picture'
 import type { OpenFiles } from '../three/nest/picture'
 import { Stage } from '../three/nest/stage'
 import type { Host } from '../three/nest/stage'
@@ -80,6 +81,13 @@ describe('the picture of circles in circles', () => {
     expect(host.onStep).toHaveBeenLastCalledWith('all', false)
     rest()
     expect(stage.out()).toBe(false)
+  })
+
+  it('a circle in trouble colours every ring around it, and a team that asks for itself has the colour too', () => {
+    const inside = tree([circle('d', [circle('d1', [], { state: 'bad' })])])
+    expect([...troubleOf(make(inside).at)]).toEqual([['d', 'bad'], ['all', 'bad']])
+    const team = tree([circle('d', [circle('d1')], { state: 'ask' })])
+    expect([...troubleOf(make(team).at)]).toEqual([['d', 'ask'], ['all', 'ask']])
   })
 
   it('the diamonds of a circle open its files', () => {

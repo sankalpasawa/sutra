@@ -33,10 +33,10 @@ export function ProjectBar({ hasPage }: { hasPage: boolean }): ReactElement {
       badge={<StateBadge state={standing.badge}>{standing.word}</StateBadge>}
       tabs={<Tabs label="What the middle shows" items={TABS.filter((t) => t.key !== 'page' || hasPage)} on={view.tab} onPick={(tab) => go({ tab })} />}
       actions={
-        <>
+        <div className="pj-acts">
           <Actions hasPage={hasPage} />
           <ProjectMenu />
-        </>
+        </div>
       }
     />
   )

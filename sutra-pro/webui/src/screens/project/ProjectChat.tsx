@@ -6,6 +6,7 @@ import { NeedsQuestion } from '../../components/ask/NeedsQuestion'
 import type { Sending } from '../../components/ask/Question'
 import { LiveChat } from '../../components/chat/LiveChat'
 import { Button } from '../../components/ui/Button'
+import { ClampText } from '../../components/ui/ClampText'
 import { Mark } from '../../components/ui/Mark'
 import { errorWords } from '../../hooks/useNeedsAnswers'
 import { JOB } from '../../lib/faces'
@@ -21,14 +22,15 @@ import { FINAL } from './projectText'
 /** The chat of a project, at the right of its page: with the Chief of Staff of one of its teams, whose name stands under the face and who can be changed in
  *  the menu. What waits for you stands at its foot, from whichever team it comes, in the place of the message box, until it is answered or put off. */
 export function ProjectChat(): ReactElement {
-  const { id, snapshot, asks, steps, names, teams, runOf, chatOf, setChat, whole, reload } = useProject()
+  const { id, snapshot, asks, steps, names, teams, ready, runOf, chatOf, setChat, whole, reload } = useProject()
   const { view, go, asked, archived, nest, state } = whole
   const [later, setLater] = useState<ReadonlySet<string>>(new Set())
   const [sent, setSent] = useState<Record<string, Sending>>({})
-  const open = archived ? [] : asks, now = open.find((a) => !later.has(a.key))
+  // not before it is known whose chat this is: the chat is made anew with it, and an answer that is half written would be gone
+  const open = archived || !ready ? [] : asks, now = open.find((a) => !later.has(a.key))
 
-  // the chat that you chose, else the one the question came from, else that of the first team
-  const chats = steps.filter((n) => teams.get(n.id)?.dept.session_id).map((n) => n.id)
+  // the chat that you chose, else the one the question came from, else that of the first team that has begun
+  const chats = steps.filter((n) => teams.get(n.id)?.state && teams.get(n.id)?.dept.session_id).map((n) => n.id)
   const step = [chatOf, now?.step ?? '', ...chats].find((s) => chats.includes(s)) ?? ''
   const run = runOf(step), dept = teams.get(step)?.dept
   const frozen = archived || run?.run !== undefined
@@ -70,7 +72,7 @@ export function ProjectChat(): ReactElement {
           onLater={put(now)}
         />
       ) : (
-        <SystemCard card={now.system!} from={from} show={show} sending={sent[now.key]} onCheck={() => void send(now, () => systemCheck(id, now.system!.item))} onSkip={() => void send(now, () => systemSkip(id, now.system!.item))} onLater={put(now)} />
+        <SystemCard card={now.system!} from={from} sending={sent[now.key]} onCheck={() => void send(now, () => systemCheck(id, now.system!.item))} onSkip={() => void send(now, () => systemSkip(id, now.system!.item))} onLater={put(now)} />
       )}
     </div>
   )
@@ -94,7 +96,18 @@ export function ProjectChat(): ReactElement {
       foot={card}
       footMessageId={now?.item?.kind === 'question' ? now.item.messageId : undefined}
     >
-      {step === '' && <p className="ch-none">{snapshot.request ? `You asked for: “${snapshot.request}”` : 'The chat of each team stands here as soon as it begins.'}</p>}
+      {step === '' && ready && (
+        <>
+          {snapshot.request && (
+            <div className="ch-you">
+              <div className="ch-bubble">
+                <ClampText text={snapshot.request} lines={8} className="ch-plain" />
+              </div>
+            </div>
+          )}
+          <p className="ch-none">{FINAL.includes(snapshot.project.status) ? 'No team has said anything in this project.' : 'The chat of each team stands here as soon as it begins.'}</p>
+        </>
+      )}
       {!now && open.length > 0 && (
         <div className="k-row rs-later">
           <Mark state="ask" />

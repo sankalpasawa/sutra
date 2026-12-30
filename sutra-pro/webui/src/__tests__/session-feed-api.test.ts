@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/client'
 import {
-  fetchTask,
   fetchTranscript,
   reasonCopy,
   resolveSessionTarget,
@@ -121,15 +120,6 @@ describe('fetchTranscript: exact URLs', () => {
 describe('transcriptDownloadHref', () => {
   it('is the plain jsonl link of the session', () => {
     expect(transcriptDownloadHref('cs_abc')).toBe('/api/chats/cs_abc/transcript?format=jsonl')
-  })
-})
-
-describe('fetchTask', () => {
-  it('reads GET /api/tasks/{id}', async () => {
-    const task = { id: 't_1', run_id: 'r_1', dept_id: 'd_1' }
-    const seen = routeFetch({ 'GET /api/tasks/t_1': { body: task } })
-    await expect(fetchTask('t_1')).resolves.toEqual(task)
-    expect(seen).toEqual(['GET /api/tasks/t_1'])
   })
 })
 

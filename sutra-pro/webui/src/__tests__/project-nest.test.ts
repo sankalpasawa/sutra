@@ -153,7 +153,7 @@ describe('the files of all teams', () => {
   const upload = (id: string, name: string, size: number) => ({ id, name, size, enabled: true }) as RunFiles['yours'][number]
   const filesFor = (path: string, yours: RunFiles['yours'] = []): RunFiles => {
     const list = { deliverables: [], records: [] } as unknown as RunFiles['list']
-    return { tree: fileTree(team([flow('W-1', { files: [file(path)] })]), list, { docsetFiles: [], folderChanged: [] }), list, yours, docs: [], tests: null, questions: [] }
+    return { tree: fileTree(team([flow('W-1', { files: [file(path)] })]), list, { docsetFiles: [], folderChanged: null }), list, yours, docs: [], tests: null, questions: [] }
   }
   it('stand in one folder for each team, opened by the step and called by their own path', () => {
     const { tree } = listOfTeams([{ step: 'nd_a', name: 'Words', files: filesFor('out/voice.md') }, { step: 'nd_b', name: 'Pages', files: filesFor('index.html') }])

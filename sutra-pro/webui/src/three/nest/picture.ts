@@ -139,13 +139,13 @@ const LINE: Record<State, Ink> = { done: 'ok', ask: 'warn', bad: 'bad', next: 'i
 const DIAMONDS = 5
 const RIM = -0.72
 
-/** Which circles hold one in trouble, however deep: they carry its colour all the way out. */
+/** Which circles hold one in trouble, however deep: they carry its colour all the way out. One that is in trouble as a whole carries its own. */
 export function troubleOf(at: Placement): ReadonlyMap<string, 'ask' | 'bad'> {
   const hot = new Map<string, 'ask' | 'bad'>()
   for (const n of at.byId.values()) {
     const s = n.c.state
-    if (n.kids.length || (s !== 'ask' && s !== 'bad')) continue
-    for (let p = n.parent; p; p = p.parent) if (hot.get(p.c.id) !== 'ask') hot.set(p.c.id, s)
+    if (s !== 'ask' && s !== 'bad') continue
+    for (let p = n.kids.length ? n : n.parent; p; p = p.parent) if (hot.get(p.c.id) !== 'ask') hot.set(p.c.id, s)
   }
   return hot
 }

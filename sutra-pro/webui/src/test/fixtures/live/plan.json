@@ -6,7 +6,8 @@
       "status": "running",
       "paused": false,
       "budget_usd": 20,
-      "created_at": "2026-12-04T09:12:00Z"
+      "created_at": "2026-12-04T09:12:00Z",
+      "failure_policy": "stop_branch"
     },
     "nodes": [
       {
@@ -18,36 +19,64 @@
         "id": "n_research",
         "role": "worker",
         "title": "Research Gmail read-only access",
-        "state": "done"
+        "dept_id": "studio-site",
+        "run_id": "j2-20261201-090000-0003",
+        "state": "done",
+        "depends_on": [],
+        "calls": 4,
+        "usd": 0.7,
+        "minutes": 6.5,
+        "scope": [
+          "research/"
+        ]
+      },
+      {
+        "id": "n_page",
+        "role": "worker",
+        "title": "Write the page that explains the digest",
+        "dept_id": "bean-there",
+        "run_id": "j2-20261201-090000-0002",
+        "state": "running",
+        "depends_on": [],
+        "calls": 3,
+        "usd": 0.55,
+        "minutes": 4,
+        "scope": [
+          "site/"
+        ]
       },
       {
         "id": "n_build",
         "role": "worker",
         "title": "Build the digest",
+        "dept_id": "web-design",
+        "run_id": "j2-20261201-090000-0001",
         "state": "running",
         "attempt": 2,
-        "task_id": "tsk_000000000001"
+        "depends_on": [
+          "n_research"
+        ],
+        "task_id": "tsk_000000000001",
+        "calls": 7,
+        "usd": 2,
+        "minutes": 31,
+        "scope": [
+          "digest/",
+          "tests/"
+        ]
       },
       {
         "id": "n_audit",
         "role": "reviewer",
         "title": "Check against the brief",
-        "state": "planned"
+        "state": "planned",
+        "depends_on": [
+          "n_build",
+          "n_page"
+        ]
       }
     ],
-    "caps": {
-      "plan": [
-        {
-          "dept": "web-design"
-        },
-        {
-          "dept": "bean-there"
-        },
-        {
-          "dept": "studio-site"
-        }
-      ]
-    },
+    "caps": {},
     "spend": {
       "calls": 14,
       "usd": 3.25
@@ -57,7 +86,24 @@
     "system_cards": [],
     "questions": [],
     "request": "Build an agent that reads my Gmail and sends me a short Slack digest.",
-    "last_message_seq": 2
+    "last_message_seq": 2,
+    "edges": [
+      {
+        "from": "n_research",
+        "to": "n_build",
+        "kind": "depends_on"
+      },
+      {
+        "from": "n_build",
+        "to": "n_audit",
+        "kind": "depends_on"
+      },
+      {
+        "from": "n_page",
+        "to": "n_audit",
+        "kind": "depends_on"
+      }
+    ]
   },
   "/api/teams/web-design/files": {
     "files": [
@@ -987,60 +1033,6 @@
       }
     ]
   },
-  "/api/tasks/tsk_000000000001": {
-    "id": "tsk_000000000001",
-    "dept_id": "web-design",
-    "dept_name": "Web Design",
-    "scope_node_id": null,
-    "title": "Build the digest",
-    "status": "running",
-    "run_id": "j2-20261201-090000-0001",
-    "parent_task_id": null,
-    "depends_on": [],
-    "outcome": "",
-    "created_at": "2026-12-01T09:00:00Z",
-    "started_at": "2026-12-01T09:00:05Z",
-    "ended_at": null,
-    "usage": {
-      "calls": 3,
-      "usd": 0.21,
-      "tokens_in": 5200,
-      "tokens_out": 900,
-      "by_purpose": {}
-    }
-  },
-  "/api/state?dept=web-design&since=0&run=j2-20261201-090000-0001": {
-    "status": "running",
-    "outcome": "",
-    "paused": null,
-    "live": {},
-    "chat": [
-      {
-        "id": 1,
-        "who": "system",
-        "t": "09:00:00",
-        "text": "A new run started."
-      },
-      {
-        "id": 2,
-        "who": "identity",
-        "t": "09:00:05",
-        "text": "Planned it: read the mail, sort it, build the digest and send it to Slack."
-      },
-      {
-        "id": 3,
-        "who": "adaptation",
-        "t": "09:01:00",
-        "text": "Split the charter into 14 workflows, each with a goal, inputs and a done-test."
-      },
-      {
-        "id": 4,
-        "who": "audit",
-        "t": "09:03:00",
-        "text": "Checking W-4 Sorting against the LLD and its tests."
-      }
-    ]
-  },
   "/api/run-templates?dept=web-design&run=j2-20261201-090000-0001": {
     "decisions": [
       {
@@ -1053,48 +1045,7 @@
       }
     ]
   },
-  "/api/artifacts?dept=web-design&run=j2-20261201-090000-0001": {
-    "deliverables": [
-      {
-        "name": "Product requirements",
-        "label": "PRD",
-        "file": "prd.md",
-        "form": "document",
-        "workflows": [
-          "W-3"
-        ],
-        "version": 2
-      },
-      {
-        "name": "A deliverable whose name is long enough to need a truncation on a narrow step list so the chip stays in view",
-        "file": "agent.py",
-        "form": "data",
-        "workflows": [
-          "W-4",
-          "W-5"
-        ],
-        "version": null
-      },
-      {
-        "name": "Notes",
-        "file": "notes.md",
-        "form": "document",
-        "workflows": [
-          "W-6"
-        ],
-        "version": null
-      },
-      {
-        "name": "Digest",
-        "file": "digest.csv",
-        "form": "data",
-        "workflows": [],
-        "version": null
-      }
-    ],
-    "records": []
-  },
-  "/api/audit-scores?dept=web-design&run=j2-20261201-090000-0001": {
+  "/api/audit-scores?dept=web-design": {
     "workflow": {
       "score": 0.62,
       "gate": 0.8,
@@ -1339,5 +1290,163 @@
         "items": []
       }
     ]
+  },
+  "/api/map?dept=bean-there": {
+    "schema": "map/1",
+    "run": "j2-20261201-090000-0002",
+    "live": true,
+    "status": {
+      "state": "running",
+      "state_status": "",
+      "checks": {
+        "passed": 4,
+        "run": 4
+      }
+    },
+    "nodes": [],
+    "edges": [],
+    "workflows": [
+      {
+        "id": "W-1",
+        "name": "First screen",
+        "status": "done",
+        "box": "",
+        "atoms": "verified",
+        "checks": {
+          "passed": 2,
+          "run": 2
+        },
+        "reads": [],
+        "out": [],
+        "purpose": "",
+        "stage": "build",
+        "cycle": 1,
+        "later": "",
+        "revises": "",
+        "files": [
+          {
+            "path": "site/index.html",
+            "size": 900,
+            "t": "2026-12-01T09:12:00Z"
+          }
+        ],
+        "given": []
+      },
+      {
+        "id": "W-2",
+        "name": "Opening hours",
+        "status": "registered",
+        "box": "",
+        "atoms": "",
+        "checks": {
+          "passed": 0,
+          "run": 0
+        },
+        "reads": [
+          "W-1"
+        ],
+        "out": [],
+        "purpose": "",
+        "stage": "build",
+        "cycle": 1,
+        "later": "",
+        "revises": "",
+        "files": [],
+        "given": []
+      }
+    ],
+    "groups": []
+  },
+  "/api/map?dept=studio-site": {
+    "schema": "map/1",
+    "run": "j2-20261201-090000-0003",
+    "live": false,
+    "status": {
+      "state": "saved",
+      "state_status": "",
+      "checks": {
+        "passed": 4,
+        "run": 4
+      }
+    },
+    "nodes": [],
+    "edges": [],
+    "workflows": [
+      {
+        "id": "W-1",
+        "name": "What Gmail allows",
+        "status": "done",
+        "box": "",
+        "atoms": "verified",
+        "checks": {
+          "passed": 2,
+          "run": 2
+        },
+        "reads": [],
+        "out": [],
+        "purpose": "",
+        "stage": "build",
+        "cycle": 1,
+        "later": "",
+        "revises": "",
+        "files": [
+          {
+            "path": "site/index.html",
+            "size": 900,
+            "t": "2026-12-01T09:12:00Z"
+          }
+        ],
+        "given": []
+      }
+    ],
+    "groups": []
+  },
+  "/api/departments/studio-site": {
+    "id": "studio-site",
+    "name": "studio-site",
+    "purpose": "",
+    "node_status": "idle"
+  },
+  "/api/decisions?dept=bean-there": {
+    "decisions": []
+  },
+  "/api/decisions?dept=studio-site": {
+    "decisions": []
+  },
+  "/api/teams/studio-site/files": {
+    "files": [],
+    "totals": {
+      "files": 0,
+      "bytes": 0,
+      "chars": 0
+    },
+    "mode": "inline",
+    "limits": {
+      "max_files": 20,
+      "max_bytes": 5000000,
+      "max_chars": 200000,
+      "instructions_chars": 4000,
+      "memory_entries": 50,
+      "entry_chars": 300,
+      "whole_chars": 300000
+    }
+  },
+  "/api/teams/bean-there/files": {
+    "files": [],
+    "totals": {
+      "files": 0,
+      "bytes": 0,
+      "chars": 0
+    },
+    "mode": "inline",
+    "limits": {
+      "max_files": 20,
+      "max_bytes": 5000000,
+      "max_chars": 200000,
+      "instructions_chars": 4000,
+      "memory_entries": 50,
+      "entry_chars": 300,
+      "whole_chars": 300000
+    }
   }
 }

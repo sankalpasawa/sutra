@@ -32,8 +32,6 @@ const TOKENS: Record<string, string> = {
   '--control-h-sm': '28px',
   '--control-h': '32px',
   '--control-pad-x': '12px',
-  '--badge-size': '16px',
-  '--badge-ring': 'var(--bg)',
   '--sidebar-w': '248px',
   '--sidebar-w-collapsed': '56px',
   '--chat-w': '360px',

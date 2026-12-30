@@ -1,0 +1,153 @@
+/** What can be done with a project of several teams: hold it, go on, stop all or one, start over, save it as a recipe, and what its menu leads to. Each press is
+ *  one write to the exact route; stopping and starting over ask first. */
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { PAGES, PID, projectSnapshot } from '../test/fixtures/project/wire'
+import { SANDBOX_MAC, asJson } from '../test/fixtures/sandbox'
+import { errorEnvelope } from '../test/liveHarness'
+import type { RouteTable } from '../test/liveHarness'
+import { closeProject, openProject, press, where, writes } from '../test/openProject'
+
+vi.mock('../three/nest/NestCanvas', () => ({ default: () => null }))
+vi.mock('../lib/theme', async (real) => ({ ...(await real<typeof import('../lib/theme')>()), useMotion: () => 'none' }))
+
+afterEach(() => {
+  cleanup()
+  closeProject()
+  vi.unstubAllGlobals()
+})
+const P = `/api/projects/${PID}`
+const as = (project: Parameters<typeof projectSnapshot>[0]): RouteTable => ({ [`GET ${P}`]: projectSnapshot(project) })
+/** Claude is signed in and the sandbox is on: nothing has to be set up before work can start. */
+const READY: RouteTable = { 'GET /api/connectors/setup': { ready: true, providers: [] }, 'GET /api/engine/sandbox': asJson(SANDBOX_MAC) }
+const button = (name: string | RegExp): Promise<HTMLElement> => screen.findByRole('button', { name })
+const dialog = (name: string | RegExp): Promise<HTMLElement> => screen.findByRole('dialog', { name })
+async function menu(): Promise<HTMLElement> {
+  fireEvent.click(await button(/^More for /))
+  return screen.findByRole('menu')
+}
+
+describe('hold and go on', () => {
+  it('Pause sends one write, and Go on takes it back', async () => {
+    let paused = false
+    const h = await openProject('', { [`GET ${P}`]: () => projectSnapshot({ paused }), [`POST ${P}/pause`]: (init) => ((paused = !JSON.parse(String(init.body)).resume), projectSnapshot({ paused }).project) })
+    fireEvent.click(await button('Pause'))
+    fireEvent.click(await button('Go on'))
+    await button('Pause')
+    expect(writes(h)).toEqual([`POST ${P}/pause {"resume":false}`, `POST ${P}/pause {"resume":true}`])
+  })
+  it('a project that a changed file holds has no Go on: your answer lets it go on', async () => {
+    const card = { approval_id: 'apr_1', node_id: PAGES, kind: 'scope_violation', question: 'Keep the change?', options: ['allow_once', 'deny'], item: '' }
+    await openProject('', { [`GET ${P}`]: projectSnapshot({ paused: true }, { cards: [card] }) })
+    await button('Stop')
+    expect(screen.queryByRole('button', { name: 'Go on' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Pause' })).toBeNull()
+  })
+  it('a refusal is said beside the button', async () => {
+    await openProject('', { [`POST ${P}/pause`]: () => errorEnvelope(409, 'conflict', 'It ended a moment ago.') })
+    fireEvent.click(await button('Pause'))
+    expect(await screen.findByRole('alert')).toHaveTextContent('It ended a moment ago.')
+  })
+  it.each(['stopped', 'failed', 'done_with_open_items'] as const)('%s: Go on lets the unfinished teams go on from where they stopped', async (status) => {
+    const h = await openProject('', { ...as({ status }), ...READY, [`POST ${P}/continue`]: projectSnapshot().project })
+    fireEvent.click(await button('Go on'))
+    await waitFor(() => expect(writes(h)).toEqual([`POST ${P}/continue {}`]))
+  })
+  it('a project that is done has nothing to hold and nothing to go on with', async () => {
+    await openProject('', as({ status: 'done' }))
+    await screen.findByRole('heading', { level: 1, name: 'Launch notes site is ready.' })
+    for (const name of ['Pause', 'Stop', 'Go on']) expect(screen.queryByRole('button', { name })).toBeNull()
+  })
+})
+
+describe('stop', () => {
+  it('asks first; letting them go on writes nothing, Stop writes once', async () => {
+    const h = await openProject('', { [`POST ${P}/stop`]: { stopped: 2 } })
+    await screen.findByRole('region', { name: /part by part/ })
+    press('Stop')
+    const ask = await dialog('Stop all three teams?')
+    expect(ask).toHaveTextContent('The 2 builders stop where they are. The 3 workflows that are built stay.')
+    fireEvent.click(within(ask).getByRole('button', { name: 'Let them go on' }))
+    expect(writes(h)).toEqual([])
+    press('Stop')
+    fireEvent.click(within(await dialog('Stop all three teams?')).getByRole('button', { name: 'Stop' }))
+    await waitFor(() => expect(writes(h)).toEqual([`POST ${P}/stop {}`]))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+  it('one team, from the plan: says what then does not begin; only a team at work can be stopped', async () => {
+    const h = await openProject('tab=plan', { [`POST /api/nodes/${PAGES}/stop`]: { stopped: true } })
+    fireEvent.click(await button('Stop Pages'))
+    expect(screen.queryByRole('button', { name: 'Stop Words' })).toBeNull()
+    const ask = await dialog('Stop Pages?')
+    expect(ask).toHaveTextContent('Launch waits for it and does not begin.')
+    fireEvent.click(within(ask).getByRole('button', { name: 'Stop' }))
+    await waitFor(() => expect(writes(h)).toEqual([`POST /api/nodes/${PAGES}/stop {}`]))
+  })
+})
+
+describe('the menu', () => {
+  it('leads to what a team knows, and back to this project', async () => {
+    await openProject()
+    fireEvent.click(within(await menu()).getByRole('menuitem', { name: /What the teams know/ }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Words' }))
+    expect(where()).toBe(`/team/words/knows?project=${PID}`)
+  })
+  it('while it is at work it can be neither saved as a recipe nor started over, and says why', async () => {
+    await openProject()
+    const m = await menu()
+    expect(within(m).getByRole('menuitem', { name: /Save as a recipe/ })).toHaveAttribute('aria-disabled', 'true')
+    expect(within(m).getByRole('menuitem', { name: /Start over/ })).toHaveAttribute('aria-disabled', 'true')
+    expect(m).toHaveTextContent('It is at work. Stop it first.')
+  })
+  it('Save as a recipe makes the draft of this project and opens the recipes, and is the only write', async () => {
+    const h = await openProject('', { ...as({ status: 'done' }), [`POST ${P}/save-as-recipe`]: { title: 'Launch notes site', body: {}, draft: true } })
+    fireEvent.click(within(await menu()).getByRole('menuitem', { name: /Save as a recipe/ }))
+    await waitFor(() => expect(where()).toBe('/recipes'))
+    expect(writes(h)).toEqual([`POST ${P}/save-as-recipe {}`])
+  })
+  it('the path of a team’s folder is copied', async () => {
+    const written = vi.fn(async () => undefined)
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText: written } }))
+    await openProject('', { 'GET /api/teams/words/folder': { path: '/work/words' } })
+    fireEvent.click(within(await menu()).getByRole('menuitem', { name: /Copy the path of a folder/ }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Words' }))
+    expect(await screen.findByText('Copied /work/words')).toBeInTheDocument()
+    expect(written).toHaveBeenCalledWith('/work/words')
+  })
+})
+
+describe('start over', () => {
+  const over = as({ status: 'stopped' })
+  const open = async (): Promise<HTMLElement> => {
+    fireEvent.click(within(await menu()).getByRole('menuitem', { name: /Start over/ }))
+    return dialog('Start over?')
+  }
+  it('plans the same request, or the changed one, as a new project with the same budget', async () => {
+    const h = await openProject('', { ...over, ...READY, 'POST /api/projects': { ok: true } })
+    const ask = await open(), field = within(ask).getByRole('textbox', { name: 'Your request' })
+    expect(field).toHaveValue(projectSnapshot().request)
+    fireEvent.change(field, { target: { value: 'Build it again, shorter.' } })
+    fireEvent.click(within(ask).getByRole('button', { name: 'Start over' }))
+    expect(await dialog('It is being planned')).toBeInTheDocument()
+    const sent = h.calls().find((c) => c.method === 'POST')
+    expect(sent?.url).toBe('/api/projects')
+    expect(sent?.body).toEqual({ client_id: expect.stringMatching(/^[0-9a-f]{24}$/), text: 'Build it again, shorter.', usd_budget: 20, failure_policy: 'stop_branch', decide_for_me: false })
+  })
+  it('without words nothing is sent, and a second press after a fault sends the same request, not a second one', async () => {
+    let n = 0
+    const h = await openProject('', { ...over, ...READY, 'POST /api/projects': () => (n++ ? { ok: true } : errorEnvelope(503, 'busy', 'Try again in a moment.')) })
+    const ask = await open(), field = within(ask).getByRole('textbox', { name: 'Your request' }), yes = within(ask).getByRole('button', { name: 'Start over' })
+    fireEvent.change(field, { target: { value: '  ' } })
+    fireEvent.click(yes)
+    expect(ask).toHaveTextContent('Write what the teams should do.')
+    expect(writes(h)).toEqual([])
+    fireEvent.change(field, { target: { value: 'Again' } })
+    fireEvent.click(yes)
+    expect(await within(ask).findByText('Try again in a moment.')).toBeInTheDocument()
+    fireEvent.click(yes)
+    await dialog('It is being planned')
+    const ids = h.calls().filter((c) => c.method === 'POST').map((c) => (c.body as { client_id: string }).client_id)
+    expect(ids).toHaveLength(2)
+    expect(ids[0]).toBe(ids[1])
+  })
+})

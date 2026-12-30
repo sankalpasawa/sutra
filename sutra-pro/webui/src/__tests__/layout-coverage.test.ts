@@ -16,6 +16,8 @@ const REQUIRED_ROUTES = [
   '/team/bean-there?tab=page',
   '/team/quarterly-report?tab=result',
   '/project/prj_0a1b2c3d4e5f',
+  '/project/prj_0a1b2c3d4e5f?tab=plan',
+  '/project/prj_0a1b2c3d4e5f?side=activity',
   '/vault?note=departments%2Fweb%2Fruns%2Fr1%2Freport.md',
   '/library?tab=skills',
   '/library?tab=artifacts',
@@ -65,9 +67,9 @@ const REQUIRED_INTERACTIONS = [
   '/team/studio-docs [files tab, the tests view]',
   '/team/quarterly-report?tab=result [a long log, the page before the last]',
   '/team/bean-there?tab=page [page tab, phone switch on, parts of the page open]',
-  '/project/prj_0a1b2c3d4e5f [a step opened]',
-  '/project/prj_0a1b2c3d4e5f [agent record dialog open]',
-  '/project/prj_0a1b2c3d4e5f [agent record, raw]',
+  '/project/prj_0a1b2c3d4e5f [menu of a project open]',
+  '/project/prj_0a1b2c3d4e5f [the question before it stops]',
+  '/project/prj_0a1b2c3d4e5f?tab=plan [the plan of a team, its workflows scored]',
 ]
 
 /** The states only an EMPTY server draws (what the full fixtures cannot show: nothing there yet). */
@@ -103,9 +105,9 @@ describe('the layout audit visits the screens the owner complained about', () =>
     for (const l of REQUIRED_EMPTY_INTERACTIONS) expect(labels('full'), l).not.toContain(l)
   })
 
-  it('audits the Session view at the 340px column (a team page chat) and at the panel width (an agent record), in conversation and in raw', () => {
+  it('audits the Session view at the 340px column (a team page chat) and in the panel of an agent (its terminal), in conversation and in raw', () => {
     const names = config.interactions.map((i) => `${i.route} [${i.name}]`)
-    for (const l of ['/team/web-design?side=chat [session of the chat of a run, conversation]', '/team/web-design?side=chat [session of the chat of a run, raw]', '/project/prj_0a1b2c3d4e5f [agent record dialog open]', '/project/prj_0a1b2c3d4e5f [agent record, raw]']) expect(names).toContain(l)
+    for (const l of ['/team/web-design?side=chat [session of the chat of a run, conversation]', '/team/web-design?side=chat [session of the chat of a run, raw]', '/team/web-design?tab=plan&side=agent&of=identity [terminal of an agent]']) expect(names).toContain(l)
   })
 
   it('checks the first paint of the built app: the Vault opens closed, the rows of the skills are one height, a team link is #/team/<id> under /webui/', () => {

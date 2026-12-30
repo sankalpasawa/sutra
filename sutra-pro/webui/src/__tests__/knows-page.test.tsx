@@ -2,8 +2,9 @@
  *  and what it sends is read. */
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { MemoryRouter } from 'react-router-dom'
-import { KnowsPage } from '../screens/team/knows/KnowsPage'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import { KnowsPage, TeamKnows } from '../screens/team/knows/KnowsPage'
+import { PID, projectReads } from '../test/fixtures/project/wire'
 import { errorEnvelope, routeFetch } from '../test/liveHarness'
 import type { Harness, RouteTable } from '../test/liveHarness'
 
@@ -215,5 +216,30 @@ describe('the page', () => {
     expect(await screen.findByText('What the team knows could not be read')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByRole('region', { name: 'Your files' })).toBeInTheDocument()
+  })
+})
+
+describe('from a project of several teams', () => {
+  it('the way back leads to that project, and another of its teams can be chosen in the same place', async () => {
+    const own = (id: string): RouteTable => Object.fromEntries(Object.entries(table()).map(([k, v]) => [k.replace('/pulse/', `/${id}/`), v]))
+    h = routeFetch({
+      ...own('words'), ...own('pages'), ...projectReads(), 'GET /api/needs-you': [], 'GET /api/sections': { version: 1, sections: [] },
+      'GET /api/departments/words': { id: 'words', name: 'Words' }, 'GET /api/departments/pages': { id: 'pages', name: 'Pages' },
+      'GET /api/departments': ['words', 'pages', 'launch'].map((id) => ({ id, name: id.charAt(0).toUpperCase() + id.slice(1) })),
+    })
+    render(
+      <MemoryRouter initialEntries={[`/team/words/knows?project=${PID}`]}>
+        <Routes>
+          <Route path="/team/:deptId/knows" element={<TeamKnows />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(await screen.findByRole('link', { name: 'Launch notes site' })).toHaveAttribute('href', `/project/${PID}`)
+    const choose = screen.getByRole('combobox', { name: 'Which team' })
+    await waitFor(() => expect(within(choose).getAllByRole('option').map((o) => o.textContent)).toEqual(['Words', 'Pages', 'Launch']))
+    fireEvent.change(choose, { target: { value: 'pages' } })
+    expect(await screen.findByRole('link', { name: 'Pages' })).toHaveAttribute('href', '/team/pages')
+    await screen.findByRole('region', { name: 'Your files' })
+    expect(screen.getByRole('link', { name: 'Launch notes site' })).toBeInTheDocument()
   })
 })

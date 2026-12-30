@@ -82,6 +82,7 @@ export function teamRoutes(t: TeamWire): RouteTable {
     [`GET /api/audit-scores?${d}`]: NOTHING_SCORED,
     [`GET /api/run-templates?${d}&run=j2-${t.id}`]: { decisions: [] },
     [`GET /api/teams/${t.id}/files`]: { files: [], totals: { files: 0, bytes: 0, chars: 0 }, mode: 'whole', limits: { max_files: 50, max_bytes: 20971520, max_chars: 400000, instructions_chars: 4000, memory_entries: 30, entry_chars: 300, whole_chars: 50000 } },
+    [`GET /api/teams/${t.id}/agents`]: [],
     [`GET /api/chats/${chat}`]: { id: chat, node_id: t.id, kind: 'department', title: t.name, writable: true, status: 'active', last_message_id: 0 },
     [`GET /api/chats/${chat}/messages?after=0&limit=200`]: { messages: [], next_after: 0 },
     [`GET /api/chats/${chat}/turn`]: { live: false, state: 'idle' },

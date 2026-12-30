@@ -19,7 +19,11 @@ export const where = (): string => screen.getByTestId('where').textContent ?? ''
 export async function openProject(query = '', over: RouteTable = {}): Promise<Harness> {
   const unboot = bootServed()
   const h = routeFetch({ ...projectPageRoutes(), ...over })
-  open = { h, unboot }
+  // jsdom measures no letters: the circles take what they would without a canvas
+  const pen = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+  // the size of a laptop: on a smaller page the card beside the map begins folded
+  const size = (['clientWidth', 'clientHeight'] as const).map((side, i) => vi.spyOn(HTMLElement.prototype, side, 'get').mockReturnValue(i ? 593 : 1024))
+  open = { h, unboot: () => ([pen, ...size].forEach((x) => x.mockRestore()), unboot()) }
   vi.resetModules()
   const { ProjectScreen } = await import('../screens/ProjectScreen')
   render(

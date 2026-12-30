@@ -1,12 +1,16 @@
 /* The page of a project with several teams: what a run's page (run.css) has no shape for. */
 
 /* ---- which team waits for which ---- */
-.pj-plan { gap: 18px; padding-top: 10px; }
+.pj-plan { gap: 18px; padding-top: 10px; container-type: inline-size; }
+.run-plan.pj-plan .k-tr { min-height: 44px; }
+.run-plan.pj-plan .k-tr.th { min-height: 30px; }
+.pj-plan .k-tr .k-lk { gap: 10px; }
 .pj-flow { overflow-x: auto; padding: 2px 12px 6px; }
 .pj-flow > div { position: relative; }
-.pj-flow svg { position: absolute; inset: 0; overflow: visible; }
-.pj-flow path { fill: none; stroke: var(--idle); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
-.pj-box { position: absolute; display: flex; align-items: center; gap: 12px; padding: 0 14px; border: 1px solid var(--border2); border-radius: var(--radius-lg); background: var(--card); color: var(--fg); text-align: left; cursor: pointer; }
+.pj-flow > div > svg { position: absolute; inset: 0; overflow: visible; }
+.pj-flow > div > svg path { fill: none; stroke: var(--idle); stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.pj-box { position: absolute; display: flex; align-items: flex-start; gap: 12px; padding: 11px 14px 0; border: 1px solid var(--border2); border-radius: var(--radius-lg); background: var(--card); color: var(--fg); text-align: left; cursor: pointer; }
+.pj-box .k-mark { margin-top: 1px; }
 .pj-box:hover { background: var(--sel); }
 .pj-box[data-state='ask'] { border-color: var(--warn); }
 .pj-box .k-gr { display: flex; flex-direction: column; min-width: 0; }
@@ -34,7 +38,22 @@
 .pj-steps li { counter-increment: step; display: flex; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
 .pj-steps li::before { content: counter(step); flex: none; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
+/* what a team reads and may change is in its own plan too: it gives way first */
+@container (max-width: 800px) {
+  .run-plan.pj-plan .k-tr { grid-template-columns: minmax(100px, 1fr) 146px minmax(96px, 1fr) 60px 32px; }
+  .run-plan.pj-plan .k-tr > :is(:nth-child(4), :nth-child(5)) { display: none; }
+}
+@container (max-width: 520px) {
+  .run-plan.pj-plan .k-tr { grid-template-columns: minmax(0, 1fr) 104px 32px; }
+  .run-plan.pj-plan .run-built > .k-mt { position: absolute; clip-path: inset(50%); }
+  .run-plan.pj-plan .k-tr > :nth-child(2) { display: block; }
+  .run-plan.pj-plan .k-tr > :is(:nth-child(3), :nth-child(6)) { display: none; }
+}
+/* Pause stands beside Stop here: on a narrow window the views give up their pictures for it, and the mark gives way to the name (the headline says the same) */
+.pj-acts { display: contents; }
 @media (max-width: 900px) {
+  .k-tb:has(.pj-acts) > .k-badge,
+  .k-tb:has(.pj-acts) .k-tab > .icon { display: none; }
   .pj-judged { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 640px) {

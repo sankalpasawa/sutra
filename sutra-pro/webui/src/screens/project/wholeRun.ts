@@ -13,7 +13,7 @@ import type { TeamRead } from './useTeams'
 const running = (t: TeamRead): boolean => t.state?.status === 'running'
 
 /** Who is at work in all teams: every builder with the step in front of its workflow, and each of the five functions once. */
-export function liveOf(teams: ReadonlyMap<string, TeamRead>): LiveAgent[] {
+function liveOf(teams: ReadonlyMap<string, TeamRead>): LiveAgent[] {
   const all = [...teams].flatMap(([step, t]) => (running(t) ? t.state!.live.map((l) => (isJob(l.key) ? l : { ...l, key: under(step, l.key) })) : []))
   return all.filter((l, i) => all.findIndex((x) => x.key === l.key) === i).sort((a, b) => a.since - b.since)
 }

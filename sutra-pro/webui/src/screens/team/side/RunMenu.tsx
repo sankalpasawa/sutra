@@ -13,7 +13,7 @@ import type { MenuEntry } from '../../../components/ui/Menu'
 import { Toast } from '../../../components/ui/Toast'
 import { sectionsStore, useSectionsStore } from '../../../hooks/useSections'
 import { useTeamList } from '../../../hooks/useTeamList'
-import { knowsRoute, reportRoute } from '../../../lib/routes'
+import { knowsRoute, reportRoute, teamRoute } from '../../../lib/routes'
 import { useRun } from '../RunContext'
 import { flowsIn } from '../map/nest'
 import { StartOver } from './StartOver'
@@ -110,7 +110,7 @@ export function RunMenu({ onRename }: { onRename: () => void }): ReactElement {
             if (at !== null || away) sectionsStore.move(deptId, null)
             teams.reload()
             reload()
-            if (pathname.startsWith('/team/')) navigate('/')
+            if (pathname.startsWith(teamRoute(''))) navigate('/')
           }}
         />
       )}

@@ -53,16 +53,16 @@ export function TeamKnows(): ReactElement {
         ...(from ? [{ label: from.project.title || 'The project', to: projectRoute(project) }] : []),
         { label: name || '…', to: teamRoute(deptId) },
       ]}
-      actions={from && <OtherTeam deptId={deptId} project={project} of={deptsOf(from.nodes)} />}
+      actions={from && <OtherTeam deptId={deptId} name={name} project={project} of={deptsOf(from.nodes)} />}
     />
   )
 }
 
-function OtherTeam({ deptId, project, of }: { deptId: string; project: string; of: readonly string[] }): ReactElement | null {
+function OtherTeam({ deptId, name, project, of }: { deptId: string; name: string; project: string; of: readonly string[] }): ReactElement | null {
   const go = useNavigate()
   const { teams } = useTeamList()
   if (of.length < 2) return null
-  return <Select label="Which team" value={deptId} onChange={(id) => go(knowsRoute(id, project), { replace: true })} options={of.map((id) => ({ value: id, label: teams.find((t) => t.id === id)?.name || id }))} />
+  return <Select label="Which team" value={deptId} onChange={(id) => go(knowsRoute(id, project), { replace: true })} options={of.map((id) => ({ value: id, label: (id === deptId ? name : teams.find((t) => t.id === id)?.name) || id }))} />
 }
 
 /** The files, the rules and the remembered facts of one project, each with a switch, and the very text that goes to the model. */

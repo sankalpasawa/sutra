@@ -2,7 +2,6 @@
  *
  *  Backend (reads need no token; every record is redacted by the server before it is sent):
  *    GET /api/chats/{sid}/transcript   -> TranscriptPage   (the session-feed route, router `session_feed.py`)
- *    GET /api/tasks/{id}               -> TaskOut          (sutra_app/orchestrator/api/tasks.py:115; models.py:622)
  *  and the three reads that find a session from something else:
  *    GET /api/graph/nodes/{id}         -> NodeDetail.session            (graph.py:51)
  *    GET /api/teams/{dept}/agents      -> TeamAgent[]                   (agent_chats.py, chat.ts `fetchTeamAgents`)
@@ -14,7 +13,7 @@
 import { api, ApiError, refusalText } from './client'
 import { fetchNodeChatSessions, fetchTeamAgents } from './chat'
 import type { TeamAgent } from './chat'
-import type { NodeDetailWire, UsageTotalsWire } from './node'
+import type { NodeDetailWire } from './node'
 
 // ---- the wire ------------------------------------------------------------------------------------
 
@@ -108,24 +107,6 @@ export interface TranscriptPage {
   messages?: TranscriptMessage[]
 }
 
-/** TaskOut — models.py:622. */
-export interface TaskOut {
-  id: string
-  dept_id: string
-  dept_name: string
-  scope_node_id: string | null
-  title: string
-  status: string
-  run_id: string | null
-  parent_task_id: string | null
-  depends_on: string[]
-  outcome: string
-  created_at: string
-  started_at: string | null
-  ended_at: string | null
-  usage: UsageTotalsWire
-}
-
 // ---- the transcript ------------------------------------------------------------------------------
 
 // Every id in a URL (design 6.1); chat.py:29 and graph.py:22 use the same pattern.
@@ -186,13 +167,6 @@ export function fetchTranscript(sid: string, opts: TranscriptOpts = {}): Promise
 /** The plain link that downloads the redacted session as `session.jsonl` (at most 6 MB; `X-Truncated: 1` when cut). */
 export function transcriptDownloadHref(sid: string): string {
   return `/api/chats/${enc(sid)}/transcript?format=jsonl`
-}
-
-/** GET /api/tasks/{id} — the task behind a step: its run, its team, its state. */
-export function fetchTask(taskId: string): Promise<TaskOut> {
-  const path = `/api/tasks/${enc(taskId)}`
-  if (!ID_PATTERN.test(taskId)) return Promise.reject(notFound())
-  return api.get<TaskOut>(path)
 }
 
 // ---- finding the session -------------------------------------------------------------------------
