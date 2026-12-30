@@ -74,6 +74,12 @@ describe('buildProjectNest', () => {
     expect(alone({ state: 'done' }, { nest: built })).toEqual(['done', undefined])
     expect(alone({ state: 'failed' }, { nest: built })).toEqual(['bad', undefined])
   })
+  it('a team at work whose check failed is at work: its workflow is red, and the team is only when it broke off', () => {
+    const fixing = team([flow('W-1'), flow('W-2', { atoms: 'verify_failed', checks: { passed: 1, run: 3 } })], { busy: new Set(['W-2']) })
+    expect(fixing.byId.get('W-2')?.state).toBe('bad')
+    expect(alone({ state: 'running' }, { nest: fixing })).toEqual(['live', undefined])
+    expect(alone({ state: 'failed' }, { nest: fixing })).toEqual(['bad', undefined])
+  })
 })
 
 describe('the steps of a project', () => {

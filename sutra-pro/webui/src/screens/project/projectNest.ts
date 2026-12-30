@@ -64,7 +64,7 @@ function stateOfTeam({ node, asks }: TeamPart, kids: readonly NestNode[]): State
   if (kids.length === 0) return own
   const inside = stateOfKids(kids)
   if (own === 'bad') return 'bad'
-  if (own === 'live' && (inside === 'next' || inside === 'done')) return 'live'
+  if (own === 'live' && (inside === 'next' || inside === 'done' || inside === 'bad')) return 'live' // a check that failed is being fixed
   return inside
 }
 
