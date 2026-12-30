@@ -32,7 +32,7 @@
 /* ---- a narrow window: a row keeps its name, its project and its time, and what is open lies over the list ---- */
 @container (max-width: 860px) {
   .wk:not(.beside) .k-tr { grid-template-columns: minmax(0, 1fr) 140px 76px 64px 84px; }
-  .wk:not(.beside) .k-tr > :nth-child(3) { display: none; }
+  .wk:not(.beside):not(.untagged) .k-tr > :nth-child(3) { display: none; }
 }
 @container (max-width: 560px) {
   .wk .k-tr, .wk:not(.beside) .k-tr { grid-template-columns: minmax(0, 1fr) 72px; }

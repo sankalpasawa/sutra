@@ -17,20 +17,22 @@ const COLS = [
   { name: 'When', width: '84px', right: true },
 ]
 const BESIDE = [COLS[0]!, COLS[1]!, COLS[5]!]
+const UNTAGGED = COLS.filter((c) => c.name !== 'Tags')
 
 /** The list, by day. Beside an open item it keeps the name, the project and the time. */
 export function WorkList({ items, pager, open, onOpen, onTag }: { items: readonly WorkItem[]; pager: PagedList; open: string; onOpen: (key: string) => void; onTag: (tag: string) => void }): ReactElement {
   const narrow = open !== ''
   const names = namesOf(items)
+  const tagged = items.some((i) => i.tags.length > 0) // a column that is empty from top to bottom only cuts the names
   return (
     <>
-      <div className={`wk${narrow ? ' beside' : ''}`}>
-        <Table label="Your work" cols={narrow ? BESIDE : COLS}>
+      <div className={`wk${narrow ? ' beside' : ''}${tagged ? '' : ' untagged'}`}>
+        <Table label="Your work" cols={narrow ? BESIDE : tagged ? COLS : UNTAGGED}>
           {groupsOf(items, { before: pager.page > 1, after: pager.page < pager.pages }).map((g) => (
             <div role="rowgroup" aria-label={g.name} key={g.name}>
               <GroupHead n={g.n ?? undefined}>{g.name}</GroupHead>
               {g.items.map((item) => (
-                <Row key={item.key} on={item.key === open} onOpen={() => onOpen(item.key)} cells={cellsOf(item, names.get(item.key)!, narrow, onTag)} />
+                <Row key={item.key} on={item.key === open} onOpen={() => onOpen(item.key)} cells={cellsOf(item, names.get(item.key)!, narrow, tagged, onTag)} />
               ))}
             </div>
           ))}
@@ -41,7 +43,7 @@ export function WorkList({ items, pager, open, onOpen, onTag }: { items: readonl
   )
 }
 
-function cellsOf(item: WorkItem, { name: called, at: clock }: { name: string; at: string }, narrow: boolean, onTag: (tag: string) => void): ReactElement[] {
+function cellsOf(item: WorkItem, { name: called, at: clock }: { name: string; at: string }, narrow: boolean, tagged: boolean, onTag: (tag: string) => void): ReactElement[] {
   const project = item.kind === 'project' ? 'Several teams' : item.team
   const name = (
     <span className="k-row wk-name" key="name">
@@ -68,13 +70,17 @@ function cellsOf(item: WorkItem, { name: called, at: clock }: { name: string; at
   return [
     name,
     team,
-    <span key="tags" className="k-row wk-cell-tags">
-      {item.tags.map((t) => (
-        <button type="button" key={t} className="k-tg" title={`Only work with the tag ${t}`} onClick={() => onTag(t)}>
-          {t}
-        </button>
-      ))}
-    </span>,
+    ...(tagged
+      ? [
+          <span key="tags" className="k-row wk-cell-tags">
+            {item.tags.map((t) => (
+              <button type="button" key={t} className="k-tg" title={`Only work with the tag ${t}`} onClick={() => onTag(t)}>
+                {t}
+              </button>
+            ))}
+          </span>,
+        ]
+      : []),
     <span key="took" className="k-m">
       {tookOf(item)}
     </span>,

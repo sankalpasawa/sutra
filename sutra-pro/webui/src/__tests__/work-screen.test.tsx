@@ -37,6 +37,7 @@ describe('the list', () => {
   it('holds everything, newest first, with its project, its tags and how it stands', async () => {
     await openSix()
     expect(titles()).toEqual(['Gmail to Slack digest agent', 'Write the menu for my cafe', 'Q3 pricing website', 'Quote for the wedding', 'Onboarding flow spec', 'Tidy the shared drive'])
+    expect(within(list()).getByRole('columnheader', { name: 'Tags' })).toBeInTheDocument()
     const menu = within(row('Write the menu for my cafe'))
     expect(menu.getByText('Web')).toBeInTheDocument()
     expect(menu.getByRole('img', { name: 'Done' })).toBeInTheDocument()
@@ -45,6 +46,14 @@ describe('the list', () => {
     expect(within(row('Tidy the shared drive')).getByRole('img', { name: 'Did not finish' })).toBeInTheDocument()
     expect(within(row('Onboarding flow spec')).getByText('2 open points')).toBeInTheDocument()
     expect(within(row('Q3 pricing website')).getByText('Several teams')).toBeInTheDocument()
+  })
+
+  it('has a column for tags only when something on the page has one', async () => {
+    const without = SIX.map((i) => ({ ...i, tags: [] }))
+    await openSix({ 'GET /api/work?limit=25': without as unknown as Json, 'GET /api/work/tags': [] })
+    const head = within(list()).getAllByRole('columnheader').map((c) => c.textContent)
+    expect(head).toEqual(['What you asked for', 'Project', 'Took', 'Cost', 'When'])
+    expect(within(row('Write the menu for my cafe')).getAllByRole('cell').map((c) => c.textContent)).toHaveLength(head.length)
   })
 
   it('says how much there is, and how many of each state', async () => {
