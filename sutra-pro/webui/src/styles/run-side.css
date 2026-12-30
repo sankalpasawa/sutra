@@ -44,7 +44,6 @@ button.rs-line:hover > .k-gr { text-decoration: underline; text-underline-offset
 .rs-coming > :nth-child(2) { width: 70%; }
 .rs-coming > :nth-child(3) { width: 46%; }
 .rs-unread { gap: 10px; }
-.rs-later { gap: 10px; }
 .rs-then { flex: none; padding: 14px 16px; border-top: 1px solid var(--border); font-size: 13px; line-height: 18px; color: var(--muted); }
 .rs-then a { color: var(--link); }
 

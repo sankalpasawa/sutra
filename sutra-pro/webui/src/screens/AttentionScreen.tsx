@@ -15,7 +15,7 @@ import { howLong } from '../lib/when'
 import { AskPane, Keys } from './attention/AskPane'
 import { AttentionList } from './attention/AttentionList'
 import { DonePane } from './attention/DonePane'
-import { GonePane } from './attention/GonePane'
+import { GonePane, MissedPane } from './attention/GonePane'
 import { LimitPane, QuietPane, StoppedPane } from './attention/StoppedPane'
 import { after, answered, askKey, askedBy, choices } from './attention/entries'
 import type { Entry } from './attention/entries'
@@ -54,7 +54,7 @@ export function AttentionScreen(): ReactElement {
     })
     pane.current?.focus() // the card that had the focus is gone
   }
-  const { cardProps } = useNeedsAnswers((item, status) => {
+  const { cardProps, missed } = useNeedsAnswers((item, status) => {
     setLast({ words: answered(item, status), of: askedBy(item), asked: asks.map((e) => e.key) })
     leave(askKey(item.messageId), asks, () => tellAnswered(item.messageId))
   }, reload)
@@ -128,7 +128,8 @@ export function AttentionScreen(): ReactElement {
     }
   }
 
-  const settled = wanted !== null && !open && <GonePane of={wanted} complete={lists.complete} onNext={first ? () => openOther(first) : undefined} />
+  const onNext = first ? (): void => openOther(first) : undefined
+  const settled = wanted !== null && !open && (missed && askKey(missed.messageId) === wanted ? <MissedPane item={missed} onNext={onNext} /> : <GonePane of={wanted} complete={lists.complete} onNext={onNext} />)
   const n = asks.length
   const calm = (
     <Nothing title="All clear" text="Questions, approvals and problems land here, from every project." sign={<Face kind="identity" size={56} state="wait" move="thread" />}>

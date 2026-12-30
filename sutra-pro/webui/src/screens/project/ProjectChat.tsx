@@ -6,12 +6,14 @@ import { answerStepQuestion, decideForProject, systemCheck, systemSkip } from '.
 import { DECIDE_GIVES } from '../../api/startDecide'
 import { Deadline } from '../../components/ask/Deadline'
 import { NeedsQuestion } from '../../components/ask/NeedsQuestion'
+import { Missed, PutOff } from '../../components/ask/OverBox'
 import type { Sending } from '../../components/ask/Question'
 import { LiveChat } from '../../components/chat/LiveChat'
-import { Button, IconButton } from '../../components/ui/Button'
+import { recorded } from '../../components/chat/asked'
+import { IconButton } from '../../components/ui/Button'
 import { ClampText } from '../../components/ui/ClampText'
-import { Mark } from '../../components/ui/Mark'
-import { NO_LAST, errorWords, isDoublePress } from '../../hooks/useNeedsAnswers'
+import { NO_LAST, cameLate, errorWords, isDoublePress } from '../../hooks/useNeedsAnswers'
+import { usePutOff } from '../../hooks/usePutOff'
 import { JOB } from '../../lib/faces'
 import { emptyBox, questionBox } from '../../lib/keptRequest'
 import { teamRoute } from '../../lib/routes'
@@ -31,11 +33,12 @@ import { whoDecides } from './wholeRun'
 export function ProjectChat(): ReactElement {
   const { id, snapshot, asks, steps, names, teams, ready, runOf, chatOf, setChat, whole, reload } = useProject()
   const { view, go, asked, archived, nest, state } = whole
-  const [later, setLater] = useState<ReadonlySet<string>>(new Set())
   const [sent, setSent] = useState<Record<string, Sending>>({})
   const last = useRef(NO_LAST)
   // not before it is known whose chat this is: the chat is made anew with it, and an answer that is half written would be gone
-  const open = archived || !ready ? [] : asks, waiting = open.filter((a) => !later.has(a.key))
+  const open = archived || !ready ? [] : asks
+  const { waiting: keys, later, back, onWriting } = usePutOff(open.map((a) => a.key), asked), waiting = open.filter((a) => keys.includes(a.key))
+  const [late, setLate] = useState<ProjectAsk | null>(null), missed = late?.item && !open.some((a) => a.key === late.key) ? late.item : null
   const [at, setAt] = useState('')
   const now = waiting.find((a) => a.key === at) ?? waiting[0], here = now?.key ?? ''
   useEffect(() => setAt(here), [here])
@@ -58,10 +61,12 @@ export function ProjectChat(): ReactElement {
       last.current = { key: a.key, at: performance.now() }
       say({ status: 'done' })
       if (a.item) emptyBox(questionBox(a.item.messageId))
+      setLate(null)
       // what the team says to the answer is said in its own chat
       if (chats.includes(a.step)) setChat(a.step)
     } catch (err) {
       say({ status: 'failed', error: errorWords(err) })
+      if (cameLate(err)) setLate(a)
     }
     reload() // after a refused one too: it may be settled by now
   }
@@ -74,11 +79,12 @@ export function ProjectChat(): ReactElement {
   const numbers = useMemo(() => Object.fromEntries([...(run?.hands ?? [])].map(([flow, h]) => [flow, h.builder])), [run?.hands])
   const flows = useMemo(() => Object.fromEntries((run?.map?.workflows ?? []).map((w) => [w.id, w.name])), [run?.map])
 
+  const record = useMemo(() => recorded(run?.chat ?? []), [run?.chat])
   const flow = now?.flow ? nest?.byId.get(now.flow) : undefined
   const from = now && (flow ? <FlowName n={flow} /> : (names.get(now.step) ?? whole.name))
   const show = now && (flow || nest?.byId.has(now.step)) ? { onOpen: () => go({ tab: 'map', at: flow ? flow.id : now.step }) } : undefined
   const turn = (by: number) => (): void => setAt(waiting[(waiting.indexOf(now) + by + waiting.length) % waiting.length].key)
-  const put = (a: ProjectAsk) => (): void => setLater((s) => new Set(s).add(a.key))
+  const put = (a: ProjectAsk) => (): void => later(a.key)
   const limit = now?.limit && (
     <p className="k-t13 k-m">
       <Deadline of={now.limit} />
@@ -141,6 +147,15 @@ export function ProjectChat(): ReactElement {
         )
       }
       footMessageId={now?.item?.kind === 'question' ? now.item.messageId : undefined}
+      over={
+        <>
+          {missed && <Missed key={missed.messageId} item={missed} onClose={() => setLate(null)} />}
+          {!now && open.length > 0 && <PutOff n={open.length} onAnswer={back} />}
+        </>
+      }
+      record={record}
+      onWriting={onWriting}
+      onSay={() => setLate(null)}
     >
       {step === '' && ready && (
         <>
@@ -158,15 +173,6 @@ export function ProjectChat(): ReactElement {
         <p className="ch-none">
           New work for {name} stands on <Link to={teamRoute(run.deptId)} className="k-lk blue">its own page</Link>.
         </p>
-      )}
-      {!now && open.length > 0 && (
-        <div className="k-row rs-later">
-          <Mark state="ask" />
-          <span className="k-gr k-t13">{open.length === 1 ? 'One question waits for you.' : `${open.length} questions wait for you.`}</span>
-          <Button small onClick={() => setLater(new Set())}>
-            Answer
-          </Button>
-        </div>
       )}
     </LiveChat>
   )

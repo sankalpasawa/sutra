@@ -18,6 +18,7 @@ export function NeedsQuestion({
   item,
   big,
   from,
+  builder,
   show,
   sending,
   disabled,
@@ -32,6 +33,8 @@ export function NeedsQuestion({
   item: NeedsYouItem
   big?: boolean
   from?: ReactNode
+  /** The builder who waits for the answer, by number; without one it is the Chief of Staff. */
+  builder?: number
   show?: { to: string } | { onOpen: () => void }
   sending?: Sending
   disabled?: boolean
@@ -80,6 +83,11 @@ export function NeedsQuestion({
               setAmount(e.target.value)
               setWrong('')
             }}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return
+              e.preventDefault()
+              if (!e.repeat && !disabled && sending?.status !== 'pending') answer({ index: given.length })
+            }}
           />
           <span className="k-m k-t12">at API prices</span>
         </span>
@@ -98,7 +106,7 @@ export function NeedsQuestion({
     <Question
       key={box}
       box={box}
-      who={asked !== null ? { kind: 'priority', line: raiseStopped(item.text) ? 'The Budget Manager stopped the work for this.' : 'The Budget Manager waits for this.' } : { kind: 'identity', line: 'The Chief of Staff waits for this.' }}
+      who={asked !== null ? { kind: 'priority', line: raiseStopped(item.text) ? 'The Budget Manager stopped the work for this.' : 'The Budget Manager waits for this.' } : builder ? { kind: 'builder', no: builder, line: `Builder ${builder} waits for this.` } : { kind: 'identity', line: 'The Chief of Staff waits for this.' }}
       from={from}
       show={show}
       q={q}

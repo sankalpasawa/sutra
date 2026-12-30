@@ -39,6 +39,7 @@ import type { ThreadMessage } from '../api/chat'
 import { createLiveIntake, fromPartial } from '../components/chat/liveIntake'
 import type { IntakeAction, LiveEvent } from '../components/chat/liveIntake'
 import { toolKind } from '../components/chat/blocks'
+import { isBrokeOff } from '../components/chat/messageModel'
 import type { BlockView } from '../components/chat/messageModel'
 import { changeUnsent, useUnsent } from '../lib/unsent'
 import type { UnsentLine } from '../lib/unsent'
@@ -471,9 +472,10 @@ export function useLiveChat(sid: string | undefined, fallback: ThreadMessage[] =
 
   const messages = useMemo<FullMessage[]>(() => {
     // stored history minus superseded retry replies and the opening line of each step that has ended (its last line says what it was and how it
-    // ended), then the still-unmatched optimistic lines.
+    // ended), then the still-unmatched optimistic lines. A run that broke off twice in a row says so once.
     const ended = new Set(stored.map((m) => (m.card?.type === 'atom' && m.card.outcome !== 'opened' ? m.card.atomId : '')))
     const visible = stored.filter((m) => !('superseded' in m && m.superseded) && !(m.card?.type === 'atom' && m.card.outcome === 'opened' && ended.has(m.card.atomId)))
+      .filter((m, i, all) => !(isBrokeOff(m) && all[i + 1] && isBrokeOff(all[i + 1]!)))
     const seen = new Set(visible.map((m) => m.id))
     const extra = pending
       .filter((p) => !(p.serverId != null && seen.has(`m-${p.serverId}`)))

@@ -4,18 +4,22 @@ import { fetchNodeChatSessions } from '../../../api/chat'
 import type { ChatSessionOut, ThreadMessage } from '../../../api/chat'
 import { setDecideForMe } from '../../../api/teamActions'
 import { NeedsQuestion } from '../../../components/ask/NeedsQuestion'
+import { Missed, PutOff } from '../../../components/ask/OverBox'
+import { isNew } from '../../../components/chat/Composer'
 import type { DraftSeed } from '../../../components/chat/Composer'
 import { LiveChat } from '../../../components/chat/LiveChat'
-import { Button } from '../../../components/ui/Button'
-import { Mark } from '../../../components/ui/Mark'
+import { recorded } from '../../../components/chat/asked'
 import type { MenuEntry } from '../../../components/ui/Menu'
 import { useNeedsAnswers } from '../../../hooks/useNeedsAnswers'
+import { usePutOff } from '../../../hooks/usePutOff'
 import { JOB } from '../../../lib/faces'
 import { teamRoute } from '../../../lib/routes'
 import { beganAt, day } from '../../../lib/when'
 import { Link } from 'react-router-dom'
 import { useRun } from '../RunContext'
 import { isRunning } from '../phase'
+import { asksMoney } from '../../attention/entries'
+import { FlowName } from '../run/FlowName'
 import { momentsOf } from '../run/hands'
 import { DecideSwitch } from './DecideSwitch'
 import { chatStatus } from './chatStatus'
@@ -23,22 +27,30 @@ import { chatStatus } from './chatStatus'
 /** The chat of a project, at the right of its page: with the Chief of Staff, on the project's own chat. The open question stands at its foot, in the
  *  place of the message box, until it is answered or put off with Later. A saved run shows what was said in it, and takes no words. */
 export function ChatSide({ seed, folded, onFold }: { seed: DraftSeed | null; folded: boolean; onFold: (folded: boolean) => void }): ReactElement {
-  const { deptId, dept, run, state, chat, asks, archived, map, hands, expect } = useRun()
+  const { deptId, dept, run, state, chat, asks, archived, map, nest, hands, go, expect } = useRun()
   const sessionId = typeof dept.session_id === 'string' && dept.session_id ? dept.session_id : undefined
   const again = (): void => {
     asks.reload()
     expect()
   }
   const answers = useNeedsAnswers(again, asks.reload)
-  const [later, setLater] = useState<ReadonlySet<number>>(new Set())
   const [old, setOld] = useState<ChatSessionOut | null>(null)
   const earlier = useEarlierChats(run ? undefined : deptId, sessionId)
 
   const frozen = archived || run !== undefined
   const open = frozen ? [] : asks.items
-  const now = open.find((i) => !later.has(i.messageId))
+  const { waiting, later, back, onWriting } = usePutOff(open.map((i) => i.messageId), seed)
+  const now = open.find((i) => i.messageId === waiting[0])
+  const missed = answers.missed && !open.some((i) => i.messageId === answers.missed!.messageId) ? answers.missed : null
+  // a press that begins a sentence is for the chat of now
+  useEffect(() => {
+    if (seed && isNew(seed)) setOld(null)
+  }, [seed])
   const { words, face } = chatStatus(state, chat, open)
   const card = now && answers.cardProps(now)
+  // the record names the workflow of the one question that holds the run
+  const flow = now?.kind === 'question' && open.length === 1 ? nest?.byId.get(state.paused?.workflow ?? '') : undefined
+  const record = useMemo(() => recorded(chat), [chat])
   const numbers = useMemo(() => Object.fromEntries([...hands].map(([id, h]) => [id, h.builder])), [hands])
   const flows = useMemo(() => Object.fromEntries((map?.workflows ?? []).map((w) => [w.id, w.name])), [map])
   const said = useMemo((): ThreadMessage[] => {
@@ -74,11 +86,14 @@ export function ChatSide({ seed, folded, onFold }: { seed: DraftSeed | null; fol
     <div className="k-cd ask ch-ask" key={now.messageId}>
       <NeedsQuestion
         item={now}
+        from={flow ? <FlowName n={flow} /> : asksMoney(now) ? 'The budget' : undefined}
+        builder={flow && hands.get(flow.id)?.builder}
+        show={flow && { onOpen: () => go({ tab: 'map', at: flow.id }) }}
         sending={card.answer}
         onOption={card.onOption}
         onDecide={card.onDecide}
         onSend={card.onSend}
-        onLater={() => setLater((s) => new Set([...s, now.messageId]))}
+        onLater={() => later(now.messageId)}
       />
     </div>
   ) : undefined
@@ -101,17 +116,19 @@ export function ChatSide({ seed, folded, onFold }: { seed: DraftSeed | null; fol
       draftSeed={seed ?? undefined}
       foot={foot}
       footMessageId={now && !old ? now.messageId : undefined}
+      over={
+        !old && (
+          <>
+            {missed && <Missed key={missed.messageId} item={missed} onClose={answers.forget} />}
+            {!now && open.length > 0 && <PutOff n={open.length} onAnswer={back} />}
+          </>
+        )
+      }
+      record={record}
+      onWriting={onWriting}
+      onSay={answers.forget}
     >
       {sessionId === undefined && !run && <p className="ch-none">The {JOB.identity} has no chat with this project yet. It starts with the first thing you ask for.</p>}
-      {!now && open.length > 0 && (
-        <div className="k-row rs-later">
-          <Mark state="ask" />
-          <span className="k-gr k-t13">{open.length === 1 ? 'One question waits for you.' : `${open.length} questions wait for you.`}</span>
-          <Button small onClick={() => setLater(new Set())}>
-            Answer
-          </Button>
-        </div>
-      )}
     </LiveChat>
   )
 }

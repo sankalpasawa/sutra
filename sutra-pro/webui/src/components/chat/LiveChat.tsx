@@ -18,11 +18,12 @@ import type { MenuEntry, MenuItem } from '../ui/Menu'
 import { Switch } from '../ui/controls'
 import { ChatRuns } from './ChatRuns'
 import { ChatSearch } from './ChatSearch'
-import { Composer } from './Composer'
+import { Composer, isNew } from './Composer'
 import type { DraftSeed } from './Composer'
 import { Answering, Message } from './Message'
 import type { Speaker } from './Message'
 import { answersIn } from './asked'
+import type { Recorded } from './asked'
 import { messageKey } from './hitlink'
 import { distance, lastId, newCount, pillLabel } from './scroll'
 import '../../styles/session.css'
@@ -75,6 +76,14 @@ export interface LiveChatProps {
   /** In the place of the message box: the open question, and the id of its message, which then does not stand in the thread as well. */
   foot?: ReactNode
   footMessageId?: number
+  /** What you answered, as the record of the run has it: for an answer that did not go through this chat. */
+  record?: readonly Recorded[]
+  /** One line directly over the message box, or over what stands in its place. */
+  over?: ReactNode
+  /** The cursor came into the message box, or left it. */
+  onWriting?: (on: boolean) => void
+  /** Something was sent from the message box of this chat. */
+  onSay?: () => void
 }
 
 /** The one chat of the app: at the right of a project, of the company, in the drawer of an agent, and as a page of its own. A face and a name
@@ -85,6 +94,10 @@ export function LiveChat(props: LiveChatProps): ReactElement {
   const { sid, onOpenChat, fold, focusMessageId } = props
   const [other, setOther] = useState<{ sid: string; message?: number; agent?: TeamAgent } | null>(null)
   useEffect(() => setOther(null), [sid])
+  // words that begin here are for the chat of the page
+  useEffect(() => {
+    if (props.draftSeed && isNew(props.draftSeed)) setOther(null)
+  }, [props.draftSeed])
   const open = useCallback(
     (to: string, message?: number, agent?: TeamAgent): void => {
       if (onOpenChat) onOpenChat(to, message)
@@ -129,13 +142,20 @@ function Chat({
   children,
   foot,
   footMessageId,
+  record,
+  over,
+  onWriting,
+  onSay,
 }: LiveChatProps & { shown?: string; other: { sid: string; message?: number; agent?: TeamAgent } | null; open: (sid: string, message?: number, agent?: TeamAgent) => void; name: string }): ReactElement {
   const home = shown === sid
   const chat = useLiveChat(shown, home ? fallback : [])
-  const answers = useMemo(() => answersIn(chat.messages), [chat.messages])
+  const answers = useMemo(() => answersIn(chat.messages, record), [chat.messages, record])
   const [look, setLook] = useState<Look>('chat')
   const [wide, setWide] = useState(false)
   const [ask, setAsk] = useState(false)
+  useEffect(() => {
+    if (draftSeed && isNew(draftSeed)) setLook('chat')
+  }, [draftSeed])
 
   /* ---- who is on the other side ---- */
   const [agents, setAgents] = useState<TeamAgent[]>([])
@@ -239,6 +259,11 @@ function Chat({
   const moved = `${session?.live?.seq ?? ''}:${lastId(chat.messages)}:${chat.live?.state ?? ''}:${chat.live?.blocks.length ?? 0}`
 
   const takes = chat.canAskModel ? (sid === 'cs_org' ? 'team' : home ? words : undefined) : 'team'
+  const give: typeof chat.say = (text, files, via) => {
+    chat.say(text, files, via)
+    setParked(false)
+    if (home) onSay?.()
+  }
   const hint = chat.isAgentChat
     ? `A note for the ${title}, read at the next step…`
     : ask
@@ -346,6 +371,7 @@ function Chat({
               </Button>
             </div>
           )}
+          {home && over}
           {(home && foot) ||
             (chat.isAgentChat && !words ? (
               <p className="ch-read">A note reaches it only while its run works.</p>
@@ -360,19 +386,10 @@ function Chat({
                 known={session !== undefined}
                 note={chat.isAgentChat}
                 replying={chat.replying}
-                onSend={(text, files) => {
-                  chat.say(text, files, ask ? 'ask' : takes === 'team' ? 'team' : 'chat')
-                  setParked(false)
-                }}
-                onTeam={
-                  takes || ask || chat.isAgentChat
-                    ? undefined
-                    : (text, files) => {
-                        chat.say(text, files, 'team')
-                        setParked(false)
-                      }
-                }
+                onSend={(text, files) => give(text, files, ask ? 'ask' : takes === 'team' ? 'team' : 'chat')}
+                onTeam={takes || ask || chat.isAgentChat ? undefined : (text, files) => give(text, files, 'team')}
                 onStop={chat.stop}
+                onWriting={home ? onWriting : undefined}
               />
             ))}
         </>

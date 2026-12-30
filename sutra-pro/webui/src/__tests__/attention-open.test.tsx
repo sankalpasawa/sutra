@@ -121,6 +121,22 @@ it('an answer that comes too late sends nothing twice: the lists are read again,
   const h = await openAttention(() => needs, [stopped(), finished(1)], { [ANSWER]: () => ((needs = [change()]), errorEnvelope(409, 'busy', 'That question is not open any more')) }, '/attention?open=q42')
   fireEvent.click(await screen.findByRole('radio', { name: /Keep working/ }))
   press('Answer')
-  expect(await screen.findByRole('heading', { name: 'This one is settled' })).toBeInTheDocument()
+  expect(await screen.findByRole('heading', { name: 'This question was settled before your answer came.' })).toBeInTheDocument()
+  expect(screen.getByText('Your answer did not count.')).toBeInTheDocument()
   expect(posts(h)).toHaveLength(1)
+  expect(where()).toBe('/attention?open=q42')
+})
+
+it('what was typed for an answer that comes too late stands in the message box of its chat, and the page leads there', async () => {
+  let needs = [question(), second()]
+  const h = await openAttention(() => needs, [], { [ANSWER]: () => ((needs = [second()]), errorEnvelope(409, 'busy', 'That question is not open any more')) }, '/attention?open=q42')
+  await card(/Keep working/)
+  fireEvent.change(own(), { target: { value: 'Only until noon' } })
+  press('Answer')
+  expect(await screen.findByText('Your answer did not count. What you typed stands in the message box of its chat, and is not sent.')).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Open its chat' })).toHaveAttribute('href', '/team/inbox')
+  expect(localStorage.getItem('sutra:draft:cs_dept_inbox')).toContain('Only until noon')
+  expect(posts(h)).toHaveLength(1)
+  press('Open the next one')
+  expect(await card(/Delete the old pages/)).toBeInTheDocument()
 })

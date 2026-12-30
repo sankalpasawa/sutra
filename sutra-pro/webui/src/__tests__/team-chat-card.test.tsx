@@ -1,13 +1,16 @@
 /** The chat at the right of a project: who it is with, what they do now, the open question at its foot, the other chats of the project, and what a
  *  saved run shows. The chat itself (LiveChat) is the real one. */
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import type { ReactElement } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
+import { emptyBox } from '../lib/keptRequest'
+import { useRun } from '../screens/team/RunContext'
 import { RunSide } from '../screens/team/side/RunSide'
 import type { ChatSessionOut } from '../api/chat'
 import { sessionWire, userWire, wire } from '../test/fixtures/chatWire'
 import { errorEnvelope, routeFetch } from '../test/liveHarness'
 import type { Harness, RouteTable } from '../test/liveHarness'
-import { TEAM, ask, mountRun, said } from '../test/runKit'
+import { TEAM, ask, call, flow, mountRun, said } from '../test/runKit'
 import type { Given, Mounted } from '../test/runKit'
 
 const SID = 'cs_27a6fc733411'
@@ -23,13 +26,19 @@ const chatReads = (sid: string, messages: object[] = [], over: Partial<ChatSessi
 let h: Harness | null = null
 afterEach(() => {
   cleanup()
+  act(() => emptyBox())
   expect(h?.unmatched() ?? []).toEqual([])
   h?.restore()
   h = null
 })
 function open(given: Given = {}, routes: RouteTable = {}): Mounted {
   h = routeFetch({ 'GET /api/chats?node_id=web-design&include=archived&own=true': [], 'GET /api/teams/web-design/agents': [], ...chatReads(SID), ...routes })
-  return mountRun(<RunSide />, { state: { status: 'waiting', step: 4 }, ...given })
+  return mountRun(<><Asks /><RunSide /></>, { state: { status: 'waiting', step: 4 }, ...given })
+}
+/** A button elsewhere on the page that begins a sentence in the chat. */
+function Asks(): ReactElement {
+  const { ask: say } = useRun()
+  return <button onClick={() => say('Change this on the page: ')}>Ask for a change</button>
 }
 const chat = (): Promise<HTMLElement> => screen.findByRole('complementary', { name: 'Chat with the Chief of Staff' })
 const posts = () => h!.calls().filter((c) => c.method === 'POST')
@@ -138,6 +147,140 @@ describe('the open question at the foot of the chat', () => {
     fireEvent.click(within(q).getByRole('button', { name: 'Answer' }))
     expect(await within(q).findByRole('alert')).toHaveTextContent('That question was already answered.')
     expect(within(q).getByRole('button', { name: 'Answer' })).toBeEnabled()
+  })
+})
+
+describe('who waits for the answer', () => {
+  it('names the workflow that the question holds and its builder, and shows it on the Map', async () => {
+    const page = open({ asks: [ask({ text: 'Send the 14 reminders now?' })], flows: [flow('W-6', { name: 'Send' })], state: { status: 'waiting', step: 7, paused: { kind: 'send', msg: '', workflow: 'W-6' }, call_log: [call(1, 'W-6', '09:12:00', 540)] } })
+    const q = await card('Send the 14 reminders now?')
+    expect(q).toHaveTextContent('W6 Send')
+    expect(q).toHaveTextContent('Builder 1 waits for this.')
+    fireEvent.click(within(q).getByRole('button', { name: 'Show it' }))
+    expect(page.view()).toMatchObject({ tab: 'map', at: 'W-6', side: 'chat' })
+  })
+  it('money is asked for by the Budget Manager', async () => {
+    open({ asks: [ask({ text: 'Raise the budget by $5?\n   Option 1: Add $5 [adds $5]\n   Option 2: Stop here', options: ['Add $5 [adds $5]', 'Stop here'] })] })
+    const q = await card('Raise the budget by $5?')
+    expect(q).toHaveTextContent('The budget')
+    expect(q).toHaveTextContent('The Budget Manager waits for this.')
+  })
+})
+
+describe('what the record of the run knows better than the chat', () => {
+  const question = '@Requester Raise the budget?\n   Option 1: Add $20\n   Option 2: Stop here'
+  const pause = (id: number, text: string) => ({ ...said(id, 'identity', text), pause: true })
+  it('an answer that did not go through the chat stands under its question, as a choice or in your own words', async () => {
+    open(
+      { chat: [pause(1, question), said(2, 'user', '$35'), pause(3, question.replace('Raise', 'Double')), said(4, 'user', 'Option 2')] },
+      chatReads(SID, [wire({ id: 1, session_id: SID, kind: 'question', text: question }), wire({ id: 2, session_id: SID, text: 'A reminder' }), wire({ id: 3, session_id: SID, kind: 'question', text: question.replace('Raise', 'Double') })]),
+    )
+    const first = (await screen.findByText('Raise the budget?')).closest('[data-mid]') as HTMLElement
+    expect(first).toHaveTextContent('You answered: “$35”')
+    const second = screen.getByText('Double the budget?').closest('[data-mid]') as HTMLElement
+    expect(within(second).getByRole('img', { name: 'taken' }).closest('li')).toHaveTextContent('Stop here')
+  })
+  it('a run that broke off says what stopped it, once, and offers no press that does nothing', async () => {
+    const broke = (id: number, task: string) => wire({ id, session_id: SID, role: 'system', who: 'sutra', kind: 'error', text: 'Something went wrong. Try again.', task_id: task })
+    open({}, { ...chatReads(SID, [broke(1, 'tsk_a'), broke(2, 'tsk_b')]), 'GET /api/tasks/tsk_b': { outcome: 'the app was closed while it ran' } })
+    expect(await screen.findByText('The run stopped: the app was closed while it ran. What was built is safe.')).toBeInTheDocument()
+    expect(document.querySelectorAll('[data-mid]')).toHaveLength(1)
+    expect(document.body).not.toHaveTextContent('Try again')
+  })
+  it('a fault that only the program can read is said in plain words', async () => {
+    open({}, { ...chatReads(SID, [wire({ id: 1, session_id: SID, role: 'system', who: 'sutra', kind: 'error', text: 'Something went wrong. Try again.', task_id: 'tsk_a' })]), 'GET /api/tasks/tsk_a': { outcome: "Crashed: KeyError: 'atom'" } })
+    await waitFor(() => expect(h!.calls().some((c) => c.url === '/api/tasks/tsk_a')).toBe(true))
+    expect(screen.getByText('Something went wrong, and the run stopped. What was built is safe.')).toBeInTheDocument()
+  })
+})
+
+describe('an answer that comes too late', () => {
+  const late = (): Mounted => {
+    const page = open({ asks: [ask({ sessionId: SID })] }, { [`POST /api/chats/${SID}/direct`]: { message_id: 8, turn: 'started' }, [`POST /api/chats/${SID}/messages`]: () => errorEnvelope(409, 'busy', 'That question is not open any more') })
+    page.asksReload.mockImplementation(() => page.now({ asks: [] }))
+    return page
+  }
+  const LINE = 'This question was settled before your answer came. Your answer did not count.'
+
+  it('leaves a line in the place of the question, and what was typed in the message box, not sent', async () => {
+    late()
+    const q = await card()
+    fireEvent.change(within(q).getByRole('textbox'), { target: { value: 'Warm yellow' } })
+    fireEvent.click(within(q).getByRole('button', { name: 'Answer' }))
+    expect(await screen.findByText(LINE)).toBeInTheDocument()
+    expect(screen.queryByRole('article')).toBeNull()
+    expect(screen.getByRole('textbox', { name: 'Message Chief of Staff' })).toHaveValue('Warm yellow')
+    expect(posts()).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Close this line' }))
+    expect(screen.queryByText(LINE)).toBeNull()
+    expect(screen.getByRole('textbox', { name: 'Message Chief of Staff' })).toHaveValue('Warm yellow')
+  })
+
+  it('an option that was pressed needs only the line, which goes when something is sent', async () => {
+    late()
+    fireEvent.click(within(await card()).getByRole('button', { name: 'Answer' }))
+    expect(await screen.findByText(LINE)).toBeInTheDocument()
+    const box = screen.getByRole('textbox', { name: 'Message Chief of Staff' })
+    expect(box).toHaveValue('')
+    fireEvent.change(box, { target: { value: 'Then take green' } })
+    fireEvent.click(await screen.findByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(posts()).toHaveLength(2))
+    expect(screen.queryByText(LINE)).toBeNull()
+  })
+
+  it('words that find the message box taken stay with the line', async () => {
+    late()
+    fireEvent.click(within(await card()).getByRole('button', { name: 'Later' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Message Chief of Staff' }), { target: { value: 'How far are we?' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Answer' }))
+    const q = await card()
+    fireEvent.change(within(q).getByRole('textbox'), { target: { value: 'Warm yellow' } })
+    fireEvent.click(within(q).getByRole('button', { name: 'Answer' }))
+    expect((await screen.findByText(new RegExp(LINE))).closest('[role="status"]')).toHaveTextContent('You had typed: “Warm yellow”')
+    expect(screen.getByRole('textbox', { name: 'Message Chief of Staff' })).toHaveValue('How far are we?')
+  })
+})
+
+describe('the message box and a question', () => {
+  const box = (): HTMLElement => screen.getByRole('textbox', { name: 'Message Chief of Staff' })
+
+  it('a press that begins a sentence puts the question off: the box is there with the words and the cursor', async () => {
+    open({ asks: [ask()] })
+    await card()
+    fireEvent.click(screen.getByRole('button', { name: 'Ask for a change' }))
+    expect(box()).toHaveValue('Change this on the page: ')
+    expect(box()).toHaveFocus()
+    expect(screen.getByText('One question waits for you.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Answer' }))
+    await card() // words that the box has taken put nothing off again
+  })
+
+  it('a question that arrives while you write leaves the box as it is, and says so in a line', async () => {
+    const page = open()
+    await chat()
+    const mine = box()
+    act(() => mine.focus())
+    fireEvent.change(mine, { target: { value: 'Make the header blue, and' } })
+    page.now({ asks: [ask()] })
+    expect(box()).toBe(mine) // the very same box, not a new one with the same words
+    expect(mine).toHaveFocus()
+    expect(screen.queryByRole('article')).toBeNull()
+    expect(screen.getByText('One question waits for you.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Answer' }))
+    await card()
+    fireEvent.click(screen.getByRole('button', { name: 'Later' }))
+    expect(box()).toHaveValue('Make the header blue, and')
+  })
+
+  it('without the cursor in the box the question comes to the foot, and the words are kept', async () => {
+    const page = open()
+    await chat()
+    act(() => box().focus())
+    fireEvent.change(box(), { target: { value: 'Make the header blue, and' } })
+    act(() => box().blur())
+    page.now({ asks: [ask()] })
+    fireEvent.click(within(await card()).getByRole('button', { name: 'Later' }))
+    expect(box()).toHaveValue('Make the header blue, and')
   })
 })
 

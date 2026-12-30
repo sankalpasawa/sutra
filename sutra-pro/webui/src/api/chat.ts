@@ -457,6 +457,7 @@ export function mapChatMessageFull(m: ChatMessageFull): ThreadMessage & {
   pause?: string | null
   /** A question, or a card that asks something, has its answer. */
   answered?: boolean
+  taskId?: string
 } {
   return {
     id: `m-${m.id}`,
@@ -476,5 +477,6 @@ export function mapChatMessageFull(m: ChatMessageFull): ThreadMessage & {
     card: m.card == null ? null : parseCard(m.card),
     pause: m.pause,
     answered: m.answered_by != null,
+    taskId: m.task_id ?? undefined,
   }
 }

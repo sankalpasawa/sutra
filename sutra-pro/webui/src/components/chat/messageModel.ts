@@ -53,6 +53,10 @@ export interface MessageLike {
 export const ERROR_TEXT = 'The model could not answer.'
 export const NO_ANSWER_TEXT = 'No answer was stored.'
 
+/** The server writes this row when a run broke off by a fault, always in these words (projector.py `CRASH_TEXT`). There is nothing here to try again: the
+ *  run goes on, or is started over, on its own page. */
+export const isBrokeOff = (m: Pick<MessageLike, 'role' | 'kind' | 'text'>): boolean => m.role === 'system' && m.kind === 'error' && m.text === 'Something went wrong. Try again.'
+
 const filled = (s: string | undefined): s is string => typeof s === 'string' && s.trim() !== ''
 
 /** The stored blocks of a settled message as the view's blocks: a tool_use + its following

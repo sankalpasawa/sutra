@@ -1,4 +1,7 @@
+import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
+import { api } from '../../api/client'
+import { stopWords } from '../../screens/project/projectText'
 import type { FullMessage, LiveTurnView } from '../../hooks/useLiveChat'
 import { faceOf } from '../../lib/faces'
 import type { FaceKind } from '../../lib/faces'
@@ -16,7 +19,7 @@ import { ChatCardView } from './ChatCardView'
 import type { Asked } from './asked'
 import { toToolBlock } from './blocks'
 import { Markdown } from './markdown'
-import { isBlank, liveParts, messageParts } from './messageModel'
+import { isBlank, isBrokeOff, liveParts, messageParts } from './messageModel'
 import type { Part } from './messageModel'
 
 /** Who answers in a chat: their face, and their number when they are a builder. */
@@ -97,7 +100,7 @@ const Question = ({ asked, flows }: { asked: Asked; flows?: FlowNames }): ReactE
     <ClampText text={asked.body}>
       <Markdown text={plainMessage(asked.body, flows)} />
     </ClampText>
-    <ul className="ch-opts" aria-label="The choices">
+    {asked.options.length > 0 && <ul className="ch-opts" aria-label="The choices">
       {asked.options.map((o, i) => (
         <li key={i} className={i === asked.taken ? 'on' : undefined}>
           <Mark state={i === asked.taken ? 'done' : 'next'} size={15} label={i === asked.taken ? 'taken' : ''} />
@@ -107,9 +110,28 @@ const Question = ({ asked, flows }: { asked: Asked; flows?: FlowNames }): ReactE
           </span>
         </li>
       ))}
-    </ul>
+    </ul>}
+    {asked.said && <p className="k-wrap">You answered: “{asked.said}”</p>}
   </>
 )
+
+/** A run that a fault broke off, and why, as far as its record has words for you. */
+function BrokeOff({ task }: { task?: string }): ReactElement {
+  const [why, setWhy] = useState('')
+  useEffect(() => {
+    let alive = true
+    if (task)
+      api.get<{ outcome?: string }>(`/api/tasks/${encodeURIComponent(task)}`).then(
+        (t) => alive && setWhy(stopWords(t.outcome, null)),
+        () => undefined,
+      )
+    return () => {
+      alive = false
+    }
+  }, [task])
+  const known = why !== '' && why !== 'Something went wrong'
+  return <p>{known ? `The run stopped: ${why.charAt(0).toLowerCase()}${why.slice(1)}.` : 'Something went wrong, and the run stopped.'} What was built is safe.</p>
+}
 
 /** One message of the chat: yours in a bubble at the right, an answer beside the face of whoever gave it, a note of the app itself as one quiet
  *  line. It draws what `messageParts` says; a message with nothing to show is not drawn. */
@@ -130,6 +152,12 @@ export function Message({ m, speaker, hit = false, asked, words, flows, onRetry,
       </div>
     )
   const body = parts.filter((p) => p.t !== 'files' && p.t !== 'notice').map((p) => (p.t === 'text' ? { ...p, text: plainMessage(p.text, flows) } : p))
+  if (isBrokeOff(m))
+    return (
+      <div className="ch-note" {...at} title={said || undefined}>
+        <BrokeOff task={m.taskId} />
+      </div>
+    )
   if (m.role === 'system' || m.kind === 'note')
     return (
       <div className="ch-note" {...at} title={said || undefined}>

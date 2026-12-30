@@ -59,6 +59,17 @@ export function emptyBox(place?: string): void {
   }
   tell()
 }
+/** What was typed into one box goes into another that holds no words; false when nothing was typed, or the other one is taken. */
+export function moveWords(from: string, to: string): boolean {
+  open(from)
+  open(to)
+  const words = box.get(`${from}.text`) as string | undefined
+  if (!words?.trim() || box.get(`${to}.text`)) return false
+  clear(from)
+  put(to, 'text', words)
+  tell()
+  return true
+}
 /** A request that did not reach its project yet stands in the project's own box, with its dollars, the files that did not arrive (`late`: a file cannot
  *  travel in an address) and the ones that did (`there`). */
 export function keepRequest(project: string, text: string, usd: number | null = null, late: File[] = [], there: File[] = []): void {

@@ -13,6 +13,8 @@ export interface DraftSeed {
   text: string
 }
 const applied = new WeakSet<DraftSeed>()
+/** No box has taken these words yet. */
+export const isNew = (seed: DraftSeed): boolean => !applied.has(seed)
 
 /** The longest note an agent's chat takes (agent_sessions.py NOTE_CHARS). */
 const MAX_NOTE = 2000
@@ -31,6 +33,7 @@ export function Composer({
   onSend,
   onTeam,
   onStop,
+  onWriting,
 }: {
   sid: string
   who: string
@@ -45,6 +48,8 @@ export function Composer({
   /** Give the words to the team instead, which starts to work with them: a button of its own, so that no question costs a run. */
   onTeam?: (text: string, files: readonly AttachmentRef[]) => void
   onStop: () => void
+  /** The cursor came into the box, or left it. */
+  onWriting?: (on: boolean) => void
 }): ReactElement {
   const [text, setText] = useKept(sid, 'text', '')
   const [files, setFiles] = useKept(sid, 'refs', NONE)
@@ -131,6 +136,9 @@ export function Composer({
           placeholder={placeholder}
           aria-label={`Message ${who}`}
           onChange={(e) => setText(e.target.value)}
+          onFocus={() => onWriting?.(true)}
+          // a window that goes to the back leaves the cursor where it is
+          onBlur={(e) => document.activeElement !== e.target && onWriting?.(false)}
           onKeyDown={(e) => {
             if (e.key !== 'Enter' || e.shiftKey) return
             e.preventDefault()
