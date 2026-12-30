@@ -162,3 +162,6 @@ def test_a_card_says_what_the_template_is_for_and_how_its_uses_went(lib):  # noq
     card = body(client.get("/api/vault/library?kind=template&origin=agent"))["items"][0]
     assert card["about"] == "a workflow reads mail"
     assert (card["uses"], card["checked"], card["passed"]) == (4, 3, 2), "the one that made it is no use, and the one still going is not counted as checked"
+    assert card["made_in"] is None, "its project is not here any more"
+    (vdir / "meta.json").write_text(json.dumps({**meta, "made_by": {"run": RUN}}))
+    assert body(client.get("/api/vault/library?kind=template&origin=agent"))["items"][0]["made_in"] == "Web"

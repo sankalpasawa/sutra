@@ -4,7 +4,7 @@ import { Select } from '../../components/ui/controls'
 import { Row, Table } from '../../components/ui/lists'
 import { Nothing } from '../../components/ui/States'
 import type { Loaded } from '../../hooks/useSettings'
-import { money } from '../../lib/money'
+import { moneyCell } from '../../lib/money'
 import { runNames } from '../../lib/runNames'
 import type { RunName } from '../../lib/runNames'
 import { clock, day } from '../../lib/when'
@@ -28,7 +28,7 @@ function Bar({ value, most, other }: { value: number | null; most: number; other
   return (
     <span className={`rr-pair-bar${other ? ' other' : ''}`} style={{ '--part': value ? Math.max(0.005, value / most) : 0 } as CSSProperties}>
       {value !== null && <i aria-hidden="true" />}
-      <span className="k-num k-t12">{value === null ? 'not in it' : money(value)}</span>
+      <span className="k-num k-t12">{value === null ? 'not in it' : moneyCell(value)}</span>
     </span>
   )
 }

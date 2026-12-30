@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { ReactElement } from 'react'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { Row, Table, Wf } from '../../components/ui/lists'
-import { money } from '../../lib/money'
+import { money, moneyCell } from '../../lib/money'
 import { clockSeconds } from '../../lib/when'
 import { capital, listed, several } from '../../lib/words'
 import { Part } from '../../components/ui/settings'
@@ -91,7 +91,7 @@ function Money({ run }: { run: Run }): ReactElement | null {
       <Bars
         wide
         label="Cost by part"
-        rows={(every ? parts : parts.slice(0, MOST)).map((p) => ({ key: p.key, name: p.id ? `${tag(p.id)} ${p.name}` : p.name, value: p.usd!, text: money(p.usd!), title: `${p.name}: ${money(p.usd!)}, ${several(p.calls, 'call')}${p.seconds !== null ? `, ${took(p.seconds)}` : ''}` }))}
+        rows={(every ? parts : parts.slice(0, MOST)).map((p) => ({ key: p.key, name: p.id ? `${tag(p.id)} ${p.name}` : p.name, value: p.usd!, text: moneyCell(p.usd!), title: `${p.name}: ${money(p.usd!)}, ${several(p.calls, 'call')}${p.seconds !== null ? `, ${took(p.seconds)}` : ''}` }))}
       />
       {parts.length > MOST && (
         <button type="button" className="k-lk blue k-t13 rr-more" aria-expanded={every} onClick={() => setEvery(!every)}>

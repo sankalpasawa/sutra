@@ -23,7 +23,7 @@ afterEach(() => {
 function Two({ still }: { still?: string }): ReactElement {
   const [tab, setTab] = useState('map')
   return (
-    <Page label="A page" title="A page" shows={tab} actions={<button onClick={() => setTab('plan')}>Plan</button>}>
+    <Page label="A page" title="A page" shows={tab} actions={<button onClick={() => setTab((t) => (t === 'plan' ? 'map' : 'plan'))}>Plan</button>}>
       <canvas data-testid="drawn" />
       <p>{tab}{still}</p>
     </Page>
@@ -35,9 +35,11 @@ it('the body of a page fades in when another tab opens, and nothing in it is mou
   const drawn = screen.getByTestId('drawn'), body = drawn.parentElement as HTMLElement
   body.scrollTop = 40
   expect(seen(body)).toBe(1)
-  fireEvent.click(screen.getByRole('button', { name: 'Plan' }))
-  await waitFor(() => expect(seen(body)).toBeLessThan(1))
-  await waitFor(() => expect(seen(body)).toBe(1))
+  for (const turn of ['the first', 'the second']) {
+    fireEvent.click(screen.getByRole('button', { name: 'Plan' }))
+    await waitFor(() => expect(seen(body), turn).toBeLessThan(1))
+    await waitFor(() => expect(seen(body)).toBe(1))
+  }
   expect(screen.getByTestId('drawn')).toBe(drawn)
   expect(body.scrollTop).toBe(40)
 })

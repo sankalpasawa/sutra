@@ -12,7 +12,7 @@ import { Pager } from '../../components/ui/Pager'
 import { Nothing } from '../../components/ui/States'
 import { pageSlice, usePagedList } from '../../hooks/usePagedList'
 import { useLiveData } from '../../hooks/useSettings'
-import { money } from '../../lib/money'
+import { moneyCell } from '../../lib/money'
 import { reportRoute } from '../../lib/routes'
 import { runNames } from '../../lib/runNames'
 import { when } from '../../lib/when'
@@ -125,7 +125,7 @@ export function ReportsPage(): ReactElement {
           <span key="p" className="k-f2 k-ell rr-block">{r.team}</span>,
           <span key="w" className="k-t13 k-m" title={when(begin(r))}>{called.when}</span>,
           r.wall_seconds !== null && <span className="k-m">{minutes(r.wall_seconds)}</span>,
-          r.usd !== null && <span className="k-m">{money(r.usd)}</span>,
+          r.usd !== null && <span className="k-m">{moneyCell(r.usd)}</span>,
           r.first_try && `${r.first_try.passed} of ${r.first_try.of}`,
           <span key="h" className={`k-t13 k-ell rr-block ${held?.yours ? 'k-ask' : 'k-m'}`} title={held?.text}>{held?.text ?? 'nothing'}</span>,
         ]}

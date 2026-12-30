@@ -105,6 +105,22 @@ def test_info_names_the_version_schema_folders_sizes_and_counts(done):
     assert (info["connector"], info["engine"], info["offline"]) == ("auto", "fake", True)
 
 
+def test_a_step_that_a_later_run_took_over_is_not_counted_again(done):
+    conn = done.db.conn()
+
+    def copy(table, where, **new):
+        row = {**dict(conn.execute(f"SELECT * FROM {table} WHERE {where}").fetchone()), **new}
+        conn.execute(f"INSERT INTO {table} ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", list(row.values()))
+
+    for run, opened, closed in (("j2-1", 5000, 5060), ("j2-2", 9000, 9000)):      # the second run shows the step of the first one, ended already
+        copy("tasks", "run_id NOT LIKE 'j2-_'", id=f"tsk_{run}", run_id=run)
+        copy("atoms", "id NOT LIKE 'j2-_:%'", id=f"{run}:W-1.a1", schema="atom/1", state="closed", display="closed", ts_open=opened, ts_closed=closed)
+        copy("atom_ledger", "seq = 1", seq=None, atom_id=f"{run}:W-1.a1")
+    shown = done.client.get("/api/atoms/log", params={"limit": 500}).json()
+    assert conn.execute("SELECT count(*) FROM atom_ledger").fetchone()[0] == 3 and len(shown) == 2
+    assert done.client.get("/api/ops/info").json()["atom_log"]["rows"] == 2
+
+
 def test_live_tasks_counts_the_runs_that_are_not_over(world):
     assert world.client.get("/api/ops/info").json()["live_tasks"] == 0
     task = new_team(world)

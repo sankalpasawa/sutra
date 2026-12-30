@@ -89,6 +89,8 @@ it('nothing is read any more once nothing shows it, and a page that comes back w
   expect(out).toHaveLength(2)
   await answer(1, 'back')
   expect(third.result.current).toMatchObject({ status: 'ready', rows: ['back'] })
+  await wait(COALESCE_MS * 2)
+  expect(out).toHaveLength(2)
 })
 
 it('only a first read can fail; a later one keeps what is shown', async () => {

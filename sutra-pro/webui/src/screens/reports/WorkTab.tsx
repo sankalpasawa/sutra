@@ -4,7 +4,7 @@ import { Disclosure } from '../../components/ui/Disclosure'
 import { KeyValue, Row, Table, Wf } from '../../components/ui/lists'
 import { Mark } from '../../components/ui/Mark'
 import type { State } from '../../components/ui/Mark'
-import { money } from '../../lib/money'
+import { money, moneyCell } from '../../lib/money'
 import { capital, listed, several } from '../../lib/words'
 import { Part } from '../../components/ui/settings'
 import type { Open } from './panels'
@@ -194,7 +194,7 @@ export function WorkTab({ run, on, onOpen }: { run: Run; on?: string; onOpen: (o
                       w.taken_over ? <span className="k-m">taken over</span> : mine.length > 0 && whoIs(w.id, run.builders).name,
                       seconds !== null && <span className="k-m">{minutes(seconds)}</span>,
                       mine.length > 0 && <span className="k-m">{mine.length}</span>,
-                      cost !== null && money(cost),
+                      cost !== null && moneyCell(cost),
                       !w.taken_over && w.tries && <span className={w.tries > 1 ? 'k-ask' : 'k-m'}>{w.tries}</span>,
                       !w.taken_over && w.tests && <span className={w.tests.failed ? '' : 'k-m'}>{`${w.tests.passed} of ${w.tests.passed + w.tests.failed}`}</span>,
                     ]}

@@ -205,14 +205,23 @@ describe('the message box', () => {
     expect(loadDraft('cs_x').files).toHaveLength(10)
   })
 
+  it('takes the same file once, however often it is chosen', async () => {
+    uploads()
+    composer()
+    choose(file('0.csv'))
+    await waitFor(() => expect(loadDraft('cs_x').files).toHaveLength(1))
+    choose(file('0.csv'), file('1.csv'))
+    await waitFor(() => expect(loadDraft('cs_x').files.map((f) => f.name)).toEqual(['0.csv', '1.csv']))
+  })
+
   it('adds a pasted picture; a table that brings a picture of itself along is words, and a note takes no files', async () => {
     uploads()
     composer()
-    fireEvent.paste(area(), { clipboardData: { files: [new File(['x'], 'image.png', { type: 'image/png' })] } })
-    await waitFor(() => expect(names()).toEqual(['image.png']))
-    fireEvent.paste(area(), { clipboardData: { files: [new File(['x'], 'cells.png', { type: 'image/png' })], getData: () => 'a cell' } })
-    await act(async () => {})
-    expect(names()).toEqual(['image.png'])
+    const image = (name: string): File => new File(['x'], name, { type: 'image/png' })
+    fireEvent.paste(area(), { clipboardData: { files: [image('cells.png')], getData: () => 'a cell' } })
+    fireEvent.paste(area(), { clipboardData: { files: [image('image.png')] } })
+    await waitFor(() => expect(names()).toEqual(['image.png'])) // the first paste would stand before it
+    await waitFor(() => expect(loadDraft('cs_x').files.map((f) => f.name)).toEqual(['image.png']))
     cleanup()
     render(<Composer sid="cs_note" who="Pulse" placeholder="Say something" known note replying={false} onSend={vi.fn()} onStop={vi.fn()} />)
     fireEvent.paste(area(), { clipboardData: { files: [file('prices.csv')] } })
