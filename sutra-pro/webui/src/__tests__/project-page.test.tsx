@@ -81,6 +81,11 @@ describe('the page', () => {
     expect(await screen.findByTitle('index.html')).toHaveAttribute('src', '/view?name=index.html&dept=pages')
     expect(where()).toContain(`at=${PAGES}`)
   })
+  it('says beside its address which parts are not built yet, and who has each', async () => {
+    const page = { deliverables: [{ name: 'index.html', label: 'index.html', form: 'page', file: 'index.html', type: '', workflows: ['W-1'] }], records: [] }
+    await openProject('tab=page', { 'GET /api/artifacts?dept=pages': page })
+    expect(await screen.findByText(/^on this computer only/)).toHaveTextContent(/Not built yet: W2 Sections \(Builder \d\), W3 Contact \(Builder \d\), W4 On a phone \(waits for W2 and W3\)/)
+  })
   it('a team that cannot be read is named, is in no number, and is read again', async () => {
     let ok = false
     await openProject('', { 'GET /api/state?dept=pages&since=0': () => (ok ? teamState(TEAM.pages) : errorEnvelope(500, 'internal', 'boom')), 'GET /api/departments': [{ id: 'pages', name: 'Pages', node_status: 'running' }] })
