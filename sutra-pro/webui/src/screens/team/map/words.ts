@@ -29,7 +29,7 @@ export function wordOf(n: NestNode, hands: ReadonlyMap<string, Hand>): string {
     case 'bad':
       return w && w.checks.run > w.checks.passed ? `${several(w.checks.run - w.checks.passed, 'check')} failed` : w && atIt(hands, w.id) ? 'being fixed' : 'failed'
     case 'off':
-      return w?.later ? `replaced by ${tagOf(w.later)}` : 'replaced'
+      return w?.later ? `replaced by ${tagOf(w.later)}` : w?.stopped ? 'not needed' : 'replaced'
     default:
   }
   if (n.state === 'done') return !w?.revises || n.kind !== 'flow' ? 'done' : w.cycle ? `fix in round ${w.cycle}` : `fix of ${tagOf(w.revises)}`

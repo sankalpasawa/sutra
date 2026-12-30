@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from sutra_app.engine.paths import DataPaths
+from sutra_app.engine.went_on import taken_on
 from sutra_app.orchestrator.db import Database
 from sutra_app.orchestrator.ids import iso_z
 
@@ -74,7 +75,8 @@ def _parts(run_dir: str) -> list[dict[str, Any]]:
 def _checks(run_dir: str) -> dict[str, Any]:
     """How many of its workflows were built, and how many of the things the owner asked for are there. `asked` counts the points somebody looked at (null when
     nobody looked at any); `unchecked` is the number of the others: a point without a verdict is not known to be missing."""
-    workflows = [w for w in (_load(os.path.join(run_dir, "workflows.json")) or []) if isinstance(w, dict) and not w.get("superseded_by")]
+    rows = [w for w in (_load(os.path.join(run_dir, "workflows.json")) or []) if isinstance(w, dict)]
+    workflows = [w for w in rows if not w.get("superseded_by") and not taken_on(rows, w)]
     points = [x for x in ((_load(os.path.join(run_dir, "summary.json")) or {}).get("done_when") or []) if isinstance(x, dict)]
     asked = [x for x in points if isinstance(x.get("pass"), bool)]
     return {"workflows": {"passed": sum(1 for w in workflows if w.get("status") == "done"), "of": len(workflows)} if workflows else None,

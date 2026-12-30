@@ -34,7 +34,7 @@ export function standsNow(n: NestNode, hand: Hand | undefined, waitsFor: readonl
   const failed = faults ?? (n.flow?.checks.run ?? 0) - (n.flow?.checks.passed ?? 0)
   const needs = `${waitsFor.slice(0, 2).map((w) => w.tag).join(' and ')}${waitsFor.length > 2 ? ` and ${waitsFor.length - 2} more` : ''}`
   // nobody began it: the engine gave it up when something that it needs could not be built
-  if (n.flow?.status === 'failed' && !['bad', 'done'].includes(n.state) && n.flow.later === '')
+  if (n.flow?.status === 'failed' && !n.flow.stopped && !['bad', 'done'].includes(n.state) && n.flow.later === '')
     return waitsFor.length === 0 ? 'Not built. What it needs is not built.' : `Not built. It needs ${needs}, which ${waitsFor.length === 1 ? 'is' : 'are'} not built.`
   if (awaits(n)) return sentence(capital(n.says!))
   switch (n.state) {

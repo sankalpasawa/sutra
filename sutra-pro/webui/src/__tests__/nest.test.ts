@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { MapGroup, MapWorkflow } from '../api/runMap'
 import { CROWD, around, buildNest, enter, flowsIn, isMade, leave, pathTo, stateOfKids, through } from '../screens/team/map/nest'
 import type { Nest, NestNode, Now } from '../screens/team/map/nest'
+import { wordOf } from '../screens/team/map/words'
+import { standsNow } from '../screens/team/side/words'
 
 const flow = (id: string, o: Partial<MapWorkflow> = {}): MapWorkflow => ({
   id, name: `Name of ${id}`, status: 'done', box: '', atoms: 'closed', checks: { passed: 3, run: 3 }, reads: [], out: [], purpose: '', covers: [], method: '', stage: 'build', cycle: 1, later: '', revises: '', plans: [], files: [], given: [], ...o,
@@ -84,6 +86,17 @@ describe('the circles tell the truth about the run', () => {
   it('what needs you speaks first for a circle, then what failed, then what is at work', () => {
     const says = (...states: Array<NestNode['state']>): string => stateOfKids(states.map((state) => ({ state }) as NestNode))
     expect([says('done', 'live', 'bad', 'ask'), says('next', 'live', 'bad'), says('next', 'stop', 'live'), says('next', 'stop'), says('done', 'off'), says('off')]).toEqual(['ask', 'bad', 'live', 'stop', 'done', 'off'])
+  })
+
+  it('what was at work when the run was stopped is stopped and not failed, and counts no more when another workflow did its work', () => {
+    const cut = { status: 'failed', stopped: true, checks: { passed: 0, run: 0 } }
+    const run = (state: string, ...more: MapWorkflow[]): Nest => buildNest({ workflows: [flow('W-1'), flow('W-4', { ...cut, later: more[0]?.id ?? '' }), ...more], groups: [], state }, 'The run', quiet)
+    const says = (n: Nest): unknown => [n.root.state, `${n.root.done} of ${n.root.total}`, wordOf(n.byId.get('W-4')!, new Map()), standsNow(n.byId.get('W-4')!, undefined, [], 0)]
+    expect(says(run('Stopped: stopped on request'))).toEqual(['stop', '1 of 2', 'stopped', 'The work on it was stopped. It can go on from there.'])
+    expect(says(run('Done: the product is workable.', flow('W-5', { cycle: 2 })))).toEqual(['done', '2 of 2', 'replaced by W5', 'W5 took its place.'])
+    // several did its work together: no single one is named
+    expect(says(run('Done: the product is workable.'))).toEqual(['done', '1 of 1', 'not needed', 'It is not needed any more.'])
+    expect(says(run('Done with open items: the hours are missing.'))).toEqual(['stop', '1 of 2', 'stopped', 'The work on it was stopped. It can go on from there.'])
   })
 
   it('a circle counts the workflows that still count, and says how many are built', () => {

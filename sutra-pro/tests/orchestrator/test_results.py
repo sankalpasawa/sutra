@@ -48,6 +48,14 @@ def test_a_run_is_one_row_with_its_files_its_checks_and_its_project(made):
     assert client.get(f"/api/artifact?dept=web&run={RUNS[0]}&name=page_counter/count.py").status_code == 200, "a path is the name the file is opened by"
 
 
+def test_a_workflow_that_the_stop_cut_off_is_not_missing_when_another_one_did_its_work(made):
+    client, db, data = made
+    cut = {"id": "W-1", "status": "failed", "covers": [1], "cycle": 1, "failure": ["no_build", "- your last call was stopped before it finished: the model router was closed"]}
+    add_task(db, "t-1", "web", RUNS[0], "Count the pages", created_at=NOW)
+    make_run(data, "web", RUNS[0], artifacts=[row("note", "note/plan.md")], files={"note/plan.md": "x", "workflows.json": json.dumps([cut, {"id": "W-2", "status": "done", "covers": [1], "cycle": 2}])})
+    assert rows(client)[0]["checks"]["workflows"] == {"passed": 1, "of": 1}
+
+
 def test_every_project_is_in_it_the_newest_first_and_what_is_no_result_is_not(made):
     client, db, data = made
     for n, (dept, status) in enumerate([("web", "done"), ("shop", "done_with_open_items"), ("web", "running"), ("gone", "done"), ("shop", "stopped")]):

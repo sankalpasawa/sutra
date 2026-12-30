@@ -430,6 +430,18 @@ def _continued(root: Path) -> Path:
     return folder
 
 
+def test_what_the_stop_of_a_run_cut_off_is_told_as_stopped_and_not_as_failed(tmp_path):
+    folder = _write_tries(tmp_path / "run")
+    cut = {"id": "W-3", "name": "page", "status": "failed", "covers": [2], "cycle": 1, "failure": ["no_build", "- your last call was stopped before it finished: the model router was closed"]}
+    (folder / "workflows.json").write_text(json.dumps([{"id": "W-1", "name": "hours", "status": "done"}, cut]), encoding="utf-8")
+    d = diagnose_run(_task("stopped"), "Web", folder)
+    assert [w["status"] for w in d["workflows"]] == ["done", "stopped"]
+    assert "workflow_failed" not in {f["rule"] for f in d["findings"]} and "W-3" in next(f["workflow"] for f in d["findings"] if f["rule"] == "planned_work_not_run")
+    (folder / "workflows.json").write_text(json.dumps([cut, {"id": "W-5", "name": "change", "status": "done", "covers": [2], "cycle": 2}]), encoding="utf-8")
+    d = diagnose_run(_task("done"), "Web", folder)
+    assert [w["status"] for w in d["workflows"]] == ["superseded", "done"] and not {"workflow_failed", "planned_work_not_run"} & {f["rule"] for f in d["findings"]}
+
+
 def test_a_run_that_goes_on_counts_what_it_did_itself_and_names_the_run_before_it(tmp_path):
     task = _task("stopped", runs={"j2-20261130-090000-aaaa": {"id": "tsk_000000000009", "started_at": 5}})
     d = diagnose_run(task, "Web", _continued(tmp_path))

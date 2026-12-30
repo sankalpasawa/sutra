@@ -26,6 +26,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Iterable
 
+from sutra_app.engine.went_on import cut_off, taken_on
 from sutra_app.orchestrator.run_before import goes_on_from, made_before, own_record, taken_over
 from sutra_app.orchestrator.run_figures import clock_of, engine_usd, program_runs, seconds_between, spent
 from sutra_app.orchestrator.run_tries import check_rows, first_try, point_state, questions_asked, review_note, stopped_by, tries_of
@@ -219,18 +220,18 @@ def _timeline(events: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
 
 
 def _workflows(wfs: list[Any], calls: list[dict[str, Any]], checked: list[dict[str, Any]], events: list[dict[str, Any]], before: str | None) -> list[dict[str, Any]]:
-    out = []
-    for w in wfs:
-        if not isinstance(w, dict):
-            continue
+    out, rows = [], [w for w in wfs if isinstance(w, dict)]
+    for w in rows:
         wid = _str(w.get("id"))
+        # what the stop of a run cut off did not fail: another workflow does its work, or it stands where it was
+        status = "superseded" if taken_on(rows, w) else "stopped" if cut_off(w) else _str(w.get("status")) or None
         mine = [c for c in calls if c["fn"] == wid or c["step"] == wid]
         planned = _str(_dict(w.get("how")).get("model")) or None
         used = sorted({_family(_str(c["model"])) for c in mine if c["model"]})
         off = [f for f in used if planned and f != _family(planned)]
         ok = [c for c in mine if c["ok"]]
         out.append({
-            "id": wid, "name": _str(w.get("name")), "status": _str(w.get("status")) or None, "stage": _str(w.get("stage")) or None,
+            "id": wid, "name": _str(w.get("name")), "status": status, "stage": _str(w.get("stage")) or None,
             "agent": _str(w.get("agent")) or None, "purpose": _clip(_str(w.get("purpose")), 400) or None, "cycle": _int(w.get("cycle")),
             "planned_model": planned, "models_used": used, "off_plan_models": off, "calls": len(mine), "incomplete": len(mine) - len(ok),
             "tokens_in": _sum(mine, "tokens_in"), "tokens_out": _sum(mine, "tokens_out"), "usd": _sum(mine, "usd"),
@@ -508,7 +509,7 @@ def _findings(task: dict[str, Any], rec: dict[str, Any], calls: list[dict[str, A
             "Outputs of these items, and the items that depend on them, may be missing.", "Builders", workflow=", ".join(w["id"] for w in failed),
             calls_=[c["n"] for c in calls if c["fn"] in {w["id"] for w in failed}], evidence=[f"{w['id']} status failed" for w in failed], github=True)
     if status in ENDED:
-        held = [w for w in workflows if w["status"] in ("held", "registered", "blocked", "running")]
+        held = [w for w in workflows if w["status"] in ("held", "registered", "blocked", "running", "stopped")]
         if held:
             add("planned_work_not_run", "builders", "confirmed" if status in FINISHED_OK + FINISHED_PARTLY else "unknown", "medium",
                 "Some planned work did not run to completion", "Accepted work items run, or say why they were held or stopped.",

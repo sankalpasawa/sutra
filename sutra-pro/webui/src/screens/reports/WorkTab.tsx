@@ -28,6 +28,7 @@ export function flowMark(w: WorkflowRow, status: string): { mark: State; word: s
   if (w.status === 'failed' && !w.tries && w.calls === 0) return { mark: 'off', word: 'given up before a builder had it' }
   if (w.status === 'failed') return { mark: 'bad', word: 'did not pass its tests' }
   if (w.status === 'running') return isLive(status) ? { mark: 'live', word: 'at work' } : { mark: 'stop', word: 'stopped in the middle' }
+  if (w.status === 'stopped') return { mark: 'stop', word: 'stopped in the middle' }
   if (w.status === 'superseded') return { mark: 'off', word: 'another workflow took its place' }
   return { mark: 'next', word: 'never begun' }
 }

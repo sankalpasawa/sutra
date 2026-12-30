@@ -76,6 +76,23 @@ def test_a_workflow_that_nobody_ever_began_is_unbuilt_and_one_whose_builder_gave
     assert [by[f"W-{n}"]["unbuilt"] for n in range(1, 6)] == [False, True, False, False, False]
 
 
+CUT = "- your last call was stopped before it finished: "
+
+
+@pytest.mark.parametrize("words", ["the model port was closed", "the model router was closed", "the turn was stopped", "the call was abandoned before it finished"])
+def test_a_workflow_that_the_stop_of_the_run_cut_off_did_not_fail(run, words):
+    _, by = run([wf("W-1", "a", status="failed", failure=["no_build", CUT + words]), wf("W-2", "b", status="failed", failure=["no_build", CUT + "claude took longer than 900 s"]),
+                 wf("W-3", "c", status="failed", failure=["no_build", "- no file was written"]), wf("W-4", "d", status="failed", failure=["outside_write", ["x.py"]]), wf("W-5", "e", failure=["no_build", CUT + words])])
+    assert [by[f"W-{n}"]["stopped"] for n in range(1, 6)] == [True, False, False, False, False]
+
+
+def test_what_was_cut_off_names_the_workflow_that_did_its_work_when_the_run_went_on(run):
+    cut = {"status": "failed", "failure": ["no_build", CUT + "the model port was closed"]}
+    _, by = run([wf("W-1", "a", covers=[3], **cut), wf("W-2", "beside it", covers=[3]), wf("W-3", "b", covers=[1, 2], **cut), wf("W-4", "c", covers=[], **cut),
+                 wf("W-5", "the change", covers=[1, 3], cycle=2), wf("W-6", "again", covers=[3], cycle=3), wf("W-7", "did fail", covers=[3], status="failed", failure=["no_build", "nothing"])])
+    assert {k: v["later"] for k, v in by.items() if v["later"]} == {"W-1": "W-5"}
+
+
 def test_a_workflow_names_the_files_of_its_plan_before_it_begins(run):
     _, w = run([wf("W-1", "A", outputs=["src\\a.ts", "src/a.ts", "a short report"], status="registered"), wf("W-2", "B", outputs=["b.md"])], made=[("W-2", "b.md", 5)])
     assert {k: v["plans"] for k, v in w.items()} == {"W-1": ["src/a.ts"], "W-2": ["b.md"]}

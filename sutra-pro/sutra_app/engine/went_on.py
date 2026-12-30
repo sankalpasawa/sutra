@@ -4,14 +4,19 @@
 did leaves the copied part out. The line that the engine writes first (`rehydrate.continuing_line`, `resuming_line`) stands in the chat behind what was
 copied, and names the run that it came from.
 
+A workflow that was at work when its run was stopped stands in the record as failed, with the words of the closed call as the reason. The run that goes on
+plans its work anew under another id. `cut_off` and `taken_on` say so, in place of a failure that nobody had.
+
 Sutra's own module. It only finds the place: whoever reads a record takes away what the earlier run's record has as well.
 """
 import os
 import re
 
-__all__ = ["GOES_ON", "took_over"]
+__all__ = ["GOES_ON", "took_over", "cut_off", "taken_on"]
 
 GOES_ON = re.compile(r"\bContinuing (?:from )?run ([\w-]+)")
+# how the engine writes a build whose last call ended with the run (`_run_tools` in j2.py), with what the connector says of such a call
+CUT_OFF = re.compile(r"- your last call was stopped before it finished: .*(?:was closed|was stopped|was abandoned before it finished)")
 
 
 def took_over(folder, chat):
@@ -22,3 +27,16 @@ def took_over(folder, chat):
             earlier = os.path.join(os.path.dirname(os.path.abspath(folder)), found[1])
             return n, earlier if os.path.isdir(earlier) and not os.path.islink(earlier) else ""
     return 0, None
+
+
+def cut_off(w):
+    """The stop of the run ended the work on this workflow. No check of it failed."""
+    why = w.get("failure")
+    return w.get("status") == "failed" and isinstance(why, list) and len(why) == 2 and why[0] == "no_build" and bool(CUT_OFF.match(str(why[1])))
+
+
+def taken_on(rows, w):
+    """The id of the workflow that does the work of one that was cut off: the first of a later round that covers all that it covers. None when no single one does."""
+    mine = set(w.get("covers") or [])
+    later = (x for x in rows if (x.get("cycle") or 0) > (w.get("cycle") or 0) and mine <= set(x.get("covers") or []))
+    return next((x.get("id") for x in later), None) if mine and cut_off(w) else None
