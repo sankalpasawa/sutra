@@ -1,0 +1,111 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { errorEnvelope } from '../test/liveHarness'
+import { closeAttention, finished, openAttention, posts, question, stopped, where } from '../test/openAttention'
+
+/** What needs no answer but should be known: a run that stopped, one that went quiet, a limit, and finished work with the ways on from it. */
+
+afterEach(closeAttention)
+
+const PLAN = 'prj_0123456789ab'
+const TASK = 'tsk_0a1b2c3d4e5f'
+const press = (name: string | RegExp): void => void fireEvent.click(screen.getByRole('button', { name }))
+
+describe('a run that stopped', () => {
+  it('goes on from where it stopped', async () => {
+    const h = await openAttention([], [stopped()], { [`POST /api/tasks/${TASK}/continue`]: {} })
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue from where it stopped' }))
+    expect(await screen.findByText('Sorting goes on from where it stopped.')).toBeInTheDocument()
+    expect(posts(h).map((p) => p.url)).toEqual([`/api/tasks/${TASK}/continue`])
+  })
+
+  it('can start over instead', async () => {
+    const h = await openAttention([], [stopped()], { [`POST /api/tasks/${TASK}/retry`]: {} })
+    fireEvent.click(await screen.findByRole('button', { name: 'Start over' }))
+    await waitFor(() => expect(posts(h).map((p) => p.url)).toEqual([`/api/tasks/${TASK}/retry`]))
+  })
+
+  it('says why, in the words of its record', async () => {
+    await openAttention([], [stopped({ outcome: 'Claude is not signed in: run `claude auth login`' })])
+    expect(await screen.findByRole('heading', { name: 'It stopped: Claude was signed out.' })).toBeInTheDocument()
+  })
+
+  it('says so when it cannot go on', async () => {
+    await openAttention([], [stopped()], { [`POST /api/tasks/${TASK}/continue`]: () => errorEnvelope(500, 'internal', 'the disk is full') })
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue from where it stopped' }))
+    expect(await screen.findByRole('alert')).not.toBeEmptyDOMElement()
+  })
+
+  it('a step of a larger project is not started from here', async () => {
+    await openAttention([], [stopped({ retry: false, project_id: PLAN })])
+    expect(await screen.findByRole('link', { name: 'Open it' })).toHaveAttribute('href', `/project/${PLAN}`)
+    expect(screen.queryByRole('button', { name: /Continue|Start over/ })).toBeNull()
+  })
+
+  it('"Let it be" puts it aside, and it can be put back', async () => {
+    await openAttention([question()], [stopped()], {}, `/attention?open=t${TASK}`)
+    fireEvent.click(await screen.findByRole('button', { name: 'Let it be' }))
+    expect(screen.queryByText('Heads up')).toBeNull()
+    press(/^Put aside/)
+    const nav = screen.getByRole('navigation', { name: 'What is on Attention' })
+    fireEvent.click(within(nav).getByRole('button', { name: /it stopped/ }))
+    press('Put it back')
+    expect(screen.getByText('Heads up')).toBeInTheDocument()
+  })
+})
+
+it('a run without a sign of work says how long, and only opens', async () => {
+  await openAttention([], [stopped({ kind: 'quiet', tone: 'warn', status: 'running', since_s: 900, retry: false, outcome: '' })])
+  expect(await screen.findByText(/no sign of work for 15 min/)).toBeInTheDocument()
+  expect(screen.getByRole('link', { name: 'Open it' })).toHaveAttribute('href', '/team/sorting')
+})
+
+it('a limit that holds new runs back can be let go here', async () => {
+  const held = { spend: null, guard: { enabled: true, level: 'hold', holding: true, top: null, line: '92% of the 5-hour window is used', windows: [] } }
+  const h = await openAttention([], [], { 'GET /api/limits': held, 'POST /api/limits/continue': held }, '/attention?open=limit')
+  expect(await screen.findByRole('heading', { name: 'New runs wait for a limit.' })).toBeInTheDocument()
+  press('Let them go on')
+  await waitFor(() => expect(posts(h).map((p) => p.url)).toEqual(['/api/limits/continue']))
+})
+
+describe('finished work', () => {
+  const open = (over: Record<string, unknown> = {}, more = {}) => openAttention([], [finished(1, over)], more, '/attention?open=ttsk_000000000001')
+
+  it('opens its result: a run on the page of its project, a step on the page of the larger project', async () => {
+    await open()
+    expect((await screen.findByRole('link', { name: 'Open the result' })).getAttribute('href')).toMatch(/^\/team\/team-1\b/)
+    closeAttention()
+    document.body.replaceChildren()
+    await open({ project_id: PLAN })
+    expect((await screen.findByRole('link', { name: 'Open the result' })).getAttribute('href')).toMatch(new RegExp(`^/project/${PLAN}`))
+  })
+
+  it('starts again from the result, with what should be different', async () => {
+    const h = await open({}, { 'POST /api/tasks': { id: 'tsk_0000000000ff', dept_id: 'team-1', status: 'queued' } })
+    fireEvent.change(await screen.findByRole('textbox', { name: 'What should be different' }), { target: { value: 'make it bolder' } })
+    press('Start')
+    await waitFor(() => expect(posts(h).map((p) => p.body)).toEqual([{ dept_id: 'team-1', text: 'make it bolder', follows: 'tsk_000000000001' }]))
+    expect(await screen.findByText('Team 1 is at work again.')).toBeInTheDocument()
+  })
+
+  it('starts without looking back', async () => {
+    const h = await open({}, { 'POST /api/tasks': { id: 'tsk_0000000000ff', dept_id: 'team-1', status: 'queued' } })
+    fireEvent.change(await screen.findByRole('textbox', { name: 'What should be different' }), { target: { value: 'something else' } })
+    press('Start without it')
+    await waitFor(() => expect(posts(h).map((p) => p.body)).toEqual([{ dept_id: 'team-1', text: 'something else' }]))
+  })
+
+  it('says what the team decided without asking, and what it cost', async () => {
+    await open({}, {
+      'GET /api/decisions?dept=team-1': { decisions: [{ id: 'D-1', kind: 'fact', t: '', text: 'Amounts are rounded at the end.', about: 'Nobody had said it', workflow: 'Pay' }] },
+      'GET /api/diagnostics/runs/tsk_000000000001': { totals: { usd: 6.4, wall_seconds: 1860 }, run: {} },
+    })
+    expect(await screen.findByText('Amounts are rounded at the end.')).toBeInTheDocument()
+    expect(await screen.findByText(/\$6\.40, 31 min/)).toBeInTheDocument()
+  })
+
+  it('leaves for the page of a chosen line only by its own button', async () => {
+    await openAttention([], [finished(1), finished(2)])
+    fireEvent.click(await screen.findByRole('button', { name: /Work 2/ }))
+    expect(where()).toBe('/attention?open=ttsk_000000000002')
+  })
+})

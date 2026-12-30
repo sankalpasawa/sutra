@@ -5,7 +5,7 @@
  *  control and follow the draft all the way into the editor:
  *
  *    screens/project/ProjectHeader.tsx:136-147   "Save as a recipe" on a finished project
- *    screens/AttentionScreen.tsx:628-642         "Save as recipe" on a finished run
+ *    screens/attention/DonePane.tsx              "Save as a recipe" on finished work
  *
  *  Both go to POST /api/projects/{id}/save-as-recipe {} (sutra_app/orchestrator/api/recipes.py:156-159,
  *  api/recipes.ts saveAsRecipe) and then navigate('/recipes', {state:{recipeDraft}}), which opens the
@@ -163,13 +163,12 @@ describe('saveAsRecipe reads the one shape the route answers', () => {
   })
 })
 
-describe('"Save as recipe" on a finished run (Attention)', () => {
+describe('"Save as a recipe" on finished work (Attention)', () => {
   it('POSTs the finished run’s project and opens the editor', async () => {
     withRecipes(<AttentionScreen />, '/attention')
 
-    // "Finished lately" is closed until opened
-    fireEvent.click(await screen.findByRole('button', { name: 'Finished lately (1)' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Save as recipe' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Work 1/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save as a recipe' }))
 
     await waitFor(() => expect(callTo('POST', `/api/projects/${PROJECT}/save-as-recipe`)).toBeTruthy())
     expect(callTo('POST', `/api/projects/${PROJECT}/save-as-recipe`)).toMatchObject({ body: {}, token: expect.any(String) })
@@ -188,9 +187,8 @@ describe('"Save as recipe" on a finished run (Attention)', () => {
     })
     withRecipes(<AttentionScreen />, '/attention')
 
-    // "Finished lately" is closed until opened
-    fireEvent.click(await screen.findByRole('button', { name: 'Finished lately (1)' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Save as recipe' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Work 1/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Save as a recipe' }))
 
     expect(await screen.findByText('that project was not found')).toBeInTheDocument()
     expect(screen.queryByLabelText('Name')).toBeNull()

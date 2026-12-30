@@ -1,307 +1,156 @@
-import { render, screen, fireEvent } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
-import {
-  answerQuestion,
-  decideCard,
-  decideSession,
-  mapHeadsUp,
-  mapNeedsYou,
-  optionText,
-  questionBody,
-  retryTask,
-  waitedWords,
-} from '../api/attention'
-import { AttentionScreen } from '../screens/AttentionScreen'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { answerQuestion, cardOptions, decide, mapHeadsUp, mapNeedsYou, optionText, questionBody, retryTask } from '../api/attention'
+import { errorEnvelope } from '../test/liveHarness'
+import { change, closeAttention, finished, openAttention, posts, question, stopped } from '../test/openAttention'
 
-/* ------------------------------- pure mappers ------------------------------ */
+/** What Attention reads and what each press sends. */
 
-describe('mapNeedsYou', () => {
-  it('maps a question faithfully (NeedsYouOut -> NeedsYouItem), options and all', () => {
-    const item = mapNeedsYou({
-      message_id: 42,
-      session_id: 'cs_dept_inbox',
-      kind: 'question',
-      dept_id: 'inbox',
-      dept_name: 'Inbox digest',
-      text: 'Keep working, or take it as it is?\nOption 1: Keep working\nOption 2: Take it as it is',
-      options: ['Keep working', 'Take it as it is'],
-      asked_at: '2026-12-04T09:00:00Z',
-      waiting_s: 240,
-      stale: false,
-    })
-    expect(item).toEqual({
-      messageId: 42,
-      sessionId: 'cs_dept_inbox',
-      kind: 'question',
-      deptId: 'inbox',
-      deptName: 'Inbox digest',
-      text: 'Keep working, or take it as it is?\nOption 1: Keep working\nOption 2: Take it as it is',
-      options: ['Keep working', 'Take it as it is'],
-      askedAt: '2026-12-04T09:00:00Z',
-      waitingS: 240,
-      stale: false,
-      changeId: null,
-    })
+const PROJECT = 'prj_9f8e7d6c5b4a'
+const permission = (over: Record<string, unknown> = {}, about: Record<string, unknown> = {}) =>
+  question({
+    message_id: 70,
+    session_id: 'cs_org',
+    kind: 'node_approval',
+    dept_id: null,
+    dept_name: '',
+    text: 'Send needs your GitHub account.',
+    options: ['allow_once', 'allow_project', 'deny'],
+    approval: { project_id: PROJECT, title: 'Close the books', approval_id: 'apr_1', about: 'connector', item: '', ...about },
+    ...over,
   })
 
-  it('keeps an approval change_id, and falls back deptName -> dept_id, unknown kind -> question', () => {
-    expect(mapNeedsYou({ message_id: 60, session_id: 'cs_org', kind: 'approval', text: 'OK?', options: ['Yes', 'No'], change_id: 'chg-1', asked_at: '' }).changeId).toBe('chg-1')
-    expect(mapNeedsYou({ message_id: 1, session_id: 's', kind: 'question', dept_id: 'd', asked_at: '' }).deptName).toBe('d')
-    expect(mapNeedsYou({ message_id: 1, session_id: 's', kind: 'weird', asked_at: '' }).kind).toBe('question')
+describe('the rows of the wire', () => {
+  it('a question keeps its options, its chat and how long it waits', () => {
+    expect(mapNeedsYou(question() as never)).toMatchObject({ messageId: 42, sessionId: 'cs_dept_inbox', kind: 'question', deptId: 'inbox', deptName: 'Inbox digest', options: ['Keep working', 'Take it as it is'], waitingS: 240, changeId: null })
   })
-})
-
-describe('mapHeadsUp', () => {
-  it('maps a problem faithfully (HeadsUpOut -> HeadsUpRow) and keeps project_id when present', () => {
-    const row = mapHeadsUp({
-      kind: 'finished',
-      tone: 'ok',
-      task_id: 'tsk_2a3b4c5d6e7f',
-      dept_id: 'digest',
-      dept_name: 'Inbox digest',
-      title: 'Build the digest',
-      status: 'done',
-      text: 'Inbox digest finished "Build the digest"',
-      at: '2026-12-04T06:10:00Z',
-      since_s: 12600,
-      retry: false,
-      project_id: 'prj_9f8e7d6c5b4a',
-    })
-    expect(row.projectId).toBe('prj_9f8e7d6c5b4a')
-    expect(row.kind).toBe('finished')
-    expect(row.deptName).toBe('Inbox digest')
+  it('a change keeps its id, a team without a name is called by its id, an unknown kind reads as a question', () => {
+    expect(mapNeedsYou(change() as never).changeId).toBe('chg-1042')
+    expect(mapNeedsYou({ message_id: 1, session_id: 's', kind: 'weird', dept_id: 'd', asked_at: '' })).toMatchObject({ kind: 'question', deptName: 'd' })
   })
-
-  it('leaves project_id null when the wire omits it (ordinary task)', () => {
-    expect(mapHeadsUp({ kind: 'problem', tone: 'err', task_id: 't', dept_id: 'd' }).projectId).toBeNull()
+  it('a permission of a project carries where it is answered', () => {
+    expect(mapNeedsYou(permission() as never).approval).toEqual({ projectId: PROJECT, title: 'Close the books', approvalId: 'apr_1', about: 'connector', item: '' })
   })
-})
-
-describe('questionBody / waitedWords / optionText', () => {
-  it('strips the trailing numbered-option run so the question reads clean', () => {
-    expect(questionBody('Keep working, or take it as it is?\nOption 1: Keep working\nOption 2: Take it as it is')).toBe(
-      'Keep working, or take it as it is?',
-    )
+  it('a finished step keeps its project, an ordinary run has none', () => {
+    expect(mapHeadsUp(finished(1, { project_id: PROJECT }) as never).projectId).toBe(PROJECT)
+    expect(mapHeadsUp(stopped() as never).projectId).toBeNull()
+  })
+  it('the options are taken off the end of the question, and are counted from 1', () => {
+    expect(questionBody('Keep working?\nOption 1: Yes\nOption 2: No')).toBe('Keep working?')
     expect(questionBody('What headline?')).toBe('What headline?')
-  })
-  it('turns waited seconds into a short label', () => {
-    expect(waitedWords(30)).toBe('just now')
-    expect(waitedWords(240)).toBe('4m')
-    expect(waitedWords(7200)).toBe('2h')
-    expect(waitedWords(90000)).toBe('1d')
-    expect(waitedWords(null)).toBe('')
-  })
-  it('numbers option buttons from 1 (home.js answerFront)', () => {
-    expect(optionText(0)).toBe('Option 1')
     expect(optionText(1)).toBe('Option 2')
   })
+  it('an approval without options still has a yes and a no; a question without options has none', () => {
+    expect(cardOptions({ kind: 'approval', options: [] }).map((o) => o.send)).toEqual(['Yes', 'No'])
+    expect(cardOptions({ kind: 'question', options: [] })).toEqual([])
+  })
 })
 
-/* --------------------- answer writes (stubbed fetch) ----------------------- */
-
-describe('answer writes post the exact method + path + body', () => {
-  afterEach(() => vi.unstubAllGlobals())
-  function stubFetch() {
+describe('the writes', () => {
+  const sent = async (act: () => Promise<void>): Promise<[string, unknown]> => {
     const f = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}) })
     vi.stubGlobal('fetch', f)
-    return f
+    try {
+      await act()
+      const [url, init] = f.mock.calls[0] as [string, RequestInit]
+      expect(init.method).toBe('POST')
+      return [url, init.body ? JSON.parse(String(init.body)) : undefined]
+    } finally {
+      vi.unstubAllGlobals()
+    }
   }
+  const at = { sessionId: 'cs_org', messageId: 70 }
+  const of = (about: string, item = '') => ({ ...at, approval: { projectId: PROJECT, title: '', approvalId: 'apr_1', about, item } })
 
-  it('answerQuestion -> POST /api/chats/{sid}/messages {text}', async () => {
-    const f = stubFetch()
-    await answerQuestion('cs_dept_inbox', 'Option 2')
-    expect(f).toHaveBeenCalledWith(
-      '/api/chats/cs_dept_inbox/messages',
-      expect.objectContaining({ method: 'POST', body: '{"text":"Option 2"}' }),
-    )
+  it('a question is answered in its own chat', async () => {
+    expect(await sent(() => answerQuestion('cs_dept_inbox', 'Option 2'))).toEqual(['/api/chats/cs_dept_inbox/messages', { text: 'Option 2' }])
   })
-
-  it('decideCard -> POST /api/chats/{sid}/messages {text, choice:{message_id, option}}', async () => {
-    const f = stubFetch()
-    await decideCard('cs_org', 60, 'Approve')
-    expect(f).toHaveBeenCalledWith(
-      '/api/chats/cs_org/messages',
-      expect.objectContaining({ method: 'POST', body: '{"text":"Approve","choice":{"message_id":60,"option":"Approve"}}' }),
-    )
+  it('a change of the Agent Org is a choice in the chat of the company', async () => {
+    expect(await sent(() => decide(at, 'Approve'))).toEqual(['/api/chats/cs_org/messages', { text: 'Approve', choice: { message_id: 70, option: 'Approve' } }])
   })
-
-  it('decideSession routes a node_approval to cs_org, and a chart approval to its own session', () => {
-    // a node_approval card's own session is a node session (would drop the choice); the org
-    // session answers it, the way the old front door did. A chart approval already carries cs_org.
-    expect(decideSession({ kind: 'node_approval', sessionId: 'cs_dept_inbox' })).toBe('cs_org')
-    expect(decideSession({ kind: 'approval', sessionId: 'cs_org' })).toBe('cs_org')
-    expect(decideSession({ kind: 'question', sessionId: 'cs_dept_inbox' })).toBe('cs_dept_inbox')
+  it("a project's permission is answered on the project's own route", async () => {
+    expect(await sent(() => decide(of('connector'), 'allow_project'))).toEqual([`/api/projects/${PROJECT}/approvals/apr_1`, { decision: 'allow_project' }])
   })
-
-  it('retryTask -> POST /api/tasks/{id}/retry (no body)', async () => {
-    const f = stubFetch()
-    await retryTask('tsk_0a1b2c3d4e5f')
-    expect(f).toHaveBeenCalledWith(
-      '/api/tasks/tsk_0a1b2c3d4e5f/retry',
-      expect.objectContaining({ method: 'POST', body: undefined }),
-    )
+  it('a permission of the computer is looked at again, or skipped', async () => {
+    expect((await sent(() => decide(of('system', 'screen'), 'check_again')))[0]).toBe(`/api/projects/${PROJECT}/system/screen/check`)
+    expect((await sent(() => decide(of('system', 'screen'), 'skip')))[0]).toBe(`/api/projects/${PROJECT}/system/screen/skip`)
+  })
+  it('a run is started once more by its own route', async () => {
+    expect((await sent(() => retryTask('tsk_0a1b2c3d4e5f')))[0]).toBe('/api/tasks/tsk_0a1b2c3d4e5f/retry')
   })
 })
 
-/* ----------------------- the screen in the served app ---------------------- */
+describe('answering on the page', () => {
+  afterEach(closeAttention)
+  const press = (name: string | RegExp): void => void fireEvent.click(screen.getByRole('button', { name }))
 
-interface Call {
-  method: string
-  url: string
-  body: unknown
-}
-const json = (status: number, body: unknown): Response =>
-  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+  it('nothing is sent by choosing; "Answer" sends the option, the next question opens and a line says what goes on', async () => {
+    let needs = [question(), change()]
+    const h = await openAttention(() => needs, [], { 'POST /api/chats/cs_dept_inbox/messages': {} })
+    fireEvent.click(await screen.findByRole('radio', { name: /Take it as it is/ }))
+    expect(posts(h)).toEqual([])
+    needs = [change()]
+    press('Answer')
+    expect(await screen.findByRole('heading', { name: 'Add a new team, Pulse, to your org?' })).toBeInTheDocument()
+    expect(posts(h)).toEqual([{ method: 'POST', url: '/api/chats/cs_dept_inbox/messages', body: { text: 'Option 2' } }])
+    expect(screen.getByRole('heading', { level: 1, name: '1 thing needs you.' })).toBeInTheDocument()
+    expect(screen.getByText('Your answer is with the team. Inbox digest goes on.')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'The open one' })).toHaveFocus()
+  })
 
-const NEEDS = [
-  {
-    message_id: 42,
-    session_id: 'cs_dept_inbox',
-    kind: 'question',
-    dept_id: 'inbox',
-    dept_name: 'Inbox digest',
-    text: 'Keep working, or take it as it is?\nOption 1: Keep working\nOption 2: Take it as it is',
-    options: ['Keep working', 'Take it as it is'],
-    asked_at: '2026-12-04T09:00:00Z',
-    waiting_s: 240,
-    stale: false,
-  },
-  {
-    message_id: 51,
-    session_id: 'cs_dept_landing',
-    kind: 'question',
-    dept_id: 'landing',
-    dept_name: 'Landing page',
-    text: 'What headline should the hero use?',
-    options: [],
-    asked_at: '2026-12-04T08:40:00Z',
-    waiting_s: 1500,
-    stale: false,
-  },
-  {
-    message_id: 60,
-    session_id: 'cs_org',
-    kind: 'approval',
-    text: 'Add a new team, Pulse, to your org?',
-    options: ['Approve', 'Not now'],
-    change_id: 'chg-1042',
-    asked_at: '2026-12-03T09:00:00Z',
-    waiting_s: 90000,
-    stale: true,
-  },
-]
-const HEADS = [
-  {
-    kind: 'problem',
-    tone: 'err',
-    task_id: 'tsk_0a1b2c3d4e5f',
-    dept_id: 'sorting',
-    dept_name: 'Sorting',
-    title: 'Sort the inbox',
-    status: 'crashed',
-    text: 'Sorting ran into a problem on "Sort the inbox"',
-    outcome: 'the test failed twice',
-    at: '2026-12-04T07:30:00Z',
-    since_s: 7200,
-    retry: true,
-  },
-  {
-    kind: 'finished',
-    tone: 'ok',
-    task_id: 'tsk_2a3b4c5d6e7f',
-    dept_id: 'digest',
-    dept_name: 'Inbox digest',
-    title: 'Build the digest',
-    status: 'done',
-    text: 'Inbox digest finished "Build the digest"',
-    at: '2026-12-04T06:10:00Z',
-    since_s: 12600,
-    retry: false,
-    project_id: 'prj_9f8e7d6c5b4a',
-  },
-]
+  it('the number keys choose and Enter answers', async () => {
+    const h = await openAttention([question()], [], { 'POST /api/chats/cs_dept_inbox/messages': {} })
+    await screen.findByRole('radio', { name: /Keep working/ })
+    fireEvent.keyDown(document.body, { key: '1' })
+    fireEvent.keyDown(document.body, { key: 'Enter' })
+    await waitFor(() => expect(posts(h)[0]?.body).toEqual({ text: 'Option 1' }))
+  })
 
-describe('AttentionScreen in the served app', () => {
-  let calls: Call[] = []
-  beforeEach(() => {
-    calls = []
-    try {
-      localStorage.clear()
-    } catch {
-      /* no store in this runner */
-    }
-    vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
-      const call = { method: init.method ?? 'GET', url, body: init.body ? JSON.parse(String(init.body)) : undefined }
-      calls.push(call)
-      if (url === '/api/needs-you') return Promise.resolve(json(200, NEEDS))
-      if (url === '/api/heads-up') return Promise.resolve(json(200, HEADS))
-      if (call.method === 'POST') return Promise.resolve(json(200, {}))
-      return Promise.resolve(json(500, { error: { code: 'internal', message: 'unexpected call' } }))
+  it('a question without options takes the words of the owner', async () => {
+    const h = await openAttention([question({ text: 'What headline should the page use?', options: [] })], [], { 'POST /api/chats/cs_dept_inbox/messages': {} })
+    fireEvent.change(await screen.findByRole('textbox', { name: /your answer/i }), { target: { value: 'A plain one' } })
+    press('Answer')
+    await waitFor(() => expect(posts(h)[0]?.body).toEqual({ text: 'A plain one' }))
+  })
+
+  it('a refused answer says why and stays open', async () => {
+    await openAttention([question()], [], { 'POST /api/chats/cs_dept_inbox/messages': () => errorEnvelope(409, 'conflict', 'That question was answered already') })
+    fireEvent.click(await screen.findByRole('radio', { name: /Keep working/ }))
+    press('Answer')
+    expect(await screen.findByText(/That question was answered already/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1, name: '1 thing needs you.' })).toBeInTheDocument()
+  })
+
+  it('"Later" opens the next one and sends nothing', async () => {
+    const h = await openAttention([question(), change()], [])
+    await screen.findByRole('heading', { name: 'Keep working, or take it as it is?' })
+    press('Later')
+    expect(screen.getByRole('heading', { name: 'Add a new team, Pulse, to your org?' })).toBeInTheDocument()
+    expect(posts(h)).toEqual([])
+  })
+
+  it("a project's permission is offered in plain words and is really answered", async () => {
+    const h = await openAttention([permission()], [], { [`POST /api/projects/${PROJECT}/approvals/apr_1`]: {} })
+    const card = await screen.findByRole('article')
+    const choices = within(card).getAllByRole('radio')
+    expect(card).not.toHaveTextContent(/allow_once|allow_project/)
+    fireEvent.click(choices[0])
+    press('Answer')
+    await waitFor(() => expect(posts(h)).toEqual([{ method: 'POST', url: `/api/projects/${PROJECT}/approvals/apr_1`, body: { decision: 'allow_once' } }]))
+  })
+
+  it('a permission of the computer shows what to press', async () => {
+    await openAttention([permission({ text: 'The screen must be shared.', options: ['check_again', 'skip'] }, { about: 'system', item: 'screen' })], [], {
+      [`GET /api/projects/${PROJECT}`]: { project: { id: PROJECT, title: 'x', status: 'running' }, nodes: [], edges: [], system_cards: [{ item: 'screen', label: 'Screen recording', steps: ['Open the settings', 'Switch it on'], affects: ['Look at the page'] }] },
     })
-  })
-  afterEach(() => vi.unstubAllGlobals())
-
-  const renderScreen = () =>
-    render(
-      <MemoryRouter>
-        <AttentionScreen />
-      </MemoryRouter>,
-    )
-
-  it('renders needs-you cards from the endpoint, options as buttons, question text without the Option lines', async () => {
-    renderScreen()
-    expect(await screen.findByText('Keep working, or take it as it is?')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Keep working' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Take it as it is' })).toBeInTheDocument()
-    expect(screen.queryByText(/Option 1:/)).not.toBeInTheDocument()
-    // the finished lane renders from /api/heads-up, closed until opened
-    expect(screen.queryByText('Build the digest')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Finished lately (1)' }))
-    expect(screen.getByText('Build the digest')).toBeInTheDocument()
+    expect(await screen.findByText('Switch it on')).toBeInTheDocument()
+    expect(screen.getByText(/This holds up Look at the page/)).toBeInTheDocument()
   })
 
-  it("answers a team question in place: the 2nd option posts 'Option 2' to the team's chat", async () => {
-    renderScreen()
-    fireEvent.click(await screen.findByRole('button', { name: 'Take it as it is' }))
-    const post = calls.find((c) => c.method === 'POST')
-    expect(post?.url).toBe('/api/chats/cs_dept_inbox/messages')
-    expect(post?.body).toEqual({ text: 'Option 2' })
-    expect(await screen.findByText('Answer sent. The team is picking it up.')).toBeInTheDocument()
-  })
-
-  it('answers a free-text question with the typed reply', async () => {
-    renderScreen()
-    await screen.findByText('What headline should the hero use?')
-    fireEvent.change(screen.getByRole('textbox', { name: 'Your answer to Landing page' }), {
-      target: { value: 'A bold, plain headline' },
-    })
-    fireEvent.click(screen.getByRole('button', { name: /Send/ }))
-    const post = calls.find((c) => c.method === 'POST')
-    expect(post?.url).toBe('/api/chats/cs_dept_landing/messages')
-    expect(post?.body).toEqual({ text: 'A bold, plain headline' })
-    expect(await screen.findByText('Answer sent. The team is picking it up.')).toBeInTheDocument()
-  })
-
-  it('decides an approval in place as a choice reply in its chat', async () => {
-    renderScreen()
-    fireEvent.click(await screen.findByRole('button', { name: 'Approve' }))
-    const post = calls.find((c) => c.method === 'POST')
-    expect(post?.url).toBe('/api/chats/cs_org/messages')
-    expect(post?.body).toEqual({ text: 'Approve', choice: { message_id: 60, option: 'Approve' } })
-    expect(await screen.findByText('Answer sent. The team is picking it up.')).toBeInTheDocument()
-  })
-
-  it('retries a heads-up problem via its task retry route', async () => {
-    renderScreen()
-    fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
-    expect(calls.find((c) => c.method === 'POST')?.url).toBe('/api/tasks/tsk_0a1b2c3d4e5f/retry')
-    expect(await screen.findByText('Started again. It is back with the team.')).toBeInTheDocument()
-  })
-
-  it('hides a heads-up problem on "Got it"', async () => {
-    renderScreen()
-    expect(await screen.findByText('Sorting ran into a problem on "Sort the inbox"')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Got it' }))
-    expect(screen.queryByText('Sorting ran into a problem on "Sort the inbox"')).not.toBeInTheDocument()
+  it('a long question folds what stands under it', async () => {
+    const long = Array.from({ length: 30 }, (_, i) => `Thread ${i + 1} looked urgent, so this is the long way of saying so.`).join(' ')
+    await openAttention([question({ text: `${long} Should it go on?`, options: [] })], [])
+    expect(await screen.findByRole('heading', { name: 'Should it go on?' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }))
+    expect(screen.getByRole('button', { name: 'Show less' })).toBeInTheDocument()
   })
 })

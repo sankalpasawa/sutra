@@ -87,7 +87,7 @@ describe('Attention refetches on the live stream', () => {
         <AttentionScreen />
       </MemoryRouter>,
     )
-    await screen.findByText('What headline should the hero use?')
+    await screen.findByRole('heading', { name: 'What headline should the hero use?' })
     const stream = FakeEventSource.opened[0]
     expect(stream).toBeDefined()
     return stream
@@ -116,7 +116,7 @@ describe('Attention refetches on the live stream', () => {
     await waitFor(() => expect(reads('/api/needs-you')).toBe(2))
     expect(reads('/api/heads-up')).toBe(2)
     expect(await screen.findByText('Which logo should we use?')).toBeInTheDocument()
-    expect(screen.getByText('2 waiting')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '2 things need you.' })).toBeInTheDocument()
   })
 
   it('a chat.message frame re-reads too (an answer settles a card)', async () => {
@@ -126,8 +126,8 @@ describe('Attention refetches on the live stream', () => {
       stream.emit('chat.message', { session_id: 'cs_dept_landing' })
     })
     await waitFor(() => expect(reads('/api/needs-you')).toBe(2))
-    // the card is gone with the re-read, and so is the "N waiting" count
-    expect(await screen.findByText('Nothing needs you right now')).toBeInTheDocument()
+    // the card is gone with the re-read, and so is the headline's number
+    expect(await screen.findByText('Nothing needs you.')).toBeInTheDocument()
     expect(screen.queryByText('What headline should the hero use?')).not.toBeInTheDocument()
   })
 

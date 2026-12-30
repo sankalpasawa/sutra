@@ -1,152 +1,107 @@
-import { fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
-import { bootServed, errorEnvelope, routeFetch, type Harness } from '../test/liveHarness'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { errorEnvelope } from '../test/liveHarness'
+import { change, closeAttention, finished, openAttention, question, stopped, where } from '../test/openAttention'
 
-/** The Attention front door, served: every card is what GET /api/needs-you and GET /api/heads-up sent, in their wire shape; a failed
- *  read is an honest error and an empty answer is "All clear" — never a sample card. */
+/** Attention as a page: one list of everything that waits, one of them open, and the four states of the page. */
 
-const QUESTION = {
-  message_id: 42,
-  session_id: 'cs_dept_inbox',
-  kind: 'question',
-  dept_id: 'inbox',
-  dept_name: 'Inbox digest',
-  text: 'The digest reads cleanly, but two threads looked urgent. Keep working on it, or take it as it is?',
-  options: ['Keep working', 'Take it as it is'],
-  asked_at: '2026-12-04T09:00:00Z',
-  waiting_s: 240,
-  stale: false,
-  change_id: null,
-  adds: [],
-}
-const APPROVAL = {
-  message_id: 60,
-  session_id: 'cs_org',
-  kind: 'approval',
-  dept_id: null,
-  dept_name: '',
-  text: 'Add a new team, Pulse, to your org?',
-  options: ['Approve', 'Not now'],
-  asked_at: '2026-12-03T09:00:00Z',
-  waiting_s: 90000,
-  stale: true,
-  change_id: 'chg-1042',
-  adds: [],
-}
-const head = (over: Record<string, unknown>): Record<string, unknown> => ({
-  kind: 'problem',
-  tone: 'err',
-  task_id: 'tsk_0a1b2c3d4e5f',
-  dept_id: 'sorting',
-  dept_name: 'Sorting',
-  title: 'Sort the inbox by sender',
-  status: 'crashed',
-  text: 'Sorting ran into a problem on "Sort the inbox by sender"',
-  outcome: 'the test failed twice in a row',
-  at: '2026-12-04T07:30:00Z',
-  since_s: 7200,
-  retry: true,
-  project_id: null,
-  ...over,
-})
-const QUIET = head({
-  kind: 'quiet',
-  tone: 'warn',
-  task_id: 'tsk_1a2b3c4d5e6f',
-  dept_id: 'research',
-  dept_name: 'Research',
-  title: 'Find a Slack webhook',
-  status: 'running',
-  text: 'Research has gone quiet on "Find a Slack webhook": no sign of work for 15m',
-  outcome: '',
-  since_s: 900,
-  retry: false,
-})
-const FINISHED = head({
-  kind: 'finished',
-  tone: 'ok',
-  task_id: 'tsk_2a3b4c5d6e7f',
-  dept_id: 'digest',
-  dept_name: 'Inbox digest',
-  title: 'Build the digest',
-  status: 'done',
-  text: 'Inbox digest finished "Build the digest"',
-  outcome: '',
-  since_s: 12600,
-  retry: false,
-  project_id: 'prj_9f8e7d6c5b4a',
-})
+afterEach(closeAttention)
 
-const SIDE_READS = { 'GET /api/ops/attention': { quiet_hours: null, nudges_per_hour: 0 }, 'GET /api/limits': {} }
+const list = () => screen.findByRole('navigation', { name: 'What is on Attention' })
+const lines = (nav: HTMLElement): string[] => within(nav).getAllByRole('button').map((b) => b.textContent ?? '')
+const pane = () => screen.getByRole('region', { name: 'The open one' })
 
-let net: Harness
-let unboot: () => void
-
-async function mount(table: Record<string, unknown>): Promise<void> {
-  net = routeFetch({ ...SIDE_READS, ...table } as Parameters<typeof routeFetch>[0])
-  unboot = bootServed()
-  vi.resetModules()
-  const { AttentionScreen } = await import('../screens/AttentionScreen')
-  render(
-    <MemoryRouter>
-      <AttentionScreen />
-    </MemoryRouter>,
-  )
-}
-
-afterEach(() => {
-  net?.restore()
-  unboot?.()
-  vi.resetModules()
-})
-
-describe('AttentionScreen (served)', () => {
-  it('shows the Needs you cards with their question text and options as buttons', async () => {
-    await mount({ 'GET /api/needs-you': [QUESTION, APPROVAL], 'GET /api/heads-up': [] })
-    expect(await screen.findByText(/two threads looked urgent/)).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Attention', level: 1 })).toBeInTheDocument()
-
-    // a team question, answered IN PLACE (no navigation) — its options are buttons on the card
-    expect(screen.getByRole('button', { name: 'Keep working' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Take it as it is' })).toBeInTheDocument()
-
-    // an approval card shows its own decision options
-    expect(screen.getByText('Add a new team, Pulse, to your org?')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Not now' })).toBeInTheDocument()
-
-    // the two feeds are read once each, at their exact URLs
-    const gets = net.calls().map((c) => `${c.method} ${c.url}`)
-    expect(gets.filter((k) => k === 'GET /api/needs-you')).toHaveLength(1)
-    expect(gets.filter((k) => k === 'GET /api/heads-up')).toHaveLength(1)
-    expect(net.unmatched()).toEqual([])
+describe('the list', () => {
+  it('puts what waits first, the newest first, and opens it; the headline counts only what waits for an answer', async () => {
+    const h = await openAttention([change(), question()], [stopped(), finished(1)])
+    const nav = await list()
+    expect(lines(nav).map((l) => l.replace(/\d.*$/, ''))).toEqual([
+      expect.stringContaining('Keep working, or take it as it is?'),
+      expect.stringContaining('Add a new team, Pulse, to your org?'),
+      expect.stringContaining('Something went wrong, and it stopped'),
+      expect.stringContaining('Work '),
+    ])
+    expect(screen.getByRole('heading', { level: 1, name: '2 things need you.' })).toBeInTheDocument()
+    expect(within(pane()).getByRole('heading', { name: 'Keep working, or take it as it is?' })).toBeInTheDocument()
+    expect(h.calls().filter((c) => c.url === '/api/heads-up')).toHaveLength(1)
   })
 
-  it('shows the heads-up and finished lanes', async () => {
-    await mount({ 'GET /api/needs-you': [], 'GET /api/heads-up': [head({}), QUIET, FINISHED] })
-    expect(await screen.findByRole('heading', { name: 'Heads up' })).toBeInTheDocument()
-    expect(screen.getByText(/Sorting ran into a problem/)).toBeInTheDocument()
-    expect(screen.getByText(/Research has gone quiet/)).toBeInTheDocument()
-    // the finished lane lists each team's completed task by its title
-    fireEvent.click(screen.getByRole('button', { name: /^Finished lately \(\d+\)$/ }))
-    expect(screen.getByText('Build the digest')).toBeInTheDocument()
+  it('the arrows walk through it, and the address names the open one', async () => {
+    await openAttention([question(), change()], [stopped()])
+    await list()
+    fireEvent.keyDown(document.body, { key: 'ArrowDown' })
+    expect(where()).toBe('/attention?open=q60')
+    expect(within(pane()).getByRole('heading', { name: 'Add a new team, Pulse, to your org?' })).toBeInTheDocument()
+    fireEvent.keyDown(document.body, { key: 'ArrowDown' })
+    fireEvent.keyDown(document.body, { key: 'ArrowDown' }) // the end: it stays
+    expect(where()).toBe('/attention?open=ttsk_0a1b2c3d4e5f')
+    fireEvent.keyDown(document.body, { key: 'ArrowUp' })
+    expect(where()).toBe('/attention?open=q60')
   })
 
-  it('says "All clear" when nothing waits, and draws no card', async () => {
-    await mount({ 'GET /api/needs-you': [], 'GET /api/heads-up': [] })
-    expect(await screen.findByRole('heading', { name: 'Nothing needs you right now' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Keep working' })).not.toBeInTheDocument()
-    expect(screen.queryByText(/two threads looked urgent/)).not.toBeInTheDocument()
+  it('the arrows stay with a field that has the focus', async () => {
+    await openAttention([question(), change()], [])
+    await list()
+    fireEvent.keyDown(screen.getByRole('textbox', { name: /your own answer/i }), { key: 'ArrowDown' })
+    expect(where()).toBe('/attention')
   })
 
-  it('says it could not load when GET /api/needs-you fails, and shows no sample card', async () => {
-    await mount({
-      'GET /api/needs-you': () => errorEnvelope(500, 'internal', 'needs-you is down'),
-      'GET /api/heads-up': [],
-    })
-    expect(await screen.findByRole('heading', { name: 'Attention is not available right now' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
-    expect(screen.queryByText(/two threads looked urgent/)).not.toBeInTheDocument()
-    expect(screen.queryByText('Nothing needs you right now')).not.toBeInTheDocument()
+  it('finished work is paged by eight; what waits is never paged', async () => {
+    await openAttention(
+      Array.from({ length: 12 }, (_, i) => question({ message_id: 100 + i, text: `Question number ${i}?`, options: [] })),
+      Array.from({ length: 11 }, (_, i) => finished(i + 1)),
+    )
+    const nav = await list()
+    expect(within(nav).getAllByText(/^Question number/)).toHaveLength(12)
+    expect(within(nav).getAllByText(/^Work \d+$/).map((e) => e.textContent)).toEqual(Array.from({ length: 8 }, (_, i) => `Work ${i + 1}`))
+    const pager = within(nav).getByRole('navigation', { name: /Finished work/ })
+    fireEvent.click(within(pager).getByRole('button', { name: /next/i }))
+    expect(within(nav).getAllByText(/^Work \d+$/).map((e) => e.textContent)).toEqual(['Work 9', 'Work 10', 'Work 11'])
+  })
+
+  it('adds the older results to the finished work of the last day, one line for one request', async () => {
+    const result = (task: string, title: string) => ({ team: 'team-1', team_name: 'Team 1', task, run: 'r1', status: 'done', ended_at: '2026-11-20T08:00:00Z', title, file_count: 1, parts: [{ type: 'report', label: 'Report', is_program: false, file_count: 1, files: [] }], checks: { workflows: { passed: 1, of: 1 }, asked: null } })
+    await openAttention([], [finished(1)], { 'GET /api/results': [result('tsk_000000000001', 'Work 1'), result('tsk_00000000000a', 'An older one')] })
+    const nav = await list()
+    expect(await within(nav).findByText('An older one')).toBeInTheDocument()
+    expect(within(nav).getAllByText('Work 1')).toHaveLength(1)
+  })
+})
+
+describe('the states of the page', () => {
+  it('says that nothing waits, and offers something new', async () => {
+    await openAttention([], [])
+    expect(await screen.findByRole('heading', { level: 1, name: 'Nothing needs you.' })).toBeInTheDocument()
+    expect(screen.getByText('All clear')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Attention' })).getByRole('link', { name: 'New' })).toBeInTheDocument()
+  })
+
+  it('says that it could not be read, and reads again on "Try again"', async () => {
+    let down = true
+    await openAttention(() => (down ? errorEnvelope(500, 'internal', 'needs-you is down') : [question()]), [])
+    const again = await screen.findByRole('button', { name: 'Try again' })
+    expect(screen.queryByText('All clear')).toBeNull()
+    down = false
+    fireEvent.click(again)
+    expect(await screen.findByRole('heading', { level: 1, name: '1 thing needs you.' })).toBeInTheDocument()
+  })
+
+  it('stands without what happened lately when only that cannot be read', async () => {
+    await openAttention([question()], () => errorEnvelope(500, 'internal', 'down'))
+    expect(await screen.findByRole('heading', { level: 1, name: '1 thing needs you.' })).toBeInTheDocument()
+  })
+
+  it('offers notices on the desktop when the browser was not asked yet', async () => {
+    class FakeNotification {
+      static permission = 'default'
+      static requestPermission = vi.fn().mockResolvedValue('granted')
+    }
+    vi.stubGlobal('Notification', FakeNotification)
+    try {
+      await openAttention([question()], [])
+      fireEvent.click(await screen.findByRole('button', { name: 'Turn on notices' }))
+      await waitFor(() => expect(FakeNotification.requestPermission).toHaveBeenCalled())
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
