@@ -2,13 +2,16 @@ import { useState } from 'react'
 import type { ReactElement } from 'react'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { Row, Table, Wf } from '../../components/ui/lists'
+import { money } from '../../lib/money'
+import { clockSeconds } from '../../lib/when'
+import { capital, listed, several } from '../../lib/words'
 import { Part } from '../settings/pieces'
 import { axisOf, lanesOf, PROGRAM, waitedFor } from './lanes'
 import type { Bar } from './lanes'
 import { Bars, Person } from './pieces'
-import { at, clockS, partsOf, timeOf, total } from './runModel'
+import { at, partsOf, timeOf, total } from './runModel'
 import type { Run } from './runModel'
-import { capital, count, listed, minutes, STEP, tag, took, usd } from './words'
+import { minutes, STEP, tag, took } from './words'
 
 /** Who worked when, on one time line, and what a builder waited for. */
 function TimeLine({ run }: { run: Run }): ReactElement {
@@ -18,7 +21,7 @@ function TimeLine({ run }: { run: Run }): ReactElement {
     const left = axis.x(b.from)
     return { left: `${left}%`, width: `calc(${Math.max(0.3, axis.x(b.to) - left)}% - 2px)` }
   }
-  const says = (b: Bar): string => `${b.label}: ${clockS(b.from)} to ${clockS(b.to)}, ${took(b.to - b.from)}${b.calls > 1 ? `, ${b.calls} calls` : ''}`
+  const says = (b: Bar): string => `${b.label}: ${clockSeconds(b.from)} to ${clockSeconds(b.to)}, ${took(b.to - b.from)}${b.calls > 1 ? `, ${b.calls} calls` : ''}`
   const lines = (
     <span aria-hidden="true">
       {axis.ticks.slice(1).map((t) => (
@@ -84,11 +87,11 @@ function Money({ run }: { run: Run }): ReactElement | null {
   if (parts.length === 0) return null
   const all = run.d.totals.usd
   return (
-    <Part title="Where the money went" end={all !== null && <span className="k-num k-t13 k-m">{usd(all)}</span>}>
+    <Part title="Where the money went" end={all !== null && <span className="k-num k-t13 k-m">{money(all)}</span>}>
       <Bars
         wide
         label="Cost by part"
-        rows={(every ? parts : parts.slice(0, MOST)).map((p) => ({ key: p.key, name: p.id ? `${tag(p.id)} ${p.name}` : p.name, value: p.usd!, text: usd(p.usd!), title: `${p.name}: ${usd(p.usd!)}, ${count(p.calls, 'call')}${p.seconds !== null ? `, ${took(p.seconds)}` : ''}` }))}
+        rows={(every ? parts : parts.slice(0, MOST)).map((p) => ({ key: p.key, name: p.id ? `${tag(p.id)} ${p.name}` : p.name, value: p.usd!, text: money(p.usd!), title: `${p.name}: ${money(p.usd!)}, ${several(p.calls, 'call')}${p.seconds !== null ? `, ${took(p.seconds)}` : ''}` }))}
       />
       {parts.length > MOST && (
         <button type="button" className="k-lk blue k-t13 rr-more" aria-expanded={every} onClick={() => setEvery(!every)}>
@@ -133,7 +136,7 @@ function Each({ run }: { run: Run }): ReactElement | null {
           {rows.map((w) => {
             const t = run.d.workflow_times[w.id]!
             const wait = waitedFor(run, w.id)
-            return <Row key={w.id} cells={[<span key="n" className="k-ell rr-block"><Wf tag={tag(w.id)} name={w.name} /></span>, clockS(at(t.start)), clockS(at(t.end)), t.duration_s !== null && took(t.duration_s), <span key="w" className="k-m">{wait ? `${took(wait.seconds)}, for ${wait.for}` : 'not at all'}</span>]} />
+            return <Row key={w.id} cells={[<span key="n" className="k-ell rr-block"><Wf tag={tag(w.id)} name={w.name} /></span>, clockSeconds(at(t.start)), clockSeconds(at(t.end)), t.duration_s !== null && took(t.duration_s), <span key="w" className="k-m">{wait ? `${took(wait.seconds)}, for ${wait.for}` : 'not at all'}</span>]} />
           })}
         </Table>
       </div>
@@ -148,7 +151,7 @@ function BySteps({ run }: { run: Run }): ReactElement | null {
   rows.push({ key: 'W', name: 'Building', mine: calls.filter((c) => !c.step || !STEP[c.step]) })
   return (
     <Disclosure title="The time of the calls, by what they were for" className="rr-fold">
-      <Bars wide label="Time of the calls by what they were for" rows={rows.filter((r) => r.mine.length).map((r) => ({ key: r.key, name: r.name, value: total(r.mine.map((c) => c.seconds)) ?? 0, text: took(total(r.mine.map((c) => c.seconds)) ?? 0), title: count(r.mine.length, 'call') }))} />
+      <Bars wide label="Time of the calls by what they were for" rows={rows.filter((r) => r.mine.length).map((r) => ({ key: r.key, name: r.name, value: total(r.mine.map((c) => c.seconds)) ?? 0, text: took(total(r.mine.map((c) => c.seconds)) ?? 0), title: several(r.mine.length, 'call') }))} />
       <p className="k-t13 k-m">Two agents that worked at the same moment both count here.</p>
     </Disclosure>
   )

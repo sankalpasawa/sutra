@@ -10,6 +10,9 @@ import { SidePanel } from '../../components/ui/Page'
 import { rawRoute, teamRoute } from '../../lib/routes'
 import { Face } from '../../components/ui/Face'
 import { modelName } from '../../lib/modelNames'
+import { money, tokens } from '../../lib/money'
+import { clockSeconds } from '../../lib/when'
+import { capital, listed, several } from '../../lib/words'
 import { toldOf } from './found'
 import { agentsOf } from './agents'
 import type { AgentRow } from './agents'
@@ -17,9 +20,9 @@ import { waitedFor } from './lanes'
 import { PanelPart } from './pieces'
 import { CHECKED, SORT } from './recordRows'
 import type { RecordRow } from './recordRows'
-import { at, clockS, total } from './runModel'
+import { at, total } from './runModel'
 import type { Run } from './runModel'
-import { capital, count, draftOf, findingTitle, FOUND, isFlow, listed, short, stepOf, tag, took, usd, whoIs } from './words'
+import { draftOf, findingTitle, FOUND, isFlow, stepOf, tag, took, whoIs } from './words'
 import { flowMark } from './WorkTab'
 
 /** What stands open at the right of a report: one thing at a time. */
@@ -128,9 +131,9 @@ function FlowPanel({ id, run, onClose }: { id: string; run: Run; onClose: () => 
             mine.length > 0 && ['Built by', whoIs(id, run.builders).name],
             w.models_used.length > 0 && ['Model', `${listed(w.models_used.map(modelName))}${w.off_plan_models.length && w.planned_model ? `, planned was ${modelName(w.planned_model)}` : ''}`],
             w.models_used.length === 0 && w.planned_model !== null && ['Model', `${modelName(w.planned_model)}, as planned`],
-            t?.start != null && ['When', `${clockS(at(t.start))}${t.end ? ` to ${clockS(at(t.end))}` : ''}`],
+            t?.start != null && ['When', `${clockSeconds(at(t.start))}${t.end ? ` to ${clockSeconds(at(t.end))}` : ''}`],
             wait !== null && ['Waited', `${took(wait.seconds)}, for ${wait.for}`],
-            mine.length > 0 && ['Calls', [count(mine.length, 'call'), seconds !== null ? took(seconds) : '', w.usd !== null ? usd(w.usd) : ''].filter(Boolean).join(', ')],
+            mine.length > 0 && ['Calls', [several(mine.length, 'call'), seconds !== null ? took(seconds) : '', w.usd !== null ? money(w.usd) : ''].filter(Boolean).join(', ')],
             !w.taken_over && !!w.tries && ['Tries', w.tries],
             !w.taken_over && w.tests != null && ['Tests', `${w.tests.passed} of ${w.tests.passed + w.tests.failed} passed${w.tests.not_run ? `, ${w.tests.not_run} did not run` : ''}`],
             w.dependencies.length > 0 && ['Needed', listed(w.dependencies.map(tag))],
@@ -168,7 +171,7 @@ function FlowPanel({ id, run, onClose }: { id: string; run: Run; onClose: () => 
   )
 }
 
-const callLine = (c: ModelCall): string => [c.tokens_in !== null ? `read ${short(c.tokens_in)}` : '', c.tokens_out !== null ? `wrote ${short(c.tokens_out)}` : '', c.seconds !== null ? took(c.seconds) : '', c.usd !== null ? usd(c.usd) : '', c.ok ? '' : 'did not finish'].filter(Boolean).join(', ')
+const callLine = (c: ModelCall): string => [c.tokens_in !== null ? `read ${tokens(c.tokens_in)}` : '', c.tokens_out !== null ? `wrote ${tokens(c.tokens_out)}` : '', c.seconds !== null ? took(c.seconds) : '', c.usd !== null ? money(c.usd) : '', c.ok ? '' : 'did not finish'].filter(Boolean).join(', ')
 
 function AgentPanel({ row, run, onClose }: { row: AgentRow; run: Run; onClose: () => void }): ReactElement {
   const names = new Map(run.d.workflows.map((w) => [w.id, w.name]))
@@ -198,7 +201,7 @@ function AgentPanel({ row, run, onClose }: { row: AgentRow; run: Run; onClose: (
         <ol className="rr-calls">
           {row.calls.slice(0, MOST).map((c) => (
             <li key={c.n}>
-              <span className="k-num k-m">{clockS(at(c.at))}</span>
+              <span className="k-num k-m">{clockSeconds(at(c.at))}</span>
               <span className="k-gr k-wrap">
                 {said(c)}
                 <span className={`k-t13 rr-block ${c.ok ? 'k-m' : 'k-bad'}`}>{callLine(c)}</span>
@@ -220,7 +223,7 @@ function RecordPanel({ row, run, onClose }: { row: RecordRow; run: Run; onClose:
     <SidePanel label={`Record ${row.no}`} title={`Record ${row.no}`} onClose={onClose}>
       <div>
         <h2 className="k-t16 k-wrap">{row.whole ? `${who.name} wrote` : row.text}</h2>
-        <p className="k-t13 k-m">{[who.name, clockS(row.at), SORT[row.sort].word].filter(Boolean).join(', ')}</p>
+        <p className="k-t13 k-m">{[who.name, clockSeconds(row.at), SORT[row.sort].word].filter(Boolean).join(', ')}</p>
       </div>
       {row.whole && <p className="k-t14 k-f2 rr-pre">{row.whole}</p>}
       {check && (
@@ -248,7 +251,7 @@ function RecordPanel({ row, run, onClose }: { row: RecordRow; run: Run; onClose:
               call.tokens_in !== null && ['Read', `${call.tokens_in.toLocaleString('en-US')} tokens`],
               call.tokens_out !== null && ['Wrote', `${call.tokens_out.toLocaleString('en-US')} tokens`],
               call.seconds !== null && ['Took', took(call.seconds)],
-              call.usd !== null && ['Cost', usd(call.usd)],
+              call.usd !== null && ['Cost', money(call.usd)],
               ['Ended', call.ok ? 'It finished' : 'It did not finish'],
             ]}
           />

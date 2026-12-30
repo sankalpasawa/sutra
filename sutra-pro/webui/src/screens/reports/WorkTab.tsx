@@ -4,12 +4,14 @@ import { Disclosure } from '../../components/ui/Disclosure'
 import { KeyValue, Row, Table, Wf } from '../../components/ui/lists'
 import { Mark } from '../../components/ui/Mark'
 import type { State } from '../../components/ui/Mark'
+import { money } from '../../lib/money'
+import { capital, listed, several } from '../../lib/words'
 import { Part } from '../settings/pieces'
 import type { Open } from './panels'
 import { Item } from './pieces'
 import { stateOf, total } from './runModel'
 import type { Run } from './runModel'
-import { capital, clip, count, fileName, isLive, listed, minutes, POINT, tag, took, usd, whoIs, whySentBack } from './words'
+import { clip, fileName, isLive, minutes, POINT, tag, took, whoIs, whySentBack } from './words'
 
 const COLS = [
   { name: 'Workflow', width: 'minmax(0,1fr)' },
@@ -64,11 +66,11 @@ function Files({ d }: { d: RunDiagnostic }): ReactElement {
   return (
     <Part title="Files">
       <ul className="rr-items">
-        <Item mark={made ? 'done' : 'off'} title={made ? `${count(made, 'file')} made` : 'No file was made'}>
+        <Item mark={made ? 'done' : 'off'} title={made ? `${several(made, 'file')} made` : 'No file was made'}>
           {results.length > 0 ? `Results: ${names(results.map(fileName))}` : names(d.artifacts.map(fileName))}
         </Item>
         {d.missing_artifacts.length > 0 ? (
-          <Item mark="bad" title={`${count(d.missing_artifacts.length, 'file')} ${d.missing_artifacts.length === 1 ? 'is' : 'are'} missing`}>
+          <Item mark="bad" title={`${several(d.missing_artifacts.length, 'file')} ${d.missing_artifacts.length === 1 ? 'is' : 'are'} missing`}>
             {names(d.missing_artifacts.map((m) => `${m.name} (${tag(m.workflow)})`))}
           </Item>
         ) : (
@@ -133,9 +135,9 @@ function ThePlan({ d }: { d: RunDiagnostic }): ReactElement {
         rows={[
           plan.rounds !== null && ['Rounds of planning', plan.rounds],
           ['Turned down by the check', plan.rejections || 'nothing'],
-          ['Put right by the app', n.auto_fix ? count(n.auto_fix, 'small fault') : 'nothing'],
+          ['Put right by the app', n.auto_fix ? several(n.auto_fix, 'small fault') : 'nothing'],
           plan.plan_confidence !== null && ['How sure the Planner was', `${Math.round(plan.plan_confidence * 100)}%`],
-          budget.raises > 0 && ['More budget given', count(budget.raises, 'time')],
+          budget.raises > 0 && ['More budget given', several(budget.raises, 'time')],
           budget.credits_used !== null && ['Work points used', `${budget.credits_used.toLocaleString('en-US')}${budget.credits_granted !== null ? ` of ${budget.credits_granted.toLocaleString('en-US')}` : ''}`],
           on.length > 0 && ['It could use', listed(on)],
           off.length > 0 && ['It could not use', listed(off)],
@@ -162,7 +164,7 @@ export function WorkTab({ run, on, onOpen }: { run: Run; on?: string; onOpen: (o
     const back = w.sent_back?.[0]
     if (!back || w.taken_over) return ''
     const fix = run.repairs.get(w.id)
-    const right = w.status !== 'done' ? '' : fix ? ` Put right in ${took(fix.seconds)}${fix.usd !== null ? `, for ${usd(fix.usd)}` : ''}.` : ' Put right after that.'
+    const right = w.status !== 'done' ? '' : fix ? ` Put right in ${took(fix.seconds)}${fix.usd !== null ? `, for ${money(fix.usd)}` : ''}.` : ' Put right after that.'
     return `${whySentBack({ ...back, evidence: back.evidence && clip(back.evidence, 140) })}${right}`
   }
   return (
@@ -191,7 +193,7 @@ export function WorkTab({ run, on, onOpen }: { run: Run; on?: string; onOpen: (o
                       w.taken_over ? <span className="k-m">taken over</span> : mine.length > 0 && whoIs(w.id, run.builders).name,
                       seconds !== null && <span className="k-m">{minutes(seconds)}</span>,
                       mine.length > 0 && <span className="k-m">{mine.length}</span>,
-                      cost !== null && usd(cost),
+                      cost !== null && money(cost),
                       !w.taken_over && w.tries && <span className={w.tries > 1 ? 'k-ask' : 'k-m'}>{w.tries}</span>,
                       !w.taken_over && w.tests && <span className={w.tests.failed ? '' : 'k-m'}>{`${w.tests.passed} of ${w.tests.passed + w.tests.failed}`}</span>,
                     ]}

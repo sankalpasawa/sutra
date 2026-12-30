@@ -2,9 +2,10 @@ import type { Finding, RunDiagnostic } from '../../api/diagnostics'
 import type { State } from '../../components/ui/Mark'
 import { addressed, plainMessage } from '../../lib/addressed'
 import { modelName } from '../../lib/modelNames'
+import { capital, listed } from '../../lib/words'
 import { flowCalled, flowNames, missingWords } from './recordRows'
 import type { Run } from './runModel'
-import { capital, clip, fileName, findingTitle, inWords, isFlow, listed, tag, whoIs, whose } from './words'
+import { clip, fileName, findingTitle, inWords, isFlow, tag, whoIs, whose } from './words'
 
 /** What was found in a run, told about this run: a title, one line made from its record, and red only where something is missing in the result. */
 export interface Told {

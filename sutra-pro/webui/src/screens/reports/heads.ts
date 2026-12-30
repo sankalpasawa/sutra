@@ -1,16 +1,18 @@
+import { money, moneyLimit } from '../../lib/money'
 import { clock, day } from '../../lib/when'
+import { capital, listed, several } from '../../lib/words'
 import { idleBuilders, together } from './lanes'
 import { firstTry, openItems, timeOf } from './runModel'
 import type { Run } from './runModel'
 import { leftOut, missingWords } from './recordRows'
-import { capital, count, inWords, isLive, minutes, tag, listed, usd } from './words'
+import { inWords, isLive, minutes, tag } from './words'
 
 export interface Head {
   h1: string
   sub?: string
 }
 /** "31 minutes", "74 min", "3 h 4 min". */
-export const longTime = (s: number): string => (s >= 60 && s < 3570 ? count(Math.round(s / 60), 'minute') : minutes(s))
+export const longTime = (s: number): string => (s >= 60 && s < 3570 ? several(Math.round(s / 60), 'minute') : minutes(s))
 
 /** "today at 08:05", "12 Dec at 08:05". */
 const endedAt = (t: number | string | null): string => (t === null ? '' : `${day(t)} at ${clock(t)}`)
@@ -25,11 +27,11 @@ function asked(run: Run): string {
 function ending(run: Run): string {
   const { run: r, totals, budget } = run.d
   const time = run.wall === null ? '' : longTime(run.wall)
-  const cost = totals.usd === null ? '' : usd(totals.usd)
+  const cost = totals.usd === null ? '' : money(totals.usd)
   const both = [time, cost].filter(Boolean).join(' and ')
   if (r.status === 'waiting_user') return 'It waits for your answer.'
   if (isLive(r.status)) return both ? `It is at work: ${both} so far.` : 'It is at work.'
-  if (r.stopped_by === 'budget') return `The budget${budget.usd_limit !== null ? ` of ${usd(budget.usd_limit)}` : ''} was used up${time ? ` after ${time}` : ''}.`
+  if (r.stopped_by === 'budget') return `The budget${budget.usd_limit !== null ? ` of ${moneyLimit(budget.usd_limit)}` : ''} was used up${time ? ` after ${time}` : ''}.`
   const after = both ? ` after ${both}` : ''
   if (r.stopped_by === 'you') return `You stopped it${after}.`
   if (r.stopped_by === 'closed') return `The app was closed${after}.`
@@ -48,7 +50,7 @@ export function summaryHead(run: Run): Head {
   let second = ''
   if (status === 'done_with_open_items' && open) second = `${capital(inWords(open))} of your ${open === 1 ? 'points is' : 'points are'} still open.`
   else if (status === 'done' || status === 'done_with_open_items') second = again ? `${capital(inWords(again))} ${again === 1 ? 'part' : 'parts'} needed ${again === 1 ? 'a second try' : 'more than one try'}.` : first && first.passed === first.of ? 'Every part passed at the first try.' : ''
-  else if (!isLive(status) && run.flows.length) second = `${run.flows.filter((w) => w.status === 'done').length} of ${count(run.flows.length, 'workflow')} ${run.flows.length === 1 ? 'was' : 'were'} built.`
+  else if (!isLive(status) && run.flows.length) second = `${run.flows.filter((w) => w.status === 'done').length} of ${several(run.flows.length, 'workflow')} ${run.flows.length === 1 ? 'was' : 'were'} built.`
   const verb = status.startsWith('done') ? 'Finished' : 'Ended'
   return { h1: [ending(run), second].filter(Boolean).join(' '), sub: [asked(run), isLive(status) ? `Began ${endedAt(run.from)}.` : `${verb} ${endedAt(run.to)}.`].filter(Boolean).join(' ') }
 }
@@ -59,7 +61,7 @@ export function workHead(run: Run): Head {
   if (run.flows.length === 0 && run.d.run.goes_on_from) return { h1: 'It built no workflow of its own.', sub: 'It went on with those of the run before it.' }
   if (run.flows.length === 0) return { h1: 'No workflow was planned.', sub: 'It ended before there was a plan.' }
   const why = again.length === 0 ? 'What each one took.' : `What each one took, and why ${again.length === 1 ? 'one of them needed another try' : `${inWords(again.length)} of them needed more than one try`}.`
-  return { h1: `${count(run.flows.length, 'workflow')} planned, ${built} built.`, sub: why }
+  return { h1: `${several(run.flows.length, 'workflow')} planned, ${built} built.`, sub: why }
 }
 
 export function timeHead(run: Run): Head {
@@ -86,11 +88,11 @@ export function agentsHead(run: Run, agents: number): Head {
   if (run.d.model_calls.length === 0) return { h1: 'No agent made a call.', sub: 'It ended before the work began.' }
   const t = together(run)
   const sub = t.most > 1 ? `${capital(inWords(t.most))} builders worked at the same time at most. Two or more did for ${minutes(t.two)} of the ${minutes(t.any)} of building.` : t.any > 0 ? 'The builders worked one after the other.' : undefined
-  return { h1: `${count(agents, 'agent')} made ${count(run.d.model_calls.length, 'call')}.`, sub: t.most === 2 ? `Two builders worked at the same time for ${minutes(t.two)} of the ${minutes(t.any)} of building.` : sub }
+  return { h1: `${several(agents, 'agent')} made ${several(run.d.model_calls.length, 'call')}.`, sub: t.most === 2 ? `Two builders worked at the same time for ${minutes(t.two)} of the ${minutes(t.any)} of building.` : sub }
 }
 
 export function recordHead(run: Run, rows: number): Head {
   const out = leftOut(run)
-  const rest = out ? ` ${count(out, 'line')} that only ${out === 1 ? 'says' : 'say'} that an agent goes on or rests ${out === 1 ? 'is' : 'are'} left out; ${out === 1 ? 'it is' : 'they are'} in the file you can save.` : ''
-  return { h1: `${count(rows, 'record')}. ${missingWords(run.d)}`, sub: `The newest first.${rest}` }
+  const rest = out ? ` ${several(out, 'line')} that only ${out === 1 ? 'says' : 'say'} that an agent goes on or rests ${out === 1 ? 'is' : 'are'} left out; ${out === 1 ? 'it is' : 'they are'} in the file you can save.` : ''
+  return { h1: `${several(rows, 'record')}. ${missingWords(run.d)}`, sub: `The newest first.${rest}` }
 }

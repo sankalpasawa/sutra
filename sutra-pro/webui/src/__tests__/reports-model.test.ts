@@ -8,7 +8,7 @@ import { timeHead } from '../screens/reports/heads'
 import { axisOf, idleBuilders, lanesOf, together, waitedFor } from '../screens/reports/lanes'
 import { holesOf, missingWords, recordOf } from '../screens/reports/recordRows'
 import { at, firstTry, partsOf, readRun, stepTimes, testsOf, timeOf } from '../screens/reports/runModel'
-import { clip, heldUpBy, minutes, short, took, whose, whySentBack } from '../screens/reports/words'
+import { clip, heldUpBy, minutes, took, whose, whySentBack } from '../screens/reports/words'
 import live from '../test/fixtures/live/reports.json'
 
 const NOW = live['/api/diagnostics/runs/tsk_00000000b002'] as unknown as RunDiagnostic
@@ -129,7 +129,7 @@ describe('work and money', () => {
 
   it('puts the reason why the run ended before every other advice, and blames the plan for no lost connection', () => {
     const first = (stopped_by: StoppedBy) => adviceOf(readRun(copy((d) => (d.run.stopped_by = stopped_by))))
-    expect(first('budget')[0]).toMatchObject({ title: 'Give it more money', why: 'It had $20.00 and ended before the work was done.', go: 'Begin with more money' })
+    expect(first('budget')[0]).toMatchObject({ title: 'Give it more money', why: 'It had $20 and ended before the work was done.', go: 'Begin with more money' })
     expect(first('offline')[0]!.title).toBe('Look at your connection')
     expect(first('signed_out')[0]!.title).toBe('Sign in to the model again')
     for (const end of ['offline', 'signed_out', 'closed', 'budget'] as const) expect(first(end).map((a) => a.key)).not.toContain('cut')
@@ -268,9 +268,8 @@ describe('the list and the record', () => {
 })
 
 describe('words', () => {
-  it('reads a length of time and a count at a glance', () => {
+  it('reads a length of time at a glance, and clips a text', () => {
     expect([took(252), took(4440), minutes(252), minutes(45)]).toEqual(['4 min 12 s', '74 min', '4 min', '45 s'])
-    expect([short(840), short(90_000), short(1_800_000)]).toEqual(['840', '90k', '1.8M'])
     expect(clip('one two three', 8)).toBe('one two …')
   })
   it('knows whose work a call was', () => {

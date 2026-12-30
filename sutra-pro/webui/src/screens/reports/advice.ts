@@ -1,9 +1,11 @@
 import type { RunDiagnostic, StoppedBy } from '../../api/diagnostics'
 import { modelName } from '../../lib/modelNames'
+import { money, moneyLimit } from '../../lib/money'
+import { capital, listed } from '../../lib/words'
 import { together, waitedFor } from './lanes'
 import { total } from './runModel'
 import type { Run } from './runModel'
-import { capital, inWords, listed, minutes, tag, usd } from './words'
+import { inWords, minutes, tag } from './words'
 
 /** One thing to do better the next time, and where to do it. */
 export interface Advice {
@@ -17,7 +19,7 @@ const ENGINE = '/settings?group=engine'
 const HEALTH = { to: '/logs?tab=health', go: 'Open Health' }
 /** Why the run ended comes first: until that is put right, nothing else helps. */
 const ENDED: Record<Exclude<StoppedBy, 'you'>, (d: RunDiagnostic) => Omit<Advice, 'key'>> = {
-  budget: (d) => ({ title: 'Give it more money', why: `It had ${d.budget.usd_limit === null ? 'its budget' : usd(d.budget.usd_limit)} and ended before the work was done.`, to: ENGINE, go: 'Begin with more money' }),
+  budget: (d) => ({ title: 'Give it more money', why: `It had ${d.budget.usd_limit === null ? 'its budget' : moneyLimit(d.budget.usd_limit)} and ended before the work was done.`, to: ENGINE, go: 'Begin with more money' }),
   signed_out: () => ({ title: 'Sign in to the model again', why: 'The model was signed out, so no call could be made any more.', to: '/settings?group=models', go: 'Look at your models' }),
   offline: () => ({ title: 'Look at your connection', why: 'This computer could not reach the model.', ...HEALTH }),
   closed: () => ({ title: 'Leave the app open while it works', why: 'The app was closed before the work was done.' }),
@@ -28,7 +30,7 @@ const LONG_WAIT = 300
 
 const some = (ids: string[]): string => (ids.length > 3 ? `${ids.slice(0, 2).map(tag).join(', ')} and ${ids.length - 2} more` : listed(ids.map(tag)))
 /** "$1.20 and 4 min": what a thing took, as far as the record says it. */
-const price = (dollars: number | null, seconds: number | null): string => [dollars ? usd(dollars) : '', seconds && seconds >= 1 ? minutes(seconds) : ''].filter(Boolean).join(' and ')
+const price = (dollars: number | null, seconds: number | null): string => [dollars ? money(dollars) : '', seconds && seconds >= 1 ? minutes(seconds) : ''].filter(Boolean).join(' and ')
 
 export function adviceOf(run: Run): Advice[] {
   const d: RunDiagnostic = run.d
@@ -57,7 +59,7 @@ export function adviceOf(run: Run): Advice[] {
   // where the end of the run says why its calls broke off, the plan has nothing to do with it
   if (cut.length && (!end || end === 'fault')) out.push({ key: 'cut', title: 'See whether your plan reached a limit', why: `${capital(inWords(cut.length))} ${cut.length === 1 ? 'call' : 'calls'} did not finish${price(null, total(cut.map((c) => c.seconds))) ? `, after ${price(null, total(cut.map((c) => c.seconds)))}` : ''}. The record does not say why; a limit of your plan is one possible cause.`, to: '/settings?group=usage', go: 'Open Usage' })
   const large = d.model_calls.filter((c) => (c.tokens_in ?? 0) > LARGE)
-  if (large.length) out.push({ key: 'large', title: 'Give it fewer and smaller files', why: `${capital(inWords(large.length))} ${large.length === 1 ? 'call' : 'calls'} read more than 150,000 tokens${large.length === 1 ? '' : ' each'}${total(large.map((c) => c.usd)) ? `, for ${usd(total(large.map((c) => c.usd))!)}${large.length === 1 ? '' : ' together'}` : ''}.` })
+  if (large.length) out.push({ key: 'large', title: 'Give it fewer and smaller files', why: `${capital(inWords(large.length))} ${large.length === 1 ? 'call' : 'calls'} read more than 150,000 tokens${large.length === 1 ? '' : ' each'}${total(large.map((c) => c.usd)) ? `, for ${money(total(large.map((c) => c.usd))!)}${large.length === 1 ? '' : ' together'}` : ''}.` })
   const never = run.flows.filter((w) => ['held', 'blocked', 'registered'].includes(w.status ?? ''))
   if (never.length && d.run.status !== 'running') out.push({ key: 'never', title: 'Ask again for what was never begun', why: `${some(never.map((w) => w.id))} ${never.length === 1 ? 'was' : 'were'} planned and never begun.` })
   return out

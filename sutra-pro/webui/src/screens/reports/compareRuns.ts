@@ -1,7 +1,9 @@
 import type { RunCard } from '../../api/diagnostics'
 import { firstTry, openItems, partsOf, testsOf, total } from './runModel'
 import type { Run } from './runModel'
-import { count, minutes, short, took, usd } from './words'
+import { money, tokens } from '../../lib/money'
+import { several } from '../../lib/words'
+import { minutes, took } from './words'
 
 /** What two runs are set beside each other by. A number the record does not hold is null. */
 export interface Side {
@@ -84,17 +86,17 @@ export function linesOf(a: Side, b: Side): Line[] {
   const by = (d: number): string => `${Math.abs(d).toLocaleString('en-US')} ${d > 0 ? 'more' : 'fewer'}`
   const plain = (n: number): string => n.toLocaleString('en-US')
   put('Took', a.wall, b.wall, minutes, (d) => `${took(Math.abs(d))} ${more(d)}`, (d) => near(d, a.wall ?? 0))
-  put('Cost', cents(a.usd), cents(b.usd), usd, (d) => `${usd(Math.abs(d))} ${more(d)}`, (d) => Math.abs(d) < 0.005)
+  put('Cost', cents(a.usd), cents(b.usd), money, (d) => `${money(Math.abs(d))} ${more(d)}`, (d) => Math.abs(d) < 0.005)
   put('Workflows', a.workflows, b.workflows, plain, by)
   if (a.first && b.first) {
     const again = a.first.of - a.first.passed - (b.first.of - b.first.passed)
-    out.push({ name: 'Passed at the first try', mine: `${a.first.passed} of ${a.first.of}`, other: `${b.first.passed} of ${b.first.of}`, diff: again === 0 ? '' : `${count(Math.abs(again), 'repair')} ${again > 0 ? 'more' : 'fewer'}` })
+    out.push({ name: 'Passed at the first try', mine: `${a.first.passed} of ${a.first.of}`, other: `${b.first.passed} of ${b.first.of}`, diff: again === 0 ? '' : `${several(Math.abs(again), 'repair')} ${again > 0 ? 'more' : 'fewer'}` })
   }
   put('Tests', a.tests, b.tests, plain, by)
   put('Failed tests at the end', a.failed, b.failed, plain, by)
   put('Calls', a.calls, b.calls, plain, by)
   put('Calls that did not finish', a.cut, b.cut, plain, by)
-  put('Tokens read and written', a.tokens, b.tokens, short, (d) => `${short(Math.abs(d))} ${more(d)}`, (d) => Math.abs(d) < 500)
+  put('Tokens read and written', a.tokens, b.tokens, tokens, (d) => `${tokens(Math.abs(d))} ${more(d)}`, (d) => Math.abs(d) < 500)
   put('Tried again', a.again, b.again, plain, by)
   put('Points still open', a.open, b.open, plain, by)
   put('Waited for you', a.waited, b.waited, (n) => (n < 1 ? 'not at all' : minutes(n)), (d) => `${took(Math.abs(d))} ${more(d)}`, (d) => Math.abs(d) < 1)
@@ -106,7 +108,7 @@ export function linesOf(a: Side, b: Side): Line[] {
 export function compareWords(a: Side, b: Side): string {
   const said: string[] = []
   const mine = cents(a.usd), other = cents(b.usd)
-  if (mine !== null && other !== null) said.push(Math.abs(mine - other) < 0.005 ? 'It cost the same' : `It cost ${usd(Math.abs(mine - other))} ${more(mine - other)}`)
+  if (mine !== null && other !== null) said.push(Math.abs(mine - other) < 0.005 ? 'It cost the same' : `It cost ${money(Math.abs(mine - other))} ${more(mine - other)}`)
   if (a.wall !== null && b.wall !== null) {
     const d = a.wall - b.wall
     const words = near(d, a.wall) ? 'took as long' : `took ${took(Math.abs(d))} ${d > 0 ? 'longer' : 'less'}`

@@ -341,8 +341,6 @@ export async function fetchUsage(period: UsagePeriod, includeStub: boolean): Pro
 
 // ---------------------------------------------------------------- usage/connectors in words
 
-export { money } from '../lib/money'
-
 /** What a call was for, in the owner's words (D159). */
 export const PURPOSE_WORDS: Record<string, string> = {
   agent_turn: 'Agents at work',

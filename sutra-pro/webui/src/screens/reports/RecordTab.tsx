@@ -10,11 +10,11 @@ import { Mark } from '../../components/ui/Mark'
 import { Pager } from '../../components/ui/Pager'
 import { Nothing } from '../../components/ui/States'
 import { pageSlice, usePagedList } from '../../hooks/usePagedList'
+import { clockSeconds } from '../../lib/when'
 import type { Open } from './panels'
 import { Item, Person } from './pieces'
 import { holesOf, isShown, SORT } from './recordRows'
 import type { RecordRow, Show } from './recordRows'
-import { clockS } from './runModel'
 import type { Run } from './runModel'
 import { findingTitle, whoIs } from './words'
 
@@ -116,7 +116,7 @@ export function RecordTab({ run, rows, on, onOpen, onSave }: { run: Run; rows: R
                   onOpen={() => onOpen({ kind: 'row', row: r })}
                   cells={[
                     <span key="n" className="k-num k-m">{r.no}</span>,
-                    <span key="t" className="k-num k-m">{clockS(r.at)}</span>,
+                    <span key="t" className="k-num k-m">{clockSeconds(r.at)}</span>,
                     <Person key="w" who={whoIs(r.who, run.builders)} size={22} />,
                     <span key="x" className="k-ell rr-block" title={r.text}>{r.text}</span>,
                     <span key="k" className={`rr-kind k-t13 ${r.fault ? 'k-bad' : 'k-m'}`}>

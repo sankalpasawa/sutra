@@ -7,13 +7,6 @@ export function at(iso: string | null | undefined): number | null {
   const t = iso ? new Date(iso).getTime() / 1000 : NaN
   return Number.isFinite(t) ? t : null
 }
-const two = (n: number): string => String(n).padStart(2, '0')
-/** The clock time with its seconds: "08:05:12". */
-export function clockS(t: number | null): string {
-  if (t === null) return ''
-  const d = new Date(t * 1000)
-  return `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`
-}
 export const total = (values: ReadonlyArray<number | null | undefined>): number | null => {
   const had = values.filter((v): v is number => typeof v === 'number')
   return had.length ? had.reduce((a, b) => a + b, 0) : null

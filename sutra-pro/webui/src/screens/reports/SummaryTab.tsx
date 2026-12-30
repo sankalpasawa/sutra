@@ -6,14 +6,16 @@ import { Disclosure } from '../../components/ui/Disclosure'
 import { Wf } from '../../components/ui/lists'
 import { Mark } from '../../components/ui/Mark'
 import type { State } from '../../components/ui/Mark'
+import { money, moneyLimit } from '../../lib/money'
 import { clock } from '../../lib/when'
+import { capital, several } from '../../lib/words'
 import { Part } from '../settings/pieces'
 import { adviceOf } from './advice'
 import { noteOf, toldOf } from './found'
 import { Item } from './pieces'
 import { firstTry, pointsOf, stateOf, stepTimes, testsOf, timeOf } from './runModel'
 import type { Run, StepKey } from './runModel'
-import { capital, count, inWords, isLive, minutes, tag, took, usd, whySentBack } from './words'
+import { inWords, isLive, minutes, tag, took, whySentBack } from './words'
 import type { Open } from './panels'
 
 /** The five steps of the run page, how each ended and how long it took. */
@@ -34,11 +36,11 @@ function Steps({ run }: { run: Run }): ReactElement {
   // the line of the last check gives the reason of its mark
   const points = (state: 'wrong' | 'unchecked'): number => pointsOf(d, state) || d.checks.filter((c) => stateOf(c) === state).length
   const checked: State = d.audit?.all_pass === false ? (d.checks.some((c) => stateOf(c) === 'wrong') ? 'bad' : 'off') : d.audit?.all_pass || done ? 'done' : 'next'
-  const why = checked === 'bad' ? `${count(points('wrong'), 'point')} ${points('wrong') === 1 ? 'is' : 'are'} not right` : checked === 'off' && points('unchecked') ? `${count(points('unchecked'), 'point')} could not be checked` : tests && time.checked !== null ? `${tests.passed} of ${count(tests.ran, 'test')}` : ''
+  const why = checked === 'bad' ? `${several(points('wrong'), 'point')} ${points('wrong') === 1 ? 'is' : 'are'} not right` : checked === 'off' && points('unchecked') ? `${several(points('unchecked'), 'point')} could not be checked` : tests && time.checked !== null ? `${tests.passed} of ${several(tests.ran, 'test')}` : ''
   const steps: Array<{ key: StepKey; name: string; mark: State; says: string }> = [
-    { key: 'understood', name: 'Understood', mark: time.understood === null && !flows.length && time.planned === null ? 'next' : 'done', says: asked === null ? '' : asked ? count(asked, 'question') : 'no questions' },
-    { key: 'planned', name: 'Planned', mark: flows.length || nothing ? 'done' : time.planned === null ? 'next' : later, says: flows.length ? count(flows.length, 'workflow') : '' },
-    { key: 'built', name: 'Built', mark: built, says: nothing ? 'nothing was built' : done && ready < flows.length ? `${ready} of ${count(flows.length, 'workflow')}` : builders ? count(builders, 'builder') : '' },
+    { key: 'understood', name: 'Understood', mark: time.understood === null && !flows.length && time.planned === null ? 'next' : 'done', says: asked === null ? '' : asked ? several(asked, 'question') : 'no questions' },
+    { key: 'planned', name: 'Planned', mark: flows.length || nothing ? 'done' : time.planned === null ? 'next' : later, says: flows.length ? several(flows.length, 'workflow') : '' },
+    { key: 'built', name: 'Built', mark: built, says: nothing ? 'nothing was built' : done && ready < flows.length ? `${ready} of ${several(flows.length, 'workflow')}` : builders ? several(builders, 'builder') : '' },
     { key: 'checked', name: 'Checked', mark: checked, says: why },
     { key: 'handed', name: 'Handed over', mark: done ? 'done' : 'next', says: done ? `at ${clock(run.to)}` : '' },
   ]
@@ -66,7 +68,7 @@ function Figures({ run }: { run: Run }): ReactElement {
   const done = r.status === 'done' || r.status === 'done_with_open_items'
   const figures: Array<[string, string] | false> = [
     run.wall !== null && [minutes(run.wall), done ? 'from your words to the result' : isLive(r.status) ? 'so far' : 'until it ended'],
-    totals.usd !== null && [usd(totals.usd), [budget.usd_limit !== null && `of ${usd(budget.usd_limit).replace(/\.00$/, '')}`, totals.set_aside_usd ? `${usd(totals.set_aside_usd)} of it set aside for calls that were cut off` : 'at API prices'].filter(Boolean).join(', ')],
+    totals.usd !== null && [money(totals.usd), [budget.usd_limit !== null && `of ${moneyLimit(budget.usd_limit)}`, totals.set_aside_usd ? `${money(totals.set_aside_usd)} of it set aside for calls that were cut off` : 'at API prices'].filter(Boolean).join(', ')],
     practice + real >= 60 && [minutes(practice + real), real ? 'the program’s own runs' : 'practice run with your real data'],
     first !== null && [`${first.passed} of ${first.of}`, 'workflows passed at the first try'],
     tests !== null && [`${tests.passed} of ${tests.ran}`, 'tests passed at the end'],
@@ -105,7 +107,7 @@ function saidOf(run: Run): Said[] {
   const asked = d.run.questions
   const waited = d.totals.requester_wait_seconds ?? 0
   if (asked === 0) out.push({ key: 'asked', mark: 'done', title: 'It asked you nothing' })
-  else if (asked) out.push({ key: 'asked', mark: 'ask', title: `It asked you ${count(asked, 'question')}`, text: waited >= 60 ? `It waited ${took(waited)} for your ${asked === 1 ? 'answer' : 'answers'}.` : undefined })
+  else if (asked) out.push({ key: 'asked', mark: 'ask', title: `It asked you ${several(asked, 'question')}`, text: waited >= 60 ? `It waited ${took(waited)} for your ${asked === 1 ? 'answer' : 'answers'}.` : undefined })
   const [wrong, unseen] = [pointsOf(d, 'wrong'), pointsOf(d, 'unchecked')]
   const told = new Map<string, Finding>()
   const point = (rule: string, mark: State, title: string): void => {
@@ -113,14 +115,14 @@ function saidOf(run: Run): Said[] {
     if (f) told.set(rule, f)
     out.push({ key: rule, mark, title, text: 'The last check, on the page Work, says which.', open: f && { kind: 'finding', finding: f } })
   }
-  if (wrong) point('review_failed_checks', 'bad', `${count(wrong, 'point')} of what you asked for ${wrong === 1 ? 'is' : 'are'} not right`)
-  if (unseen) point('review_could_not_check', 'off', `${count(unseen, 'point')} of what you asked for could not be checked`)
+  if (wrong) point('review_failed_checks', 'bad', `${several(wrong, 'point')} of what you asked for ${wrong === 1 ? 'is' : 'are'} not right`)
+  if (unseen) point('review_could_not_check', 'off', `${several(unseen, 'point')} of what you asked for could not be checked`)
   for (const w of run.flows) {
     const back = w.sent_back?.[0]
     if (!back) continue
     const fix = run.repairs.get(w.id)
     const no = run.builders.get(w.id)
-    const right = w.status === 'done' ? `${no ? `Builder ${no}` : 'Its builder'} put it right${fix ? ` in ${took(fix.seconds)}${fix.usd !== null ? `, for ${usd(fix.usd)}` : ''}` : ''}.` : 'It was not put right.'
+    const right = w.status === 'done' ? `${no ? `Builder ${no}` : 'Its builder'} put it right${fix ? ` in ${took(fix.seconds)}${fix.usd !== null ? `, for ${money(fix.usd)}` : ''}` : ''}.` : 'It was not put right.'
     out.push({ key: w.id, mark: 'bad', title: <Wf tag={tag(w.id)} name={`${w.name} was sent back`} />, text: `${whySentBack({ ...back, evidence: null })} ${right}`, open: { kind: 'flow', id: w.id } })
   }
   const order: Record<Finding['status'], number> = { 'Needs attention': 0, 'Not verified': 1, Resolved: 2, 'Run stopped': 3 }

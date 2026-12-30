@@ -1,6 +1,7 @@
 import type { Overview, RunCard, StoppedBy } from '../../api/diagnostics'
 import type { NamedRun } from '../../lib/runNames'
-import { count, minutes, RULE } from './words'
+import { several } from '../../lib/words'
+import { minutes, RULE } from './words'
 
 /** Something that held up more than this one run, and what can be done about it. */
 export interface Again {
@@ -32,7 +33,7 @@ export function againOf(o: Overview): Again[] {
   const runs = runsOf(o)
   const out: Again[] = []
   const add = (key: string, title: string, had: RunCard[], more: { to?: string; go?: string; lost?: number | null; said?: string } = {}): void => {
-    if (had.length) out.push({ key, title, runs: had.map((r) => r.task_id), lost: more.lost ?? null, to: more.to, go: more.go, said: more.said ?? `${title}, in ${count(had.length, 'run')}.` })
+    if (had.length) out.push({ key, title, runs: had.map((r) => r.task_id), lost: more.lost ?? null, to: more.to, go: more.go, said: more.said ?? `${title}, in ${several(had.length, 'run')}.` })
   }
   const waited = runs.filter((r) => (r.waited_seconds ?? 0) >= 60)
   const lost = waited.reduce((n, r) => n + (r.waited_seconds ?? 0), 0)

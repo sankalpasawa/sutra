@@ -1,9 +1,9 @@
 import type { Finding, ModelCall, PointState, RunCard, RunDiagnostic, StoppedBy } from '../../api/diagnostics'
-import { money } from '../../api/logs'
 import type { State } from '../../components/ui/Mark'
 import { JOB, isJob } from '../../lib/faces'
 import type { FaceKind } from '../../lib/faces'
 import { howLong } from '../../lib/when'
+import { several } from '../../lib/words'
 
 /** A length of time as a report says it: the seconds count while it is short ("4 min 12 s"), and no more after ten minutes. */
 export function took(seconds: number): string {
@@ -13,20 +13,13 @@ export function took(seconds: number): string {
 }
 /** The same in whole minutes, rounded. */
 export const minutes = (seconds: number): string => (seconds < 60 ? took(seconds) : howLong(Math.round(seconds / 60) * 60))
-export const usd = (n: number): string => money(n)
 
-/** "1 file", "3 files". */
-export const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
 const WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten']
 /** A small number inside a sentence: "four". */
 export const inWords = (n: number): string => WORDS[n] ?? n.toLocaleString('en-US')
-/** Tokens in a narrow column: "840", "90k", "1.8M". */
-export const short = (n: number): string => (n < 1000 ? String(Math.round(n)) : n < 999_500 ? `${Math.round(n / 1000)}k` : `${(n / 1_000_000).toFixed(1)}M`)
 /** "W-3" as the app says it: "W3". */
 export const tag = (id: string): string => id.replace('-', '')
 export const isFlow = (key: string | null): key is string => key !== null && /^W-\d+$/.test(key)
-export const listed = (items: readonly string[]): string => (items.length < 2 ? (items[0] ?? '') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`)
-export const capital = (s: string): string => s.replace(/^./, (c) => c.toUpperCase())
 
 /** Whose work a call was: one of the five, a builder ("W-3"), or the app itself. */
 export function whose(fn: string | null): string {
@@ -91,7 +84,7 @@ export function heldUpBy(r: RunCard): { text: string; yours: boolean } | null {
   if (r.status === 'waiting_user') return { text: waited ? `your answer, ${minutes(waited)}` : 'your answer', yours: true }
   if (r.stopped_by && !(r.stopped_by === 'you' && waited)) return { text: WHY[r.stopped_by], yours: r.stopped_by === 'budget' }
   if (waited) return { text: `your answer, ${minutes(waited)}`, yours: false }
-  return r.failed_checks ? { text: count(r.failed_checks, 'failed test'), yours: false } : null
+  return r.failed_checks ? { text: several(r.failed_checks, 'failed test'), yours: false } : null
 }
 
 /** What the record found, in the words of the app. `one` is about this run, `all` about several of them. */

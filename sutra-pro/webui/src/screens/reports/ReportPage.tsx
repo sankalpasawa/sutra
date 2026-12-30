@@ -18,6 +18,7 @@ import { rawRoute, reportRoute, teamRoute } from '../../lib/routes'
 import type { ReportTab } from '../../lib/routes'
 import { runName, runNames } from '../../lib/runNames'
 import { date, day } from '../../lib/when'
+import { several } from '../../lib/words'
 import { Ready } from '../settings/pieces'
 import { begin, namedRun, runsOf } from './again'
 import { agentCount, AgentsTab } from './AgentsTab'
@@ -33,7 +34,7 @@ import { RecordTab } from './RecordTab'
 import { readRun } from './runModel'
 import { SummaryTab } from './SummaryTab'
 import { TimeTab } from './TimeTab'
-import { count, markOf, minutes } from './words'
+import { markOf, minutes } from './words'
 import { WorkTab } from './WorkTab'
 
 const TABS: ReadonlyArray<{ key: ReportTab; label: string }> = [
@@ -54,7 +55,7 @@ function WentOn({ from }: { from: RunDiagnostic['run']['goes_on_from'] }): React
   if (!from) return null
   return (
     <p className="k-t14 k-m">
-      {`It went on from the run of ${from.started_at !== null ? date(from.started_at) : 'an earlier day'}: ${count(from.there, 'workflow')} ${from.there === 1 ? 'was' : 'were'} there already, ${from.built || 'none'} ${from.built === 1 ? 'was' : 'were'} built. `}
+      {`It went on from the run of ${from.started_at !== null ? date(from.started_at) : 'an earlier day'}: ${several(from.there, 'workflow')} ${from.there === 1 ? 'was' : 'were'} there already, ${from.built || 'none'} ${from.built === 1 ? 'was' : 'were'} built. `}
       {from.task_id && <Link className="k-lk blue" to={reportRoute(from.task_id)}>The report of that run</Link>}
     </p>
   )

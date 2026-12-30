@@ -2,13 +2,15 @@ import type { ReactElement } from 'react'
 import { Disclosure } from '../../components/ui/Disclosure'
 import { Row, Table } from '../../components/ui/lists'
 import { modelName } from '../../lib/modelNames'
+import { money, tokens } from '../../lib/money'
+import { several } from '../../lib/words'
 import { agentsOf } from './agents'
 import type { Open } from './panels'
 import { Person } from './pieces'
 
 import { total } from './runModel'
 import type { Run } from './runModel'
-import { count, isFlow, minutes, short, stepOf, tag, took, usd, whose, whoIs } from './words'
+import { isFlow, minutes, stepOf, tag, took, whose, whoIs } from './words'
 
 const COLS = [
   { name: 'Agent', width: 'minmax(0,1fr)' },
@@ -51,25 +53,25 @@ export function AgentsTab({ run, on, onOpen }: { run: Run; on?: string; onOpen: 
                   {a.models}
                 </span>,
                 a.calls.length,
-                m(a.read !== null && short(a.read)),
-                m(a.wrote !== null && short(a.wrote)),
-                a.usd !== null && usd(a.usd),
+                m(a.read !== null && tokens(a.read)),
+                m(a.wrote !== null && tokens(a.wrote)),
+                a.usd !== null && money(a.usd),
                 m(a.seconds !== null && minutes(a.seconds)),
                 a.waited !== null && <span className={a.waited >= 60 ? 'k-ask' : 'k-m'}>{a.waited >= 60 ? `waited ${minutes(a.waited)}` : 'did not wait'}</span>,
               ]}
             />
           ))}
           <div className="rr-sum" role="rowgroup">
-            <Row cells={['Together', '', d.model_calls.length, d.totals.tokens_in !== null && short(d.totals.tokens_in), d.totals.tokens_out !== null && short(d.totals.tokens_out), d.totals.usd !== null && usd(d.totals.usd), atWork !== null && minutes(atWork), '']} />
+            <Row cells={['Together', '', d.model_calls.length, d.totals.tokens_in !== null && tokens(d.totals.tokens_in), d.totals.tokens_out !== null && tokens(d.totals.tokens_out), d.totals.usd !== null && money(d.totals.usd), atWork !== null && minutes(atWork), '']} />
           </div>
         </Table>
-        <p className="k-t13 k-m rr-below">Read and wrote are counted in tokens. Press a row to read what the agent and the app said to each other.{d.totals.set_aside_usd ? ` ${usd(d.totals.set_aside_usd)} of the cost was set aside for calls that were cut off, so it stands in no row.` : ''}</p>
+        <p className="k-t13 k-m rr-below">Read and wrote are counted in tokens. Press a row to read what the agent and the app said to each other.{d.totals.set_aside_usd ? ` ${money(d.totals.set_aside_usd)} of the cost was set aside for calls that were cut off, so it stands in no row.` : ''}</p>
       </div>
       <div className="rr-folds">
         <Disclosure title="By model" meta={String(d.models.length)} className="rr-fold">
           <Table label="By model" cols={MODELS}>
             {d.models.map((x) => (
-              <Row key={x.model} cells={[`${modelName(x.model)}${x.incomplete ? `, ${count(x.incomplete, 'call')} did not finish` : ''}`, x.calls, x.tokens_in !== null && short(x.tokens_in), x.tokens_out !== null && short(x.tokens_out), x.usd !== null && usd(x.usd), x.share_of_cost_pct !== null && `${Math.round(x.share_of_cost_pct)}%`]} />
+              <Row key={x.model} cells={[`${modelName(x.model)}${x.incomplete ? `, ${several(x.incomplete, 'call')} did not finish` : ''}`, x.calls, x.tokens_in !== null && tokens(x.tokens_in), x.tokens_out !== null && tokens(x.tokens_out), x.usd !== null && money(x.usd), x.share_of_cost_pct !== null && `${Math.round(x.share_of_cost_pct)}%`]} />
             ))}
           </Table>
         </Disclosure>
@@ -77,7 +79,7 @@ export function AgentsTab({ run, on, onOpen }: { run: Run; on?: string; onOpen: 
           <Disclosure title="The calls that read the most" className="rr-fold">
             <Table label="The calls that read the most" cols={LARGEST}>
               {largest.map((c) => (
-                <Row key={c.n} cells={[<span key="n" className="k-ell rr-block">{`${whoIs(whose(c.fn), run.builders).name}, ${isFlow(c.fn) ? tag(c.fn) : stepOf(c).toLowerCase()}`}</span>, short(c.tokens_in!), c.tokens_out !== null && short(c.tokens_out), c.seconds !== null && took(c.seconds), c.usd !== null && usd(c.usd)]} />
+                <Row key={c.n} cells={[<span key="n" className="k-ell rr-block">{`${whoIs(whose(c.fn), run.builders).name}, ${isFlow(c.fn) ? tag(c.fn) : stepOf(c).toLowerCase()}`}</span>, tokens(c.tokens_in!), c.tokens_out !== null && tokens(c.tokens_out), c.seconds !== null && took(c.seconds), c.usd !== null && money(c.usd)]} />
               ))}
             </Table>
           </Disclosure>
@@ -90,7 +92,7 @@ export function AgentsTab({ run, on, onOpen }: { run: Run; on?: string; onOpen: 
                 return (
                   <li key={k}>
                     <span>{`${linkName(from).replace(/^the b/, 'The b').replace(/^the /, 'The ')} to ${linkName(to)}`}</span>
-                    <span className="k-t13 k-m k-num">{count(n, 'time')}</span>
+                    <span className="k-t13 k-m k-num">{several(n, 'time')}</span>
                   </li>
                 )
               })}

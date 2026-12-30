@@ -12,14 +12,16 @@ import { Pager } from '../../components/ui/Pager'
 import { Nothing } from '../../components/ui/States'
 import { pageSlice, usePagedList } from '../../hooks/usePagedList'
 import { useLiveData } from '../../hooks/useSettings'
+import { money } from '../../lib/money'
 import { reportRoute } from '../../lib/routes'
 import { runNames } from '../../lib/runNames'
 import { when } from '../../lib/when'
+import { capital, several } from '../../lib/words'
 import { headOf, Part, Ready } from '../settings/pieces'
 import { SettingsFrame } from '../settings/SettingsFrame'
 import { againOf, begin, namedRun, runsOf } from './again'
 import type { Again } from './again'
-import { capital, count, ENDING, heldUpBy, markOf, minutes, usd } from './words'
+import { ENDING, heldUpBy, markOf, minutes } from './words'
 
 const AGAIN = [{ name: 'What came up again', width: 'minmax(0,1fr)' }, { name: 'In', width: '80px' }, { name: 'Time lost', width: '100px', right: true }, { name: '', width: '226px', right: true }]
 /** With `clock` a day has a time beside it, and takes the room for it from the names. */
@@ -47,7 +49,7 @@ function CameUp({ list, on, onPick }: { list: Again[]; on: string; onPick: (key:
             cells={[
               <span key="t" className="k-b5 k-wrap">{a.title}</span>,
               <button key="n" type="button" className="k-lk k-m" aria-pressed={on === a.key} title="Show these runs" onClick={() => onPick(on === a.key ? '' : a.key)}>
-                {count(a.runs.length, 'run')}
+                {several(a.runs.length, 'run')}
               </button>,
               a.lost !== null && minutes(a.lost),
               a.to ? <LinkButton key="g" to={a.to}>{a.go}</LinkButton> : <Button key="g" on={on === a.key} aria-pressed={on === a.key} onClick={() => onPick(on === a.key ? '' : a.key)}>Look at {a.runs.length === 1 ? 'the run' : 'these runs'}</Button>,
@@ -123,7 +125,7 @@ export function ReportsPage(): ReactElement {
           <span key="p" className="k-f2 k-ell rr-block">{r.team}</span>,
           <span key="w" className="k-t13 k-m" title={when(begin(r))}>{called.when}</span>,
           r.wall_seconds !== null && <span className="k-m">{minutes(r.wall_seconds)}</span>,
-          r.usd !== null && <span className="k-m">{usd(r.usd)}</span>,
+          r.usd !== null && <span className="k-m">{money(r.usd)}</span>,
           r.first_try && `${r.first_try.passed} of ${r.first_try.of}`,
           <span key="h" className={`k-t13 k-ell rr-block ${held?.yours ? 'k-ask' : 'k-m'}`} title={held?.text}>{held?.text ?? 'nothing'}</span>,
         ]}
@@ -174,7 +176,7 @@ export function ReportsPage(): ReactElement {
                 )}
                 {group && (
                   <p className="k-t13 k-m">
-                    {`${count(picked.length, 'run')}: ${group.title.toLowerCase()}. `}
+                    {`${several(picked.length, 'run')}: ${group.title.toLowerCase()}. `}
                     <button type="button" className="k-lk blue" onClick={() => setWhy('')}>
                       Show every run
                     </button>

@@ -4,9 +4,10 @@ import type { State } from '../../components/ui/Mark'
 import { plainMessage } from '../../lib/addressed'
 import type { FlowNames } from '../../lib/addressed'
 import { JOB, isJob } from '../../lib/faces'
+import { listed, several } from '../../lib/words'
 import { at } from './runModel'
 import type { Run } from './runModel'
-import { count, fileName, isFlow, listed, stepOf, tag, took, whose } from './words'
+import { fileName, isFlow, stepOf, tag, took, whose } from './words'
 
 export type Sort = 'message' | 'step' | 'call' | 'check' | 'file'
 export interface RecordRow {
@@ -124,7 +125,7 @@ export const isShown = (r: RecordRow, show: Show): boolean => show === 'all' || 
 
 /** What the record does not hold, in words. */
 export function missingWords(d: RunDiagnostic): string {
-  if (d.timeline_total > d.timeline.length) return `Only the first ${d.timeline.length.toLocaleString('en-US')} of ${count(d.timeline_total, 'event')} are listed.`
+  if (d.timeline_total > d.timeline.length) return `Only the first ${d.timeline.length.toLocaleString('en-US')} of ${several(d.timeline_total, 'event')} are listed.`
   const holes = holesOf(d).length
-  return holes === 0 ? 'None is missing.' : `${count(holes, 'thing')} ${holes === 1 ? 'is' : 'are'} not in the record.`
+  return holes === 0 ? 'None is missing.' : `${several(holes, 'thing')} ${holes === 1 ? 'is' : 'are'} not in the record.`
 }
