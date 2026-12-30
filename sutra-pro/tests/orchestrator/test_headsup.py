@@ -47,6 +47,15 @@ def test_a_crash_of_two_hours_ago_is_a_problem_with_try_again_and_one_of_25_hour
     assert item.dept_name == "Web" and item.status == "crashed" and item.at.endswith("Z")
 
 
+def test_a_title_that_is_the_beginning_of_the_request_says_that_it_goes_on(db, clock):
+    world = World(db, clock)
+    task = put(world, 1, "web", "crashed", ended=NOW - HOUR, title="A page for our yoga class with the times")
+    world.sql("UPDATE tasks SET user_text = ? WHERE id = ?", "A page for our  yoga class with the times and a map", task)
+    assert HeadsUp(db).items(NOW)[0].title == "A page for our yoga class with the times…"
+    world.sql("UPDATE tasks SET user_text = ? WHERE id = ?", "A page for our yoga class with the times", task)
+    assert HeadsUp(db).items(NOW)[0].title == "A page for our yoga class with the times"
+
+
 def test_a_retried_crash_leaves_the_lane_and_so_does_one_the_owner_wrote_to_the_team_after(db, clock):
     world = World(db, clock)
     first = put(world, 1, "web", "crashed", ended=NOW - 3 * HOUR)

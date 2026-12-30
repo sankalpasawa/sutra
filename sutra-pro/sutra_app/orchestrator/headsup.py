@@ -106,7 +106,7 @@ class HeadsUp:
     def items(self, now: int) -> list[HeadsUpOut]:
         with self.db.read() as conn:
             rows = conn.execute(
-                "SELECT t.rowid AS seq, t.id, t.dept_id, t.title, t.status, t.outcome, t.created_at, t.started_at, t.ended_at,"
+                "SELECT t.rowid AS seq, t.id, t.dept_id, t.title, t.user_text, t.status, t.outcome, t.created_at, t.started_at, t.ended_at,"
                 " t.last_event_at, t.settings_json, o.name FROM tasks t LEFT JOIN org_nodes o ON o.id = t.dept_id"
                 f" WHERE ((t.status IN ({','.join('?' * len(_ENDED))}) AND t.ended_at >= ?) OR t.status IN ({','.join('?' * len(_WORKING))})"
                 " OR (t.status IN ('stopped','crashed') AND t.ended_at >= ? AND EXISTS (SELECT 1 FROM chat_messages m WHERE m.task_id = t.id"
@@ -169,6 +169,8 @@ class HeadsUp:
         status = r["status"]
         team = _one_line(r["name"] or r["dept_id"], 200)
         title = _one_line(r["title"], 200)
+        if title and len(" ".join(r["user_text"].split())) > len(title) and " ".join(r["user_text"].split()).startswith(title):
+            title = title[:199] + "…"                                           # the title is the request, cut at a word: a sentence that goes on says so
         outcome = _one_line(r["outcome"], 300)
         base = dict(task_id=r["id"], dept_id=r["dept_id"], dept_name=team, title=title, status=status, outcome=outcome)
         if self.nodes:
