@@ -71,15 +71,20 @@ describe('live-empty: what the server sends when there is nothing', () => {
         '/api/needs-you',
         '/api/notes',
         '/api/ops/info',
+        '/api/ops/usage?period=month&include_stub=0',
         '/api/ops/welcome',
         '/api/projects',
         '/api/recipes',
         '/api/recurring',
+        '/api/results',
         '/api/sections',
         '/api/tasks?limit=100',
+        '/api/teams/folders',
         '/api/usage?include_stub=0&newest=true&limit=50',
-        '/api/vault/library?kind=skill&offset=0&limit=12',
-        '/api/vault/library?kind=template&offset=0&limit=24',
+        '/api/vault/library?kind=skill&offset=0&limit=1',
+        '/api/vault/library?kind=skill&offset=0&limit=10',
+        '/api/vault/library?kind=template&offset=0&limit=1',
+        '/api/vault/library?kind=template&offset=0&limit=10',
         '/api/vault/tree',
         '/api/work/count',
         '/api/work/tags',
@@ -90,7 +95,7 @@ describe('live-empty: what the server sends when there is nothing', () => {
 
   it('every list is empty and every count is 0 once laid over the full set', () => {
     const t = table('empty')
-    for (const url of ['/api/departments', '/api/projects', '/api/needs-you', '/api/heads-up', '/api/work?limit=50', '/api/work/tags', '/api/recipes', '/api/recurring', '/api/atoms/log?after=0&limit=500']) {
+    for (const url of ['/api/departments', '/api/projects', '/api/needs-you', '/api/heads-up', '/api/work?limit=50', '/api/work/tags', '/api/recipes', '/api/recurring', '/api/results', '/api/atoms/log?after=0&limit=500']) {
       expect([url, t.get(url)]).toEqual([url, []])
     }
     expect(t.get('/api/sections')).toEqual({ version: 1, sections: [] })
@@ -98,10 +103,12 @@ describe('live-empty: what the server sends when there is nothing', () => {
     expect(t.get('/api/chart/notes')).toEqual({ notes: [], total: 0 })
     expect(t.get('/api/notes').notes).toEqual([])
     expect(t.get('/api/usage?include_stub=0&newest=true&limit=50')).toEqual({ rows: [], totals: { calls: 0, usd: null, tokens_in: null, tokens_out: null } })
-    expect(t.get('/api/vault/library?kind=template&offset=0&limit=24')).toMatchObject({ items: [], total: 0 })
+    expect(t.get('/api/ops/usage?period=month&include_stub=0')).toMatchObject({ totals: { calls: 0, usd: null }, days: [], atoms: [] })
+    expect(t.get('/api/teams/folders')).toEqual([])
+    expect(t.get('/api/vault/library?kind=template&offset=0&limit=10')).toMatchObject({ items: [], total: 0 })
     const tree = t.get('/api/vault/tree')
     expect([tree.departments, tree.unfiled, tree.notes, tree.transcripts, tree.library, tree.doc_rows]).toEqual([[], [], [], [], { templates: [], skills: [] }, 0])
-    expect(t.get('/api/vault/library?kind=skill&offset=0&limit=12')).toMatchObject({ items: [], total: 0 })
+    expect(t.get('/api/vault/library?kind=skill&offset=0&limit=10')).toMatchObject({ items: [], total: 0 })
     expect(t.get('/api/chats/cs_org_files/messages?after=0&limit=200').messages).toEqual([])
   })
 

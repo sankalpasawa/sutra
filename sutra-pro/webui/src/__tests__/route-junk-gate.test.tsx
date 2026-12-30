@@ -30,14 +30,19 @@ vi.mock('../three/SolarSystem', () => ({ default: () => <div data-testid="scene"
 vi.mock('../three/WorkflowScene', () => ({ default: () => <div data-testid="scene" /> }))
 vi.mock('../three/OrgChartScene', () => ({ default: () => <div data-testid="scene" /> }))
 
-/** Every screen reads these through the shell (the sidebar's teams, sections and open questions, and the sandbox). Multi-team plans
- *  were removed from the sidebar, so the shell no longer reads GET /api/projects. */
-const SHELL = ['/api/sections', '/api/departments', '/api/needs-you', '/api/engine/sandbox']
-/** A page where a chat starts also asks whether a model is set up (D685), and Settings reads the setup group. */
+/** Every screen reads these through the shell: the sidebar's sections, projects and teams, and the open questions. */
+const SHELL = ['/api/sections', '/api/departments', '/api/needs-you', '/api/projects']
+/** A page where a chat starts also asks whether a model is set up (D685), and so does the page of the models. */
 const gate = (path: string): string[] => {
   const at = path.split('?')[0]
-  return CHAT_ROUTE.test(at) || at === '/settings' ? ['/api/connectors/setup?refresh=true'] : []
+  return CHAT_ROUTE.test(at) || path === '/settings' ? ['/api/connectors/setup?refresh=true'] : []
 }
+
+/** What the index of Settings and of the logs counts and marks. */
+const INDEX = ['/api/recurring', '/api/notes', '/api/ops/doctor']
+
+/** What the Library counts on the shelves that are not open, and the first page of the one that is. */
+const shelves = (open?: 'template' | 'skill'): string[] => (['template', 'skill'] as const).map((kind) => `/api/vault/library?kind=${kind}&offset=0&limit=${kind === open ? 10 : 1}`)
 
 const REPORT = 'departments/web/runs/r1/report.md'
 const ENC_REPORT = encodeURIComponent(REPORT)
@@ -64,8 +69,10 @@ const ROUTE_URLS: RouteCase[] = [
     urls: ['/api/graph?level=chart', '/api/chart', '/api/chart/notes', '/api/chart/changes?limit=50&newest=true', '/api/chats'],
   },
   { path: '/work', heading: 'Work', shows: 'Write the menu for my cafe', urls: ['/api/work?limit=50', '/api/work/count', '/api/work/tags'] },
-  { path: '/recipes', heading: 'Recipes', shows: 'Send the weekly invoices', urls: ['/api/recipes'] },
-  { path: '/library', heading: 'Library', shows: 'Template 1', urls: ['/api/vault/library?kind=template&offset=0&limit=24'] },
+  { path: '/recipes', heading: 'Work you can start again.', shows: 'Never send a letter without a yes.', urls: ['/api/recipes', '/api/recipes?archived=1', '/api/recipes/rcp_00112233aabb'] },
+  { path: '/library', heading: 'The builders start from 120 templates.', shows: 'Template 1', urls: [...shelves('template'), '/api/results', '/api/shared-library?dept=web-design'] },
+  { path: '/library?tab=skills', heading: 'The builders have 5 skills.', shows: 'Write a letter that arrives', urls: [...shelves('skill'), '/api/results', '/api/shared-library?dept=web-design'] },
+  { path: '/library?tab=artifacts', heading: 'Everything the teams made.', shows: 'Landing page for the pilates studio', urls: [...shelves(), '/api/results', '/api/shared-library?dept=web-design'] },
   { path: '/vault', shows: 'Pick a note', urls: ['/api/vault/tree'] },
   {
     path: `/vault?note=${ENC_REPORT}`,
@@ -73,28 +80,17 @@ const ROUTE_URLS: RouteCase[] = [
     shows: /Web Design \/ Take the decisions for me \/ identity/,
     urls: ['/api/vault/tree', `/api/vault/doc?path=${ENC_REPORT}`, `/api/vault/links?path=${ENC_REPORT}`, `/api/vault/graph?scope=local&path=${ENC_REPORT}`],
   },
-  {
-    path: '/settings',
-    heading: 'Settings & logs',
-    shows: 'Settings & logs',
-    urls: [
-      '/api/connectors/status',
-      '/api/connectors/policy',
-      '/api/connectors/models',
-      '/api/connectors/workdir',
-      '/api/limits',
-      '/api/ops/attention',
-      '/api/recurring',
-      '/api/notes',
-      '/api/engine/settings',
-      '/api/appearance',
-      '/api/ops/update-setting',
-      '/api/usage?include_stub=0&newest=true&limit=50',
-      '/api/health',
-      '/api/config',
-    ],
-  },
-  { path: '/logs', heading: 'Logs & diagnostics', shows: 'the refund email is drafted', urls: ['/api/ops/info', '/api/ops/doctor', '/api/atoms/log?after=0&limit=500'] },
+  { path: '/settings', heading: 'Claude is ready.', shows: 'Who does the work', urls: [...INDEX, '/api/connectors/status', '/api/connectors/policy', '/api/connectors/models'] },
+  { path: '/settings?group=usage', shows: 'Where it went', urls: [...INDEX, '/api/limits', '/api/ops/usage?period=month&include_stub=0'] },
+  { path: '/settings?group=workdir', shows: '~/Sutra Projects/sutra-pulse', urls: [...INDEX, '/api/connectors/workdir', '/api/teams/folders'] },
+  { path: '/settings?group=notices', heading: 'You hear from Sutra when it needs you.', shows: 'Something is finished', urls: [...INDEX, '/api/ops/attention'] },
+  { path: '/settings?group=recurring', shows: 'Send the invoices', urls: INDEX },
+  { path: '/settings?group=notes', heading: 'What every team knows about you.', shows: 'Invoices go out on the first Monday.', urls: INDEX },
+  { path: '/settings?group=engine', heading: 'How the teams work.', shows: 'Money and time', urls: [...INDEX, '/api/engine/settings', '/api/engine/sandbox', '/api/health', '/api/config'] },
+  { path: '/settings?group=look', shows: 'Size of the text', urls: INDEX },
+  { path: '/settings?group=about', shows: 'Keep a safe copy', urls: [...INDEX, '/api/ops/update-setting', '/api/ops/info'] },
+  { path: '/logs?tab=health', heading: 'Everything works.', shows: 'version 3.12.7', urls: [...INDEX, '/api/ops/info'] },
+  { path: '/logs', heading: 'Every step, and whether it passed.', shows: 'the refund email is drafted', urls: [...INDEX, '/api/ops/info', '/api/atoms/log?after=0&limit=500'] },
   {
     path: '/raw',
     heading: 'Raw AI chat',
@@ -240,7 +236,7 @@ describe('the fixtures hold the shapes that failed in the field', () => {
   const messages = (LIVE_FIXTURES['/api/chats/cs_org/messages?after=0&limit=200'] as { messages: Array<{ kind: string; text: string; card?: { type: string } }> }).messages
   const needs = LIVE_FIXTURES['/api/needs-you'] as Array<{ text: string }>
   const departments = LIVE_FIXTURES['/api/departments'] as Array<{ id: string; purpose: string }>
-  const templates = LIVE_FIXTURES['/api/vault/library?kind=template&offset=0&limit=24'] as { total: number }
+  const templates = LIVE_FIXTURES['/api/vault/library?kind=template&offset=0&limit=10'] as { total: number }
 
   it('a Vault note whose filing is OBJECTS, and whose body holds a table', () => {
     expect(typeof doc.filing.department).toBe('object')
