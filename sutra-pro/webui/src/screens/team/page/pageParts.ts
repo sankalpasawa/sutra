@@ -2,7 +2,6 @@
  *  the parts the owner can ask a change to come from the page's SOURCE, read as text and parsed here with `DOMParser`: a detached, inert
  *  document (no script runs, no image loads, no frame opens). Nothing of it is ever inserted into the app's DOM: a part is a title string and
  *  a kind, drawn by React as text. */
-import type { StudioPart } from '../../../api/teamRun'
 
 export type LandmarkKind = 'header' | 'nav' | 'main' | 'section' | 'footer' | 'h1' | 'h2'
 
@@ -95,6 +94,3 @@ export function parsePageParts(source: string): PageLandmark[] {
 export const changeDraft = (title: string): string => `On the ${title}: `
 /** The same for the page as a whole, when no part is named. */
 export const WHOLE_PAGE_DRAFT = 'On the page: '
-
-/** The plan's parts that build the page, in plan order: the studio's parts of the `site` document. */
-export const pageSections = (parts: readonly StudioPart[]): StudioPart[] => parts.filter((p) => p.doc === 'site')

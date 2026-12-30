@@ -1,8 +1,7 @@
 /** The parts of a page, read from its source (pure), and the width a page is drawn at (pure). */
 import { describe, expect, it } from 'vitest'
 import { deviceFit } from '../components/ui/PageFrame'
-import { changeDraft, MAX_PARTS, pageSections, parsePageParts, WHOLE_PAGE_DRAFT } from '../screens/team/page/pageParts'
-import type { StudioPart } from '../api/teamRun'
+import { changeDraft, MAX_PARTS, parsePageParts, WHOLE_PAGE_DRAFT } from '../screens/team/page/pageParts'
 
 const titles = (html: string): string[] => parsePageParts(html).map((p) => `${p.kind}:${p.title}`)
 
@@ -55,13 +54,6 @@ describe('the drafts', () => {
   it('start the sentence and stop at the colon, for a part and for the whole page', () => {
     expect(changeDraft('Hours and map')).toBe('On the Hours and map: ')
     expect(WHOLE_PAGE_DRAFT).toBe('On the page: ')
-  })
-})
-
-describe('pageSections', () => {
-  it('keeps the parts of the site document, in plan order', () => {
-    const p = (sec: string, doc: string): StudioPart => ({ sec, name: sec, doc, kind: 'developer', person: 'dev', st: 'next', fixing: false, fixes: 0, workflows: [] }) as StudioPart
-    expect(pageSections([p('a', 'site'), p('b', 'prd'), p('c', 'site')]).map((x) => x.sec)).toEqual(['a', 'c'])
   })
 })
 

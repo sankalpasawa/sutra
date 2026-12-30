@@ -18,47 +18,7 @@ const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 
-/* ---------------- the five people ---------------- */
-
-export type PersonKey = 'asha' | 'mira' | 'kabir' | 'dev' | 'nora'
-export const PERSON_KEYS: readonly PersonKey[] = ['asha', 'mira', 'kabir', 'dev', 'nora']
-export const isPersonKey = (v: unknown): v is PersonKey => typeof v === 'string' && (PERSON_KEYS as readonly string[]).includes(v)
-
 /* ---------------- the wire, mapped ---------------- */
-
-/** One part of the plan (j2_studio.parts): one per section of the output. `st`: doing, done, ask, bad, fix (a fix is coming), next. */
-export type PartState = 'doing' | 'done' | 'ask' | 'bad' | 'fix' | 'next'
-const PART_STATES: readonly string[] = ['doing', 'done', 'ask', 'bad', 'fix', 'next']
-
-export interface StudioPart {
-  sec: string
-  name: string
-  /** The document it belongs to (prd, hld, lld, site, ...), '' when none. */
-  doc: string
-  kind: string
-  person: PersonKey
-  st: PartState
-  fixing: boolean
-  fixes: number
-  workflows: string[]
-  /** Done and not flagged by code: the one boolean the server decides "finished" with (`settled`, D614), so a flag added there needs no edit here. Absent in an older run: `isSettled` then reads the two flags below. */
-  settled?: boolean
-  /** Built (the engine's status stays done) but waiting for its real run on the Requester's own files: no passing real run yet (`awaiting_real_run`, D597). Absent in an older run. */
-  awaitingRealRun?: boolean
-  /** Built, but its last checks did not pass (`checks_failed`, D598): the engine's status stays done. Absent in an older run. */
-  checksFailed?: boolean
-}
-
-/** One line of the team stream (j2_studio.stream): a person (`who`) or a backstage role, and what they did. */
-export interface StreamLine {
-  id: string
-  t: string
-  who: PersonKey | ''
-  role: string
-  text: string
-  /** False on the line of a build that is not a clean finish (its checks failed, or it waits for its real run): no tick beside it (`settled`, D614). */
-  settled: boolean
-}
 
 /** One row of the run's chat (the part the page reads: who spoke, the words, and the flags the phase rules use). */
 export interface ChatRow {
@@ -136,11 +96,8 @@ export interface TeamState {
   step: number
   /** The saved run's name when the page shows a saved run, else ''. */
   saved: string
-  siteName: string
-  outputLabel: string
   /** The page type the run builds (`page` of the snapshot: its output, else one of its stages), '' when it builds no page. */
   page: string
-  docset: string[]
   doc: boolean
   docsetFiles: DocFile[]
   files: string[]
@@ -148,8 +105,6 @@ export interface TeamState {
   outcome: string
   error: string
   paused: PausedAsk | null
-  parts: StudioPart[]
-  stream: StreamLine[]
   partsDone: number
   partsTotal: number
   live: LiveAgent[]
@@ -174,37 +129,6 @@ export interface TeamState {
   audits: Array<{ open: number; of: number }>
   /** How many of them each review did not let pass, by the round of the plan that it looked at. */
   sentBack: ReadonlyMap<number, number>
-}
-
-export function mapPart(raw: unknown): StudioPart | null {
-  if (!isObj(raw) || !str(raw.sec)) return null
-  const st = str(raw.st)
-  return {
-    sec: str(raw.sec),
-    name: str(raw.name) || 'A part',
-    doc: str(raw.doc),
-    kind: str(raw.kind),
-    person: isPersonKey(raw.person) ? raw.person : 'mira',
-    st: (PART_STATES.includes(st) ? st : 'next') as PartState,
-    fixing: raw.fixing === true,
-    fixes: num(raw.fixes),
-    workflows: list(raw.workflows).map(str).filter(Boolean),
-    ...(typeof raw.settled === 'boolean' ? { settled: raw.settled } : {}),
-    ...(raw.awaiting_real_run === true ? { awaitingRealRun: true } : {}),
-    ...(raw.checks_failed === true ? { checksFailed: true } : {}),
-  }
-}
-
-export function mapStream(raw: unknown): StreamLine | null {
-  if (!isObj(raw) || !str(raw.text)) return null
-  return {
-    id: raw.id === null || raw.id === undefined ? '' : String(raw.id),
-    t: str(raw.t),
-    who: isPersonKey(raw.who) ? raw.who : '',
-    role: str(raw.role),
-    text: str(raw.text),
-    settled: raw.settled !== false,
-  }
 }
 
 export function mapChatRow(raw: unknown): ChatRow | null {
@@ -263,15 +187,11 @@ export function mapTeamState(raw: unknown): TeamState {
   const studio = isObj(r.studio) ? r.studio : {}
   const goal = isObj(r.goal) ? r.goal : {}
   const live = isObj(r.live) ? r.live : {}
-  const parts = list(studio.parts).map(mapPart).filter((p): p is StudioPart => p !== null)
   return {
     status: str(r.status),
     step: num(r.step),
     saved: str(r.saved),
-    siteName: str(goal.site_name),
-    outputLabel: str(r.output_label),
     page: str(r.page),
-    docset: list(r.docset).map(str).filter(Boolean),
     doc: !!r.doc,
     docsetFiles: list(r.docset_files).map(mapDocFile).filter((d): d is DocFile => d !== null),
     files: list(r.files).map(str).filter(Boolean),
@@ -279,8 +199,6 @@ export function mapTeamState(raw: unknown): TeamState {
     outcome: str(r.outcome),
     error: str(r.error),
     paused: mapPaused(r.paused),
-    parts,
-    stream: list(studio.stream).map(mapStream).filter((s): s is StreamLine => s !== null),
     partsDone: num(studio.done),
     partsTotal: num(studio.total),
     // nobody is at work in a run that does not run: what an agent was at when it stopped stays in the record
