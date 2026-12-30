@@ -4,7 +4,7 @@ import type { Cam } from './camera'
 import { within } from './pack'
 import type { Placed, Placement } from './pack'
 import type { Ink, Shapes } from './shapes'
-import { linesIn, wide } from './text'
+import { setName, wide } from './text'
 
 /** What is drawn at which size. A circle is a dot from afar, a mark a little nearer, and up close it has its name, its state and its files.
  *  Pure: from the circles in their places and a camera to a list of shapes for the canvas and a list of words for the page over it. */
@@ -198,7 +198,7 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
   const hole = holeOf(at)
   const heart = (n: Placed, x: number, y: number, F: number, a: number): void => {
     const alone = n.kids.length === 0
-    const room = alone ? 1 : smooth(44, 50, hole * cam.k) * smooth(150, 180, F)
+    const room = alone ? 1 : n.kids[0]!.crowded ? 0 : smooth(44, 50, hole * cam.k) * smooth(150, 180, F)
     const o = a * room * (1 - smooth(fit * 1.06, fit * 1.34, F))
     if (o > 0.02) out.heart = { x, y, o, alone }
   }
@@ -232,9 +232,9 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
     const o = near * t * mine
     if (near * t < 0.02) return
     if (o > 0.5) said.add(c.id)
-    const size = 12 + smooth(33, 37, F) + smooth(46, 64, F), lh = size + 4
+    const large = 12 + smooth(33, 37, F) + smooth(46, 64, F)
     const sits = s === 'ask' && F >= 60 ? (F >= 75 ? 36 : 30) : 0
-    const lines = linesIn(c.name, F, size, lh, sits ? 2 : F < 40 ? 3 : 4)
+    const { size, lines } = setName(c.name, F, large, sits ? 2 : F < 40 ? 3 : 4)
     const small = F < 74 && lines.length > 2 // a long name takes the room of the two small lines
     const roomy = v.plan && lines.length === 1 && F > 38 // nothing else stands in a circle of a plan
     const tagO = c.tag === '' || small ? 0 : roomy ? 1 : smooth(56, 60, F)

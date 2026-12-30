@@ -6,6 +6,7 @@ import { Mark, SAYS } from '../../components/ui/Mark'
 import { sayCircle } from './circle'
 import type { FilesAt, InName, RimName, SignAt } from './picture'
 import type { Stage } from './stage'
+import { lineOf } from './text'
 
 const at = (x: number, y: number, more?: CSSProperties): CSSProperties => ({ transform: `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) translate(-50%, -50%)`, ...more })
 
@@ -23,7 +24,7 @@ function Inside({ n }: { n: InName }): ReactElement {
         </span>
       )}
       {n.lines.map((l, i) => (
-        <b key={i} style={{ fontSize: n.size, lineHeight: `${n.size + 4}px` }}>
+        <b key={i} style={{ fontSize: n.size, lineHeight: `${lineOf(n.size)}px` }}>
           {l}
         </b>
       ))}

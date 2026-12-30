@@ -13,7 +13,10 @@ function penOf(): CanvasRenderingContext2D | null {
   return pen
 }
 /** The font was still on its way: what was measured before is measured again. */
-export const forgetWidths = (): void => known.clear()
+export function forgetWidths(): void {
+  known.clear()
+  set.clear()
+}
 
 /** The width of a text in pixels. Without a canvas to measure on it is about right. */
 export function wide(text: string, size: number, weight: 400 | 500 | 600 = 600): number {
@@ -36,45 +39,74 @@ export function cut(text: string, width: number, size: number, weight: 400 | 500
   return `${text.slice(0, n).trimEnd()}…`
 }
 
-function wrap(words: readonly string[], width: number, size: number): string[] {
+export interface SetName {
+  size: number
+  lines: string[]
+}
+/** Names are never set smaller than this. */
+const SMALLEST = 11
+/** The height of a line of this size. */
+export const lineOf = (size: number): number => size + (size < 12 ? 3 : 4)
+
+/** The parts a name may be broken into: at its spaces, and after a hyphen, an underscore or a slash inside a word. */
+const partsOf = (name: string): string[] => name.split(/(?<=\s)|(?<=[^\s-][-_/])(?=[^\s])/).filter((p) => p.trim())
+
+/** How wide each of `n` lines may be in a circle of radius `F`. */
+function chords(F: number, n: number, lh: number): number[] {
+  return Array.from({ length: n }, (_, i) => {
+    const y = Math.max(Math.abs(i - n / 2), Math.abs(i + 1 - n / 2)) * lh
+    return 2 * Math.sqrt(Math.max(1, F * F - y * y)) - (F < 45 ? 6 : 8)
+  })
+}
+/** The parts on lines, each as full as it can be. More lines than `widths` has are as wide as the last one. */
+function wrap(parts: readonly string[], widths: readonly number[], size: number): string[] {
   const out: string[] = []
   let line = ''
-  for (const w of words) {
-    const t = line ? `${line} ${w}` : w
-    if (line && wide(t, size) > width) {
-      out.push(line)
-      line = w
-    } else line = t
+  for (const p of parts) {
+    if (line && wide((line + p).trimEnd(), size) > widths[Math.min(out.length, widths.length - 1)]!) {
+      out.push(line.trimEnd())
+      line = p
+    } else line += p
   }
-  return line ? [...out, line] : out
+  return line ? [...out, line.trimEnd()] : out
 }
 
-const set = new Map<string, string[]>()
-/** A name on as few lines as the circle of radius `F` asks for, the lines as even as they can be: "Who may / do it", not "Who may do / it".
- *  What does not fit on `most` lines ends with a dot-dot-dot. */
-export function linesIn(name: string, F: number, size: number, lh: number, most: number): string[] {
+/** A name that does not fit at the smallest size either: on as many lines as leave the fewest of them cut, and the most of it to read. */
+function shortened(parts: readonly string[], F: number, most: number): SetName {
+  let best: string[] = [], cuts = Infinity, shown = 0
+  for (let n = 1; n <= most; n++) {
+    const widths = chords(F, n, lineOf(SMALLEST)), all = wrap(parts, widths, SMALLEST)
+    const whole = all.length > n ? [...all.slice(0, n - 1), all.slice(n - 1).join(' ')] : all
+    const lines = whole.map((l, i) => cut(l, widths[i]!, SMALLEST))
+    const c = lines.filter((l, i) => l !== whole[i]).length, long = lines.join('').length
+    if (c < cuts || (c === cuts && long > shown)) [best, cuts, shown] = [lines, c, long]
+  }
+  return { size: SMALLEST, lines: best }
+}
+
+const set = new Map<string, SetName>()
+/** A name on as few lines as the circle of radius `F` asks for, the lines as even as they can be: "Who may / do it", not "Who may do / it". Rather
+ *  than cut a word it is set a little smaller; what still does not fit on `most` lines ends with a dot-dot-dot. */
+export function setName(name: string, F: number, size: number, most: number): SetName {
   const key = `${name}|${Math.round(F * 2)}|${size.toFixed(1)}|${most}`
   const had = set.get(key)
   if (had) return had
-  const words = name.split(/\s+/).filter(Boolean)
-  const room = (n: number): number => 2 * Math.sqrt(Math.max(1, F * F - ((n * lh) / 2) ** 2)) - 8
-  const fits = (lines: readonly string[], width: number): boolean => lines.every((l) => wide(l, size) <= width)
-  let best: string[] | null = null
-  for (let n = 1; n <= most && !best; n++) {
-    const lines = wrap(words, room(n), size)
-    if (lines.length > n || !fits(lines, room(n))) continue
-    best = lines
-    for (let w = room(n) - 4; lines.length > 1 && w > 20; w -= 4) {
-      const even = wrap(words, w, size)
-      if (even.length > lines.length || !fits(even, w)) break
-      best = even
+  const parts = partsOf(name)
+  const fits = (lines: readonly string[], widths: readonly number[], s: number): boolean => lines.length <= widths.length && lines.every((l, i) => wide(l, s) <= widths[i]!)
+  let best: SetName | null = null
+  for (let s = size; s >= SMALLEST && !best; s = s > SMALLEST ? Math.max(SMALLEST, s - 1) : 0)
+    for (let n = 1; n <= most && !best; n++) {
+      const widths = chords(F, n, lineOf(s))
+      let lines = wrap(parts, widths, s)
+      if (!fits(lines, widths, s)) continue
+      for (let part = 0.95; lines.length > 1 && part > 0.3; part -= 0.05) {
+        const narrower = widths.map((w) => w * part), even = wrap(parts, narrower, s)
+        if (even.length > lines.length || !fits(even, narrower, s)) break
+        lines = even
+      }
+      best = { size: s, lines }
     }
-  }
-  if (!best) {
-    const all = wrap(words, room(most), size), kept = all.slice(0, most)
-    if (all.length > most) kept[most - 1] = `${kept[most - 1]} ${all.slice(most).join(' ')}`
-    best = kept.map((l) => cut(l, room(most), size))
-  }
+  best ??= shortened(parts, F, most)
   if (set.size > 4000) set.clear()
   set.set(key, best)
   return best
