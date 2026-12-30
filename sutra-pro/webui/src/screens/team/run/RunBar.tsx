@@ -76,14 +76,17 @@ function MainAction(): ReactElement | null {
 
 /** The bar over a run: where you are, how it stands, its views, and the one thing to do. `off`: nothing has run, so there is nothing to look at yet. */
 export function RunBar({ tabs, off }: { tabs: readonly RunTab[]; off?: boolean }): ReactElement {
-  const { name, standing, view, go } = useRun()
+  const { name, standing, view, nest, go } = useRun()
+  // while the first workflow is still to be planned the other views have nothing to show
+  const early = standing.kind === 'working' && nest !== null && nest.root.kids.length === 0 && view.tab === 'map'
+  const why = (key: RunTab): string => (off ? 'Nothing has run here yet' : early && key !== 'map' ? 'The plan is still to be made' : '')
   const [naming, setNaming] = useState(false)
   return (
     <TopBar
       crumbs={[{ label: 'All projects', to: '/work' }]}
       title={naming ? <RenameProject onDone={() => setNaming(false)} /> : name}
       badge={<StateBadge state={standing.badge}>{standing.word}</StateBadge>}
-      tabs={<Tabs label="What the middle shows" items={tabs.map((key) => ({ key, ...TABS[key], ...(off ? { off: 'Nothing has run here yet' } : {}) }))} on={off ? null : view.tab} onPick={(tab) => go({ tab })} />}
+      tabs={<Tabs label="What the middle shows" items={tabs.map((key) => ({ key, ...TABS[key], ...(why(key) ? { off: why(key) } : {}) }))} on={off ? null : view.tab} onPick={(tab) => go({ tab })} />}
       actions={
         <>
           <MainAction />

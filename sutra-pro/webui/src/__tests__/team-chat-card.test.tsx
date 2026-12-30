@@ -179,6 +179,8 @@ describe('what the record of the run knows better than the chat', () => {
     expect(first).toHaveTextContent('You answered: “$35”')
     const second = screen.getByText('Double the budget?').closest('[data-mid]') as HTMLElement
     expect(within(second).getByRole('img', { name: 'taken' }).closest('li')).toHaveTextContent('Stop here')
+    // a choice that nobody took is a line of words, with no empty ring that could be pressed
+    expect([...second.querySelectorAll('li')].map((l) => l.querySelectorAll('svg').length)).toEqual([0, 1])
   })
   it('a run that broke off says what stopped it, once, and offers no press that does nothing', async () => {
     const broke = (id: number, task: string) => wire({ id, session_id: SID, role: 'system', who: 'sutra', kind: 'error', text: 'Something went wrong. Try again.', task_id: task })

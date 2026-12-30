@@ -22,7 +22,7 @@ export function FaultCard({ node, folded }: { node: NestNode; folded: boolean })
   const wrong = read.status === 'ready' ? (read.data?.checks ?? []).filter((c) => c.met === false) : []
   const more = wrong.length - NAMED
   return (
-    <Card label={fullName(node)} folded={folded} sign={<Face kind="builder" size={40} no={no} state="work" />} title={<Wf tag={node.tag} name={node.name} />} sub={`${no ? `Builder ${no}` : 'A builder'} is fixing it.`}>
+    <Card label={fullName(node)} folded={folded} sign={<Face kind="builder" size={28} no={no} state="work" />} title={<Wf tag={node.tag} name={node.name} />} sub={`${no ? `Builder ${no}` : 'A builder'} is fixing it.`}>
       <ul className="rm-list">
         {wrong.slice(0, NAMED).map((c) => (
           <li key={c.text}>

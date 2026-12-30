@@ -40,7 +40,7 @@ const MONEY: readonly string[] = ['ruling_budget', 'limit']
 export const isSend = (s: TeamState): boolean => s.paused !== null && SEND.includes(s.paused.kind)
 const signedOut = (s: TeamState): boolean => SIGNED_OUT.test(`${s.error} ${s.outcome}`)
 
-const several = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`
+const several = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
 const builders = (n: number): string => `${several(n, 'builder')} ${n === 1 ? 'is' : 'are'} at work.`
 const money = (n: number): string => `$${Number.isInteger(n) ? n : n.toFixed(2)}`
 /** "claude" as the program is called. */
@@ -58,11 +58,12 @@ export function standingOf(f: Facts): Standing {
   const total = nest?.root.total ?? 0, done = nest?.root.done ?? 0
   const built = total ? `${done} of ${several(total, 'workflow')} built.` : ''
   const ended = state.saved ? day(lastMoment(state, chat)) : '', on = ended === 'today' || ended === 'yesterday' ? ended : `on ${ended}`
-  const safe = state.saved ? `${built}${ended ? ` It ended ${on}.` : ''}`.trim() : total ? `${done} of ${several(total, 'workflow')} ${done === 1 || total === 1 ? 'is' : 'are'} built and safe.` : 'Nothing is lost.'
+  const safe = state.saved ? `${built}${ended ? ` It ended ${on}.` : ''}`.trim() : !total ? 'Nothing is lost.' : done === 0 ? 'Nothing is built yet.' : `${done} of ${several(total, 'workflow')} ${done === 1 || total === 1 ? 'is' : 'are'} built and safe.`
   const further = (words: string): string => (state.saved ? safe : `${safe} ${words}`)
   const doing = state.step <= 1 ? 0 : state.step <= 5 ? 1 : state.step === 6 ? 2 : 3
   // Build is behind the run only when every workflow that counts is built; a run that stands still stands at the first step that is not done
-  const step = total === 0 ? (nest ? doing : Math.min(doing, 2)) : done < total ? (doing < 2 && (isRunning(state) || done === 0) ? doing : 2) : isRunning(state) ? doing : 3
+  // the question before a send comes when all of it was tried and checked: only the sending is left
+  const step = isSend(state) ? 3 : total === 0 ? (nest ? doing : Math.min(doing, 2)) : done < total ? (doing < 2 && (isRunning(state) || done === 0) ? doing : 2) : isRunning(state) ? doing : 3
   const at = (kind: Kind, badge: State, word: string, h1: string, sub: string, now = step): Standing => ({ kind, badge, word: state.saved ? 'Earlier run' : word, h1, sub, step: now })
 
   if (isReady(state)) {
@@ -91,10 +92,11 @@ export function standingOf(f: Facts): Standing {
   const question = questionOf(state, chat, asks)
   if (question) {
     if (state.paused && MONEY.includes(state.paused.kind) && state.usd?.limit) return at('asks', 'ask', 'Needs you', budgetLine(state), `${built} Nothing goes on until you answer.`.trim())
-    return at('asks', 'ask', 'Needs you', question.length <= 90 && !question.includes('\n') ? question : 'The team has a question for you.', isSend(state) ? 'The practice run sent nothing. This is what goes out.' : `${built} It goes on when you have answered.`.trim(), step)
+    if (isSend(state)) return at('asks', 'ask', 'Needs you', 'The messages are ready to go out.', 'The practice run sent nothing. Nothing goes out until you answer.')
+    return at('asks', 'ask', 'Needs you', question.length <= 90 && !question.includes('\n') ? question : 'The team has a question for you.', `${built} It goes on when you have answered.`.trim())
   }
   // the program of the run is gone: its task knows whether you stopped it, and of a saved run its last words do
-  if (state.saved ? /^Stopped: stopped on request/.test(state.outcome) : f.dept.last_status === 'stopped') return at('stopped', 'stop', 'Stopped', 'You stopped it.', total ? further(total > done ? `${total - done === 1 ? 'The other one waits' : `The other ${total - done} wait`} until you go on.` : '').trim() : state.saved ? safe : 'It waits until you go on.')
+  if (state.saved ? /^Stopped: stopped on request/.test(state.outcome) : f.dept.last_status === 'stopped') return at('stopped', 'stop', 'Stopped', 'You stopped it.', total ? further(total > done && done > 0 ? `${total - done === 1 ? 'The other one waits' : `The other ${total - done} wait`} until you go on.` : '').trim() : state.saved ? safe : 'It waits until you go on.')
   if (state.error || /^(Crashed|Stopped)/.test(state.outcome)) return at('crashed', 'bad', 'Stopped', 'Something went wrong, and it stopped.', further('You can go on from there.'))
   return at('idle', 'next', 'Not at work', state.saved ? `${name} ended here.` : 'Nothing is running.', state.saved ? safe : built)
 }
@@ -105,7 +107,8 @@ function stoppedOn(state: TeamState, chat: readonly ChatRow[], why: string): str
   return d === '' || d === 'today' ? why : `It stopped ${d === 'yesterday' ? d : `on ${d}`}: ${why}`
 }
 
-const budgetLine = (s: TeamState): string => (s.usd?.limit ? `The budget of ${money(s.usd.limit)} is used.` : 'The budget is used.')
+/** The engine also stops when what is left does not pay for the next step. */
+const budgetLine = ({ usd }: TeamState): string => `The budget${usd?.limit ? ` of ${money(usd.limit)}` : ''} is ${usd?.limit && usd.limit - usd.used >= 0.01 ? 'almost ' : ''}used.`
 
 /** The checks of every workflow that still counts, added up. */
 export function checksIn(nest: Nest, node: NestNode = nest.root): { passed: number; run: number } {

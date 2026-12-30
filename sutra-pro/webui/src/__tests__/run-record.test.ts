@@ -196,6 +196,15 @@ describe('how a run stands', () => {
 
   it('a stopped run says what is safe and what waits; the counts are those of the circles', () => {
     expect(standingOf(facts({ state: st({ status: 'waiting', step: 6 }), dept: { last_status: 'stopped' } as Facts['dept'], nest: four(3) })).sub).toBe('3 of 4 workflows are built and safe. The other one waits until you go on.')
+    expect(standingOf(facts({ state: st({ status: 'waiting', step: 6 }), dept: { last_status: 'stopped' } as Facts['dept'], nest: four(0) })).sub).toBe('Nothing is built yet.')
+  })
+  it('a budget is used when nothing is left of it, and else almost', () => {
+    const of = (used: number): string => standingOf(facts({ state: { ...st({ status: 'waiting', outcome: 'Stopped: budget reached' }), usd: { used, limit: 60 } } as TeamState })).h1
+    expect([of(60.2), of(60), of(59.13)]).toEqual(['The budget of $60 is used.', 'The budget of $60 is used.', 'The budget of $60 is almost used.'])
+  })
+  it('before a send only the sending is left: the run stands at "Check"', () => {
+    const state = st({ status: 'waiting', step: 6, paused: { kind: 'send_approval', questions: ['May I send 14 reminders now?'] } })
+    expect(standingOf(facts({ state, nest: four(3) }))).toMatchObject({ kind: 'asks', step: 3, h1: 'The messages are ready to go out.' })
   })
   it.each([
     ['checking with work left to build', 8, 3, 'waiting', 2],
@@ -264,7 +273,7 @@ describe('how a run stands', () => {
 describe('what comes next', () => {
   it('is what reads only work that is built, being built or being fixed', () => {
     const waiting = (id: string, ...reads: string[]): MapWorkflow => flow(id, { status: 'registered', checks: { passed: 0, run: 0 }, reads })
-    const nest = nestOf([flow('W-1'), flow('W-2', { checks: { passed: 1, run: 3 } }), flow('W-3', { status: 'running' }), waiting('W-4', 'W-1', 'W-2', 'W-3'), waiting('W-5', 'W-4'), waiting('W-6')], ['W-2', 'W-3'])
+    const nest = nestOf([flow('W-1'), flow('W-2', { checks: { passed: 1, run: 3 } }), flow('W-3', { status: 'running' }), waiting('W-4', 'W-1', 'W-2', 'W-3'), waiting('W-5', 'W-4'), waiting('W-6'), flow('W-7', { status: 'failed', unbuilt: true, checks: { passed: 0, run: 0 } })], ['W-2', 'W-3'])
     expect(upNext(nest).map((n) => n.id)).toEqual(['W-4', 'W-6'])
   })
 })
@@ -279,8 +288,10 @@ describe('the plan as rows', () => {
     expect(rowsOf(nest, { open: new Set(), pick: 'all', find: 'no such thing' })).toEqual([])
   })
   it('opens the way to the workflow that is shown at the right', () => {
-    expect([...firstOpen(nest, new Map(), 'W-3')]).toContain('W-3')
-    expect(firstOpen(nest, new Map()).size).toBe(0) // the one at work lies in no circle: nothing has to be opened
+    const large = nestOf([...Array.from({ length: 14 }, (_, i) => flow(`W-${i + 10}`)), flow('W-1'), flow('W-2', { status: 'superseded' }), flow('W-2-1', { revises: 'W-2' }), flow('W-3', { status: 'registered' })], ['W-3'])
+    expect([...firstOpen(large, new Map(), 'W-3')]).toContain('W-3')
+    expect(firstOpen(large, new Map()).size).toBe(0) // the one at work lies in no circle: nothing has to be opened
+    expect(firstOpen(nest, new Map()).size).toBe(nest.byId.size) // a small plan fits on one screen: all of it stands open
   })
 })
 

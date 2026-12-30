@@ -125,6 +125,44 @@ describe('the Map tab', () => {
     expect(go).toHaveBeenCalledTimes(calls + 1)
   })
 
+  /** jsdom has no fingers: an event with the fields that the page reads. */
+  const pointer = (type: string, x: number, y: number, { buttons = 1, ...finger }: { buttons?: number; pointerId?: number; pointerType?: string }): void => {
+    const e = Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons }), { pointerId: 1, pointerType: 'mouse', ...finger })
+    fireEvent(screen.getByRole('group', { name: /^The run as circles/ }), e)
+  }
+  const at = (name: RegExp): number[] => (circle(name).style.transform.match(/-?[\d.]+/g) ?? []).slice(0, 2).map(Number)
+  const settled = (): Promise<void> => act(async () => void (await new Promise((r) => setTimeout(r, 40))))
+
+  it('two fingers make the picture larger and smaller, and the second one moves nothing by itself', async () => {
+    await open()
+    const apart = (): number => Math.abs(at(/^W1 Rates/)[1]! - at(/^W4 Part 4/)[1]!), one = { pointerId: 1, pointerType: 'touch' }, two = { pointerId: 2, pointerType: 'touch' }
+    const before = apart(), place = at(/^W1 Rates/)
+    pointer('pointerdown', 300, 250, one)
+    pointer('pointerdown', 500, 250, two)
+    pointer('pointermove', 500, 250, two)
+    await settled()
+    expect(at(/^W1 Rates/)).toEqual(place)
+    pointer('pointermove', 260, 250, one)
+    pointer('pointermove', 540, 250, two)
+    await settled()
+    expect(apart() / before).toBeCloseTo(1.4, 1)
+    pointer('pointerup', 540, 250, two)
+    pointer('pointermove', 360, 250, one)
+    pointer('pointerup', 360, 250, one)
+    await settled()
+    expect(apart() / before).toBeCloseTo(1.4, 1)
+    expect(go).not.toHaveBeenCalled()
+  })
+
+  it('a pull whose button was let go outside of the picture has ended', async () => {
+    await open()
+    const place = at(/^W1 Rates/)
+    pointer('pointerdown', 300, 250, {})
+    pointer('pointermove', 380, 330, { buttons: 0 })
+    await settled()
+    expect(at(/^W1 Rates/)).toEqual(place)
+  })
+
   it('the arrow keys go from circle to circle', async () => {
     await open()
     const first = circle(/^W1 Rates/)

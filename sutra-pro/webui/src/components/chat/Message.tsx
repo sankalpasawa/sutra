@@ -103,7 +103,8 @@ const Question = ({ asked, flows }: { asked: Asked; flows?: FlowNames }): ReactE
     {asked.options.length > 0 && <ul className="ch-opts" aria-label="The choices">
       {asked.options.map((o, i) => (
         <li key={i} className={i === asked.taken ? 'on' : undefined}>
-          <Mark state={i === asked.taken ? 'done' : 'next'} size={15} label={i === asked.taken ? 'taken' : ''} />
+          {/* no empty ring beside the others: it would look like something to press */}
+          {i === asked.taken ? <Mark state="done" size={15} label="taken" /> : <i className="ch-opt" aria-hidden="true" />}
           <span className="k-gr k-wrap">
             {o.label}
             {o.note && <span className="ask-note">{o.note}</span>}

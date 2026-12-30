@@ -32,6 +32,7 @@
 .ch-opts li { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 18px; color: var(--muted); }
 .ch-opts li.on { color: var(--fg); }
 .ch-opt { flex: none; width: 4px; height: 4px; margin: 7px 5.5px 0; border-radius: 50%; background: var(--idle); }
+.ch-opt { flex: none; width: 4px; height: 4px; margin: 7px 5.5px 0; border-radius: 50%; background: var(--idle); }
 .ch-opts .ask-note { display: block; font-size: 12px; line-height: 16px; color: var(--muted); }
 .ch-tools { display: flex; flex-direction: column; gap: 4px; }
 [data-mid][aria-current] { border-radius: var(--radius); outline: 2px solid var(--primary); outline-offset: 6px; }

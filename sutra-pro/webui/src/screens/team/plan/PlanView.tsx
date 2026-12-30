@@ -10,14 +10,12 @@ import { Wf } from '../../../components/ui/lists'
 import { howLong } from '../../../lib/when'
 import { useRun } from '../RunContext'
 import type { Nest } from '../map/nest'
+import { count, wordOf } from '../map/words'
 import type { Hand } from '../run/hands'
 import { checksIn } from '../run/standing'
-import { PICKS, countsOf, firstOpen, rowsOf } from './planRows'
+import { PICKS, SMALL, countsOf, firstOpen, rowsOf } from './planRows'
 import type { Pick, PlanRow } from './planRows'
 import { sideBySide } from './sideBySide'
-
-/** With this many workflows the list fits on one screen, and needs no states to choose from. */
-const SMALL = 14
 
 /** The plan as one list: every workflow in the circle it lies in, who has it, how far it is, and what it took. */
 export function PlanView(): ReactElement {
@@ -76,11 +74,11 @@ function Plan({ nest }: { nest: Nest }): ReactElement {
         <div className="k-tr th" role="row">
           <div role="columnheader">Workflow</div>
           <div role="columnheader">Who</div>
-          <div role="columnheader">{split ? 'Built' : 'Time and cost'}</div>
+          <div role="columnheader">{split ? 'Built, time and cost' : 'Time and cost'}</div>
           <div role="columnheader" className="r">Checks</div>
         </div>
         {rows.map((r) => (
-          <Line key={r.node.id} row={r} nest={nest} hand={hands.get(r.node.flow?.id ?? '')} on={r.node.id === shown} onPress={() => (r.open === null ? go({ side: 'workflow', of: r.node.id }) : turn(r.node.id))} />
+          <Line key={r.node.id} row={r} nest={nest} hands={hands} on={r.node.id === shown} onPress={() => (r.open === null ? go({ side: 'workflow', of: r.node.id }) : turn(r.node.id))} />
         ))}
       </div>
       {rows.length === 0 && <Nothing title="No workflow fits" text="Try another word, or look at all of them." />}
@@ -89,9 +87,9 @@ function Plan({ nest }: { nest: Nest }): ReactElement {
   )
 }
 
-function Line({ row: { node, level, open }, nest, hand, on, onPress }: { row: PlanRow; nest: Nest; hand: Hand | undefined; on: boolean; onPress: () => void }): ReactElement {
+function Line({ row: { node, level, open }, nest, hands, on, onPress }: { row: PlanRow; nest: Nest; hands: ReadonlyMap<string, Hand>; on: boolean; onPress: () => void }): ReactElement {
   const checks = checksIn(nest, node), failed = checks.run - checks.passed, bad = failed > 0 && node.state === 'bad'
-  const one = open === null
+  const one = open === null, hand = hands.get(node.flow?.id ?? '')
   const press = (e: MouseEvent<HTMLElement>): void => {
     if (!(e.target as HTMLElement).closest('button')) onPress()
   }
@@ -100,7 +98,7 @@ function Line({ row: { node, level, open }, nest, hand, on, onPress }: { row: Pl
       <div role="cell">
         <button type="button" className="k-lk run-plan-name" style={{ paddingLeft: level * 26 }} aria-expanded={open ?? undefined} onClick={onPress}>
           <span className="run-turn">{!one && <Icon name={open ? 'down' : 'right'} size={14} />}</span>
-          <Mark state={node.state} size={15} label={SAYS[node.state]} />
+          <Mark state={node.state} size={15} label={one ? wordOf(node, hands) : SAYS[node.state]} />
           <span className="k-ell k-b5">
             <Wf tag={node.tag} name={node.name} />
           </span>
@@ -113,7 +111,7 @@ function Line({ row: { node, level, open }, nest, hand, on, onPress }: { row: Pl
         ) : (
           <span className="k-row run-built">
             <Meter value={node.done} total={node.total} width={84} {...(node.total > 0 && node.done === node.total ? { tone: 'ok' as const } : {})} label={`${node.done} of ${node.total} built`} />
-            <span aria-hidden="true">{`${node.done} of ${node.total}`}</span>
+            <span aria-hidden="true">{`${count(node.done)} of ${count(node.total)}`}</span>
           </span>
         )}
       </div>

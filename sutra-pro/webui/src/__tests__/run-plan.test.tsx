@@ -27,7 +27,7 @@ describe('the plan as a list', () => {
   it('each workflow with its builder, its time and cost, and its checks; a press opens it at the right', async () => {
     const page = boot({ flows: FEW, state: { status: 'waiting', call_log: [call(1, 'W-1', '09:10:00', 300, 0.5)] } })
     expect(await screen.findByText('1 of 3 workflows built')).toBeInTheDocument()
-    expect(rows().join(' | ')).toBe('doneW1 ReadBuilder 15 min, $0.503 | check failedW2 Draw3 failed | not startedW3 Send')
+    expect(rows().join(' | ')).toBe('doneW1 ReadBuilder 15 min, $0.503 | 3 checks failedW2 Draw3 failed | not startedW3 Send')
     fireEvent.click(screen.getByRole('button', { name: /W2 Draw/ }))
     expect(page.went).toEqual([{ side: 'workflow', of: 'W-2' }])
   })
@@ -48,19 +48,29 @@ describe('the plan as a list', () => {
     expect(rows()).toHaveLength(6)
   })
 
-  it('a workflow and its fix are one row that opens', () => {
-    boot({ flows: [flow('W-1', { name: 'Draw' }), flow('W-2', { name: 'Draw better', revises: 'W-1' }), flow('W-3', { name: 'Send' })] })
+  it('a workflow and its fix are one row that opens; in a plan that fits on the screen it is open already', () => {
+    const fixed = [flow('W-1', { name: 'Draw' }), flow('W-2', { name: 'Draw better', revises: 'W-1' }), flow('W-3', { name: 'Send' })]
+    boot({ flows: [...fixed, ...MANY.slice(3)] })
     const circle = screen.getAllByRole('button').find((b) => b.getAttribute('aria-expanded') === 'false')!
     const before = rows().length
     fireEvent.click(circle)
     expect(circle).toHaveAttribute('aria-expanded', 'true')
     expect(rows().length).toBeGreaterThan(before)
+    cleanup()
+    boot({ flows: fixed })
+    expect(rows()).toHaveLength(4)
+  })
+
+  it('one word for one state, here and on the Map, and a head over the third column that fits what stands under it', () => {
+    boot({ flows: [flow('W-1', { name: 'Read', status: 'held', checks: { passed: 0, run: 0 } }), FEW[2]!, flow('W-5'), flow('W-6', { revises: 'W-5' })] })
+    expect(rows().slice(0, 2)).toEqual(['held backW1 Read', 'not startedW3 Send'])
+    expect(screen.getByRole('columnheader', { name: 'Built, time and cost' })).toBeInTheDocument()
   })
 
   it('red is for a fault that still stands: a check that failed in what a finished run took as built is told in grey, and a workflow that nobody began is not started', () => {
     const flows = [FEW[1]!, flow('W-4', { name: 'Post', status: 'failed', checks: { passed: 0, run: 1 } }), flow('W-5', { name: 'Tell', status: 'failed', unbuilt: true, checks: { passed: 0, run: 0 }, reads: ['W-4'] })]
     boot({ flows, state: { status: 'waiting', outcome: 'Done with open items: a page' } })
-    expect(rows()).toEqual(['doneW2 Draw5 of 8', 'check failedW4 Post1 failed', 'not startedW5 Tell'])
+    expect(rows()).toEqual(['doneW2 Draw5 of 8', '1 check failedW4 Post1 failed', 'needs W4W5 Tell'])
     expect(screen.getByText('5 of 8')).not.toHaveClass('k-bad')
     expect(screen.getByText('1 failed')).toHaveClass('k-bad')
   })

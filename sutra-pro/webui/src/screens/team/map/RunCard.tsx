@@ -121,7 +121,7 @@ export function RunCard({ node, through, made, hands, live, ended, folded, now, 
                 {k.tag && <span className="k-wt">{k.tag} </span>}
                 {k.name}
               </span>
-              <span title={noteOf(k, hands)} data-long={noteOf(k, hands).length > 14 || undefined} className={`e ${(k.kids.length === 0 || k.kind === 'team') && (k.state === 'ask' || k.state === 'bad') ? `is-${k.state}` : ''}`}>{noteOf(k, hands)}</span>
+              <span title={noteOf(k, hands)} data-long={noteOf(k, hands).length > 14 || undefined} className={`e ${(k.kids.length === 0 || k.kind === 'team' || k.kind === 'versions') && (k.state === 'ask' || k.state === 'bad') ? `is-${k.state}` : ''}`}>{noteOf(k, hands)}</span>
             </button>
           </li>
         ))}

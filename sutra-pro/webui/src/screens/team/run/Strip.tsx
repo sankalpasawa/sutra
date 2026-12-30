@@ -19,7 +19,7 @@ export const toolIcon = (tool: string): IconName => ICONS.find(([re]) => re.test
 /** What can begin as soon as a builder is free: not started, and everything it reads is built, being built or being fixed. */
 export function upNext(nest: Nest, n = 2): NestNode[] {
   const ready = (id: string): boolean => ['done', 'live', 'bad', 'off'].includes(nest.byId.get(id)?.state ?? 'off')
-  return flowsIn(nest.root).filter((x) => x.state === 'next' && (x.flow?.reads ?? []).every(ready)).slice(0, n)
+  return flowsIn(nest.root).filter((x) => x.state === 'next' && !x.flow?.unbuilt && (x.flow?.reads ?? []).every(ready)).slice(0, n)
 }
 
 /** The words of one event, with its workflow as a button. */
@@ -51,7 +51,7 @@ export function Strip({ live }: { live: boolean }): ReactElement {
   const more = crew.length > SHOWN ? crew.length - (SHOWN - 1) : 0
   const shown = crew.slice(0, more ? SHOWN - 1 : SHOWN)
   const events = (run.events ?? eventsOf(run)).filter((e) => !e.inside).slice(0, SHOWN - shown.length - (more ? 1 : 0))
-  const next = live && nest ? upNext(nest) : []
+  const next = live && nest && state.step > 5 ? upNext(nest) : [] // while the plan is still made nothing is next
   const title = shown.length ? 'At work now' : live || !events[0] ? 'Just now' : standing.kind === 'asks' ? 'Before it asked you' : lately(events[0].at)
   return (
     <section className="run-strip" aria-label={shown.length ? 'At work now' : 'What happened last'}>
