@@ -11,7 +11,7 @@ import { faceOf, isJob, JOB } from '../../lib/faces'
 import { isTeamId, rawRoute, teamRoute } from '../../lib/routes'
 import { howLong, when } from '../../lib/when'
 import { modelName } from '../settings/usage/usageWords'
-import { byOf, checkSays, checksOf, checkWords, placeOf, resultOf, timeOf } from './workLog'
+import { byOf, checkSays, checksOf, checkWords, placeOf, resultOf, stepWords, timeOf } from './workLog'
 
 const ORDER = ['', 'the first try', 'the second try', 'the third try']
 
@@ -74,7 +74,7 @@ export function StepPanel({ row, project, onClose }: { row: AtomLogEntry; projec
   return (
     <SidePanel label={`Step ${row.seq}`} title={`Step ${row.seq}`} sign={<Mark state={result.mark} size={18} label={result.word} />} onClose={onClose}>
       <div>
-        <h2 className="k-t16 k-wrap">{row.goal || 'No words were kept for it'}</h2>
+        <h2 className="k-t16 k-wrap">{stepWords(row.goal) || 'No words were kept for it'}</h2>
         <p className="k-t13 k-m">{place}</p>
       </div>
       {row.status !== 'closed' && (

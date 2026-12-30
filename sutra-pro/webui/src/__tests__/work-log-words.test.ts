@@ -4,9 +4,13 @@ import type { AtomLogEntry } from '../api/atomLog'
 import { mapDoctor } from '../api/logs'
 import type { DoctorCheck } from '../api/logs'
 import { checkFound, checkLink, checkName, checkTodo, healthHead } from '../screens/logs/healthWords'
-import { byOf, checkSays, checksOf, csvOf, daysOf, EVERYTHING, forOf, isPicked, logWords, pickRows, placeOf, resultOf, timeOf } from '../screens/logs/workLog'
+import { byOf, checkSays, checksOf, csvOf, daysOf, EVERYTHING, forOf, isPicked, logWords, pickRows, placeOf, resultOf, stepWords, timeOf } from '../screens/logs/workLog'
 import { atomRow } from '../test/fixtures/atomLog'
 import type { RowOpts } from '../test/fixtures/atomLog'
+
+// the webui has no @types/node, so this built-in is loaded untyped
+const node = (name: string): string => name
+const { readFileSync } = (await import(/* @vite-ignore */ node('node:fs'))) as { readFileSync: (path: string, as: string) => string }
 
 const row = (seq: number, o: RowOpts = {}, over: Partial<AtomLogEntry> = {}): AtomLogEntry => ({ ...(mapAtomLogRow(atomRow(seq, o)) as AtomLogEntry), ...over })
 const seqs = (rows: AtomLogEntry[]): number[] => rows.map((r) => r.seq)
@@ -20,6 +24,14 @@ describe('the work log in words', () => {
     expect([byOf('shop.audit', null), byOf('shop.audit', 'W1'), byOf('shop', null)]).toEqual(['Reviewer', 'a builder', 'the team'])
     expect(['closed', 'verify_failed', 'abandoned', 'refused', 'half_done'].map((s) => resultOf(s).word)).toEqual(['passed', 'did not pass', 'left out', 'refused', 'half done'])
     expect([checkSays('named-test: the last day counts'), checkSays('command:')]).toEqual(['the last day counts', 'command:'])
+  })
+  it('has a plain sentence for every step that the agents take by themselves, and leaves the words of a builder as they are', () => {
+    const { specs } = JSON.parse(readFileSync('../sutra_app/library/specs/function_specs.json', 'utf8')) as { specs: Record<string, { atom_templates: Array<{ goal: string }> }> }
+    const goals = Object.values(specs).flatMap((s) => s.atom_templates.map((t) => t.goal.replace('{function}', 'audit').replace('{kind}', 'question')))
+    expect(goals.length).toBeGreaterThan(10)
+    expect(goals.filter((g) => stepWords(g) === g)).toEqual([])
+    expect(stepWords('The run envelope of the workflow is checked, it runs only within its limits')).toBe('Is it allowed to run?')
+    expect(stepWords('prices.py lists each price')).toBe('prices.py lists each price')
   })
   it('counts the checks, and is red only when one of them failed', () => {
     expect(checksOf({ passed: 8, run: 8, all: 8 })).toEqual({ text: '8 of 8', bad: false, hint: undefined })

@@ -43,10 +43,12 @@
 }
 /* The table loses its columns by its own width, so the words of a step always have about 200 px; what is left out stands in the panel of the step.
    The cells, in order: number, time, result, words, for, by, checks, try. */
-.wl-table { container-type: inline-size; }
+.wl-table { container-type: inline-size; --wl-what: minmax(0, 1.6fr); --wl-for: minmax(0, 1fr); }
+.wl-table.one { --wl-what: minmax(0, 1fr); --wl-for: 132px; }
+.wl-what { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .wl-at { flex: none; }
 @container (max-width: 900px) {
-  .wl-table .k-tr { grid-template-columns: 48px 88px 104px minmax(0, 1.6fr) minmax(0, 1fr) 60px 24px; }
+  .wl-table .k-tr { grid-template-columns: 48px 88px 104px var(--wl-what) var(--wl-for) 60px 24px; }
   .wl-table .k-tr > :nth-child(6) { display: none; }
 }
 @container (max-width: 760px) {

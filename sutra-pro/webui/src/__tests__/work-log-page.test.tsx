@@ -60,6 +60,19 @@ describe('the list', () => {
     expect(left!.textContent).toContain('none ran')
   })
 
+  it('says a step of the app in plain words, and names the project only when the page holds more than one', async () => {
+    const envelope = 'The run envelope of the workflow is checked, it runs only within its limits'
+    const rows = [atomRow(1, { node: 'web.adaptation' }), atomRow(2, { id: `${RUN}:W-3.a1`, node: 'web.priority', workflow: 'Prices', goal: envelope })]
+    await open(rows)
+    const cells = async (): Promise<string[][]> => within(await table()).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell').map((c) => c.textContent ?? ''))
+    const [step, before] = await cells()
+    expect([step![3], step![4], before![4]]).toEqual(['Is it allowed to run?', 'W3 Prices', ''])
+    closeLogs()
+    cleanup()
+    await open([...rows, atomRow(3)])
+    expect((await cells()).map((c) => c[4])).toEqual(['Shop', 'W3 Prices', 'Web'])
+  })
+
   it('is picked by project, result and words, and an empty pick can be taken back', async () => {
     await open(FEW)
     await table()

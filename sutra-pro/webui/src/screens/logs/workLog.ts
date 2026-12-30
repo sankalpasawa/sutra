@@ -14,6 +14,22 @@ export const RESULT: Record<AtomLogStatus, { mark: State; word: string; means: s
 export const RESULTS = Object.keys(RESULT) as AtomLogStatus[]
 export const resultOf = (status: string): { mark: State; word: string; means: string } => RESULT[status as AtomLogStatus] ?? { mark: 'off', word: status.replace(/_/g, ' ') || 'not known', means: '' }
 
+/** The steps that the agents and the app take themselves carry one sentence of the rule they follow (library/specs/function_specs.json); this is what each is about. */
+const PLAIN: Readonly<Record<string, string>> = {
+  'The brief becomes a charter that passes the stamp, or the owner is asked what is missing': 'Is it clear what you want?',
+  "The owner's answer is read and passed on": 'Your answer is read and passed on',
+  "The owner's answer to the first question is recorded": 'Your answer is written down',
+  "The owner's answer to the question is recorded": 'Your answer is written down',
+  'Workflows are proposed whose work atoms follow the atom rules': 'What has to be made, and in which parts?',
+  'The proposal is priced GRANT, COUNTER or REFUSE with a limit, within the budget left': 'Is there enough budget?',
+  'The run envelope of the workflow is checked, it runs only within its limits': 'Is it allowed to run?',
+  'Registered workflows get an order and named holds': 'What comes first, and what waits?',
+  'Every done-when item has a finding with evidence': 'Is each thing you asked for proved?',
+  'The goal is declared reached only if code finds the site workable': 'Is everything there that you asked for?',
+}
+/** What was to be done, for a reader: the plain words of a step that the app takes itself, else the words it was given. */
+export const stepWords = (goal: string): string => PLAIN[goal] ?? (/^The \S+ answers the hand-off \S+ with a reply that follows its rules$/.test(goal) ? 'One agent answers another' : goal)
+
 /** What the number of a step says: `<run>:W-3.2.a1` is a step of workflow W3.2 in that run. Another shape is of no workflow. */
 export function placeOf(atomId: string): { run: string | null; workflow: string | null } {
   const m = /^(?:(j2-[A-Za-z0-9_-]{1,120}):)?(?:W-(\d+(?:\.\d+)*)\.a\d+)?/.exec(atomId)
@@ -76,7 +92,7 @@ export function pickRows(rows: ReadonlyArray<AtomLogEntry>, p: LogPick, now: Dat
       }
       if (!words) return true
       const { workflow } = placeOf(r.atomId)
-      return [String(r.seq), r.goal, workflow, r.workflow, r.atomId, r.nodeId, checkWords(r.check), r.reason].some((t) => t?.toLowerCase().includes(words))
+      return [String(r.seq), r.goal, stepWords(r.goal), workflow, r.workflow, r.atomId, r.nodeId, checkWords(r.check), r.reason].some((t) => t?.toLowerCase().includes(words))
     })
     .sort((a, b) => b.seq - a.seq)
 }
@@ -111,7 +127,7 @@ export function csvOf(rows: ReadonlyArray<AtomLogEntry>, projectName: (id: strin
   const head = ['No.', 'When', 'Result', 'What was to be done', 'Project', 'Workflow', 'By', 'Check', 'Checks passed', 'Try', 'Reason']
   const lines = rows.map((r) => {
     const { workflow } = placeOf(r.atomId)
-    return [r.seq, r.ts, resultOf(r.status).word, r.goal, projectName(r.departmentId), [workflow, r.workflow].filter(Boolean).join(' '), byOf(r.nodeId, workflow), checkWords(r.check), checksOf(r.checks)?.text ?? '', r.attempt, r.reason].map(cell).join(',')
+    return [r.seq, r.ts, resultOf(r.status).word, stepWords(r.goal), projectName(r.departmentId), [workflow, r.workflow].filter(Boolean).join(' '), byOf(r.nodeId, workflow), checkWords(r.check), checksOf(r.checks)?.text ?? '', r.attempt, r.reason].map(cell).join(',')
   })
   return [head.join(','), ...lines].join('\r\n')
 }

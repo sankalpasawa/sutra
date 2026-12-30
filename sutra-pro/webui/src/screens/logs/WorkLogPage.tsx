@@ -16,7 +16,7 @@ import { useOwnProjects } from '../../hooks/useOwnProjects'
 import { SettingsFrame } from '../settings/SettingsFrame'
 import { StepPanel } from './StepPanel'
 import { useLogPages } from './useLogPages'
-import { byOf, checksOf, csvOf, EVERYTHING, forOf, isPicked, logWords, pickRows, RESULT, resultOf, RESULTS, timeOf } from './workLog'
+import { byOf, checksOf, csvOf, EVERYTHING, forOf, isPicked, logWords, pickRows, RESULT, resultOf, RESULTS, stepWords, timeOf } from './workLog'
 import type { LogPick, When } from './workLog'
 
 /** One slow thing at a time, with what became of it. */
@@ -38,8 +38,8 @@ const COLS: ReadonlyArray<Col & { key: Name }> = [
   { key: 'no', name: 'No.', width: '48px' },
   { key: 'when', name: 'When', width: '88px' },
   { key: 'result', name: 'Result', width: '104px' },
-  { key: 'what', name: 'What was to be done', width: 'minmax(0,1.6fr)' },
-  { key: 'for', name: 'For', width: 'minmax(0,1fr)' },
+  { key: 'what', name: 'What was to be done', width: 'var(--wl-what)' },
+  { key: 'for', name: 'For', width: 'var(--wl-for)' },
   { key: 'by', name: 'By', width: '104px' },
   { key: 'checks', name: 'Checks', width: '60px', right: true },
   { key: 'try', name: 'Try', width: '24px', right: true },
@@ -99,6 +99,9 @@ export function WorkLogPage(): ReactElement {
   // every project, also one whose steps are all older than what is read; one whose team is gone keeps its steps, so it stays too
   const projects = [...new Set([...teams.map((t) => t.id), ...log.rows.flatMap((r) => r.departmentId ?? [])])].sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
 
+  const page = rows.slice(offset, offset + list.size)
+  /** All of one project: "For" names only the workflow, and the sentence gets the room. */
+  const one = page.every((r) => r.departmentId === page[0]?.departmentId)
   const cells = (r: AtomLogEntry): Record<Name, ReactElement | string | number> => {
     const place = forOf(r, nameOf(r.departmentId))
     const checks = checksOf(r.checks)
@@ -113,13 +116,13 @@ export function WorkLogPage(): ReactElement {
         </span>
       ),
       what: (
-        <span className="k-ell wl-cell" title={r.goal}>
-          {r.goal || 'no words'}
+        <span className="wl-what" title={r.goal}>
+          {stepWords(r.goal) || 'no words'}
         </span>
       ),
       for: (
         <span className="k-ell wl-cell" title={place.whole}>
-          <Wf tag={place.tag} name={place.name} />
+          {one && !place.tag ? '' : <Wf tag={place.tag} name={place.name} />}
         </span>
       ),
       by: <span className="k-t13">{byOf(r.nodeId, place.tag ?? null)}</span>,
@@ -146,9 +149,9 @@ export function WorkLogPage(): ReactElement {
       )
     return (
       <>
-        <div className="st-table wl-table" ref={top} tabIndex={-1}>
+        <div className={`st-table wl-table${one ? ' one' : ''}`} ref={top} tabIndex={-1}>
           <Table label="Steps, the newest first" cols={COLS}>
-            {rows.slice(offset, offset + list.size).map((r) => {
+            {page.map((r) => {
               const c = cells(r)
               return <Row key={r.seq} on={r.seq === open} onOpen={() => setOpen(r.seq === open ? null : r.seq)} cells={COLS.map((x) => c[x.key])} />
             })}
