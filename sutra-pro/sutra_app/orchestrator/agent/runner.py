@@ -602,7 +602,7 @@ class TurnRunner:
                 if reservation is not None:                                             # every question the owner has to answer is said in plain words, not only the estimate (D308, D317)
                     said = []
                     if reservation.waits is not None:
-                        said.append(line("project_waits", title=reservation.title, credits=str(reservation.waits[0]), limit=str(reservation.waits[1])))
+                        said.append(line("project_waits", title=reservation.title))
                     if reservation.asks:
                         what = " and ".join({"tier": "Reading GitHub", "scope": "Changing files in several places", "sutra_tools": "Reading this app\u2019s own data"}[k] for k in reservation.asks)
                         said.append(line("project_asks", title=reservation.title, what=what))

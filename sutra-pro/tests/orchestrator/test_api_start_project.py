@@ -288,3 +288,24 @@ def test_a_request_with_no_dollars_behaves_exactly_as_before(tmp_path):
         lines = rows(services, "SELECT meta_json FROM chat_messages WHERE role = 'user' AND session_id = ?", ORG)
         assert all("usd_budget" not in (r["meta_json"] or "") for r in lines)
         assert rows(services, "SELECT budget_usd FROM projects")[0]["budget_usd"] is None
+
+
+def test_the_files_of_a_request_are_named_by_its_project_and_go_with_it_when_it_is_sent_again(tmp_path):
+    """D896: "Start over" sent the words alone, so the new teams never saw the plan that came with them."""
+    app, connector = make_app(tmp_path, nodes_v1=True)
+    script(connector)
+    with TestClient(app, base_url=BASE) as client:
+        services = app.state.services
+        kept = services.tasks.attachments.save("plan.md", b"# The plan\n\nThree pages.")
+        files = [{"id": kept.id, "name": "plan.md"}]
+        sent = client.post("/api/projects", json={"client_id": CLIENT, "text": "A page and a quote after the plan", "files": files}, headers=HEADERS)
+        assert sent.status_code == 202
+        settle(client, services)
+        project = client.get("/api/projects").json()[0]["id"]
+        read = client.get(f"/api/projects/{project}").json()
+        assert read["request"] == "A page and a quote after the plan" and read["request_files"] == [{**files[0], "kept": True}]
+        assert all(json.loads(r["input_files_json"])[0]["name"] == "plan.md" for r in rows(services, "SELECT input_files_json FROM tasks"))
+        services.tasks.attachments.path_of(kept.id).unlink()
+        assert client.get(f"/api/projects/{project}").json()["request_files"] == [{**files[0], "kept": False}]
+        gone = client.post("/api/projects", json={"client_id": "start-0002", "text": "Again", "files": files}, headers=HEADERS)
+        assert gone.status_code == 404                                                                             # nothing is stored for a file that is gone

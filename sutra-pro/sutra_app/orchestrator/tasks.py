@@ -982,6 +982,17 @@ class TaskService:
             self.launcher.send(self.store.run_dir_of(live), {"kind": "setting", **setting, "at": iso_z(tx.now())})
         return True
 
+    def decide_for_tasks(self, tx: Tx, task_ids: Sequence[str], on: bool) -> None:
+        """Decide for me for these tasks (D896): one that has not begun starts with it, and one that runs is told at once, as `send_setting` tells the live run of a team. One that has ended is left alone."""
+        for task_id in task_ids:
+            row = self.store.row_in(tx.conn, task_id)
+            if row is None or row.terminal:
+                continue
+            stored = json.loads(tx.conn.execute("SELECT settings_json FROM tasks WHERE id = ?", (task_id,)).fetchone()["settings_json"] or "{}")
+            self.store.update(tx, task_id, settings_json=json.dumps({**stored, "J2_DECIDE_FOR_ME": "1" if on else "0"}, sort_keys=True, separators=(",", ":")))
+            if row.live and row.run_id is not None:
+                self.launcher.send(self.store.run_dir_of(row), {"kind": "setting", "decide_for_me": on, "at": iso_z(tx.now())})
+
     def _override_command(self, text: str) -> str | None:
         """The command after the override key, '' when only the key was sent, None when the text does not start with the key."""
         secret = self.settings.override_key

@@ -126,7 +126,7 @@ def test_the_plan_estimate_is_tier_5_and_is_answered_allow_once_or_deny_only(rig
         answer(rig, reservation.project_id, asked.id, "allow_project")
     assert error.value.code == "validation" and rig.project(reservation.project_id)["status"] == "awaiting_approval"
     [card] = rig.projects.approval_cards(reservation.project_id)
-    assert card.options == ["allow_once", "deny"] and "800" in card.question
+    assert card.options == ["allow_once", "deny"] and "May it begin?" in card.question and "800" not in card.question
     assert answer(rig, reservation.project_id, asked.id, "allow_once")["project"]["status"] == "running"
 
 
@@ -165,7 +165,7 @@ def test_a_planner_need_for_the_apps_own_data_is_a_question_the_grant_does_not_h
     assert grant(rig, "a1")["tool_profile"] == "none"
     assert rig.project(reservation.project_id)["status"] == "awaiting_approval" and rig.audit("gate.decided") == [] and rig.start() == []
     [card] = rig.projects.approval_cards(reservation.project_id)
-    assert card.options == ["allow_once", "deny"] and "app's own data" in card.question
+    assert card.options == ["allow_once", "deny"] and card.question.startswith("May Web read what this app knows about your teams?")
 
 
 def test_only_an_allow_by_the_owner_gives_the_sutra_tools_and_a_no_cancels_only_that_step(rig):

@@ -65,7 +65,7 @@ LINES: dict[str, str] = {
 # The two sentences of multi-agent projects (D308, G7). They are a separate table on purpose: with SUTRA_NODES_V1 off the set above is the whole set, as it always was, and nothing here is said.
 NODE_LINES: dict[str, str] = {
     "stopped": "Stopped. I did not start anything.",                                                  # the owner's Stop ended the planner's call (D301)
-    "project_waits": "I set up the project \u201c{title}\u201d. It is estimated at about {credits} credits, which is over {limit}, so it waits for your OK. Nothing has started. "
+    "project_waits": "I set up the project \u201c{title}\u201d. It is a large plan and has no budget, so it waits for your OK. Nothing has started. "
                      "If nobody answers it is cancelled after 24 hours.",                              # a project made `awaiting_approval` (D308); MAN-8 replaces it with the card
     "project_asks": "I set up the project \u201c{title}\u201d. {what} needs your OK. Nothing has started. If nobody answers it is cancelled after 24 hours.",     # a tier-4 or a wide-scope question (D317)
     "project_system": "I set up the project \u201c{title}\u201d. Your computer must allow something first. Open the card, follow the steps, then press Check again. Steps that do not need it can go on.",

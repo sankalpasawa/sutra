@@ -171,3 +171,46 @@ def test_turning_decide_for_me_on_from_a_worker_thread_releases_the_steps_at_onc
     assert not [r for r in caplog.records if r.levelname == "ERROR"]                                                  # no "no running event loop" swallowed
     send("web", {"decide_for_me": False})
     assert Tasks.kicked == 1                                                                                          # turning it off releases nothing
+
+
+# ---- the switch of the project's own page (D896) --------------------------------------------------------------------------------------------
+
+def said_to(rig, task_id):
+    return [line["decide_for_me"] for _, line in rig.t.launcher.sent if line.get("kind") == "setting" and str(rig.t.run_dir(task_id)) in str(_)]
+
+
+def decide_of(rig, task_id):
+    return json.loads(rig.sql("SELECT settings_json FROM tasks WHERE id = ?", task_id).fetchone()[0] or "{}").get("J2_DECIDE_FOR_ME")
+
+
+def test_the_switch_of_a_project_holds_for_the_team_at_work_and_for_the_one_that_starts_later(rig):
+    reservation, tasks = rig.request([("a1", "web", []), ("a2", "sales", ["a1"])])
+    rig.start()
+    rig.go(tasks["a1"])
+    for on in (True, False):
+        out = rig.t.run(rig.projects.decide_for_me(reservation.project_id, on))
+        assert out.decide_for_me is on and rig.project(reservation.project_id)["decide_for_me"] == int(on)
+        assert [decide_of(rig, tasks[ref]) for ref in ("a1", "a2")] == ["1" if on else "0"] * 2
+        assert said_to(rig, tasks["a1"])[-1] is on
+    assert [r["reason"] for r in rig.audit("project.decide_for_me")] == ["Decide for me was turned on", "Decide for me was turned off"]
+
+
+def test_turned_on_it_answers_the_open_question_and_the_teams_start(rig):
+    reservation, tasks = rig.request([("a1", "web", []), ("a2", "sales", [])], needs={"a2": ("github",)})
+    assert rig.start() == []
+    rig.t.run(rig.projects.decide_for_me(reservation.project_id, True))
+    assert rig.project(reservation.project_id)["status"] == "running" and rig.store.approvals(reservation.project_id, status="open") == []
+    assert len(rig.t.launcher.started) == 2
+
+
+def test_a_project_that_has_ended_has_no_such_switch_and_the_route_needs_the_token(tmp_path, rig):
+    from sutra_app.orchestrator.errors import AppError
+    reservation, tasks = rig.request([("a1", "web", []), ("a2", "sales", [])])
+    rig.t.run(rig.projects.stop(reservation.project_id))
+    with pytest.raises(AppError):
+        rig.t.run(rig.projects.decide_for_me(reservation.project_id, True))
+    app, _connector = make_app(tmp_path, nodes_v1=True)
+    with TestClient(app, base_url=APP_BASE) as client:
+        path = "/api/projects/prj_00000000000a/decide"
+        assert client.post(path, json={"on": True}).status_code == 401
+        assert client.post(path, json={"on": True}, headers=HEADERS).status_code == 404 and client.post(path, json={}, headers=HEADERS).status_code == 422

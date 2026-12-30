@@ -207,7 +207,7 @@ def test_a_plan_over_the_confirm_threshold_makes_a_project_that_waits_and_the_re
         project = rows(services, "SELECT * FROM projects")[0]
         assert project["status"] == "awaiting_approval" and len(rows(services, "SELECT * FROM tasks")) == 5 and all(r["status"] != "running" for r in rows(services, "SELECT status FROM tasks"))
         said = [r["text"] for r in rows(services, "SELECT text FROM chat_messages WHERE role = 'agent' ORDER BY id")]
-        waits = line("project_waits", title="A lot of work", credits="500", limit="400")
+        waits = line("project_waits", title="A lot of work")
         assert any(waits in text for text in said) and sum(text.count("waits for your OK") for text in said) == 1
         assert "project_waits" in NODE_LINES
 
@@ -278,3 +278,5 @@ def test_four_default_steps_ask_nothing_and_five_ask(rig):
     five = rig.projects.reserve("req-5", "t", steps(5))
     assert rig.project(four.project_id)["status"] == "running" and four.waits is None
     assert rig.project(five.project_id)["status"] == "awaiting_approval" and five.waits == (500, 400)
+    paid = rig.projects.reserve("req-6", "t", steps(5), usd=80.0)                                              # the owner said what it may cost, so nobody asks again (D896)
+    assert rig.project(paid.project_id)["status"] == "running" and paid.waits is None

@@ -233,7 +233,7 @@ class ProjectService:
             steps=tuple(PlanStep(id=step.ref, role="worker", depends_on=tuple(step.depends_on), output=self._output_of(step.dept_id),
                                  estimate_credits=step.estimate_credits or slice_credits, wants=frozenset({4}) if "github" in step.needs else frozenset(), scope=tuple(step.scope),
                                  tool_profile=_tool_profile(step.needs)) for step in steps),
-            owner_access=self._owner_access(), confirm_credits=None if budget is not None else int(NODE_DEFAULT_CAPS["confirm_credits"] or 500))
+            owner_access=self._owner_access(), confirm_credits=None if budget is not None or usd is not None else int(NODE_DEFAULT_CAPS["confirm_credits"] or 500))
         evaluation = evaluate(plan)
         if self._elevated():                                                        # a process run as administrator makes no node: what it writes would belong to the administrator (MAN-15)
             evaluation = Evaluation(False, {}, refusals=(Refusal(None, "system.elevated", "Sutra is running as administrator. Close it and open it again the usual way, then ask again"),))
@@ -253,8 +253,8 @@ class ProjectService:
         now = tx.now()
         project_id = self.ids.project_id()
         caps = {key: value for key, value in NODE_DEFAULT_CAPS.items()}
-        if budget is not None:
-            caps["confirm_credits"] = None                                           # the owner's own number is the answer (D300)
+        if budget is not None or usd is not None:
+            caps["confirm_credits"] = None                                           # the owner's own number is the answer (D300), in dollars too (D896): the project stops there by itself
         caps["conflict_edges"] = [list(edge) for edge in evaluation.conflicts]     # kept for the lanes package (MAN-10): a delay, never a cancel (D259)
         caps["plan"] = [{"ref": step.ref, "dept": step.dept_id, "scope": list(step.scope), "needs": list(step.needs), "estimate": int(step.estimate_credits or 0),
                               "depends_on": list(step.depends_on)} for step in steps]       # what the answer path re-evaluates (MAN-8); not shown
@@ -461,6 +461,28 @@ class ProjectService:
                 switched += 1
         return switched
 
+    async def decide_for_me(self, project_id: str, on: bool) -> ProjectOut:
+        """The switch of the project's own page (D896): it holds for every team of it, those at work and those that start later. Turned on, the rule table answers what is open now; turned off, what comes next
+        is asked again, and what was answered stays."""
+        def change() -> None:
+            with self.db.tx() as tx:
+                found = tx.conn.execute("SELECT status FROM projects WHERE id = ?", (project_id,)).fetchone()
+                if found is None:
+                    raise NotFound("that project")
+                if found["status"] in PROJECT_FINAL:
+                    raise AppError("busy", "That project has ended")
+                tx.conn.execute("UPDATE projects SET decide_for_me = ? WHERE id = ?", (1 if on else 0, project_id))
+                self.store.audit(tx, actor="owner", action="project.decide_for_me", project_id=project_id, decision="n/a", reason=f"Decide for me was turned {'on' if on else 'off'}")
+                if self.tasks is not None:
+                    self.tasks.decide_for_tasks(tx, [r["task_id"] for r in tx.conn.execute("SELECT task_id FROM agent_nodes WHERE project_id = ? AND task_id IS NOT NULL", (project_id,))], on)
+                if on:
+                    self._decide_by_rule(tx, project_id)
+                tx.emit("project.updated", {"project_id": project_id, "decide_for_me": on})
+        await run_blocking(change)
+        if on and self.tasks is not None:
+            await self.tasks.start_ready()
+        return await run_blocking(self.get, project_id)
+
     def _ceiling(self, project: sqlite3.Row) -> int | None:
         """The most credits a plan may be estimated at for Decide for me to say yes once: the cap `project_credits`, never more (D294). The project's own ceiling, `budget_credits`, is the sum of its slices."""
         found = json.loads(project["caps_json"] or "{}").get("project_credits")
@@ -563,7 +585,7 @@ class ProjectService:
                                      tool_profile=_tool_profile(r.get("needs", ()), r["ref"] in sutra_ok))
                             for r in rows),
                 owner_access=self._owner_access(), approved={k: frozenset(v) for k, v in approved.items()}, approved_wide=frozenset(wide),
-                confirm_credits=None if estimate_ok or caps.get("owner_budget") is not None else int(caps.get("confirm_credits") or NODE_DEFAULT_CAPS["confirm_credits"] or 500))
+                confirm_credits=None if estimate_ok or caps.get("confirm_credits", 0) is None else int(caps.get("confirm_credits") or NODE_DEFAULT_CAPS["confirm_credits"] or 500))
             evaluation = evaluate(plan)
             if evaluation.ok:
                 for ref, node in nodes.items():
@@ -626,25 +648,36 @@ class ProjectService:
             await self.tasks.start_ready()
         return await run_blocking(self.snapshot, project_id)
 
-    # the words of a card (plain, simple). A no to a question about one step cancels that step (D315 b); a no to the estimate stops the project; nothing here says a writer "runs alone" before MAN-10 (D323).
+    # the words of a card (plain, simple). The question comes first and names the team and the right (D896), then what a no does: about one team it cancels that team (D315 b), to the whole plan it stops the
+    # project. Nothing here says a writer "runs alone" before MAN-10 (D323), and no number of credits stands here: nobody can know what one costs.
     _WORDS = {
-        "tier": "A step wants to read GitHub, through your own GitHub login (read only). Allow it? If you say no, only that step is cancelled and the steps that need it. The rest go on.",
-        "review": "The reviewer thinks the work needs changes. This is only its opinion, and you decide. It says: {summary} Send the steps it names back for another try? If you say no, the project ends as it is.{independent}",
-        "scope_violation": "A step changed files that no step was given ({count}, for example {paths}). Keep its work? If you say no, its work is set aside, its files are kept for you to look at, and the steps that need it are cancelled.",
-        "sutra_tools": "A step wants to read this app's own data (your teams, tasks and notes). Allow it? If you say no, only that step is cancelled and the steps that need it. The rest go on.",
-        "scope": "A step changes files in several places of your folder. It is kept apart from other steps of projects that change your folder. Allow it? If you say no, only that step is cancelled and the steps that need it. The rest go on.",
-        "plan_estimate": "This plan is estimated at about {credits} credits, which is over {limit}. Allow it once? If you say no, the whole project stops.",
-        "system": "Your computer must allow something first. Follow the steps below, then press Check again. If you skip it, the steps that need it are cancelled.",
+        "tier": "May {team} read GitHub with your login? It can only read there. If you say no, only this team is cancelled and the teams that need its work. The rest go on.",
+        "review": "The reviewer thinks the work needs changes. This is only its opinion, and you decide. It says: {summary} Send the teams it names back for another try? If you say no, the project ends as it is.{independent}",
+        "scope_violation": "Keep the work of {team}? It changed files that no team was given ({count}, for example {paths}). If you say no, its work is set aside, its files are kept for you to look at, and the teams that need it are cancelled.",
+        "sutra_tools": "May {team} read what this app knows about your teams? That is your teams, their tasks and your notes. If you say no, only this team is cancelled and the teams that need its work. The rest go on.",
+        "scope": "May {team} change files in several places of your folder? It is kept apart from other teams that change your folder. If you say no, only this team is cancelled and the teams that need its work. The rest go on.",
+        "plan_estimate": "This is a large plan with {teams} teams. May it begin? Nothing has begun yet, and you gave it no budget. If you say no, the whole project stops.",
+        "system": "Your computer must allow something first. Follow the steps below, then press Check again. If you skip it, the teams that need it are cancelled.",
     }
 
     def _card_of(self, project_id: str, a: Any) -> NodeApprovalCard:
         kind = str(a.request.get("kind", ""))
         options = (["check_again", "skip"] if kind == "system" else ["allow_once", "deny"] if kind in ("plan_estimate", "scope", "sutra_tools", "scope_violation", "review") or a.tier == 5 else ["allow_once", "allow_project", "deny"])
-        question = self._WORDS.get(kind, "A step needs your answer.").format(credits=a.request.get("credits", "?"), limit=a.request.get("limit", "?"), count=a.request.get("count", "?"),
+        team, teams = self._teams_of(project_id, a.node_id)
+        question = self._WORDS.get(kind, "A team needs your answer.").format(team=team, teams=teams, count=a.request.get("count", "?"),
                                                                             paths=", ".join(a.request.get("paths") or [])[:150], summary=str(a.request.get("summary", ""))[:200],
                                                                             independent="" if a.request.get("independent", True) else " (The reviewer is not independent of the builders: it used the same model program.)")
         return NodeApprovalCard(project_id=project_id, approval_id=a.id, kind=kind[:40], tier=a.tier, node_id=a.node_id, question=question, options=options, expires_at=iso_z(a.expires_at),
                                 item=str(a.request.get("item", ""))[:40] if kind == "system" else "")
+
+    def _teams_of(self, project_id: str, node_id: str) -> tuple[str, int]:
+        """The name of the team that a question is about ("a team" when it is about none), and how many pieces of work the plan has. Read from the plan: a question can be older than the first task."""
+        conn = self.db.conn()
+        plan = json.loads(conn.execute("SELECT caps_json FROM projects WHERE id = ?", (project_id,)).fetchone()["caps_json"] or "{}").get("plan") or []
+        node = conn.execute("SELECT plan_ref FROM agent_nodes WHERE id = ?", (node_id,)).fetchone()
+        dept = next((step["dept"] for step in plan if node is not None and step["ref"] == node["plan_ref"]), "")
+        named = conn.execute("SELECT name FROM org_nodes WHERE id = ?", (dept,)).fetchone()
+        return (named["name"][:60] if named is not None else "a team"), len(plan)
 
     def approval_cards(self, project_id: str) -> list[NodeApprovalCard]:
         """The open questions of a project as cards, in plain words (no word of any node)."""
@@ -898,16 +931,17 @@ class ProjectService:
         return {"project": project.model_dump(mode="json"), "nodes": [n.model_dump(mode="json") for n in nodes], "edges": edges, "caps": project.caps,
                 "spend": {"calls": calls, "usd": round(usd, 6) if calls or usd else None, "unpriced": unpriced}, "minutes": minutes_of(span for spans in times.values() for span in spans), "approvals": approvals, "cards": [card.model_dump(mode="json") for card in self.approval_cards(project_id) if card.kind != "system"],
                 "system_cards": [card.model_dump(mode="json") for card in self.system_cards(project_id)], "last_message_seq": last,
-                "questions": self._step_questions(conn, project_id), "request": self._request_text(conn, project)}
+                "questions": self._step_questions(conn, project_id), **self._request_of(conn, project)}
 
-    @staticmethod
-    def _request_text(conn: sqlite3.Connection, project: ProjectOut) -> str:
-        """The owner's whole request, from the org chat line the project was made from (`request_id` is `req-<message id>`); "" when it cannot be found (D404). Never cut: "Start over" sends it again."""
+    def _request_of(self, conn: sqlite3.Connection, project: ProjectOut) -> dict[str, Any]:
+        """The owner's whole request, from the org chat line the project was made from (`request_id` is `req-<message id>`): its words, "" when it cannot be found (D404), and the files that came with it (D896;
+        `kept`: the store still has the file). Never cut: "Start over" sends both again."""
         rid = project.request_id or ""
-        if not rid.startswith("req-") or not rid[4:].isdigit():
-            return ""
-        row = conn.execute("SELECT text FROM chat_messages WHERE id = ? AND role = 'user'", (int(rid[4:]),)).fetchone()
-        return row["text"] if row is not None else ""
+        row = conn.execute("SELECT text, json_extract(meta_json, '$.input_files') AS files FROM chat_messages WHERE id = ? AND role = 'user'",
+                           (int(rid[4:]),)).fetchone() if rid.startswith("req-") and rid[4:].isdigit() else None
+        files = json.loads(row["files"] or "[]") if row is not None else []
+        return {"request": row["text"] if row is not None else "",
+                "request_files": [{"id": f["id"], "name": f["name"], "kept": self.tasks is not None and self.tasks.attachments.path_of(f["id"]) is not None} for f in files]}
 
     def answer_step_question(self, project_id: str, message_id: int, option: int) -> tuple[str, str]:
         """The team and the words for an answer to a step's engine question, ONLY while that question is still open (D415, r-11): it must be one of this project's open step questions and the option one of its

@@ -29,7 +29,7 @@ def test_an_open_question_makes_one_card_and_one_needs_you_item_and_an_answer_cl
     [row] = cards(rig)
     card = json.loads(row["card_json"])
     assert row["src_ref"] == f"approval:{rig.store.approvals(reservation.project_id)[0].id}" and card["type"] == "node_approval" and card["options"] == ["allow_once", "allow_project", "deny"]
-    assert "only that step is cancelled" in card["question"] and row["answered_by"] is None
+    assert card["question"].startswith("May Sales read GitHub with your login?") and "only this team is cancelled" in card["question"] and row["answered_by"] is None
     [item] = rig.t.chats.needs_you()
     assert item.kind == "node_approval" and item.message_id == row["id"] and item.options == ["allow_once", "allow_project", "deny"] and rig.t.chats.needs_you_count() == 1
     assert item.approval is not None and item.approval.about and item.approval.project_id and item.approval.approval_id   # the page answers on the project's own routes
@@ -102,9 +102,10 @@ def test_the_estimate_and_scope_questions_say_what_a_no_does_and_none_of_the_wor
     reservation, tasks = rig.request([("a1", "web", []), ("a2", "sales", [])], scope={"a1": ("a/", "b/", "c/")}, estimates={"a1": 300, "a2": 300})
     questions = {json.loads(r["card_json"])["kind"]: json.loads(r["card_json"]) for r in cards(rig)}
     assert set(questions) == {"scope", "plan_estimate"} and questions["scope"]["options"] == ["allow_once", "deny"]
-    assert "about 600 credits, which is over 400" in questions["plan_estimate"]["question"]
-    assert "only that step is cancelled" in questions["scope"]["question"] and "whole project stops" in questions["plan_estimate"]["question"]       # what a no does (D315)
-    assert "kept apart from other steps of projects" in questions["scope"]["question"]                                     # true from MAN-10: the leases are enforced (D323)
+    assert questions["plan_estimate"]["question"].startswith("This is a large plan with 2 teams. May it begin?") and "credit" not in questions["plan_estimate"]["question"]
+    assert questions["scope"]["question"].startswith("May Web change files in several places of your folder?")
+    assert "only this team is cancelled" in questions["scope"]["question"] and "whole project stops" in questions["plan_estimate"]["question"]       # what a no does (D315)
+    assert "kept apart from other teams that change your folder" in questions["scope"]["question"]                                     # true from MAN-10: the leases are enforced (D323)
     assert "apart from other steps of projects" in gatekeeper.decide_for_me_answer("scope", 2).why
 
 

@@ -9,7 +9,7 @@
     POST /api/nodes/{id}/stop     {}         -> {stopped: bool}                that node's task through the stop ladder; 404 for a node that does not exist
 
     GET  /api/projects            ?status=&limit=&offset=&client_id=  -> ProjectOut[]                  (MAN-5: the projects, newest first)
-    POST /api/projects            {client_id, text, budget?, usd_budget?, output?, team_id?, failure_policy?, decide_for_me?} -> 202 {message_id, turn, duplicate:false}; a repeated client_id -> 200 {duplicate:true}   (MAN-13, D326;
+    POST /api/projects            {client_id, text, budget?, usd_budget?, output?, team_id?, failure_policy?, decide_for_me?, files?} -> 202 {message_id, turn, duplicate:false}; a repeated client_id -> 200 {duplicate:true}   (MAN-13, D326;
                                   `usd_budget` D516: the Budget chip's dollars for this one request, as `POST /api/say` takes them; `output` D517: the output type the owner picked, given to every step of the project as J2_OUTPUT;
                                   `team_id` D564: the project the owner just made with `POST /api/teams`: the request is its FIRST request, planned inside that one team (the planner sees only the owner's words and the team's
                                   name and purpose, never another team, the company chat or the owner's notes) and always a project, even with one step; an unknown or deleted team -> 404 not_found, nothing stored)
@@ -19,6 +19,7 @@
     GET  /api/projects/{id}       -> snapshot: project, nodes, edges, caps, spend, open approvals, last_message_seq
     POST /api/projects/{id}/stop  {}                       -> {stopped: n}                  the project is stopped, its agents go through the stop ladder together
     POST /api/projects/{id}/pause {resume?: bool}          -> ProjectOut
+    POST /api/projects/{id}/decide {on: bool}              -> ProjectOut                    (D896: Decide for me, for every team of the project; 409 when it has ended)
     POST /api/projects/{id}/continue {}                    -> ProjectOut                    (D694: a stopped project's unfinished steps continue their runs from where they stopped)
     POST /api/projects/{id}/system/{item}/check {}          -> snapshot                      (MAN-15: the probe runs again; allowed: the steps that waited go on)
     POST /api/projects/{id}/system/{item}/skip  {}          -> snapshot                      (only the steps that need that permission are cancelled)
@@ -40,7 +41,7 @@ from sutra_app.orchestrator.direct_turns import MAX_TEXT
 from sutra_app.orchestrator.errors import AlreadyDecided, AppError, NotFound
 from sutra_app.orchestrator.ids import ORG_SESSION_ID, IdFactory
 from sutra_app.orchestrator.killswitch import REASON_MAX, NodeControl
-from sutra_app.orchestrator.models import OutputPick, known_output
+from sutra_app.orchestrator.models import FileRef, OutputPick, known_output
 
 __all__ = ["build_router", "ReasonBody", "EmptyBody", "PauseBody"]
 
@@ -85,6 +86,7 @@ class StartBody(BaseModel):
     team_id: str | None = Field(None, pattern=DEPT_ID_RE)
     failure_policy: Literal["stop_branch", "stop_all"] = "stop_branch"
     decide_for_me: bool = False
+    files: list[FileRef] = Field(default=[], max_length=10)      # D896: stored files that go with the request, the same field as `ChatPost.files`: "Start over" sends those of the first request again
 
     @field_validator("usd_budget")
     @classmethod
@@ -102,6 +104,11 @@ class StartBody(BaseModel):
 class PauseBody(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
     resume: bool = False
+
+
+class DecideBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+    on: bool
 
 
 async def nodes_enabled(request: Request) -> None:
@@ -182,7 +189,7 @@ def build_router() -> APIRouter:
             return _json(request, {"duplicate": True, "message_id": found, "client_id": body.client_id})
         try:
             accepted = await runner.post_user_message(ORG_SESSION_ID, body.text, None, budget=body.budget, decide_for_me=body.decide_for_me, failure_policy=body.failure_policy,
-                                                      client_id=body.client_id, usd_budget=body.usd_budget, output=body.output, team_id=body.team_id)      # D517: `output` goes the way the dollars go. D516: the dollars go the way `budget` goes — kept with the owner's line, read back for the project's ceiling. D564: so does `team_id`
+                                                      client_id=body.client_id, usd_budget=body.usd_budget, output=body.output, team_id=body.team_id, files=[f.model_dump() for f in body.files])      # D517: `output` goes the way the dollars go. D516: the dollars go the way `budget` goes — kept with the owner's line, read back for the project's ceiling. D564: so does `team_id`
         except AlreadyDecided:                                                      # the same send, caught while its first request was storing the line
             return _json(request, {"duplicate": True, "message_id": await run_blocking(runner.line_of, body.client_id), "client_id": body.client_id})
         return _json(request, {**accepted.model_dump(mode="json"), "duplicate": False, "client_id": body.client_id}, 202)
@@ -234,6 +241,10 @@ def build_router() -> APIRouter:
     @router.post("/api/projects/{project_id}/pause", summary="Pause or resume one project: no agent of it starts while it is paused", dependencies=[Depends(require_token)])
     async def pause_project(request: Request, project_id: str, body: PauseBody) -> RedactedJSONResponse:
         return _json(request, (await _projects(request).pause(project_id, resume=body.resume)).model_dump(mode="json"))
+
+    @router.post("/api/projects/{project_id}/decide", summary="Turn Decide for me on or off for every team of one project", dependencies=[Depends(require_token)])
+    async def decide_project(request: Request, project_id: str, body: DecideBody) -> RedactedJSONResponse:
+        return _json(request, (await _projects(request).decide_for_me(project_id, body.on)).model_dump(mode="json"))
 
     @router.post("/api/projects/{project_id}/continue", summary="Continue a project that stopped: each unfinished step goes on from where its run stopped", dependencies=[Depends(require_token)])
     async def continue_project(request: Request, project_id: str, body: EmptyBody) -> RedactedJSONResponse:
