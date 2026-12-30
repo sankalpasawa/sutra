@@ -5,6 +5,7 @@ import { settingsRoutes } from '../test/fixtures/settingsRoutes'
 import { errorEnvelope } from '../test/liveHarness'
 import type { Harness, RouteTable } from '../test/liveHarness'
 import { closeLogs, openLogs } from '../test/openLogs'
+import css from '../styles/logs.css?raw'
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -70,6 +71,13 @@ it('leads to the page of Chrome, and names the folder or file that is put right 
   await waitFor(() => expect(within(database).getByText('C:\\Data\\Sutra\\backups')).toBeTruthy())
   expect(within(await card('Data folder')).getByText('C:\\Data\\Sutra')).toBeTruthy()
   expect(within(await card('File with the keys')).getByText('C:\\Data\\Sutra\\.env')).toBeTruthy()
+})
+
+it('an answer is never cut: the checks are in one column where two do not fit, and a long answer goes on in a second line', async () => {
+  await open({ [DOCTOR]: report(check('workdir', 'ok', 'D:\\A long way\\to the folder can be used')) })
+  const answer = await screen.findByText('D:\\A long way\\to the folder can be used')
+  expect(answer).not.toHaveClass('k-ell')
+  expect(css).toMatch(/\.hl-fine \{[^}]*grid-template-columns: repeat\(auto-fit, minmax\(min\(100%, 380px\), 1fr\)\)/)
 })
 
 it('checks again past the held answer, and keeps the last one when that fails', async () => {
