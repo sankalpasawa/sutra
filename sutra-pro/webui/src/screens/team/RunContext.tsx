@@ -61,8 +61,9 @@ export interface Run {
   ask: (text: string) => void
   asked: DraftSeed | null
   reload: () => void
-  /** Call it when the run was told to go on (after "Go on", or with your answer): its last state stays on the page until it works again. */
-  expect: (answer?: string) => void
+  /** Call it when the run was told to go on (after "Go on", or with your answer): its plan and what is built stay on the page until it works again.
+   *  `anew`: it begins from the beginning, so nothing of the run before stays. */
+  expect: (answer?: string, anew?: boolean) => void
   /** The answer you just gave, until the run goes on with it or asks again; '' for none. */
   answered: string
   /** Only in a project of several teams: the team whose run this is, for a sentence that names one of its workflows. */

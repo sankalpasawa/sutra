@@ -11,7 +11,7 @@ import {
   mapStateRead,
   mapTeamState,
 } from '../api/teamRun'
-import { COALESCE_MS, HEARTBEAT_IDLE_MS, HEARTBEAT_RUNNING_MS, useRunMap, useTeamDept, useTeamRun } from '../hooks/useTeamRun'
+import { COALESCE_MS, COMING_MS, HEARTBEAT_IDLE_MS, HEARTBEAT_RUNNING_MS, useRunMap, useTeamDept, useTeamRun } from '../hooks/useTeamRun'
 import { stampOf } from '../screens/team/side/words'
 
 let h: Harness | null = null
@@ -232,6 +232,35 @@ describe('a run that was told to go on', () => {
     const other = await answered()
     await other.now(asks('How many pages?'))
     expect(other.coming()).toBe(false)
+  })
+
+  it.each([[true, 6], [false, 0]])('the new run has written nothing yet: what was built stays when it goes on from there (%s), until the new record is there', async (keeps, rows) => {
+    const STOPPED = { ...fixture, status: 'waiting', paused: null, outcome: 'Stopped: stopped on request' }, EMPTY = { status: 'idle', run_id: null, chat: [], total: 0 }
+    let state: object = STOPPED
+    h = routeFetch({ 'GET /api/state?dept=web-design&since=0': () => state, 'GET /api/state?dept=web-design&since=6': () => ({ ...state, chat: [] }) })
+    const { result } = renderHook(() => useTeamRun('web-design'))
+    const held = (): number => (result.current.read.status === 'ready' ? result.current.read.chat.length : -1)
+    await flush()
+    state = EMPTY
+    act(() => result.current.expect(keeps))
+    await flush()
+    await flush(HEARTBEAT_RUNNING_MS)
+    expect([held(), result.current.coming]).toEqual([rows, true])
+    state = { ...fixture, status: 'running', paused: null }
+    await flush(HEARTBEAT_RUNNING_MS)
+    expect([held(), result.current.coming]).toEqual([6, false])
+  })
+
+  it('an empty record is believed when no new one came in time', async () => {
+    let state: object = { ...fixture, status: 'waiting', paused: null, outcome: 'Stopped: stopped on request' }
+    h = routeFetch({ 'GET /api/state?dept=web-design&since=0': () => state })
+    const { result } = renderHook(() => useTeamRun('web-design'))
+    await flush()
+    state = { status: 'idle', run_id: null, chat: [], total: 0 }
+    act(() => result.current.expect(true))
+    for (let s = 0; s <= COMING_MS; s += HEARTBEAT_RUNNING_MS) await flush(HEARTBEAT_RUNNING_MS)
+    expect(result.current.read.status === 'ready' && result.current.read.chat).toEqual([])
+    expect(result.current.coming).toBe(false)
   })
 
   it('an answer that ended the run ends the waiting too', async () => {

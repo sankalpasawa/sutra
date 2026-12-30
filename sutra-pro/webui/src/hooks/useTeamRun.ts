@@ -39,8 +39,9 @@ export interface UseTeamRun {
   read: TeamRunRead
   /** Read again now. What is shown stays until the answer is there. */
   reload: () => void
-  /** The run was told to go on: until it works again its last state stays on the page (the engine has no run to show in between), and `coming` is true. */
-  expect: () => void
+  /** The run was told to go on, and `coming` is true until it works again. The engine has no run to show in between, or one that has written nothing yet:
+   *  with `keeps` the last state stays on the page until the new record is there. */
+  expect: (keeps?: boolean) => void
   coming: boolean
 }
 
@@ -56,11 +57,13 @@ export function useTeamRun(deptId: string, runId?: string, open = false): UseTea
   const [tick, setTick] = useState(0)
   const [coming, setComing] = useState(false)
   const until = useRef(0)
+  const kept = useRef(false)
   const shown = useRef('')
   const last = useRef<TeamState | null>(null)
   const before = useRef<TeamState | null>(null)
   const reload = useCallback(() => setTick((t) => t + 1), [])
-  const expect = useCallback(() => {
+  const expect = useCallback((keeps = false) => {
+    kept.current = keeps
     until.current = Date.now() + COMING_MS
     before.current = last.current
     setComing(true)
@@ -107,7 +110,7 @@ export function useTeamRun(deptId: string, runId?: string, open = false): UseTea
         if (got.state.total !== held.length && since > 0) {
           held = [] // not the run we held: read it whole
           again = true
-        } else {
+        } else if (got.state.total > 0 || status === 'running' || !kept.current || !waits()) {
           last.current = got.state
           // the question that was just answered is no news: the engine has not taken the answer yet. Another end than the one before is
           const old = questionIn(got.state) === questionIn(before.current) && until.current - Date.now() > COMING_MS - TAKEN_MS

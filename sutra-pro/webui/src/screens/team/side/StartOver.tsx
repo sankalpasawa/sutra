@@ -75,7 +75,7 @@ export function StartOver({ onClose }: { onClose: () => void }): ReactElement {
         return setError(`Your request was not sent. ${err instanceof Error ? sentence(err.message) : ''} The run before is kept under “Earlier versions and runs”.`.replace(/\s+/g, ' '))
       }
       emptyBox(deptId)
-      expect()
+      expect('', true)
       close()
     } finally {
       setBusy(false)

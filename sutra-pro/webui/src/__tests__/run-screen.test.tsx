@@ -181,6 +181,26 @@ describe('a run that has ended', () => {
     expect(seen.join()).not.toMatch(/do first|where it stopped/)
   })
 
+  it('one that goes on keeps its plan and what happened on the page, under words that say so, until its new record is there', async () => {
+    const READY = { ready: true, providers: {} }, STOPPED = { ...fixture, status: 'waiting', paused: null, live: {}, outcome: 'Stopped: stopped on request' }
+    let now: object = STOPPED, dept: object = { ...DEPT, last_status: 'stopped', last_task_id: TASK, live_task_id: null }
+    mount('/team/web-design?tab=plan', { ...ended({}, 'stopped'), [STATE]: () => now, 'GET /api/state?dept=web-design&since=6': () => ({ ...now, chat: [] }), 'GET /api/departments/web-design': () => dept, 'GET /api/connectors/setup': READY, 'GET /api/connectors/setup?refresh=true': READY, 'GET /api/engine/sandbox': SANDBOX_MAC as unknown as object,
+      [`POST /api/tasks/${TASK}/continue`]: () => ((now = { ...IDLE, run_id: null }), (dept = { ...DEPT, last_status: 'starting', last_task_id: TASK, live_task_id: TASK }), { id: TASK }) })
+    expect(await screen.findByRole('button', { name: /W1 Part$/ })).toBeInTheDocument()
+    const seen: string[] = [], look = new MutationObserver(() => seen.push(`${document.querySelector('h1')?.textContent} ${screen.queryByRole('button', { name: /W1 Part$/ }) ? 'with' : 'without'} its plan`))
+    look.observe(document.body, { subtree: true, childList: true, characterData: true })
+    fireEvent.click(screen.getByRole('button', { name: 'Go on' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'It goes on from where it stopped.' })).toBeInTheDocument()
+    expect(screen.getByText('The first builder is on its way.')).toBeInTheDocument()
+    const reads = (): number => h!.calls().filter((c) => c.url.startsWith('/api/state')).length, had = reads()
+    await waitFor(() => expect(reads()).toBeGreaterThan(had + 1), { timeout: 6000 }) // the empty record was read
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('It goes on from where it stopped.')
+    now = { ...fixture, status: 'running', step: 6, live: {}, paused: null }
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).not.toHaveTextContent('It goes on from where it stopped.'), { timeout: 4000 })
+    look.disconnect()
+    expect(seen.filter((s) => /without its plan|Your request is with/.test(s))).toEqual([])
+  }, 15_000)
+
   it.each([
     ['done_with_open_items', '', ['Go on']],
     ['done_with_open_items', '?tab=plan', ['Go on', 'Open it, blue']],

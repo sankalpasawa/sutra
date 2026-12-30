@@ -65,13 +65,6 @@ function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWi
   const wide = useWide()
   const [words, setHeadline] = useState<{ h1: string; sub: string } | null>(null)
   const [given, setGiven] = useState('')
-  const goOn = useCallback(
-    (answer = '') => {
-      setGiven(answer)
-      expect()
-    },
-    [expect],
-  )
 
   const ready = read.status === 'ready', works = ready && isRunning(read.state)
   const recorded = ready && (read.chat.length > 0 || read.state.saved !== '' || works)
@@ -119,6 +112,13 @@ function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWi
   const view = useMemo(() => readView(params, { tabs, docs: state.docsetFiles, wide }), [params, tabs, state.docsetFiles, wide])
   const tree = useRef(nest)
   tree.current = nest
+  const goOn = useCallback(
+    (answer = '', anew = false) => {
+      setGiven(answer)
+      expect(!anew && isPlanned(tree.current))
+    },
+    [expect],
+  )
   const go = useCallback(
     (to: Partial<RunView>) => {
       const next = { ...view, ...to }, now = tree.current
