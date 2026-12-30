@@ -17,6 +17,11 @@ export interface UseWelcome {
 
 /** The browser forgets it with the window, so the next launch shows the card again. */
 const LATER = 'sutra.welcome.later'
+/** Somebody has begun to write: the window would take the rest of the words. It comes the next time that Start is opened. */
+const writes = (): boolean => {
+  const at = document.activeElement
+  return (at instanceof HTMLTextAreaElement || at instanceof HTMLInputElement) && at.value !== ''
+}
 
 export function useWelcome(): UseWelcome {
   const [facts, setFacts] = useState<WelcomeFacts | null>(null)
@@ -26,7 +31,7 @@ export function useWelcome(): UseWelcome {
     let alive = true
     fetchWelcome()
       .then((state) => {
-        if (alive && !state.seen && state.facts) setFacts(state.facts)
+        if (alive && !state.seen && state.facts && !writes()) setFacts(state.facts)
       })
       .catch(() => {
         /* a card must never break the page */

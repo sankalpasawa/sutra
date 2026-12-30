@@ -40,6 +40,20 @@ it('says which model answers, where the files are, what leaves the computer and 
   expect(within(box).getByText('To spend more than the budget, to send anything, and to use a folder of yours.')).toBeInTheDocument()
 })
 
+it('does not come into the words that somebody has begun to write, and comes the next time', async () => {
+  const page = <><textarea aria-label="Your request" defaultValue="A page f" /><Welcome /></>
+  let answer: (v: Response) => void = () => undefined
+  p = openPage(page, { [READ]: () => new Promise<Response>((done) => (answer = done)) })
+  screen.getByRole('textbox', { name: 'Your request' }).focus()
+  await act(async () => answer(new Response(JSON.stringify({ seen: false, facts: facts() }), { status: 200 })))
+  expect(p.net.calls().map((c) => c.url)).toEqual(['/api/ops/welcome'])
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(screen.getByRole('textbox', { name: 'Your request' })).toHaveFocus()
+  cleanup()
+  p.close()
+  await open({ seen: false, facts: facts() })
+})
+
 it('says nothing of new versions where the app does not look for them by itself', async () => {
   const box = await open({ seen: false, facts: facts({ egress: { auto_update: { on: true, desktop: false } } }) })
   expect(box).not.toHaveTextContent('new versions')
