@@ -1,95 +1,123 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import '../styles/vault.css'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { fetchVaultResolve } from '../api/live'
-import { useVaultGlobalGraph, useVaultNote, useVaultTree } from '../hooks/useVault'
-import { VaultTree } from './vault/VaultTree'
-import { NoteReader } from './vault/NoteReader'
+import { showArtifactInFolder } from '../api/catalog'
+import { SEARCH_MAX, fetchLinks, fetchNote, resolveLink } from '../api/vault'
+import { Button, LinkButton } from '../components/ui/Button'
+import { FindBox } from '../components/ui/controls'
+import { Page } from '../components/ui/Page'
+import { Failed, Nothing, Waiting } from '../components/ui/States'
+import { useSaid } from '../components/ui/useSaid'
+import { useVault } from '../hooks/useVault'
+import { useRead } from './team/side/useRead'
+import { HitsPane } from './vault/HitsPane'
 import { LinksPane } from './vault/LinksPane'
-import { GlobalGraphOverlay } from './vault/GlobalGraphOverlay'
+import { NoteView, useHeads } from './vault/NoteView'
+import { TreePane } from './vault/TreePane'
+import { WholeVault } from './vault/WholeVault'
+import { useSearch } from './vault/useSearch'
+import { inRun } from './vault/words'
 
-/** A vault note is a `.md` path; the graph also draws runs, builders and clusters, which are not notes. */
-const isNotePath = (id: string): boolean => /\.md$/i.test(id)
+const FIND = 'Find in every note'
 
-/** Vault (deck screen 11): a read-only Obsidian-style view over agent artifacts — a department > run > note tree, a note reader
- *  with frontmatter chips and [[wikilinks]], and a right pane with the local graph (Three.js), outgoing links and backlinks.
- *  "Open graph" shows the whole corpus. The selected note is the address (`/vault?note=<path>`): a link, a backlink, a graph click,
- *  a search hit and a [[wikilink]] all set it, and with none nothing is open (D536). Data is /api/vault/* only (user-facing name
- *  "Vault", never "Obsidian").
- *
- *  It sits in the app's main pane beside the shared sidebar, which is the 68px icon rail here (D534). Width budget at 1280px:
- *  68 rail + 264 tree + the reader + 320 links; below that the links pane lays over the reader and "Links and graph" shows it. */
+/** What the teams wrote down: every note in a tree, the open one beside it, and what it is linked with. `note=` is the open note, `q=` what is
+ *  searched, `view=links` the picture of all of them. */
 export function VaultScreen(): ReactElement {
   const [params, setParams] = useSearchParams()
-  const noteId = params.get('note') ?? ''
-  const tree = useVaultTree()
-  const note = useVaultNote(noteId)
-  const [globalOpen, setGlobalOpen] = useState(false)
-  // the links pane sits beside the reader on a wide page and over it on a narrow one (styles/vault.css); this is the narrow case's switch
-  const [linksOpen, setLinksOpen] = useState(false)
-  const globalGraph = useVaultGlobalGraph(globalOpen)
-  const [notice, setNotice] = useState('')
-
-  const openNote = useCallback(
-    (id: string): void => {
-      if (!isNotePath(id)) return
-      setNotice('')
-      setParams((prev) => {
-        const next = new URLSearchParams(prev)
-        next.set('note', id)
+  const path = params.get('note') ?? '', q = params.get('q') ?? '', whole = params.get('view') === 'links'
+  const { status, map, again } = useVault()
+  const go = useCallback(
+    (to: Partial<Record<'note' | 'q' | 'view', string>>, replace = false) =>
+      setParams((was) => {
+        const next = new URLSearchParams(was)
+        for (const [k, v] of Object.entries(to)) if (v) next.set(k, v)
+          else next.delete(k)
         return next
-      })
-    },
+      }, { replace }),
     [setParams],
   )
+  const open = useCallback((note: string) => go({ note }), [go])
+  if (whole) return <WholeVault map={map} status={status} again={again} picked={path} onPick={open} onRead={(note) => go({ note, view: '' })} />
+  return <Notes path={path} q={q} map={map} status={status} again={again} go={go} />
+}
 
-  // the note the [[wikilink]] is resolved from; a late answer for a note the person has left is dropped
-  const from = useRef(noteId)
-  from.current = noteId
-  useEffect(() => setNotice(''), [noteId])
-  const followLink = useCallback(
-    (target: string): void => {
-      const source = from.current
-      fetchVaultResolve(target, source).then(
-        (path) => {
-          if (from.current !== source) return
-          if (path) openNote(path)
-          else setNotice(`“${target}” is not a note.`)
-        },
-        (e: unknown) => {
-          if (from.current !== source) return
-          setNotice(e instanceof Error && e.message ? e.message : `“${target}” could not be opened.`)
-        },
+type Vault = ReturnType<typeof useVault>
+function Notes({ path, q, map, status, again, go }: { path: string; q: string; go: (to: Partial<Record<'note' | 'q', string>>, replace?: boolean) => void } & Vault): ReactElement {
+  const { said, say } = useSaid(), [notice, setNotice] = useState('')
+  const search = useSearch(q), words = useMemo(() => (search.answered ? [search.answered] : []), [search.answered])
+  // what an older address gave is never shown under a newer one
+  const { read, again: noteAgain } = useRead(async () => ({ path, note: path ? await fetchNote(path).catch(() => null) : null }), path)
+  const { read: linked, again: linksAgain } = useRead(async () => ({ path, links: path ? await fetchLinks(path).catch(() => null) : null }), path)
+  const note = read.status === 'ready' && read.data.path === path ? read.data.note : undefined
+  const links = linked.status === 'ready' && linked.data.path === path ? linked.data.links : undefined
+  const article = useRef<HTMLElement>(null), heads = useHeads(article, note?.text)
+
+  const from = useRef(path)
+  from.current = path
+  useEffect(() => setNotice(''), [path])
+  const open = useCallback((note: string) => go({ note }), [go])
+  const follow = useCallback(
+    (name: string): void => {
+      const here = from.current, late = (): boolean => from.current !== here
+      resolveLink(name, here).then(
+        (to) => !late() && (to ? open(to) : setNotice(`“${name}” is not a note.`)),
+        () => !late() && setNotice(`No note is called “${name}”.`),
       )
     },
-    [openNote],
+    [open],
   )
+  const folder = async (): Promise<void> => {
+    if (!note?.team || !note.run) return
+    const answer = await showArtifactInFolder(note.team.id, inRun(note.path), note.run.id).catch(() => ({ ok: false, error: '' }))
+    if (!answer.ok) say(answer.error || 'The folder could not be opened.')
+  }
 
+  const inFolder = Boolean(note && note.kind === 'artifact' && note.team?.id && note.run?.id)
+  const empty = map !== null && map.places.length === 0
+  const everyNote = useMemo(() => (map ? map.places.reduce((n, p) => n + p.notes.length, 0) : 0), [map])
+  const wholeTo = `/vault?view=links${path ? `&note=${encodeURIComponent(path)}` : ''}`
+  const middle = (): ReactElement => {
+    if (path) return <NoteView note={note} article={article} words={words} notice={notice} onLink={follow} onRetry={noteAgain} />
+    return (
+      <div className="vt-note">
+        <Nothing title="Open a note" text={`Every plan, report and rule that your teams wrote stands at the left: ${everyNote.toLocaleString('en-US')} of them.`} />
+      </div>
+    )
+  }
   return (
-    <div className={`vault${linksOpen ? ' links-open' : ''}`}>
-      <VaultTree state={tree} selectedId={noteId} onSelect={openNote} />
-      <NoteReader id={noteId} state={note} notice={notice} onOpenGraph={() => setGlobalOpen(true)} onWikilink={followLink} />
-      <LinksPane state={note} onSelect={openNote} />
-      <button
-        type="button"
-        className="vlinks-toggle"
-        aria-expanded={linksOpen}
-        onClick={() => setLinksOpen((o) => !o)}
-      >
-        {linksOpen ? 'Hide links' : 'Links and graph'}
-      </button>
-      {globalOpen && (
-        <GlobalGraphOverlay
-          state={globalGraph}
-          selectedId={noteId}
-          onClose={() => setGlobalOpen(false)}
-          onSelect={(id) => {
-            if (!isNotePath(id)) return
-            openNote(id)
-            setGlobalOpen(false)
-          }}
-        />
+    <Page
+      label="Vault"
+      title="Vault"
+      flush
+      fixed
+      actions={
+        <>
+          {inFolder && <Button look="ghost" icon="folder" title="The notes are plain files on this computer" onClick={() => void folder()}>Open the folder</Button>}
+          {!empty && <LinkButton icon="nest" to={wholeTo}>See how they connect</LinkButton>}
+        </>
+      }
+    >
+      {status === 'failed' ? (
+        <Failed title="The Vault could not be read" text="Sutra Pro did not answer. Nothing is lost." onRetry={again} />
+      ) : empty ? (
+        <Nothing title="Nothing is written down yet" text="Every plan, report and rule that a team writes while it works is kept here, and the notes link to each other." />
+      ) : (
+        <div className={`vt${path ? ' has-note' : ''}`}>
+          <nav className="vt-side" aria-label="Notes">
+            <div className="vt-find">
+              <FindBox label={FIND} value={q} maxLength={SEARCH_MAX} onChange={(v) => go({ q: v }, true)} onKeyDown={(e) => { if (e.key === 'Escape' && q) { e.preventDefault(); go({ q: '' }, true) } }} />
+            </div>
+            {q.trim() ? <HitsPane search={search} map={map} picked={path} onOpen={open} /> : map ? <TreePane map={map} picked={path} onOpen={open} /> : <Waiting rows={8} label="Loading the notes" />}
+          </nav>
+          <div className="vt-main">
+            {path && <Button className="vt-back" look="ghost" icon="back" onClick={() => go({ note: '' })}>Every note</Button>}
+            {middle()}
+            {path && note !== null && <LinksPane self={{ path, name: note?.name ?? map?.at.get(path)?.note.name ?? '' }} links={links} heads={heads} wholeTo={wholeTo} onOpen={open} onRetry={linksAgain} />}
+          </div>
+        </div>
       )}
-    </div>
+      {said}
+    </Page>
   )
 }

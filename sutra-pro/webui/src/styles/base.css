@@ -69,8 +69,7 @@ dd,
   text-wrap: pretty;
 }
 .prose,
-.md-doc,
-.vdoc {
+.md-doc {
   max-width: var(--measure);
 }
 

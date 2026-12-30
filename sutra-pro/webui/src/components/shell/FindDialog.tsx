@@ -14,7 +14,8 @@ import { useFind } from '../../hooks/useFind'
 import { findWords, nameMatches } from '../../api/sections'
 import { fetchLimits } from '../../api/settings'
 import type { TeamRow } from '../../api/orgTeams'
-import type { VaultHit } from '../../api/types'
+import type { VaultHit } from '../../api/vault'
+import { Marked } from '../ui/Marked'
 import { RECENT_KEY, readIds } from '../../lib/recent'
 import { clock, day } from '../../lib/when'
 
@@ -38,16 +39,8 @@ const sign = (icon: IconName): ReactNode => <Icon name={icon} size={15} />
 const project = (r: ProjectRow): Hit => ({ key: r.id, sign: <Mark state={r.state} size={15} />, head: r.name, sub: r.word, to: r.to })
 /** A note or a file of the Vault. A saved workflow is one too, and stands in its own group. */
 const note = (h: VaultHit): Hit => {
-  const where = h.where.replace(' / ', ', ')
   const file = h.kind === 'artifact' || h.kind === 'file'
-  return { key: h.id, sign: sign(h.kind === 'template' ? 'work' : file ? 'file' : 'vault'), head: h.title, sub: h.kind === 'template' ? where || 'A saved workflow, in the Library' : `${file ? '' : 'Vault, '}${where || 'the whole company'}`, to: `/vault?note=${encodeURIComponent(h.id)}` }
-}
-
-/** The words of the search inside a line, marked. */
-function Marked({ text, words }: { text: string; words: string[] }): ReactElement {
-  if (words.length === 0) return <>{text}</>
-  const at = new RegExp(`(${words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi')
-  return <>{text.split(at).map((part, i) => (i % 2 ? <mark key={i}>{part}</mark> : part))}</>
+  return { key: h.id, sign: sign(h.kind === 'template' ? 'work' : file ? 'file' : 'vault'), head: h.title, sub: h.kind === 'template' ? h.where || 'A saved workflow, in the Library' : `${file ? '' : 'Vault, '}${h.where || 'the whole company'}`, to: `/vault?note=${encodeURIComponent(h.id)}` }
 }
 
 /** One window that finds anything (Ctrl K on every page): the owner's projects at once, then what the server finds in the whole company, in its

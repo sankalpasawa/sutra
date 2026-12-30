@@ -1,0 +1,13 @@
+/* The notes and their links (three/notes): the canvas is the one of the circles; here are the names over it. */
+.nm { position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; cursor: grab; }
+.nm.still { cursor: default; touch-action: auto; }
+.nm[data-cursor='go'] { cursor: pointer; }
+.nm[data-cursor='hold'] { cursor: grabbing; }
+.nm-words { position: absolute; inset: 0; pointer-events: none; }
+.nm[data-drawn='false'] > .nm-words { opacity: 0; }
+.nm-words > * { position: absolute; left: 0; top: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nm-round { height: 20px; padding: 0 8px; border: 0; border-radius: 10px; background: var(--bg); color: var(--fg); font: inherit; font-size: 13px; line-height: 20px; font-weight: 600; pointer-events: auto; }
+.nm-round:hover { text-decoration: underline; text-underline-offset: 3px; }
+.nm-note { font-size: 12px; line-height: 16px; color: var(--fg2); }
+.nm-main { padding: 0 8px; border-radius: 9px; background: var(--bg); font-size: 13px; line-height: 18px; font-weight: 600; color: var(--fg); }
+.nm-tip { z-index: 1; padding: 0 8px; border-radius: 10px; background: var(--bg); box-shadow: 0 0 0 1px var(--border2); font-size: 13px; line-height: 20px; font-weight: 600; color: var(--fg); }

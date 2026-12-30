@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fetchFind, findErrorWords, isFindable } from '../api/find'
 import type { FindResult } from '../api/find'
-import { fetchVaultSearch } from '../api/live'
-import type { VaultHit } from '../api/types'
+import { fetchVaultSearch } from '../api/vault'
+import type { VaultHit } from '../api/vault'
 
 /** The find box debounces by this before it asks the server (team_find.js:22 DEBOUNCE_MS). */
 export const FIND_DEBOUNCE_MS = 220

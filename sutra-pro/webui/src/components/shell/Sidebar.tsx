@@ -35,7 +35,7 @@ const cls = (base: string) => ({ isActive }: { isActive: boolean }): string => `
 
 /** The sidebar: New, Find, Attention, the pages of the company, then the owner's projects by section, and at the foot the settings.
  *
- *  `compact` is a strip of icons, for the pages where work is watched and the width belongs to the page (a project, the Vault): a setting
+ *  `compact` is a strip of icons, for the pages where work is watched and the width belongs to the page (a project): a setting
  *  (Settings, Look), which the panel button changes too. On the other pages that button's choice is kept on its own (lib/folded).
  *
  *  The strip PEEKS (deck 02): the pointer resting on its left edge, or focus entering it, floats the full sidebar over the page. "Keep

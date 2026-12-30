@@ -1,78 +1,70 @@
+import { useMemo } from 'react'
 import type { ReactElement } from 'react'
-import type { VaultNote, VaultRef } from '../../api/types'
-import type { VaultNoteState } from '../../hooks/useVault'
-import { Icon } from '../../components/ui/Icon'
-import { GraphView } from '../../three/GraphView'
+import type { NoteLink, NoteLinks } from '../../api/vault'
+import { Button, LinkButton } from '../../components/ui/Button'
+import { NoteScene } from '../../three/notes/NoteScene'
+import { starMap } from '../../three/notes/noteMap'
+import type { Heads } from './NoteView'
 
-function LinkRow({ r, onSelect }: { r: VaultRef; onSelect: (id: string) => void }): ReactElement {
+/** The small picture: its size, and how many notes stand around the one that is open. */
+const WIDE = 284, HIGH = 208, AROUND = 8
+const NO_INSET = { left: 0, right: 0, top: 0, bottom: 0 }
+
+function Rows({ title, links, onOpen }: { title: string; links: readonly NoteLink[]; onOpen: (path: string) => void }): ReactElement {
   return (
-    <button type="button" className="vlrow" onClick={() => onSelect(r.id)}>
-      <Icon name="file" size={13} className="vmd" />
-      <span className="vlmeta">
-        <span className="vlnm">{r.title}</span>
-        <span className="vlq">{r.note}</span>
-      </span>
-    </button>
+    <section>
+      <h2>
+        {title} <span className="k-num">{links.length}</span>
+      </h2>
+      <ul>
+        {links.map((l) => (
+          <li key={l.path}>
+            <button type="button" className="vt-to" onClick={() => onOpen(l.path)}>
+              <span className="k-b5 k-wrap">{l.name}</span>
+              {l.quote && <span className="k-t13 k-m k-wrap">{`“${l.quote}”`}</span>}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
-/** The right pane: the local graph (this note + 1-hop neighbours), outgoing links and backlinks (deck screen 11), all read from
- *  /api/vault/graph and /api/vault/links. With no note it says so; a part that could not be read says that instead of showing zero. */
-export function LinksPane({ state, onSelect }: { state: VaultNoteState; onSelect: (id: string) => void }): ReactElement {
-  const note: VaultNote | null = state.note
-  if (!note) {
-    return (
-      <aside className="vlinks" aria-label="Links and graph">
-        <div className="vlsec">
-          <h3>Local graph</h3>
-          <p className="vlempty">Pick a note to see its graph, links and backlinks.</p>
-        </div>
-      </aside>
-    )
-  }
+/** What the open note is linked with: as a picture, then the notes that point here and those it points to; last what stands in it. */
+export function LinksPane({ self, links, heads, wholeTo, onOpen, onRetry }: { self: { path: string; name: string }; links: NoteLinks | null | undefined; heads: Heads; wholeTo: string; onOpen: (path: string) => void; onRetry: () => void }): ReactElement {
+  const near = useMemo(() => (links ? [...links.to, ...links.from.filter((f) => !links.to.some((t) => t.path === f.path))] : []), [links])
+  const { path, name } = self
+  const star = useMemo(() => starMap({ path, name }, near.slice(0, AROUND), HIGH / 2, 74), [path, name, near])
   return (
-    <aside className="vlinks" aria-label="Links and graph">
-      <div className="vlsec">
-        <h3>Local graph</h3>
-        {state.problems.graph ? (
-          <p className="vlempty" role="alert">
-            {state.problems.graph}
+    <div className="vt-links" role="complementary" aria-label="What it is linked with">
+      <section>
+        <div className="k-row vt-linked">
+          <h2 className="k-gr">Linked with</h2>
+          <LinkButton look="ghost" small to={wholeTo}>See them all</LinkButton>
+        </div>
+        {links === null ? (
+          <p className="vt-say" role="alert">
+            Its links could not be read. <Button look="ghost" small onClick={onRetry}>Try again</Button>
           </p>
+        ) : links === undefined ? null : near.length === 0 ? (
+          <p className="vt-say">No other note. A link is a name in double brackets, which a team writes when one note needs another.</p>
         ) : (
-          <div className="vgraph-wrap">
-            <div className="vgraph-canvas">
-              <GraphView data={note.graph} selectedId={note.id} onSelect={onSelect} fallbackSize={300} />
-            </div>
-            <span className="vglabel">this note and its neighbours · color = department</span>
+          <div className="vt-star">
+            <NoteScene still map={star} width={WIDE} height={HIGH} inset={NO_INSET} label={`${name} and ${near.length === 1 ? 'the note it is' : `the ${near.length} notes it is`} linked with`} onNote={(id) => id && id !== path && onOpen(id)} fallback={null} />
           </div>
         )}
-      </div>
-
-      <div className="vlsec">
-        <h3>
-          Links <span className="vct">{note.links.length}</span>
-        </h3>
-        {state.problems.links ? (
-          <p className="vlempty" role="alert">
-            {state.problems.links}
-          </p>
-        ) : note.links.length > 0 ? (
-          note.links.map((l) => <LinkRow key={l.id} r={l} onSelect={onSelect} />)
-        ) : (
-          <div className="vlempty">No links yet.</div>
-        )}
-      </div>
-
-      <div className="vlsec">
-        <h3>
-          Backlinks <span className="vct">{note.backlinks.length}</span>
-        </h3>
-        {note.backlinks.length > 0 ? (
-          note.backlinks.map((l) => <LinkRow key={l.id} r={l} onSelect={onSelect} />)
-        ) : (
-          <div className="vlempty">No backlinks yet.</div>
-        )}
-      </div>
-    </aside>
+        {near.length > AROUND && <p className="vt-say">{`${near.length - AROUND} more stand in the lists below.`}</p>}
+      </section>
+      {links && links.from.length > 0 && <Rows title="Notes that point here" links={links.from} onOpen={onOpen} />}
+      {links && links.to.length > 0 && <Rows title="It points to" links={links.to} onOpen={onOpen} />}
+      {heads.names.length > 1 && (
+        <nav aria-label="In this note">
+          <h2>In this note</h2>
+          {heads.names.map((h, i) => (
+            <button key={i} type="button" className="vt-head k-ell" title={h} onClick={() => heads.go(i)}>{h}</button>
+          ))}
+        </nav>
+      )}
+    </div>
   )
 }
