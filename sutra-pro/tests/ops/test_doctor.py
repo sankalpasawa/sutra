@@ -196,9 +196,9 @@ def test_claude_desktop_without_claude_code_is_named_and_never_called_a_path_pro
     cfg = fake_config(tmp_path).model_copy(update={"claude_desktop": True})
     found = check(run(make_settings(tmp_path), offline=False, config=cfg, which=lambda exe: None, exists=lambda p: False), "claude")
     assert found.status == "warn" and "Claude Desktop is installed" in found.detail and "Claude Code" in found.detail
-    assert "PATH" not in found.detail and "Settings, Connectors" in found.fix and "claude auth login" in found.fix
+    assert "PATH" not in found.detail and "Settings, Models" in found.fix and "claude auth login" in found.fix
     plain = judged(monkeypatch, tmp_path, provider(installed=False), provider(version="0.146.0"))
-    assert "not found on PATH" in check(plain, "claude").detail and "Settings, Connectors" in check(plain, "claude").fix
+    assert "not found on PATH" in check(plain, "claude").detail and "Settings, Models" in check(plain, "claude").fix
 
 
 def test_an_api_key_login_is_refused_and_an_unknown_answer_is_not_trusted(monkeypatch, tmp_path):

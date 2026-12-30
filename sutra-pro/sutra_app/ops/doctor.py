@@ -187,10 +187,10 @@ def _judge(name: str, status: Any, desktop: bool = False) -> tuple[str, str, str
     login = _LOGIN[name]
     if (status is None or not status.installed) and name == "claude" and desktop:
         return "bad", "Claude Desktop is installed, but Sutra needs Claude Code, a separate command-line tool", \
-            f"install Claude Code (claude.com/claude-code), or choose its file in Settings, Connectors; then run `{login}`"
+            f"install Claude Code (claude.com/claude-code), or choose its file in Settings, Models; then run `{login}`"
     if status is None or not status.installed:
         return "bad", "not found on PATH or in the usual install folders", \
-            f"install the {name} CLI (or choose its file in Settings, Connectors), then run `{login}`"
+            f"install the {name} CLI (or choose its file in Settings, Models), then run `{login}`"
     version = status.version or "unknown version"
     if status.billing == "api_key":
         return "bad", f"{version}: signed in with an API key, which is refused", f"sign out, then `{login}` with your subscription account"

@@ -44,7 +44,7 @@ _SECRET = re.compile(r"KEY|TOKEN|SECRET|PASSWORD", re.I)
 # The sentence for a Mac that has Claude Desktop but not Claude Code (GAP-providers, discover.py): Desktop ships no `claude` command, so
 # "not found on PATH" would send the owner after a PATH problem that does not exist. It never says "PATH".
 DESKTOP_ONLY = ("Claude Desktop is installed, but Sutra needs Claude Code, a separate command-line tool: install Claude Code "
-                "(claude.com/claude-code), or choose its file in Settings, Connectors")
+                "(claude.com/claude-code), or choose its file in Settings, Models")
 # keys a caller must not put into `detail`: the request text, and anything that carries a credential
 _FORBIDDEN_DETAIL_KEYS = frozenset({"prompt", "system", "user", "stdin", "stdin_text", "env", "environ", "argv_prompt", "messages"})
 

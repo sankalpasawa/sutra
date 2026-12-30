@@ -5,7 +5,7 @@ cases there is one entry below per failure code F1 to F10 and one per doctor che
 Related: [GETTING-STARTED.md](GETTING-STARTED.md), [OPERATIONS.md](OPERATIONS.md), [ENVIRONMENT.md](ENVIRONMENT.md).
 
 Where to look first: the line in `<data>/logs/server.log` (every error page and every response carries an `X-Request-Id` that is also in the log), the team's
-`run.stderr.log` in its run folder, and the diagnostics zip of `/console` (Health, Download diagnostics) when you want to send a report.
+`run.stderr.log` in its run folder, and the diagnostics file of the Health page (Settings and logs, Health) when you want to send a report.
 
 ## 1. The failures F1 to F10
 
@@ -14,8 +14,8 @@ Each entry: what you see, what the app did about it, what you do.
 ### F1 Claude or Codex cannot be reached
 - **You see:** "I can't reach Claude or Codex right now (hint). Nothing was changed." in the org chat, a Retry button, and the request marked as an error. The cause is a CLI that is missing, signed out, out of quota, or no connector at all.
 - **The app:** checks the connectors before it stores your message (a 503 with `provider_unavailable` or `cli_missing`), changes nothing on the chart, and does not retry in the middle of a turn.
-- **Do:** run `sutra-pro doctor`. Missing CLI: install it. The app looks on `PATH` and in the folders installers use (`~/.local/bin`, `~/.claude/local`, Homebrew, npm, yarn, bun, Volta, pnpm, mise, asdf, nodenv, n, fnm and every `~/.nvm` node version); it never runs your shell. If it still says "not installed", type the full path (`which claude` in Terminal prints it) in Settings, Connectors, Choose the file: it is checked, kept in `<data>/connectors/bins.json` and survives a relaunch. "Claude Desktop is installed, but Sutra needs Claude Code": Claude Desktop is a different product with no `claude` command; install Claude Code. Signed out: `claude auth login` or `codex login`
-  (or Settings, Connectors, Sign in). Out of quota: the chip says "Out of quota until 14:05" and each usage window has a bar with its reset time in Settings, on the pill and in `/console` (kept across a restart in `<data>/connectors/quota.json`); wait for the reset, or sign in to the other CLI; calls move to it by themselves when the policy allows. Then press Retry. To look around with no model, start with `--offline`.
+- **Do:** run `sutra-pro doctor`. Missing CLI: install it. The app looks on `PATH` and in the folders installers use (`~/.local/bin`, `~/.claude/local`, Homebrew, npm, yarn, bun, Volta, pnpm, mise, asdf, nodenv, n, fnm and every `~/.nvm` node version); it never runs your shell. If it still says "not installed", type the full path (`which claude` in Terminal prints it) in Settings, Models, Choose the file: it is checked, kept in `<data>/connectors/bins.json` and survives a relaunch. "Claude Desktop is installed, but Sutra needs Claude Code": Claude Desktop is a different product with no `claude` command; install Claude Code. Signed out: `claude auth login` or `codex login`
+  (or Settings, Models, Sign in). Out of quota: the chip says "Out of quota until 14:05" and each usage window has a bar with its reset time in Settings, on the pill and in `/console` (kept across a restart in `<data>/connectors/quota.json`); wait for the reset, or sign in to the other CLI; calls move to it by themselves when the policy allows. Then press Retry. To look around with no model, start with `--offline`.
 
 ### F2 The model's answer was unusable
 - **You see:** nothing, usually; the plan line is the normal template text, and the chart change says it was planned by keywords.
@@ -84,7 +84,7 @@ Each entry: what you see, what the app did about it, what you do.
 - Missing is fine: it is only needed for the override key and live email. `sutra-pro config init` writes a template. In a checkout the file is `<project>/.env`, installed it is `<data>/.env`, or the file `SUTRA_ENV_FILE` names.
 
 ### Doctor: `claude`
-- **fail/warn** "not found on PATH or in the usual install folders": install the Claude CLI, or choose its file in Settings, Connectors. "Claude Desktop is installed, but Sutra needs Claude Code": install Claude Code (Desktop has no `claude` command). "Not signed in": `claude auth login`. "Signed in with an API key, which is refused": sign out, then log in with your subscription account (D34).
+- **fail/warn** "not found on PATH or in the usual install folders": install the Claude CLI, or choose its file in Settings, Models. "Claude Desktop is installed, but Sutra needs Claude Code": install Claude Code (Desktop has no `claude` command). "Not signed in": `claude auth login`. "Signed in with an API key, which is refused": sign out, then log in with your subscription account (D34).
 - **warn** "tested with 2.1.308": another CLI version works in most cases; if calls fail, install the tested one.
 - It is a warning, not a failure, while Codex works; it fails only when neither CLI is usable.
 
@@ -140,7 +140,7 @@ The API answers errors as `{"error": {"code", "message", "details"}}`; the code 
 | `store_busy` | 503 | the database was locked for 5 s (F10) |
 | `internal` | 500 | a bug; the response carries a request id, find it in `server.log` and send the diagnostics zip |
 
-Model-call errors (the connector layer), as shown by `/console`, Settings, Connectors and the team's `run.stderr.log`. "Falls back" means the router tries the next provider.
+Model-call errors (the connector layer), as shown by the Health page, Settings, Models and the team's `run.stderr.log`. "Falls back" means the router tries the next provider.
 
 | Code | Kind | Meaning and what to do |
 |---|---|---|
@@ -190,12 +190,12 @@ Run end codes in `run.ended`: `start_failed` (F6), `process_gone` (F7) and `inte
 - **The page says the session expired or writes fail with `bad_token`:** the server restarted and issued a new token. Reload the page.
 - **The page is blank or half drawn:** use Chrome; it is the only browser the pages were measured in. Check `server.log` for the request id of the failing request.
 - **"already running":** a server owns that data folder; `sutra-pro open` opens it, `sutra-pro stop` stops it.
-- **The graph does not move:** the live stream is cut and the page polls every 2 seconds; a banner says so. Reload the page, check `sutra-pro status`.
+- **The Map does not move:** the live stream is cut and the page asks again every few seconds. Reload the page, check `sutra-pro status`.
 - **A team asks again and again:** answer in the team's chat, not in the org chat; the org chat is for new requests.
-- **The chat cannot see my files:** set the Working folder in Settings, Connectors (one folder, read-only, chats only; D121); the chat names it, or says none is set.
+- **The chat cannot see my files:** set the Working folder in Settings, Working folder (one folder, read-only, chats only; D121); the chat names it, or says none is set.
 - **The desktop app did not update by itself:** it checks about a minute after it starts and every 6 hours, only if Check for updates automatically is on in Settings, About; it installs only a download it could verify, and only when you choose Restart Now or Install on Quit (D124).
 - **The desktop app says it is running from its disk image (or from a temporary place):** you opened Sutra Pro from inside the mounted DMG. It works there but cannot update itself, because the image is read-only. Quit it, drag Sutra Pro to the Applications folder, open it from there, then eject the image (D580). Your data folder is not in the app and is not touched.
 - **Everything is red after an update:** run `sutra-pro doctor`, then `sutra-pro restore` the backup you took before the update (see [OPERATIONS.md](OPERATIONS.md), section 4).
 - **A file says "no longer stored. Attach it again":** the file you attached was removed from the app's store between the moment you added it and the moment you sent (for example by "Remove" in Project files while it was still waiting). Nothing was sent; remove the chip and attach the file again (D451).
-- **A project's files are not read:** open "Project files and memory" from the project's name and check that "Use in this project" is on for each file and that the project is not deleted. "What will be sent" shows the exact text; empty there means nothing reaches a model. `SUTRA_PROJECT_CONTEXT=0` switches the whole feature off (see [ENVIRONMENT.md](ENVIRONMENT.md)).
+- **A project's files are not read:** open "What the team knows" from the run's menu and check that "Use in this project" is on for each file and that the project is not deleted. "What will be sent" shows the exact text; empty there means nothing reaches a model. `SUTRA_PROJECT_CONTEXT=0` switches the whole feature off (see [ENVIRONMENT.md](ENVIRONMENT.md)).
 - **A project remembers something wrong or old:** it is one line in "Memory"; edit or delete it, or turn memory off for the project. Each line is only the request you wrote and how that run ended; no file content and no model's reasoning is ever stored in it (D451).

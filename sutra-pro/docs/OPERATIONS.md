@@ -154,20 +154,21 @@ compacts the database (`VACUUM`) while holding the instance lock.
 - Each run has `run.stdout.log`, `run.stderr.log` and `trace.jsonl` in its folder. The macOS app also keeps `~/.sutra-pro/logs/app.log` for its launcher.
 - For a bug report, download the diagnostics zip (section 7), not the raw folder.
 
-## 7. The usage and cost console
+## 7. Usage, the work log and health
 
-Open Logs & diagnostics (the button at the top of Settings; the route `#/logs`; the old `/console` address redirects there), and Settings > Usage & cost. Three parts:
+They are pages of **Settings and logs**, at the foot of the sidebar (`#/settings?group=usage`, `#/logs`, `#/logs?tab=health`; the old `/console` address leads there):
 
-- **Usage and cost**: a period (today, 7 days, 30 days, all; UTC dates) and a stub toggle. Tiles for calls, Claude cost in USD and Codex tokens; a bar per day; a table by team and
-  function; a table by purpose (what the calls were for, in plain words: agents at work, planning and judging workflows, questions to agents, and so on; it follows the period and the stub toggle);
-  the ten dearest atoms, each linking to its team page or graph node; each connector with its quota state and next reset. Claude's USD is "notional" for a subscription
-  (what the same calls would cost on the API, not a bill). Codex reports tokens; a USD figure appears only when the policy file carries a rate card for the model.
-- **Atom log**: the append-only ledger of every atom transition, newest first, 25 to a page, filtered by node, state, check or date.
-- **Health**: the facts (version, uptime, ports, data folder, schema versions), the doctor checks with *Check again*, and *Download diagnostics* (a zip with the info, the doctor result, the last
+- **Usage and limits**: what this month's calls would cost at API prices, against your monthly limit, and where the month ends at this pace; a bar for each day (today, 7 days, this
+  month, all); where it went, by project, by agent, by model or by what the calls were for; calls, words read and written, and calls without a price; the steps that cost most and the
+  newest calls. Under a subscription the dollars are not a bill. Codex reports tokens; a dollar figure appears only when the policy file carries a rate card for the model. The limits stand
+  below: the month's limit, and how much of your plan is kept for you.
+- **Work log**: every step of every agent, newest first, by project, result, day or word: what was to be done, by whom, the check that code ran on it, and which try it was. Press one to
+  read all of it. **Save as a file** writes what you see.
+- **Health**: the doctor checks with *Check again*, what to do about each one that needs a look, and *Make the file* (a zip for someone who helps you, with the info, the doctor result, the last
   2000 log lines, public settings, schema versions and folder sizes; no chat, prompt, site file, `.env` or `engine.json` value).
 
-The late judge (J2's check of a workflow after the first plan; it is on by default) is billed like any other call: what it cost is the rows "Planning workflows" and "Judging workflows" of the table by purpose,
-and "judging N calls, $x" under each agent in a team's Agents tab, where "questions N calls, $x" is what the answers in that agent's chat cost.
+The late judge (J2's check of a workflow after the first plan; it is on by default) is billed like any other call: what it cost is the rows "Planning workflows" and "Judging workflows" of
+"Where it went", by what the calls were for.
 
 The same data is served by `GET /api/ops/info`, `/api/ops/doctor`, `/api/ops/usage?period=` and `/api/ops/diagnostics` (the last needs the `X-Sutra-Token` header), and by the older `/api/usage/summary?by=dept|fn|provider|day|atom|session|purpose` (with `since=` for a window) and `/api/atoms/log`.
 

@@ -36,7 +36,7 @@ An app opened from inside the DMG works, but it cannot update itself there (the 
 - The app carries its own Python 3.11 and every dependency (`Contents/Resources/python`). It needs the `claude` and/or `codex` CLI signed in on the Mac for real
   model calls (the launcher adds `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`, `~/.claude/local`, `~/.npm-global/bin`, `~/.bun/bin`
   to PATH, `SUTRA_EXTRA_PATH` adds more, and the app itself looks in the nvm, Volta, pnpm, mise, asdf, fnm and yarn folders and keeps a file
-  the owner chooses in Settings, Connectors). Without them the app still starts; connectors report "not installed", or "Claude Desktop is
+  the owner chooses in Settings, Models). Without them the app still starts; connectors report "not installed", or "Claude Desktop is
   installed, but Sutra needs Claude Code" when only Claude Desktop is there.
 - The window shows the server and nothing else: a link to another site opens in your browser (web addresses only), a permission request (camera, location,
   notifications, reading the clipboard) is refused, except that the server's own page may write text to the clipboard (its Copy buttons), and the page has no access to files or Node.
