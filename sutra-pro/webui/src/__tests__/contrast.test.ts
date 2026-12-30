@@ -49,8 +49,8 @@ describe.each(THEMES)('%s', (_name, t) => {
 })
 
 it('the blue button gets darker under the pointer, never lighter', () => {
-  const brightness = /filter: brightness\(([\d.]+)\)/.exec(rule(".btn.primary:hover:not(:disabled, [aria-disabled='true'])"))
-  expect(Number(brightness?.[1])).toBeLessThan(1)
+  expect(rule(".btn.primary:hover:not(:disabled, [aria-disabled='true'])")).toContain('background: var(--primary-hover)')
+  expect(tokens).toMatch(/--primary-hover: color-mix\(in srgb, var\(--primary\) [1-9]\d%, #000000\);/)
 })
 
 it.each(['.k-in', '.k-find input', '.k-sl select'])('%s has the edge of a field, 3:1', (field) => {

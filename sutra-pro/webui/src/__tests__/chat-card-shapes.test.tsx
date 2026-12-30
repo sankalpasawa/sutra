@@ -58,7 +58,7 @@ describe('<LiveChat variant="org" sid="cs_org"> on a thread of cards', () => {
     expect(within(ask).getByRole('link', { name: 'Answer in Attention' })).toHaveAttribute('href', '/attention')
 
     // the blocks-only reply is its collapsed tool card, not an empty bubble
-    expect(within(container.querySelector('[data-mid="m-7"]') as HTMLElement).getByRole('button', { name: /read_file ls Done/, expanded: false })).toBeInTheDocument()
+    expect(within(container.querySelector('[data-mid="m-7"]') as HTMLElement).getByRole('button', { name: 'Used read file ls', expanded: false })).toBeInTheDocument()
   })
 
   it('the request is exactly the two reads of the brief (no other URL, no write)', async () => {

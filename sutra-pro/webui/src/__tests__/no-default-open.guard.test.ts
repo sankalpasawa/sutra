@@ -8,8 +8,7 @@
  *                    `(): boolean => !0`, `() => { return true }`), with or without a type argument or a `React.` prefix
  *  A disclosure that must open does it with `reveal` (components/ui/Disclosure.tsx), which only ever opens it.
  *
- *  ALLOWED is the whole allow-list, exactly one entry: the project page's chat COLUMN (a layout column, not a disclosure).
- *  An entry whose offence is gone fails ("remove it"). The scanner itself is proven below by seeded offenders. */
+ *  There is no exception. The scanner itself is proven below by seeded offenders. */
 
 type RuleId = 'details-open' | 'default-open' | 'state-open'
 
@@ -41,11 +40,6 @@ const RULES: { id: RuleId; fix: string; find: (code: string) => string[] }[] = [
   },
 ]
 
-/** file -> the state names allowed to start true there. Exactly one entry. */
-export const ALLOWED: Record<string, string[]> = {
-  'screens/ProjectScreen.tsx': ['chatOpen'],
-}
-
 /** Code with comments blanked (a comment may quote `defaultOpen` to explain that it does not exist). */
 function stripComments(code: string): string {
   return code
@@ -58,15 +52,13 @@ function stripComments(code: string): string {
     .join('\n')
 }
 
-/** `file: rule (what)` for every offence not on `allowed`. */
-export function offences(files: Record<string, string>, allowed: Record<string, string[]> = ALLOWED): string[] {
+/** `file: rule (what)` for every offence. */
+export function offences(files: Record<string, string>): string[] {
   const out: string[] = []
   for (const [file, code] of Object.entries(files)) {
     const body = stripComments(code)
     for (const rule of RULES) {
-      for (const what of rule.find(body)) {
-        if (!(allowed[file] ?? []).includes(what)) out.push(`${file}: ${rule.id} (${what}) — ${rule.fix}`)
-      }
+      for (const what of rule.find(body)) out.push(`${file}: ${rule.id} (${what}) — ${rule.fix}`)
     }
   }
   return out
@@ -82,20 +74,12 @@ for (const [key, code] of Object.entries(raw)) {
 describe('no default-open: nothing in the app starts open', () => {
   it('reads the real source (a gate that scans nothing proves nothing)', () => {
     expect(Object.keys(production).length).toBeGreaterThan(100)
-    expect(production['screens/ProjectScreen.tsx']).toContain('chatOpen')
+    expect(production['screens/ProjectScreen.tsx']).toContain('MapView')
     expect(production['components/ui/Disclosure.tsx']).toContain('Disclosure')
   })
 
   it('the real tree has no offender', () => {
     expect(offences(production), 'a disclosure starts open; see components/ui/Disclosure.tsx').toEqual([])
-  })
-
-  it('the allow-list is exactly ProjectScreen chatOpen, and that entry is still needed', () => {
-    expect(ALLOWED).toEqual({ 'screens/ProjectScreen.tsx': ['chatOpen'] })
-    // without the allow-list the one allowed offence shows up: the entry is live, not stale
-    const bare = offences(production, {})
-    expect(bare).toHaveLength(1)
-    expect(bare[0]).toMatch(/^screens\/ProjectScreen\.tsx: state-open \(chatOpen\)/)
   })
 })
 
@@ -161,12 +145,5 @@ describe('the scanner itself (so the gate cannot go quietly blind)', () => {
   it('ignores a comment that merely names the banned thing', () => {
     expect(seed(' *  there is no defaultOpen')).toEqual([])
     expect(seed('// const [open] = useState(true)')).toEqual([])
-  })
-
-  it('the allow-list is for ProjectScreen chatOpen only: the same line anywhere else, or another name there, fails', () => {
-    const line = 'const [chatOpen, setChatOpen] = useState(true)'
-    expect(offences({ 'screens/ProjectScreen.tsx': line })).toEqual([])
-    expect(offences({ 'screens/OtherScreen.tsx': line })).toHaveLength(1)
-    expect(offences({ 'screens/ProjectScreen.tsx': 'const [panelOpen, set] = useState(true)' })).toHaveLength(1)
   })
 })

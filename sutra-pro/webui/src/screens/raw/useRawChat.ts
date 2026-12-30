@@ -32,8 +32,8 @@ interface ListState {
   /** The server knows no such project or run. */
   unknown: boolean
 }
-const LIVE = 'live:'
-const pickOf = (raw: string | null): Pick => (!raw ? null : raw.startsWith(LIVE) ? { live: raw.slice(LIVE.length) } : /^u?\d+$/.test(raw) ? { call: raw } : null)
+const AT_WORK = 'live:'
+const pickOf = (raw: string | null): Pick => (!raw ? null : raw.startsWith(AT_WORK) ? { live: raw.slice(AT_WORK.length) } : /^u?\d+$/.test(raw) ? { call: raw } : null)
 /** A call whose words were not kept has no record of its own: all that is known of it stands in the list. */
 const hasWords = (key: string): boolean => !key.startsWith('u')
 
@@ -165,7 +165,7 @@ export function useRawChat(): RawChat {
     (next: Pick): void =>
       write((to) => {
         if (!next) for (const k of ['call', 'show']) to.delete(k)
-        else to.set('call', 'call' in next ? next.call : LIVE + next.live)
+        else to.set('call', 'call' in next ? next.call : AT_WORK + next.live)
       }),
     [write],
   )
