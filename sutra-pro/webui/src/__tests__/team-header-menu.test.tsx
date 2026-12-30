@@ -65,6 +65,12 @@ describe('what the menu offers', () => {
     expect(names(menu)).toEqual(['Rename', 'Move to a section', 'What the team knows', 'Copy the folder’s path', 'Archive', 'Delete…'])
   })
 
+  it('a project whose run was moved away by "Start over" still leads to it', async () => {
+    const { menu, page } = await open({ state: { status: 'waiting' }, dept: { last_task_id: 'tsk_1' } as Given['dept'] })
+    fireEvent.click(item(menu, 'Earlier versions and runs'))
+    expect(page.went).toEqual([{ side: 'earlier', of: '' }])
+  })
+
   it('a saved run is not started over; a project in the archive only shows what it holds', async () => {
     const { menu, page } = await open({ ...FINISHED, run: SAVED })
     expect(names(menu)).not.toContain('Start over')
@@ -170,6 +176,26 @@ describe('sections, the archive, and what is lost', () => {
     fireEvent.click(within(second).getByRole('menuitemradio', { name: 'People' }))
     await waitFor(() => expect(writes()).toHaveLength(1))
     expect(writes()[0]).toMatchObject({ method: 'PUT', url: '/api/sections', body: { sections: [{ id: 'sec_hr0001', teams: [TEAM] }] } })
+  })
+
+  it('the keyboard goes into the second menu, to the section it is in, and back; one that is off has none', async () => {
+    const { menu } = await open(FINISHED)
+    const move = item(menu, /^Move to a section/)
+    move.focus()
+    fireEvent.keyDown(move, { key: 'ArrowRight' })
+    if (move.getAttribute('aria-disabled')) expect(screen.queryByRole('menu', { name: 'Move to a section' })).toBeNull()
+    await waitFor(() => expect(move).not.toHaveAttribute('aria-disabled'))
+    for (const go of [() => fireEvent.keyDown(move, { key: 'ArrowRight' }), () => fireEvent.click(move, { detail: 0 })]) {
+      move.focus()
+      go()
+      const second = await screen.findByRole('menu', { name: 'Move to a section' })
+      expect(within(second).getByRole('menuitemradio', { name: 'No section' })).toHaveFocus()
+      fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+      expect(within(second).getByRole('menuitemradio', { name: 'People' })).toHaveFocus()
+      fireEvent.keyDown(document.activeElement!, { key: 'ArrowLeft' })
+      expect(move).toHaveFocus()
+      expect(screen.queryByRole('menu', { name: 'Move to a section' })).toBeNull()
+    }
   })
 
   it('Archive puts it away, and the menu then offers to bring it back', async () => {

@@ -23,7 +23,7 @@ const BUSY = 'It is at work. Stop it first.'
 /** The "…" of a run's bar, with everything that can be done with the project, and the questions before something is lost. `onRename` puts a box in the
  *  place of the project's name (RenameProject). */
 export function RunMenu({ onRename }: { onRename: () => void }): ReactElement {
-  const { deptId, name, run, state, chat, made, nest, standing, archived, go, reload } = useRun()
+  const { deptId, name, dept, run, state, chat, made, nest, standing, archived, go, reload } = useRun()
   const navigate = useNavigate()
   const { pathname } = useLocation()
   const sections = useSectionsStore()
@@ -81,7 +81,8 @@ export function RunMenu({ onRename }: { onRename: () => void }): ReactElement {
     },
     !archived && '-',
     { label: 'What the team knows', sub: 'Your files, rules and what it remembers', icon: 'note', to: knowsRoute(deptId) },
-    begun && { label: 'Earlier versions and runs', icon: 'history', onPick: () => go({ side: 'earlier', of: '' }) },
+    // after "Start over" nothing has begun yet, and the run before stands there
+    (begun || !!dept.last_task_id) && { label: 'Earlier versions and runs', icon: 'history', onPick: () => go({ side: 'earlier', of: '' }) },
     begun && { label: 'All activity', icon: 'pulse', onPick: () => go({ side: 'activity', of: '' }) },
     begun && { label: 'Run report', sub: 'Time, money and faults', icon: 'chart', onPick: () => void report() },
     '-',

@@ -210,6 +210,14 @@ describe('Start over', () => {
     expect(inBox(TEAM).text).toBe('')
   })
 
+  it.each([[7.123456, 7.12], [0.004, 1]])('a budget of %s goes along as %s: whole cents, and at least the least that the server takes', async (limit, sent) => {
+    net({ ...OPEN_GATES, [RESET]: { ok: true }, [SAY]: { ok: true } })
+    mountRun(<StartOver onClose={() => undefined} />, { chat: [said(1, 'user', 'Build a page')], state: { status: 'waiting', outcome: 'Done', usd: { limit, used: 0 } } })
+    fireEvent.click(screen.getByRole('button', { name: 'Start over' }))
+    await waitFor(() => expect(writes()).toHaveLength(2))
+    expect(writes()[1]!.body).toMatchObject({ usd_budget: sent })
+  })
+
   it('refused because a run is going on: it says so, and the request is not sent', async () => {
     net({ ...OPEN_GATES, [RESET]: () => errorEnvelope(409, 'busy', 'busy') })
     const { dialog } = open()
@@ -218,12 +226,19 @@ describe('Start over', () => {
     expect(writes()).toHaveLength(1)
   })
 
-  it('a request that does not arrive is kept for the project’s empty page', async () => {
-    net({ ...OPEN_GATES, [RESET]: { ok: true }, [SAY]: () => errorEnvelope(500, 'boom', 'boom') })
+  it('a request that is refused says why and where the run before is; the next press only sends it again, and closed, the empty page holds it', async () => {
+    net({ ...OPEN_GATES, [RESET]: { ok: true }, [SAY]: () => errorEnvelope(422, 'bad_budget', 'The budget is not a number') })
     let closed = 0
     const { page, dialog } = open(() => (closed += 1))
     fireEvent.click(within(dialog).getByRole('button', { name: 'Start over' }))
-    await waitFor(() => expect(closed).toBe(1))
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('Your request was not sent. The budget is not a number. The run before is kept under “Earlier versions and runs”.')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send it again' }))
+    await waitFor(() => expect(writes()).toHaveLength(3))
+    expect(writes().map((w) => w.url)).toEqual(['/api/reset?dept=web-design', '/api/say?dept=web-design', '/api/say?dept=web-design'])
+    await within(dialog).findByRole('alert')
+    expect(closed).toBe(0)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(closed).toBe(1)
     expect(inBox(TEAM).text).toBe('Build a page')
     expect(page.expect).not.toHaveBeenCalled()
     expect(page.reload).toHaveBeenCalled()
@@ -288,5 +303,10 @@ describe('Rename, in the place of the name', () => {
     expect(box).toBeInvalid()
     expect(box).toHaveAttribute('aria-describedby', why.id)
     expect(done).toEqual([])
+    // a press somewhere else lets it go: the old name comes back, nothing is sent again, and the focus is not pulled back
+    box.blur()
+    await waitFor(() => expect(done).toHaveLength(1))
+    expect(writes()).toHaveLength(1)
+    expect(box).not.toHaveFocus()
   })
 })

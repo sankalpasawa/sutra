@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { actionRefusal, resetTeam } from '../../../api/teamActions'
 import { Confirm } from '../../../components/ui/Dialog'
@@ -7,9 +7,10 @@ import { useGate } from '../../start/useGate'
 import { emptyBox, keepRequest } from '../../../lib/keptRequest'
 import { sendRequest } from '../../../lib/sendRequest'
 import { useRun } from '../RunContext'
+import { dollars, sentence } from './words'
 
 /** "Start over?" with the request in it, to be sent again as it is or changed. The run of now moves to the earlier runs; then the request goes to the
- *  team. When it does not arrive, the project's empty page still holds it. */
+ *  team. When it does not arrive, this says why and sends it again on the next press; closed, the project's empty page still holds it. */
 export function StartOver({ onClose }: { onClose: () => void }): ReactElement {
   const { deptId, name, chat, state, reload, expect } = useRun()
   const [text, setText] = useState(() => chat.find((m) => m.who === 'user')?.text ?? '')
@@ -17,6 +18,13 @@ export function StartOver({ onClose }: { onClose: () => void }): ReactElement {
   const [error, setError] = useState('')
   const { pass, gate } = useGate()
   const words = text.trim()
+  // what is left of a budget has more places than the server takes, and it can be less than the least that it takes
+  const [usd] = useState(() => (state.usd?.limit == null ? null : Math.max(1, Math.round(state.usd.limit * 100) / 100)))
+  const gone = useRef(false)
+  const close = (): void => {
+    onClose()
+    if (gone.current) reload()
+  }
 
   async function start(): Promise<void> {
     if (!words) return setError('Write what the team should do.')
@@ -25,21 +33,20 @@ export function StartOver({ onClose }: { onClose: () => void }): ReactElement {
     try {
       if (!(await pass())) return
       try {
-        await resetTeam(deptId)
+        if (!gone.current) await resetTeam(deptId)
       } catch (err) {
         return setError(actionRefusal('reset', err))
       }
-      const usd = state.usd?.limit ?? null
+      gone.current = true
       keepRequest(deptId, words, usd)
       try {
         await sendRequest({ id: deptId, name }, words, [], usd)
-        emptyBox(deptId)
-        expect()
-      } catch {
-        // the request stands in the box of the empty page, which says that it is still there
+      } catch (err) {
+        return setError(`Your request was not sent. ${err instanceof Error ? sentence(err.message) : ''} The run before is kept under “Earlier versions and runs”.`.replace(/\s+/g, ' '))
       }
-      onClose()
-      reload()
+      emptyBox(deptId)
+      expect()
+      close()
     } finally {
       setBusy(false)
     }
@@ -49,12 +56,12 @@ export function StartOver({ onClose }: { onClose: () => void }): ReactElement {
     <>
       <Confirm
         title="Start over?"
-        text="The team plans your request again and builds it from the beginning. What is built now moves to the earlier runs."
-        yes="Start over"
+        text={`The team plans your request again and builds it from the beginning. What is built now moves to the earlier runs.${usd === null ? '' : ` It may cost up to ${dollars(usd)}.`}`}
+        yes={gone.current ? 'Send it again' : 'Start over'}
         busy={busy}
         error={error}
         onYes={() => void start()}
-        onClose={onClose}
+        onClose={close}
       >
         <Field label="Your request">
           <textarea className="k-in" rows={3} aria-label="Your request" value={text} onChange={(e) => setText(e.target.value)} />

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties, KeyboardEvent, ReactElement, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { FaceKind } from '../../lib/faces'
@@ -44,6 +44,15 @@ type Entry = MenuEntry | null | false
 function Items({ items, close, back }: { items: ReadonlyArray<Entry>; close: (back?: boolean) => void; back?: () => void }): ReactElement {
   const list = useRef<HTMLDivElement>(null)
   const [second, setSecond] = useState(-1)
+  // opened with the keys, the second menu takes the focus: its chosen entry, else its first one
+  const [entered, setEntered] = useState(0)
+  const enter = (i: number): void => {
+    setSecond(i)
+    setEntered((n) => n + 1)
+  }
+  useEffect(() => {
+    if (entered) (list.current?.querySelector<HTMLElement>(':scope .k-mn .k-mi[aria-checked="true"]') ?? list.current?.querySelector<HTMLElement>(':scope .k-mn .k-mi:not([aria-disabled="true"])'))?.focus({ preventScroll: true })
+  }, [entered])
 
   const mine = (): HTMLElement[] => Array.from(list.current?.querySelectorAll<HTMLElement>(':scope > .k-mi:not([aria-disabled="true"])') ?? [])
   const keys = (e: KeyboardEvent): void => {
@@ -67,7 +76,9 @@ function Items({ items, close, back }: { items: ReadonlyArray<Entry>; close: (ba
       all[(to + all.length) % all.length]?.focus()
     } else if (e.key === 'ArrowRight') {
       const at = now.dataset.second
-      if (at) setSecond(Number(at))
+      if (!at) return
+      e.preventDefault()
+      enter(Number(at))
     } else if ((e.key === 'ArrowLeft' || e.key === 'Escape') && back) {
       e.stopPropagation()
       back()
@@ -110,12 +121,12 @@ function Items({ items, close, back }: { items: ReadonlyArray<Entry>; close: (ba
         aria-disabled={x.off ? true : undefined}
         aria-haspopup={x.items ? 'menu' : undefined}
         aria-expanded={x.items ? second === i : undefined}
-        data-second={x.items ? i : undefined}
+        data-second={x.items && !x.off ? i : undefined}
         className={cls}
         onPointerEnter={() => setSecond(x.items && !x.off ? i : -1)}
-        onClick={() => {
+        onClick={(e) => {
           if (x.off) return
-          if (x.items) return setSecond(i)
+          if (x.items) return e.detail === 0 ? enter(i) : setSecond(i)
           close(true)
           x.onPick?.()
         }}
@@ -179,7 +190,7 @@ function Second({ label, items, beside, close, back }: { label: string; items: R
   )
 }
 
-/** A button that opens a menu. Arrows, Home and End walk it, the right arrow opens a second menu beside it, Escape, Tab and a press outside close it. */
+/** A button that opens a menu. Arrows, Home and End walk it, the right arrow, Enter and Space go into a second menu beside it, Escape, Tab and a press outside close it. */
 export function Menu({ label, items, width = 240, align = 'end', side, trigger }: { label: string; items: ReadonlyArray<Entry>; width?: number; align?: 'start' | 'end'; side?: boolean; trigger: (p: TriggerProps) => ReactElement }): ReactElement {
   return (
     <Popover label={label} role="menu" width={width} align={align} side={side} trigger={trigger}>

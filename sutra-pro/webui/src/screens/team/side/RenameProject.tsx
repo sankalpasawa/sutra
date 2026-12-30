@@ -6,7 +6,7 @@ import { useTeamList } from '../../../hooks/useTeamList'
 import { useRun } from '../RunContext'
 
 /** The project's name as a box, in its own place in the bar. Enter keeps what is written, Escape gives the old name back, and leaving the box keeps it
- *  too. A name that is refused stays in the box, with the reason under it. */
+ *  too. A name that is refused stays in the box, with the reason beside it, and is not sent again: leaving the box then gives the old name back. */
 export function RenameProject({ onDone }: { onDone: () => void }): ReactElement {
   const { deptId, name, reload } = useRun()
   const teams = useTeamList()
@@ -15,6 +15,7 @@ export function RenameProject({ onDone }: { onDone: () => void }): ReactElement 
   const [busy, setBusy] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const over = useRef(false)
+  const refused = useRef('')
   useEffect(() => {
     input.current?.focus()
     input.current?.select()
@@ -24,12 +25,17 @@ export function RenameProject({ onDone }: { onDone: () => void }): ReactElement 
     over.current = true
     onDone()
   }
-  async function keep(): Promise<void> {
+  const refuse = (what: string, why: string): void => {
+    refused.current = what
+    setError(why)
+  }
+  async function keep(left: boolean): Promise<void> {
     if (over.current || busy) return
     const next = cleanTeamName(value)
     if (next === '' || next === name) return leave()
+    if (next === refused.current) return left ? leave() : undefined
     const wrong = teamNameProblem(next)
-    if (wrong) return setError(wrong)
+    if (wrong) return refuse(next, wrong)
     setBusy(true)
     try {
       await renameTeam(deptId, next)
@@ -37,9 +43,8 @@ export function RenameProject({ onDone }: { onDone: () => void }): ReactElement 
       reload()
       leave()
     } catch (err) {
-      setError(renameErrorWords(err))
+      refuse(next, renameErrorWords(err))
       setBusy(false)
-      input.current?.focus()
     }
   }
 
@@ -59,13 +64,14 @@ export function RenameProject({ onDone }: { onDone: () => void }): ReactElement 
         onChange={(e) => {
           setValue(e.target.value)
           setError('')
+          refused.current = ''
         }}
-        onBlur={() => void keep()}
+        onBlur={() => void keep(true)}
         onKeyDown={(e) => {
           if (e.key !== 'Enter' && e.key !== 'Escape') return
           e.preventDefault()
           e.stopPropagation()
-          if (e.key === 'Enter') void keep()
+          if (e.key === 'Enter') void keep(false)
           else leave()
         }}
       />
