@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { fetchHeadsUp, fetchNeedsYou } from '../api/attention'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { askedBefore, fetchHeadsUp, fetchNeedsYou } from '../api/attention'
 import type { HeadsUpRow, NeedsYouItem } from '../api/attention'
+import { readLetBe, watchLetBe } from '../lib/letBe'
 import { createFeed } from './feed'
 
 /** What waits for the owner (needs) and what happened to the teams lately (heads). */
@@ -39,9 +40,21 @@ export function tellAnswered(messageId: number): void {
 /** A run that had stopped was started again: its row leaves at once. */
 export const tellStarted = (taskId: string): void => headsFeed.drop((h) => h.taskId === taskId)
 
+/** The questions that the closed app cut off, without the ones that were put aside. */
+function useAskedBefore(): number {
+  const { rows } = headsFeed.use()
+  return useSyncExternalStore(watchLetBe, () => {
+    const letBe = readLetBe()
+    return rows.filter((r) => askedBefore(r) && !letBe.has(r.taskId)).length
+  })
+}
+
 /** How many questions and approvals wait, for the sidebar, the title of the window and the pages: one list, so they never say two numbers. 0 until the
  *  first read ends. */
-export const useNeedsYouCount = (): number => needsFeed.use().rows.length
+export function useNeedsYouCount(): number {
+  const open = needsFeed.use().rows.length
+  return open + useAskedBefore()
+}
 
 /** What Attention shows and the notices tell. It says that it failed, and never shows a made-up row; it stands without what happened lately when only
  *  that cannot be read. */

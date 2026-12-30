@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 import { useState } from 'react'
-import { questionBody, retryTask } from '../../api/attention'
+import { askedBefore, questionBody, retryTask } from '../../api/attention'
 import type { HeadsUpRow } from '../../api/attention'
 import { errorWords } from '../../api/client'
 import { continueGuard } from '../../api/limits'
@@ -46,7 +46,7 @@ export function StoppedPane({ row, aside, onStarted, onLetBe }: { row: HeadsUpRo
   const [over, setOver] = useState<ProjectSnapshot | null>(null)
   const { pass, gate } = useGate()
   const { busy, refused, press } = usePress()
-  const name = row.deptName || 'The project', missed = unanswered(row) !== undefined
+  const name = row.deptName || 'The project', missed = unanswered(row) !== undefined, asked = askedBefore(row)
 
   const start = (which: string, act: (id: string) => Promise<unknown>, said: string): void =>
     press(
@@ -64,10 +64,10 @@ export function StoppedPane({ row, aside, onStarted, onLetBe }: { row: HeadsUpRo
         <Mark state="stop" size={14} />
         {name}, {day(row.at)} {clock(row.at)}
       </p>
-      <h2 className="at-h">{whyStopped(row)}.</h2>
+      <h2 className="at-h">{asked ? 'The app was closed before you answered' : whyStopped(row)}.</h2>
       <p className="k-t14 k-f2 k-wrap">
         {facts && facts.total > 0 ? `${facts.built} of ${facts.total} workflows are built and safe. ` : planned ? 'What was built is safe. ' : 'The plan was not finished. '}
-        {missed ? 'No answer counts as a no, so the whole project was stopped. You can start it over.' : row.retry ? (planned ? 'It can go on from there.' : 'It can be made again, from your request and what you have answered.') : 'It is a step of a larger project, which starts it again itself.'}
+        {missed ? 'No answer counts as a no, so the whole project was stopped. You can start it over.' : asked ? 'As soon as it goes on, it asks you again.' : row.retry ? (planned ? 'It can go on from there.' : 'It can be made again, from your request and what you have answered.') : 'It is a step of a larger project, which starts it again itself.'}
       </p>
       <dl className="k-t13 at-what">
         <dt className="k-m">You asked for</dt>
@@ -88,7 +88,7 @@ export function StoppedPane({ row, aside, onStarted, onLetBe }: { row: HeadsUpRo
       <Refused text={refused} />
       <div className="k-row at-acts">
         {row.retry && (
-          <Button look="primary" icon="play" disabled={busy !== ''} onClick={() => start('on', continueTask, planned ? `${name} goes on from where it stopped.` : `${name} plans again.`)}>
+          <Button look="primary" icon="play" disabled={busy !== ''} onClick={() => start('on', continueTask, asked ? `${name} goes on and asks you again.` : planned ? `${name} goes on from where it stopped.` : `${name} plans again.`)}>
             {busy === 'on' ? 'Starting…' : planned ? 'Continue from where it stopped' : 'Plan again'}
           </Button>
         )}

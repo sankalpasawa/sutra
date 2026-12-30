@@ -6,6 +6,7 @@ import { Mark } from '../../components/ui/Mark'
 import { Pager } from '../../components/ui/Pager'
 import { GroupHead, ListRow } from '../../components/ui/lists'
 import { pageSlice, usePagedList } from '../../hooks/usePagedList'
+import { askedBefore } from '../../api/attention'
 import { day, howLong } from '../../lib/when'
 import { askLine, askedBy, whyStopped } from './entries'
 import type { Entry } from './entries'
@@ -26,7 +27,7 @@ interface Props {
 
 /** Everything that stands on Attention, one line each; the open one is marked, and its page, its group and its line come into view. */
 export function AttentionList({ lists, open, onOpen, asideOpen, onAside, offer }: Props): ReactElement {
-  const { asks, headsUp, finished, aside, elapsedMs } = lists
+  const { asks, cutOff, headsUp, finished, aside, elapsedMs } = lists
   const paged = usePagedList({ total: finished.length, defaultSize: FINISHED_PAGE, mode: 'state' })
   const list = useRef<HTMLElement>(null)
   const at = finished.findIndex((e) => e.key === open)
@@ -40,8 +41,9 @@ export function AttentionList({ lists, open, onOpen, asideOpen, onAside, offer }
   const line = (e: Entry): ReactElement => <Line key={e.key} entry={e} on={e.key === open} elapsedMs={elapsedMs} onOpen={() => onOpen(e.key)} />
   return (
     <nav ref={list} className="at-list" aria-label="What is on Attention">
-      {asks.length > 0 && <GroupHead n={asks.length}>Needs you</GroupHead>}
+      {asks.length + cutOff.length > 0 && <GroupHead n={asks.length + cutOff.length}>Needs you</GroupHead>}
       {asks.map(line)}
+      {cutOff.map(line)}
       {headsUp.length > 0 && <GroupHead n={headsUp.length}>Heads up</GroupHead>}
       {headsUp.map(line)}
       {finished.length > 0 && <GroupHead n={finished.length}>Finished lately</GroupHead>}
@@ -84,7 +86,7 @@ function Line({ entry: e, on, elapsedMs, onOpen }: { entry: Entry; on: boolean; 
     case 'limit':
       return <ListRow on={on} onOpen={onOpen} sign={<Mark state={e.news.waits ? 'stop' : 'wait'} />} head={e.news.head.replace(/\.$/, '')} title={e.news.head} sub="Usage and limits" />
     case 'stopped':
-      return <ListRow on={on} onOpen={onOpen} sign={<Mark state="stop" label="stopped" />} head={whyStopped(e.row)} sub={e.row.deptName || 'A project'} end={day(e.row.at)} />
+      return <ListRow on={on} onOpen={onOpen} sign={<Mark state="stop" label="stopped" />} head={askedBefore(e.row) ? askLine({ text: e.row.asked }) : whyStopped(e.row)} sub={e.row.deptName || 'A project'} end={day(e.row.at)} />
     case 'quiet':
       return <ListRow on={on} onOpen={onOpen} sign={<Mark state="wait" label="waiting" />} head="It has gone quiet" sub={e.row.deptName || 'A project'} end={since(e.row.sinceS)} />
     case 'finished':

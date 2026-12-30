@@ -15,6 +15,7 @@ import { useSandbox } from '../hooks/useSandbox'
 import { useTeamList } from '../hooks/useTeamList'
 import { askKey } from '../lib/routes'
 import { howLong } from '../lib/when'
+import { AllGoOn } from './attention/AllGoOn'
 import { AskPane, Keys } from './attention/AskPane'
 import { AttentionList } from './attention/AttentionList'
 import { DonePane } from './attention/DonePane'
@@ -36,13 +37,13 @@ export function AttentionScreen(): ReactElement {
   const [last, setLast] = useState<{ words: string; of: string; asked: readonly string[] } | null>(null)
   const [asideOpen, setAsideOpen] = useState(false)
   const lists = useAttentionList()
-  const { state, asks, headsUp, finished, aside, reload } = lists
+  const { state, asks, cutOff, headsUp, finished, aside, reload } = lists
   const { said, say } = useSaid()
   const room = useSandbox()
 
-  const entries = [...asks, ...headsUp, ...finished, ...aside]
+  const entries = [...asks, ...cutOff, ...headsUp, ...finished, ...aside]
   const wanted = params.get('open') || null
-  const first = (asks[0] ?? headsUp[0])?.key ?? null
+  const first = (asks[0] ?? cutOff[0] ?? headsUp[0])?.key ?? null
   const open = entries.find((e) => e.key === (wanted ?? first)) ?? null
   const show = useCallback((key: string | null) => setParams(key ? { open: key } : {}, { replace: true }), [setParams])
   useEffect(() => {
@@ -91,7 +92,7 @@ export function AttentionScreen(): ReactElement {
   })
 
   const data = state.status === 'ready' ? state.data : null
-  const offer = useNoticeOffer(asks.length + headsUp.length > 0)
+  const offer = useNoticeOffer(asks.length + cutOff.length + headsUp.length > 0)
   const oldest = Math.max(0, ...asks.map((e) => (e.kind === 'ask' ? (e.item.waitingS ?? 0) : 0))) + lists.elapsedMs / 1000
   const atWork = useTeamList().teams.filter((t) => t.tone === 'making').length
 
@@ -112,11 +113,11 @@ export function AttentionScreen(): ReactElement {
             aside={aside.includes(e)}
             onStarted={(words) => {
               say(words)
-              leave(e.key, [...asks, ...headsUp], () => tellStarted(e.row.taskId))
+              leave(e.key, [...asks, ...cutOff, ...headsUp], () => tellStarted(e.row.taskId))
             }}
             onLetBe={(on) => {
               lists.setLetBe(e.row.taskId, on)
-              if (on) show(after(e.key, [...asks, ...headsUp])?.key ?? null)
+              if (on) show(after(e.key, [...asks, ...cutOff, ...headsUp])?.key ?? null)
             }}
           />
         )
@@ -135,7 +136,7 @@ export function AttentionScreen(): ReactElement {
 
   const onNext = first ? (): void => openOther(first) : undefined
   const settled = wanted !== null && !open && (missed && askKey(missed.messageId) === wanted ? <MissedPane item={missed} onNext={onNext} /> : <GonePane of={wanted} complete={lists.complete} onNext={onNext} />)
-  const n = asks.length
+  const n = asks.length + cutOff.length, waits = cutOff.flatMap((e) => (e.kind === 'stopped' ? [e.row] : []))
   const calm = (
     <Nothing title="All clear" text="Questions, approvals and problems land here, from every project." sign={<Face kind="identity" size={56} state="wait" move="thread" />}>
       <LinkButton to="/" icon="plus">
@@ -150,21 +151,26 @@ export function AttentionScreen(): ReactElement {
       flush
       fixed
       actions={
-        <Button look="ghost" icon="bell" title="What you hear about, and when" onClick={() => navigate('/settings?group=notices')}>
-          Notices
-        </Button>
+        <>
+          {waits.length > 1 && <AllGoOn rows={waits} onStarted={tellStarted} onSaid={say} />}
+          <Button look="ghost" icon="bell" title="What you hear about, and when" onClick={() => navigate('/settings?group=notices')}>
+            Notices
+          </Button>
+        </>
       }
-      h1={!data ? 'What needs you' : n === 0 ? 'Nothing needs you.' : n === 1 ? '1 thing needs you.' : `${n} things need you.`}
+      h1={!data ? 'What needs you' : n === 0 ? 'Nothing needs you.' : asks.length === 0 ? `${n === 1 ? '1 project waits' : `${n} projects wait`} for your answer.` : n === 1 ? '1 thing needs you.' : `${n} things need you.`}
       sub={
         !data
           ? undefined
           : last && !asksAgain
             ? last.words
-            : n > 0
-              ? `${n === 1 ? 'It' : 'The oldest'} has waited ${howLong(oldest)}.${atWork > 0 ? ` Work that does not depend on ${n === 1 ? 'it' : 'them'} goes on.` : ''}`
-              : atWork > 0
-                ? `${atWork === 1 ? 'One team is' : `${atWork} teams are`} at work. You hear from them here.`
-                : 'No team is at work. What they ask you stands here.'
+            : asks.length === 0 && n > 0
+              ? `The app was closed before you answered. ${n === 1 ? 'It asks' : 'They ask'} again as soon as ${n === 1 ? 'it goes' : 'they go'} on.`
+              : n > 0
+                ? `${n === 1 ? 'It' : 'The oldest'} has waited ${howLong(oldest)}.${atWork > 0 ? ` Work that does not depend on ${n === 1 ? 'it' : 'them'} goes on.` : ''}`
+                : atWork > 0
+                  ? `${atWork === 1 ? 'One team is' : `${atWork} teams are`} at work. You hear from them here.`
+                  : 'No team is at work. What they ask you stands here.'
       }
     >
       {said}

@@ -16,6 +16,7 @@ let net: Harness
 async function mountRail(): Promise<void> {
   net = routeFetch({
     'GET /api/departments': [],
+    'GET /api/heads-up': [],
     'GET /api/needs-you': [],
     'GET /api/projects': [],
     'GET /api/sections': { version: 2, sections: [], archived_teams: [] },

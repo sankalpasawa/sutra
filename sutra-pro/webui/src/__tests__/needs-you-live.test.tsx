@@ -7,7 +7,10 @@ import { errorEnvelope, routeFetch, type Harness } from '../test/liveHarness'
  *  `METHOD /path` table, so an extra or changed URL is red. */
 
 const rows = (n: number): object[] => Array.from({ length: n }, (_, i) => ({ message_id: i + 1, session_id: 'cs_org', kind: 'question', text: `Question ${i + 1}` }))
-const reads = (net: Harness): string[] => net.calls().map((c) => `${c.method} ${c.url}`)
+/** The count holds the questions of a closed app too (GET /api/heads-up), which is a feed of its own: here nobody was cut off. */
+const HEADS = { 'GET /api/heads-up': [] }
+const all = (net: Harness): string[] => net.calls().map((c) => `${c.method} ${c.url}`)
+const reads = (net: Harness): string[] => all(net).filter((c) => c !== 'GET /api/heads-up')
 
 let net: Harness
 afterEach(() => {
@@ -19,7 +22,7 @@ afterEach(() => {
 describe('useNeedsYouCount follows the stream', () => {
   it('drops when a question is answered, on needs_you.changed', async () => {
     let open = 3
-    net = routeFetch({ 'GET /api/needs-you': () => rows(open) })
+    net = routeFetch({ ...HEADS, 'GET /api/needs-you': () => rows(open) })
     const { result } = renderHook(() => useNeedsYouCount())
     await waitFor(() => expect(result.current).toBe(3))
 
@@ -32,7 +35,7 @@ describe('useNeedsYouCount follows the stream', () => {
 
   it('rises when a new question arrives, on chat.message', async () => {
     let open = 1
-    net = routeFetch({ 'GET /api/needs-you': () => rows(open) })
+    net = routeFetch({ ...HEADS, 'GET /api/needs-you': () => rows(open) })
     const { result } = renderHook(() => useNeedsYouCount())
     await waitFor(() => expect(result.current).toBe(1))
 
@@ -44,7 +47,7 @@ describe('useNeedsYouCount follows the stream', () => {
 
   it('reads again on server.resync, and on no other frame', async () => {
     let open = 1
-    net = routeFetch({ 'GET /api/needs-you': () => rows(open) })
+    net = routeFetch({ ...HEADS, 'GET /api/needs-you': () => rows(open) })
     const { result } = renderHook(() => useNeedsYouCount())
     await waitFor(() => expect(result.current).toBe(1))
 
@@ -63,7 +66,7 @@ describe('useNeedsYouCount follows the stream', () => {
 
   it('keeps the last number when a refresh fails', async () => {
     let fail = false
-    net = routeFetch({ 'GET /api/needs-you': () => (fail ? errorEnvelope(500, 'internal', 'down') : rows(2)) })
+    net = routeFetch({ ...HEADS, 'GET /api/needs-you': () => (fail ? errorEnvelope(500, 'internal', 'down') : rows(2)) })
     const { result } = renderHook(() => useNeedsYouCount())
     await waitFor(() => expect(result.current).toBe(2))
 
@@ -77,6 +80,7 @@ describe('useNeedsYouCount follows the stream', () => {
   it('has at most one read in flight: frames that arrive meanwhile earn exactly one more read', async () => {
     const release: Array<(n: number) => void> = []
     net = routeFetch({
+      ...HEADS,
       'GET /api/needs-you': () => new Promise<object[]>((resolve) => release.push((n) => resolve(rows(n)))),
     })
     const { result } = renderHook(() => useNeedsYouCount())
@@ -96,18 +100,18 @@ describe('useNeedsYouCount follows the stream', () => {
   })
 
   it('is one read and one stream for every part of the page that shows it', async () => {
-    net = routeFetch({ 'GET /api/needs-you': () => rows(2) })
+    net = routeFetch({ ...HEADS, 'GET /api/needs-you': () => rows(2) })
     const sidebar = renderHook(() => useNeedsYouCount())
     const header = renderHook(() => useNeedsYouCount())
     await waitFor(() => expect(sidebar.result.current).toBe(2))
     expect(header.result.current).toBe(2)
-    expect(reads(net)).toEqual(['GET /api/needs-you'])
+    expect(all(net).sort()).toEqual(['GET /api/heads-up', 'GET /api/needs-you'])
     expect(net.streams()).toEqual(['/api/events'])
   })
 
   it('starts from 0 again once nothing shows it: no stale number from an earlier mount', async () => {
     let open = 3
-    net = routeFetch({ 'GET /api/needs-you': () => rows(open) })
+    net = routeFetch({ ...HEADS, 'GET /api/needs-you': () => rows(open) })
     const first = renderHook(() => useNeedsYouCount())
     await waitFor(() => expect(first.result.current).toBe(3))
     first.unmount()

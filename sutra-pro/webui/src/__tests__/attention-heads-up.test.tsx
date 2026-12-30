@@ -66,6 +66,29 @@ describe('a run that stopped', () => {
     expect(screen.queryByText('This one is over')).toBeNull()
   })
 
+  it('one that had asked when the app was closed still waits for you, and one press lets all of them go on', async () => {
+    const closed = { outcome: 'the app was closed while it ran', text: 'It was at work when the app closed', asked: 'Which colours?\nOption 1: Red\nOption 2: Blue' }, BOOKS = 'tsk_0000000000aa'
+    let heads = [stopped(closed), stopped({ ...closed, task_id: BOOKS, dept_name: 'Books', asked: 'Which year?' }), stopped({ task_id: 'tsk_0000000000bb', dept_name: 'Shop' })]
+    const on = (id: string) => () => ((heads = heads.filter((x) => x.task_id !== id)), {})
+    const h = await openAttention([], () => heads, { [`POST /api/tasks/${TASK}/continue`]: on(TASK), [`POST /api/tasks/${BOOKS}/continue`]: on(BOOKS) })
+    expect(await screen.findByRole('heading', { level: 1, name: '2 projects wait for your answer.' })).toBeInTheDocument()
+    expect(screen.getByText('The app was closed before you answered. They ask again as soon as they go on.')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'The app was closed before you answered.' })).toBeInTheDocument()
+    const nav = screen.getByRole('navigation', { name: 'What is on Attention' })
+    expect(nav.textContent!.indexOf('Which year?')).toBeLessThan(nav.textContent!.indexOf('Heads up'))
+    press('Let all 2 go on')
+    expect(await screen.findByText('2 projects go on and ask you again.')).toBeInTheDocument()
+    expect(posts(h).map((p) => p.url)).toEqual([`/api/tasks/${TASK}/continue`, `/api/tasks/${BOOKS}/continue`])
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Nothing needs you.'))
+  })
+
+  it('says which project did not go on with the others', async () => {
+    const closed = { outcome: 'the app was closed while it ran', asked: 'Which colours?' }, BOOKS = 'tsk_0000000000aa'
+    await openAttention([], [stopped(closed), stopped({ ...closed, task_id: BOOKS, dept_name: 'Books' })], { [`POST /api/tasks/${TASK}/continue`]: {}, [`POST /api/tasks/${BOOKS}/continue`]: () => errorEnvelope(409, 'conflict', 'no') })
+    fireEvent.click(await screen.findByRole('button', { name: 'Let all 2 go on' }))
+    expect(await screen.findByText(/^1 project goes on and asks you again\. Books did not go on\. That run cannot be continued/)).toBeInTheDocument()
+  })
+
   it('a step of a larger project is not started from here', async () => {
     await openAttention([], [stopped({ retry: false, project_id: PLAN })])
     expect(await screen.findByRole('link', { name: 'Open it' })).toHaveAttribute('href', `/project/${PLAN}`)

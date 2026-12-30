@@ -1,4 +1,4 @@
-import { cardOptions, questionBody, raiseFromText } from '../../api/attention'
+import { byClosedApp, cardOptions, questionBody, raiseFromText } from '../../api/attention'
 import type { HeadsUpRow, NeedsYouItem } from '../../api/attention'
 import type { LimitNews } from '../../api/limits'
 import type { Result } from '../../api/results'
@@ -66,12 +66,11 @@ export function askedAt(i: NeedsYouItem): string {
 }
 
 /** One line that tells a question from the others: the question itself, or how a long text begins. */
-export function askLine(i: NeedsYouItem): string {
+export function askLine(i: Pick<NeedsYouItem, 'text'>): string {
   const { q, why } = splitQuestion(questionBody(i.text))
   return why && why.startsWith(questionBody(i.text)) ? why.split('\n')[0]!.slice(0, 200) : q
 }
 
-const APP_CLOSED = /^the app was closed/i
 /** A project that ended because its question had no answer in time, in the words the server writes (nodes_store.py `GATE_REFUSED_…`). */
 const UNANSWERED: ReadonlyArray<readonly [RegExp, string]> = [
   [/^the computer went to sleep before you answered/i, 'the computer went to sleep before you answered'],
@@ -86,7 +85,7 @@ export function knownStop(row: HeadsUpRow): string {
   const missed = unanswered(row)
   if (missed) return `It was stopped: ${missed}`
   if (SIGNED_OUT.test(row.outcome)) return `It stopped: ${/codex/i.test(row.outcome) ? 'Codex' : 'Claude'} was signed out`
-  return APP_CLOSED.test(row.outcome) || /when the app closed$/.test(row.text) ? 'It stopped: the app was closed' : ''
+  return byClosedApp(row) ? 'It stopped: the app was closed' : ''
 }
 /** The same as a headline, with or without a reason. */
 export const whyStopped = (row: HeadsUpRow): string => knownStop(row) || (row.status === 'crashed' ? 'Something went wrong, and it stopped' : 'It stopped before it was finished')

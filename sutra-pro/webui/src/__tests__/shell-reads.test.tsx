@@ -54,18 +54,18 @@ describe('useProjects', () => {
 })
 
 describe('useNeedsYouCount', () => {
-  it('is the number of rows GET /api/needs-you holds', async () => {
-    net = routeFetch({ 'GET /api/needs-you': [{ message_id: 1, session_id: 'cs_org', kind: 'question', text: 'Which logo?' }, { message_id: 2, session_id: 'cs_org', kind: 'approval', text: 'Add a team?' }] })
+  it('is the number of rows GET /api/needs-you holds, when nobody was cut off', async () => {
+    net = routeFetch({ 'GET /api/heads-up': [], 'GET /api/needs-you': [{ message_id: 1, session_id: 'cs_org', kind: 'question', text: 'Which logo?' }, { message_id: 2, session_id: 'cs_org', kind: 'approval', text: 'Add a team?' }] })
     const { result } = renderHook(() => useNeedsYouCount())
     expect(result.current).toBe(0)
     await waitFor(() => expect(result.current).toBe(2))
-    expect(net.calls().map((c) => `${c.method} ${c.url}`)).toEqual(['GET /api/needs-you'])
+    expect(net.calls().map((c) => `${c.method} ${c.url}`)).toEqual(['GET /api/needs-you', 'GET /api/heads-up'])
   })
 
   it('stays 0 when the read fails: no sample number', async () => {
-    net = routeFetch({ 'GET /api/needs-you': () => errorEnvelope(500, 'internal', 'down') })
+    net = routeFetch({ 'GET /api/heads-up': [], 'GET /api/needs-you': () => errorEnvelope(500, 'internal', 'down') })
     const { result } = renderHook(() => useNeedsYouCount())
-    await waitFor(() => expect(net.calls()).toHaveLength(1))
+    await waitFor(() => expect(net.calls()).toHaveLength(2))
     await act(async () => {})
     expect(result.current).toBe(0)
   })

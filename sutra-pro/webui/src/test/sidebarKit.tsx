@@ -33,6 +33,7 @@ export async function mountSidebar({ doc = START, rows = TEAMS, plans = [], at =
     'GET /api/departments': () => server.rows,
     // and one is read again before it is deleted
     ...Object.fromEntries(rows.map((r) => [`GET /api/departments/${r.id}`, r])),
+    'GET /api/heads-up': [],
     'GET /api/needs-you': [],
     'GET /api/projects': plans,
     'GET /api/sections': () => kept,

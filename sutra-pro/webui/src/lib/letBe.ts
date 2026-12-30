@@ -9,10 +9,17 @@ export function readLetBe(): ReadonlySet<string> {
     return new Set()
   }
 }
+const watchers = new Set<() => void>()
+/** Calls back each time something is put aside or put back. */
+export function watchLetBe(tell: () => void): () => void {
+  watchers.add(tell)
+  return () => void watchers.delete(tell)
+}
 export function keepLetBe(ids: ReadonlySet<string>): void {
   try {
     localStorage.setItem(LET_BE, JSON.stringify([...ids]))
   } catch {
     /* no store: it holds until the page is loaded again */
   }
+  watchers.forEach((tell) => tell())
 }

@@ -219,6 +219,12 @@ export function mapHeadsUp(r: HeadsUpOut): HeadsUpRow {
   }
 }
 
+const APP_CLOSED = /^the app was closed/i
+/** The run ended because the app was closed, and the owner did not stop it. */
+export const byClosedApp = (row: Pick<HeadsUpRow, 'outcome' | 'text'>): boolean => APP_CLOSED.test(row.outcome) || /when the app closed$/.test(row.text)
+/** Its question had no answer when the app was closed: it still waits for one, and asks again as soon as it goes on. */
+export const askedBefore = (row: HeadsUpRow): boolean => row.kind === 'problem' && row.asked !== '' && row.retry && byClosedApp(row)
+
 /** GET /api/heads-up (read -> no token). Problems first, then quiet, then finished. */
 export async function fetchHeadsUp(): Promise<HeadsUpRow[]> {
   const rows = await api.get<HeadsUpOut[]>('/api/heads-up')

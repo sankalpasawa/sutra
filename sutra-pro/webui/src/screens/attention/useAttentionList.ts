@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { askedBefore } from '../../api/attention'
 import { fetchResults } from '../../api/results'
 import type { Result } from '../../api/results'
 import { limitNews } from '../../api/limits'
@@ -20,6 +21,8 @@ export interface AttentionList {
   /** ms since the lists were read: added to what each row has waited. */
   elapsedMs: number
   asks: Entry[]
+  /** What a team had asked when the app was closed: it waits for you too, and can be answered once the team goes on. */
+  cutOff: Entry[]
   headsUp: Entry[]
   finished: Entry[]
   /** What you let be. It is kept in this browser. */
@@ -28,7 +31,7 @@ export interface AttentionList {
   rereadLimits: () => void
 }
 
-/** Everything that stands on Attention, in the order of the list: what waits for an answer (newest first), what you should know, what is finished, and what you put
+/** Everything that stands on Attention, in the order of the list: what waits for an answer (newest first), what waited for one when the app was closed, what you should know, what is finished, and what you put
  *  aside. */
 export function useAttentionList(): AttentionList {
   const { state, reload, elapsedMs } = useAttention()
@@ -63,11 +66,13 @@ export function useAttentionList(): AttentionList {
     const news = limit && limitNews(limit)
     const stopped = heads.filter((h) => h.kind === 'problem').map((row): Entry & { kind: 'stopped' | 'quiet' } => ({ key: taskKey(row.taskId), kind: 'stopped', row }))
     const quiet = heads.filter((h) => h.kind === 'quiet').map((row): Entry => ({ key: taskKey(row.taskId), kind: 'quiet', row }))
+    const there = stopped.filter((e) => !letBe.has(e.row.taskId))
     return {
+      cutOff: there.filter((e) => askedBefore(e.row)),
       asks: [...(data?.needs ?? NONE)]
         .sort((a, b) => (a.waitingS ?? 0) - (b.waitingS ?? 0))
         .map((item): Entry => ({ key: askKey(item.messageId), kind: 'ask', item })),
-      headsUp: [...(news ? [{ key: LIMIT_KEY, kind: 'limit' as const, news }] : []), ...stopped.filter((e) => !letBe.has(e.row.taskId)), ...quiet],
+      headsUp: [...(news ? [{ key: LIMIT_KEY, kind: 'limit' as const, news }] : []), ...there.filter((e) => !askedBefore(e.row)), ...quiet],
       finished: data ? finishedWork(heads, results ?? NONE).map((done): Entry => ({ key: taskKey(done.taskId), kind: 'finished', done })) : [],
       aside: stopped.filter((e) => letBe.has(e.row.taskId)),
     }

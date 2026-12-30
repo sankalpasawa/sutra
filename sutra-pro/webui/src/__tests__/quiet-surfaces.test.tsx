@@ -60,6 +60,7 @@ describe('applyQuiet: the one rule for a row', () => {
 describe('the sidebar mark and the project menu on Start', () => {
   const reads = (state: object) => ({
     'GET /api/departments': [PULSE, OPS],
+    'GET /api/heads-up': [],
     'GET /api/needs-you': [],
     'GET /api/sections': { version: 2, sections: [], archived_teams: [] },
     'GET /api/projects': [],

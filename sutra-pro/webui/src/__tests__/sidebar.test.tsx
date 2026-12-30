@@ -24,7 +24,7 @@ describe('the pages', () => {
     await mount()
     const to = (name: string | RegExp): string | null => within(rail()).getByRole('link', { name }).getAttribute('href')
     expect(['New', /^Attention/, 'Agent Org', 'Work', 'Recipes', 'Library', 'Vault', 'Raw chat', 'Settings and logs'].map(to)).toEqual(['/', '/attention', '/agent-org', '/work', '/recipes', '/library', '/vault', '/raw', '/settings'])
-    expect([...new Set(s.h.calls().map((c) => `${c.method} ${c.url}`))].sort()).toEqual(['GET /api/departments', 'GET /api/needs-you', 'GET /api/projects', 'GET /api/sections'])
+    expect([...new Set(s.h.calls().map((c) => `${c.method} ${c.url}`))].sort()).toEqual(['GET /api/departments', 'GET /api/heads-up', 'GET /api/needs-you', 'GET /api/projects', 'GET /api/sections'])
   })
 
   it.each([['/', true], ['/new', true], ['/work', false]])('on %s New is lit: %s', async (at, lit) => {
