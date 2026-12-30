@@ -109,8 +109,12 @@ describe('the tree', () => {
     cleanup()
     h.restore()
     const far = 'departments/web/runs/r1/doc-120.md'
+    const seen: Element[] = [], was = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (this: Element): void { seen.push(this) }
     mount(`/vault?note=${enc(far)}`, { 'GET /api/vault/tree': bigTree(130), ...doc(far, 'Doc 120', 'x') })
     expect(await screen.findByRole('treeitem', { name: 'Doc 120' })).toHaveAttribute('aria-current', 'true')
+    expect(seen).toContain(line('Doc 120')) // it comes into view, however far down it stands
+    Element.prototype.scrollIntoView = was
   })
   it('a note that is no longer on the disk is marked, and cannot be opened', async () => {
     const tree = { ...TREE, departments: [{ ref: 'web', name: 'Web', runs: [{ id: 'r1', title: 'One', docs: [{ path: 'gone.md', title: 'Gone away', missing: true }, { path: OTHER, title: 'Other note' }] }] }], unfiled: [] }

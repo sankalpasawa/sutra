@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, ReactElement } from 'react'
+import type { Note } from '../../api/vault'
 import { Icon } from '../../components/ui/Icon'
 import { GroupHead } from '../../components/ui/lists'
 import { useDisclosureSet, useTreeNav } from '../../hooks/useDisclosure'
@@ -35,16 +36,21 @@ function Lines({ kids, level, s }: { kids: Branch[]; level: number; s: Shared })
   )
 }
 
+function NoteLine({ b, note, level, s }: { b: Branch; note: Note; level: number; s: Shared }): ReactElement {
+  const on = note.path === s.picked, row = useRef<HTMLButtonElement>(null)
+  // a note that was opened from elsewhere may stand far down the tree
+  useEffect(() => {
+    if (on) row.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [on])
+  return (
+    <button ref={row} type="button" role="treeitem" aria-level={level} aria-current={on || undefined} aria-disabled={note.gone || undefined} className={`vt-row note${on ? ' on' : ''}${note.gone ? ' gone' : ''}`} style={deep(level)} title={note.gone ? `${b.name}: the run lists it, but it is no longer on the disk` : b.name} onClick={() => !note.gone && s.onOpen(note.path)}>
+      <span className="k-gr k-ell">{b.name}</span>
+    </button>
+  )
+}
+
 function Line({ b, level, s }: { b: Branch; level: number; s: Shared }): ReactElement {
-  const note = b.note
-  if (note) {
-    const on = note.path === s.picked
-    return (
-      <button type="button" role="treeitem" aria-level={level} aria-current={on || undefined} aria-disabled={note.gone || undefined} className={`vt-row note${on ? ' on' : ''}${note.gone ? ' gone' : ''}`} style={deep(level)} title={note.gone ? `${b.name}: the run lists it, but it is no longer on the disk` : b.name} onClick={() => !note.gone && s.onOpen(note.path)}>
-        <span className="k-gr k-ell">{b.name}</span>
-      </button>
-    )
-  }
+  if (b.note) return <NoteLine b={b} note={b.note} level={level} s={s} />
   const open = s.set.isOpen(b.key)
   return (
     <>
