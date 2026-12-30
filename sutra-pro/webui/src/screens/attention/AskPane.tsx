@@ -2,11 +2,12 @@ import type { ReactElement, ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 import type { NeedsYouItem } from '../../api/attention'
 import { fetchImpact } from '../../api/org'
+import { ORG_SESSION_ID } from '../../api/orgChat'
 import { fetchProjectSnapshot } from '../../api/project'
 import type { Outbox } from '../../api/teamDocs'
 import { Deadline } from '../../components/ask/Deadline'
 import { NeedsQuestion } from '../../components/ask/NeedsQuestion'
-import { Button } from '../../components/ui/Button'
+import { Button, LinkButton } from '../../components/ui/Button'
 import { Kbd } from '../../components/ui/controls'
 import { Wf } from '../../components/ui/lists'
 import { Mark } from '../../components/ui/Mark'
@@ -65,6 +66,11 @@ export function AskPane({ item, card, onLater }: { item: NeedsYouItem; card: Car
               ))}
             </ul>
           </section>
+        )}
+        {yes?.taken && (
+          <span className="k-row">
+            <LinkButton to={`/chat/${ORG_SESSION_ID}`}>Give it another name in the chat</LinkButton>
+          </span>
         )}
       </NeedsQuestion>
       <Then>

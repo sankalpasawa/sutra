@@ -77,11 +77,11 @@ export async function fetchChanges(): Promise<Change[]> {
     }))
     .sort((a, b) => b.seq - a.seq)
 }
-/** What a yes to a waiting change would do, line by line; `refused` when the server would not take that yes now. */
-export async function fetchImpact(id: string): Promise<{ lines: string[]; refused: boolean }> {
+/** What a yes to a waiting change would do, line by line; `refused` when the server would not take that yes now, and `taken` when another name would do. */
+export async function fetchImpact(id: string): Promise<{ lines: string[]; refused: boolean; taken: boolean }> {
   const raw = await api.get<{ lines?: unknown; notes?: unknown }>(`/api/chart/changes/${encodeURIComponent(id)}/impact`)
   const notes = ids(raw?.notes)
-  return { lines: [...ids(raw?.lines), ...notes], refused: notes.some((n) => /\ba yes would be refused\b/i.test(n)) }
+  return { lines: [...ids(raw?.lines), ...notes], refused: notes.some((n) => /\ba yes would be refused\b/i.test(n)), taken: notes.some((n) => n.includes('“Call it”')) }
 }
 export const decideChange = (id: string, approve: boolean): Promise<unknown> => api.post(`/api/chart/changes/${encodeURIComponent(id)}/decision`, { approve })
 

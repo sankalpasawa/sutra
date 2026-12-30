@@ -28,6 +28,7 @@ describe('a change of the Agent Org', () => {
   it('offers no yes that the server would refuse, by hand or by key; the no puts it away', async () => {
     const h = await openAttention([change()], [], { [IMPACT]: { lines: [], notes: ["A yes would be refused now: 'leads' is not in the chart"] }, 'POST /api/chats/cs_org/messages': {} })
     expect(await screen.findByText(/A yes would be refused now/)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /another name/ })).toBeNull()
     expect(screen.getByRole('radio', { name: /Approve/ })).toBeDisabled()
     fireEvent.keyDown(document.body, { key: '1' })
     expect(screen.getByRole('button', { name: 'Answer' })).toBeDisabled()
@@ -36,6 +37,12 @@ describe('a change of the Agent Org', () => {
     press('Answer')
     await waitFor(() => expect(posts(h).map((p) => p.body)).toEqual([{ text: 'Not now', choice: { message_id: 60, option: 'Not now' } }]))
     expect(await screen.findByText('Your answer is with the Chief of Staff.')).toBeInTheDocument()
+  })
+
+  it('leads to the chat of the company when only another name is missing', async () => {
+    await openAttention([change()], [], { [IMPACT]: { lines: [], notes: ["Bakery is a name in use, so a yes would be refused now. Write “Call it” and another name in the company's chat, and it is made"] } })
+    expect(await screen.findByRole('link', { name: 'Give it another name in the chat' })).toHaveAttribute('href', '/chat/cs_org')
+    expect(screen.getByRole('radio', { name: /Approve/ })).toBeDisabled()
   })
 
   it('says that it could not read what a yes does, and reads it again', async () => {
