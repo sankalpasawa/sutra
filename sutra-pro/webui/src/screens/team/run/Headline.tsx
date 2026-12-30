@@ -24,7 +24,8 @@ export function Headline({ standing, words, usd, worked, since = false }: Props)
   const kind = useRef(standing.kind)
   const [news, setNews] = useState('')
   useEffect(() => {
-    if (kind.current === standing.kind) return
+    // the same kind of work with another sentence: what was said no longer holds, and an emptied line is not read out
+    if (kind.current === standing.kind) return setNews((said) => (said === standing.h1 ? said : ''))
     kind.current = standing.kind
     setNews(standing.h1)
   }, [standing.kind, standing.h1])
