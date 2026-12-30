@@ -78,7 +78,8 @@ export const api = {
     request<T>(path, { method: 'PUT', body: body == null ? undefined : JSON.stringify(body) }),
   patch: <T>(path: string, body?: unknown): Promise<T> =>
     request<T>(path, { method: 'PATCH', body: body == null ? undefined : JSON.stringify(body) }),
-  del: <T>(path: string): Promise<T> => request<T>(path, { method: 'DELETE' }),
+  /** `keepalive`: a deletion that is sent because the window closes still arrives. */
+  del: <T>(path: string): Promise<T> => request<T>(path, { method: 'DELETE', keepalive: true }),
   get token() {
     return currentToken
   },
