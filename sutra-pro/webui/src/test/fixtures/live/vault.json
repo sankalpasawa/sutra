@@ -21,7 +21,7 @@
                 "name": "report",
                 "mtime": 1,
                 "missing": false,
-                "kind": "note",
+                "kind": "artifact",
                 "agent": "identity"
               },
               {
@@ -31,7 +31,7 @@
                 "name": "plan",
                 "mtime": 1,
                 "missing": false,
-                "kind": "note",
+                "kind": "artifact",
                 "agent": "W-3"
               }
             ]
@@ -51,7 +51,7 @@
                 "name": "other",
                 "mtime": 1,
                 "missing": false,
-                "kind": "note"
+                "kind": "artifact"
               }
             ]
           }
@@ -66,7 +66,7 @@
         "name": "loose",
         "mtime": 1,
         "missing": false,
-        "kind": "note",
+        "kind": "artifact",
         "department": "web"
       }
     ],
@@ -652,7 +652,7 @@
   "/api/vault/doc?path=departments%2Fweb%2Fruns%2Fr1%2Freport.md": {
     "path": "departments/web/runs/r1/report.md",
     "title": "J2 run report",
-    "kind": "note",
+    "kind": "artifact",
     "filing": {
       "department": {
         "ref": "web",
@@ -672,7 +672,7 @@
       }
     },
     "frontmatter": {
-      "kind": "note",
+      "kind": "artifact",
       "title": "J2 run report"
     },
     "meta": {
@@ -721,16 +721,15 @@
     },
     "truncated": false
   },
-  "/api/vault/graph?scope=local&path=departments%2Fweb%2Fruns%2Fr1%2Freport.md": {
-    "scope": "local",
-    "center": "departments/web/runs/r1/report.md",
-    "depth": 1,
+  "/api/vault/graph?scope=global": {
+    "scope": "global",
+    "center": null,
     "nodes": [
       {
         "id": "departments/web/runs/r1/report.md",
         "label": "J2 run report",
         "type": "note",
-        "kind": "note",
+        "kind": "artifact",
         "group": "web",
         "color": 0
       },
@@ -738,7 +737,7 @@
         "id": "departments/web/runs/r2/other.md",
         "label": "Other note",
         "type": "note",
-        "kind": "note",
+        "kind": "artifact",
         "group": "web",
         "color": 0
       },
@@ -746,7 +745,15 @@
         "id": "departments/web/runs/r1/plan.md",
         "label": "The plan",
         "type": "note",
-        "kind": "note",
+        "kind": "artifact",
+        "group": "web",
+        "color": 0
+      },
+      {
+        "id": "run:web/r1",
+        "label": "Take the decisions for me",
+        "type": "run",
+        "kind": "run",
         "group": "web",
         "color": 0
       }
@@ -763,9 +770,54 @@
         "target": "departments/web/runs/r1/report.md",
         "kind": "wikilink",
         "relation": "links_to"
+      },
+      {
+        "source": "departments/web/runs/r1/report.md",
+        "target": "run:web/r1",
+        "kind": "typed",
+        "relation": "part_of"
       }
     ],
     "truncated": false,
-    "clustered": false
+    "clustered": false,
+    "expand": null
+  },
+  "/api/vault/search?q=site&offset=0&limit=20": {
+    "query": "site",
+    "records": [],
+    "documents": [
+      {
+        "path": "departments/web/runs/r1/report.md",
+        "title": "J2 run report",
+        "label": "J2 run report",
+        "name": "report",
+        "kind": "artifact",
+        "filing": {
+          "department": {
+            "ref": "web",
+            "name": "Web Design"
+          },
+          "run": {
+            "id": "r1",
+            "title": "Take the decisions for me",
+            "status": "done",
+            "task_id": "t1"
+          },
+          "agent": {
+            "name": "identity",
+            "agents": [
+              "identity"
+            ]
+          }
+        },
+        "snippet": "Brief: Can you build a pilates studio site?"
+      }
+    ],
+    "offset": 0,
+    "limit": 20,
+    "counts": {
+      "records": 0,
+      "documents": 1
+    }
   }
 }

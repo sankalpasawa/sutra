@@ -11,11 +11,8 @@ import { tableFor } from '../test/liveFixtures'
 import { bootServed, routeFetch, type Harness } from '../test/liveHarness'
 
 // jsdom has no WebGL: the Three.js scenes are stood in for by empty boxes (their data is read by the screens' own text).
-vi.mock('../three/Graph3D', () => ({ default: () => <div data-testid="scene" /> }))
+vi.mock('../three/nest/NestCanvas', () => ({ default: () => <div data-testid="scene" /> }))
 vi.mock('../three/StepFlowScene', () => ({ default: () => <div data-testid="scene" /> }))
-vi.mock('../three/SolarSystem', () => ({ default: () => <div data-testid="scene" /> }))
-vi.mock('../three/WorkflowScene', () => ({ default: () => <div data-testid="scene" /> }))
-vi.mock('../three/OrgChartScene', () => ({ default: () => <div data-testid="scene" /> }))
 
 const SHELL = ['/api/sections', '/api/departments', '/api/needs-you', '/api/projects', '/api/engine/sandbox']
 /** A page where a chat starts also asks whether a model is set up (D685), and Settings reads the setup group. */
@@ -32,8 +29,8 @@ const ROUTES = [
   },
   {
     path: '/agent-org',
-    heading: 'Agent Org',
-    urls: ['/api/graph?level=chart', '/api/chart', '/api/chart/notes', '/api/chart/changes?limit=50&newest=true', '/api/chats'],
+    heading: '1 team: 1 waits for you.',
+    urls: ['/api/chart/standing', '/api/chart', '/api/chart/notes', '/api/chart/changes?limit=500&newest=true', '/api/chats', '/api/ops/usage?period=month&include_stub=0'],
   },
 ] as const
 

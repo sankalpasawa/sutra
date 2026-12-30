@@ -1,6 +1,6 @@
 /** What the Agent Org knows beside the list of teams (api/orgTeams.ts): how often each team ran and how much of its newest run is built
  *  (GET /api/chart/standing), the chart with its parts (GET /api/chart), what changed in it (GET /api/chart/changes), what it notes about itself
- *  (GET /api/chart/notes) and what each team cost (GET /api/usage/summary). Everything here is a read, except a new purpose and the answer to a change. */
+ *  (GET /api/chart/notes) and what each team cost (GET /api/ops/usage). Everything here is a read, except a new purpose and the answer to a change. */
 import { ApiError, api } from './client'
 
 const text = (v: unknown): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '')
@@ -43,12 +43,11 @@ export async function fetchChart(): Promise<Chart> {
   return { version: count(raw?.version), parts }
 }
 
-/** What each team cost, in dollars, since a moment; without one, from the beginning. */
-export async function fetchTeamCosts(since?: string): Promise<ReadonlyMap<string, number>> {
-  const raw = await api.get<{ groups?: unknown }>(`/api/usage/summary?by=dept${since ? `&since=${encodeURIComponent(since)}` : ''}`)
-  return new Map(rows(raw?.groups).map((g): [string, number] => [text(g.key), typeof g.usd === 'number' ? g.usd : 0]))
+/** What each team cost, in dollars: this month, or from the beginning. The same answer as the usage page of Settings, so that both say one sum. */
+export async function fetchTeamCosts(period: 'month' | 'all'): Promise<ReadonlyMap<string, number>> {
+  const raw = await api.get<{ teams?: unknown }>(`/api/ops/usage?period=${period}&include_stub=0`)
+  return new Map(rows(raw?.teams).map((t): [string, number] => [text(t.key), typeof t.usd === 'number' ? t.usd : 0]))
 }
-export const monthStart = (now: Date): string => new Date(now.getFullYear(), now.getMonth(), 1).toISOString()
 
 export type ChangeStatus = 'applied' | 'pending_approval' | 'rejected' | 'stale' | 'failed'
 export interface Change {

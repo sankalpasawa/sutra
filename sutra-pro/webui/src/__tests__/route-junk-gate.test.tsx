@@ -24,11 +24,8 @@ import { junkIn } from '../test/junkText'
 
 // jsdom has no WebGL and no ResizeObserver: the Three.js scenes (graph views, the Map, the step flow) are stood in for by empty boxes.
 // The data they draw is the graph pane's 2D list and the screens' own text, which this gate does read.
-vi.mock('../three/Graph3D', () => ({ default: () => <div data-testid="scene" /> }))
+vi.mock('../three/nest/NestCanvas', () => ({ default: () => <div data-testid="scene" /> }))
 vi.mock('../three/StepFlowScene', () => ({ default: () => <div data-testid="scene" /> }))
-vi.mock('../three/SolarSystem', () => ({ default: () => <div data-testid="scene" /> }))
-vi.mock('../three/WorkflowScene', () => ({ default: () => <div data-testid="scene" /> }))
-vi.mock('../three/OrgChartScene', () => ({ default: () => <div data-testid="scene" /> }))
 
 /** Every screen reads these through the shell: the sidebar's sections, projects and teams, and the open questions. */
 const SHELL = ['/api/sections', '/api/departments', '/api/needs-you', '/api/projects']
@@ -54,13 +51,16 @@ const RUN = ['/api/departments/web-design', '/api/state?dept=web-design&since=0'
 const GRAPH = '/api/artifact?name=graph.json&dept=web-design'
 const RUN_CHAT = ['/api/chats?include=archived', '/api/chats/cs_dept_web-design', '/api/chats/cs_dept_web-design/messages?after=0&limit=200', '/api/teams/web-design/agents']
 
+/** What every view of the Agent Org reads. */
+const ORG = ['/api/chart/standing', '/api/chart', '/api/chart/notes', '/api/chart/changes?limit=500&newest=true', '/api/chats', '/api/ops/usage?period=month&include_stub=0']
+
 interface RouteCase {
   /** the address inside the router */
   path: string
   /** the URLs the route reads, besides the shell's four. Sorted-equal to what the route asked for. */
   urls: string[]
   /** how the route announces itself: a level-1 heading */
-  heading?: string
+  heading?: string | RegExp
   /** a line of the route's fixture data, proving the page drew the data and not an empty state */
   shows: string | RegExp
 }
@@ -71,22 +71,31 @@ const ROUTE_URLS: RouteCase[] = [
   { path: '/attention', heading: 'Attention', shows: /The team has used the whole budget for this run/, urls: ['/api/heads-up', '/api/limits', '/api/ops/attention', '/api/results', '/api/state?dept=web-design&since=1000000000', '/api/map?dept=web-design'] },
   {
     path: '/agent-org',
-    heading: 'Agent Org',
-    shows: 'Keep the lights on',
-    urls: ['/api/graph?level=chart', '/api/chart', '/api/chart/notes', '/api/chart/changes?limit=50&newest=true', '/api/chats'],
+    heading: '1 team: 1 waits for you.',
+    shows: 'The bright edge is the part that is built',
+    urls: ORG,
+  },
+  { path: '/agent-org?view=list', heading: '1 team: 1 waits for you.', shows: /Design and build the marketing site/, urls: ORG },
+  { path: '/agent-org?view=changes', heading: '1 change waits for your yes.', shows: 'Operations moves into sutra-pulse with its 1 run and its files', urls: [...ORG, '/api/chart/changes/chg-0003/impact'] },
+  {
+    path: '/agent-org?node=web-design',
+    heading: '1 team: 1 waits for you.',
+    shows: '$3.10 in all',
+    urls: [...ORG, '/api/ops/usage?period=all&include_stub=0', '/api/state?dept=web-design&since=0', '/api/map?dept=web-design', '/api/artifacts?dept=web-design', '/api/departments/web-design/rules'],
   },
   { path: '/work', heading: 'Work', shows: 'Write the menu for my cafe', urls: ['/api/work?limit=50', '/api/work/count', '/api/work/tags'] },
   { path: '/recipes', heading: 'Work you can start again.', shows: 'Never send a letter without a yes.', urls: ['/api/recipes', '/api/recipes?archived=1', '/api/recipes/rcp_00112233aabb'] },
   { path: '/library', heading: 'The builders start from 120 templates.', shows: 'Template 1', urls: [...shelves('template'), '/api/results', '/api/shared-library?dept=web-design'] },
   { path: '/library?tab=skills', heading: 'The builders have 5 skills.', shows: 'Write a letter that arrives', urls: [...shelves('skill'), '/api/results', '/api/shared-library?dept=web-design'] },
   { path: '/library?tab=artifacts', heading: 'Everything the teams made.', shows: 'Landing page for the pilates studio', urls: [...shelves(), '/api/results', '/api/shared-library?dept=web-design'] },
-  { path: '/vault', shows: 'Pick a note', urls: ['/api/vault/tree'] },
+  { path: '/vault', heading: 'What your teams wrote down.', shows: /plans, reports and rules/, urls: ['/api/vault/tree', '/api/chart/standing'] },
   {
     path: `/vault?note=${ENC_REPORT}`,
-    heading: 'J2 run report',
-    shows: /Web Design \/ Take the decisions for me \/ identity/,
-    urls: ['/api/vault/tree', `/api/vault/doc?path=${ENC_REPORT}`, `/api/vault/links?path=${ENC_REPORT}`, `/api/vault/graph?scope=local&path=${ENC_REPORT}`],
+    heading: 'Run report',
+    shows: /Written by the Chief of Staff/,
+    urls: ['/api/vault/tree', '/api/chart/standing', `/api/vault/doc?path=${ENC_REPORT}`, `/api/vault/links?path=${ENC_REPORT}`],
   },
+  { path: '/vault?view=links', heading: /^\d+ notes in 1 project, with 2 links between them\.$/, shows: 'Notes without a link', urls: ['/api/vault/tree', '/api/chart/standing', '/api/vault/graph?scope=global'] },
   { path: '/settings', heading: 'Claude is ready.', shows: 'Who does the work', urls: [...INDEX, '/api/connectors/status', '/api/connectors/policy', '/api/connectors/models'] },
   { path: '/settings?group=usage', shows: 'Where it went', urls: [...INDEX, '/api/limits', '/api/ops/usage?period=month&include_stub=0'] },
   { path: '/settings?group=workdir', shows: '~/Sutra Projects/sutra-pulse', urls: [...INDEX, '/api/connectors/workdir', '/api/teams/folders'] },
@@ -278,7 +287,7 @@ describe('the fixtures hold the shapes that failed in the field', () => {
   it('the note page draws the table as a table, not as pipes', async () => {
     const note = ROUTE_URLS.find((c) => c.path.startsWith('/vault?note='))!
     await open(note)
-    await screen.findByRole('heading', { level: 1, name: 'J2 run report' })
+    await screen.findByRole('heading', { level: 1, name: 'Run report' })
     const table = await screen.findByRole('table')
     expect(within(table).getByText('identity')).toBeInTheDocument()
   })

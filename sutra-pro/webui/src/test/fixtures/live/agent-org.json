@@ -1,200 +1,4 @@
 {
-  "/api/graph?level=chart": {
-    "version": 1,
-    "chart_version": 1,
-    "nodes": [
-      {
-        "id": "root",
-        "kind": "root",
-        "label": "Sutra Pro",
-        "status": "idle",
-        "chat_session_id": "cs_org"
-      },
-      {
-        "id": "web-design",
-        "kind": "department",
-        "label": "sutra-pulse",
-        "status": "waiting_on_you",
-        "dept_id": "web-design",
-        "chat_session_id": "cs_dept_web-design"
-      },
-      {
-        "id": "web-design.identity",
-        "kind": "function",
-        "label": "Identity",
-        "status": "idle",
-        "dept_id": "web-design",
-        "fn": "identity",
-        "chat_session_id": "cs_000000000001"
-      },
-      {
-        "id": "web-design.adaptation",
-        "kind": "function",
-        "label": "Adaptation",
-        "status": "idle",
-        "dept_id": "web-design",
-        "fn": "adaptation",
-        "chat_session_id": "cs_000000000002"
-      },
-      {
-        "id": "web-design.priority",
-        "kind": "function",
-        "label": "Priority",
-        "status": "idle",
-        "dept_id": "web-design",
-        "fn": "priority",
-        "chat_session_id": "cs_000000000003"
-      },
-      {
-        "id": "web-design.coordination",
-        "kind": "function",
-        "label": "Coordination",
-        "status": "idle",
-        "dept_id": "web-design",
-        "fn": "coordination",
-        "chat_session_id": "cs_000000000004"
-      },
-      {
-        "id": "web-design.audit",
-        "kind": "function",
-        "label": "Audit",
-        "status": "idle",
-        "dept_id": "web-design",
-        "fn": "audit",
-        "chat_session_id": "cs_000000000005"
-      }
-    ],
-    "edges": [
-      {
-        "src": "root",
-        "dst": "web-design",
-        "kind": "contains"
-      },
-      {
-        "src": "web-design",
-        "dst": "web-design.identity",
-        "kind": "contains"
-      },
-      {
-        "src": "web-design",
-        "dst": "web-design.adaptation",
-        "kind": "contains"
-      },
-      {
-        "src": "web-design",
-        "dst": "web-design.priority",
-        "kind": "contains"
-      },
-      {
-        "src": "web-design",
-        "dst": "web-design.coordination",
-        "kind": "contains"
-      },
-      {
-        "src": "web-design",
-        "dst": "web-design.audit",
-        "kind": "contains"
-      }
-    ]
-  },
-  "/api/graph?level=full": {
-    "version": 1,
-    "chart_version": 1,
-    "nodes": [
-      {
-        "id": "root",
-        "kind": "root",
-        "label": "Sutra Pro",
-        "status": "idle",
-        "chat_session_id": "cs_org"
-      },
-      {
-        "id": "web-design",
-        "kind": "department",
-        "label": "sutra-pulse",
-        "status": "waiting_on_you",
-        "dept_id": "web-design",
-        "chat_session_id": "cs_dept_web-design"
-      },
-      {
-        "id": "web-design.identity",
-        "kind": "function",
-        "label": "Identity",
-        "status": "idle",
-        "dept_id": "web-design",
-        "fn": "identity",
-        "chat_session_id": "cs_000000000001"
-      },
-      {
-        "id": "web-design.adaptation",
-        "kind": "function",
-        "label": "Adaptation",
-        "status": "idle",
-        "dept_id": "web-design",
-        "fn": "adaptation",
-        "chat_session_id": "cs_000000000002"
-      },
-      {
-        "id": "web-design.priority",
-        "kind": "function",
-        "label": "Priority",
-        "status": "idle",
-        "dept_id": "web-design",
-        "fn": "priority",
-        "chat_session_id": "cs_000000000003"
-      },
-      {
-        "id": "web-design.coordination",
-        "kind": "function",
-        "label": "Coordination",
-        "status": "idle",
-        "dept_id": "web-design",
-        "fn": "coordination",
-        "chat_session_id": "cs_000000000004"
-      },
-      {
-        "id": "web-design.audit",
-        "kind": "function",
-        "label": "Audit",
-        "status": "idle",
-        "dept_id": "web-design",
-        "fn": "audit",
-        "chat_session_id": "cs_000000000005"
-      }
-    ],
-    "edges": [
-      {
-        "src": "root",
-        "dst": "web-design",
-        "kind": "contains"
-      },
-      {
-        "src": "web-design",
-        "dst": "web-design.identity",
-        "kind": "contains"
-      },
-      {
-        "src": "web-design",
-        "dst": "web-design.adaptation",
-        "kind": "contains"
-      },
-      {
-        "src": "web-design",
-        "dst": "web-design.priority",
-        "kind": "contains"
-      },
-      {
-        "src": "web-design",
-        "dst": "web-design.coordination",
-        "kind": "contains"
-      },
-      {
-        "src": "web-design",
-        "dst": "web-design.audit",
-        "kind": "contains"
-      }
-    ]
-  },
   "/api/chart": {
     "version": 1,
     "nodes": [
@@ -239,38 +43,6 @@
     ],
     "total": 1
   },
-  "/api/chart/changes?limit=50&newest=true": [
-    {
-      "seq": 2,
-      "at": "2026-12-04T09:12:00Z",
-      "actor": "chat_agent",
-      "decision": "add",
-      "status": "applied",
-      "summary": "Added the web team",
-      "reason": "The owner asked for a pilates site",
-      "added": [
-        "web-design"
-      ],
-      "moved": [],
-      "archived": [],
-      "reused": []
-    },
-    {
-      "seq": 1,
-      "at": "2026-12-04T09:00:00Z",
-      "actor": "chat_agent",
-      "decision": "reuse",
-      "status": "applied",
-      "summary": "Kept Operations",
-      "reason": "It already existed",
-      "added": [],
-      "moved": [],
-      "archived": [],
-      "reused": [
-        "ops"
-      ]
-    }
-  ],
   "/api/chats": [
     {
       "id": "cs_org",
@@ -413,5 +185,268 @@
     },
     "task": null,
     "archived_chats": []
+  },
+  "/api/chart/changes/chg-0003/impact": {
+    "change_id": "chg-0003",
+    "status": "pending_approval",
+    "lines": [
+      "Operations moves into sutra-pulse with its 1 run and its files"
+    ],
+    "notes": []
+  },
+  "/api/chart/standing": [
+    {
+      "id": "web-design",
+      "runs": 3,
+      "first_at": "2026-12-01T09:00:00Z",
+      "last_at": "2026-12-05T09:30:00Z",
+      "done": 3,
+      "total": 4,
+      "project_id": null,
+      "project_title": null
+    },
+    {
+      "id": "ops",
+      "runs": 1,
+      "first_at": "2026-12-02T09:00:00Z",
+      "last_at": "2026-12-02T10:10:00Z",
+      "done": 2,
+      "total": 2,
+      "project_id": null,
+      "project_title": null
+    }
+  ],
+  "/api/chart/changes?limit=500&newest=true": [
+    {
+      "seq": 3,
+      "id": "chg-0003",
+      "at": "2026-12-04T10:30:00Z",
+      "actor": "chat_agent",
+      "decision": "rearrange",
+      "status": "pending_approval",
+      "summary": "Merge Operations into sutra-pulse",
+      "reason": "Both keep the opening hours, and one team would keep them the same.",
+      "task_title": "",
+      "added": [],
+      "moved": [],
+      "archived": [],
+      "reused": []
+    },
+    {
+      "seq": 2,
+      "at": "2026-12-04T09:12:00Z",
+      "actor": "chat_agent",
+      "decision": "add",
+      "status": "applied",
+      "summary": "Added the web team",
+      "reason": "The owner asked for a pilates site",
+      "added": [
+        "web-design"
+      ],
+      "moved": [],
+      "archived": [],
+      "reused": [],
+      "id": "chg-0002"
+    },
+    {
+      "seq": 1,
+      "at": "2026-12-04T09:00:00Z",
+      "actor": "chat_agent",
+      "decision": "reuse",
+      "status": "applied",
+      "summary": "Kept Operations",
+      "reason": "It already existed",
+      "added": [],
+      "moved": [],
+      "archived": [],
+      "reused": [
+        "ops"
+      ],
+      "id": "chg-0001"
+    }
+  ],
+  "/api/ops/usage?period=all&include_stub=0": {
+    "period": "all",
+    "since": null,
+    "include_stub": false,
+    "totals": {
+      "calls": 214,
+      "usd": 3.72,
+      "tokens_in": 624000,
+      "tokens_out": 143200,
+      "unpriced": 3
+    },
+    "providers": [
+      {
+        "key": "claude",
+        "calls": 150,
+        "usd": 4.82,
+        "tokens_in": 980000,
+        "tokens_out": 210000,
+        "usd_basis": [
+          "rate_card"
+        ],
+        "billing": [
+          "subscription"
+        ],
+        "notional": true
+      },
+      {
+        "key": "codex",
+        "calls": 64,
+        "usd": null,
+        "tokens_in": 410000,
+        "tokens_out": 96000,
+        "usd_basis": [],
+        "billing": [
+          "subscription"
+        ],
+        "notional": false
+      }
+    ],
+    "days": [
+      {
+        "key": "2026-12-01",
+        "calls": 40,
+        "usd": 0.6,
+        "tokens_in": 120000,
+        "tokens_out": 28000
+      },
+      {
+        "key": "2026-12-02",
+        "calls": 49,
+        "usd": 0.82,
+        "tokens_in": 144000,
+        "tokens_out": 33200
+      },
+      {
+        "key": "2026-12-03",
+        "calls": 58,
+        "usd": 1.04,
+        "tokens_in": 168000,
+        "tokens_out": 38400
+      },
+      {
+        "key": "2026-12-04",
+        "calls": 67,
+        "usd": 1.26,
+        "tokens_in": 192000,
+        "tokens_out": 43600
+      }
+    ],
+    "teams": [
+      {
+        "key": "web-design",
+        "name": "sutra-pulse",
+        "calls": 118,
+        "usd": 3.1,
+        "tokens_in": 720000,
+        "tokens_out": 150000
+      },
+      {
+        "key": "bean-there",
+        "name": "Bean there",
+        "calls": 96,
+        "usd": 1.72,
+        "tokens_in": 410000,
+        "tokens_out": 96000
+      }
+    ],
+    "functions": [
+      {
+        "dept": "web-design",
+        "name": "sutra-pulse",
+        "fn": "adaptation",
+        "calls": 60,
+        "usd": 2.1,
+        "tokens_in": 480000,
+        "tokens_out": 92000
+      },
+      {
+        "dept": "web-design",
+        "name": "sutra-pulse",
+        "fn": "audit",
+        "calls": 24,
+        "usd": 1,
+        "tokens_in": 240000,
+        "tokens_out": 58000
+      },
+      {
+        "dept": "bean-there",
+        "name": "Bean there",
+        "fn": "identity",
+        "calls": 18,
+        "usd": 0.72,
+        "tokens_in": 180000,
+        "tokens_out": 40000
+      }
+    ],
+    "models": [
+      {
+        "key": "claude-opus-5-6",
+        "provider": "claude",
+        "calls": 60,
+        "usd": 4.1,
+        "tokens_in": 800000,
+        "tokens_out": 170000
+      },
+      {
+        "key": "haiku",
+        "provider": "claude",
+        "calls": 37,
+        "usd": 0.72,
+        "tokens_in": 180000,
+        "tokens_out": 40000
+      }
+    ],
+    "purposes": [
+      {
+        "key": "agent_turn",
+        "calls": 72,
+        "usd": 3.4,
+        "tokens_in": 820000,
+        "tokens_out": 170000
+      },
+      {
+        "key": "plan",
+        "calls": 14,
+        "usd": 0.9,
+        "tokens_in": 210000,
+        "tokens_out": 48000
+      },
+      {
+        "key": "judge",
+        "calls": 11,
+        "usd": 0.52,
+        "tokens_in": 140000,
+        "tokens_out": 32000
+      }
+    ],
+    "atoms": [
+      {
+        "atom_id": "j2-20261203:W-1.a2",
+        "dept": "web-design",
+        "fn": "adaptation",
+        "node_id": "web-design.adaptation",
+        "calls": 9,
+        "usd": 0.84,
+        "tokens_in": 190000,
+        "tokens_out": 42000,
+        "team_href": "/d/web-design/",
+        "node_href": "/?pane=graph&node=growth.adaptation"
+      },
+      {
+        "atom_id": "j2-20261203:W-1.a3",
+        "dept": "web-design",
+        "fn": "audit",
+        "node_id": "web-design.audit",
+        "calls": 6,
+        "usd": 0.51,
+        "tokens_in": 120000,
+        "tokens_out": 30000,
+        "team_href": "/d/web-design/",
+        "node_href": null
+      }
+    ]
   }
 }

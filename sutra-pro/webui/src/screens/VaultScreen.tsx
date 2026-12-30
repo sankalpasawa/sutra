@@ -11,6 +11,7 @@ import { Failed, Nothing, Waiting } from '../components/ui/States'
 import { useSaid } from '../components/ui/useSaid'
 import { useVault } from '../hooks/useVault'
 import { useRead } from './team/side/useRead'
+import { several } from './team/side/words'
 import { HitsPane } from './vault/HitsPane'
 import { LinksPane } from './vault/LinksPane'
 import { NoteView, useHeads } from './vault/NoteView'
@@ -81,7 +82,14 @@ function Notes({ path, q, map, status, again, go }: { path: string; q: string; g
     if (path) return <NoteView note={note} article={article} words={words} notice={notice} onLink={follow} onRetry={noteAgain} />
     return (
       <div className="vt-note">
-        <Nothing title="Open a note" text={`Every plan, report and rule that your teams wrote stands at the left: ${everyNote.toLocaleString('en-US')} of them.`} />
+        {map ? (
+          <div className="k-pr">
+            <h1 tabIndex={-1}>What your teams wrote down.</h1>
+            <p className="vt-by">{`${several(everyNote, 'plan, report or rule', 'plans, reports and rules')}. Open one at the left, or find words in all of them.`}</p>
+          </div>
+        ) : (
+          <Waiting label="Loading the notes" />
+        )}
       </div>
     )
   }

@@ -1,4 +1,3 @@
-import vault from '../styles/vault.css?raw'
 import docBar from '../styles/doc-bar.css?raw'
 import projectWork from '../screens/project/project-work.css?raw'
 
@@ -30,28 +29,8 @@ describe('the project page: [/project/prj_0a1b2c3d4e5f] the title keeps a floor'
 })
 
 describe('no text under 11px (rule R15) on the screens the audit opened', () => {
-  it('the Vault graph label and an agent badge, and a document kind badge, are 11px', () => {
-    expect(px(rule(vault, '.vglabel'), 'font-size')).toBe(11)
-    expect(px(rule(vault, '.vwho'), 'font-size')).toBe(11)
+  it('a document kind badge is 11px', () => {
     expect(px(rule(docBar, '.doc-badge'), 'font-size')).toBe(11)
-  })
-
-  it('the agent badge is tall enough for 11px', () => {
-    const d = rule(vault, '.vwho')
-    expect(d).toContain('min-width: 20px;')
-    expect(d).toContain('height: 18px;')
-  })
-})
-
-describe('labels that never wrap (rule R4)', () => {
-  it('a Vault tree label is one line with an ellipsis, and the Open graph button keeps its width', () => {
-    const l = rule(vault, '.vlabel')
-    expect(l).toContain('white-space: nowrap;')
-    expect(l).toContain('text-overflow: ellipsis;')
-    expect(l).toContain('overflow: hidden;')
-    const g = rule(vault, '.gbtn')
-    expect(g).toContain('white-space: nowrap;')
-    expect(g).toContain('flex: none;')
   })
 })
 

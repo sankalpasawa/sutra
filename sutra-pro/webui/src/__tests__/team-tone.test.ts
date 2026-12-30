@@ -37,8 +37,6 @@ describe('teamTone', () => {
     expect([row.tone, row.word]).toEqual(['done', 'Done, checks did not pass'])
     const [filed] = mapTeamRows([dept({ node_status: 'filed' })], [])
     expect(filed.word).toBe('Done')
-    const [agent] = mapTeamRows([dept({ node_status: 'filed', functions: [{ fn: 'identity', status: 'done_unchecked' }] })], [])
-    expect(agent.functions[0].word).toBe('Done, checks did not pass')
   })
 
   it('a malformed live_task_id is not a live task', () => {
@@ -53,15 +51,23 @@ describe('the rows every list of teams reads', () => {
   it('every team gets the tone and the words of its table row, and the same ones on every read', () => {
     const rows = mapTeamRows(departments, needs)
     expect(rows.map((r) => r.tone)).toEqual(['needs', 'needs', 'problem', 'making', 'making', 'making', 'problem', 'done', 'done', 'done', 'idle', 'idle', 'idle'])
-    expect(rows.map((r) => r.word)).toEqual(rows.map((r) => TEAM_WORDS[r.tone]))
+    expect(rows.slice(0, -1).map((r) => r.word)).toEqual(rows.slice(0, -1).map((r) => TEAM_WORDS[r.tone]))
+    // a team that was stopped has started once: it says so
+    expect(rows.at(-1)).toMatchObject({ word: 'Stopped', stopped: true })
   })
 
   it('a row is named by the owner\'s name for the team, not its id, and carries its chat session', () => {
     const rows = mapTeamRows([dept({ node_status: 'idle', session_id: 'cs_dept_web-design' }), dept({ id: 'unnamed', name: '' })], [])
     expect(rows).toEqual([
-      { id: 'web-design', name: 'sutra-pulse', tone: 'idle', word: 'Not started yet', sessionId: 'cs_dept_web-design', purpose: '', functions: [] },
-      { id: 'unnamed', name: 'unnamed', tone: 'idle', word: 'Not started yet', sessionId: null, purpose: '', functions: [] },
+      { id: 'web-design', name: 'sutra-pulse', tone: 'idle', word: 'Not started yet', sessionId: 'cs_dept_web-design', purpose: '' },
+      { id: 'unnamed', name: 'unnamed', tone: 'idle', word: 'Not started yet', sessionId: null, purpose: '' },
     ])
+  })
+
+  it('a team whose run stands in line says that it waits, unless it asks', () => {
+    const queued = dept({ node_status: 'idle', last_status: 'queued' })
+    expect(mapTeamRows([queued], [])[0]).toMatchObject({ word: 'Waits for its turn', queued: true })
+    expect(mapTeamRows([queued], [{ dept_id: 'web-design' }])[0]).toMatchObject({ word: 'Needs your answer' })
   })
 
   it('a row without a usable id is skipped', () => {

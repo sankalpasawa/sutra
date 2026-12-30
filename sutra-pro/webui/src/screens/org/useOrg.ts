@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { subscribeEvents } from '../../api/events'
-import { fetchChanges, fetchChart, fetchChartNotes, fetchStanding, fetchTeamCosts, monthStart } from '../../api/org'
+import { fetchChanges, fetchChart, fetchChartNotes, fetchStanding, fetchTeamCosts } from '../../api/org'
 import type { Change, Chart, ChartNote } from '../../api/org'
 import { useSectionsStore } from '../../hooks/useSections'
 import { useTeamList } from '../../hooks/useTeamList'
@@ -47,7 +47,7 @@ function useAnswer<T>(read: () => Promise<T>, on: RegExp): Answer<T> {
 const CHART = /^(chart\.|server\.resync)/
 const RUNS = /^(chart\.|task\.|node\.|server\.resync)/
 const MONEY = /^(usage\.|server\.resync)/
-const monthCosts = (): Promise<ReadonlyMap<string, number>> => fetchTeamCosts(monthStart(new Date()))
+const monthCosts = (): Promise<ReadonlyMap<string, number>> => fetchTeamCosts('month')
 
 export interface Org {
   status: 'loading' | 'ready' | 'error'

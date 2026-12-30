@@ -3,7 +3,6 @@ import layout from '../styles/layout.css?raw'
 import base from '../styles/base.css?raw'
 import a11y from '../styles/a11y.css?raw'
 import sidebar from '../styles/sidebar.css?raw'
-import vault from '../styles/vault.css?raw'
 import chat from '../styles/chat.css?raw'
 import main from '../main.tsx?raw'
 
@@ -106,17 +105,6 @@ describe('layout foundation: layout.css primitives', () => {
     expect(rule(layout, '.ic-lines > .icon')).toContain('var(--ic, 16px)')
   })
 
-  it('the badge dot hangs off the glyph corner', () => {
-    expect(rule(layout, '.badge-anchor')).toContain('position: relative')
-    const dot = rule(layout, '.badge-dot')
-    expect(dot).toContain('position: absolute')
-    expect(dot).toContain('top: 0')
-    expect(dot).toContain('right: 0')
-    expect(dot).toContain('translate(60%, -60%)') // centre outside the glyph's corner: the rail audit (R7) fails a dot over the icon
-    expect(dot).toContain('min-width: var(--badge-size)')
-    expect(dot).toContain('0 0 0 2px var(--badge-ring)')
-  })
-
   it('a card is a shrinkable flex column with a pinned footer', () => {
     expect(rule(layout, '.card')).toContain('display: flex')
     expect(rule(layout, '.card')).toContain('flex-direction: column')
@@ -133,7 +121,6 @@ describe('layout foundation: layout.css primitives', () => {
   it('the shell widths are used where the shell sets them, not written out again', () => {
     expect(rule(sidebar, '.sidebar')).toContain('width: var(--sidebar-w)')
     expect(rule(sidebar, '.sidebar.collapsed')).toContain('width: var(--sidebar-w-collapsed)')
-    expect(rule(vault, '.vtree')).toContain('width: var(--sidebar-w)')
     expect(rule(chat, '.chat.col')).toContain('width: var(--chat-w)')
     expect(rule(chat, '.chat-strip')).toContain('width: var(--chat-w-folded)')
   })
@@ -153,7 +140,7 @@ describe('layout foundation: base.css and a11y.css', () => {
     expect(rule(base, '.mono, code, .path, .hash, .url')).toContain('overflow-wrap: anywhere')
     expect(rule(base, 'h1, h2, h3, .balance')).toContain('text-wrap: balance')
     expect(rule(base, 'p, li, dd, .md')).toContain('text-wrap: pretty')
-    expect(rule(base, '.prose, .md-doc, .vdoc')).toContain('max-width: var(--measure)')
+    expect(rule(base, '.prose, .md-doc')).toContain('max-width: var(--measure)')
   })
 
   it('base.css has no focus ring and no dead screen-reader duplicate (.sr-only is the live one)', () => {
@@ -186,17 +173,11 @@ describe('layout foundation: main.tsx import order', () => {
     expect(styleImports.slice(0, -1)).toEqual([
       'fonts.css',
       'tokens.css',
-      'tokens-old.css',
       'base.css',
       'kit.css',
-      'components.css',
       'shell.css',
       'screens.css',
-      'project.css',
-      'graph.css',
-      'vault.css',
       'settings.css',
-      'project-extras.css',
       'a11y.css',
     ])
   })

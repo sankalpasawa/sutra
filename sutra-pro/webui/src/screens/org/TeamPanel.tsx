@@ -66,7 +66,7 @@ export function TeamPanel({ team, teams, parts, editing, onEdit, onAgent, onTeam
   const state = useRead(() => fetchTeamState(team.id, 0), stamp)
   const map = useRead(() => fetchRunMap(team.id), stamp)
   const made = useRead(() => fetchArtifacts(team.id), stamp)
-  const costs = useRead(() => fetchTeamCosts(), stamp)
+  const costs = useRead(() => fetchTeamCosts('all'), stamp)
   const plan = useRead(() => (project ? fetchProjectSnapshot(project.id) : Promise.resolve(null)), project?.id ?? '')
   const [renamed, setRenamed] = useState('')
   const run = state.read.status === 'ready' ? (state.read.data.state ?? null) : null

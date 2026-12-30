@@ -92,7 +92,7 @@ describe('the step cards', () => {
 })
 
 describe('the team list (the org chart cards)', () => {
-  const row = (id: string, tone: TeamRow['tone'], word: string): TeamRow => ({ id, name: id, tone, word, sessionId: null, purpose: '', functions: [] })
+  const row = (id: string, tone: TeamRow['tone'], word: string): TeamRow => ({ id, name: id, tone, word, sessionId: null, purpose: '' })
 
   it('a team being made whose run is quiet says Waiting, and the others keep their word', () => {
     const rows = [row('pulse', 'making', 'Being made'), row('web', 'making', 'Being made'), row('ops', 'idle', 'Not started yet'), row('hr', 'needs', 'Needs your answer')]
@@ -150,44 +150,5 @@ describe('the project page', () => {
     const head = await screen.findByRole('heading', { name: 'Result' })
     await waitFor(() => expect(head.parentElement).toHaveTextContent('Waiting'))
     expect(head.parentElement).not.toHaveTextContent('Working')
-  })
-})
-
-describe('the Agent Org team cards', () => {
-  let net: Harness | undefined
-  afterEach(() => {
-    cleanup()
-    const missed = net?.unmatched() ?? []
-    net?.restore()
-    net = undefined
-    expect(missed).toEqual([])
-  })
-  const DEPARTMENTS = [
-    { id: 'pulse', name: 'Pulse', purpose: '', node_status: 'running', last_status: null, live_task_id: 'tsk_000000000001', session_id: null, functions: [] },
-    { id: 'ops', name: 'Ops', purpose: '', node_status: 'idle', last_status: null, live_task_id: null, session_id: null, functions: [] },
-  ]
-
-  async function cards(state: object): Promise<void> {
-    net = routeFetch({ 'GET /api/departments': DEPARTMENTS, 'GET /api/needs-you': [], 'GET /api/state?dept=pulse&since=1000000000': state })
-    const { TeamCards } = await import('../components/org/TeamCards')
-    render(
-      <MemoryRouter>
-        <TeamCards />
-      </MemoryRouter>,
-    )
-    await screen.findByText('Pulse')
-  }
-
-  it('a team being made whose run is quiet says Waiting; a team at rest keeps its word and is not asked about', async () => {
-    await cards({ ...QUIET_STATE, status: 'running', quiet: { seconds: TWO_H } })
-    await waitFor(() => expect(document.querySelector('[data-dept="pulse"] .orgstate')).toHaveTextContent('Waiting'))
-    expect(document.querySelector('[data-dept="ops"] .orgstate')).toHaveTextContent('Not started yet')
-    expect(net!.calls().map((c) => c.url).filter((u) => u.startsWith('/api/state'))).toEqual(['/api/state?dept=pulse&since=1000000000'])
-  })
-
-  it('a team being made whose run is active says what it always said', async () => {
-    await cards({ ...QUIET_STATE, status: 'running' })
-    await waitFor(() => expect(net!.calls().some((c) => c.url.startsWith('/api/state'))).toBe(true))
-    expect(document.querySelector('[data-dept="pulse"] .orgstate')).toHaveTextContent('Being made')
   })
 })

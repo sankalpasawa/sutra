@@ -125,42 +125,14 @@ describe('the layout audit visits the screens the owner complained about', () =>
     expect(pagesOf(config, { state: 'full', live: true }).find((p) => p.label === route)!.assertions).toEqual([])
   })
 
-  it('opens the Agent Org node drawer on its three tabs, each with an assertion that the drawer drew what the fixtures hold (R6-AUDIT-COVERAGE, SNODE-f)', () => {
-    const drawer = config.interactions.filter((i) => i.name.startsWith('node drawer'))
-    expect(drawer.map((i) => i.name)).toEqual(['node drawer, an agent: details', 'node drawer, a team: chat', 'node drawer, a team: session'])
-    for (const i of drawer) {
-      expect(i.route).toBe('/agent-org')
-      expect(i.states).toEqual(['full'])
-      expect(i.assertions!.length).toBeGreaterThan(0)
-    }
-    // the list is opened from the root down: the root, the team (an Open button, or the team row and then the agent), then the tab
-    expect(drawer[0]!.steps.map((s) => JSON.stringify(s))).toEqual([
-      JSON.stringify({ click: { role: 'button', name: 'List' } }),
-      JSON.stringify({ click: { role: 'treeitem', name: 'Sutra Pro', contains: true } }),
-      JSON.stringify({ click: { role: 'treeitem', name: 'sutra-pulse', contains: true } }),
-      JSON.stringify({ click: { role: 'treeitem', name: 'Identity', contains: true } }),
-    ])
-    expect(drawer[1]!.steps.at(-1)).toEqual({ click: { role: 'tab', name: 'Chat' } })
-    expect(drawer[2]!.steps.at(-1)).toEqual({ click: { role: 'tab', name: 'Session' } })
+  it('opens the record of an agent from its team, with an assertion that it drew what the fixtures hold', () => {
+    const record = config.interactions.find((i) => i.name === 'the record of an agent')!
+    expect([record.route, record.states, record.assertions!.length]).toEqual(['/agent-org?node=web-design', ['full'], 1])
   })
 
-  it('checks that the Start heading is one line where it fits, on the Start page as the built app draws it (V-HERO)', () => {
-    expect(config.assertions['/']!.map((a) => a.name)).toContain('the Start heading is one line where it fits')
-  })
-
-  it('checks that the project header draws its status, its parts and its spend at every width the audit visits, on the plan page the audit visits (first paint, full state only)', () => {
-    const route = '/project/prj_0a1b2c3d4e5f'
-    expect(config.routes).toContain(route)
-    expect(config.assertions[route]!.map((a) => a.name)).toEqual(['the project header draws its status, its parts and its spend at every width, inside the window'])
-    const page = pagesOf(config, { state: 'full' }).find((p) => p.label === route)!
-    expect(page.assertions.map((a) => a.name)).toEqual(['the project header draws its status, its parts and its spend at every width, inside the window'])
-    expect(config.widths).toEqual([1280, 1024, 768])
-    expect(pagesOf(config, { state: 'full', live: true }).find((p) => p.label === route)!.assertions).toEqual([])
-  })
-
-  it('checks the pager of a group of more than 50 rows after the group is opened, and the click on a team in the sidebar', () => {
-    const pager = config.interactions.find((i) => i.name === 'a long group open with its pager')!
-    expect(pager.assertions!.map((a) => a.name)).toEqual(['the pager of a group of more than 50 rows is inside the viewport'])
+  it('checks that a shelf of more than 50 notes comes in parts after it is opened, and the click on a team in the sidebar', () => {
+    const shelf = config.interactions.find((i) => i.name === 'a long shelf open')!
+    expect(shelf.assertions!.map((a) => a.name)).toEqual(['a shelf of 60 notes draws 50 of them, and a row that brings the others'])
     const click = config.interactions.find((i) => i.name === 'sidebar click on a team')!
     expect(click.steps).toEqual([{ click: '.projrow[href="#/team/web-design"]' }])
     expect(click.assertions!.map((a) => a.name)).toEqual(['the click opens #/team/web-design under /webui/ in the chosen theme, with the team page drawn'])

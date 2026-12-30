@@ -7,7 +7,7 @@ export const row = (path: string, title: string, extra: Record<string, unknown> 
   name: path.split('/').pop()?.replace(/\.md$/, '') ?? path,
   mtime: 1,
   missing: false,
-  kind: 'note',
+  kind: 'artifact',
   ...extra,
 })
 
@@ -70,13 +70,13 @@ export const REPORT_PATH = 'departments/web/runs/r1/report.md'
 export const REPORT_DOC = {
   path: REPORT_PATH,
   title: 'J2 run report',
-  kind: 'note',
+  kind: 'artifact',
   filing: {
     department: { ref: 'web', name: 'Web Design' },
     run: { id: 'r1', title: 'Take the decisions for me', status: 'done', task_id: 't1' },
     agent: { name: 'identity', agents: ['identity'] },
   },
-  frontmatter: { kind: 'note', title: 'J2 run report' },
+  frontmatter: { kind: 'artifact', title: 'J2 run report' },
   meta: { mtime: 1, bytes: 10, words: 5 },
   content: [
     '# J2 run report',
@@ -109,23 +109,6 @@ export const REPORT_LINKS = {
   run: null,
   counts: { outgoing: 3, backlinks: 1 },
   truncated: false,
-}
-
-export const REPORT_GRAPH = {
-  scope: 'local',
-  center: REPORT_PATH,
-  depth: 1,
-  nodes: [
-    { id: REPORT_PATH, label: 'J2 run report', type: 'note', kind: 'note', group: 'web', color: 0 },
-    { id: 'departments/web/runs/r2/other.md', label: 'Other note', type: 'note', kind: 'note', group: 'web', color: 0 },
-    { id: 'departments/web/runs/r1/plan.md', label: 'The plan', type: 'note', kind: 'note', group: 'web', color: 0 },
-  ],
-  edges: [
-    { source: REPORT_PATH, target: 'departments/web/runs/r2/other.md', kind: 'wikilink', relation: 'links_to' },
-    { source: 'departments/web/runs/r1/plan.md', target: REPORT_PATH, kind: 'wikilink', relation: 'links_to' },
-  ],
-  truncated: false,
-  clustered: false,
 }
 
 export const enc = encodeURIComponent

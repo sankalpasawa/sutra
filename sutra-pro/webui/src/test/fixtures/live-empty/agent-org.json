@@ -1,32 +1,4 @@
 {
-  "/api/graph?level=chart": {
-    "version": 1,
-    "chart_version": 1,
-    "nodes": [
-      {
-        "id": "root",
-        "kind": "root",
-        "label": "Sutra Pro",
-        "status": "idle",
-        "chat_session_id": "cs_org"
-      }
-    ],
-    "edges": []
-  },
-  "/api/graph?level=full": {
-    "version": 1,
-    "chart_version": 1,
-    "nodes": [
-      {
-        "id": "root",
-        "kind": "root",
-        "label": "Sutra Pro",
-        "status": "idle",
-        "chat_session_id": "cs_org"
-      }
-    ],
-    "edges": []
-  },
   "/api/chart": {
     "version": 1,
     "nodes": [
@@ -43,7 +15,19 @@
     "notes": [],
     "total": 0
   },
-  "/api/chart/changes?limit=50&newest=true": [
+  "/api/chats": [
+    {
+      "id": "cs_org",
+      "node_id": "root",
+      "kind": "org",
+      "title": "Sutra",
+      "writable": true,
+      "status": "active",
+      "last_message_id": 1
+    }
+  ],
+  "/api/chart/standing": [],
+  "/api/chart/changes?limit=500&newest=true": [
     {
       "seq": 1,
       "at": "2026-12-05T09:00:00Z",
@@ -55,18 +39,8 @@
       "added": [],
       "moved": [],
       "archived": [],
-      "reused": []
-    }
-  ],
-  "/api/chats": [
-    {
-      "id": "cs_org",
-      "node_id": "root",
-      "kind": "org",
-      "title": "Sutra",
-      "writable": true,
-      "status": "active",
-      "last_message_id": 1
+      "reused": [],
+      "id": "chg-0001"
     }
   ]
 }

@@ -55,8 +55,9 @@ describe('live-empty: what the server sends when there is nothing', () => {
       [
         '/api/atoms/log?after=0&limit=500',
         '/api/chart',
-        '/api/chart/changes?limit=50&newest=true',
+        '/api/chart/changes?limit=500&newest=true',
         '/api/chart/notes',
+        '/api/chart/standing',
         '/api/chats',
         '/api/chats?include=archived',
         '/api/chats/cs_org/messages?after=0&limit=200',
@@ -65,8 +66,6 @@ describe('live-empty: what the server sends when there is nothing', () => {
         '/api/connectors/workdir',
         '/api/departments',
         '/api/diagnostics/overview?limit=50',
-        '/api/graph?level=chart',
-        '/api/graph?level=full',
         '/api/heads-up',
         '/api/limits',
         '/api/needs-you',
@@ -117,8 +116,8 @@ describe('live-empty: what the server sends when there is nothing', () => {
   it('the org chart is the root alone and its change log has the one line the server writes at the start', () => {
     const t = table('empty')
     expect(t.get('/api/chart').nodes.map((n: any) => n.id)).toEqual(['root'])
-    expect(t.get('/api/graph?level=chart')).toMatchObject({ nodes: [{ id: 'root', kind: 'root' }], edges: [] })
-    expect(t.get('/api/chart/changes?limit=50&newest=true').map((c: any) => c.summary)).toEqual(['Started the org chart'])
+    expect(t.get('/api/chart/standing')).toEqual([])
+    expect(t.get('/api/chart/changes?limit=500&newest=true').map((c: any) => c.summary)).toEqual(['Started the org chart'])
     expect(t.get('/api/chats').map((c: any) => c.id)).toEqual(['cs_org'])
   })
 
