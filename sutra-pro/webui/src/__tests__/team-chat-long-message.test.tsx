@@ -1,6 +1,6 @@
 /** SUT-75: a long line in the team chat (the brief of run j2-20261210-050105-f827 was 5,439 characters) showed, expanded ("Show less"
- *  visible), only its first ~2,000 characters, cut mid-word. The data was whole (API, DOM): the cut was the chat's sticky progress bar
- *  over the scroller's last lines. Expanded shows every character; collapsed ends with "…".
+ *  visible), only its first ~2,000 characters, cut mid-word. The data was whole (API, DOM): the cut was a sticky bar of the chat over the
+ *  scroller's last lines. Expanded shows every character; collapsed ends with "…".
  *  <LiveChat> on the served path (real fetch table by EXACT url), as the team page mounts it. */
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
@@ -10,7 +10,7 @@ import type { Harness } from '../test/liveHarness'
 import { LiveChat } from '../components/chat/LiveChat'
 import { sessionWire, userWire, wire } from '../test/fixtures/chatWire'
 import layoutCss from '../styles/layout.css?raw'
-import teamChatCss from '../styles/team-chat.css?raw'
+import chatCss from '../styles/chat.css?raw'
 
 const SID = 'cs_long'
 let h: Harness
@@ -38,7 +38,7 @@ async function mount(): Promise<HTMLElement> {
   })
   const { container } = render(
     <MemoryRouter>
-      <LiveChat sid={SID} variant="team" who="Asha" />
+      <LiveChat sid={SID} variant="team" who="Chief of Staff" />
     </MemoryRouter>,
   )
   await waitFor(() => expect(container.querySelectorAll('[data-clamped]').length).toBe(2))
@@ -59,24 +59,28 @@ describe('a long message in the team chat (SUT-75)', () => {
     }
   })
 
-  it('collapsed ends with an ellipsis: the browser draws it from the 5-line clamp (measured in Chromium for SUT-75)', async () => {
+  it('collapsed ends with an ellipsis: the browser draws it from the clamp (measured in Chromium for SUT-75)', async () => {
     const root = await mount()
-    for (const body of Array.from(root.querySelectorAll('[data-clamped]'))) {
+    const [yours, answer] = Array.from(root.querySelectorAll('[data-clamped]'))
+    for (const [body, lines] of [[yours!, 8], [answer!, 5]] as const) {
       expect(body.getAttribute('data-clamped')).toBe('true')
-      expect(body.classList.contains('clamp-5')).toBe(true)
+      expect(body.classList.contains(`clamp-${lines}`)).toBe(true)
     }
-    const group = /\.clamp-2,\s*\.clamp-3,\s*\.clamp-5\s*\{([^}]*)\}/.exec(layoutCss)?.[1] ?? ''
-    expect(group).toMatch(/display:\s*-webkit-box/)
-    expect(group).toMatch(/-webkit-box-orient:\s*vertical/)
-    expect(group).toMatch(/overflow:\s*hidden/)
+    const five = /\.clamp-2,\s*\.clamp-3,\s*\.clamp-5\s*\{([^}]*)\}/.exec(layoutCss)?.[1] ?? ''
+    const eight = /\.clamp-8\s*\{([^}]*)\}/.exec(layoutCss)?.[1] ?? ''
+    for (const rule of [five, eight]) {
+      expect(rule).toMatch(/display:\s*-webkit-box/)
+      expect(rule).toMatch(/-webkit-box-orient:\s*vertical/)
+      expect(rule).toMatch(/overflow:\s*hidden/)
+    }
     expect(/\.clamp-5\s*\{[^}]*-webkit-line-clamp:\s*5/.test(layoutCss)).toBe(true)
+    expect(eight).toMatch(/-webkit-line-clamp:\s*8/)
   })
 
-  it('the run-progress bar at the foot of the chat is not sticky, so it never sits over the end of a long message', () => {
-    // the cut the owner saw: `.team-prog` was `position: sticky; bottom: 0` inside the chat's scroller, an opaque bar over its last lines,
-    // so an expanded message read as cut mid-word at about 2,000 characters (1280x900). It now sits after the last message.
-    const rule = /\.team-prog\s*\{([^}]*)\}/.exec(teamChatCss)?.[1] ?? ''
-    expect(rule).not.toBe('')
-    expect(rule).not.toMatch(/position:\s*sticky/)
+  it('nothing in the chat is sticky, so nothing sits over the end of a long message', () => {
+    // the cut the owner saw: a bar with `position: sticky; bottom: 0` inside the chat's scroller, opaque over its last lines, so an expanded
+    // message read as cut mid-word at about 2,000 characters (1280x900)
+    expect(chatCss).toMatch(/\.ch-scroll\b/)
+    expect(chatCss).not.toMatch(/position:\s*sticky/)
   })
 })

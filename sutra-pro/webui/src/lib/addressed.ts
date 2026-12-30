@@ -1,0 +1,38 @@
+/** The engine begins a message with whom it is for ("@Requester", "@Adaptation", "@W-3 Builder") and names its people that way inside a text too. The
+ *  owner reads the same words with the names that the app gives the team. */
+import { JOB, isJob } from './faces'
+
+const NAMES = 'Identity|Adaptation|Priority|Coordination|Audit'
+const FIRST = new RegExp(`^\\s*@(Requester|${NAMES}|W-\\d+)\\b(?:\\s+Builder\\b)?[\\s:,]*`, 'i')
+const INSIDE = new RegExp(`(^|[^\\w@/.])@(?:(${NAMES})\\b|(W-\\d+)\\b(?:\\s+Builder\\b)?)`, 'g')
+
+/** The name of each workflow of the run, by its id. */
+export type FlowNames = Readonly<Record<string, string>>
+
+/** Whom a message is for, and its words without that: 'you', a function's key, a workflow's id, or '' when it names nobody. One that is for you and for
+ *  somebody of the team is for the team, and you read along. */
+export function addressed(text: string): { to: string; text: string } {
+  let rest = text
+  let to = ''
+  for (let m = FIRST.exec(rest); m; m = FIRST.exec(rest)) {
+    const name = m[1]!.toLowerCase()
+    rest = rest.slice(m[0].length)
+    if (name !== 'requester') to = isJob(name) ? name : name.toUpperCase()
+    else if (!to) to = 'you'
+  }
+  return { to, text: rest }
+}
+
+/** Who that is, as the app says it: "the Planner", "W3 Read the mail"; '' for you and for nobody. */
+export function receiver(to: string, flows: FlowNames = {}): string {
+  if (isJob(to)) return `the ${JOB[to]}`
+  return /^W-/.test(to) ? [to.replace('-', ''), flows[to]].filter(Boolean).join(' ') : ''
+}
+
+/** A message as the owner reads it. */
+export function plainMessage(text: string, flows?: FlowNames): string {
+  const { to, text: words } = addressed(text)
+  const said = words.replace(INSIDE, (_, before: string, job: string | undefined, flow: string | undefined) => before + receiver(job ? job.toLowerCase() : flow!, flows))
+  const who = receiver(to, flows)
+  return who ? `To ${who}: ${said}` : said
+}

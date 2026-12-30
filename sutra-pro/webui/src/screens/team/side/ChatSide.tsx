@@ -24,7 +24,7 @@ const EARLIER = 12
 /** The chat of a project, at the right of its page: with the Chief of Staff, on the project's own chat. The open question stands at its foot, in the
  *  place of the message box, until it is answered or put off with Later. A saved run shows what was said in it, and takes no words. */
 export function ChatSide({ seed, folded, onFold }: { seed: DraftSeed | null; folded: boolean; onFold: (folded: boolean) => void }): ReactElement {
-  const { deptId, dept, run, state, chat, asks, archived, hands, expect } = useRun()
+  const { deptId, dept, run, state, chat, asks, archived, map, hands, expect } = useRun()
   const sessionId = typeof dept.session_id === 'string' && dept.session_id ? dept.session_id : undefined
   const again = (): void => {
     asks.reload()
@@ -41,6 +41,7 @@ export function ChatSide({ seed, folded, onFold }: { seed: DraftSeed | null; fol
   const { words, face } = chatStatus(state, chat, open)
   const card = now && answers.cardProps(now)
   const numbers = useMemo(() => Object.fromEntries([...hands].map(([id, h]) => [id, h.builder])), [hands])
+  const flows = useMemo(() => Object.fromEntries((map?.workflows ?? []).map((w) => [w.id, w.name])), [map])
   const said = useMemo((): ThreadMessage[] => {
     if (!run) return []
     const at = dater(run)
@@ -48,7 +49,7 @@ export function ChatSide({ seed, folded, onFold }: { seed: DraftSeed | null; fol
       .filter((m) => m.who === 'user' || m.toUser)
       .map((m) => {
         const t = at(m.t)
-        return { id: `r-${m.id}`, role: m.who === 'user' ? ('user' as const) : ('agent' as const), who: m.who, text: m.text, kind: 'text' as const, at: t === null ? undefined : new Date(t * 1000).toISOString() }
+        return { id: `r-${m.id}`, role: m.who === 'user' ? ('user' as const) : ('agent' as const), who: m.who, text: m.text, kind: m.pause ? ('question' as const) : ('text' as const), at: t === null ? undefined : new Date(t * 1000).toISOString() }
       })
   }, [run, chat])
 
@@ -96,6 +97,7 @@ export function ChatSide({ seed, folded, onFold }: { seed: DraftSeed | null; fol
       menu={menu}
       fold={{ folded, onFold }}
       numbers={numbers}
+      flows={flows}
       placeholder={chatPlaceholder(state, chat, asks.items)}
       draftSeed={seed ?? undefined}
       teamWorking={isRunning(state) && !frozen && !isAsking(state, chat, asks.items)}

@@ -23,7 +23,7 @@ import { nameOf, sentence, stampOf } from './words'
 
 const PAGE = 100
 const SIGN: Readonly<Record<FaceKind, IconName>> = { identity: 'msg', adaptation: 'tree', priority: 'coin', coordination: 'users', audit: 'shield', builder: 'check' }
-const signOf = (e: RunEvent): IconName => (e.who === '' ? 'user' : SIGN[e.who])
+const signOf = (e: RunEvent): IconName => e.sign ?? (e.who === '' ? 'user' : SIGN[e.who])
 
 /** Everything that happened in the run, or only what the team decided by itself. */
 export function ActivityPanel({ onClose, onAsk }: { onClose: () => void; onAsk: (draft: string) => void }): ReactElement {

@@ -2,13 +2,17 @@ import type { ReactElement } from 'react'
 import type { FullMessage, LiveTurnView } from '../../hooks/useLiveChat'
 import { faceOf } from '../../lib/faces'
 import type { FaceKind } from '../../lib/faces'
+import { plainMessage } from '../../lib/addressed'
+import type { FlowNames } from '../../lib/addressed'
 import { howLong, when } from '../../lib/when'
 import { ClampText } from '../ui/ClampText'
 import { Face } from '../ui/Face'
 import { Icon } from '../ui/Icon'
+import { Mark } from '../ui/Mark'
 import { ThinkingRow } from '../session/ThinkingRow'
 import { ToolCard } from '../session/ToolCard'
 import { ChatCardView } from './ChatCardView'
+import type { Asked } from './asked'
 import { toToolBlock } from './blocks'
 import { Markdown } from './markdown'
 import { isBlank, liveParts, messageParts } from './messageModel'
@@ -79,9 +83,29 @@ function Tail({ parts, onRetry }: { parts: Part[]; onRetry?: () => void }): Reac
   )
 }
 
+/** A question of the team that is over, or that is answered below: what it asked and its choices, the one that was taken with a check. */
+const Question = ({ asked, flows }: { asked: Asked; flows?: FlowNames }): ReactElement => (
+  <>
+    <ClampText text={asked.body}>
+      <Markdown text={plainMessage(asked.body, flows)} />
+    </ClampText>
+    <ul className="ch-opts" aria-label="The choices">
+      {asked.options.map((o, i) => (
+        <li key={i} className={i === asked.taken ? 'on' : undefined}>
+          <Mark state={i === asked.taken ? 'done' : 'next'} size={15} label={i === asked.taken ? 'taken' : ''} />
+          <span className="k-gr k-wrap">
+            {o.label}
+            {o.note && <span className="ask-note">{o.note}</span>}
+          </span>
+        </li>
+      ))}
+    </ul>
+  </>
+)
+
 /** One message of the chat: yours in a bubble at the right, an answer beside the face of whoever gave it, a note of the app itself as one quiet
  *  line. It draws what `messageParts` says; a message with nothing to show is not drawn. */
-export function Message({ m, speaker, hit = false, onRetry }: { m: FullMessage; speaker: Speaker; hit?: boolean; onRetry: (id: string) => void }): ReactElement | null {
+export function Message({ m, speaker, hit = false, asked, words, flows, onRetry }: { m: FullMessage; speaker: Speaker; hit?: boolean; asked?: Asked; words?: string; flows?: FlowNames; onRetry: (id: string) => void }): ReactElement | null {
   const parts = messageParts(m)
   if (isBlank(parts)) return null
   const at = { 'data-mid': m.id, 'aria-current': hit ? ('true' as const) : undefined }
@@ -91,13 +115,13 @@ export function Message({ m, speaker, hit = false, onRetry }: { m: FullMessage; 
       <div className="ch-you" {...at} title={said || undefined}>
         {m.text.trim() !== '' && (
           <div className="ch-bubble">
-            <ClampText text={m.text} lines={8} className="ch-plain" />
+            <ClampText text={words ?? m.text} lines={8} className="ch-plain" />
           </div>
         )}
         <Tail parts={parts} onRetry={() => onRetry(m.id)} />
       </div>
     )
-  const body = parts.filter((p) => p.t !== 'files' && p.t !== 'notice')
+  const body = parts.filter((p) => p.t !== 'files' && p.t !== 'notice').map((p) => (p.t === 'text' ? { ...p, text: plainMessage(p.text, flows) } : p))
   if (m.role === 'system' || m.kind === 'note')
     return (
       <div className="ch-note" {...at} title={said || undefined}>
@@ -112,9 +136,7 @@ export function Message({ m, speaker, hit = false, onRetry }: { m: FullMessage; 
     <div className={`ch-msg${m.kind === 'error' ? ' error' : ''}`} {...at}>
       <Face kind={kind} no={kind === speaker.kind ? speaker.no : undefined} size={24} />
       <div className="ch-said">
-        {body.map((p, i) => (
-          <Body key={i} part={p} />
-        ))}
+        {asked ? <Question asked={asked} flows={flows} /> : body.map((p, i) => <Body key={i} part={p} />)}
         <Tail parts={parts} onRetry={() => onRetry(m.id)} />
         {said && (
           <time className="k-t12 k-m k-num" dateTime={m.at} title={m.via?.model || m.via?.provider || undefined}>

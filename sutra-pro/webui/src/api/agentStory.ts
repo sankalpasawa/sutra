@@ -90,6 +90,8 @@ export interface LogRow {
   mark: LogMark
   what: string
   why: string
+  /** Who wrote it, when the row is a message: a function, a workflow's id, or 'user'; '' when the record does not say. */
+  from?: string
 }
 
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim()
@@ -100,6 +102,7 @@ const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim()
  *  not a row. Pure. */
 export function mapActivity(raw: unknown): LogRow[] {
   const events = isObj(raw) ? list(raw.events) : []
+  const me = isObj(raw) ? str(raw.who) : ''
   const rows: LogRow[] = []
   events.forEach((e, i) => {
     if (!isObj(e)) return
@@ -109,8 +112,9 @@ export function mapActivity(raw: unknown): LogRow[] {
       const m = isObj(e.msg) ? e.msg : {}
       const what = oneLine(str(m.text))
       if (!what) return
-      const sent = m.sent === true
-      rows.push({ id: `msg-${str(m.id) || i}`, t, mark: m.pause ? 'question' : sent ? 'check' : 'dot', what, why: sent ? '' : `From ${str(m.from) || 'another agent'}` })
+      const from = str(m.from) || str(m.who)
+      const sent = m.sent === true || (from !== '' && from === me)
+      rows.push({ id: `msg-${str(m.id) || i}`, t, mark: m.pause ? 'question' : sent ? 'check' : 'dot', what, why: sent || !from ? '' : `From ${from}`, from: sent ? me || from : from })
       return
     }
     if (kind === 'call') return

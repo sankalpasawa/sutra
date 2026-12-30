@@ -134,13 +134,23 @@ export async function fetchNeedsYou(): Promise<NeedsYouItem[]> {
 
 const OPTION_LINE = /^\s*Option\s+\d+\s*[:).\-]/i
 
+/** The engine begins what it tells you with your address. */
+const withoutYou = (text: string): string => text.replace(/^\s*@Requester\b[\s:,]*/i, '').trim()
+
 /** The question as the owner reads it: the trailing run of "Option N: ..." lines is
  *  the buttons (chats.py trailing_options, D401), so it is dropped from the body. */
 export function questionBody(text: string): string {
   const lines = (text ?? '').replace(/\s+$/, '').split('\n')
   let end = lines.length
   while (end > 0 && OPTION_LINE.test(lines[end - 1])) end -= 1
-  return lines.slice(0, end).join('\n').trim() || (text ?? '').trim()
+  return withoutYou(lines.slice(0, end).join('\n')) || withoutYou(text ?? '')
+}
+
+/** The choices that a question ends with, as the engine wrote them, without their numbers. */
+export function questionOptions(text: string): string[] {
+  const lines = (text ?? '').trimEnd().split('\n')
+  const first = lines.length - [...lines].reverse().findIndex((l) => !OPTION_LINE.test(l))
+  return lines.some((l) => !OPTION_LINE.test(l)) ? lines.slice(first).map((l) => l.replace(OPTION_LINE, '').trim()) : []
 }
 
 /* ------------------------------ heads-up ---------------------------------- */

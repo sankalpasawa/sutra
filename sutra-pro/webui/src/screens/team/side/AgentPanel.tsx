@@ -3,16 +3,19 @@ import type { ReactElement } from 'react'
 import { fetchAgentCounters } from '../../../api/agentCounters'
 import type { AgentCounters } from '../../../api/agentCounters'
 import { fetchActivity } from '../../../api/agentStory'
-import type { LogMark } from '../../../api/agentStory'
+import type { LogMark, LogRow } from '../../../api/agentStory'
 import { fetchTeamAgents } from '../../../api/chat'
 import type { TeamAgent } from '../../../api/chat'
 import type { AgentKey } from '../../../api/types'
 import { AgentSession } from '../../../components/session/AgentSession'
 import { Button, IconButton, LinkButton } from '../../../components/ui/Button'
+import { ClampText } from '../../../components/ui/ClampText'
 import { Face } from '../../../components/ui/Face'
 import type { IconName } from '../../../components/ui/Icon'
 import { SidePanel } from '../../../components/ui/Page'
 import { KeyValue, Wf } from '../../../components/ui/lists'
+import { addressed, plainMessage, receiver } from '../../../lib/addressed'
+import type { FlowNames } from '../../../lib/addressed'
 import { faceOf, isJob } from '../../../lib/faces'
 import { rawRoute } from '../../../lib/routes'
 import { clock } from '../../../lib/when'
@@ -47,6 +50,15 @@ function counted(who: string, c: AgentCounters | null): ReadonlyArray<readonly [
   if (who === 'identity') return [count(c.identity.charterItems, 'You asked for'), count(c.identity.questions, 'Questions'), count(c.identity.conflictsDecided, 'Settled')]
   if (who === 'adaptation') return [count(c.adaptation.workflowsPlanned, 'Workflows'), count(c.adaptation.fixesProposed, 'Repairs'), count(c.adaptation.assumptions, 'Assumed')]
   return who === 'audit' ? [count(c.audit.sentBack, 'Sent back')] : []
+}
+
+/** What stands under a row of the history: for a message whom it went to or came from, for anything else its reason. */
+function noteOf(r: LogRow, who: string, flows: FlowNames): string {
+  if (r.from === undefined) return r.why
+  const to = addressed(r.what).to
+  if (r.from === who) return to === 'you' ? 'To you' : to ? `To ${receiver(to, flows)}` : ''
+  const from = r.from === 'user' ? 'you' : receiver(r.from, flows)
+  return from ? `From ${from}` : ''
 }
 
 /** One of the team: what they do now, what they did, and this run's numbers. Their own terminal opens in the same column. */
@@ -102,6 +114,7 @@ function Agent({ who, onClose }: { who: string; onClose: () => void }): ReactEle
     )
 
   const rows = did.read.status === 'ready' ? did.read.data : []
+  const flows = Object.fromEntries((run.map?.workflows ?? []).map((w) => [w.id, w.name]))
   return (
     <SidePanel label={name} title={name} onClose={onClose} foot={foot}>
       <div className="k-row rs-who">
@@ -138,8 +151,8 @@ function Agent({ who, onClose }: { who: string; onClose: () => void }): ReactEle
               </Did>
             )}
             {rows.map((r) => (
-              <Did key={r.id} at={r.t.slice(0, 5)} icon={SIGN[r.mark]} note={r.why}>
-                {r.what}
+              <Did key={r.id} at={r.t.slice(0, 5)} icon={SIGN[r.mark]} note={noteOf(r, who, flows)}>
+                <ClampText lines={3} text={plainMessage(r.from === undefined ? r.what : addressed(r.what).text, flows)} />
               </Did>
             ))}
           </ul>

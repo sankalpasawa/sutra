@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import { fetchTeamAgents } from '../../api/chat'
 import type { ChatSessionOut, TeamAgent, ThreadMessage } from '../../api/chat'
 import { useLiveChat } from '../../hooks/useLiveChat'
+import type { FlowNames } from '../../lib/addressed'
 import { JOB, faceOf, isJob } from '../../lib/faces'
 import type { AgentKey } from '../../api/types'
 import { AgentSession } from '../session/AgentSession'
@@ -20,6 +21,7 @@ import { Composer } from './Composer'
 import type { DraftSeed } from './Composer'
 import { Answering, Message } from './Message'
 import type { Speaker } from './Message'
+import { answersIn } from './asked'
 import { loadMode, saveMode } from './draft'
 import type { ComposerMode } from './draft'
 import { messageKey } from './hitlink'
@@ -57,6 +59,8 @@ export interface LiveChatProps {
   /** The team whose agents can be talked to, and the numbers the page gives its builders (by workflow id). */
   deptId?: string
   numbers?: Readonly<Record<string, number>>
+  /** The names of the run's workflows, for a message that is for one of them (by workflow id). */
+  flows?: FlowNames
   /** What is shown when there is no chat to read. */
   fallback?: ThreadMessage[]
   /** Open another chat (at one message) somewhere else than here. Without it, it opens in this column. */
@@ -117,6 +121,7 @@ function Chat({
   menu = [],
   deptId,
   numbers = {},
+  flows,
   fallback = [],
   focusMessageId,
   placeholder,
@@ -127,6 +132,7 @@ function Chat({
 }: LiveChatProps & { shown?: string; other: { sid: string; message?: number; agent?: TeamAgent } | null; open: (sid: string, message?: number, agent?: TeamAgent) => void; name: string }): ReactElement {
   const home = shown === sid
   const chat = useLiveChat(shown, home ? fallback : [])
+  const answers = useMemo(() => answersIn(chat.messages), [chat.messages])
   const [look, setLook] = useState<Look>('chat')
   const [wide, setWide] = useState(false)
   const [ask, setAsk] = useState(false)
@@ -339,7 +345,7 @@ function Chat({
                 </Button>
               )}
               {chat.messages.slice(hidden).map((m) => (
-                <Message key={m.id} m={m} speaker={them} hit={hit !== '' && m.id === hit} onRetry={chat.retrySend} />
+                <Message key={m.id} m={m} speaker={them} hit={hit !== '' && m.id === hit} asked={answers.questions.get(m.id)} words={answers.words.get(m.id)} flows={flows} onRetry={chat.retrySend} />
               ))}
               {chat.live && chat.live.state !== 'done' && <Answering turn={chat.live} speaker={them} onRetry={chat.retryTurn} />}
               {home && children}
