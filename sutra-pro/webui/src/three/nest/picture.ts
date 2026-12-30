@@ -85,6 +85,8 @@ export interface InName extends Named {
 /** A name on the edge of an open one. */
 export interface RimName extends Named {
   done: boolean
+  /** It stands under its circle. While it changes sides, a circle has both. */
+  low?: boolean
 }
 export interface FaceAt {
   id: string
@@ -190,7 +192,7 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
       const low = n.depth === 1 && n.Y > 420 ? 1 - smooth(fit * 0.52, fit * 0.56, F) : 0
       const high = y - F - 7 * smooth(fit * 0.6, fit * 0.95, F)
       const label = { id: n.c.id, tag: n.c.tag, name: n.c.name, x, done: s === 'done', F }
-      if (need * low > 0.02) labels.push({ ...label, y: y + F + 5, o: need * low })
+      if (need * low > 0.02) labels.push({ ...label, y: y + F + 5, o: need * low, low: true })
       if (need * (1 - low) > 0.02 && high > 4 && F < fit * 3.6) labels.push({ ...label, y: high, o: need * (1 - low) })
     }
     if (o > 0.02) for (const k of n.kids) node(k, over * smooth(0.1, 0.6, o))

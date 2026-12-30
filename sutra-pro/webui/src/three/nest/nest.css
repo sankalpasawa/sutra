@@ -32,7 +32,9 @@
 .nest-heart.alone .box { width: 48px; height: 48px; border-radius: 12px; margin-bottom: 12px; }
 .nest-heart.alone p { margin-top: 5px; color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; }
 .nest-words > div > .nest-veil { inset: 0 0 auto; height: 26px; background: linear-gradient(var(--bg), transparent); }
-.nest-hit { border: 0; padding: 0; border-radius: 50%; background: transparent; cursor: inherit; }
+.nest-hit { border: 0; padding: 0; background: transparent; cursor: inherit; }
+.nest-hit,
+.nest-hit:focus-visible { border-radius: 50%; }
 .nest-files { height: 28px; padding: 0 9px; border: 0; border-radius: 14px; background: transparent; color: var(--fg); font-size: 12px; font-weight: 500; line-height: 28px; text-align: left; white-space: nowrap; cursor: inherit; }
 
 .nest-trail { position: absolute; left: 24px; top: 12px; display: flex; flex-direction: column; max-width: 240px; pointer-events: none; }

@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { useState } from 'react'
 import type { ReactElement } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -93,7 +93,7 @@ describe('the Map tab', () => {
     await open()
     expect(screen.getByRole('group', { name: 'The run as circles. You are in Pay: 12 of 13 workflows built' })).toBeTruthy()
     expect(circle(/^W1 Rates: done$/)).toBeTruthy()
-    expect(circle(/^W2 Booking: 1 of 2, 1 of 2 done$/)).toBeTruthy()
+    expect(circle(/^W2 Booking: 1 of 2 done$/)).toBeTruthy()
   })
 
   it('the card lists eight parts and the rest on request; a row steps in', async () => {
@@ -111,7 +111,7 @@ describe('the Map tab', () => {
     await open()
     fireEvent.click(circle(/^W2 Booking/), { detail: 0 })
     expect(go).toHaveBeenLastCalledWith({ at: 'in:W-2', through: false })
-    await act(async () => void (await new Promise((done) => setTimeout(done, 30)))) // the next picture
+    await waitFor(() => expect(document.activeElement).toBe(circle(/^W2 Lists/)))
     fireEvent.click(circle(/^W2.2 Seats/), { detail: 0 })
     expect(go).toHaveBeenLastCalledWith({ at: 'W-2.2', through: false })
     fireEvent.keyDown(document.body, { key: 'Escape' })

@@ -38,7 +38,8 @@ export interface NestSceneProps {
   plan?: boolean
   open?: OpenFiles | null
   onStep: Host['onStep']
-  onFiles?: Host['onFiles']
+  /** The diamonds of a circle were pressed, `byKey` with the keyboard. */
+  onFiles?: (id: string, byKey?: boolean) => void
   onShut?: Host['onShut']
   onThere?: Host['onThere']
   /** The camera left its place, or came back to it. */
@@ -167,8 +168,13 @@ export function NestScene(p: NestSceneProps): ReactElement {
     const from = byKeys.current
     if (from === null) return
     byKeys.current = null
+    box.current?.focus({ preventScroll: true })
     const find = (id: string | undefined): HTMLElement | null => (id === undefined ? null : (box.current?.querySelector<HTMLElement>(`[data-circle="${CSS.escape(id)}"]`) ?? null))
-    ;(find(from) ?? find(stage.focus.kids[0]?.c.id) ?? box.current)?.focus({ preventScroll: true })
+    // the buttons of the circles come with the next picture
+    let wait = requestAnimationFrame(() => {
+      wait = requestAnimationFrame(() => (find(from) ?? find(stage.focus.kids[0]?.c.id))?.focus({ preventScroll: true }))
+    })
+    return () => cancelAnimationFrame(wait)
   }, [stage, p.at, p.open])
   const stepIn = (id: string): void => {
     byKeys.current = ''
@@ -224,7 +230,7 @@ export function NestScene(p: NestSceneProps): ReactElement {
         <Suspense fallback={null}>
           <NestCanvas stage={stage} onDrawn={onDrawn} />
         </Suspense>
-        <NestWords stage={stage} count={p.count} about={p.about} held={held} onFiles={(id) => { byKeys.current = null; p.onFiles?.(id) }} onStep={stepIn} onHold={setHeld} />
+        <NestWords stage={stage} count={p.count} about={p.about} held={held} onFiles={(id) => { byKeys.current = null; p.onFiles?.(id, true) }} onStep={stepIn} onHold={setHeld} />
       </div>
       {!p.open && way.length > 0 && (
         <nav className="nest-trail" aria-label="Step out">

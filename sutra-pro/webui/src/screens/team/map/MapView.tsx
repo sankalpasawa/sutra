@@ -142,7 +142,11 @@ function Picture({ nest, frame }: { nest: Nest; frame: Frame }): ReactElement {
           plan={plan}
           open={laid?.open}
           onStep={onStep}
-          onFiles={(id) => (open ? files.walk(nest.byId.get(id) ?? node, '') : onFiles(id))}
+          onFiles={(id, key = false) => {
+            byKey.current = key
+            if (open) files.walk(nest.byId.get(id) ?? node, '')
+            else onFiles(id)
+          }}
           onShut={shut}
           onThere={setThere}
           onAway={setAway}

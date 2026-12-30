@@ -111,7 +111,7 @@ export function NestWords({ stage, count, about, held, onFiles, onStep, onHold }
         )}
         {p.veil && <div className="nest-veil" />}
         {p.rims.map((n) => (
-          <Rim key={n.id} n={n} />
+          <Rim key={n.low ? `${n.id} low` : n.id} n={n} />
         ))}
         {p.faces.map(face)}
         {p.signs.map((s, i) => (

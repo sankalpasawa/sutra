@@ -23,4 +23,4 @@ export interface NestCircle {
 
 /** The words for a reader who does not see the picture. */
 export const sayCircle = (c: NestCircle): string =>
-  `${[c.tag, c.name].filter(Boolean).join(' ')}: ${[c.word, c.kids.length ? `${c.done} of ${c.total} done` : ''].filter(Boolean).join(', ')}`.replace(/: $/, '')
+  `${[c.tag, c.name].filter(Boolean).join(' ')}: ${[c.kids.length && /^\d/.test(c.word) ? '' : c.word, c.kids.length ? `${c.done} of ${c.total} done` : ''].filter(Boolean).join(', ')}`.replace(/: $/, '')
