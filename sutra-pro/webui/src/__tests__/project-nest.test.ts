@@ -87,6 +87,15 @@ describe('buildProjectNest', () => {
     expect(alone({ state: 'running' }, { nest: fixing })).toEqual(['live', undefined])
     expect(alone({ state: 'failed' }, { nest: fixing })).toEqual(['bad', undefined])
   })
+  it('a team at work that has a workflow which the closed app cut off is at work, and one that is stopped is stopped', () => {
+    const cut = team([flow('W-1'), flow('W-2', { stopped: true }), flow('W-3', { status: 'registered', atoms: 'open', checks: { passed: 0, run: 0 } })])
+    expect(cut.byId.get('W-2')?.state).toBe('stop')
+    expect(alone({ state: 'running' }, { nest: cut })).toEqual(['live', undefined])
+    expect(alone({ state: 'running' }, { nest: team([flow('W-1', { stopped: true, notNeeded: true })]) })).toEqual(['live', undefined])
+    expect(alone({ state: 'cancelled' }, { nest: cut })).toEqual(['stop', undefined])
+    // nobody has been at work in it for a while: the project says so too
+    expect(alone({ state: 'running' }, { nest: team([flow('W-1'), flow('W-2', { status: 'running' })], { busy: new Set(['W-2']), quiet: true }) })).toEqual(['wait', undefined])
+  })
 })
 
 describe('the steps of a project', () => {

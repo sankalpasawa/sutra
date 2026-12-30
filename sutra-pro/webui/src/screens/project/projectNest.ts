@@ -70,7 +70,8 @@ function stateOfTeam({ node, asks }: TeamPart, kids: readonly NestNode[]): State
   if (kids.length === 0) return own
   const inside = stateOfKids(kids)
   if (own === 'bad' || own === 'stop') return own
-  if (own === 'live' && (inside === 'next' || inside === 'done' || inside === 'bad')) return 'live' // a check that failed is being fixed
+  // a check that failed is being fixed, and a workflow that a close of the app cut off is taken up again
+  if (own === 'live' && inside !== 'ask' && inside !== 'wait') return 'live'
   return inside
 }
 
