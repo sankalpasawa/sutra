@@ -47,7 +47,7 @@ export const BROKEN_HTML = `${HEAD}<body>
 <div class="tb" style="display:flex;gap:8px;align-items:flex-start"><button class="ctl" style="height:20px">a</button><button class="ctl" style="height:44px">b</button></div>
 <!-- R9 collapsed-stage: a canvas squashed to 20px -->
 <canvas style="display:block;width:200px;height:20px"></canvas>
-<!-- R10 card-rows: three cards in a row, one taller, its slots lower (config.mjs cardGrids: .grid > .card) -->
+<!-- R10 card-rows: three cards in a row, one taller, its slots lower (SELF below: .grid > .card) -->
 <div class="grid" style="display:flex;gap:8px;align-items:flex-start">
   <div class="card" style="width:150px"><div class="cname">A</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
   <div class="card" style="width:150px"><div class="cname" style="height:60px">B</div><div class="cmeta">x</div><div class="foot-row">f</div></div>
@@ -115,6 +115,9 @@ export const GOOD_HTML = `${HEAD}<body>
 <!-- a badge pinned over its icon is not the row's label (R6), and a caption beside controls is not a control (R8) -->
 <span class="badge-anchor" style="position:relative;display:inline-flex;margin:12px"><svg width="18" height="18"></svg><span class="badge-dot" role="img" style="position:absolute;top:0;right:0;transform:translate(60%,-60%);display:inline-flex;min-width:16px;height:16px;font-size:11px;line-height:1">2</span></span>
 <div style="display:flex;align-items:center;gap:8px"><label>Name</label><input style="height:30px;box-sizing:border-box"><select style="height:30px"><option>x</option></select><button style="height:30px">go</button></div>
+<!-- a round button, a field and a button of the kit share a centre line and not a height (R8), a long text in a field is not cut off (R2), and the sentence under the name of a menu item may wrap (R4) -->
+<div style="display:flex;align-items:center;gap:8px"><button class="iconbtn" style="height:28px">x</button><input style="height:36px;box-sizing:border-box;width:80px" value="a long value that does not fit in its field at all"><button class="btn" style="height:32px">go</button></div>
+<button class="k-mi" style="display:block;width:150px"><span>Know</span><small style="display:block;font-size:12px">Your files, rules and what they know</small></button>
 <!-- a pannable graph wider than its clipping pane: cut off by the pane, not past the viewport (R3) -->
 <svg width="300" height="40" style="display:block;overflow:hidden"><rect x="900" y="0" width="200" height="20"></rect></svg>
 </body>`
@@ -137,6 +140,7 @@ export const WRAPPED_BUTTON_HTML = `${HEAD}<body>
 export const STEPS_HTML = `${HEAD}<body>
 <button onclick="document.getElementById('menu').hidden=false">Open menu</button>
 <div id="menu" hidden><a href="#x" role="menuitem" onclick="document.title='renamed'">Rename</a></div>
+<label style="position:relative;display:inline-flex"><input type="radio" style="position:absolute;opacity:0;pointer-events:none" onchange="document.title='raw'"><span>Raw lines</span></label>
 <div id="h" onmouseover="this.dataset.on='1'" style="width:120px;height:30px">Hover me</div>
 <input placeholder="Find" oninput="document.title=this.value">
 <button id="under" style="position:absolute;left:300px;top:200px">Under</button>
@@ -155,10 +159,13 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail && !ok ? '  ' + detail : ''}`)
 }
 
+/** The config of the app, and a grid of cards of the documents here: no page of the app has one now, and the rule (R10) is still proven. */
+const SELF = { ...config, cardGrids: [{ card: '.grid > .card', slots: ['.cname', '.cmeta', '.foot-row'] }] }
+
 async function judgeDocument(tab, html) {
   await setDocument(tab.session, html)
-  const records = await evaluate(tab.session, collectExpression(config))
-  return judge(records, config)
+  const records = await evaluate(tab.session, collectExpression(SELF))
+  return judge(records, SELF)
 }
 
 /** A stub "app": any /webui/ page POSTs to the API and GETs from it. Counts what actually reaches the server. */
@@ -290,40 +297,39 @@ async function proveConfirmation(chrome) {
   }
   const brief = (r) => r.findings.map((f) => `${f.rule} ${f.selector}`).slice(0, 4).join('; ') + (r.problems.length ? ` | ${r.problems.map((p) => p.selector + ': ' + p.detail).join('; ')}` : '')
   try {
-    const waiting = pageOf('made: request sent')
-    const none = pageOf('made: no first request')
-    check('the confirmation pages exist in the empty state and each names scopes', Boolean(waiting && none && waiting.scopes.length && none.scopes.length))
+    const held = pageOf('made: request refused')
+    check('the page of a request that was refused exists in the empty state and names its scopes', Boolean(held?.scopes.length))
 
-    // 6a. the page is the state AFTER Create: both writes (the team, the request to it) were made once, the card is drawn, nothing is wrong with it
-    const good = await run(waiting)
-    check('the request-sent state: both writes made once, no first-paint finding, no layout finding', good.log.allowed.length === 2 && good.problems.length === 0 && good.findings.length === 0 && good.writes.length === 0 && good.log.unmapped.length === 0, `${JSON.stringify(good.log)} | ${brief(good)}`)
+    // 6a. the page is the state AFTER Create: both writes (the team, the request to it) were made once, the page says so, nothing is wrong with it
+    const good = await run(held)
+    check('the refused request: both writes made once, no first-paint finding, no layout finding', good.log.allowed.length === 2 && good.problems.length === 0 && good.findings.length === 0 && good.writes.length === 0 && good.log.unmapped.length === 0, `${JSON.stringify(good.log)} | ${brief(good)}`)
 
-    // 6b. a seeded offender in the text of the card (a 400-character name that cannot wrap) is a finding; the real answer puts it right again
-    const real = loadScope(scopesDir, waiting.scopes)
-    const long = scopeOf({}, {})
-    for (const [k, v] of real.writes) long.writes.set(k, v)
-    for (const [k, v] of real.reads) long.reads.set(k, v)
+    // 6b. a server that answers with another folder: the page's own assertion says what is not on it; the real answer puts it right again
+    const real = loadScope(scopesDir, held.scopes)
+    const other = scopeOf({}, {})
+    for (const [k, v] of real.writes) other.writes.set(k, v)
+    for (const [k, v] of real.reads) other.reads.set(k, v)
     const answer = real.writes.get('POST /api/teams')
-    long.writes.set('POST /api/teams', { ...answer, body: { ...answer.body, team: { ...answer.body.team, name: 'W'.repeat(400) } } })
-    const seeded = await run(waiting, long)
-    check("a 400-character project name in the card is reported: a layout finding, and the card's own heading assertion says what it shows", seeded.findings.length > 0 && seeded.problems.some((p) => /the heading says/.test(p.detail)), brief(seeded))
-    const restored = await run(waiting)
+    other.writes.set('POST /api/teams', { ...answer, body: { ...answer.body, folder: '~/elsewhere' } })
+    const seeded = await run(held, other)
+    check('an answer with another folder is reported by the assertion of the page', seeded.problems.some((p) => /is not on the page/.test(p.detail)), brief(seeded))
+    const restored = await run(held)
     check('and the real answer restored, the same page is clean again', restored.findings.length === 0 && restored.problems.length === 0, brief(restored))
 
     // 6c. a write the scope does not name is refused: without POST /api/say in its scope the page cannot send its first request
     const onlyTeam = scopeOf({ 'POST /api/teams': real.writes.get('POST /api/teams') }, Object.fromEntries(real.reads))
-    const refused = await run(waiting, onlyTeam)
+    const refused = await run(held, onlyTeam)
     check('a write outside the scope is failed in the browser and reported (POST /api/say), and the server never answered it', urls(refused.writes).join() === 'POST /api/say' && refused.log.allowed.length === 1 && refused.log.writes.length === 0, `${JSON.stringify(refused.writes)} | ${JSON.stringify(refused.log)}`)
-    check('and the page is not the request-sent state any more (its assertions fail)', refused.problems.length > 0, brief(refused))
+    check('and the page is not the one of a refused request any more (its assertion fails)', refused.problems.length > 0, brief(refused))
 
-    // 6d. the whole CLI over the real config: the two confirmation pages are walked, write what their scopes allow, and the run is clean
+    // 6d. the whole CLI over the real config: the page is walked, writes what its scopes allow, and the run is clean
     const outDir = mkdtempSync(join(tmpdir(), 'sutra-layout-selftest-made-'))
     try {
       const cli = await runCli({ LAYOUT_STATE: 'empty', LAYOUT_ROUTES: '/new', LAYOUT_ONLY: 'interactions', LAYOUT_WIDTHS: '1280', LAYOUT_THEMES: 'dark', LAYOUT_OUT: outDir, LAYOUT_REQUIRE: '1' })
       const rows = cli.out.split('\n').filter((l) => /^\/new \[made: /.test(l))
       check(
-        'the CLI walks the two confirmation pages and the run exits 0 with no finding (each page made its writes once)',
-        cli.code === 0 && rows.length === 2 && rows.every((l) => /\s0\s+0\s*$/.test(l)) && /0 finding\(s\) beyond the baseline/.test(cli.out),
+        'the CLI walks the page and the run exits 0 with no finding (it made its writes once)',
+        cli.code === 0 && rows.length === 1 && rows.every((l) => /\s0\s+0\s*$/.test(l)) && /0 finding\(s\) beyond the baseline/.test(cli.out),
         `exit ${cli.code}: ${cli.out.split('\n').slice(-8).join(' | ')}`,
       )
     } finally {
@@ -387,6 +393,8 @@ async function main() {
     await setDocument(tab.session, STEPS_HTML)
     const opened = await runSteps(tab, [{ click: { role: 'button', name: 'Open menu' } }, { click: { role: 'menuitem', name: 'Rename' } }], config.settle, fast)
     check('a click opens a hidden menu and the next step clicks inside it', opened.length === 0 && (await state("!document.getElementById('menu').hidden && document.title === 'renamed'")), JSON.stringify(opened))
+    const chosen = await runSteps(tab, [{ click: { role: 'radio', name: 'Raw lines' } }], config.settle, fast)
+    check('a choice in a row is found by the words of its label and pressed there', chosen.length === 0 && (await state("document.title === 'raw'")), JSON.stringify(chosen))
     await setDocument(tab.session, STEPS_HTML)
     const missing = await runSteps(tab, [{ click: { role: 'button', name: 'No such button' } }], config.settle, fast)
     check('a step whose target is not on the page is an interaction-failed finding', missing.length === 1 && missing[0].rule === 'interaction-failed' && missing[0].selector === 'click button "No such button"', JSON.stringify(missing))

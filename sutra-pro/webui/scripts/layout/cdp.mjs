@@ -81,7 +81,7 @@ async function launchChromeOnce(chromePath, noSandbox, start, d) {
 
   const removeProfile = () => {
     // never remove anything but the directory this function created under the OS temp dir
-    if (profile.startsWith(tmpdir())) rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+    if (profile.startsWith(tmpdir())) rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }
   const killNow = () => {
     try {
@@ -104,7 +104,12 @@ async function launchChromeOnce(chromePath, noSandbox, start, d) {
       for (let i = 0; i < 30 && !exited; i++) await d.sleep(100)
       if (!exited) child.kill('SIGKILL')
     }
-    removeProfile()
+    try {
+      removeProfile()
+    } catch (e) {
+      // on Windows a process of Chrome can hold a file of its folder for some seconds more: a folder that stays behind says nothing about the pages
+      console.warn(`layout audit: the folder of this browser stays behind: ${e.message}`)
+    }
   }
 
   try {

@@ -194,6 +194,10 @@ describe('R8 toolbar-heights', () => {
   it('reports any other flex row only as a warning', () => {
     expect(judge(empty({ toolbars: [{ sel: 'div.row', kind: 'generic', heights: [20, 40, 20] }] }))[0]?.severity).toBe('warning')
   })
+  it('compares only the controls of one sort in such a row: a field, a button and a round button have heights of their own', () => {
+    expect(rulesOf(empty({ toolbars: [{ sel: 'div.k-row', kind: 'generic', heights: [28, 36, 32, 32], sorts: [2, 0, 3, 3] }] }))).toEqual([])
+    expect(rulesOf(empty({ toolbars: [{ sel: 'div.k-row', kind: 'generic', heights: [28, 36, 32, 28], sorts: [2, 0, 3, 3] }] }))).toEqual(['toolbar-heights'])
+  })
   it('lets equal heights (within 1px) through', () => {
     expect(rulesOf(empty({ toolbars: [{ sel: 'div.tb', kind: 'declared', heights: [32, 32, 33] }] }))).toEqual([])
   })

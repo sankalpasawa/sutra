@@ -222,5 +222,33 @@
   },
   "/api/chats?node_id=bean-there&include=archived&own=true": [],
   "/api/teams/bean-there/agents": [],
-  "/api/departments/bean-there/runs": []
+  "/api/departments/bean-there/runs": [],
+  "/api/artifact?name=receipts.jsonl&dept=bean-there": "{\"atom\": \"W-1.a1\", \"check\": \"the first screen names the cafe\", \"type\": \"grep-count\", \"target\": \"x\", \"expect\": 1, \"actual\": 1, \"pass\": true, \"evidence\": \"found\", \"attempt\": 1, \"by\": \"code\"}",
+  "/api/board?dept=bean-there": {
+    "schema": "board/1",
+    "entries": []
+  },
+  "/api/audit-scores?dept=bean-there": {
+    "workflow": {
+      "score": null,
+      "gate": null,
+      "passed": null
+    },
+    "steps": [],
+    "files": []
+  },
+  "/api/changes?dept=bean-there": {
+    "changes": []
+  },
+  "/api/runlist?dept=bean-there": {
+    "live": "j2-20261201-090000-0002",
+    "runs": [
+      {
+        "id": "j2-20261201-090000-0002",
+        "title": "A page for a small cafe",
+        "status": "running",
+        "when": "2026-12-01T09:00:00"
+      }
+    ]
+  }
 }

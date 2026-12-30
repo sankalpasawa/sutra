@@ -127,8 +127,8 @@ export function collect(cfg) {
     const cs = getComputedStyle(el)
     const r = el.getBoundingClientRect()
 
-    // R2: a box that clips its own content sideways (an intentional ellipsis is reported so the rule can exempt it)
-    if ((cs.overflowX === 'hidden' || cs.overflowX === 'clip') && el.clientWidth > 0) {
+    // R2: a box that clips its own content sideways (an intentional ellipsis is reported so the rule can exempt it). A text field is no such box: its text moves with the caret
+    if (!el.matches('input, textarea') && (cs.overflowX === 'hidden' || cs.overflowX === 'clip') && el.clientWidth > 0) {
       rec.clip.push({ sel: sel(el), overflowX: cs.overflowX, textOverflow: cs.textOverflow, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth })
     }
     // R16: a box that scrolls sideways (overflow-x auto|scroll with content wider than the box); the allow-list names the ones meant to
@@ -147,7 +147,7 @@ export function collect(cfg) {
       // `white-space: pre` keeps the author's own line breaks and never wraps (a line-number gutter is one number per line): not wrapped text
       const lines = cs.whiteSpace === 'pre' ? 1 : ownLines(el)
       if (lines >= 2) {
-        rec.labels.push({ sel: sel(el), text: flow.slice(0, 80), chars: flow.length, words: flow.split(/\s+/).length, lines, width: round(r.width), fontSize: parseFloat(cs.fontSize) || 14, control: !!el.closest(cfg.controls) })
+        rec.labels.push({ sel: sel(el), text: flow.slice(0, 80), chars: flow.length, words: flow.split(/\s+/).length, lines, width: round(r.width), fontSize: parseFloat(cs.fontSize) || 14, control: !!el.closest(cfg.controls) && !el.matches(cfg.saidUnder) })
       }
     }
 
@@ -182,11 +182,11 @@ export function collect(cfg) {
       }
     }
 
-    // R8 (generic): any other flex row with several controls
+    // R8 (generic): any other flex row with several controls; `sorts` says of which sort each one is, so that only equals are compared
     if (isFlexRow(cs) && !el.matches(cfg.toolbar.container)) {
       const ctl = Array.from(el.children).filter((c) => visible(c) && !isCaption(c) && (c.matches(cfg.toolbar.genericControl) || c.matches(cfg.toolbar.control)))
       if (ctl.length >= cfg.toolbar.minGenericControls) {
-        rec.toolbars.push({ sel: sel(el), kind: 'generic', heights: ctl.map((c) => round(c.getBoundingClientRect().height)) })
+        rec.toolbars.push({ sel: sel(el), kind: 'generic', heights: ctl.map((c) => round(c.getBoundingClientRect().height)), sorts: ctl.map((c) => cfg.toolbar.sorts.findIndex((s) => c.matches(s))) })
       }
     }
   }

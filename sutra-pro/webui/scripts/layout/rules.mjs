@@ -149,10 +149,11 @@ const RULE_FUNCTIONS = {
     return out
   },
 
-  // R8: controls in one toolbar are one height (a declared toolbar is an error; any other flex row is a warning)
+  // R8: controls in one toolbar are one height (a declared toolbar is an error; any other flex row is a warning). In a row of the kit a field, a button, a small round
+  // button and a switch each have a height of their own and share a centre line, so there the controls of one sort are compared with each other
   'toolbar-heights': (rec, cfg) =>
     rec.toolbars
-      .filter((t) => spread(t.heights) > cfg.thresholds.toolbarHeight)
+      .filter((t) => (t.sorts ? [...new Set(t.sorts)].map((s) => t.heights.filter((_, i) => t.sorts[i] === s)) : [t.heights]).some((same) => spread(same) > cfg.thresholds.toolbarHeight))
       .map((t) => finding('toolbar-heights', t.sel, `heights ${t.heights.join(',')}`, t.kind === 'declared' ? 'error' : 'warning')),
 
   // R9: a stage is not collapsed (only judged on a viewport tall enough to have room)

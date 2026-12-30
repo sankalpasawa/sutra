@@ -58,14 +58,22 @@ export default {
     '/project/prj_0a1b2c3d4e5f',
     '/project/prj_0a1b2c3d4e5f?tab=page',
     '/project/prj_0a1b2c3d4e5f?tab=plan',
+    '/project/prj_0a1b2c3d4e5f?tab=files',
     '/project/prj_0a1b2c3d4e5f?side=activity',
+    '/project/prj_0a1b2c3d4e5f?side=decisions',
+    '/project/prj_0a1b2c3d4e5f?side=earlier',
     '/team/bean-there?tab=page',
     '/team/web-design',
     '/team/web-design?tab=plan&side=workflow&of=W-3',
     '/team/web-design?tab=plan&side=agent&of=identity',
     '/team/web-design?tab=plan&side=decisions',
+    '/team/web-design?side=activity',
+    '/team/web-design?side=earlier',
+    '/team/web-design?tab=files',
     '/team/web-design/knows',
     '/team/studio-docs',
+    '/team/studio-docs?tab=map',
+    '/team/studio-docs?tab=plan',
     // PAG-11: a real run's 600,000-byte log, read one numbered page of bytes at a time: it opens on its last page with the pager above the text
     '/team/quarterly-report?tab=result',
   ],
@@ -131,7 +139,7 @@ export default {
     { name: 'a skill with many rules opened', route: '/library?tab=skills', states: ['full'], steps: [{ click: { role: 'button', name: 'Money movement', contains: true } }] },
     { name: 'the menu of a file open', route: '/library?tab=artifacts&entry=j2-20261105-032237-632e', states: ['full'], steps: [{ click: { role: 'button', name: 'More for index.html' } }] },
     // ---- Vault: a run and its notes, a shelf of more than 50 notes, and a search
-    { name: 'a run open', route: '/vault', states: ['full'], steps: [{ click: { role: 'treeitem', name: 'Web Design', contains: true } }, { click: { role: 'treeitem', name: 'Take the decisions for me', contains: true } }] },
+    { name: 'a run open', route: '/vault', states: ['full'], steps: [{ click: { role: 'treeitem', name: 'Web Design', contains: true } }, { click: '.vt-tree [aria-level="2"]' }] },
     {
       name: 'a long shelf open',
       route: '/vault',
@@ -163,7 +171,7 @@ export default {
             if (location.pathname !== '/webui/') return 'pathname is ' + location.pathname + ', not /webui/'
             const t = document.documentElement.getAttribute('data-theme')
             if (t !== ctx.theme) return 'data-theme is ' + t + ', the theme chosen before boot was ' + ctx.theme
-            return document.querySelector('.team-mate-btn') ? true : 'the team page (its crew) is not on the page'
+            return document.querySelector('.run-hl-top') ? true : 'the page of the team (its headline) is not on the page'
           })()`,
         },
       ],
@@ -204,6 +212,8 @@ export default {
         },
       ],
     },
+    // ---- Settings: the form of new recurring work
+    { name: 'new recurring work', route: '/settings?group=recurring', states: ['full'], steps: [{ click: { role: 'button', name: 'New', contains: true, within: '.k-screen' } }] },
     // ---- the Session view of a chat that used tools (the golden Claude transcript), conversation and raw
     { name: 'company chat session, conversation', route: '/?chat=1', states: ['full'], steps: OPEN_CHAT_SESSION },
     { name: 'company chat session, raw', route: '/?chat=1', states: ['full'], steps: [...OPEN_CHAT_SESSION, { click: { role: 'radio', name: 'Raw lines' } }] },
@@ -230,6 +240,8 @@ export default {
     },
     // ---- The right column of a run: the menu, the chat, a workflow, somebody of the team and their terminal, and what the team knows
     { name: 'menu of a run open', route: '/team/web-design', states: ['full'], steps: [{ click: { role: 'button', name: 'More for', contains: true } }] },
+    { name: 'the question before a run stops', route: '/team/web-design', states: ['full'], steps: [{ click: { role: 'button', name: 'Stop' } }] },
+    { name: 'the question before a finished run is deleted', route: '/team/studio-docs', states: ['full'], steps: [{ click: { role: 'button', name: 'More for', contains: true } }, { click: { role: 'menuitem', name: 'Delete…' } }] },
     { name: 'menu of the chat of a run open', route: '/team/web-design?side=chat', states: ['full'], steps: [{ click: '.ch-who' }] },
     { name: 'session of the chat of a run, conversation', route: '/team/web-design?side=chat', states: ['full'], steps: OPEN_CHAT_SESSION },
     { name: 'session of the chat of a run, raw', route: '/team/web-design?side=chat', states: ['full'], steps: [...OPEN_CHAT_SESSION, { click: { role: 'radio', name: 'Raw lines' } }] },
@@ -242,16 +254,14 @@ export default {
       assertions: [{ name: 'the terminal is open in the column, with the way back', expr: `document.querySelector('.rs .agent-session') && document.querySelector('.rs button[aria-label="Back to Chief of Staff"]') ? true : 'no terminal in the column'` }],
     },
     { name: 'what goes to the model, unfolded', route: '/team/web-design/knows', states: ['full'], steps: [{ click: { role: 'button', name: 'What goes to the model', contains: true } }] },
-    // ---- Team page with documents (a finished run): a tab per document, the Digest, the viewer with its bar, the Markdown source, the tests view
-    { name: 'document tab', route: '/team/studio-docs', states: ['full'], steps: [{ click: { role: 'tab', name: 'PRD' } }] },
-    { name: 'document tab, Markdown source and outline', route: '/team/studio-docs', states: ['full'], steps: [{ click: { role: 'tab', name: 'PRD' } }, { click: { role: 'button', name: 'Markdown' } }] },
-    { name: 'digest tab', route: '/team/studio-docs', states: ['full'], steps: [{ click: { role: 'tab', name: 'Digest' } }] },
-    { name: 'files tab, a document opened with its bar', route: '/team/studio-docs', states: ['full'], steps: [{ click: { role: 'tab', name: 'Files' } }, { click: { role: 'button', name: 'Product requirements', contains: true } }] },
+    // ---- Team page with documents (a finished run): its result is a document (read, or as Markdown); its files with one open, code, and the tests
+    { name: 'the result as Markdown', route: '/team/studio-docs', states: ['full'], steps: [{ click: { role: 'radio', name: 'Markdown' } }] },
+    { name: 'files tab, a document opened with its bar', route: '/team/studio-docs', states: ['full'], steps: [{ click: { role: 'tab', name: 'Files' } }, { click: { role: 'button', name: 'hld.md', contains: true } }] },
     { name: 'files tab, code opened with its tests strip', route: '/team/studio-docs', states: ['full'], steps: [{ click: { role: 'tab', name: 'Files' } }, { click: { role: 'button', name: 'agent.py', contains: true } }] },
     { name: 'files tab, the tests view', route: '/team/studio-docs', states: ['full'], steps: [{ click: { role: 'tab', name: 'Files' } }, { click: { role: 'button', name: 'Tests', contains: true } }] },
     // ---- Team page with a long result (PAG-11): a log of 600,000 bytes opens on its last page; the arrow reads the page before it. The pager sits ABOVE the text box and OUTSIDE every
-    // scrolling region, so a long page scrolls inside its box and the pager stays reachable; the page is replaced, never grown: no Show more, no Show all. At 1024px and below this
-    // tab is far down the page (the team's crew stacks above it), so "reachable" is measured by scrolling the pager into view and hit-testing it, not by where it is at first paint
+    // scrolling region, so a long page scrolls inside its box and the pager stays reachable; the page is replaced, never grown: no Show more, no Show all. "Reachable" is
+    // measured by scrolling the pager into view and hit-testing it, not by where it is at first paint
     {
       name: 'a long log, the page before the last',
       route: '/team/quarterly-report?tab=result',
@@ -261,9 +271,9 @@ export default {
         {
           name: 'the pager of a result of more than one page can be scrolled into the window and clicked, counts the bytes of its page, and nothing on the page grows in place',
           expr: `(() => {
-            const p = document.querySelector('.tr-body .ui-pager')
+            const p = document.querySelector('.rr-ran .ui-pager')
             if (!p) return 'no pager is shown for a log of 600,000 bytes'
-            if (p.closest('.tr-text, .tr-codetext, .tr-table-wrap, .tr-doc')) return 'the pager is inside the region it pages: it would scroll away with the text'
+            if (p.closest('.fb-text, .fb-code, .fb-wide, .fb-doc')) return 'the pager is inside the region it pages: it would scroll away with the text'
             p.scrollIntoView({ block: 'center' })
             const r = p.getBoundingClientRect()
             if (!(r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth)) return 'the pager scrolled into view is at ' + Math.round(r.left) + ',' + Math.round(r.top) + ' to ' + Math.round(r.right) + ',' + Math.round(r.bottom) + ' in a window ' + window.innerWidth + 'x' + window.innerHeight
@@ -274,16 +284,16 @@ export default {
             if (hit !== next && !next.contains(hit)) return 'the way to the next page is covered by ' + (hit ? hit.tagName.toLowerCase() + '.' + String(hit.className) : 'nothing')
             const said = (p.querySelector('.ui-pager-count')?.textContent ?? '').trim()
             if (said !== '100,001 to 350,000 of 600,000 bytes') return 'the pager counts ' + JSON.stringify(said)
-            if (!document.querySelector('.tr-body .tr-text')?.textContent) return 'the page of the log is empty'
+            if (!document.querySelector('.rr-ran .fb-text')?.textContent) return 'the page of the log is empty'
             const grows = Array.from(document.querySelectorAll('button')).find((b) => /show (more|all)|the part before/i.test(b.textContent ?? ''))
             return grows ? 'a button that grows the text in place is on the page: ' + grows.textContent.trim() : true
           })()`,
         },
       ],
     },
-    // ---- Team page with a built page: the Phone switch, the parts of the page and of the plan
-    { name: 'page tab, phone switch on, parts of the page open', route: '/team/bean-there?tab=page', states: ['full'], steps: [{ click: { role: 'button', name: 'Phone' } }, { click: { role: 'button', name: 'Parts of the page5 parts' } }] },
-    { name: 'page tab, parts of the plan open', route: '/team/bean-there?tab=page', states: ['full'], steps: [{ click: { role: 'button', name: 'Parts of the plan2 of 5 made' } }] },
+    // ---- Team page with a built page: as wide as a phone, and the parts of it that a change can be asked of
+    { name: 'page tab, phone switch on', route: '/team/bean-there?tab=page', states: ['full'], steps: [{ click: { role: 'radio', name: 'Phone' } }] },
+    { name: 'page tab, the parts to change open', route: '/team/bean-there?tab=page', states: ['full'], steps: [{ click: { role: 'button', name: 'Ask for a change' } }] },
     // ---- A project of several teams: its menu, the question before all of it stops, the page of the other team, and one team's part of the plan with how it was judged
     { name: 'menu of a project open', route: '/project/prj_0a1b2c3d4e5f', states: ['full'], steps: [{ click: { role: 'button', name: 'More for', contains: true } }] },
     { name: 'the question before it stops', route: '/project/prj_0a1b2c3d4e5f', states: ['full'], steps: [{ click: { role: 'button', name: 'Stop' } }] },
@@ -440,7 +450,9 @@ export default {
   /** R7: the collapsed sidebar and its badges. */
   rail: { container: '[data-rail]', badge: '.badge-dot', anchor: '.badge-anchor' },
   /** R8: a declared toolbar and its controls; any other flex row with >= 3 controls is a warning. */
-  toolbar: { container: '.tb', control: '.ctl', genericControl: 'button, select, input, a, label', minGenericControls: 3 },
+  toolbar: { container: '.tb', control: '.ctl', genericControl: 'button, select, input, a, label', minGenericControls: 3,
+    // the sorts of control that the kit gives a height of their own: a field, the round button that sends, a small round button, a button, a switch or a choice
+    sorts: ['input, select, textarea', '.rq-send', '.iconbtn', '.btn', 'label'] },
   /** R9: elements that must never collapse to nothing. */
   stages: ['canvas'],
   /** R10: grids of cards whose rows must line up. */
@@ -463,10 +475,9 @@ export default {
    *  its box is a finding (a row of chips or a card that runs out of its pane and hides the overflow behind a scrollbar). Every entry names
    *  the component and why its sideways scroll is the design; add one only with that reason, never to silence a finding. */
   hscrollers: [
-    { selector: 'pre, .md-pre, .msg-code, .as-code, .pcx-pre, .tr-text, .tr-code', reason: 'code and plain-text blocks (the Files tab code view included) keep their line breaks and scroll sideways rather than wrap' },
-    { selector: '.md-tw, .tr-table-wrap, .tpl-table-wrap', reason: 'a table keeps its columns and scrolls sideways inside its own wrapper (a markdown table, a CSV, a template page’s tables)' },
-    { selector: '.agent-strip', reason: 'the project page agent strip is one row of agent cards that scrolls sideways (min-width 158px each)' },
-    { selector: '.pw-graph', reason: 'the step graph is wider than a narrow pane and scrolls inside its own box' },
+    { selector: 'pre, .md-pre, .as-code', reason: 'code and plain-text blocks (the Files tab code view included) keep their line breaks and scroll sideways rather than wrap' },
+    { selector: '.md-tw, .fb-wide', reason: 'a table keeps its columns and scrolls sideways inside its own wrapper (a markdown table, a CSV)' },
+    { selector: '.pj-flow', reason: 'the order of the teams of a project is a drawing with a place for every box: it scrolls inside its own box when the page is narrow' },
     { selector: '.rc-parts .k-tabs', reason: 'the parts of a raw call stay one row of tabs on a phone' },
     { selector: '.st-index', reason: 'the settings index becomes one sideways row of links under 900px' },
   ],
@@ -474,6 +485,8 @@ export default {
   /** R4: what counts as a control. A label inside one of these never wraps when it fits in 40 characters, whatever its word count (a
    *  button that says "Logs & diagnostics" in two lines is a defect; a two-word cap on the rule let it through). */
   controls: 'button, a.btn, .btn, [role="button"], [role="tab"], a.linkbtn, summary',
+  /** R4: the sentence under the name of a menu item says what it does, or why it is off. It is no label, so it may take a second line. */
+  saidUnder: '.k-mi small',
 
   /** Thresholds the rules judge with (CSS px unless stated). */
   thresholds: {

@@ -393,5 +393,11 @@
    "effort": "high",
    "source": "own"
   }
- }
+ },
+ "/api/artifact?name=receipts.jsonl&dept=web-design": "{\"atom\": \"W-1.a1\", \"check\": \"the menu names a price for every dish\", \"type\": \"grep-count\", \"target\": \"x\", \"expect\": 1, \"actual\": 1, \"pass\": true, \"evidence\": \"found\", \"attempt\": 1, \"by\": \"code\"}\n{\"atom\": \"W-3.a1\", \"check\": \"an order after six is refused\", \"type\": \"grep-count\", \"target\": \"x\", \"expect\": 1, \"actual\": 0, \"pass\": false, \"evidence\": \"not found\", \"attempt\": 1, \"by\": \"code\"}",
+ "/api/board?dept=web-design": {
+  "schema": "board/1",
+  "entries": []
+ },
+ "/api/artifact?name=site%2Forder.html&dept=web-design": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Order</title></head><body><h1>Order your bread</h1><form><label>Your name <input name=\"name\"></label><button>Order</button></form></body></html>"
 }

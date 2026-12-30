@@ -157,6 +157,7 @@ export function locate(target, roles) {
       const text = by.split(/\s+/).map((id) => document.getElementById(id)?.textContent || '').join(' ')
       if (collapse(text)) return collapse(text)
     }
+    if (el.matches('input[type="radio"], input[type="checkbox"]') && el.labels.length) return collapse(el.labels[0].textContent)
     if (el.matches('input, textarea')) return collapse(el.getAttribute('placeholder') || el.getAttribute('title') || '')
     return collapse(el.textContent) || collapse(el.getAttribute('title') || '')
   }
@@ -185,7 +186,8 @@ export function locate(target, roles) {
   const x = Math.round(r.left + (point ? point.x : r.width / 2))
   const y = Math.round(r.top + (point ? point.y : r.height / 2))
   const at = document.elementFromPoint(x, y)
-  const covered = !at || !(el === at || el.contains(at) || at.contains(el))
+  // the box of a choice in a row (.k-sg) is not drawn: its label is what a person sees and presses
+  const covered = !at || !(el === at || el.contains(at) || at.contains(el) || Array.from(el.labels || []).some((l) => l.contains(at)))
   const tag = (e) => e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className.trim() ? '.' + e.className.trim().split(/\s+/).slice(0, 2).join('.') : '')
   if (covered) return { ok: false, covered: true, reason: `covered by ${at ? tag(at) : 'nothing (off screen)'} at ${x},${y}` }
   return { ok: true, x, y, tag: tag(el) }

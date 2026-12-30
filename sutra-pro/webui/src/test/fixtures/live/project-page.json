@@ -91,5 +91,15 @@
     "live": {},
     "page": "website"
   },
-  "/api/artifact?name=site%2Findex.html&dept=studio-site": "<!doctype html><html><body><header id=top><h1>Studio</h1></header><nav aria-label=Menu><a href=#work>Work</a></nav><main><section id=work><h2>Our work</h2><p>Branding and print.</p></section><section id=contact><h2>Contact</h2></section></main><footer><p>Hello at studio</p></footer></body></html>"
+  "/api/artifact?name=site%2Findex.html&dept=studio-site": "<!doctype html><html><body><header id=top><h1>Studio</h1></header><nav aria-label=Menu><a href=#work>Work</a></nav><main><section id=work><h2>Our work</h2><p>Branding and print.</p></section><section id=contact><h2>Contact</h2></section></main><footer><p>Hello at studio</p></footer></body></html>",
+  "/api/artifact?name=receipts.jsonl&dept=studio-site": "{\"atom\": \"W-1.a1\", \"check\": \"the page has a heading\", \"type\": \"grep-count\", \"target\": \"x\", \"expect\": 1, \"actual\": 1, \"pass\": true, \"evidence\": \"found\", \"attempt\": 1, \"by\": \"code\"}",
+  "/api/artifacts/groups?dept=studio-site": {
+    "schema": "artifacts-groups/1",
+    "main": null,
+    "groups": []
+  },
+  "/api/board?dept=studio-site": {
+    "schema": "board/1",
+    "entries": []
+  }
 }

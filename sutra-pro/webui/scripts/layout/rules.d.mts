@@ -22,7 +22,7 @@ export interface PageRecords {
     glyphs: { sel: string; centreX: number }[]
     badges: { sel: string; box: Box; glyph: Box | null }[]
   }[]
-  toolbars: { sel: string; kind: 'declared' | 'generic'; heights: number[] }[]
+  toolbars: { sel: string; kind: 'declared' | 'generic'; heights: number[]; sorts?: number[] }[]
   stages: { sel: string; height: number }[]
   cardGrids: {
     card: string

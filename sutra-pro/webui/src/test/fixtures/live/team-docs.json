@@ -991,5 +991,14 @@
       "entry_chars": 300,
       "whole_chars": 300000
     }
+  },
+  "/api/audit-scores?dept=studio-docs": {
+    "workflow": {
+      "score": null,
+      "gate": null,
+      "passed": null
+    },
+    "steps": [],
+    "files": []
   }
 }
