@@ -27,6 +27,8 @@ let prefs: object
 let focused: boolean
 const bodies = (): string[] => told.map((n) => n.options.body)
 const pass = (ms: number): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
+/** News from the server is collected for a moment before a list is read again. */
+const NEWS = 500
 const mount = async (): Promise<void> => {
   render(
     <MemoryRouter initialEntries={['/work']}>
@@ -40,7 +42,7 @@ const mount = async (): Promise<void> => {
 const ask = async (): Promise<void> => {
   needs = [question(), question({ message_id: 43, dept_name: 'Price check' })]
   net.emit('needs_you.changed', {})
-  await pass(10)
+  await pass(NEWS)
 }
 
 beforeEach(() => {
@@ -84,7 +86,7 @@ it('the title of the window has the number of the sidebar', async () => {
   expect(document.title).toBe('(2) Sutra Pro')
   needs = []
   net.emit('needs_you.changed', {})
-  await pass(10)
+  await pass(NEWS)
   expect(document.title).toBe('Sutra Pro')
 })
 
@@ -130,7 +132,7 @@ it('finished work keeps to its number in an hour', async () => {
   await mount()
   heads = [finished(1), finished(2)]
   net.emit('task.updated', {})
-  await pass(10)
+  await pass(NEWS)
   await pass(60_000)
   expect(bodies()).toEqual(['Team 1 finished'])
 })

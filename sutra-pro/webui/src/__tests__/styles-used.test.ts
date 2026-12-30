@@ -39,6 +39,21 @@ function unused(sheets: Record<string, string>, code: Record<string, string>): s
   ])
 }
 
+/** The classes that two sheets style by themselves, as ".name: one.css, two.css". The sheets come with their pages and stay: a second owner changes the page of the
+ *  first one as soon as both were open. A sheet may style the class of another one inside of its own (`.rv-card .btn`). */
+function twoOwners(sheets: Record<string, string>): string[] {
+  const owners = new Map<string, Set<string>>()
+  for (const [file, css] of Object.entries(sheets)) {
+    for (const rule of bare(css).matchAll(/([^{}]+)\{/g)) {
+      for (const one of rule[1].split(/,(?![^(]*\))/)) {
+        const name = /^\s*(\.-?[a-zA-Z_][\w-]*)\s*$/.exec(one)?.[1]
+        if (name) owners.set(name, (owners.get(name) ?? new Set()).add(file))
+      }
+    }
+  }
+  return [...owners].filter(([, files]) => files.size > 1).map(([name, files]) => `${name}: ${[...files].join(', ')}`)
+}
+
 const sheets = import.meta.glob('../**/*.css', { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 const source = import.meta.glob(['../**/*.{ts,tsx}', '!../__tests__/**', '!../test/**', '!../e2e/**'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>
 
@@ -51,12 +66,20 @@ describe('the styles hold nothing without a user', () => {
   it('has no class and no custom property that no code uses (delete the rule, or use it)', () => {
     expect(unused(sheets, source)).toEqual([])
   })
+
+  it('has no class with two owners: a page looks the same, whatever was open before it (give one of them another name)', () => {
+    expect(twoOwners(sheets)).toEqual([])
+  })
 })
 
 describe('the scanner', () => {
   const css = ':root { --a: 1px; --face-x: red; }\n.one { top: var(--a) }\n.clamp-2, .two:hover .three { left: 0 }'
   it('finds what nobody uses', () => {
     expect(unused({ s: css }, { 'x.tsx': "const a = <p className=\"one\">two</p>; if (b === 'three') c()" })).toEqual(['s: .clamp-2', 's: .two', 's: .three', 's: --face-x'])
+  })
+  it('finds a class that two sheets style, not one that a sheet styles inside of its own', () => {
+    const two = '@media (max-width: 9px) { .a, .rr-acts { top: 0 } }\n.b:is(.x, .y, .z) .btn { top: 0 }'
+    expect(twoOwners({ 'one.css': '.rr-acts { left: 0 } .y { left: 0 } .btn { left: 0 }', 'two.css': two })).toEqual(['.rr-acts: one.css, two.css'])
   })
   it('knows a name in a condition, in a selector and one that is put together', () => {
     const code = "<p className={`one clamp-${n}${on ? ' two' : ''}`} style={{ color: `var(--face-${k})` }} />; el.querySelector('.three > b')"

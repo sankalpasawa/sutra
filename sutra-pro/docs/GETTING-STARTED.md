@@ -100,7 +100,8 @@ What happens next, on the page of the run:
 1. The Chief of Staff reads the request. When something is not clear, it asks.
 2. The Planner makes a plan. Builders make its workflows, several at once, and the Reviewer checks each one.
 3. When the team needs you, the page says so in its headline, the question stands at the foot of the chat, and **Attention** in the sidebar counts it.
-4. When all is ready the page opens on the result. Tell the team in the chat what to change, and it starts the next version from what is there.
+4. When all is ready the page opens on the result. To change something, write it in the chat and press **Let the team do it**: the team starts the next version from
+   what is there.
 
 If something cannot be done the app says so in plain words and changes nothing. When no model can be reached, your request is kept and a window helps you to
 sign in (see [TROUBLESHOOTING.md](TROUBLESHOOTING.md), F1).
@@ -160,8 +161,9 @@ Words the team understands in an answer: `continue`, `ship` (finish as it is), `
 can be raised with a number ("add 20"). Owner overrides such as `budget +N` need the override key (`J2_OVERRIDE_KEY`; see
 [ENVIRONMENT.md](ENVIRONMENT.md)).
 
-To go on with finished work, write in its chat: the team starts a new version from what is there. The menu of the run (the three dots) has the rest: earlier
-versions, what the team knows, make it a recipe, start over, archive and delete.
+To go on with finished work, write in its chat and press **Let the team do it**: the team starts a new version from what is there. With **Send** the chat answers by
+itself and starts nothing. The menu of the run (the three dots) has the rest: earlier versions, what the team knows, make it a recipe, start over, archive and
+delete.
 
 ## 7. Stopping
 

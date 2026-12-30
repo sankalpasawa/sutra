@@ -22,7 +22,7 @@ export function ResultView(): ReactElement {
   // "Back" goes away with what it closes: the focus goes to the button that had opened it
   const was = useRef(false)
   useEffect(() => {
-    if (was.current && !checked) document.querySelector<HTMLElement>('.rr-how')?.focus()
+    if (was.current && !checked) document.querySelector<HTMLElement>('.rv-how')?.focus()
     was.current = checked
   }, [checked])
   if (failed) return <div className="run-one"><Failed title="The result could not be read" error={failed.error} onRetry={again} /></div>
@@ -32,7 +32,7 @@ export function ResultView(): ReactElement {
   if (result.kind === 'program') return <ProgramResult runs={result.runs} onChecked={onChecked} />
   if (result.kind === 'file') return <FileResult key={result.file.file} file={result.file} files={result.files} onChecked={onChecked} others={result.others.length > 0 && <Several files={result.others} label="The other files" />} />
   return (
-    <div className="rr rr-paper">
+    <div className="rv rv-paper">
       {result.files.length === 0 ? (
         <section aria-label="What the team made">
           <Nothing left title="This run made no files" text="What it found out stands in the chat." />
@@ -49,7 +49,7 @@ export function ResultView(): ReactElement {
 function Several({ files, label }: { files: readonly RunFile[]; label: string }): ReactElement {
   const { go, state } = useRun()
   return (
-    <section aria-label={label} className="rr-files">
+    <section aria-label={label} className="rv-files">
       {files.map((f) => {
         const own = baseName(f.file), folder = f.file.slice(0, -own.length - 1)
         return <ListRow key={f.file} sign={<Icon name={fileKind(f.file) === 'image' ? 'image' : 'file'} size={16} />} head={own} sub={[folder && `in ${folder}`, f.name !== f.file && f.name !== own ? f.name : '', state.folderChanged?.files.includes(f.file) ? 'you changed it since' : ''].filter(Boolean).join(', ') || undefined} onOpen={() => go({ tab: 'files', file: f.file })} />

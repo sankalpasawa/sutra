@@ -158,11 +158,20 @@ describe('a recipe of a finished run', () => {
     expect(writes()).toEqual([{ method: 'POST', url: '/api/projects/prj_b/save-as-recipe', body: {} }])
   })
 
-  it('work that was asked for in its own chat has no list of steps, and it says so', async () => {
-    const { menu, page } = await open(FINISHED, { 'GET /api/chart/standing': [row('prj_a', 'other')] })
+  it('of work that was asked for in its own chat is made from its record; one that cannot be read says so', async () => {
+    let gone = true
+    const { menu, page } = await open(FINISHED, {
+      'GET /api/chart/standing': [row('prj_a', 'other')],
+      [`GET /api/map?dept=${TEAM}`]: () => (gone ? errorEnvelope(500, 'boom', 'boom') : { schema: 'map/1', nodes: [], edges: [], workflows: [{ id: 'W-1', name: 'The page', status: 'done' }] }),
+      [`GET /api/state?dept=${TEAM}&since=0`]: { status: 'waiting', goal: { statement: 'A page.', done_when: [] }, chat: [] },
+    })
     fireEvent.click(item(menu, 'Save as a recipe'))
-    expect(await screen.findByText('This work was asked for in its own chat, so there is no list of steps to make a recipe of.')).toBeInTheDocument()
+    expect(await screen.findByText('The recipe could not be made. Try again.')).toBeInTheDocument()
     expect(page.path()).toBe(`/team/${TEAM}`)
+    gone = false
+    fireEvent.click(item(await openAgain(), 'Save as a recipe'))
+    await waitFor(() => expect(page.path()).toBe('/recipes'))
+    expect(writes()).toEqual([])
   })
 })
 

@@ -21,8 +21,8 @@ import type { Caller } from './words'
 /** The head of what is open: whose it is, what it is, and whether the one call or the whole session is shown. */
 export function PaneHead({ who, title, sub, whole, unread, onWhole, onBack, live }: { who: Caller; title: string; sub: ReactNode; whole: boolean; /** No call of this agent was kept: there is no session to read. */ unread: boolean; onWhole: (on: boolean) => void; onBack: () => void; live?: boolean }): ReactElement {
   return (
-    <header className="rc-head">
-      <IconButton icon="back" label="All calls" className="rc-back" onClick={onBack} />
+    <header className="rw-head">
+      <IconButton icon="back" label="All calls" className="rw-back" onClick={onBack} />
       <CallerSign who={who} size={30} live={live} />
       <div className="k-gr">
         <h2 className="k-t14 k-b6 k-ell" title={title}>
@@ -67,7 +67,7 @@ export function CallPane({ call, names, needle, resume, head }: { call: RawCallF
   return (
     <>
       {head(headOf({ ...call, replyPreview: call.raw }, names), <Facts who={who} call={call} />, who)}
-      <div className="rc-parts">
+      <div className="rw-parts">
         <Tabs label="Parts of the call" on={on} onPick={setChosen} items={PARTS.map((p) => ({ key: p.key, label: p.label, count: found(p.key) || undefined }))} />
         <span className="k-gr" />
         <IconButton icon="copy" label="Copy" disabled={!text[on]} onClick={() => void copy(text[on], `${part.label}: copied.`)} />
@@ -79,12 +79,12 @@ export function CallPane({ call, names, needle, resume, head }: { call: RawCallF
         )}
       </div>
       {on === 'read' && call.reason && (
-        <p className="rc-why k-t14 k-f2 k-wrap">
+        <p className="rw-why k-t14 k-f2 k-wrap">
           <b className="k-b6">Why:</b> {call.reason}
         </p>
       )}
       {text[on] ? <Lines key={on} label={part.label} text={text[on]} needle={needle} /> : <Nothing left title={part.none} />}
-      <footer className="rc-foot k-t13 k-m">
+      <footer className="rw-foot k-t13 k-m">
         <Mark state={call.parsed ? 'done' : call.raw ? 'off' : 'bad'} size={14} />
         <span className="k-gr">{call.parsed ? 'The app could read this reply.' : call.raw ? 'The app took this reply as plain text.' : 'No reply came back.'}</span>
         {needle && (
@@ -106,7 +106,7 @@ export function UnkeptPane({ call, names, head }: { call: RawCall; names: Names;
     <>
       {head(headOf(call, names), <Facts who={who} call={call} />, who)}
       <Nothing left title="Its words were not kept" text={call.ok ? 'The app kept who made this call, when, and what it cost. What was asked and answered was not written down.' : 'This call broke off before its answer was whole. The app kept who made it, when, and what it cost.'} />
-      <footer className="rc-foot k-t13 k-m">
+      <footer className="rw-foot k-t13 k-m">
         <Mark state={call.ok ? 'off' : 'bad'} size={14} />
         <span className="k-gr">{call.ok ? 'It is counted in what the run cost.' : 'It is counted in what the run cost, as far as it came.'}</span>
         <span className="k-num">{made(call)}</span>
@@ -120,7 +120,7 @@ export function WritingPane({ agent, who, needle }: { agent: LiveAgent; who: Cal
   return (
     <>
       {agent.text ? <Lines label="The reply so far" text={agent.text} needle={needle} follow /> : <Nothing left title="No word yet" text={`${who.name} has the question and thinks.`} />}
-      <footer className="rc-foot k-t13 k-m">
+      <footer className="rw-foot k-t13 k-m">
         <Mark state="live" size={14} />
         <span className="k-gr">{agent.tool ? `It writes, and uses ${agent.tool} now.` : 'It writes now.'}</span>
       </footer>

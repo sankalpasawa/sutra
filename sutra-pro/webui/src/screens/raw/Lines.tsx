@@ -24,7 +24,7 @@ export function Lines({ label, text, needle = '', follow }: { label: string; tex
     <motion.div
       {...useEnter()}
       ref={box}
-      className="k-cb rc-lines"
+      className="k-cb rw-lines"
       role="region"
       aria-label={label}
       tabIndex={0}

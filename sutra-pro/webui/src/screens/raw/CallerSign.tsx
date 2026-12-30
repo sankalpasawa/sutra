@@ -8,7 +8,7 @@ export const CallerSign = ({ who, size, live }: { who: Caller; size: number; liv
   who.face ? (
     <Face kind={who.face} no={who.no} size={size} state={live ? 'work' : 'idle'} />
   ) : (
-    <span className="rc-app" style={{ width: size, height: size }} aria-hidden="true">
+    <span className="rw-app" style={{ width: size, height: size }} aria-hidden="true">
       <Icon name="box" size={13} />
     </span>
   )

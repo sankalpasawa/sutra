@@ -46,8 +46,8 @@ export function ProgramResult({ runs, onChecked }: { runs: readonly RealRun[]; o
   )
   const rec = read.status === 'ready' && read.data?.receipt === row.id ? read.data : null
   return (
-    <div className="rr rr-page">
-      <section className="rr-box" aria-label="The run of the program">
+    <div className="rv rv-page">
+      <section className="rv-box" aria-label="The run of the program">
         {rec ? (
           <Ran key={row.id} rec={rec} />
         ) : read.status === 'failed' ? (
@@ -60,7 +60,7 @@ export function ProgramResult({ runs, onChecked }: { runs: readonly RealRun[]; o
       </section>
       <Beside onChecked={onChecked} acts={<Acts rec={rec} />}>
         {runs.length > 1 && (
-          <div className="rr-runs">
+          <div className="rv-runs">
             <span className="k-t13 k-m">{several(runs.length, 'run')} for real</span>
             <Select small label="Which run" value={row.id} onChange={setPicked} options={[...runs].reverse().map((r) => ({ value: r.id, label: `${when(r.t) || r.id}${r === latest ? ', the last one' : ''}${r.exit === 0 ? '' : ', with an error'}` }))} />
           </div>
@@ -137,8 +137,8 @@ function Ran({ rec }: { rec: RunRecord }): ReactElement {
         />
         <IconButton icon="copy" label={part === 'how' ? 'Copy the command' : 'Copy what it printed'} onClick={() => void copy()} />
       </header>
-      <div className="rr-ran">
-        <div className="rr-verdict">
+      <div className="rv-ran">
+        <div className="rv-verdict">
           {verdict && <Status state={verdict.state}>{failed ? endOf(rec) : verdict.words}</Status>}
           {rec.summary && (
             <p title={rec.summary.by === 'audit' ? 'Written by the Reviewer, who read the result' : "Written by code, from the run's record"}>{rec.summary.text}</p>
@@ -202,7 +202,7 @@ export function Printed({ rec }: { rec: RunRecord }): ReactElement {
 
 const Paths = ({ files }: { files: readonly string[] }): ReactElement | null =>
   files.length === 0 ? null : (
-    <ul className="rr-paths">
+    <ul className="rv-paths">
       {files.map((f) => (
         <li key={f}>
           <Icon name="file" size={14} />

@@ -37,7 +37,7 @@ export function FileResult({ file, files, others, onChecked }: { file: RunFile; 
   )
 
   const yours = state.folderChanged?.files.includes(file.file) && (
-    <p className="k-t13 k-m rr-yours">
+    <p className="k-t13 k-m rv-yours">
       You changed this file since. This is the team’s.{' '}
       <button type="button" className="k-lk blue" onClick={() => go({ tab: 'files', file: file.file, at: 'changes' })}>
         See the changes
@@ -49,9 +49,9 @@ export function FileResult({ file, files, others, onChecked }: { file: RunFile; 
     // the server answers the page with its own styles, scripts and pictures in it, so it is whole in the browser and as one saved file
     const href = fileFrameSrc(deptId, file.file, run)
     return (
-      <div className="rr rr-page">
+      <div className="rv rv-page">
         {said}
-        <div className="rr-main">
+        <div className="rv-main">
           {yours}
           <PageFrame
             title={file.name}
@@ -86,7 +86,7 @@ export function FileResult({ file, files, others, onChecked }: { file: RunFile; 
   }
   const text = read.status === 'ready' ? read.data : ''
   return (
-    <div className="rr rr-paper">
+    <div className="rv rv-paper">
       {said}
       <article aria-label={baseName(file.file)}>
         {yours}

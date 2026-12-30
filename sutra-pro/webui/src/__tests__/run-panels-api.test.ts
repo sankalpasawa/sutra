@@ -1,7 +1,7 @@
 /** What the right column of a run reads (api/runPanels), and the words and lists it makes of it. The two answers that are recorded in
  *  sutra_app/engine/run_panels.py are read here in the shape that its Python tests pin. */
 import { afterEach, describe, expect, it } from 'vitest'
-import { fetchDecisions, fetchEarlier, fetchFlow, fetchRounds, fetchWorked, mapFlow, planOf, taskOfRun } from '../api/runPanels'
+import { fetchDecisions, fetchEarlier, fetchFlow, fetchRounds, fetchWorked, mapFlow, taskOfRun } from '../api/runPanels'
 import { buildNest } from '../screens/team/map/nest'
 import type { NestNode } from '../screens/team/map/nest'
 import { agentOf } from '../screens/team/side/AgentPanel'
@@ -69,14 +69,12 @@ describe('the other reads', () => {
     net({ 'GET /api/changes?dept=web': { changes: [{ cycle: 2, request: 'Make it blue' }, { cycle: 3 }, { request: 'no round' }] } })
     expect([...(await fetchRounds('web'))]).toEqual([[2, 'Make it blue']])
   })
-  it('the task of a run, and the plan that ran in a team', async () => {
+  it('the task of a run, and how long it was at work', async () => {
     net({
       'GET /api/departments/web/runs': [{ run_id: 'j2-1', task_id: 'tsk_1', worked_s: 1620 }, { run_id: 'j2-2', task_id: null, worked_s: null }],
-      'GET /api/chart/standing': [{ id: 'other', project_id: 'prj_a', project_title: 'A' }, { id: 'web', project_id: 'prj_b', project_title: 'B' }, { id: 'alone', project_id: null }],
     })
     expect([await taskOfRun('web', 'j2-1'), await taskOfRun('web', 'j2-2'), await taskOfRun('web', 'j2-3')]).toEqual(['tsk_1', null, null])
     expect([await fetchWorked('web', 'j2-1'), await fetchWorked('web', 'j2-2'), await fetchWorked('web', 'j2-3')]).toEqual([1620, null, null])
-    expect([await planOf('web'), await planOf('alone'), await planOf('nobody')]).toEqual(['prj_b', null, null])
   })
   it('the earlier runs: how each ended, how long it worked and what it cost comes from its task; without the tasks the list still stands, and the id says when it began', async () => {
     const second = Date.UTC(2026, 4, 12, 14, 2) / 1000, first = Date.UTC(2026, 4, 10, 9) / 1000

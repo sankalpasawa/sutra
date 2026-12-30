@@ -22,8 +22,9 @@ describe('one question', () => {
     const list = 'Still not right (2):\n- the tests (failing)\n- the page'
     expect(splitQuestion(`The page is built. ${list}\nShould the team go on, or is it good as it is?`)).toEqual({ q: 'Should the team go on, or is it good as it is?', why: `The page is built. ${list}`, parts: [] })
   })
-  it('with one numbered line is no list', () => {
-    expect(splitQuestion('Which way?\n1. The short one.').parts).toEqual([])
+  it('may hold a numbered list: the question stays the headline, and the list stands whole under it', () => {
+    const checks = 'Two checks still fail:\n1. the total of March is wrong\n2. the mail has no subject'
+    expect(splitQuestion(`${checks}\nShould the team go on?`)).toEqual({ q: 'Should the team go on?', why: checks, parts: [] })
   })
   it('that is short stands as it is', () => {
     expect(splitQuestion(' Which look? ')).toEqual({ q: 'Which look?', why: '', parts: [] })

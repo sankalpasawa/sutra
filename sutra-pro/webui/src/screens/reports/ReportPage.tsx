@@ -4,8 +4,6 @@ import { Link, useNavigate } from 'react-router-dom'
 import { fetchOverview, fetchRunDiagnostic } from '../../api/diagnostics'
 import type { RunDiagnostic } from '../../api/diagnostics'
 import { saveFile } from '../../lib/saveFile'
-import { saveAsRecipe } from '../../api/recipes'
-import { planOf } from '../../api/runPanels'
 import { Button, IconButton, LinkButton } from '../../components/ui/Button'
 import { Tabs } from '../../components/ui/controls'
 import { Menu } from '../../components/ui/Menu'
@@ -20,6 +18,7 @@ import { runName, runNames } from '../../lib/runNames'
 import { date, day } from '../../lib/when'
 import { several } from '../../lib/words'
 import { Ready } from '../../components/ui/settings'
+import { draftOfRun } from '../recipes/fromRun'
 import { begin, namedRun, runsOf } from './again'
 import { agentCount, AgentsTab } from './AgentsTab'
 import { CompareTab, choices, MIDDLE } from './CompareTab'
@@ -124,9 +123,7 @@ export function ReportPage({ task, tab, beside }: { task: string; tab: ReportTab
   const finished = d.run.status === 'done' || d.run.status === 'done_with_open_items'
   const recipe = async (): Promise<void> => {
     try {
-      const plan = await planOf(d.run.team_id)
-      if (!plan) return setNote('This work was asked for in its own chat, so there is no list of steps to make a recipe of.')
-      navigate('/recipes', { state: { recipeDraft: await saveAsRecipe(plan), recipeDraftFrom: d.run.team } })
+      navigate('/recipes', { state: { recipeDraft: await draftOfRun(d.run.team_id, d.run.team, d.run.run_id ?? undefined), recipeDraftFrom: d.run.team } })
     } catch {
       setNote('The recipe could not be made. Try again.')
     }

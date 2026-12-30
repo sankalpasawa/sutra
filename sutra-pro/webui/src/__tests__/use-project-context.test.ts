@@ -54,7 +54,7 @@ describe('useProjectContext', () => {
   it('a failed first read is an error with the server sentence, and nothing is shown in its place', async () => {
     net = routeFetch({ ...routes(), [`GET /api/teams/${DEPT}/memory`]: errorEnvelope(500, 'internal', 'the memory is locked') })
     const { result } = renderHook(() => useProjectContext(DEPT))
-    await waitFor(() => expect(result.current.state).toEqual({ status: 'error', message: 'the memory is locked' }))
+    await waitFor(() => expect(result.current.state).toMatchObject({ status: 'error', error: { message: 'the memory is locked' } }))
   })
 
   it('reload reads the four routes again', async () => {

@@ -121,7 +121,9 @@ export interface TeamState {
   /** Dollars used and allowed; null for a run that does not count in dollars. `unpriced`: the calls that came without a price, where somebody counts them. */
   usd: { used: number; limit: number | null; unpriced?: number } | null
   calls: CallRow[]
-  /** What you asked for, as the Chief of Staff wrote it down. */
+  /** What the run is for, in a sentence or two, as the Chief of Staff wrote it down; '' before that. */
+  goal: string
+  /** What you asked for, each in one line, as the Chief of Staff wrote it down. */
   wanted: string[]
   /** The newest check of the whole run against what you asked for; empty before the first one. */
   verdicts: Verdict[]
@@ -214,6 +216,7 @@ export function mapTeamState(raw: unknown): TeamState {
     runId: str(r.run_id) || str(r.saved),
     usd: isObj(r.usd) && typeof r.usd.used === 'number' ? { used: r.usd.used, limit: typeof r.usd.limit === 'number' && r.usd.limit > 0 ? r.usd.limit : null } : null,
     calls: mapCalls(r.call_log),
+    goal: str(goal.statement),
     wanted: list(goal.done_when).map(str).filter(Boolean),
     verdicts: mapVerdicts(r.audits),
     audits: list(r.audits).flatMap((a) => (isObj(a) ? [came(mapVerdicts([a]))] : [])),

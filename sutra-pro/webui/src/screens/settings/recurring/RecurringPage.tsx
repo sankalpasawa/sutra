@@ -39,7 +39,7 @@ function Earlier({ task, onClose }: { task: RecurringTask; onClose: () => void }
           runs.length === 0 ? (
             <p className="k-t14">It has not started yet.</p>
           ) : (
-            <ul className="rc-runs" aria-label="Earlier runs">
+            <ul className="ry-runs" aria-label="Earlier runs">
               {runs.map((r) => (
                 <li key={r.id}>
                   <span className="k-num k-m">{when(r.dueAt)}</span>
@@ -100,7 +100,7 @@ export function RecurringPage(): ReactElement {
       <Row
         key={t.id}
         cells={[
-          <span key="w" className="rc-what">
+          <span key="w" className="ry-what">
             <Mark state={mark} size={15} />
             <span className="k-col">
               <span className="k-b5 k-ell" title={t.text}>
@@ -116,11 +116,11 @@ export function RecurringPage(): ReactElement {
           </span>,
           <span key="n" className="k-col">
             <span>{next}</span>
-            <span className="k-t13 k-m rc-last" title={last}>
+            <span className="k-t13 k-m ry-last" title={last}>
               {last}
             </span>
           </span>,
-          <span key="a" className="rc-acts">
+          <span key="a" className="ry-acts">
             {mark === 'ask' ? (
               <LinkButton to={teamRoute(t.teamId)}>Look</LinkButton>
             ) : t.enabled ? (
@@ -181,7 +181,7 @@ export function RecurringPage(): ReactElement {
             </Nothing>
           ) : (
             <>
-              <div className="st-table rc-table">
+              <div className="st-table ry-table">
                 <Table label="Recurring work" cols={COLS}>
                   {list.map(row)}
                 </Table>

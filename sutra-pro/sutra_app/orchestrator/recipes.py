@@ -3,8 +3,8 @@
 A recipe has a title and a body of six parts, in the owner's words:
 
     overview        what it is for (one short paragraph)
-    procedure       the steps, in order (up to 30 lines)
-    specifications  what the result must be like (up to 20 lines)
+    procedure       the steps, in order (up to 40 lines)
+    specifications  what the result must be like (up to 40 lines)
     advice          things worth knowing (up to 20 lines)
     forbidden       what must never be done (up to 20 lines)
     needs           the blanks the owner fills when starting: `$1` .. `$9` in any text stand for them, in order
@@ -35,12 +35,12 @@ from sutra_app.orchestrator.recipes_starter import STARTERS
 __all__ = ["RecipeService", "clean_body", "parse_markdown", "to_markdown", "TITLE_MAX", "LINE_MAX", "OVERVIEW_MAX", "REQUEST_MAX", "SECTION_LIMITS"]
 
 TITLE_MAX = 80
-LINE_MAX = 300
+LINE_MAX = 600
 OVERVIEW_MAX = 600
 BLANK_MAX = 9
 BLANK_VALUE_MAX = 300
 REQUEST_MAX = 7900                       # a chat line holds 8000 characters
-SECTION_LIMITS = {"procedure": 30, "specifications": 20, "advice": 20, "forbidden": 20}
+SECTION_LIMITS = {"procedure": 40, "specifications": 40, "advice": 20, "forbidden": 20}      # a run has up to 40 workflows, and a goal about 25 lines of up to 550 characters
 _BLANK = re.compile(r"\$(\$|[1-9])")             # `$1` to `$9` are blanks; `$$` is one dollar sign (so "under $$5" can be written)
 _ID = re.compile(r"^rcp_[0-9a-f]{12}$")
 _STARTER = re.compile(r"^starter-[a-z0-9-]{1,60}$")

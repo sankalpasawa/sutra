@@ -48,7 +48,7 @@ def test_a_recipe_body_is_cleaned_and_every_refusal_is_in_plain_words():
     clean = clean_body({**BODY, "overview": "  Write   the\nmenu. "})
     assert clean["overview"] == "Write the menu." and clean["needs"] == [{"label": "How long each dish may be"}]
     secret = "ghp_" + "a" * 36
-    cases = [({**BODY, "procedure": []}, "at least one step"), ({**BODY, "procedure": ["x"] * 31}, "at most 30"), ({**BODY, "procedure": ["x" * 301]}, "characters long"),
+    cases = [({**BODY, "procedure": []}, "at least one step"), ({**BODY, "procedure": ["x"] * 41}, "at most 40"), ({**BODY, "procedure": ["x" * 601]}, "characters long"),
              ({**BODY, "advice": [secret]}, "key, a token or a password"), ({**BODY, "overview": secret}, "key, a token or a password"), ({**BODY, "procedure": ["Use $2"]}, "$2 stands for"),
              ({**BODY, "needs": [{"label": "a"}] * 10}, "at most 9"), ({**BODY, "extra": 1}, "and nothing else"), ({**BODY, "needs": [{"label": ""}]}, "empty"),
              ({**BODY, "needs": [{"label": "x", "more": 1}]}, "asks you for"), ({**BODY, "forbidden": [5]}, "is text"), ("nope", "made of its parts")]

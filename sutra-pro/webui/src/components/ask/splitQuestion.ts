@@ -11,8 +11,8 @@ export interface QuestionParts {
 const SHORT = 110
 const LARGE = 170
 const SENTENCE = /(?<=[.!?])\s+|\n+/
-/** The engine writes several questions without choices as one numbered list at the end, under this line (`_ask_user`). */
-const LIST = /(?:^|\n)(?:Please send these:\n)?(?=1\. [^\n]*(?:\n(?!\d+\. )[^\n]*)*\n2\. )/
+/** Several questions without choices are one numbered list at the end, under this line of the engine (`_ask_user`). A list without it belongs to one question. */
+const LIST = /(?:^|\n)Please send these:\n(?=1\. )/
 const ITEM = /(?:^|\n)\d+\. /
 
 /** A team writes its question as one text. The card shows the question itself large and the rest under it: the last sentence that asks, or the

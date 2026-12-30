@@ -110,7 +110,7 @@ export default {
     },
     // ---- Work: one piece of work beside the list. Raw chat: what an agent is always told
     { name: 'a piece of work open', route: '/work', states: ['full'], steps: [{ click: '.wk [role="row"] button' }] },
-    { name: 'the standing instructions of a call', route: '/raw', states: ['full'], steps: [{ click: '.rc-list .rc-row' }, { click: { role: 'tab', name: 'Standing instructions' } }] },
+    { name: 'the standing instructions of a call', route: '/raw', states: ['full'], steps: [{ click: '.rw-list .rw-row' }, { click: { role: 'tab', name: 'Standing instructions' } }] },
     // ---- Agent Org: a team opened from the list, its menu, and the record of one of its five
     { name: 'a team opened from the list', route: '/agent-org?view=list', states: ['full'], steps: [{ click: { text: 'sutra-pulse', within: '.org-list' } }] },
     { name: 'the menu of a team', route: '/agent-org?node=web-design', states: ['full'], steps: [{ click: { role: 'button', name: 'More for sutra-pulse', within: '.rs' } }] },
@@ -271,7 +271,7 @@ export default {
         {
           name: 'the pager of a result of more than one page can be scrolled into the window and clicked, counts the bytes of its page, and nothing on the page grows in place',
           expr: `(() => {
-            const p = document.querySelector('.rr-ran .ui-pager')
+            const p = document.querySelector('.rv-ran .ui-pager')
             if (!p) return 'no pager is shown for a log of 600,000 bytes'
             if (p.closest('.fb-text, .fb-code, .fb-wide, .fb-doc')) return 'the pager is inside the region it pages: it would scroll away with the text'
             p.scrollIntoView({ block: 'center' })
@@ -284,7 +284,7 @@ export default {
             if (hit !== next && !next.contains(hit)) return 'the way to the next page is covered by ' + (hit ? hit.tagName.toLowerCase() + '.' + String(hit.className) : 'nothing')
             const said = (p.querySelector('.ui-pager-count')?.textContent ?? '').trim()
             if (said !== '100,001 to 350,000 of 600,000 bytes') return 'the pager counts ' + JSON.stringify(said)
-            if (!document.querySelector('.rr-ran .fb-text')?.textContent) return 'the page of the log is empty'
+            if (!document.querySelector('.rv-ran .fb-text')?.textContent) return 'the page of the log is empty'
             const grows = Array.from(document.querySelectorAll('button')).find((b) => /show (more|all)|the part before/i.test(b.textContent ?? ''))
             return grows ? 'a button that grows the text in place is on the page: ' + grows.textContent.trim() : true
           })()`,
@@ -478,7 +478,7 @@ export default {
     { selector: 'pre, .md-pre, .as-code', reason: 'code and plain-text blocks (the Files tab code view included) keep their line breaks and scroll sideways rather than wrap' },
     { selector: '.md-tw, .fb-wide', reason: 'a table keeps its columns and scrolls sideways inside its own wrapper (a markdown table, a CSV)' },
     { selector: '.pj-flow', reason: 'the order of the teams of a project is a drawing with a place for every box: it scrolls inside its own box when the page is narrow' },
-    { selector: '.rc-parts .k-tabs', reason: 'the parts of a raw call stay one row of tabs on a phone' },
+    { selector: '.rw-parts .k-tabs', reason: 'the parts of a raw call stay one row of tabs on a phone' },
     { selector: '.st-index', reason: 'the settings index becomes one sideways row of links under 900px' },
   ],
 

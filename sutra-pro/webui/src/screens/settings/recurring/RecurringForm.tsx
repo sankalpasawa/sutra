@@ -68,14 +68,14 @@ export function RecurringForm({ task, teams, onDone, onClose }: { task?: Recurri
         </>
       }
     >
-      <div className="rc-form">
+      <div className="ry-form">
         <Field label="What the team does each time">
           <textarea className="k-in" rows={3} maxLength={MAX_REC_TEXT} aria-label="What the team does each time" placeholder="Look at the bookings of the week and write one page about them." value={draft.text} onChange={(e) => change({ text: e.target.value })} />
         </Field>
         <Field label="Team" hint={task ? 'The team stays. Work for another team is a new one.' : undefined}>
           <Select label="Team" disabled={task !== undefined} options={task ? [{ value: task.teamId, label: task.teamName }] : [...teams.map((t) => ({ value: t.id, label: t.name })), { value: NEW, label: 'A new project' }]} value={draft.teamId} onChange={(teamId) => (teamId === NEW ? navigate('/new') : change({ teamId }))} />
         </Field>
-        <div className="rc-when">
+        <div className="ry-when">
           <Field label="How often">
             <Select label="How often" options={EVERY.map(([value, label]) => ({ value, label }))} value={draft.every} onChange={(every) => change({ every })} />
           </Field>

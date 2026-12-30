@@ -62,7 +62,7 @@ describe('one keyboard focus ring: the accent, from the --ring tokens', () => {
   it('reads the real stylesheets, the global ring included (a gate that scans nothing proves nothing)', () => {
     expect(Object.keys(sheets).length).toBeGreaterThan(40)
     expect(sheets['styles/a11y.css']).toContain('outline: var(--ring)')
-    expect(sheets['styles/rawchat.css']).toContain('.rc-lines:focus-visible')
+    expect(sheets['styles/rawchat.css']).toContain('.rw-lines:focus-visible')
     expect(sheets['styles/tokens.css']).toContain('--ring: 2px solid var(--primary)')
   })
 

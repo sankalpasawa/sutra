@@ -139,9 +139,9 @@ export interface RecipeForm {
 export const LIMITS = {
   title: 80,
   overview: 600,
-  line: 300,
-  procedure: 30,
-  specifications: 20,
+  line: 600,
+  procedure: 40,
+  specifications: 40,
   advice: 20,
   forbidden: 20,
   needs: 9,

@@ -2,8 +2,7 @@ import { useState } from 'react'
 import type { ReactElement } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { showArtifactInFolder } from '../../../api/catalog'
-import { saveAsRecipe } from '../../../api/recipes'
-import { planOf, taskOfRun } from '../../../api/runPanels'
+import { taskOfRun } from '../../../api/runPanels'
 import { isArchivedOnItsOwn, sectionOfTeam } from '../../../api/sections'
 import { archiveHref, copyText, fetchFolderPath } from '../../../api/teamExports'
 import { DeleteProject } from '../../../components/shell/projectParts'
@@ -14,6 +13,7 @@ import { Note } from '../../../components/ui/Toast'
 import { sectionsStore, useSectionsStore } from '../../../hooks/useSections'
 import { useTeamList } from '../../../hooks/useTeamList'
 import { knowsRoute, reportRoute, teamRoute } from '../../../lib/routes'
+import { draftOfRun } from '../../recipes/fromRun'
 import { useRun } from '../RunContext'
 import { flowsIn } from '../map/nest'
 import { StartOver } from './StartOver'
@@ -58,9 +58,7 @@ export function RunMenu({ onRename }: { onRename: () => void }): ReactElement {
   }
   async function recipe(): Promise<void> {
     try {
-      const plan = await planOf(deptId)
-      if (!plan) return setNote('This work was asked for in its own chat, so there is no list of steps to make a recipe of.')
-      navigate('/recipes', { state: { recipeDraft: await saveAsRecipe(plan), recipeDraftFrom: name } })
+      navigate('/recipes', { state: { recipeDraft: await draftOfRun(deptId, name, run), recipeDraftFrom: name } })
     } catch {
       setNote('The recipe could not be made. Try again.')
     }

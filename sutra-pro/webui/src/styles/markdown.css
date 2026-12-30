@@ -94,6 +94,7 @@
 
 /* a whole document: roomier, a clear heading scale (headings are drawn h3-h6) */
 .md-doc {
+  max-width: var(--measure);
   font-size: 15px;
   line-height: 1.65;
   color: var(--fg);

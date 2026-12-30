@@ -33,7 +33,7 @@ export function Checked({ back, onBack }: { back: string; onBack: () => void }):
   const more = read.status === 'ready' ? read.data : null
   const end = more?.summary
   return (
-    <div className="rr-checked">
+    <div className="rv-checked">
       <div className="k-row">
         <Button look="ghost" icon="back" autoFocus onClick={onBack}>
           {back}
@@ -46,13 +46,13 @@ export function Checked({ back, onBack }: { back: string; onBack: () => void }):
           <Row
             key={i}
             cells={[
-              <span className="rr-what">
+              <span className="rv-what">
                 <Mark state={p.state} size={16} label={p.word || 'not judged'} />
                 <span>{p.text}</span>
               </span>,
-              <span className="rr-how-text">{[/^(met,|could)/.test(p.word) && sentence(capital(p.word)), p.note ? sentence(p.note) : p.word ? 'The Reviewer wrote nothing down.' : 'Nobody has judged it.'].filter(Boolean).join(' ')}</span>,
+              <span className="rv-how-text">{[/^(met,|could)/.test(p.word) && sentence(capital(p.word)), p.note ? sentence(p.note) : p.word ? 'The Reviewer wrote nothing down.' : 'Nobody has judged it.'].filter(Boolean).join(' ')}</span>,
               p.word !== '' && (
-                <span className="k-row k-t13 k-m rr-by">
+                <span className="k-row k-t13 k-m rv-by">
                   <Face kind="audit" size={18} />
                   {JOB.audit}
                 </span>
@@ -61,7 +61,7 @@ export function Checked({ back, onBack }: { back: string; onBack: () => void }):
           />
         ))}
       </Table>
-      <div className="rr-cards">
+      <div className="rv-cards">
         {more && more.fixes.length > 0 && (
           <Card title="Found and fixed on the way" n={more.fixes.length}>
             {more.fixes.map((f, i) => (
@@ -106,7 +106,7 @@ export function Checked({ back, onBack }: { back: string; onBack: () => void }):
 }
 
 const Card = ({ title, n, children }: { title: string; n?: number; children: ReactNode }): ReactElement => (
-  <section className="k-cd rr-card">
+  <section className="k-cd rv-card">
     <Title n={n}>{title}</Title>
     {children}
   </section>

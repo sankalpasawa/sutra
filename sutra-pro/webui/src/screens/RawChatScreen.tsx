@@ -112,7 +112,7 @@ function Before({ rc, after }: { rc: RawChat; after: string | null }): ReactElem
   )
 }
 
-const Quiet = ({ children }: { children: ReactNode }): ReactElement => <div className="rc-quiet">{children}</div>
+const Quiet = ({ children }: { children: ReactNode }): ReactElement => <div className="rw-quiet">{children}</div>
 
 function Tools({ rc, names }: { rc: RawChat; names: Names }): ReactElement {
   const { asked, ask, list } = rc, { read: runs, again } = rc.runs, teams = rc.teams.read
@@ -162,7 +162,7 @@ function Body({ rc, names }: { rc: RawChat; names: Names }): ReactElement {
           <Button onClick={() => rc.open(null)}>Show the newest one</Button>
         </Nothing>
       )
-    if (!live && !unkept && call.status === 'loading') return <div className="rc-quiet"><Waiting rows={6} label="Loading the call" /></div>
+    if (!live && !unkept && call.status === 'loading') return <div className="rw-quiet"><Waiting rows={6} label="Loading the call" /></div>
     if (!live && !unkept && call.status === 'failed') return <Failed title="This call could not be read" error={call.error} onRetry={again} />
     if (!live && !unkept && !full)
       return (
@@ -211,7 +211,7 @@ function Body({ rc, names }: { rc: RawChat; names: Names }): ReactElement {
     return <CallPane key={full!.id} call={full!} resume={() => fetchResume(asked.team, asked.run || (list.list?.run ?? ''), full!)} names={names} needle={asked.q} head={over} />
   }
   return (
-    <div className={`rc${rc.picked ? ' open' : ''}`}>
+    <div className={`rw${rc.picked ? ' open' : ''}`}>
       <CallList
         list={list.list!}
         writing={rc.writing}
@@ -222,7 +222,7 @@ function Body({ rc, names }: { rc: RawChat; names: Names }): ReactElement {
         onOpen={rc.open}
         note={
           list.stale && (
-            <p className="k-t13 k-m rc-note" role="status">
+            <p className="k-t13 k-m rw-note" role="status">
               The list could not be read again.{' '}
               <button type="button" className="k-lk blue" onClick={rc.reload}>
                 Try again
@@ -231,7 +231,7 @@ function Body({ rc, names }: { rc: RawChat; names: Names }): ReactElement {
           )
         }
       />
-      <article className="rc-pane" aria-label="The open one">
+      <article className="rw-pane" aria-label="The open one">
         {pane()}
       </article>
     </div>

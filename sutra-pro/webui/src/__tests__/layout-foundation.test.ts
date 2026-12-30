@@ -4,6 +4,7 @@ import base from '../styles/base.css?raw'
 import a11y from '../styles/a11y.css?raw'
 import sidebar from '../styles/sidebar.css?raw'
 import chat from '../styles/chat.css?raw'
+import markdown from '../styles/markdown.css?raw'
 import main from '../main.tsx?raw'
 
 /** The layout system is CSS, and jsdom does no layout: this proves the
@@ -88,7 +89,7 @@ describe('layout foundation: base.css and a11y.css', () => {
     expect(rule(base, 'code')).toContain('overflow-wrap: anywhere')
     expect(rule(base, 'h1, h2, h3')).toContain('text-wrap: balance')
     expect(rule(base, 'p, li, dd, .md')).toContain('text-wrap: pretty')
-    expect(rule(base, '.md-doc')).toContain('max-width: var(--measure)')
+    expect(rule(markdown, '.md-doc')).toContain('max-width: var(--measure)')
   })
 
   it('base.css has no focus ring and no dead screen-reader duplicate (.sr-only is the live one)', () => {

@@ -59,7 +59,7 @@ describe('a function agent call that reads as messages', () => {
   it('reads as a talk: who wrote to it, whom it answers, what it was given, and the original one click away', async () => {
     h = routeFetch({ [tailUrl(SID)]: page({ session_id: SID, source: 'engine', events: [readable] as never }) })
     render(<AgentSession sessionId={SID} />)
-    await screen.findByText('Ready now: W-1 and W-2.')
+    await screen.findByText('Ready now: W1 and W2.')
     const turns = within(screen.getByRole('region', { name: 'Conversation' })).getAllByRole('region')
     expect(turns).toHaveLength(2)
     const [woke, answer] = turns

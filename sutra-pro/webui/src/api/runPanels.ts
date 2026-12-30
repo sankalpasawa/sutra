@@ -5,7 +5,6 @@
  *  They read and change nothing. */
 import { beganAt } from '../lib/when'
 import { api, ApiError } from './client'
-import { fetchStanding } from './org'
 
 const enc = encodeURIComponent
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -135,9 +134,6 @@ export const taskOfRun = async (dept: string, run: string): Promise<string | nul
 
 /** How many seconds a run was at work until now, without the times it waited for you, as its report counts it; null when nobody knows. */
 export const fetchWorked = async (dept: string, run: string): Promise<number | null> => amount((await refsOf(dept)).get(run)?.worked_s)
-
-/** The project of several teams that this team is part of: what a recipe is made from. Null for a team that was asked in its own chat. */
-export const planOf = async (dept: string): Promise<string | null> => (await fetchStanding()).get(dept)?.project?.id ?? null
 
 /** An earlier run of the project, newest first. `status` is the engine's own word for how it ended, '' when its task is gone. */
 export interface EarlierRun {

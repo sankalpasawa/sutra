@@ -11,10 +11,10 @@ export function Beside({ acts, onChecked, children }: { acts: ReactNode; onCheck
   const { state, run, archived, ask } = useRun()
   const all = promisesOf(state), open = openOf(state), unjudged = all.filter((p) => p.word === '').length
   return (
-    <aside className="rr-side" aria-label="About the result">
-      <div className="rr-acts">{acts}</div>
+    <aside className="rv-side" aria-label="About the result">
+      <div className="rv-acts">{acts}</div>
       {all.length > 0 && (
-        <section className="k-cd rr-card">
+        <section className="k-cd rv-card">
           <Title>You asked for</Title>
           <ul>
             {all.map((p, i) => {
@@ -25,20 +25,20 @@ export function Beside({ acts, onChecked, children }: { acts: ReactNode; onCheck
                   <Mark state={p.state} size={16} label={more ? undefined : p.word || 'not judged'} />
                   <span>
                     {p.text}
-                    {more && <span className="k-t13 k-m rr-word">{sentence(capital(more))}</span>}
+                    {more && <span className="k-t13 k-m rv-word">{sentence(capital(more))}</span>}
                   </span>
                 </li>
               )
             })}
           </ul>
-          <button type="button" className="k-lk blue rr-how" onClick={onChecked}>
+          <button type="button" className="k-lk blue rv-how" onClick={onChecked}>
             How it was checked
           </button>
         </section>
       )}
       {unjudged > 0 && <p className="k-t13 k-m">{unjudged === all.length ? 'Nobody has judged these yet.' : 'A grey sign means that nobody judged it.'}</p>}
       {open.length > 0 && (
-        <section className="k-cd ask rr-card">
+        <section className="k-cd ask rv-card">
           <h2 className="k-row k-b5">
             <Mark state="ask" size={16} />
             Still open

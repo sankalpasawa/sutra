@@ -11,6 +11,7 @@ import { Mark } from '../../components/ui/Mark'
 import { money } from '../../lib/money'
 import { projectRoute, teamRoute } from '../../lib/routes'
 import { clock, day, howLong } from '../../lib/when'
+import { draftOfRun } from '../recipes/fromRun'
 import { Again } from './Again'
 import type { Finished } from './entries'
 
@@ -108,8 +109,8 @@ function Doors({ done, recipe }: { done: Finished; recipe: string | null }): Rea
     if (!kept) throw new Error(`No recipe is called “${recipe}” any more.`)
     navigate(`/recipes?recipe=${encodeURIComponent(kept.id)}`)
   }
-  const saveRecipe = async (projectId: string): Promise<void> => {
-    const draft = await saveAsRecipe(projectId)
+  const saveRecipe = async (): Promise<void> => {
+    const draft = done.projectId ? await saveAsRecipe(done.projectId) : await draftOfRun(done.deptId, done.title, done.result?.run)
     navigate('/recipes', { state: { recipeDraft: draft, recipeDraftFrom: done.title } })
   }
   return (
@@ -123,11 +124,9 @@ function Doors({ done, recipe }: { done: Finished; recipe: string | null }): Rea
             Its recipe
           </Button>
         ) : (
-          done.projectId && (
-            <Button icon="recipe" disabled={busy} onClick={() => void go(() => saveRecipe(done.projectId!))}>
-              Save as a recipe
-            </Button>
-          )
+          <Button icon="recipe" disabled={busy} onClick={() => void go(saveRecipe)}>
+            Save as a recipe
+          </Button>
         )}
       </div>
       {refused && (

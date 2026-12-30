@@ -58,9 +58,6 @@ dd,
 .md {
   text-wrap: pretty;
 }
-.md-doc {
-  max-width: var(--measure);
-}
 
 /* Thin, theme-aware scrollbars (WebKit/Electron). */
 * {

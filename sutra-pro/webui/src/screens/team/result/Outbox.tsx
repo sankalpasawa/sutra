@@ -62,15 +62,15 @@ export function Outbox({ box }: { box: Box }): ReactElement {
   }, [h1, sub, setHeadline])
 
   return (
-    <div className="rr rr-out">
-      <div className="rr-to">
+    <div className="rv rv-out">
+      <div className="rv-to">
         <Table label="Who gets a message" cols={COLS}>
           {box.lines.map((l, i) => (
             <Row key={i} title={l.to} cells={[<Whom to={l.to} />, l.via, l.count]} />
           ))}
         </Table>
       </div>
-      <section className="rr-words" aria-label="What they get">
+      <section className="rv-words" aria-label="What they get">
         <KeyValue
           width={72}
           rows={[
@@ -91,7 +91,7 @@ export function Outbox({ box }: { box: Box }): ReactElement {
           </div>
         )}
         {shown === 'words' ? <Words key={file} dept={deptId} run={run} file={file} /> : id ? <Said key={id} dept={deptId} run={run} id={id} /> : <Nothing title="The words of the messages are not recorded" text="You find the program that writes them under Files." />}
-        <p className="k-t13 k-m rr-foot">
+        <p className="k-t13 k-m rv-foot">
           {box.real
             ? `${box.real.ok ? 'Sent' : 'It ran, but ended with an error,'} ${day(box.real.at)} at ${clock(box.real.at)}.`
             : answer === 'no'
@@ -109,7 +109,7 @@ export function Outbox({ box }: { box: Box }): ReactElement {
 const Whom = ({ to }: { to: string }): ReactElement => {
   const at = to.indexOf('@') + 1
   return (
-    <div className="k-b5 rr-whom">
+    <div className="k-b5 rv-whom">
       {to.slice(0, at)}
       <wbr />
       {to.slice(at)}
@@ -120,11 +120,11 @@ const Whom = ({ to }: { to: string }): ReactElement => {
 function Words({ dept, run, file }: { dept: string; run: string | undefined; file: string }): ReactElement {
   const kind = fileKind(file)
   const { read, again } = useRead(() => (kind === 'frame' ? Promise.resolve('') : fetchFileText(dept, file, run)), file)
-  if (kind === 'frame') return <iframe className="rr-letter" sandbox="" title={baseName(file)} src={fileFrameSrc(dept, file, run)} />
+  if (kind === 'frame') return <iframe className="rv-letter" sandbox="" title={baseName(file)} src={fileFrameSrc(dept, file, run)} />
   if (read.status === 'loading') return <Waiting rows={6} label="Opening the message" />
   if (read.status === 'failed') return <Failed title="The message could not be read" error={read.error} onRetry={again} />
   return (
-    <div className="k-cd rr-letter">
+    <div className="k-cd rv-letter">
       <TextBody kind={kind === 'markdown' ? 'markdown' : 'text'} text={read.data} file={file} />
     </div>
   )
@@ -135,7 +135,7 @@ function Said({ dept, run, id }: { dept: string; run: string | undefined; id: st
   if (read.status === 'loading') return <Waiting rows={6} label="Loading what it printed" />
   if (read.status === 'failed' || !read.data) return <Failed title="What it printed could not be read" error={read.status === 'failed' ? read.error : undefined} onRetry={again} />
   return (
-    <div className="rr-ran">
+    <div className="rv-ran">
       <Printed rec={read.data} />
     </div>
   )
