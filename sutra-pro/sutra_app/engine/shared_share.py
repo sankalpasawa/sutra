@@ -6,8 +6,10 @@ check on exactly what would be sent (shared_clean.py), and only when that finds 
 the person's own GitHub login (`gh`). A person reviews and merges it on GitHub; every other computer gets it at its next pull.
 
     what(kind, ref, ...)    the item as it would be sent, and nothing sent:
-                            {"ok", "kind", "key", "name", "version", "digest", "files": [{"path", "bytes"}], "left_out": [paths],
+                            {"ok", "kind", "key", "name", "version", "digest", "files": [{"path", "bytes", "text"}], "left_out": [paths],
                              "findings": [...], "refusal": "<plain words>", "already": <version> | None, "branch"}
+                            `files` is every file of the item, its own table (item.json) too, with its text to read before it is
+                            sent; `text` is None while the cleaning check has a finding, so an answer never holds what was found
     send(kind, ref, digest, ...)   the same check again, then the branch and the pull request:
                             {"ok", "branch", "pr": "<url>" | None, "note": "<plain words>", ...the fields above}
     send_many(refs, label, ...)    D880: the items a run made, as ONE branch (`share/run-<label>`) and ONE pull request. Each item gets
@@ -343,6 +345,16 @@ def _public(item):
     return {k: v for k, v in item.items() if k not in ("folder", "path")}
 
 
+def _goes(item):
+    """Every file the share would send, to be read by the person first."""
+    out = []
+    for rel in shared_clean.files_of(item["folder"]):
+        with open(os.path.join(item["folder"], *rel.split("/")), "rb") as f:
+            data = f.read()
+        out.append({"path": rel, "bytes": len(data), "text": None if item["findings"] else data.decode("utf-8")})
+    return out
+
+
 def _outbox(data_dir):
     base = os.path.join(shared_library.shared_dir(data_dir), "outbox")
     os.makedirs(base, exist_ok=True)
@@ -354,7 +366,8 @@ def what(kind, ref, data_dir, library, runs_dir=None, redact=None, made_with="",
     a share that cannot be prepared answers {"ok": False, "refusal": "<plain words>"}."""
     out = _outbox(data_dir)
     try:
-        return _public(_checked(kind, ref, data_dir, library, runs_dir, redact, made_with, names, pull, who, out)[2])
+        item = _checked(kind, ref, data_dir, library, runs_dir, redact, made_with, names, pull, who, out)[2]
+        return {**_public(item), "files": _goes(item)}
     except Refused as e:
         return {"ok": False, "refusal": str(e), "findings": []}
     except Exception:  # noqa: BLE001  a share must never take the app down

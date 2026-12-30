@@ -57,11 +57,14 @@ def test_a_clean_template_is_shown_then_sent_as_a_branch_and_a_pull_request_and_
     seen = check(kw, "template", template_ref(L, t))
     assert seen["ok"] is True and seen["refusal"] == "" and seen["findings"] == [] and seen["already"] is None
     assert (seen["kind"], seen["key"], seen["name"], seen["version"]) == ("template", "template/website/section/made-up-cafe-menu", "Made-up cafe menu", 1)
-    assert [f["path"] for f in seen["files"]] == ["spec.json"] and seen["branch"] == "share/template-made-up-cafe-menu-v1" and "folder" not in seen
+    assert [f["path"] for f in seen["files"]] == ["item.json", "spec.json"] and seen["branch"] == "share/template-made-up-cafe-menu-v1" and "folder" not in seen
     assert branches(shared) == ["main"] and opened == [], "looking sends nothing"
     done = shared_share.send("template", template_ref(L, t), seen["digest"], **kw)
     assert done["ok"] is True and done["branch"] == "share/template-made-up-cafe-menu-v1" and done["pr"] == "https://github.com/made-up/library/pull/7" and done["note"] == ""
     assert branches(shared) == ["main", "share/template-made-up-cafe-menu-v1"]
+    for f in seen["files"]:
+        sent = run_git(shared.bare, "show", f"{done['branch']}:templates/website/section/made-up-cafe-menu/v1/{f['path']}")
+        assert json.loads(f["text"]) == json.loads(sent) and f["bytes"] == len(f["text"].encode()), "the person reads what is sent, the item's own table too"
     assert tree_of(shared, "main") == ["library.json"], "main is untouched: a person merges"
     base = "templates/website/section/made-up-cafe-menu/v1/"
     assert tree_of(shared, done["branch"]) == ["library.json", base + "item.json", base + "spec.json"], "the commit adds the item's own folder and nothing else"
@@ -114,6 +117,7 @@ def test_a_share_with_a_secret_a_home_path_or_an_email_is_refused_and_nothing_is
     t, version, _ = L.store(a_template(L, fact=fact))
     seen = check(kw, "template", template_ref(L, t, version))
     assert seen["ok"] is False and {f["rule"] for f in seen["findings"]} == {rule} and {f["file"] for f in seen["findings"]} == {"spec.json"}
+    assert [f["text"] for f in seen["files"]] == [None, None]
     assert seen["refusal"].startswith("spec.json") and MADE_UP_SECRET not in json.dumps(seen) and "someone" not in json.dumps(seen)
     done = shared_share.send("template", template_ref(L, t, version), seen["digest"], **kw)
     assert done["ok"] is False and done["branch"] is None and done["pr"] is None and {f["rule"] for f in done["findings"]} == {rule}
@@ -190,7 +194,7 @@ def test_a_run_template_names_its_section_template_by_its_shared_number_and_wait
     share_template(L, shared, a_template(L))                                            # the same template, in the shared repository as version 1
     shared.push()
     seen = check(kw, "run-template", {"id": "made-up-cafe-site"})
-    assert seen["ok"] is True and seen["version"] == 1 and [f["path"] for f in seen["files"]] == ["template.json"]
+    assert seen["ok"] is True and seen["version"] == 1 and [f["path"] for f in seen["files"]] == ["item.json", "template.json"]
     done = shared_share.send("run-template", {"id": "made-up-cafe-site"}, seen["digest"], **kw)
     sent = json.loads(run_git(shared.bare, "show", f"{done['branch']}:run-templates/made-up-cafe-site/v1/template.json"))
     assert done["branch"] == "share/run-template-made-up-cafe-site-v1" and sent["workflows"][0]["section_template"] == "Made-up cafe menu@1" and sent["used_by"] == []
@@ -224,7 +228,7 @@ def test_a_program_shares_its_code_and_tests_only_and_lists_what_it_leaves_out(p
     (L, shared, data, library, opened, _), run, ref, kw = program
     seen = check(kw, "program", ref)
     assert seen["ok"] is True and seen["key"] == "program/made-up-digest" and seen["version"] == 1 and seen["name"] == "made_up_digest"
-    assert [f["path"] for f in seen["files"]] == ["files/nested/helper.py", "files/notes.md", "files/test_tool.py", "files/tool.py"]
+    assert [f["path"] for f in seen["files"]] == ["files/nested/helper.py", "files/notes.md", "files/test_tool.py", "files/tool.py", "item.json"]
     assert seen["left_out"] == ["data.csv", "out.log", "pic.png"], "data, logs and pictures stay on this computer"
     done = shared_share.send("program", ref, seen["digest"], **kw)
     base = "programs/made-up-digest/v1/"

@@ -122,13 +122,16 @@ def test_share_check_shows_what_would_be_sent_and_share_opens_the_pull_request(s
         assert client.post(path + "?dept=web", json=ref).status_code == 401, "both need the token"
         assert client.post(path, json=ref, headers=head).status_code == 400 and client.post(path + "?dept=web", content=b"[1]", headers=head).status_code == 400
     seen = client.post("/api/shared-library/share/check?dept=web", json={**ref, "path": "/etc/hosts", "folder": "/"}, headers=head).json()
-    assert seen["ok"] is True and seen["name"] == "Made-up cafe menu" and seen["version"] == 1 and [f["path"] for f in seen["files"]] == ["spec.json"]
+    assert seen["ok"] is True and seen["name"] == "Made-up cafe menu" and seen["version"] == 1 and [f["path"] for f in seen["files"]] == ["item.json", "spec.json"]
     assert opened == [] and "folder" not in seen and "path" not in seen
     stale = client.post("/api/shared-library/share?dept=web", json={**ref, "digest": "0" * 64}, headers=head).json()
     assert stale["ok"] is False and stale["branch"] is None and "changed since you looked" in stale["refusal"]
     done = client.post("/api/shared-library/share?dept=web", json={**ref, "digest": seen["digest"]}, headers=head).json()
     assert done["ok"] is True and done["branch"] == "share/template-made-up-cafe-menu-v1" and done["pr"] == "https://github.com/made-up/library/pull/7"
     assert opened == ["share/template-made-up-cafe-menu-v1"]
+    kept, = client.get("/api/shared-library?dept=web").json()["sent"]
+    assert (kept["by_hand"], kept["run"], kept["ok"], kept["pr"], kept["sent"]) == (True, "", True, done["pr"], [{"kind": "template", "name": "Made-up cafe menu", "version": 1}]), \
+        "what was passed on by hand is kept, the refused one is not"
 
 
 def test_a_share_the_cleaning_check_refuses_is_an_answer_with_findings_and_the_apps_own_secret_values_count(sharing):

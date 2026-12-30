@@ -4,7 +4,8 @@
                                             items: [{kind, key, name, version, author, state: "taken" | "shared" | "refused", why, local}]}.
                                             Reads only this computer's own record; it never reaches the network. D880 adds
                                             `after_run` (is sending a run's templates on) and `sent` (the last runs' records:
-                                            {run, at, ok, pr, branch, note, refusal, sent, skipped}, oldest first).
+                                            {run, at, ok, pr, branch, note, refusal, sent, skipped}, oldest first; one passed on by hand has
+                                            `by_hand` true and no run).
     POST /api/shared-library/sync?dept=     pulls the shared repository now, checks it and takes what passes; answers the new status
     POST /api/shared-library/share/check    {kind, ...}: what a share of one library item would send, and the cleaning check's findings. Nothing
                                             leaves this computer: {ok, kind, key, name, version, digest, files, left_out, findings, refusal, already, branch}
@@ -69,6 +70,8 @@ def add_routes(router: APIRouter, services, dept_dep) -> None:
                 got = shared_share.what(body.get("kind"), ref, **kw)
             else:
                 got = shared_share.send(body.get("kind"), ref, body.get("digest"), **kw)
+                if got.get("ok"):
+                    shared_auto.by_hand(kw["data_dir"], got)
             return to_response(json_reply(got), services.redact)
 
         async def post(request: Request, dept: str = Depends(dept_dep)) -> Response:
