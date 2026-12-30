@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { fetchAgentCounters } from '../../../api/agentCounters'
 import type { AgentCounters } from '../../../api/agentCounters'
@@ -72,6 +72,7 @@ function Agent({ who, onClose }: { who: string; onClose: () => void }): ReactEle
   const run = useRun()
   const { deptId, state, nest, hands, go } = run
   const [terminal, setTerminal] = useState(false)
+  const wasTerminal = useRef(false)
   const stamp = `${who}|${stampOf(state)}`
   const did = useRead(() => fetchActivity(deptId, run.run ?? state.runId, who), stamp)
   const agents = useRead(() => fetchTeamAgents(deptId, run.run), stamp)
@@ -95,17 +96,30 @@ function Agent({ who, onClose }: { who: string; onClose: () => void }): ReactEle
       <LinkButton look="ghost" icon="code" to={rawRoute({ team: deptId, run: run.run ?? state.runId, fn: who })}>
         Every word of it
       </LinkButton>
-      <Button icon="term" onClick={() => setTerminal(true)}>
+      <Button icon="term" autoFocus={wasTerminal.current} onClick={() => setTerminal(true)}>
         Open in a terminal
       </Button>
     </Foot>
   )
 
+  const back = (): void => {
+    wasTerminal.current = true
+    setTerminal(false)
+  }
+
   if (terminal)
     return (
-      <aside className="k-side" aria-label={`${name}, terminal`}>
+      <aside
+        className="k-side"
+        aria-label={`${name}, terminal`}
+        onKeyDown={(e) => {
+          if (e.key !== 'Escape' || e.defaultPrevented) return
+          e.preventDefault()
+          back()
+        }}
+      >
         <header>
-          <IconButton icon="back" label={`Back to ${name}`} onClick={() => setTerminal(false)} />
+          <IconButton icon="back" label={`Back to ${name}`} autoFocus onClick={back} />
           <span className="k-gr k-ell">{name}</span>
           <IconButton icon="x" label="Close" onClick={onClose} />
         </header>

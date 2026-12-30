@@ -199,8 +199,11 @@ describe('somebody of the team', () => {
     expect(within(p).getByRole('link', { name: 'Every word of it' })).toHaveAttribute('href', expect.stringContaining(SAVED))
     fireEvent.click(within(p).getByRole('button', { name: 'Open in a terminal' }))
     expect(within(await panel('Reviewer, terminal')).getByTestId('session')).toHaveTextContent(`${TEAM} audit ${SAVED} terminal`)
-    fireEvent.click(screen.getByRole('button', { name: 'Back to Reviewer' }))
+    const back = screen.getByRole('button', { name: 'Back to Reviewer' })
+    expect(back).toHaveFocus()
+    fireEvent.keyDown(back, { key: 'Escape' }) // one step back, not out of the column
     await panel('Reviewer')
+    expect(screen.getByRole('button', { name: 'Open in a terminal' })).toHaveFocus()
   })
 
   it('what cannot be read says so, each part by itself', async () => {
