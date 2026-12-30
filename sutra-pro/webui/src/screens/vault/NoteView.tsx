@@ -23,28 +23,6 @@ function noteText(text: string, words: readonly string[], onLink: (name: string)
   })
 }
 
-export interface Heads {
-  names: string[]
-  go: (i: number) => void
-}
-/** The headings of the note as it stands on the page, and the way to each. */
-export function useHeads(article: RefObject<HTMLElement>, body: string | undefined): Heads {
-  const [names, setNames] = useState<string[]>([])
-  const find = useCallback((): HTMLElement[] => Array.from(article.current?.querySelectorAll<HTMLElement>('.md-h') ?? []), [article])
-  useEffect(() => setNames(find().map((h) => (h.textContent ?? '').trim())), [find, body])
-  const go = useCallback(
-    (i: number): void => {
-      const h = find()[i]
-      if (!h) return
-      h.tabIndex = -1
-      h.scrollIntoView?.({ block: 'start' })
-      h.focus({ preventScroll: true })
-    },
-    [find],
-  )
-  return { names, go }
-}
-
 /** The name of the workflow that wrote a note, from the map of its run: the note itself has only the number. '' until it is known. */
 function useFlowName(note: NoteText | null | undefined): string {
   const team = note?.team?.id ?? '', run = note?.run?.id ?? '', by = note && isFlow(note.by) && team && run ? note.by : ''

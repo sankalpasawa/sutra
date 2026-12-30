@@ -2,8 +2,8 @@ import { useMemo } from 'react'
 import { fetchRunMap } from '../../api/runMap'
 import { fetchTeamState } from '../../api/teamRun'
 import type { FlowNames } from '../../lib/addressed'
+import { useRead } from '../../hooks/useRead'
 import { handsOf } from '../team/run/hands'
-import { useAnswer } from './useAnswer'
 import { isFlow } from './words'
 
 /** A number of messages that no run has: the state comes without its chat. */
@@ -21,9 +21,13 @@ const NONE: Names = { flows: {}, builders: new Map() }
  *  read, the id stands alone. */
 export function useNames(team: string, run: string, fns: ReadonlyArray<{ fn: string }>): Names {
   const flows = fns.filter((f) => isFlow(f.fn)).map((f) => f.fn)
-  const { data } = useAnswer(team && run && flows.length ? `${team}|${run}|${flows.join()}` : '', () =>
-    Promise.all([fetchRunMap(team, run).catch(() => null), fetchTeamState(team, NO_CHAT, run).catch(() => null)]),
+  const of = `${team}|${run}|${flows.join()}`
+  const { read } = useRead(
+    team && run && flows.length ? () => Promise.all([fetchRunMap(team, run).catch(() => null), fetchTeamState(team, NO_CHAT, run).catch(() => null)]) : null,
+    of,
+    of,
   )
+  const data = read.status === 'ready' ? read.data : null
   return useMemo(() => {
     if (!data) return NONE
     const [map, state] = data

@@ -4,7 +4,7 @@ import type { NoteLink, NoteLinks } from '../../api/vault'
 import { Button, LinkButton } from '../../components/ui/Button'
 import { NoteScene } from '../../three/notes/NoteScene'
 import { starMap } from '../../three/notes/noteMap'
-import type { Heads } from './NoteView'
+import type { Heads } from '../../hooks/useHeads'
 
 /** The small picture: its size, and how many notes stand around the one that is open. */
 const WIDE = 284, HIGH = 208, AROUND = 8
@@ -57,11 +57,11 @@ export function LinksPane({ self, links, heads, wholeTo, onOpen, onRetry }: { se
       </section>
       {links && links.from.length > 0 && <Rows title="Notes that point here" links={links.from} onOpen={onOpen} />}
       {links && links.to.length > 0 && <Rows title="It points to" links={links.to} onOpen={onOpen} />}
-      {heads.names.length > 1 && (
+      {heads.list.length > 1 && (
         <nav aria-label="In this note">
           <h2>In this note</h2>
-          {heads.names.map((h, i) => (
-            <button key={i} type="button" className="vt-head k-ell" title={h} onClick={() => heads.go(i)}>{h}</button>
+          {heads.list.map(({ text }, i) => (
+            <button key={i} type="button" className="vt-head k-ell" title={text} onClick={() => heads.go(i)}>{text}</button>
           ))}
         </nav>
       )}

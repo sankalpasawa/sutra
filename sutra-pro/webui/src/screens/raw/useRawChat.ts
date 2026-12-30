@@ -7,8 +7,8 @@ import type { CallListResult, Department, LiveAgent, RawCall, RawCallFull, RunRo
 import { fetchStanding } from '../../api/org'
 import { usePagedList, useRequestSequence } from '../../hooks/usePagedList'
 import type { PagedList } from '../../hooks/usePagedList'
-import { useAnswer } from './useAnswer'
-import type { Answer } from './useAnswer'
+import { useRead } from '../../hooks/useRead'
+import type { Reading } from '../../hooks/useRead'
 
 /** How often a run at work is read again. */
 export const POLL_MS = 2000
@@ -48,8 +48,8 @@ async function fetchTeams(): Promise<Department[]> {
 }
 
 export interface RawChat {
-  teams: Answer<Department[]> & { again: () => void }
-  runs: Answer<RunRow[]> & { again: () => void }
+  teams: Reading<Department[]>
+  runs: Reading<RunRow[]>
   asked: Asked
   /** Another team, run, agent or word: a new list from its first page. */
   ask: (part: Partial<Asked>, replace?: boolean) => void
@@ -61,7 +61,7 @@ export interface RawChat {
   /** The address names the open one; else it is the newest call, opened by itself. */
   picked: boolean
   open: (pick: Pick) => void
-  call: Answer<RawCallFull | null> & { again: () => void }
+  call: Reading<RawCallFull | null>
   /** The open one is a call whose words were not kept: its line of the list, or null when this page of the list does not have it. */
   unkept: { row: RawCall | null } | null
   /** The agent's whole session is shown and not the one call. */
@@ -76,13 +76,13 @@ export function useRawChat(): RawChat {
   const now = useRef({ params, setParams })
   now.current = { params, setParams }
 
-  const teams = useAnswer('teams', fetchTeams)
-  const team = params.get('team') || BOOT.dept || teams.data?.[0]?.id || ''
+  const teams = useRead(fetchTeams, 'teams')
+  const team = params.get('team') || BOOT.dept || (teams.read.status === 'ready' && teams.read.data[0]?.id) || ''
   const run = params.get('run') ?? ''
   const fn = params.get('fn') ?? ''
   const q = (params.get('q') ?? '').trim()
   const asked = useMemo<Asked>(() => ({ team, run, fn, q }), [team, run, fn, q])
-  const runs = useAnswer(team, () => fetchRunList(team))
+  const runs = useRead(team ? () => fetchRunList(team) : null, team, team)
 
   const key = team && [team, run, fn, q].join('\n')
   const [had, setHad] = useState<ListState>({ key: '', status: 'loading', list: null, stale: false, unknown: false })
@@ -140,7 +140,8 @@ export function useRawChat(): RawChat {
   const pick: Pick = named ?? (first.current ? { call: first.current.call } : null)
   const callKey = pick && 'call' in pick ? pick.call : null
   const kept = callKey !== null && hasWords(callKey)
-  const call = useAnswer(kept && team ? [team, run, callKey].join('\n') : '', () => fetchCall(team, run, Number(callKey)))
+  const callOf = [team, run, callKey].join('\n')
+  const call = useRead(kept && team ? () => fetchCall(team, run, Number(callKey)) : null, callOf, callOf)
   const unkept = callKey !== null && !kept ? { row: rows.find((c) => c.key === callKey) ?? null } : null
 
   const write = useCallback((change: (to: URLSearchParams) => void, replace = false): void => {

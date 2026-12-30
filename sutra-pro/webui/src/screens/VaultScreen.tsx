@@ -1,7 +1,6 @@
 import '../styles/vault.css'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import { useSearchParams } from 'react-router-dom'
 import { showArtifactInFolder } from '../api/catalog'
 import { ApiError } from '../api/client'
 import { SEARCH_MAX, fetchLinks, fetchNote, resolveLink } from '../api/vault'
@@ -10,13 +9,15 @@ import { FindBox } from '../components/ui/controls'
 import { Page } from '../components/ui/Page'
 import { Failed, Nothing, Waiting } from '../components/ui/States'
 import { useSaid } from '../components/ui/useSaid'
+import { useAddress } from '../hooks/useAddress'
+import { useHeads } from '../hooks/useHeads'
+import { useRead } from '../hooks/useRead'
 import { useVault } from '../hooks/useVault'
 import { vaultRoute } from '../lib/routes'
-import { useRead } from '../hooks/useRead'
 import { several } from '../lib/words'
 import { HitsPane } from './vault/HitsPane'
 import { LinksPane } from './vault/LinksPane'
-import { NoteView, useHeads } from './vault/NoteView'
+import { NoteView } from './vault/NoteView'
 import { TreePane } from './vault/TreePane'
 import { WholeVault } from './vault/WholeVault'
 import { useSearch } from './vault/useSearch'
@@ -27,19 +28,9 @@ const FIND = 'Find in every note'
 /** What the teams wrote down: every note in a tree, the open one beside it, and what it is linked with. `note=` is the open note, `q=` what is
  *  searched, `view=links` the picture of all of them. */
 export function VaultScreen(): ReactElement {
-  const [params, setParams] = useSearchParams()
+  const [params, go] = useAddress<'note' | 'q' | 'view'>()
   const path = params.get('note') ?? '', q = params.get('q') ?? '', whole = params.get('view') === 'links'
   const { status, map, error, again } = useVault()
-  const go = useCallback(
-    (to: Partial<Record<'note' | 'q' | 'view', string>>, replace = false) =>
-      setParams((was) => {
-        const next = new URLSearchParams(was)
-        for (const [k, v] of Object.entries(to)) if (v) next.set(k, v)
-          else next.delete(k)
-        return next
-      }, { replace }),
-    [setParams],
-  )
   const open = useCallback((note: string) => go({ note }), [go])
   if (whole) return <WholeVault map={map} status={status} error={error} again={again} picked={path} onPick={open} onRead={(note) => go({ note, view: '' })} />
   return <Notes path={path} q={q} map={map} status={status} error={error} again={again} go={go} />

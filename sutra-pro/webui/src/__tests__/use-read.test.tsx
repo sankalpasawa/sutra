@@ -47,6 +47,15 @@ it('a first read that fails says so, and "again" waits and reads once more', asy
   expect(result.current.read).toEqual({ status: 'ready', data: 'one' })
 })
 
+it('without a fetcher it waits, and asks as soon as there is something to ask', async () => {
+  const { result, rerender } = renderHook((p: { team: string }) => useRead(p.team ? fetcher : null, p.team, p.team), { initialProps: { team: '' } })
+  expect(asked).toHaveLength(0)
+  expect(result.current.read).toEqual({ status: 'loading' })
+  rerender({ team: 'web' })
+  await asked[0]!.yes('one')
+  expect(result.current.read).toEqual({ status: 'ready', data: 'one' })
+})
+
 it('another subject begins with nothing, and its failure does not bring back the words of the one before', async () => {
   const { result, rerender } = open('a', 'team 1')
   await asked[0]!.yes('one')

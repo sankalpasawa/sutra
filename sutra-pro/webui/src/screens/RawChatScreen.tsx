@@ -30,7 +30,7 @@ const NO_ONE: CallListResult['fns'] = []
 /** Raw chat: every word that went between the app and the models in a run. The calls stand at the left; one of them, or the whole session of its agent, at the right. */
 export function RawChatScreen(): ReactElement {
   const rc = useRawChat()
-  const { teams, asked, ask, list } = rc
+  const { asked, ask, list } = rc, { read: teams, again } = rc.teams
   const answer = list.list
   const names = useNames(asked.team, answer?.run ?? '', answer?.fns ?? NO_ONE)
   const nobody = teams.status === 'ready' && teams.data.length === 0
@@ -57,7 +57,7 @@ export function RawChatScreen(): ReactElement {
         </Quiet>
       ) : teams.status === 'failed' ? (
         <Quiet>
-          <Failed title="The projects could not be read" error={teams.error} onRetry={teams.again} />
+          <Failed title="The projects could not be read" error={teams.error} onRetry={again} />
         </Quiet>
       ) : nobody ? (
         <Quiet>
@@ -99,7 +99,7 @@ export function RawChatScreen(): ReactElement {
 /** A run that goes on from another begins with what that one knew. The calls of the other one are not repeated here. */
 function Before({ rc, after }: { rc: RawChat; after: string | null }): ReactElement | null {
   if (after === null) return null
-  const run = rc.runs.data?.find((r) => r.id === after)
+  const { read } = rc.runs, run = read.status === 'ready' ? read.data.find((r) => r.id === after) : undefined
   return (
     <>
       It went on from {run?.when ? `the run of ${began(run.when)}` : 'an earlier run'}.{' '}
@@ -115,13 +115,13 @@ function Before({ rc, after }: { rc: RawChat; after: string | null }): ReactElem
 const Quiet = ({ children }: { children: ReactNode }): ReactElement => <div className="rc-quiet">{children}</div>
 
 function Tools({ rc, names }: { rc: RawChat; names: Names }): ReactElement {
-  const { teams, runs, asked, ask, list } = rc
+  const { asked, ask, list } = rc, { read: runs, again } = rc.runs, teams = rc.teams.read
   const answer = list.list
   const shown = asked.run || (answer?.run ?? '')
-  const rows = runs.data ?? []
+  const rows = runs.status === 'ready' ? runs.data : []
   const known = rows.some((r) => r.id === shown)
   const { nameOf } = useOwnProjects()
-  const projects = (teams.data ?? []).map((t) => ({ value: t.id, label: nameOf(t) }))
+  const projects = (teams.status === 'ready' ? teams.data : []).map((t) => ({ value: t.id, label: nameOf(t) }))
   if (answer?.project.deleted && !projects.some((t) => t.value === asked.team)) projects.push({ value: asked.team, label: `${answer.project.name} (deleted)` })
   const readable = answer ? answer.total - answer.unkept : null
   const who = [...(answer?.fns ?? [])].sort((a, b) => Number(/^W/.test(a.fn)) - Number(/^W/.test(b.fn)))
@@ -133,7 +133,7 @@ function Tools({ rc, names }: { rc: RawChat; names: Names }): ReactElement {
       {runs.status === 'failed' && (
         <span className="k-t13 k-m" role="alert">
           The other runs could not be read.{' '}
-          <button type="button" className="k-lk blue" onClick={runs.again}>
+          <button type="button" className="k-lk blue" onClick={again}>
             Try again
           </button>
         </span>
@@ -145,9 +145,9 @@ function Tools({ rc, names }: { rc: RawChat; names: Names }): ReactElement {
 }
 
 function Body({ rc, names }: { rc: RawChat; names: Names }): ReactElement {
-  const { asked, list, pick, call, unkept } = rc
+  const { asked, list, pick, unkept } = rc, { read: call, again } = rc.call, full = call.status === 'ready' ? call.data : null
   const live = pick && 'live' in pick ? pick.live : ''
-  const agent = live || (unkept ? unkept.row?.fn : call.data?.fn) || ''
+  const agent = live || (unkept ? unkept.row?.fn : full?.fn) || ''
   const writing = rc.writing.find((a) => a.name === live)
   const who = callerOf(agent, names)
   const made = list.list?.fns.find((f) => f.fn === agent)
@@ -163,8 +163,8 @@ function Body({ rc, names }: { rc: RawChat; names: Names }): ReactElement {
         </Nothing>
       )
     if (!live && !unkept && call.status === 'loading') return <div className="rc-quiet"><Waiting rows={6} label="Loading the call" /></div>
-    if (!live && !unkept && call.status === 'failed') return <Failed title="This call could not be read" error={call.error} onRetry={call.again} />
-    if (!live && !unkept && !call.data)
+    if (!live && !unkept && call.status === 'failed') return <Failed title="This call could not be read" error={call.error} onRetry={again} />
+    if (!live && !unkept && !full)
       return (
         <Nothing title="This call is not in this run">
           <Button onClick={() => rc.open(null)}>Show the newest one</Button>
@@ -208,7 +208,7 @@ function Body({ rc, names }: { rc: RawChat; names: Names }): ReactElement {
       )
     const over = (title: string, sub: ReactNode, from: Caller): ReactElement => <PaneHead {...head} who={from} title={title} sub={sub} />
     if (unkept) return <UnkeptPane call={unkept.row!} names={names} head={over} />
-    return <CallPane key={call.data!.id} call={call.data!} resume={() => fetchResume(asked.team, asked.run || (list.list?.run ?? ''), call.data!)} names={names} needle={asked.q} head={over} />
+    return <CallPane key={full!.id} call={full!} resume={() => fetchResume(asked.team, asked.run || (list.list?.run ?? ''), full!)} names={names} needle={asked.q} head={over} />
   }
   return (
     <div className={`rc${rc.picked ? ' open' : ''}`}>

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { api } from '../../api/client'
 import { imageTypeOf } from '../../api/catalog'
+import { useHeads } from '../../hooks/useHeads'
 import { pageSlice, usePagedList } from '../../hooks/usePagedList'
 import { baseName, parseTable } from '../../lib/files'
 import type { FileKind } from '../../lib/files'
@@ -74,25 +75,11 @@ export function CodeBody({ text, file = '' }: { text: string; file?: string }): 
   )
 }
 
-const HEADINGS = 'h1, h2, h3, h4, h5, h6'
-
-/** A written page: read as a page or as its Markdown, with an outline once it has two headings. The outline is taken from the headings that were drawn, so
- *  it cannot name one that is not there; an entry scrolls to its heading and puts the keyboard on it. */
+/** A written page: read as a page or as its Markdown, with an outline once it has two headings. */
 export function MarkdownDoc({ text }: { text: string }): ReactElement {
   const [shown, setShown] = useState<'read' | 'markdown'>('read')
   const page = useRef<HTMLDivElement>(null)
-  const [heads, setHeads] = useState<Array<{ level: number; text: string }>>([])
-  useEffect(() => {
-    const found = page.current ? Array.from(page.current.querySelectorAll(HEADINGS)) : []
-    setHeads(found.map((h) => ({ level: Number(h.tagName.slice(1)), text: (h.textContent ?? '').trim() })).filter((h) => h.text))
-  }, [text, shown])
-  const go = (i: number): void => {
-    const el = page.current?.querySelectorAll<HTMLElement>(HEADINGS)[i]
-    if (!el) return
-    el.tabIndex = -1
-    el.scrollIntoView?.({ block: 'start' })
-    el.focus({ preventScroll: true })
-  }
+  const { list: heads, go } = useHeads(page, shown === 'read' ? text : undefined)
   const top = Math.min(...heads.map((h) => h.level))
   return (
     <div className="fb-doc">

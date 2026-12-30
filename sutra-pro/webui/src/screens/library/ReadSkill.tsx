@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef } from 'react'
 import type { ReactElement } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { fetchSkillText } from '../../api/skillDetail'
@@ -11,6 +11,7 @@ import { Select } from '../../components/ui/controls'
 import { useSaid } from '../../components/ui/useSaid'
 import { libraryRoute } from '../../lib/routes'
 import { when } from '../../lib/when'
+import { useHeads } from '../../hooks/useHeads'
 import { useRead } from '../../hooks/useRead'
 import { readRoute, readSkill } from './SkillPanel'
 import { libraryEntry } from './libraryParams'
@@ -35,17 +36,8 @@ export function ReadSkill({ entry }: { entry: LibraryEntry }): ReactElement {
   const title = skillTitle(entry.name)
 
   const article = useRef<HTMLElement>(null)
-  const [heads, setHeads] = useState<string[]>([])
   const body = bodyOf(text ?? '')
-  const find = (): HTMLElement[] => Array.from(article.current?.querySelectorAll<HTMLElement>('.md-doc h1, .md-doc h2, .md-doc h3, .md-doc h4, .md-doc h5, .md-doc h6') ?? [])
-  useEffect(() => setHeads(find().map((h) => (h.textContent ?? '').trim())), [body])
-  const go = (i: number): void => {
-    const h = find()[i]
-    if (!h) return
-    h.tabIndex = -1
-    h.scrollIntoView?.({ block: 'start' })
-    h.focus({ preventScroll: true })
-  }
+  const { list: heads, go } = useHeads(article, body)
   const copy = async (): Promise<void> => {
     try {
       await navigator.clipboard.writeText(text ?? '')
@@ -72,7 +64,7 @@ export function ReadSkill({ entry }: { entry: LibraryEntry }): ReactElement {
               <nav className="k-col lb-lines" aria-label="On this page">
                 {heads.map((h, i) => (
                   <button key={i} type="button" className="k-lk k-t14 k-f2" onClick={() => go(i)}>
-                    {h}
+                    {h.text}
                   </button>
                 ))}
               </nav>

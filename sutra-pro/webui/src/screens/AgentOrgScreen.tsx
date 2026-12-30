@@ -2,11 +2,11 @@ import '../styles/org.css'
 import '../styles/run-side.css'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import { useSearchParams } from 'react-router-dom'
 import { LinkButton } from '../components/ui/Button'
 import { Tabs } from '../components/ui/controls'
 import { Page } from '../components/ui/Page'
 import { Failed, Nothing, Waiting } from '../components/ui/States'
+import { useAddress } from '../hooks/useAddress'
 import { useTeamList } from '../hooks/useTeamList'
 import { isJob } from '../lib/faces'
 import type { OrgView } from '../lib/routes'
@@ -32,21 +32,10 @@ function readAddress(params: URLSearchParams): { view: OrgView; node: string; fo
 /** Everyone who works for you: as circles in circles, as a list, and what changed among them. What is open stands in the address, so Back closes it:
  *  `view=map|list|changes`, `node=` a team (its panel) or one of its five (`web.audit`, that record), `focus=` the group you stand in, `change=` one change. */
 export function AgentOrgScreen(): ReactElement {
-  const [params, setParams] = useSearchParams()
+  const [params, go] = useAddress<'view' | 'node' | 'focus' | 'change'>()
   const { view, node, focus, change } = readAddress(params)
   const org = useOrg(), list = useTeamList(), find = useOrgFind(org.groups)
   const [show, setShow] = useState<Show>('all'), [editing, setEditing] = useState<Editing>(null)
-
-  const go = useCallback(
-    (to: Partial<Record<'view' | 'node' | 'focus' | 'change', string>>, replace = false) =>
-      setParams((was) => {
-        const next = new URLSearchParams(was)
-        for (const [k, v] of Object.entries(to)) if (v) next.set(k, v)
-          else next.delete(k)
-        return next
-      }, { replace }),
-    [setParams],
-  )
 
   /* ---- the column at the right ---- */
   // `focus` with the id of a team opens that team, as an address of the map once did
