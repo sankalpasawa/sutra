@@ -47,7 +47,12 @@
 /* a table whose words stand on the line of the page */
 .st-table { margin: 0 -12px; }
 
+@media (max-width: 1240px) {
+  /* the page keeps its width, and the column at the right lies over it */
+  .k-screen:has(.st-split) > .k-side { position: absolute; inset: 0 0 0 auto; z-index: 10; max-width: 100%; box-shadow: var(--shadow); }
+}
 @media (max-width: 1100px) {
+  .st-two { grid-template-columns: 1fr; }
   .st-index { width: 188px; padding-left: 12px; }
   .st-body { padding: 20px 24px 24px; }
   .st-save { padding: 8px 24px; }
@@ -59,7 +64,6 @@
   .st-index-group + .st-index-group { margin-top: 0; }
   .st-index-head { display: none; }
   .st-nav { flex: none; white-space: nowrap; }
-  .st-two { grid-template-columns: 1fr; }
 }
 @media (max-width: 760px) {
   .st-row { flex-wrap: wrap; gap: 8px 16px; }

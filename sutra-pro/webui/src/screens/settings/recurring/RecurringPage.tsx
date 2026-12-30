@@ -21,7 +21,7 @@ import { oftenWords, recurringHead, runLine, taskWords } from './recurringWords'
 
 const COLS = [
   { name: 'What', width: 'minmax(0,1fr)' },
-  { name: 'Next time', width: '220px' },
+  { name: 'Next time', width: 'minmax(0,220px)' },
   { name: '', width: '132px' },
 ]
 const GONE = 'It is not there any more. The list is read again.'
