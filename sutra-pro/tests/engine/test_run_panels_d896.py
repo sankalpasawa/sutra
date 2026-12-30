@@ -63,10 +63,15 @@ def test_an_unknown_workflow_is_404_and_a_file_outside_the_run_is_not_read(api):
     assert api(files(**{"workflows.json": [out]}), "/api/workflow?id=W-2").json()["lines"] == {}
 
 
+PRICED = {"t": "10:00:05", "who": "priority", "text": "@W-2 Budget check: within limits.", "auto": True}      # a line of the Budget Manager: it answers nobody
+
+
 def test_decisions_are_the_questions_the_team_answered_itself_and_what_the_plan_assumed(api):
     chat = [{"meta": True}, {"id": 2, "t": "10:00:02", "who": "identity", "text": "@Requester Which day starts a week?", "pause": "info"},
             {"id": 3, "t": "10:00:03", "who": "user", "text": "Option 1", "auto": True, "auto_label": "Monday"},
-            {"id": 4, "t": "10:00:04", "who": "identity", "text": "Which colour?", "pause": "info"}, {"id": 5, "t": "10:00:05", "who": "user", "text": "Blue"}]
+            {"id": 4, "t": "10:00:04", "who": "identity", "text": "Which colour?", "pause": "info"}, {**PRICED, "id": 5},
+            {"id": 6, "t": "10:00:06", "who": "user", "text": "Blue"}, {**PRICED, "id": 7}, {"id": 8, "t": "10:00:08", "who": "user", "text": "Add a page", "auto": True},
+            {"id": 9, "t": "10:00:09", "who": "identity", "text": "Send it now?", "pause": "send_approval"}, {**PRICED, "id": 10}]
     plan = {"plan": {"open_facts": [{"fact": "the opening hours", "workflow": "refund rules", "handling": "nine to five"}, {"fact": "the logo", "workflow": "price", "handling": ""}]}}
     got = api(files(**{"chat.jsonl": "".join(json.dumps(x) + "\n" for x in chat), "realization.json": plan}), "/api/decisions").json()["decisions"]
     assert got == [{"id": "answer-3", "kind": "answer", "t": "10:00:03", "text": "Monday", "about": "Which day starts a week?", "workflow": ""},

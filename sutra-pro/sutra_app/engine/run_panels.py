@@ -83,9 +83,10 @@ def decisions(ctx):
     for m in j2._jsonl(d, "chat.jsonl") if d else []:
         if m.get("who") == "identity" and m.get("pause"):
             question = m
-        elif m.get("auto") and question:
-            out.append({"id": f"answer-{m.get('id')}", "kind": "answer", "t": str(m.get("t") or ""), "text": _clip(m.get("auto_label") or m.get("text")),
-                        "about": _clip(re.sub(r"^@\w+\s+", "", str(question.get("text") or ""))), "workflow": ""})
+        elif m.get("who") == "user" and question:      # the mark `auto` stands on lines of other agents too: only the answer in the owner's place counts
+            if m.get("auto"):
+                out.append({"id": f"answer-{m.get('id')}", "kind": "answer", "t": str(m.get("t") or ""), "text": _clip(m.get("auto_label") or m.get("text")),
+                            "about": _clip(re.sub(r"^@\w+\s+", "", str(question.get("text") or ""))), "workflow": ""})
             question = None
     plan = (j2._read(d, "realization.json", {}) or {}).get("plan") if d else None
     names = {w.get("name"): w["id"] for w in reversed(j2._read(d, "workflows.json", []) or []) if isinstance(w, dict) and w.get("id")} if d else {}
