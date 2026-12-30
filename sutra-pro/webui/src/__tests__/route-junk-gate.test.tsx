@@ -114,9 +114,9 @@ const ROUTE_URLS: RouteCase[] = [
   { path: '/logs', heading: 'Every step, and whether it passed.', shows: 'the refund email is drafted', urls: [...INDEX, '/api/ops/info', '/api/atoms/log?after=0&limit=500'] },
   {
     path: '/raw',
-    heading: 'Raw AI chat',
-    shows: /Ask asha for the next step 1/,
-    urls: ['/api/runlist?dept=web-design', '/api/calls?dept=web-design&offset=0&limit=50'],
+    heading: 'Every word between the app and the models.',
+    shows: 'The menu page comes first.',
+    urls: ['/api/runlist?dept=web-design', '/api/calls?dept=web-design&offset=0&limit=50&order=new', '/api/call?dept=web-design&id=2'],
   },
   { path: '/new', heading: 'Name it, and say where its files live.', shows: 'A folder I already have', urls: ['/api/engine/settings'] },
   { path: '/chat/cs_org', shows: 'Yes. I am asking the web team to start on it.', urls: ['/api/chats', '/api/chats/cs_org', '/api/chats/cs_org/messages?after=0&limit=200'] },
