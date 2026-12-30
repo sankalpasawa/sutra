@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { KeyboardEvent, ReactElement } from 'react'
 import { SECTION_NAME_CHARS } from '../../api/sections'
+import { endWaiting } from '../../api/teamActions'
 import { deleteErrorWords, hideTeam } from '../../api/teams'
 import { Confirm } from '../ui/Dialog'
 import { Kbd } from '../ui/controls'
@@ -21,7 +22,8 @@ export function DeleteProject({ team, onClose, onGone }: { team: { id: string; n
       onClose={onClose}
       onYes={() => {
         setBusy(true)
-        void hideTeam(team.id)
+        void endWaiting(team.id)
+          .then(() => hideTeam(team.id))
           .then(
             (hidden) => (hidden ? onGone() : setError('That project could not be deleted.')),
             (err: unknown) => setError(deleteErrorWords(err)),

@@ -245,6 +245,121 @@ describe('nothing ran yet', () => {
   })
 })
 
+describe('a request that was taken', () => {
+  const TASK = 'tsk_0123456789ab', none = (): Response => errorEnvelope(404, 'not_found', 'no such run')
+  const dept = (last_status: string, more: object = {}): object => ({ ...DEPT, session_id: 'cs_27a6fc733411', last_status, last_task_id: TASK, live_task_id: ['starting', 'running'].includes(last_status) ? TASK : null, ...more })
+  const asked = (last_status: string, more: object = {}): RouteTable => ({ ...served(none), 'GET /api/map?dept=web-design': none, 'GET /api/departments/web-design': dept(last_status, more) })
+  afterEach(() => vi.useRealTimers())
+
+  it.each([
+    ['starting', 'Starting', 'Your request is with the team.'],
+    ['running', 'Starting', 'Your request is with the team.'],
+    ['queued', 'Waits', 'It waits for its turn.'],
+    ['blocked', 'Waits', 'It waits for the work before it.'],
+  ])('its task is %s and has written nothing: the page says so, asks for nothing again, and it can be stopped', async (last, word, h1) => {
+    mount('/team/web-design', asked(last))
+    expect(await screen.findByRole('heading', { level: 1, name: h1 })).toBeInTheDocument()
+    expect(screen.getByText(word)).toBeInTheDocument()
+    expect(screen.queryByText('Not started')).toBeNull()
+    expect(screen.queryByText('What should sutra-pulse do first?')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeEnabled()
+    expect(await screen.findByRole('switch', { name: 'Decide for me' })).toBeInTheDocument() // its chat, which holds the words
+  })
+
+  it('what holds it back stands under the sentence', async () => {
+    const spend = { window: 'calendar_month', limit: 25, spent: 25.4, pct: 1.02, level: 'over' }
+    mount('/team/web-design', { ...asked('queued'), 'GET /api/limits': { spend, guard: { on: true, level: 'ok', holding: false, line: '' }, limits: { monthly_usd: 25 } }, 'GET /api/usage/limits': { spend } })
+    expect(await screen.findByRole('heading', { level: 1, name: 'It waits for its turn.' })).toBeInTheDocument()
+    expect(await screen.findByText('New work waits: $25 of $25 are used this month.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open the limits' })).toHaveAttribute('href', expect.stringContaining('/settings?group=usage'))
+  })
+
+  it('it is looked at every two seconds: its turn comes, it begins, and the page goes on with the run', async () => {
+    vi.useFakeTimers()
+    let now = 'queued', record: () => object = none
+    mount('/team/web-design', { ...asked('queued'), 'GET /api/departments/web-design': () => dept(now), [STATE]: () => record() })
+    const h1 = (): string => screen.getByRole('heading', { level: 1 }).textContent ?? ''
+    await act(() => vi.advanceTimersByTimeAsync(100))
+    expect(h1()).toBe('It waits for its turn.')
+    now = 'starting'
+    await act(() => vi.advanceTimersByTimeAsync(2100))
+    expect(h1()).toBe('Your request is with the team.')
+    now = 'running'
+    record = () => ({ ...fixture, status: 'running', step: 1, live: {}, paused: null })
+    await act(() => vi.advanceTimersByTimeAsync(2100))
+    expect(h1()).toBe('Reading your request.')
+    expect(screen.getByText('Working')).toBeInTheDocument()
+  })
+
+  it('a new one over a run that ended leaves that run in sight, without a clock that goes on', async () => {
+    const flows = [{ id: 'W-1', name: 'Part', status: 'done', atoms: 'closed', checks: { passed: 1, run: 1 }, reads: [], files: [], given: [] }]
+    mount('/team/web-design?tab=plan', { ...served(DONE), 'GET /api/departments/web-design': dept('queued'), 'GET /api/map?dept=web-design': { schema: 'map/1', nodes: [], edges: [], groups: [], workflows: flows } })
+    expect(await screen.findByRole('heading', { level: 1, name: 'It waits for its turn.' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: /W1 Part$/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Go on' })).toBeNull()
+  })
+
+  it('one that broke off before it wrote anything leaves its chat beside the box', async () => {
+    mount('/team/web-design', asked('crashed'))
+    expect(await screen.findByRole('heading', { name: 'What should sutra-pulse do first?' })).toBeInTheDocument()
+    expect(await screen.findByRole('switch', { name: 'Decide for me' })).toBeInTheDocument()
+  })
+})
+
+describe('a team that works for a project of several teams', () => {
+  it('leads to that project, and goes on from there', async () => {
+    mount('/team/web-design', {
+      ...served({ ...fixture, status: 'waiting', outcome: 'Stopped: stopped on request', paused: null }), 'GET /api/projects': [{ id: 'prj_0123456789ab', title: 'Cafe site', status: 'failed', teams: 3 }],
+      'GET /api/departments/web-design': { ...DEPT, last_status: 'stopped', last_task_id: 'tsk_0123456789ab', live_task_id: null, project_id: 'prj_0123456789ab' },
+    })
+    expect(await screen.findByRole('link', { name: 'Cafe site' })).toHaveAttribute('href', '/project/prj_0123456789ab')
+    expect(screen.queryByRole('button', { name: 'Go on' })).toBeNull()
+    fireEvent.click(screen.getByRole('link', { name: 'Go on in its project' }))
+    expect(where).toBe('/project/prj_0123456789ab')
+  })
+})
+
+describe('what the page does with its address and its size', () => {
+  it('Back leads to the tab that you came from', async () => {
+    mount('/team/web-design?tab=plan', served(DONE))
+    fireEvent.click((await tabs()).find((t) => t.textContent === 'Files')!)
+    expect(where).toBe('/team/web-design?tab=files')
+    act(() => go(-1 as unknown as string))
+    expect(where).toBe('/team/web-design?tab=plan')
+  })
+
+  it('in a small window a run that waits for you leads to its question', async () => {
+    const was = window.matchMedia
+    window.matchMedia = ((query: string) => ({ matches: !query.includes('1180'), media: query, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia
+    try {
+      mount('/team/web-design?tab=plan', served({ ...fixture, status: 'waiting', outcome: 'Paused', paused: { kind: 'fact', msg: '7', questions: [{ question: 'Which colours?', options: [] }] } }))
+      fireEvent.click(await screen.findByRole('button', { name: 'Answer' }))
+      expect(where).toBe('/team/web-design?tab=plan&side=chat')
+      expect(screen.queryByRole('button', { name: 'Answer' })).toBeNull()
+    } finally {
+      window.matchMedia = was
+    }
+  })
+
+  it('a screen reader hears that the run asks something or is ready, once, and not every step of a builder', async () => {
+    vi.useFakeTimers()
+    const at = (live: object, more: object = {}): object => ({ ...fixture, status: 'running', step: 6, paused: null, outcome: '', live, ...more })
+    let state = at({ 'W-1': { call: 1, since: 1, step: 6, tool: 'Writing a.ts', tools: 1 } })
+    mount('/team/web-design?tab=plan', { ...served(DONE), [STATE]: () => state, 'GET /api/state?dept=web-design&since=6': () => ({ ...state, chat: [] }) })
+    await act(() => vi.advanceTimersByTimeAsync(100))
+    const heard = (): string => document.querySelector('.run-hl [role="status"]')!.textContent ?? ''
+    expect(heard()).toBe('')
+    state = at({})
+    await act(() => vi.advanceTimersByTimeAsync(2100))
+    expect(heard()).toBe('')
+    state = at({}, { status: 'waiting', outcome: 'Done' })
+    await act(() => vi.advanceTimersByTimeAsync(2100))
+    expect(heard()).toBe('sutra-pulse is ready.')
+    vi.useRealTimers()
+  })
+})
+
 describe('a project that is not there', () => {
   it('says so, leads to all projects, and reads no run', async () => {
     mount('/team/ghost', { 'GET /api/departments/ghost': () => errorEnvelope(404, 'not_found', 'No such team') })

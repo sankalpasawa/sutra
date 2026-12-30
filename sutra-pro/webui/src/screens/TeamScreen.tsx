@@ -3,12 +3,14 @@ import type { ReactElement, ReactNode } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import type { DepartmentWire } from '../api/orgTeams'
 import type { DraftSeed } from '../components/chat/Composer'
+import { useSilence } from '../api/reach'
+import type { RunMap } from '../api/runMap'
 import { mapTeamState } from '../api/teamRun'
 import { ArchivedBanner } from '../components/ArchivedBanner'
 import { LinkButton } from '../components/ui/Button'
 import { Failed, Nothing, Waiting } from '../components/ui/States'
 import { useArchivedBanner } from '../hooks/useArchivedBanner'
-import { useArtifacts, useRunMap, useTeamDept, useTeamRun, useWorked } from '../hooks/useTeamRun'
+import { HEARTBEAT_RUNNING_MS, useArtifacts, useRunMap, useTeamDept, useTeamRun, useWorked } from '../hooks/useTeamRun'
 import { teamRoute } from '../lib/routes'
 import { RunContext } from './team/RunContext'
 import type { Run, RunTab, RunView } from './team/RunContext'
@@ -25,9 +27,10 @@ import { StopNote } from './team/run/StopNote'
 import { Strip, useMinute } from './team/run/Strip'
 import { readView, writeView } from './team/run/address'
 import { goesOn, handsOf } from './team/run/hands'
-import { isReady, settled } from './team/phase'
+import { comesOf, comingWords, isOpen, isReady, isRunning, settled } from './team/phase'
 import { isSend, standingOf } from './team/run/standing'
 import { useWide } from './team/run/useWide'
+import { StartWaits } from './start/StartWaits'
 import { RunSide } from './team/side/RunSide'
 import { useTeamAsks } from './team/useTeamAsks'
 import '../styles/run.css'
@@ -60,26 +63,43 @@ export function TeamScreen(): ReactElement {
 const Whole = ({ children }: { children: ReactNode }): ReactElement => <div className="run-whole">{children}</div>
 
 const NOTHING = mapTeamState({})
+/** A request that was taken and has written nothing yet: a run in its first second, with nothing planned. */
+const BEGINS = mapTeamState({ status: 'running' })
+const NO_PLAN: RunMap = { run: '', live: true, state: '', stateStatus: '', checks: { passed: 0, run: 0 }, workflows: [], nodes: [], edges: [], groups: [], notRecorded: [] }
+/** The newest work ended and left no record that could say so: its chat does. */
+const BROKE = ['stopped', 'crashed', 'cancelled']
 
 function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWire; onDept: () => void }): ReactElement {
   const [params, setParams] = useSearchParams()
   const run = params.get('run') || undefined
   const archived = useArchivedBanner()
-  const { read, reload, expect, coming } = useTeamRun(deptId, run)
+  const { read, reload, expect, coming } = useTeamRun(deptId, run, !run && isOpen(dept))
   const asks = useTeamAsks(deptId)
   const wide = useWide()
   const [words, setHeadline] = useState<{ h1: string; sub: string } | null>(null)
 
-  const ready = read.status === 'ready'
-  const state = useMemo(() => (ready ? settled(read.state, dept) : NOTHING), [ready, read, dept])
+  const ready = read.status === 'ready', works = ready && isRunning(read.state)
+  const recorded = ready && (read.chat.length > 0 || read.state.saved !== '' || works)
+  const comes = run || works || read.status === 'loading' ? null : comesOf(dept, recorded), fresh = comes !== null && !recorded
+  const state = useMemo(() => (fresh ? BEGINS : ready ? settled(read.state, dept) : NOTHING), [fresh, ready, read, dept])
   const chat = useMemo(() => (ready ? read.chat : []), [ready, read])
-  const stamp = ready ? `${state.runId}|${state.total}|${state.status}|${state.versions}|${state.calls.length}|${state.live.map((l) => l.key).join()}` : ''
-  const { map, error, reload: readMap } = useRunMap(deptId, run, stamp)
+  const stamp = recorded ? `${state.runId}|${state.total}|${state.status}|${state.versions}|${state.calls.length}|${state.live.map((l) => l.key).join()}` : ''
+  const drawn = useRunMap(deptId, run, stamp), readMap = drawn.reload
+  // from the first second of a run on its circle stays where it is while the plan is read for the first time
+  const began = useRef(false)
+  if (fresh) began.current = true
+  const map = fresh || (began.current && works && !drawn.map && !drawn.error) ? NO_PLAN : drawn.map, error = fresh ? '' : drawn.error
   const { list: made } = useArtifacts(deptId, run, stamp)
   // the project's own row says which task can go on, and how the last one ended: it changes with the run
   useEffect(() => {
     if (state.status) onDept()
   }, [state.status, state.outcome, onDept])
+  // until the request that was taken begins, only that row says how it stands
+  useEffect(() => {
+    if (comes === null) return
+    const beat = setInterval(onDept, HEARTBEAT_RUNNING_MS)
+    return () => clearInterval(beat)
+  }, [comes, onDept])
 
   const name = dept.name || deptId
   const nest = useMemo(() => {
@@ -90,8 +110,9 @@ function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWi
   const hands = useMemo(() => handsOf(state), [state])
   const standing = useMemo(() => {
     const s = standingOf({ state, chat, asks: asks.items, dept, name, nest, hands })
-    return coming && s.kind !== 'working' ? { ...s, kind: 'working' as const, badge: 'wait' as const, word: 'Starting', h1: 'It goes on from where it stopped.', sub: 'The first builder is on its way.' } : s
-  }, [state, chat, asks.items, dept, name, nest, hands, coming])
+    const words = coming && comes !== 'turn' && s.kind !== 'working' ? { word: 'Starting', h1: 'It goes on from where it stopped.', sub: 'The first builder is on its way.' } : comes && comingWords(comes, dept, recorded)
+    return words ? { ...s, ...words, kind: 'working' as const, badge: 'wait' as const } : s
+  }, [state, chat, asks.items, dept, name, nest, hands, coming, comes, recorded])
 
   const hasResult = isReady(state) || isSend(state)
   // a run that stopped after its work was judged: what it came to can be read, though it is not what the run opens on
@@ -110,7 +131,7 @@ function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWi
         const place = around(now, enter(now, now.root, view.at), to.of)
         next.at = place === now.root ? '' : place.id
       }
-      setParams((prev) => writeView(prev, next, wide), { replace: next.at === view.at })
+      setParams((prev) => writeView(prev, next, wide), { replace: next.at === view.at && next.tab === view.tab })
     },
     [view, wide, setParams],
   )
@@ -128,8 +149,8 @@ function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWi
     onDept()
   }, [reload, readMap, onDept])
 
-  const working = standing.kind === 'working'
-  const worked = useWorked(deptId, state.runId, standing.kind, working, useMinute(working))
+  const silent = useSilence() !== 0
+  const worked = useWorked(deptId, state.runId, standing.kind, works, useMinute(works && !silent))
   const value = useMemo(
     (): Run => ({ deptId, name, dept, run, state, chat, asks, archived: archived.archived, map, mapError: error, nest, hands, standing, made, view, go, setHeadline, ask, asked, reload: again, expect }),
     [deptId, name, dept, run, state, chat, asks, archived.archived, map, error, nest, hands, standing, made, view, go, ask, asked, again, expect],
@@ -150,7 +171,7 @@ function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWi
         </Nothing>
       </Whole>
     )
-  const begun = ready && (chat.length > 0 || state.saved !== '')
+  const begun = recorded || fresh
   const strip = view.tab !== 'result' && begun
   return (
     <RunContext.Provider value={value}>
@@ -161,17 +182,18 @@ function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWi
           {begun ? (
             <>
               <Headline standing={standing} words={view.tab === 'map' || view.tab === 'result' ? words : null} usd={state.usd} worked={worked} since={goesOn(chat)} />
+              {comes === 'turn' && <StartWaits asking={false} />}
               {(view.tab !== 'map' || !nest || enter(nest, nest.root, view.at) !== nest.root) && <StopNote />}
               <div className="run-body" data-tab={view.tab}>
-                {view.tab === 'result' ? <ResultView /> : view.tab === 'page' ? <PageView /> : view.tab === 'plan' ? <PlanView /> : view.tab === 'files' ? <FilesView /> : <MapView />}
+                {fresh ? <MapView /> : view.tab === 'result' ? <ResultView /> : view.tab === 'page' ? <PageView /> : view.tab === 'plan' ? <PlanView /> : view.tab === 'files' ? <FilesView /> : <MapView />}
               </div>
-              {strip && <Strip live={working} />}
+              {strip && <Strip live={works || fresh} />}
             </>
           ) : (
             <Idle />
           )}
         </section>
-        {(begun || params.has('side')) && <RunSide />}
+        {(begun || params.has('side') || BROKE.includes(dept.last_status ?? '')) && <RunSide />}
       </div>
     </RunContext.Provider>
   )

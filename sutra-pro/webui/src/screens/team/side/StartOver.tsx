@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { fetchChatTail } from '../../../api/chat'
 import type { ChatMessageFull } from '../../../api/chat'
-import { actionRefusal, resetTeam } from '../../../api/teamActions'
+import { actionRefusal, endWaiting, resetTeam } from '../../../api/teamActions'
 import { IconButton } from '../../../components/ui/Button'
 import { Confirm } from '../../../components/ui/Dialog'
 import { Icon } from '../../../components/ui/Icon'
@@ -62,7 +62,10 @@ export function StartOver({ onClose }: { onClose: () => void }): ReactElement {
       const all = read.status === 'loading' ? await coming.current.catch(() => null) : came
       if (!all) return
       try {
-        if (!gone.current) await resetTeam(deptId)
+        if (!gone.current) {
+          await endWaiting(deptId)
+          await resetTeam(deptId)
+        }
       } catch (err) {
         return setError(actionRefusal('reset', err))
       }

@@ -2,6 +2,7 @@
  *  (same-origin; the server's CSP allows connect-src 'self'). Session ids stay
  *  opaque — never parsed or constructed here. */
 import { readBoot } from '../boot'
+import { answered, unanswered } from './reach'
 import { healToken, isDeadToken } from './tabHeal'
 
 export class ApiError extends Error {
@@ -51,9 +52,17 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     if (init.body != null && !headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json')
     }
-    return fetch(path, { ...init, headers }).catch((err: unknown) => {
-      throw err instanceof TypeError ? new TypeError(SILENT) : err
-    })
+    return fetch(path, { ...init, headers }).then(
+      (res) => {
+        answered()
+        return res
+      },
+      (err: unknown) => {
+        if (!(err instanceof TypeError)) throw err // the page itself gave the request up
+        unanswered()
+        throw new TypeError(SILENT)
+      },
+    )
   }
   let res = await attempt()
   if (!res.ok) {

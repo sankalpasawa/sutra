@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom'
 import { Notices } from './Notices'
 import { SendingToast } from './SendingToast'
 import { Sidebar } from './Sidebar'
+import { Silence } from './Silence'
 import { CliSetupGate } from '../setup/CliSetupGate'
 import { AnimatedOutlet } from '../../motion/AnimatedOutlet'
 
@@ -25,6 +26,7 @@ export function StandardLayout(): ReactElement {
       <CliSetupGate />
       <Notices />
       <SendingToast />
+      <Silence />
     </div>
   )
 }

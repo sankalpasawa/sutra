@@ -29,7 +29,7 @@ afterEach(() => {
 const writes = () => h!.calls().filter((c) => c.method !== 'GET')
 const DEPT = { id: TEAM, name: 'sutra-pulse', live_task_id: TASK }
 /** A model can answer and programs have a safe room to run in: nothing stands in the way of new work. */
-const OPEN_GATES = { 'GET /api/connectors/setup': { ready: true, providers: {} }, 'GET /api/engine/sandbox': SANDBOX_MAC } as unknown as RouteTable
+const OPEN_GATES = { 'GET /api/connectors/setup': { ready: true, providers: {} }, 'GET /api/engine/sandbox': SANDBOX_MAC, 'GET /api/departments/web-design': { ...DEPT, live_task_id: null, last_status: 'stopped' } } as unknown as RouteTable
 
 describe('Decide for me', () => {
   const SETTINGS = 'POST /api/settings?dept=web-design'
@@ -123,6 +123,16 @@ describe('Stop', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('That run has already ended.')
   })
 
+  it('a request that waits for its turn is taken back: the newest task is stopped, and the words say that nothing has begun', async () => {
+    const LINE = { live_task_id: null, last_status: 'queued', last_task_id: TASK }
+    net({ 'GET /api/departments/web-design': { ...DEPT, ...LINE }, [STOP]: { id: TASK } })
+    mountRun(<StopRun />, { state: { status: 'waiting' }, dept: LINE })
+    const dialog = await open()
+    expect(dialog).toHaveTextContent('The team has not begun. Your request stays in the chat.')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Stop' }))
+    await waitFor(() => expect(writes()).toEqual([{ method: 'POST', url: `/api/tasks/${TASK}/stop`, body: {} }]))
+  })
+
   it('is there only while the run of now is at work', () => {
     net()
     const page = mountRun(<StopRun />, { state: { status: 'waiting' } })
@@ -163,6 +173,12 @@ describe('Go on from where it stopped (D699)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Go on' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('That run cannot be continued: it did not stop, or it is part of a plan.')
     expect(page.expect).not.toHaveBeenCalled()
+  })
+
+  it('a step of a project of several teams cannot: the server refuses it', () => {
+    net()
+    mountRun(<GoOn />, { state: { status: 'waiting' }, dept: { ...STOPPED, project_id: 'prj_0123456789ab' } })
+    expect(screen.queryByRole('button')).toBeNull()
   })
 
   it('a team at work, one whose last run finished well, and a saved run cannot', () => {
@@ -233,6 +249,13 @@ describe('Start over', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('The files that came with it could not be read. Without them the team begins with the words alone.')
     fireEvent.click(within(dialog).getByRole('button', { name: 'Try again' }))
     expect(await within(dialog).findByText('plan.md')).toBeInTheDocument()
+  })
+
+  it('ends a run that waits for your answer before it clears it', async () => {
+    net({ ...OPEN_GATES, 'GET /api/departments/web-design': { ...DEPT, last_status: 'waiting_user', last_task_id: TASK }, [`POST /api/tasks/${TASK}/stop`]: { id: TASK }, [RESET]: { ok: true }, [SAY]: { ok: true } })
+    const { dialog } = open()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Start over' }))
+    await waitFor(() => expect(writes().map((c) => c.url)).toEqual([`/api/tasks/${TASK}/stop`, '/api/reset?dept=web-design', '/api/say?dept=web-design']))
   })
 
   it.each([[7.123456, 7.12], [0.004, 1]])('a budget of %s goes along as %s: whole cents, and at least the least that the server takes', async (limit, sent) => {

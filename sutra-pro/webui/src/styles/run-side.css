@@ -90,7 +90,7 @@ p + .rs-cards { margin-top: 10px; }
 
 /* no room for two columns: what is open lies over the page */
 @media (max-width: 1179px) {
-  .rs:not(:has(> .chat-strip)) { position: absolute; inset: 0 0 0 auto; z-index: 10; width: min(var(--chat-w), 100%); box-shadow: var(--shadow); }
+  .rs:not(:has(> .chat-strip)) { position: absolute; inset: var(--bar-h) 0 0 auto; z-index: 10; width: min(var(--chat-w), 100%); box-shadow: var(--shadow); }
   .rs:not(:has(> .chat-strip)) > .k-side { width: 100%; }
 }
 @media (max-width: 1100px) {

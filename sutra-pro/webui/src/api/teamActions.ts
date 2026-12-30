@@ -9,6 +9,8 @@
  *  None of these starts a run or a model call, but each changes a live team: they are wired here and reached only by the owner's
  *  click in the served app. Tests stub `fetch`; nothing here is ever called against a live server by a test. */
 import { ApiError, api } from './client'
+import type { DepartmentWire } from './orgTeams'
+import { fetchDepartment } from './teamRun'
 
 const enc = encodeURIComponent
 
@@ -33,11 +35,28 @@ export async function stopTask(taskId: string): Promise<void> {
   await api.post(`/api/tasks/${taskId}/stop`, {})
 }
 
+/** Still to begin: it stands in line, or the work before it is not done. */
+export const inLine = ({ live_task_id, last_status }: Pick<DepartmentWire, 'live_task_id' | 'last_status'>): boolean => !live_task_id && (last_status === 'queued' || last_status === 'blocked')
+
+/** The task that Stop ends: the one at work or waiting for you, else the newest while it is still to begin. A step of a project of several teams that has not
+ *  begun is that project's own; null when there is nothing to end. */
+export function stoppableTask(dept: Pick<DepartmentWire, 'live_task_id' | 'last_status' | 'last_task_id' | 'project_id'>): string | null {
+  const id = dept.live_task_id || (inLine(dept) && !dept.project_id ? dept.last_task_id : null)
+  return isTaskId(id) ? id : null
+}
+
+/** Before a project is deleted or starts over: ends its work when that stands still, waiting for your answer or for its turn. What is at work goes on, and
+ *  the server then refuses what comes after this; so it does when the work could not be ended. */
+export async function endWaiting(deptId: string): Promise<void> {
+  const dept = await fetchDepartment(deptId).catch(() => null), id = dept && stoppableTask(dept)
+  if (id && (dept.last_status === 'waiting_user' || inLine(dept))) await stopTask(id).catch(() => undefined)
+}
+
 /** D699: the task "Continue from where it stopped" continues: the team's newest task, when it stopped, crashed or ended with items open and
- *  nothing runs now; null otherwise. */
-export function continuableTask(dept: { live_task_id?: string | null; last_status?: string | null; last_task_id?: string | null }): string | null {
+ *  nothing runs now; null otherwise. A step of a project of several teams goes on from that project, never by hand (the server refuses it). */
+export function continuableTask(dept: Pick<DepartmentWire, 'live_task_id' | 'last_status' | 'last_task_id' | 'project_id'>): string | null {
   const ended = ['stopped', 'crashed', 'done_with_open_items'].includes(dept.last_status ?? '')
-  return ended && !dept.live_task_id && isTaskId(dept.last_task_id) ? dept.last_task_id : null
+  return ended && !dept.live_task_id && !dept.project_id && isTaskId(dept.last_task_id) ? dept.last_task_id : null
 }
 
 /** D699: continue a stopped task from where it stopped, its work kept (a new attempt seeded from its run). The owner's click only. */

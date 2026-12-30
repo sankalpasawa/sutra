@@ -9,8 +9,10 @@ import {
   fileHref,
   mapArtifacts,
   mapStateRead,
+  mapTeamState,
 } from '../api/teamRun'
-import { COALESCE_MS, HEARTBEAT_IDLE_MS, HEARTBEAT_RUNNING_MS, useTeamDept, useTeamRun } from '../hooks/useTeamRun'
+import { COALESCE_MS, HEARTBEAT_IDLE_MS, HEARTBEAT_RUNNING_MS, useRunMap, useTeamDept, useTeamRun } from '../hooks/useTeamRun'
+import { stampOf } from '../screens/team/side/words'
 
 let h: Harness | null = null
 beforeEach(() => vi.useFakeTimers())
@@ -190,6 +192,77 @@ describe('useTeamRun: the cadence', () => {
     const b = renderHook(() => useTeamRun('web-design'))
     await flush()
     expect(b.result.current.read).toEqual({ status: 'error', message: 'It broke' })
+  })
+})
+
+describe('a run that was told to go on', () => {
+  const asks = (question: string): object => ({ ...fixture, status: 'waiting', outcome: 'Paused: a question', paused: { kind: 'fact', msg: '7', questions: [{ question, options: [] }] } })
+  async function answered(): Promise<{ coming: () => boolean; now: (state: object) => Promise<void> }> {
+    let state = asks('Which colours?')
+    h = routeFetch({ 'GET /api/state?dept=web-design&since=0': () => state, 'GET /api/state?dept=web-design&since=6': () => ({ ...state, chat: [] }) })
+    const { result } = renderHook(() => useTeamRun('web-design'))
+    await flush()
+    act(() => result.current.expect())
+    await flush()
+    return {
+      coming: () => result.current.coming,
+      now: async (next) => {
+        state = next
+        await flush(HEARTBEAT_RUNNING_MS)
+      },
+    }
+  }
+
+  it('the question that was just answered may stand in the record for a moment: that is no news', async () => {
+    const run = await answered()
+    expect(run.coming()).toBe(true)
+    await run.now(asks('Which colours?'))
+    expect(run.coming()).toBe(true)
+    await run.now({ ...fixture, status: 'running', paused: null, outcome: '' })
+    expect(run.coming()).toBe(false)
+  })
+
+  it('it stops waiting for the run when the same question stands there for 15 seconds, or another one comes', async () => {
+    const run = await answered()
+    for (let s = 0; s < 14; s += 2) await run.now(asks('Which colours?'))
+    expect(run.coming()).toBe(true)
+    await run.now(asks('Which colours?'))
+    expect(run.coming()).toBe(false)
+    h!.restore()
+    const other = await answered()
+    await other.now(asks('How many pages?'))
+    expect(other.coming()).toBe(false)
+  })
+
+  it('an answer that ended the run ends the waiting too', async () => {
+    const run = await answered()
+    await run.now({ ...fixture, status: 'waiting', paused: null, outcome: 'Done' })
+    expect(run.coming()).toBe(false)
+  })
+})
+
+describe('what is read again when the run moves', () => {
+  it('a map that takes longer than the next change is used when it comes, and then asked for once more', async () => {
+    const answer: Array<() => void> = []
+    const map = (n: number): object => ({ schema: 'map/1', nodes: [], edges: [], groups: [], workflows: Array.from({ length: n }, (_, i) => ({ id: `W-${i + 1}`, name: 'x', status: 'done' })) })
+    h = routeFetch({ 'GET /api/map?dept=web-design': () => new Promise<object>((done) => answer.push(() => done(map(answer.length)))) })
+    const { result, rerender } = renderHook(({ key }) => useRunMap('web-design', undefined, key), { initialProps: { key: 'a' } })
+    for (const key of ['b', 'c', 'd']) rerender({ key })
+    expect(h.calls()).toHaveLength(1)
+    await act(async () => answer[0]!())
+    expect(result.current.map?.workflows).toHaveLength(1)
+    expect(h.calls()).toHaveLength(2)
+    await act(async () => answer[1]!())
+    expect(result.current.map?.workflows).toHaveLength(2)
+    expect(h.calls()).toHaveLength(2)
+  })
+
+  it('a builder who goes from reading to writing moves nothing; a call that ended does', () => {
+    const state = (over: object): ReturnType<typeof mapTeamState> => mapTeamState({ ...fixture, live: { 'W-1': { call: 1, since: 1, step: 6, tool: 'Reading a.ts', tools: 1 } }, ...over })
+    const at = stampOf(state({}))
+    expect(stampOf(state({ live: { 'W-1': { call: 1, since: 1, step: 6, tool: 'Writing b.ts', tools: 2 } } }))).toBe(at)
+    expect(stampOf(state({ live: {} }))).not.toBe(at)
+    expect(stampOf(state({ total: 99 }))).not.toBe(at)
   })
 })
 

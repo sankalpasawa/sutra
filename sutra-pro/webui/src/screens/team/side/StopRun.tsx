@@ -1,31 +1,44 @@
 import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
-import { actionRefusal, isTaskId, stopTask } from '../../../api/teamActions'
+import { actionRefusal, stopTask, stoppableTask } from '../../../api/teamActions'
 import { fetchDepartment } from '../../../api/teamRun'
 import { Button } from '../../../components/ui/Button'
 import { Confirm } from '../../../components/ui/Dialog'
 import { useRun } from '../RunContext'
+import { comesOf } from '../phase'
 import { several } from './words'
 
 const NOTHING_TO_STOP = 'There is no work to stop any more.'
 
-/** The Stop button of a run at work, with its question. The task to stop is read again when it is pressed, because a new run may have begun since the page
- *  read the project. */
+/** The Stop button of a run at work, or of a request that is still to begin. */
 export function StopRun(): ReactElement | null {
-  const { deptId, run, state, nest, archived, reload } = useRun()
+  const { dept, run, state, archived } = useRun()
   const [asking, setAsking] = useState(false)
-  const [busy, setBusy] = useState(false)
   const [stopping, setStopping] = useState(false)
-  const [error, setError] = useState('')
-  const working = state.status === 'running'
+  const on = state.status === 'running' || (comesOf(dept, true) !== null && stoppableTask(dept) !== null)
   useEffect(() => {
-    if (!working) setStopping(false)
-  }, [working])
-  if (run !== undefined || archived || !working) return null
+    if (!on) setStopping(false)
+  }, [on])
+  if (run !== undefined || archived || !on) return null
+  return (
+    <>
+      <Button look="ghost" icon="stop" disabled={stopping} onClick={() => setAsking(true)}>
+        {stopping ? 'Stopping…' : 'Stop'}
+      </Button>
+      {asking && <StopQuestion onClose={() => setAsking(false)} onStopped={() => setStopping(true)} />}
+    </>
+  )
+}
 
+/** "Stop the work?", for a run at work and for one that waits for you. The task to stop is read again when it is pressed, because a new run may have begun
+ *  since the page read the project. */
+export function StopQuestion({ onClose, onStopped }: { onClose: () => void; onStopped?: () => void }): ReactElement {
+  const { deptId, dept, state, nest, reload } = useRun()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
   const crew = state.live.filter((l) => /^W-/.test(l.key)).length
   const built = nest?.root.done ?? 0
-  const text = [
+  const text = comesOf(dept, state.runId !== '') !== null ? 'The team has not begun. Your request stays in the chat.' : [
     crew > 1 ? `The ${crew} builders stop where they are.` : 'The team stops where it is.',
     built > 0 ? `The ${several(built, 'workflow')} that ${built === 1 ? 'is' : 'are'} built ${built === 1 ? 'stays' : 'stay'}.` : '',
     'You can go on from here at any time.',
@@ -37,11 +50,11 @@ export function StopRun(): ReactElement | null {
     setBusy(true)
     setError('')
     try {
-      const id = (await fetchDepartment(deptId)).live_task_id
-      if (!isTaskId(id)) return setError(NOTHING_TO_STOP)
+      const id = stoppableTask(await fetchDepartment(deptId))
+      if (!id) return setError(NOTHING_TO_STOP)
       await stopTask(id)
-      setAsking(false)
-      setStopping(true)
+      onStopped?.()
+      onClose()
       reload()
     } catch (err) {
       setError(actionRefusal('stop', err))
@@ -50,26 +63,5 @@ export function StopRun(): ReactElement | null {
     }
   }
 
-  return (
-    <>
-      <Button look="ghost" icon="stop" disabled={stopping} onClick={() => setAsking(true)}>
-        {stopping ? 'Stopping…' : 'Stop'}
-      </Button>
-      {asking && (
-        <Confirm
-          title="Stop the work?"
-          text={text}
-          yes="Stop"
-          no="Let it go on"
-          busy={busy}
-          error={error}
-          onYes={() => void stop()}
-          onClose={() => {
-            setAsking(false)
-            setError('')
-          }}
-        />
-      )}
-    </>
-  )
+  return <Confirm title="Stop the work?" text={text} yes="Stop" no="Let it go on" busy={busy} error={error} onYes={() => void stop()} onClose={onClose} />
 }

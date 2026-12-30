@@ -5,7 +5,7 @@ import { RunMenu } from '../screens/team/side/RunMenu'
 import { sectionsStore } from '../hooks/useSections'
 import { errorEnvelope, routeFetch } from '../test/liveHarness'
 import type { Harness, RouteTable } from '../test/liveHarness'
-import { TEAM, file, flow, mountRun, said } from '../test/runKit'
+import { TASK, TEAM, ask, file, flow, mountRun, said } from '../test/runKit'
 import type { Given, Mounted } from '../test/runKit'
 
 const SECTIONS = { version: 2, sections: [{ id: 'sec_hr0001', name: 'People', teams: [], collapsed: false, archived: false }], archived_teams: [] }
@@ -223,8 +223,27 @@ describe('sections, the archive, and what is lost', () => {
     expect(writes()).toEqual([])
   })
 
+  const WAITS: Given = { state: { status: 'waiting', outcome: 'Paused' }, chat: [said(1, 'user', 'Build a page')], asks: [ask()] }
+  const waiting = { 'GET /api/departments/web-design': { id: TEAM, name: 'sutra-pulse', last_status: 'waiting_user', last_task_id: TASK, live_task_id: TASK }, [`POST /api/tasks/${TASK}/stop`]: { id: TASK } }
+
+  it('a run that waits for your answer can be stopped from here, since its bar has no Stop', async () => {
+    const { menu } = await open(WAITS, waiting)
+    fireEvent.click(item(menu, 'Stop the work'))
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Stop the work?' })).getByRole('button', { name: 'Stop' }))
+    await waitFor(() => expect(writes()).toEqual([{ method: 'POST', url: `/api/tasks/${TASK}/stop`, body: {} }]))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('Delete ends a run that waits for your answer, and then hides the project', async () => {
+    const { menu, page } = await open(WAITS, { ...waiting, 'DELETE /api/teams/web-design': { hidden: true } })
+    fireEvent.click(item(menu, 'Delete…'))
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }))
+    await waitFor(() => expect(page.path()).toBe('/'))
+    expect(writes().map((c) => `${c.method} ${c.url}`)).toEqual([`POST /api/tasks/${TASK}/stop`, 'DELETE /api/teams/web-design'])
+  })
+
   it('Delete hides the project and leaves its page', async () => {
-    const { menu, page } = await open(FINISHED, { 'DELETE /api/teams/web-design': { hidden: true } })
+    const { menu, page } = await open(FINISHED, { 'GET /api/departments/web-design': { id: TEAM, last_status: 'done', last_task_id: TASK }, 'DELETE /api/teams/web-design': { hidden: true } })
     fireEvent.click(item(menu, 'Delete…'))
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(page.path()).toBe('/'))

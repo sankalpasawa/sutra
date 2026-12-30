@@ -7,6 +7,8 @@ import { useRun } from '../RunContext'
 export interface GoOn {
   /** The run can go on from where it stopped, and you may say so. */
   can: boolean
+  /** It stopped as a part of a project of several teams, and goes on from there: that project; '' for any other run. */
+  project: string
   busy: boolean
   /** Why it did not, in plain words. */
   refused: string
@@ -35,5 +37,6 @@ export function useGoOn(): GoOn {
       setBusy(false)
     }
   }
-  return { can: task !== null, busy, refused, start: () => void (task && !busy && go(task)), gate }
+  const project = !run && !archived && ['stopped', 'crashed'].includes(dept.last_status ?? '') ? (dept.project_id ?? '') : ''
+  return { can: task !== null, project, busy, refused, start: () => void (task && !busy && go(task)), gate }
 }

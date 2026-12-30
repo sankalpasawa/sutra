@@ -31,6 +31,8 @@ export async function mountSidebar({ doc = START, rows = TEAMS, plans = [], at =
   const server = { rows: rows.map((r) => ({ ...r })) }
   const h = routeFetch({
     'GET /api/departments': () => server.rows,
+    // and one is read again before it is deleted
+    ...Object.fromEntries(rows.map((r) => [`GET /api/departments/${r.id}`, r])),
     'GET /api/needs-you': [],
     'GET /api/projects': plans,
     'GET /api/sections': () => kept,

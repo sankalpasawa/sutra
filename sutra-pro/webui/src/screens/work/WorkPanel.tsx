@@ -78,7 +78,7 @@ function Task({ item, tags, onSaveTags, onStarted }: Tools & { item: WorkItem })
               Open it
             </LinkButton>
           )}
-          {item.state === 'live' && <Stop item={item} onStopped={onStarted} />}
+          {(item.state === 'live' || item.state === 'ask') && <Stop item={item} onStopped={onStarted} />}
           {item.state === 'stopped' && <GoOn item={item} onStarted={onStarted} />}
           {item.dept && (item.state === 'done' || item.state === 'stopped') && (
             <Button icon="redo" on={again} aria-expanded={again} onClick={() => setAgain(!again)}>

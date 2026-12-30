@@ -2,6 +2,7 @@
 import { questionBody } from '../../api/attention'
 import type { NeedsYouItem } from '../../api/attention'
 import type { DepartmentWire } from '../../api/orgTeams'
+import { inLine } from '../../api/teamActions'
 import { WAITING_WORD } from '../../api/teamRun'
 import type { ChatRow, TeamState } from '../../api/teamRun'
 
@@ -10,6 +11,24 @@ export { WAITING_WORD }
 export const isReady = (s: TeamState): boolean => /^Done/.test(s.outcome) && !s.paused && s.status !== 'running'
 export const isFailed = (s: TeamState): boolean => !!s.error || (!s.paused && /^(Crashed|Stopped)/.test(s.outcome))
 export const isRunning = (s: TeamState): boolean => s.status === 'running'
+
+/** A request that the server took and whose run has written nothing yet: `turn` while it stands in line, `start` while its program begins. `recorded`: there is
+ *  a run to look at, which can be the one before. */
+export type Comes = 'turn' | 'start'
+export function comesOf(dept: Pick<DepartmentWire, 'last_status' | 'live_task_id'>, recorded: boolean): Comes | null {
+  if (inLine(dept)) return 'turn'
+  return dept.last_status === 'starting' || (dept.last_status === 'running' && !recorded) ? 'start' : null
+}
+
+/** Its newest work was asked for and has not ended: its record can change at any moment. */
+export const isOpen = (dept: Pick<DepartmentWire, 'last_status' | 'live_task_id'>): boolean => inLine(dept) || dept.last_status === 'starting' || dept.last_status === 'running'
+
+/** The words over such a request. */
+export function comingWords(comes: Comes, dept: Pick<DepartmentWire, 'last_status' | 'project_id'>, again: boolean): { word: string; h1: string; sub: string } {
+  if (comes === 'start') return again ? { word: 'Starting', h1: 'The team starts.', sub: 'It takes a few seconds.' } : { word: 'Starting', h1: 'Your request is with the team.', sub: 'The Chief of Staff reads it first.' }
+  if (dept.last_status === 'blocked') return { word: 'Waits', h1: 'It waits for the work before it.', sub: `It begins by itself when that is done${dept.project_id ? ', in its project' : ''}.` }
+  return { word: 'Waits', h1: 'It waits for its turn.', sub: 'It begins by itself as soon as there is room for it.' }
+}
 
 /** The open items of this team as `GET /api/needs-you` lists them (the rows whose `dept_id` is this team): what the server itself is waiting for. */
 export type TeamAsks = ReadonlyArray<Pick<NeedsYouItem, 'text'>>

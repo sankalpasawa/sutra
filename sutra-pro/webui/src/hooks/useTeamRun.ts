@@ -58,11 +58,11 @@ export function useTeamRun(deptId: string, runId?: string, open = false): UseTea
   const until = useRef(0)
   const shown = useRef('')
   const last = useRef<TeamState | null>(null)
-  const answered = useRef('')
+  const before = useRef<TeamState | null>(null)
   const reload = useCallback(() => setTick((t) => t + 1), [])
   const expect = useCallback(() => {
     until.current = Date.now() + COMING_MS
-    answered.current = questionIn(last.current)
+    before.current = last.current
     setComing(true)
     setTick((t) => t + 1)
   }, [])
@@ -109,9 +109,10 @@ export function useTeamRun(deptId: string, runId?: string, open = false): UseTea
           again = true
         } else {
           last.current = got.state
-          // the question that was just answered is no news: the engine has not taken the answer yet
-          const old = questionIn(got.state) === answered.current && until.current - Date.now() > COMING_MS - TAKEN_MS
-          if (status === 'running' || (got.state.paused && !old)) until.current = 0
+          // the question that was just answered is no news: the engine has not taken the answer yet. Another end than the one before is
+          const old = questionIn(got.state) === questionIn(before.current) && until.current - Date.now() > COMING_MS - TAKEN_MS
+          const over = got.state.outcome !== '' && got.state.outcome !== before.current?.outcome
+          if (status === 'running' || (got.state.paused ? !old : over)) until.current = 0
           if (!waits()) setComing(false)
           setRead({ status: 'ready', state: got.state, chat: held })
         }

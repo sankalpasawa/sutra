@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { Icon } from '../../../components/ui/Icon'
 import { howLong } from '../../../lib/when'
@@ -19,6 +20,13 @@ interface Props {
 /** The one sentence of the page, what backs it, how long and how much so far, and the five steps of a run. Its height never changes, so nothing under it jumps. */
 export function Headline({ standing, words, usd, worked, since = false }: Props): ReactElement {
   const { h1, sub } = words ?? standing
+  const kind = useRef(standing.kind)
+  const [news, setNews] = useState('')
+  useEffect(() => {
+    if (kind.current === standing.kind) return
+    kind.current = standing.kind
+    setNews(standing.h1)
+  }, [standing.kind, standing.h1])
   const of = since ? ' since it went on' : ''
   return (
     <div className="run-hl">
@@ -28,6 +36,10 @@ export function Headline({ standing, words, usd, worked, since = false }: Props)
             {h1}
           </h1>
           <p>{sub || ' '}</p>
+          {/* a screen reader hears that it asks you something, is ready or broke off, and not every step of a builder */}
+          <span className="sr-only" role="status">
+            {news}
+          </span>
         </div>
         <div className="k-meta">
           {worked !== null && (

@@ -17,6 +17,7 @@ import { knowsRoute, reportRoute, teamRoute } from '../../../lib/routes'
 import { useRun } from '../RunContext'
 import { flowsIn } from '../map/nest'
 import { StartOver } from './StartOver'
+import { StopQuestion } from './StopRun'
 
 const BUSY = 'It is at work. Stop it first.'
 
@@ -28,7 +29,7 @@ export function RunMenu({ onRename }: { onRename: () => void }): ReactElement {
   const { pathname } = useLocation()
   const sections = useSectionsStore()
   const teams = useTeamList()
-  const [asking, setAsking] = useState<'over' | 'delete' | null>(null)
+  const [asking, setAsking] = useState<'stop' | 'over' | 'delete' | null>(null)
   const [note, setNote] = useState('')
 
   const begun = chat.length > 0 || state.saved !== ''
@@ -91,6 +92,8 @@ export function RunMenu({ onRename }: { onRename: () => void }): ReactElement {
     begun && { label: 'Download all files', icon: 'download', off: any ? undefined : 'Nothing is made yet', href: archiveHref(deptId, run) },
     begun && { label: 'Save as a recipe', icon: 'recipe', off: standing.kind === 'ready' ? undefined : 'When the work is finished', onPick: () => void recipe() },
     !archived && '-',
+    // a run at work has its Stop in the bar; one that waits for your answer can be stopped too
+    standing.kind === 'asks' && !archived && run === undefined && { label: 'Stop the work', icon: 'stop', onPick: () => setAsking('stop') },
     begun && !archived && run === undefined && { label: 'Start over', icon: 'redo', off: working ? BUSY : undefined, onPick: () => setAsking('over') },
     !archived && (away
       ? { label: 'Bring back from the archive', icon: 'archive', onPick: () => void sectionsStore.unarchiveTeam(deptId, `${name} is back.`) }
@@ -101,6 +104,7 @@ export function RunMenu({ onRename }: { onRename: () => void }): ReactElement {
   return (
     <>
       <Menu label={`${name} options`} width={280} items={items} trigger={(p) => <IconButton icon="more" label={`More for ${name}`} {...p} />} />
+      {asking === 'stop' && <StopQuestion onClose={() => setAsking(null)} />}
       {asking === 'over' && <StartOver onClose={() => setAsking(null)} />}
       {asking === 'delete' && (
         <DeleteProject
