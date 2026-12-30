@@ -29,7 +29,7 @@ export function FilesView(): ReactElement {
 
 /** The open file, or what stands there when there is none. */
 export function Open({ files, open }: { files: RunFiles; open: string }): ReactElement {
-  const { tree, tests, questions, yours, docs } = files
+  const { tree, tests, receipts, questions, yours, docs } = files
   if (open === TESTS && tests) return <TestsOpen tests={tests} />
   if (open === QUESTIONS && questions.length > 0) return <QuestionsOpen questions={questions} />
   const own = yours.find((f) => YOURS + f.id === open)
@@ -37,7 +37,7 @@ export function Open({ files, open }: { files: RunFiles; open: string }): ReactE
   // an older link names a file by its last part only
   const all = [...filesOf(tree.made), ...tree.papers, ...tree.records]
   const file = all.find((f) => f.path === open) ?? all.find((f) => baseName(f.path) === open)
-  if (file) return <FileOpen file={file} doc={docs.find((d) => d.docFile === file.path)} roomy={!tree.made.some(isFolder)} />
+  if (file) return <FileOpen file={file} doc={docs.find((d) => d.docFile === file.path)} receipts={receipts} roomy={!tree.made.some(isFolder)} />
   return (
     <div className="rf-one">
       {open === '' ? <Nothing title="No files yet" text="Each file stands here as soon as a builder saves it." /> : <Nothing title="This file is not in the run" text="It may have been renamed or left out since." />}

@@ -22,6 +22,10 @@
 .rf-body { flex: 1; min-height: 0; overflow: auto; padding: 14px 20px 20px; display: flex; flex-direction: column; scrollbar-width: thin; }
 .rf-body > * { flex: none; }
 .rf-body > .pf { flex: 1; }
+.rf-proof { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; line-height: 18px; color: var(--fg2); }
+.rf-proof[aria-pressed='true'] { color: var(--fg); font-weight: 500; }
+.rf-proofs { display: flex; flex-direction: column; gap: 24px; }
+.rf-proofs h3 { margin-bottom: 4px; }
 .rf-said { padding-bottom: 12px; }
 .rf-diff { overflow-x: auto; scrollbar-width: thin; }
 .rf-diff > div { min-width: max-content; }

@@ -2,6 +2,8 @@ import { useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import { fetchAuditScores, resultOf } from '../../../api/auditScores'
 import { showArtifactInFolder } from '../../../api/catalog'
+import { fixesOf, testsOf } from '../../../api/teamDocs'
+import type { Receipt } from '../../../api/teamDocs'
 import { fetchFileText, fileFrameSrc, fileSrc } from '../../../api/teamResult'
 import type { DocRow } from '../../../api/teamResult'
 import { fetchYourFile } from '../../../api/runPanels'
@@ -9,6 +11,7 @@ import { fileHref } from '../../../api/teamRun'
 import { Button, IconButton } from '../../../components/ui/Button'
 import { Icon } from '../../../components/ui/Icon'
 import { FileImage, TextBody } from '../../../components/ui/FileBody'
+import { Mark } from '../../../components/ui/Mark'
 import { OpenInApp } from '../../../components/ui/OpenInApp'
 import { PageFrame } from '../../../components/ui/PageFrame'
 import { Failed, Nothing, Waiting } from '../../../components/ui/States'
@@ -25,13 +28,15 @@ import { charterText } from './charter'
 import { copiesOf } from './copies'
 import { CHARTER } from './fileTree'
 import type { TreeFile } from './fileTree'
+import { FixRows, TestRows } from './TestRows'
+import { makersOf, proofOf } from './proof'
 
-/** One file of the run: its name, who made it, who reads it, what can be done with it, and what is in it. */
-export function FileOpen({ file, doc, roomy }: { file: TreeFile; doc: DocRow | undefined; roomy: boolean }): ReactElement {
-  const { deptId, run, state, go } = useRun()
+/** One file of the run: its name, who made it, who reads it, whether its checks passed, what can be done with it, and what is in it. */
+export function FileOpen({ file, doc, receipts, roomy }: { file: TreeFile; doc: DocRow | undefined; receipts: readonly Receipt[]; roomy: boolean }): ReactElement {
+  const { deptId, run, state, nest, go } = useRun()
   const copies = copiesOf(doc)
   const [picked, setPicked] = useState(file.path)
-  const [mode, setMode] = useState<'read' | 'changes'>('read')
+  const [mode, setMode] = useState<'read' | 'changes' | 'proof'>('read')
   const { said, say } = useSaid()
 
   const at = copies.findIndex((c) => c.file === picked)
@@ -40,9 +45,11 @@ export function FileOpen({ file, doc, roomy }: { file: TreeFile; doc: DocRow | u
   const isText = kind !== 'frame' && kind !== 'image' && kind !== 'download'
   const yours = file.yours && picked === file.path && isText
   const changes = yours || (isText && at >= 0 && older !== undefined)
-  const read = useRead(() => (!isText ? Promise.resolve('') : yours ? fetchYourFile(deptId, file.path, run) : fetchFileText(deptId, picked, run)), `${picked}|${yours}`)
+  const read = useRead(() => (!isText ? Promise.resolve('') : yours ? fetchYourFile(deptId, file.path, run) : fetchFileText(deptId, picked, run)), String(yours), picked)
   // a sign that did not come is no reason to keep the file from you
   const judged = useRead(() => (file.by ? fetchAuditScores(deptId, run).then((s) => resultOf(s, file.path), () => null) : Promise.resolve(null)), `${file.path}|${stampOf(state)}`).read
+  const makers = makersOf(nest, file.path), proof = proofOf(makers)
+  const ids = makers.map((n) => n.id), tests = proof && testsOf(receipts, ids), fixes = proof ? fixesOf(receipts, ids) : []
   const word = state.files.find((f) => extOf(f) === 'docx' && f.replace(/\.docx$/i, '') === file.path.replace(/\.[^.]+$/, ''))
 
   const openFolder = async (): Promise<void> => {
@@ -65,6 +72,13 @@ export function FileOpen({ file, doc, roomy }: { file: TreeFile; doc: DocRow | u
       by={<By file={file} />}
       tools={
         <>
+          {proof && (
+            // the record of an older run names no single check: the panel of the workflow then says what is known
+            <button type="button" className="k-lk rf-proof" aria-pressed={mode === 'proof'} title="Its tests, and what was fixed" onClick={() => (tests || fixes.length ? setMode(mode === 'proof' ? 'read' : 'proof') : go({ side: 'workflow', of: makers.at(-1)!.id }))}>
+              <Mark state={proof.state} size={14} />
+              {proof.words}
+            </button>
+          )}
           {copies.length > 0 && <Select small label="Version" value={picked} onChange={setPicked} options={copies.map((c) => ({ value: c.file, label: c.label }))} />}
           {changes && <Seg small label="What to show" value={mode} onChange={setMode} options={[{ value: 'read', label: 'Read' }, { value: 'changes', label: 'Changes' }]} />}
           <IconButton icon="history" label="Earlier versions" onClick={() => go({ side: 'earlier', of: '' })} />
@@ -92,7 +106,22 @@ export function FileOpen({ file, doc, roomy }: { file: TreeFile; doc: DocRow | u
       {judged.status === 'ready' && judged.data?.passed === false && (
         <p className="k-t13 k-ask rf-said">{`The Reviewer did not pass all of the work that this file belongs to: ${judged.data.items.length === 1 ? 'point' : 'points'} ${judged.data.items.join(', ')} of what you asked for.`}</p>
       )}
-      {changes && mode === 'changes' ? (
+      {mode === 'proof' ? (
+        <div className="rf-proofs">
+          {tests && (
+            <section>
+              <h3 className="k-t14 k-b6">Its tests</h3>
+              <TestRows tests={tests} />
+            </section>
+          )}
+          {fixes.length > 0 && (
+            <section>
+              <h3 className="k-t14 k-b6">What was fixed</h3>
+              <FixRows fixes={fixes} />
+            </section>
+          )}
+        </div>
+      ) : changes && mode === 'changes' ? (
         <Compared key={picked} before={yours ? file.path : older!.file} after={yours ? null : picked} name={file.path} against={yours ? 'what the team saved' : older!.label} />
       ) : kind === 'frame' ? (
         <PageFrame title={baseName(picked)} src={fileFrameSrc(deptId, picked, run)} />

@@ -113,6 +113,35 @@ describe('an open file', () => {
     expect(screen.queryByText(/The Reviewer did not pass/)).toBeNull()
   })
 
+  it('says whether the checks of the workflow that made it passed; a press shows its own tests and what was fixed', async () => {
+    const rows = [...RECEIPTS.split('\n'), JSON.stringify({ atom: 'W-1.a1', type: 'test-passed', check: 'a row without a date', target: 'tests/test_dates.py', pass: false, attempt: 1, by: 'code', actual: '', evidence: '' }), JSON.stringify({ atom: 'W-1.a1', type: 'test-passed', check: 'a row without a date', target: 'tests/test_dates.py', pass: true, attempt: 2, by: 'code', actual: '', evidence: '' })].join('\n')
+    const page = boot({ [read('receipts.jsonl')]: plain(rows) }, { view: { file: 'app/read.py' } })
+    const view = await screen.findByRole('region', { name: 'read.py' })
+    fireEvent.click(await within(view).findByRole('button', { name: /Its checks passed/ }))
+    expect(within(within(view).getByRole('list', { name: 'The tests that ran' })).getAllByRole('listitem').map((r) => r.textContent)).toEqual([expect.stringContaining('the reader finds every row'), expect.stringContaining('a row without a date')])
+    const fixed = within(view).getByRole('list', { name: 'What was fixed' })
+    expect(fixed).toHaveTextContent('a row without a dateFailed 1 time, then passed')
+    fireEvent.click(within(fixed).getByRole('button'))
+    expect(page.went).toEqual([{ side: 'workflow', of: 'W-1' }])
+    fireEvent.click(within(view).getByRole('button', { name: /Its checks passed/ }))
+    expect(await within(view).findByLabelText('Code')).toBeInTheDocument()
+  })
+
+  it.each([
+    [{ status: 'failed', atoms: 'verify_failed', checks: { passed: 7, run: 9 } }, '2 of 9 checks failed'],
+    [{ status: 'running', atoms: '', checks: { passed: 2, run: 2 } }, '2 of 2 checks passed so far'],
+  ])('a file whose workflow is not through its checks says that; without a record of them the press opens the workflow', async (over, words) => {
+    const page = boot({}, { flows: [flow('W-1', { files: [file('app/read.py')], ...over })], view: { file: 'app/read.py' } })
+    fireEvent.click(await screen.findByRole('button', { name: new RegExp(words) }))
+    expect(page.went).toEqual([{ side: 'workflow', of: 'W-1' }])
+  })
+
+  it('a file whose workflow ran no check says nothing of them', async () => {
+    boot({}, { flows: [flow('W-1', { files: [file('app/read.py')], checks: { passed: 0, run: 0 } })], view: { file: 'app/read.py' } })
+    await screen.findByLabelText('Code')
+    expect(document.querySelector('.rf-proof')).toBeNull()
+  })
+
   it('a page is a sandboxed frame loaded by its address, and nothing of it is read as text', async () => {
     boot({}, { view: { file: 'app/page.html' } })
     const frame = (await screen.findByTitle('page.html')) as HTMLIFrameElement
@@ -182,6 +211,21 @@ describe('versions, and what you changed yourself', () => {
     fireEvent.change(version, { target: { value: 'site/prd-v7.md' } })
     expect(await screen.findByText('Red.')).toBeInTheDocument()
     expect(screen.queryByRole('radio', { name: 'Changes' })).toBeNull() // nothing older to compare it with
+  })
+
+  it('the words of one version never stand under the name of another, also when that one cannot be read', async () => {
+    let answer: (r: Response) => void = () => undefined
+    boot(
+      { [`GET /api/artifacts?${D}`]: listing([item('prd.md')]), [`GET /api/artifacts/groups?${D}`]: DOCS, [read('prd.md')]: plain('Blue.'), [read('site/prd-v7.md')]: () => new Promise<Response>((res) => (answer = res)) },
+      { flows: [], view: { file: 'prd.md' } },
+    )
+    await screen.findByText('Blue.')
+    fireEvent.change(screen.getByRole('combobox', { name: 'Version' }), { target: { value: 'site/prd-v7.md' } })
+    expect(screen.queryByText('Blue.')).toBeNull()
+    await waitFor(() => expect(reads()).toHaveLength(2))
+    answer(gone())
+    expect(await screen.findByText('This file could not be read')).toBeInTheDocument()
+    expect(screen.queryByText('Blue.')).toBeNull()
   })
 
   it('a file that you changed in the project folder is shown as it is there, and compared with what the team saved', async () => {

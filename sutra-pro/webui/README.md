@@ -99,14 +99,16 @@ The design shows a little more than the record and the routes of the server hold
 | Map, Files | Which file was read, for many reads of an older run ("which file is not recorded") | Those reads were kept as a count |
 | Map | The pieces of a workflow that was cut before P325: they stand beside it, not in it | The change row did not name them |
 | Result | The tests of each promise, and the text of each message before a yes | Only totals, recipients and the template are kept |
+| A run, the column at the right | "Go back to it" for an earlier version; for a fault what was wanted beside what came; a new session of a chat | No route; a check keeps what was found, not what was expected |
+| A run, its menu | "Delete the files too" | The server never deletes a project's folder |
 | Start, New project | Rename, file or archive a plan of several teams; copy a folder into a new project | No route |
 | New project | How many files stand in the folder of a project that waits | No answer counts them |
 | A project of several teams | Pause for one team; which builder asks for a permission; which file went from team to team; what an estimate said | No route; the record names the team only |
-| Chats | "Begin a new chat" and "Earlier chats" of the company; "Open your notes" | The company has one chat, and nothing makes a note of a chat |
-| Attention | Which builder waits, what an answer lets go on | The question names its team only |
 | A project of several teams, its menu | "Delete" | No route |
 | A project of several teams, a permission of the computer | A button that opens the settings of Windows | The shell of the app opens addresses of the web only |
 | A project of several teams, Page | The marks in the page itself for a part that is missing | The page is a file of the team, and nothing says where in it a workflow writes: the parts are named beside its address |
+| Chats | "Begin a new chat" and "Earlier chats" of the company; "Open your notes" | The company has one chat, and nothing makes a note of a chat |
+| Attention | Which builder waits, what an answer lets go on | The question names its team only |
 | Work | A word about what should be different with "Go on" | The route that continues a stopped run takes no words: "Start it new" is the place for a changed request |
 | Recipes | The starts of a recipe under a name it had before D896 | A version kept no name until then |
 | Raw chat | The calls of the company's chat | They belong to no run |
@@ -114,6 +116,8 @@ The design shows a little more than the record and the routes of the server hold
 | Raw chat, a whole session | What the tools answered and what the model thought, for a call without a session of its own; the beginning of a very long one | Only a call that kept its session has them; a page holds the newest 500 records of it |
 | Raw chat, a whole session | What a thing amounts to ("5 tests"), and colours in code | The record has the text of a file, not what is in it: the lines are counted |
 | Agent Org | Which team another one waits for; a move between sections or an archived team in "Changes" | The chart does not log them |
+| Agent Org | "Its work" of one team; what an agent has spent, in dollars | The address of Work knows words, tags and states, no team; a budget is kept in credits, so its share is shown |
+| Vault | The links between more than 6,000 notes | The server then says only how the teams are linked |
 | Run report | The time lost to a spent budget or a sign-out; why a workflow was given up; why a call was cut off | Not recorded |
 | Find | A workflow of a run, "21 of 50 built" | The search answers with saved workflows and the state alone |
 | Library | Copy a template to a team, take out a template or a result, change a skill or pass it on, compare with and without a skill, start its test | No route |

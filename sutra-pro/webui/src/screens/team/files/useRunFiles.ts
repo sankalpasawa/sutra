@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { fetchFiles } from '../../../api/projectContext'
 import type { CtxFile } from '../../../api/projectContext'
 import { fetchReceipts, testsOf } from '../../../api/teamDocs'
-import type { TestRun } from '../../../api/teamDocs'
+import type { Receipt, TestRun } from '../../../api/teamDocs'
 import { fetchFileList, fetchGroups } from '../../../api/teamResult'
 import type { DocRow, FileList } from '../../../api/teamResult'
 import { fetchBoard } from '../../../api/teamRun'
@@ -23,6 +23,8 @@ export interface RunFiles {
   docs: DocRow[]
   /** The test runs of the engine; null when it recorded none. */
   tests: TestRun | null
+  /** Every check that ran, for what belongs to one file. */
+  receipts: Receipt[]
   /** What the workflows asked each other. */
   questions: BoardQuestion[]
 }
@@ -36,7 +38,7 @@ export async function readRunFiles(deptId: string, run: string | undefined): Pro
     fetchBoard(deptId, run).catch(() => []),
     fetchFiles(deptId).catch(() => null),
   ])
-  return { list, docs: groups?.docs ?? [], tests: receipts && testsOf(receipts), questions, yours: yours?.files ?? [] }
+  return { list, docs: groups?.docs ?? [], tests: receipts && testsOf(receipts), receipts: receipts ?? [], questions, yours: yours?.files ?? [] }
 }
 
 /** The files of the run of this page. They are read when the tab opens and whenever the run moves on. */
