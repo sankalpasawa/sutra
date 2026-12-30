@@ -2,7 +2,7 @@
 
 Built from what is on disk already: each version's `spec.json` and `meta.json` in the library, and, for every run its `meta.used_by` names, that
 run's `templates.json` (the routing decision: action, reason, version) and `workflows.json` (the workflow's name, its output file names and whether it
-passed its checks). Nothing else of a run is read, and nothing a run wrote is returned but names, ids, reasons, file names and check results.
+passed its checks). A workflow template (D861) has a record of its own kind: `workflow_template.py` reads it. Nothing else of a run is read, and nothing a run wrote is returned but names, ids, reasons, file names and check results.
 
 Only listed versions (built in, or proven made by an agent: `library.LISTED`) are shown, as on the Library page. The page asks lazily, one template at
 a time; the grid never asks for this."""
@@ -11,6 +11,7 @@ import os
 from typing import Any
 
 from sutra_app.orchestrator.vault import library as LIB
+from sutra_app.orchestrator.vault import workflow_template as WT
 from sutra_app.orchestrator.vault.model import Corpus, Note
 
 __all__ = ["SCHEMA", "USES_MAX", "Runs", "card_facts", "parse_entry", "template_detail"]
@@ -53,6 +54,11 @@ def _sections(spec: dict) -> list[dict]:
     """A specialised version is one section; a packaged generic holds its sections in `templates`."""
     parts = spec.get("templates")
     return [p for p in parts if isinstance(p, dict)] if isinstance(parts, list) else [spec]
+
+
+def _purpose(spec: dict, n: int) -> str | None:
+    """What it is for in its own words; a packaged generic says it in its section."""
+    return next((words for s in (spec, *_sections(spec)) if (words := _clip(s.get("description"), n))), None)
 
 
 def _field_rows(section: dict) -> list[dict]:
@@ -227,6 +233,8 @@ def _use_rows(name: str, family: list[Note], runs: Runs) -> list[dict]:
 def card_facts(group: list[Note], runs: Runs) -> dict:
     """What a card says beyond its own record: what the template is for, and how the workflows that used it went (the runs that made it left out, as in
     `summary.uses`). `checked` counts those that ended: one that was never finished says nothing about the template. `group` is newest first."""
+    if group[0].template_kind == WT.KIND:
+        return WT.facts(group[0])
     spec, meta = _spec_meta(group[0])
     ended = []
     for note in group:
@@ -237,7 +245,7 @@ def card_facts(group: list[Note], runs: Runs) -> dict:
             _, workflows = runs.files(str(use["run"])[:200])
             ended.append(_checks(next((w for w in workflows if w.get("id") == use.get("workflow")), None)))
     passed = ended.count("passed")
-    return {"about": _clip(meta.get("use_when"), 300) or _clip(spec.get("description"), 300), "uses": len(ended), "passed": passed, "checked": passed + ended.count("failed")}
+    return {"about": _clip(meta.get("use_when"), 300) or _purpose(spec, 300), "uses": len(ended), "passed": passed, "checked": passed + ended.count("failed")}
 
 
 def template_detail(corpus: Corpus, entry: str, family: str | None = None) -> dict | None:
@@ -258,6 +266,13 @@ def template_detail(corpus: Corpus, entry: str, family: str | None = None) -> di
     else:
         key = max(families, key=lambda k: (max(n.mtime or 0 for n in families[k]), k))
     group = sorted(families[key], key=lambda n: n.version or 0)
+    runs = Runs(corpus)
+    same_name = sorted(k for k in families if k != key)
+    if group[-1].template_kind == WT.KIND:                     # one note for all of its versions
+        note, got = group[-1], WT.whole(group[-1], version, runs)
+        return {"schema": SCHEMA, "name": note.title, "path": note.id, "family": key, "artifact": note.artifact, "type_label": note.type_label, "section": note.section,
+                "kind": WT.KIND, "origin": note.origin, "business": None, "role": None, "built_on": None, **got, "uses": got["uses"][:USES_MAX],
+                "uses_total": len(got["uses"]), "same_name": same_name} if got else None
     note = next((n for n in group if n.version == version), None) if version is not None else group[-1]
     if note is None:
         return None
@@ -273,7 +288,6 @@ def template_detail(corpus: Corpus, entry: str, family: str | None = None) -> di
         versions.append({"version": v.version, "path": v.id, "origin": v.origin, "created": _clip(vm.get("created"), 40) or (v.made_by or {}).get("date"),
                          "made_by": v.made_by, "changes": _changes(prev, vs)})
         prev = vs
-    runs = Runs(corpus)
     uses = _use_rows(note.title, group, runs)
     # "used" means what the Library's card counts (reuse_runs): a run other than the one that made the version it used
     other = [u for u in uses if not u["made_here"]]
@@ -281,7 +295,7 @@ def template_detail(corpus: Corpus, entry: str, family: str | None = None) -> di
     maker = note.made_by
     return {"schema": SCHEMA, "name": note.title, "path": note.id, "family": key, "artifact": note.artifact, "type_label": note.type_label,
             "section": note.section, "kind": note.template_kind, "origin": note.origin, "version": note.version, "latest": group[-1].version,
-            "business": note.business, "description": _clip(spec.get("description"), 1000),
+            "business": note.business, "description": _purpose(spec, 1000),
             "use_when": _clip(meta.get("use_when"), 300), "role": _clip(meta.get("role"), 300),      # D819 (P298): the card Adaptation reads
             "built_on": ({"id": note.extends, "name": gname, "entry": generic_note.title if generic_note else None} if note.extends else None),
             "maker": ({"run": maker.get("run"), "workflow": maker.get("workflow"), "date": maker.get("date") or _clip(meta.get("created"), 40),
@@ -289,4 +303,4 @@ def template_detail(corpus: Corpus, entry: str, family: str | None = None) -> di
             "summary": {"fields": sum(1 for f in fields if f["depth"] == 0), "rules": len(rules), "uses": len(other),
                         "runs": len({u["run"] for u in other}), "last_used": max(days) if days else None},
             "fields": fields, "rules": rules, "versions": versions[::-1], "uses": uses[:USES_MAX], "uses_total": len(uses),
-            "same_name": sorted(k for k in families if k != key)}
+            "same_name": same_name}

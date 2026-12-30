@@ -68,12 +68,14 @@ def _parts(run_dir: str) -> list[dict[str, Any]]:
     return out
 
 
-def _checks(run_dir: str) -> dict[str, dict[str, int] | None]:
-    """How many of its workflows were built, and how many of the things the owner asked for are there."""
+def _checks(run_dir: str) -> dict[str, Any]:
+    """How many of its workflows were built, and how many of the things the owner asked for are there. `asked` counts the points somebody looked at (null when
+    nobody looked at any); `unchecked` is the number of the others: a point without a verdict is not known to be missing."""
     workflows = [w for w in (_load(os.path.join(run_dir, "workflows.json")) or []) if isinstance(w, dict) and not w.get("superseded_by")]
-    asked = [x for x in ((_load(os.path.join(run_dir, "summary.json")) or {}).get("done_when") or []) if isinstance(x, dict)]
+    points = [x for x in ((_load(os.path.join(run_dir, "summary.json")) or {}).get("done_when") or []) if isinstance(x, dict)]
+    asked = [x for x in points if isinstance(x.get("pass"), bool)]
     return {"workflows": {"passed": sum(1 for w in workflows if w.get("status") == "done"), "of": len(workflows)} if workflows else None,
-            "asked": {"passed": sum(1 for x in asked if x.get("pass") is True), "of": len(asked)} if asked else None}
+            "asked": {"passed": sum(1 for x in asked if x["pass"]), "of": len(asked)} if asked else None, "unchecked": len(points) - len(asked)}
 
 
 class ResultService:

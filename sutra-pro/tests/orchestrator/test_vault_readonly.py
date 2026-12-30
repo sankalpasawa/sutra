@@ -19,6 +19,7 @@ PACKAGE = Path(vault_pkg.__file__).parent
 SOURCES = sorted(PACKAGE.glob("*.py")) + [Path(vault_api.__file__)]
 PURE = {"sutra_app.engine.spec", "sutra_app.library.practice", "sutra_app.orchestrator.errors",          # ids, the practice packs, the error types
         "sutra_app.engine.wf_skills_read",                                                                    # D679: the workflow skills, read only (scanned below)
+        "sutra_app.engine.wf_template",                                                                       # a rule of a workflow template in words (scanned below)
         "sutra_app.engine.j2_types"}                                                                          # D840: the run records' labels; it reads no store and writes nothing
 ROUTES_ONLY = {"sutra_app.orchestrator.api.deps", "sutra_app.orchestrator.db"}                            # the response class and `run_blocking`
 WRITERS = {"write_text", "write_bytes", "mkdir", "makedirs", "unlink", "remove", "rmdir", "rmtree", "rename", "renames", "symlink", "link", "chmod", "chown", "utime", "truncate",
@@ -144,3 +145,8 @@ def test_the_workflow_skills_the_vault_reads_come_from_a_module_that_only_reads(
     """D679: `sutra_app.engine.wf_skills_read` is on the allowed list because it writes nothing: the same scanner says so."""
     from sutra_app.engine import wf_skills_read
     assert violations(Path(wf_skills_read.__file__).read_text(encoding="utf-8")) == []
+
+
+def test_the_words_of_a_workflow_templates_rules_come_from_a_module_that_only_reads():
+    from sutra_app.engine import wf_template
+    assert violations(Path(wf_template.__file__).read_text(encoding="utf-8")) == []

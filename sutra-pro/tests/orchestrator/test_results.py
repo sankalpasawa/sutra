@@ -42,7 +42,7 @@ def test_a_run_is_one_row_with_its_files_its_checks_and_its_project(made):
     part, = found["parts"]
     assert part["type"] == "page_counter" and part["is_program"] is True
     assert part["files"] == [{"path": "page_counter/count.py", "bytes": 8}, {"path": "page_counter/README.md", "bytes": 3}], "what a tool fetched and hidden files are not what the team made"
-    assert found["checks"] == {"workflows": {"passed": 1, "of": 2}, "asked": {"passed": 1, "of": 2}}
+    assert found["checks"] == {"workflows": {"passed": 1, "of": 2}, "asked": {"passed": 1, "of": 2}, "unchecked": 0}
     assert client.get(f"/api/artifact?dept=web&run={RUNS[0]}&name=page_counter/count.py").status_code == 200, "a path is the name the file is opened by"
 
 
@@ -53,7 +53,7 @@ def test_every_project_is_in_it_the_newest_first_and_what_is_no_result_is_not(ma
         make_run(data, dept, RUNS[n], files={"note/plan.md": "x"} if n != 4 else {}, artifacts=[row("note", "note/plan.md")])
     hide_dept(db, "gone")
     assert [(r["title"], r["status"]) for r in rows(client)] == [("Task 1", "done_with_open_items"), ("Task 0", "done")], "one still going, one of a deleted project, one that left no file"
-    assert rows(client)[0]["checks"] == {"workflows": None, "asked": None}, "what a run did not record is not a zero"
+    assert rows(client)[0]["checks"] == {"workflows": None, "asked": None, "unchecked": 0}, "what a run did not record is not a zero"
 
 
 def test_a_row_follows_its_run_when_the_run_is_resumed(made):
@@ -63,6 +63,17 @@ def test_a_row_follows_its_run_when_the_run_is_resumed(made):
     assert rows(client)[0]["checks"]["asked"] is None
     make_run(data, "web", RUNS[0], files={"summary.json": json.dumps({"done_when": [{"pass": True}]})})
     assert rows(client)[0]["checks"]["asked"] == {"passed": 1, "of": 1}
+
+
+def test_a_point_nobody_looked_at_is_not_missing(made):
+    client, db, data = made
+    for n, verdicts in enumerate([[None, None, None], [True, False, None, None]]):
+        add_task(db, f"t-{n}", "web", RUNS[n], f"Task {n}", created_at=NOW - n * 100)
+        make_run(data, "web", RUNS[n], artifacts=[row("note", "note/plan.md")], files={
+            "note/plan.md": "x", "summary.json": json.dumps({"done_when": [{"criterion": f"point {i}", "pass": v} for i, v in enumerate(verdicts)]})})
+    nobody, some = (r["checks"] for r in rows(client))
+    assert (nobody["asked"], nobody["unchecked"]) == (None, 3)
+    assert (some["asked"], some["unchecked"]) == ({"passed": 1, "of": 2}, 2)
 
 
 def test_nothing_made_yet_is_an_empty_list(made):
