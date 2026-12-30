@@ -27,8 +27,49 @@ it('shows a failure before a warning, how to put each right, then what works', a
   expect(within(codex).queryByText('codex login')).toBeNull()
   fireEvent.click(within(codex).getByRole('button', { name: 'What the check says, word for word' }))
   expect(within(codex).getByText('codex login').tagName).toBe('CODE')
-  expect(within(screen.getByRole('list', { name: 'What works' })).getByRole('listitem').textContent).toContain('Claude Codesigned in, version 2.1.308')
+  expect(within(screen.getByRole('list', { name: 'The other checks' })).getByRole('listitem').textContent).toContain('Claude Codesigned in, version 2.1.308')
   expect(h.unmatched()).toEqual([])
+})
+
+const report = (...checks: ReturnType<typeof check>[]) => ({ ...DOCTOR_OK, checks })
+
+it('says that all works only when every check was made', async () => {
+  const offline = (id: string) => check(id, 'skip', 'not checked (offline)')
+  await open({ [DOCTOR]: report(check('python', 'ok', '3.12.7'), check('gh', 'skip', 'not installed (optional: only the GitHub tool uses it)'), offline('claude'), offline('chrome')) })
+  await waitFor(() => expect(h1()).toBe('2 of 4 checks passed, 2 were not made.'))
+  const rows = within(screen.getByRole('list', { name: 'The other checks' })).getAllByRole('listitem')
+  expect(rows.filter((r) => within(r).queryByRole('img', { name: 'works' }))).toHaveLength(1)
+})
+
+it('beside a problem, the checks that were not made are counted, never called good', async () => {
+  await open({ [DOCTOR]: report(check('chrome', 'warn', 'not found'), check('python', 'ok', '3.12.7'), check('claude', 'skip', 'not checked (offline)')) })
+  await waitFor(() => expect(h1()).toBe('One thing to look at.'))
+  expect(screen.getByText(/Of the 3 checks 1 was not made\./)).toBeTruthy()
+})
+
+it('has the closed room, the working folder and the recurring work, each with the way to put it right', async () => {
+  const [room, folder, clock] = [check('sandbox', 'fail', 'The sandbox needs its one-time setup. No builder can run commands', 'Set it up'), check('workdir', 'warn', 'the folder of Web Design cannot be used'), check('recurring', 'fail', 'the clock that starts it does not run')]
+  await open({ [DOCTOR]: report(room, folder, clock) })
+  const way = async (name: string) => within(await screen.findByRole('region', { name })).getByRole('link').getAttribute('href')
+  expect(await way('Closed room')).toBe('/settings?group=engine')
+  expect(await way('Working folder')).toBe('/settings?group=workdir')
+  expect(await way('Recurring work')).toBe('/settings?group=recurring')
+})
+
+it('leads to the page of Chrome, and names the folder or file that is put right by hand', async () => {
+  const info = { ...opsInfo(1, 1), data_dir: 'C:\\Data\\Sutra' }
+  await open({
+    'GET /api/ops/info': info,
+    [DOCTOR]: report(check('chrome', 'warn', 'not found'), check('database', 'fail', 'db.sqlite3 cannot be opened'), check('data_dir', 'fail', 'not writable'), check('env_file', 'warn', 'C:\\Data\\Sutra\\.env: readable by others')),
+  })
+  const card = async (name: string): Promise<HTMLElement> => screen.findByRole('region', { name })
+  expect(within(await card('Chrome')).getByRole('link', { name: 'Get Chrome' }).getAttribute('href')).toBe('https://www.google.com/chrome/')
+  expect((await card('Chrome')).textContent).toContain('Edge too, is not enough')
+  const database = await card('Database')
+  expect(within(database).getByText('sutra-pro restore').tagName).toBe('CODE')
+  await waitFor(() => expect(within(database).getByText('C:\\Data\\Sutra\\backups')).toBeTruthy())
+  expect(within(await card('Data folder')).getByText('C:\\Data\\Sutra')).toBeTruthy()
+  expect(within(await card('File with the keys')).getByText('C:\\Data\\Sutra\\.env')).toBeTruthy()
 })
 
 it('checks again past the held answer, and keeps the last one when that fails', async () => {
@@ -47,7 +88,7 @@ it('checks again past the held answer, and keeps the last one when that fails', 
 it('says that the checks cannot be read, never that all is well', async () => {
   await open({ [DOCTOR]: () => errorEnvelope(500, 'internal', 'boom'), [AGAIN]: DOCTOR_OK })
   await waitFor(() => expect(h1()).toBe('The checks could not be read.'))
-  expect(screen.queryByRole('list', { name: 'What works' })).toBeNull()
+  expect(screen.queryByRole('list', { name: 'The other checks' })).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
   await waitFor(() => expect(h1()).toBe('Everything works.'))
 })

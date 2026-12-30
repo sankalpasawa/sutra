@@ -15,11 +15,27 @@ import { CopyIt } from '../settings/CopyIt'
 import { Part } from '../settings/pieces'
 import { SettingsFrame } from '../settings/SettingsFrame'
 import { tellIndex } from '../settings/useIndexCounts'
-import { checkAbout, checkFound, checkLink, checkMark, checkName, checkTodo, healthHead, needsLook } from './healthWords'
+import { checkAbout, checkFound, checkLink, checkMark, checkName, checkPlace, checkTodo, healthHead, needsLook } from './healthWords'
+
+/** Words with a command in them. */
+const Ticked = ({ text }: { text: string }): ReactElement => (
+  <>
+    {splitTicks(text).map((p, i) =>
+      p.code ? (
+        <code key={i} className="st-code">
+          {p.text}
+        </code>
+      ) : (
+        <Fragment key={i}>{p.text}</Fragment>
+      ),
+    )}
+  </>
+)
 
 /** One thing that needs a look: what it is, why it matters, how to put it right, then what the app found, word for word. */
-function Problem({ check }: { check: DoctorCheck }): ReactElement {
+function Problem({ check, info }: { check: DoctorCheck; info: OpsInfo | null }): ReactElement {
   const link = checkLink(check)
+  const place = checkPlace(check, info)
   return (
     <section className={`k-cd hl-problem ${check.status === 'fail' ? 'bad' : 'ask'}`} aria-label={checkName(check)}>
       <Mark state={checkMark(check)} size={18} />
@@ -30,31 +46,32 @@ function Problem({ check }: { check: DoctorCheck }): ReactElement {
         <p className="k-t14">{checkAbout(check)}</p>
         {checkTodo(check) && (
           <p className="k-t14">
-            <b>How to put it right:</b> {checkTodo(check)}
+            <b>How to put it right:</b> <Ticked text={checkTodo(check)} />
+          </p>
+        )}
+        {place && (
+          <p className="k-t13 k-m hl-log">
+            {place.words} <code className="st-code">{place.path}</code>
+            <CopyIt text={place.path}>Copy the path</CopyIt>
           </p>
         )}
         {(check.detail || check.fix) && (
           <Disclosure className="hl-raw" title="What the check says, word for word">
             <p className="k-t13 k-m k-wrap">
               {check.detail && `${check.detail}. `}
-              {check.fix && (
-                <>
-                  {splitTicks(check.fix).map((p, i) =>
-                    p.code ? (
-                      <code key={i} className="st-code">
-                        {p.text}
-                      </code>
-                    ) : (
-                      <Fragment key={i}>{p.text}</Fragment>
-                    ),
-                  )}
-                </>
-              )}
+              <Ticked text={check.fix} />
             </p>
           </Disclosure>
         )}
       </div>
-      {link && <LinkButton to={link}>Set it up</LinkButton>}
+      {link &&
+        (link.to.startsWith('https:') ? (
+          <a className="btn" href={link.to} target="_blank" rel="noreferrer">
+            {link.label}
+          </a>
+        ) : (
+          <LinkButton to={link.to}>{link.label}</LinkButton>
+        ))}
     </section>
   )
 }
@@ -157,17 +174,17 @@ export function HealthPage(): ReactElement {
         </p>
       )}
       {checks.filter(needsLook).map((c) => (
-        <Problem key={c.id} check={c} />
+        <Problem key={c.id} check={c} info={info} />
       ))}
       {checks.some((c) => !needsLook(c)) && (
-        <ul className="hl-fine" aria-label="What works">
+        <ul className="hl-fine" aria-label="The other checks">
           {checks
             .filter((c) => !needsLook(c))
             .map((c) => (
               <li key={c.id} title={c.detail || checkAbout(c)}>
                 <Mark state={checkMark(c)} size={15} label={c.status === 'ok' ? 'works' : 'not checked'} />
                 <span className="k-b5">{checkName(c)}</span>
-                <span className="k-m k-ell">{checkFound(c)}</span>
+                <span className="k-m">{checkFound(c)}</span>
               </li>
             ))}
         </ul>

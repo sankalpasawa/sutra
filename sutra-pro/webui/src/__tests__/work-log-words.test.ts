@@ -79,10 +79,13 @@ describe('Health in words', () => {
   it('says a good finding in plain words, and a bad one as the app wrote it', () => {
     expect(checkFound(check({ id: 'claude', detail: '2.1.308 signed in, subscription' }))).toBe('signed in, version 2.1.308')
     expect(checkFound(check({ detail: '3.12.7' }))).toBe('version 3.12.7')
+    expect(checkFound(check({ id: 'disk', detail: '214.0 GB free' }))).toBe('214 GB free')
+    expect(checkFound(check({ id: 'disk', detail: '40.0 GB free' }))).toBe('40.0 GB free')
+    expect(checkFound(check({ id: 'recurring', detail: '2 on, next at 2026-12-04T10:15:00Z' }))).toMatch(/^2 on, the next one .+ at \d/)
     expect(checkFound(check({ id: 'claude', status: 'fail', detail: 'not signed in' }))).toBe('not signed in')
   })
   it('leads a maker that is not ready to its set-up, and names a check it does not know by its own title', () => {
-    expect(checkLink(check({ id: 'codex' }))).toBe('/settings?group=models&install=codex')
+    expect(checkLink(check({ id: 'codex' }))).toEqual({ to: '/settings?group=models&install=codex', label: 'Set it up' })
     expect(checkLink(check({ id: 'disk' }))).toBeNull()
     expect([checkName(check({ id: 'odd', title: 'Odd' })), checkTodo(check({ id: 'odd' }))]).toEqual(['Odd', ''])
   })

@@ -5,8 +5,10 @@
 .hl-problem b { font-weight: 600; }
 .hl-raw > .ui-disc-head { min-height: 24px; padding: 0; color: var(--fg2); font-size: 13px; font-weight: 400; }
 .hl-raw.ui-disc-section > .ui-disc-panel { padding: 4px 0 0 20px; }
-.hl-fine { display: grid; grid-template-columns: 1fr 1fr; gap: 0 40px; list-style: none; font-size: 14px; line-height: 20px; }
-.hl-fine > li { display: grid; grid-template-columns: 15px 136px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 37px; border-top: 1px solid var(--border); }
+/* two columns while an answer has room beside its name, else one */
+.hl-fine { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 0 40px; list-style: none; font-size: 14px; line-height: 20px; }
+.hl-fine > li { display: grid; grid-template-columns: 15px 136px minmax(0, 1fr); align-items: start; gap: 2px 12px; padding: 8px 0; border-top: 1px solid var(--border); overflow-wrap: anywhere; }
+.hl-fine > li > :first-child { margin-top: 2px; }
 .hl-file { display: grid; grid-template-columns: 1fr 1fr auto; align-items: end; gap: 12px 32px; }
 .hl-file > div { align-self: start; }
 .hl-file ul { list-style: none; margin-top: 6px; display: flex; flex-direction: column; gap: 6px; }
@@ -30,8 +32,14 @@
 .wl-go { gap: 8px; flex-wrap: wrap; }
 
 @media (max-width: 900px) {
-  .hl-fine, .hl-file { grid-template-columns: 1fr; }
+  .hl-file { grid-template-columns: 1fr; }
   .hl-file > .btn { justify-self: start; }
+}
+@media (max-width: 640px) {
+  .hl-problem { flex-wrap: wrap; }
+  .hl-problem > .k-gr { flex-basis: calc(100% - 40px); }
+  .hl-fine > li { grid-template-columns: 15px minmax(0, 1fr); }
+  .hl-fine > li > :last-child { grid-column: 2; }
 }
 /* The table loses its columns by its own width, so the words of a step always have about 200 px; what is left out stands in the panel of the step.
    The cells, in order: number, time, result, words, for, by, checks, try. */
