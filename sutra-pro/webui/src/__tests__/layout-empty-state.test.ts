@@ -75,6 +75,7 @@ describe('live-empty: what the server sends when there is nothing', () => {
         '/api/ops/welcome',
         '/api/projects',
         '/api/recipes',
+        '/api/recipes?archived=1',
         '/api/recurring',
         '/api/results',
         '/api/sections',
@@ -95,7 +96,7 @@ describe('live-empty: what the server sends when there is nothing', () => {
 
   it('every list is empty and every count is 0 once laid over the full set', () => {
     const t = table('empty')
-    for (const url of ['/api/departments', '/api/projects', '/api/needs-you', '/api/heads-up', '/api/work?limit=50', '/api/work/tags', '/api/recipes', '/api/recurring', '/api/results', '/api/atoms/log?after=0&limit=500']) {
+    for (const url of ['/api/departments', '/api/projects', '/api/needs-you', '/api/heads-up', '/api/work?limit=50', '/api/work/tags', '/api/recipes', '/api/recipes?archived=1', '/api/recurring', '/api/results', '/api/atoms/log?after=0&limit=500']) {
       expect([url, t.get(url)]).toEqual([url, []])
     }
     expect(t.get('/api/sections')).toEqual({ version: 1, sections: [] })

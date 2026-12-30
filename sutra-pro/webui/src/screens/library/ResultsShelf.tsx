@@ -43,7 +43,7 @@ export function ResultsShelf({ entry }: { entry: LibraryEntry | null }): ReactEl
     <LibraryPage
       tab="artifacts"
       h1={all.every((r) => r.finished) ? 'Everything the teams finished.' : 'Everything the teams made.'}
-      sub={`${read.status === 'ready' ? `${several(all.length, 'result')}${all.length > 0 ? ` from ${several(teams.length, 'project')}${since ? ` since ${since}` : ''}` : ''}. ` : ''}Each one keeps the files, the checks and the way it was made.`}
+      sub={`${all.length > 0 ? `${several(all.length, 'result')} from ${several(teams.length, 'project')}${since ? ` since ${since}` : ''}. ` : ''}Each one keeps the files, the checks and the way it was made.`}
       onClose={() => open({ entry: undefined })}
       right={entry && read.status === 'ready' && <ResultPanel key={entry.name} result={chosen ?? null} onClose={() => open({ entry: undefined })} />}
       tools={

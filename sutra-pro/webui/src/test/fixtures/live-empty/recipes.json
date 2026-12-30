@@ -1,3 +1,4 @@
 {
-  "/api/recipes": []
+  "/api/recipes": [],
+  "/api/recipes?archived=1": []
 }

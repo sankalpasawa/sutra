@@ -41,8 +41,8 @@ const gate = (path: string): string[] => {
 /** What the index of Settings and of the logs counts and marks. */
 const INDEX = ['/api/recurring', '/api/notes', '/api/ops/doctor']
 
-/** What the Library counts on the shelves that are not open, and the first page of the one that is. */
-const shelves = (open?: 'template' | 'skill'): string[] => (['template', 'skill'] as const).map((kind) => `/api/vault/library?kind=${kind}&offset=0&limit=${kind === open ? 10 : 1}`)
+/** How much is on the two shelves that are lists of the server, and the first page of the one that is open. */
+const shelves = (open?: 'template' | 'skill'): string[] => [...(['template', 'skill'] as const).map((kind) => `/api/vault/library?kind=${kind}&offset=0&limit=1`), ...(open ? [`/api/vault/library?kind=${open}&offset=0&limit=10`] : [])]
 
 const REPORT = 'departments/web/runs/r1/report.md'
 const ENC_REPORT = encodeURIComponent(REPORT)

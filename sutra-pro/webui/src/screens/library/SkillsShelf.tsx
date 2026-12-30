@@ -76,7 +76,7 @@ export function SkillsShelf({ entry }: { entry: LibraryEntry | null }): ReactEle
                   onOpen={() => open({ entry: isOn(s) ? undefined : libraryEntry(s.name) })}
                   cells={[
                     <span key="n" className="k-row lb-name">
-                      <Mark state={s.trial ? STANDING[s.trial.status].mark : 'done'} size={15} />
+                      <Mark state={s.trial ? STANDING[s.trial.status].mark : 'off'} size={15} />
                       <Line>{skillTitle(s.name)}</Line>
                     </span>,
                     <Line key="t" soft>

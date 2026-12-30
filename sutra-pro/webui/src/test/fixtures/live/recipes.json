@@ -36,39 +36,6 @@
   ],
   "/api/recipes?archived=1": [
     {
-      "id": "rcp_00112233aabb",
-      "title": "Send the weekly invoices",
-      "kind": "own",
-      "status": "active",
-      "version": 2,
-      "overview": "Collect the invoices that are due this week and send each one to its client.",
-      "updated_at": "2026-12-03T10:00:00Z",
-      "used": 2,
-      "last_used": "2026-12-04T09:00:00Z"
-    },
-    {
-      "id": "starter-review-my-last-commits",
-      "title": "Review my last commits",
-      "kind": "starter",
-      "status": "active",
-      "version": 1,
-      "overview": "Read the most recent commits in your folder and say what looks wrong or risky. Nothing is changed.",
-      "updated_at": null,
-      "used": 0,
-      "last_used": null
-    },
-    {
-      "id": "starter-weekly-folder-health",
-      "title": "Weekly folder health",
-      "kind": "starter",
-      "status": "active",
-      "version": 1,
-      "overview": "A short report on how your folder is doing: what changed this week and anything odd.",
-      "updated_at": null,
-      "used": 0,
-      "last_used": null
-    },
-    {
       "id": "rcp_ffeeddccbbaa",
       "title": "Old price list",
       "kind": "own",

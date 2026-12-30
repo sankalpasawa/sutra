@@ -43,7 +43,7 @@ export function SkillPanel({ entry, listed, onClose }: { entry: LibraryEntry; li
   const found = read.status === 'ready' ? read.data : null
   const skill = found ? ('skill' in found ? found.skill : found) : listed
   const frame = (body: ReactElement): ReactElement => (
-    <SidePanel label="Skill" title={skillTitle(entry.name)} sign={skill && <Mark state={skill.trial ? STANDING[skill.trial.status].mark : 'done'} size={18} />} onClose={onClose}>
+    <SidePanel label="Skill" title={skillTitle(entry.name)} sign={skill && <Mark state={skill.trial ? STANDING[skill.trial.status].mark : 'off'} size={18} />} onClose={onClose}>
       {body}
     </SidePanel>
   )
