@@ -8,7 +8,7 @@
  *
  *  Every engine route carries `?dept=` (the team). A file is named by its run and its path in the run's own folder. */
 import { extOf } from '../lib/files'
-import { api, refusalText } from './client'
+import { api } from './client'
 
 export interface ProgramFacts {
   entry: string[]
@@ -62,10 +62,7 @@ const deptQ = (dept: string): string => (dept ? `?dept=${encodeURIComponent(dept
 
 /** GET /api/artifact (read): one file's text, served only from the run's own list (<=2MB). */
 export async function fetchArtifactText(dept: string, name: string, run: string): Promise<string> {
-  // the file route answers text/plain, not JSON — go through fetch and attach the token like client.ts.
-  const res = await fetch(artifactUrl(dept, name, run), { headers: { 'X-Sutra-Token': api.token }, cache: 'no-store' })
-  if (!res.ok) throw new Error(refusalText(res.status))
-  return res.text()
+  return (await api.raw(artifactUrl(dept, name, run))).text()
 }
 
 /** GET /api/artifact/program (read): what the run recorded about a program; null when there is none. */
@@ -74,43 +71,24 @@ export async function fetchProgram(dept: string, run: string, type: string): Pro
   return mapProgram(await api.get<unknown>(`/api/artifact/program${q}`))
 }
 
-/** POST /api/artifact/open (token): open one file of the run with the computer's own program.
- *  The server decides what may be opened; its refusal comes back as plain words. */
-export async function openArtifactFile(dept: string, name: string, run: string): Promise<{ ok: boolean; error: string }> {
-  return callFileAction('open', dept, name, run)
+export interface FileAction {
+  ok: boolean
+  /** The plain words to show when it is not ok. */
+  error: string
 }
 
+/** Asks the computer to open a file or to show it in its folder. The engine decides what may be opened, and its refusal (409 `{ok: false, error}`) comes back
+ *  as its own words. */
+export async function fileAction(path: string, body: object): Promise<FileAction> {
+  try {
+    await api.post(path, body)
+    return { ok: true, error: '' }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : 'The computer could not open it.' }
+  }
+}
+
+/** POST /api/artifact/open (token): open one file of the run with the computer's own program. */
+export const openArtifactFile = (dept: string, name: string, run: string): Promise<FileAction> => fileAction(`/api/artifact/open${deptQ(dept)}`, { name, run })
 /** POST /api/artifact/folder (token): show that file in its folder. */
-export async function showArtifactInFolder(dept: string, name: string, run: string): Promise<{ ok: boolean; error: string }> {
-  return callFileAction('folder', dept, name, run)
-}
-
-async function callFileAction(
-  action: 'open' | 'folder',
-  dept: string,
-  name: string,
-  run: string,
-): Promise<{ ok: boolean; error: string }> {
-  // a refusal is 409 {ok:false, error:"<plain words>"} — read the body directly so those words survive
-  // (client.ts's ApiError does not carry this engine body). The token is attached as client.ts does.
-  let res: Response
-  try {
-    res = await fetch(`/api/artifact/${action}${deptQ(dept)}`, {
-      method: 'POST',
-      headers: { 'X-Sutra-Token': api.token, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, run }),
-    })
-  } catch {
-    return { ok: false, error: 'The app is not responding.' }
-  }
-  let data: unknown = null
-  try {
-    data = await res.json()
-  } catch {
-    data = null
-  }
-  const body = isObj(data) ? data : {}
-  if (res.ok && body.ok === true) return { ok: true, error: '' }
-  const error = typeof body.error === 'string' && body.error && body.error !== 'dept_required' ? body.error : 'The computer could not open it.'
-  return { ok: false, error }
-}
+export const showArtifactInFolder = (dept: string, name: string, run: string): Promise<FileAction> => fileAction(`/api/artifact/folder${deptQ(dept)}`, { name, run })

@@ -1,4 +1,4 @@
-import { ApiError, api } from '../api/client'
+import { ApiError, NO_ANSWER, api } from '../api/client'
 
 const reply = (status: number, body: string, type = 'application/json'): Response =>
   new Response(body, { status, headers: { 'Content-Type': type } })
@@ -41,6 +41,33 @@ describe('api client errors', () => {
 
     vi.stubGlobal('fetch', () => Promise.resolve(reply(404, 'nothing', 'text/plain')))
     expect((await caught(api.get('/api/x'))).message).toBe('It is not there any more.')
+  })
+
+  it("reads the engine's own refusal, and names what was wrong with a field", async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve(reply(409, JSON.stringify({ ok: false, error: 'the file is not there any more' }))))
+    expect((await caught(api.post('/api/x', {}))).message).toBe('the file is not there any more')
+    // a code word is no sentence
+    vi.stubGlobal('fetch', () => Promise.resolve(reply(400, JSON.stringify({ error: 'dept_required' }))))
+    expect((await caught(api.post('/api/x', {}))).message).toBe('Sutra Pro could not do that (fault 400). Try again.')
+
+    const violations = [{ path: 'body.note', code: 'string_too_long', message: 'String should have at most 200 characters' }]
+    vi.stubGlobal('fetch', () => Promise.resolve(reply(422, JSON.stringify({ error: { code: 'validation', message: 'The request was refused', details: { violations } } }))))
+    const err = await caught(api.post('/api/x', {}))
+    expect(err.message).toBe('The request was refused: String should have at most 200 characters')
+    expect(err.details).toEqual({ violations })
+  })
+
+  it('a write without an answer is not sent again: the server may have taken it', async () => {
+    const f = vi.fn(() => Promise.reject(new TypeError('Failed to fetch')))
+    vi.stubGlobal('fetch', f)
+    await expect(api.post('/api/x', {})).rejects.toThrow(NO_ANSWER)
+    expect(f).toHaveBeenCalledTimes(1)
+  })
+
+  it('nobody else asks the server: only the client, and the beat that waits for a silent one', () => {
+    const code = import.meta.glob(['../**/*.{ts,tsx}', '!../{__tests__,e2e,test}/**'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+    const asks = Object.keys(code).filter((file) => /^(?!\s*(?:\*|\/[/*])).*\bfetch\(/m.test(code[file]))
+    expect(asks.sort()).toEqual(['../api/client.ts', '../api/reach.ts'])
   })
 
   it('says that nobody answered in plain words, and lets a read that was given up pass as it is', async () => {

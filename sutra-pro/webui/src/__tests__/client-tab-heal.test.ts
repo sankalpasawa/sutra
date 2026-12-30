@@ -152,7 +152,7 @@ describe('a write that outlives a server restart', () => {
 
     expect(err.status).toBe(401)
     expect(err.code).toBe('bad_token')
-    expect(err.message).toBe('that key is not this launch’s key')
+    expect(err.message).toBe('This window was opened without its access token. Reload it from the app.')
     // the write was sent once, the page read once, and nothing after it
     expect(srv.seen.map((s) => `${s.method} ${s.url}`)).toEqual(['PUT /api/limits', 'GET /'])
     // the dead token is left exactly as it was: the same token again is no cure
@@ -188,5 +188,49 @@ describe('a write that outlives a server restart', () => {
     expect(err.status).toBe(422)
     expect(err.code).toBe('bad_folder')
     expect(srv.seen).toHaveLength(3)
+  })
+
+  const FRESH = 'fresh-token-after-restart'
+  const refusal = (): Response => new Response(JSON.stringify(BAD_TOKEN), { status: 401 })
+
+  it.each<[string, () => Promise<unknown>]>([
+    ['a new project', async () => (await import('../api/newProject')).createTeam({ name: 'Pulse' })],
+    ['a file of a project', async () => (await import('../api/newProject')).addProjectFile('pulse', 'a.md', 'YQ==')],
+    ['a new recipe', async () => (await import('../api/recipes')).createRecipe({ title: 'Menu', body: {} as never, note: '' })],
+    ['a change of a recipe', async () => (await import('../api/recipes')).updateRecipe('rcp_0123456789ab', { title: 'Menu', body: {} as never, note: '' })],
+    ['a run saved as a recipe', async () => (await import('../api/recipes')).saveAsRecipe('prj_1')],
+    ['a file opened from the Library', async () => expect(await (await import('../api/catalog')).openArtifactFile('web', 'a.md', 'j2-1')).toEqual({ ok: true, error: '' })],
+    ['the folder of a result', async () => expect(await (await import('../api/teamResult')).showRunOutputFolder('web', 'rr-1')).toEqual({ ok: true, error: '' })],
+    ['the text of a file', async () => (await import('../api/teamResult')).fetchFileText('web', 'a.md')],
+    ['the text of a result', async () => (await import('../api/catalog')).fetchArtifactText('web', 'a.md', 'j2-1')],
+    ['the zip for support', async () => (await import('../api/download')).fetchDiagnostics()],
+  ])('%s is refused with the old token once, and taken with the new one, once', async (_what, ask) => {
+    const dead = api.token
+    const tokens: Array<string | null> = []
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
+      if (url === '/') return new Response(bootPage(FRESH))
+      tokens.push(new Headers(init.headers).get('X-Sutra-Token'))
+      return tokens.at(-1) === dead ? refusal() : new Response('{"ok":true}')
+    })
+    await ask()
+    expect(tokens).toEqual([dead, FRESH])
+  })
+
+  it('a call whose refusal comes after another one fetched the new token goes again with that token', async () => {
+    const dead = api.token
+    let late = (_: Response): void => undefined
+    const seen: string[] = []
+    vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
+      const old = new Headers(init.headers).get('X-Sutra-Token') === dead
+      seen.push(url === '/' ? 'page' : `${url} ${old ? 'old' : 'new'}`)
+      if (url === '/') return Promise.resolve(new Response(bootPage(FRESH)))
+      if (url === '/b' && old) return new Promise<Response>((done) => (late = done))
+      return Promise.resolve(old ? refusal() : new Response('{}'))
+    })
+    const b = api.post('/b', {})
+    await api.post('/a', {})
+    late(refusal())
+    await b
+    expect(seen).toEqual(['/b old', '/a old', 'page', '/a new', '/b new'])
   })
 })

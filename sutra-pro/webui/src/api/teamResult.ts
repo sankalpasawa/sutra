@@ -13,7 +13,9 @@
  *    GET  /view?name=&dept=[&run=]                                the same file as a page for a sandboxed frame
  *
  *  The mappers keep what the server sent and invent nothing: a missing field is its empty value, never a sample. */
-import { api, refusalText } from './client'
+import { fileAction } from './catalog'
+import type { FileAction } from './catalog'
+import { api } from './client'
 
 const enc = encodeURIComponent
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -269,36 +271,9 @@ export const resultDownloadHref = (dept: string, id: string, run?: string): stri
 /** The copied result as a page for a sandboxed frame (HTML with no script, an SVG drawn as a picture). */
 export const resultFrameSrc = (dept: string, id: string, run?: string): string => `/api/run-output/view?dept=${enc(dept)}&id=${enc(id)}${withRun(run)}`
 
-export interface FileAction {
-  ok: boolean
-  /** The plain words to show when it is not ok. */
-  error: string
-}
-
-/** POST /api/run-output/open|folder?dept=[&run=] {id} (token). The engine decides what may be opened and refuses in plain words (409
- *  `{ok:false, error}`); the body is read directly so those words survive (client.ts's ApiError does not carry this engine body). */
-async function act(action: 'open' | 'folder', dept: string, id: string, run?: string): Promise<FileAction> {
-  let res: Response
-  try {
-    res = await fetch(`/api/run-output/${action}?dept=${enc(dept)}${withRun(run)}`, {
-      method: 'POST',
-      headers: { 'X-Sutra-Token': api.token, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id }),
-    })
-  } catch {
-    return { ok: false, error: 'The app is not responding.' }
-  }
-  let body: unknown = null
-  try {
-    body = await res.json()
-  } catch {
-    body = null
-  }
-  const b = isObj(body) ? body : {}
-  if (res.ok && b.ok === true) return { ok: true, error: '' }
-  return { ok: false, error: str(b.error) || 'The computer could not open it.' }
-}
-
+/** POST /api/run-output/open|folder?dept=[&run=] {id} (token): the main result of a real run. */
+const act = (action: 'open' | 'folder', dept: string, id: string, run?: string): Promise<FileAction> =>
+  fileAction(`/api/run-output/${action}?dept=${enc(dept)}${withRun(run)}`, { id })
 export const openRunOutput = (dept: string, id: string, run?: string): Promise<FileAction> => act('open', dept, id, run)
 export const showRunOutputFolder = (dept: string, id: string, run?: string): Promise<FileAction> => act('folder', dept, id, run)
 
@@ -370,10 +345,7 @@ export const fileFrameSrc = (dept: string, name: string, run?: string): string =
 /** The page that a run builds, as the browser opens it (`/site/latest`): the newest version. */
 export const siteHref = (dept: string, run?: string): string => `/site/latest?dept=${enc(dept)}${withRun(run)}`
 
-/** GET /api/artifact?name=&dept=[&run=]: one file's text, served only from the run's own list (at most 2 MB). The route answers text/plain,
- *  not JSON, so it goes through fetch and carries the token as client.ts does. A refusal throws. */
+/** GET /api/artifact?name=&dept=[&run=]: one file's text, served only from the run's own list (at most 2 MB). A refusal throws. */
 export async function fetchFileText(dept: string, name: string, run?: string): Promise<string> {
-  const res = await fetch(fileSrc(dept, name, run), { headers: { 'X-Sutra-Token': api.token }, cache: 'no-store' })
-  if (!res.ok) throw new Error(refusalText(res.status))
-  return res.text()
+  return (await api.raw(fileSrc(dept, name, run))).text()
 }

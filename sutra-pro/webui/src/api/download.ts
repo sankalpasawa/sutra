@@ -1,6 +1,5 @@
 /** What the browser saves as a file: the zip for support, and any text a page makes. */
 import { api } from './client'
-import { isObj, text } from './logs'
 
 const FALLBACK_NAME = 'sutra-pro-diagnostics.zip'
 
@@ -11,21 +10,9 @@ export function diagnosticsFileName(header: string | null): string {
   return m && /^[A-Za-z0-9._-]{1,120}$/.test(m[1]) ? m[1] : FALLBACK_NAME
 }
 
-/** GET /api/ops/diagnostics with the launch token in the header (the route refuses it otherwise:
- *  401 bad_token). A refusal throws the server's own words. */
+/** GET /api/ops/diagnostics (token). */
 export async function fetchDiagnostics(): Promise<{ blob: Blob; fileName: string }> {
-  const res = await fetch('/api/ops/diagnostics', { headers: { 'X-Sutra-Token': api.token }, cache: 'no-store' })
-  if (!res.ok) {
-    let words = `the app answered ${res.status}`
-    try {
-      const body: unknown = await res.json()
-      const message = isObj(body) && isObj(body.error) ? text(body.error.message) : null
-      if (message) words = message
-    } catch {
-      // not JSON: keep the status
-    }
-    throw new Error(words)
-  }
+  const res = await api.raw('/api/ops/diagnostics')
   return { blob: await res.blob(), fileName: diagnosticsFileName(res.headers.get('content-disposition')) }
 }
 

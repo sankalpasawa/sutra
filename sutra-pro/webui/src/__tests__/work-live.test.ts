@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react'
 import { createElement } from 'react'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
-import { ApiError } from '../api/client'
+import { ApiError, NO_ANSWER } from '../api/client'
 import {
   checkTags,
   fetchWorkTotals,
@@ -323,7 +323,7 @@ describe('the reads and the write', () => {
   it('says in plain words why a save or a summary failed', () => {
     expect(tagSaveErrorWords(new ApiError(422, 'x'))).toMatch(/did not keep those tags/)
     expect(tagSaveErrorWords(new ApiError(404, 'x'))).toBe('Sutra Pro could not find that item any more.')
-    expect(tagSaveErrorWords(new TypeError('Failed to fetch'))).toBe('Sutra Pro could not be reached. Check that it is still open.')
+    expect(tagSaveErrorWords(new TypeError('Failed to fetch'))).toBe(NO_ANSWER)
     expect(summaryErrorWords(new ApiError(404, 'x'))).toEqual({ message: 'There is nothing to say about that project.', retry: false })
     expect(summaryErrorWords(new ApiError(500, 'x')).retry).toBe(true)
   })

@@ -378,14 +378,8 @@ describe('the diagnostics download', () => {
     vi.stubGlobal('fetch', f)
     const got = await fetchDiagnostics()
     expect(got).toEqual({ blob: zip, fileName: 'sutra-pro-diagnostics-20261204T101500Z.zip' })
-    expect(f).toHaveBeenCalledWith('/api/ops/diagnostics', { headers: { 'X-Sutra-Token': api.token }, cache: 'no-store' })
-  })
-
-  it("a refusal throws the server's own words, else the status", async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => answerWith({ error: { code: 'bad_token', message: 'A valid X-Sutra-Token header is required for this request' } }, 401)))
-    await expect(fetchDiagnostics()).rejects.toThrow('A valid X-Sutra-Token header is required for this request')
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, status: 500, json: async () => { throw new SyntaxError('not json') } })))
-    await expect(fetchDiagnostics()).rejects.toThrow('the app answered 500')
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit]
+    expect([url, new Headers(init.headers).get('X-Sutra-Token'), init.cache]).toEqual(['/api/ops/diagnostics', api.token, 'no-store'])
   })
 
   it('takes only a plain file name from the header', () => {

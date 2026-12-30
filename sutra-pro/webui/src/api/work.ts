@@ -8,7 +8,7 @@
  *
  *  The mappers keep what the server sent and invent nothing. */
 import { isTeamId, projectRoute, teamRoute } from '../lib/routes'
-import { api, ApiError } from './client'
+import { api, ApiError, NO_ANSWER } from './client'
 
 /* ---------------- what the screen draws ---------------- */
 
@@ -286,16 +286,14 @@ export function checkTags(typed: string[]): { typed: string[]; tags: string[]; e
 
 /* ---------------- plain words for a failure ---------------- */
 
-const UNREACHABLE = 'Sutra Pro could not be reached. Check that it is still open.'
-
-/** Why a tag save failed. `ApiError` carries no body, so a refusal (422) says the rules instead of the server's sentence. */
+/** Why a tag save failed. A refusal (422) says the rules instead of the server's sentence. */
 export function tagSaveErrorWords(err: unknown): string {
-  if (!(err instanceof ApiError)) return UNREACHABLE
+  if (!(err instanceof ApiError)) return NO_ANSWER
   if (err.status === 422) {
     return 'Sutra Pro did not keep those tags. Use plain words: a tag that looks like a key, a token or a password, or that has a hidden character in it, is refused.'
   }
   if (err.status === 404) return 'Sutra Pro could not find that item any more.'
-  if (err.status === 401) return 'Sutra Pro did not accept the change from this window. Reload the window and try again.'
+  if (err.status === 401) return err.message
   return 'That did not work. Try again.'
 }
 
@@ -303,7 +301,7 @@ export function tagSaveErrorWords(err: unknown): string {
 export function summaryErrorWords(err: unknown): { message: string; retry: boolean } {
   if (err instanceof ApiError && err.status === 404) return { message: 'There is nothing to say about that project.', retry: false }
   if (err instanceof ApiError) return { message: 'That did not work. Try again.', retry: true }
-  return { message: UNREACHABLE, retry: true }
+  return { message: NO_ANSWER, retry: true }
 }
 
 /* ---------------- reads and the one write ---------------- */

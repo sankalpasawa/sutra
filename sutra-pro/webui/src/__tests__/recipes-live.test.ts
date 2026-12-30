@@ -1,6 +1,5 @@
-import { ApiError } from '../api/client'
+import { ApiError, NO_ANSWER } from '../api/client'
 import {
-  UNREACHABLE,
   archiveRecipe,
   copyRecipe,
   createRecipe,
@@ -13,7 +12,6 @@ import {
   mapRecipeList,
   normalizeBody,
   payloadFromForm,
-  refusalWords,
   requestText,
   revertRecipe,
   splitBlanks,
@@ -168,23 +166,6 @@ describe('splitBlanks', () => {
   })
 })
 
-describe('refusalWords', () => {
-  it("keeps the server's own sentence from its error envelope", () => {
-    const data = { error: { code: 'validation', message: 'A recipe needs at least one step in its procedure', details: {} } }
-    expect(refusalWords(422, data)).toBe('A recipe needs at least one step in its procedure')
-  })
-
-  it('names what the framework refused, and rewords a dead launch token', () => {
-    const v = { error: { code: 'validation', message: 'The request was refused', details: { violations: [{ path: 'body.note', code: 'string_too_long', message: 'String should have at most 200 characters' }] } } }
-    expect(refusalWords(422, v)).toBe('The request was refused: String should have at most 200 characters')
-    expect(refusalWords(401, { error: { code: 'bad_token', message: 'A valid X-Sutra-Token header is required' } })).toMatch(/without its access token/)
-  })
-
-  it('says the status when there is no envelope', () => {
-    expect(refusalWords(404, { detail: 'Not Found' })).toBe('Sutra Pro answered 404. Try again.')
-  })
-})
-
 describe('requestText', () => {
   const body = normalizeBody({ overview: 'The pay of $1.', procedure: ['Read $2', 'It costs $$5'], specifications: ['Adds up'], advice: ['Ask first'], forbidden: ['Never send it'], needs: [{ label: 'Month' }, { label: 'File' }] })
 
@@ -214,7 +195,7 @@ describe('the routes (fetch served by the live harness: exact URLs, nothing reac
   const answer =
     (body: unknown, status = 200) =>
     (init: { headers?: HeadersInit }) => {
-      tokens.push((init.headers as Record<string, string> | undefined)?.['X-Sutra-Token'])
+      tokens.push(new Headers(init.headers).get('X-Sutra-Token'))
       return jsonResponse(body, status)
     }
   const writes = (harness: Harness) => harness.calls().filter((c) => c.method !== 'GET')
@@ -281,7 +262,7 @@ describe('the routes (fetch served by the live harness: exact URLs, nothing reac
     const refused = revertRecipe(RID, 9)
     await expect(refused).rejects.toBeInstanceOf(ApiError)
     await expect(refused).rejects.toMatchObject({ status: 422, message: 'There is no version 9.' })
-    await expect(copyRecipe(RID)).rejects.toMatchObject({ status: 0, message: UNREACHABLE })
+    await expect(copyRecipe(RID)).rejects.toThrow(NO_ANSWER)
   })
 
   it('saves a recipe as a file from its export route', () => {

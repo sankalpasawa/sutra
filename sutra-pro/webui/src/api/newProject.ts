@@ -205,39 +205,10 @@ export function fileSize(bytes: number): string {
   return `${Number(v.toFixed(i === 0 ? 0 : 1))} ${SIZE_UNITS[i]}`
 }
 
-export type RefusalField = 'name' | 'folder' | 'access'
-
-export interface Refusal {
-  status: number
-  code: string
-  message: string
-  field: RefusalField | null
-}
-
-/** The app's error envelope → its code, its sentence and the field it is about. */
-export function refusalOf(status: number, body: unknown): Refusal {
-  const err = isObj(body) && isObj(body.error) ? body.error : null
-  const details = err && isObj(err.details) ? err.details : null
-  const f = details ? details.field : undefined
-  return {
-    status,
-    code: str(err?.code),
-    message: str(err?.message).trim() || FAILED,
-    field: f === 'name' || f === 'folder' || f === 'access' ? f : null,
-  }
-}
-
-/** A refused write, with what the server said. Still an ApiError for callers that only check that. */
-export class RefusedError extends ApiError {
-  readonly code: string
-  readonly field: RefusalField | null
-
-  constructor(r: Refusal) {
-    super(r.status, r.message)
-    this.name = 'RefusedError'
-    this.code = r.code
-    this.field = r.field
-  }
+/** The field of the form that a refusal is about (`details.field` of the server's envelope); null when it is about none of them. */
+export function refusedField(err: unknown): 'name' | 'folder' | null {
+  const field = err instanceof ApiError && isObj(err.details) ? err.details.field : null
+  return field === 'name' ? 'name' : field === 'folder' || field === 'access' ? 'folder' : null
 }
 
 /** What the page shows of the made project: POST /api/teams' answer (api/teams.py:58; DepartmentOut models.py:635-643). */
@@ -273,43 +244,14 @@ export function desktopFolderPicker(host: unknown = typeof window === 'undefined
 
 /* ---------------- the calls ---------------- */
 
-/** A write that keeps the server's refusal: the shared client keeps only the status, and the page needs
- *  the sentence and the field. Same token header as api.post (D81). */
-async function post(path: string, body: unknown): Promise<unknown> {
-  let res: Response
-  try {
-    res = await fetch(path, {
-      method: 'POST',
-      headers: { 'X-Sutra-Token': api.token, 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-    })
-  } catch {
-    throw new RefusedError({ status: 0, code: 'network', message: FAILED, field: null })
-  }
-  if (!res.ok) {
-    let parsed: unknown = null
-    try {
-      parsed = await res.json()
-    } catch {
-      parsed = null
-    }
-    throw new RefusedError(refusalOf(res.status, parsed))
-  }
-  try {
-    return await res.json()
-  } catch {
-    return null
-  }
-}
-
 /** POST /api/teams: makes the project (its team, agents and folder) without a model call. */
 export async function createTeam(body: TeamIn): Promise<TeamMade> {
-  return mapTeamMade(await post('/api/teams', body), body.name)
+  return mapTeamMade(await api.post<unknown>('/api/teams', body), body.name)
 }
 
 /** POST /api/teams/{id}/files: one file kept with the project; every run and chat of it can read it. */
 export async function addProjectFile(teamId: string, name: string, contentB64: string): Promise<void> {
-  await post(`/api/teams/${encodeURIComponent(teamId)}/files`, { name, content_b64: contentB64 })
+  await api.post(`/api/teams/${encodeURIComponent(teamId)}/files`, { name, content_b64: contentB64 })
 }
 
 /** A file's bytes as base64 (UploadIn.content_b64), read in the page; the old box's sentences (create_project.js:195-203). */

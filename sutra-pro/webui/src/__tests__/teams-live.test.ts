@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ApiError } from '../api/client'
+import { ApiError, NO_ANSWER } from '../api/client'
 import {
   cleanTeamName,
   deleteErrorWords,
@@ -97,9 +97,9 @@ describe('the plain words for a failure', () => {
     expect(renameErrorWords(new ApiError(422, 'That name is taken'))).toBe('That name is taken')
     expect(renameErrorWords(new ApiError(404, 'x'))).toMatch(/could not find/)
     expect(renameErrorWords(new ApiError(409, ''))).toMatch(/busy/)
-    expect(renameErrorWords(new TypeError('Failed to fetch'))).toMatch(/could not be reached/)
+    expect(renameErrorWords(new TypeError('Failed to fetch'))).toBe(NO_ANSWER)
     expect(deleteErrorWords(new ApiError(409, 'It is working'))).toBe('It is working')
     expect(deleteErrorWords(new ApiError(404, 'x'))).toMatch(/already gone/)
-    expect(deleteErrorWords(new TypeError('x'))).toMatch(/could not be reached/)
+    expect(deleteErrorWords(new TypeError('x'))).toBe(NO_ANSWER)
   })
 })

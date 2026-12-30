@@ -323,26 +323,6 @@ export function requestText(title: string, body: RecipeBody, answers: readonly s
 /** The recipe as a Markdown file (GET, no token; Content-Disposition: attachment). */
 export const exportUrl = (id: string): string => `/api/recipes/${encodeURIComponent(id)}/export`
 
-const NO_TOKEN = 'This window was opened without its access token. Reload it from the app.'
-export const UNREACHABLE = 'Sutra Pro could not be reached. Check that it is still open.'
-
-/** The sentence to show for a refused call. The server's own words come from its error envelope
- *  {error: {code, message, details}} (orchestrator/api/deps.py:77-102, errors.py:96-97); a
- *  request the framework refused adds its first violation. */
-export function refusalWords(status: number, data: unknown): string {
-  const err = isObj(data) && isObj(data.error) ? data.error : null
-  if (err && typeof err.code === 'string' && err.code) {
-    if (status === 401 && err.code === 'bad_token') return NO_TOKEN
-    const message = str(err.message).trim()
-    const violations = isObj(err.details) && Array.isArray(err.details.violations) ? err.details.violations : []
-    const first = violations.find(isObj)
-    const why = first ? str(first.message).trim() : ''
-    if (message && why && message === 'The request was refused') return `${message}: ${why}`
-    if (message) return message
-  }
-  return `Sutra Pro answered ${status}. Try again.`
-}
-
 /* ---------------- reads (no token needed; api.get attaches it anyway) ---------------- */
 
 /** GET /api/recipes[?archived=1] (api/recipes.py:87-90). */
@@ -359,56 +339,32 @@ export async function fetchRecipe(id: string, version?: number | null): Promise<
 
 /* ---------------- writes (token) ---------------- */
 
-/** A write with the launch token. It goes through fetch here rather than api.post/put because a
- *  refusal must keep the server's own sentence ("A recipe needs at least one step in its
- *  procedure"), which client.ts's ApiError does not carry. */
-async function send<T>(method: 'POST' | 'PUT', path: string, body: unknown): Promise<T> {
-  let res: Response
-  try {
-    res = await fetch(path, {
-      method,
-      headers: { 'X-Sutra-Token': api.token, 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify(body),
-    })
-  } catch {
-    throw new ApiError(0, UNREACHABLE)
-  }
-  let data: unknown = null
-  try {
-    data = await res.json()
-  } catch {
-    data = null
-  }
-  if (!res.ok) throw new ApiError(res.status, refusalWords(res.status, data))
-  return data as T
-}
-
 const at = (id: string): string => `/api/recipes/${encodeURIComponent(id)}`
 
 /** POST /api/recipes {title, body, note} → 201 {id, version: 1} (api/recipes.py:102-105). */
-export const createRecipe = (p: RecipePayload): Promise<RecipeSaved> => send('POST', '/api/recipes', p)
+export const createRecipe = (p: RecipePayload): Promise<RecipeSaved> => api.post('/api/recipes', p)
 
 /** PUT /api/recipes/{id} {title, body, note} → a new version (api/recipes.py:112-115). */
-export const updateRecipe = (id: string, p: RecipePayload): Promise<RecipeSaved> => send('PUT', at(id), p)
+export const updateRecipe = (id: string, p: RecipePayload): Promise<RecipeSaved> => api.put(at(id), p)
 
 /** POST /api/recipes/{id}/revert {version} → a NEW version with that version's words (api/recipes.py:117-120). */
 export const revertRecipe = (id: string, version: number): Promise<RecipeSaved> =>
-  send('POST', `${at(id)}/revert`, { version })
+  api.post(`${at(id)}/revert`, { version })
 
 /** POST /api/recipes/{id}/archive {archived} → {id, status} (api/recipes.py:122-125). */
 export const archiveRecipe = (id: string, archived: boolean): Promise<RecipeArchived> =>
-  send('POST', `${at(id)}/archive`, { archived })
+  api.post(`${at(id)}/archive`, { archived })
 
 /** POST /api/recipes/{id}/copy {} → 201 {id, version}: the owner's own copy (api/recipes.py:127-130). */
-export const copyRecipe = (id: string): Promise<RecipeSaved> => send('POST', `${at(id)}/copy`, {})
+export const copyRecipe = (id: string): Promise<RecipeSaved> => api.post(`${at(id)}/copy`, {})
 
 /** POST /api/recipes/import {markdown} → a draft; nothing is saved (api/recipes.py:93-100). */
 export const importRecipe = (markdown: string): Promise<RecipeImported> =>
-  send('POST', '/api/recipes/import', { markdown })
+  api.post('/api/recipes/import', { markdown })
 
 /** POST /api/projects/{id}/save-as-recipe {} → {title, body, draft: true} (api/recipes.py:156-159).
  *  A DRAFT made by code from a finished project: its title, and the titles of its steps as the
  *  procedure. Nothing is saved — the owner opens it in the editor and saves it (this is the
  *  "Start from this" / "Save as a recipe" wiring; it needs SUTRA_NODES_V1 and SUTRA_RECIPES_V1). */
 export const saveAsRecipe = (projectId: string): Promise<RecipeImported> =>
-  send('POST', `/api/projects/${encodeURIComponent(projectId)}/save-as-recipe`, {})
+  api.post(`/api/projects/${encodeURIComponent(projectId)}/save-as-recipe`, {})

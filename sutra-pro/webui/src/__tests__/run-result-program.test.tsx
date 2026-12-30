@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api/client'
 import res from '../test/fixtures/teamResult.web-design.json'
 import { bytesOf, serveResult } from '../test/resultServer'
-import { errorEnvelope, routeFetch } from '../test/liveHarness'
+import { errorEnvelope, jsonResponse, routeFetch } from '../test/liveHarness'
 import type { Handler, Harness, RouteTable } from '../test/liveHarness'
 import { TEAM, mountRun } from '../test/runKit'
 import type { Given, Mounted } from '../test/runKit'
@@ -120,13 +120,13 @@ describe('a run for real', () => {
 
   it('Open and Open the folder post {id} with the token, and say what the engine answered', async () => {
     const posts: unknown[] = []
-    const answer = (a: object): Handler => ({ body, headers }) => (posts.push([JSON.parse(String(body)), new Headers(headers).get('X-Sutra-Token')]), a)
+    const answer = (a: object, status = 200): Handler => ({ body, headers }) => (posts.push([JSON.parse(String(body)), new Headers(headers).get('X-Sutra-Token')]), jsonResponse(a, status))
     boot({
       [GROUPS]: ONE_RUN,
       [RECORD]: { ...res.record, main_result: { ...res.record.main_result, size: 3 } },
       [part(0, 6)]: { text: 'abc', offset: 0, next: 3, size: 3, eof: true, name: 'report.md' },
       'POST /api/run-output/open?dept=web-design': answer({ ok: true }),
-      'POST /api/run-output/folder?dept=web-design': answer({ ok: false, error: 'the file is not there any more' }),
+      'POST /api/run-output/folder?dept=web-design': answer({ ok: false, error: 'the file is not there any more' }, 409),
     })
     fireEvent.click(await screen.findByRole('button', { name: 'Open report.md' }))
     fireEvent.click(screen.getByRole('button', { name: 'Open the folder' }))

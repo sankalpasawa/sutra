@@ -145,7 +145,7 @@ The design shows a little more than the record and the routes of the server hold
 Every screen reads its real endpoint: while loading it shows a loading state, on failure an honest error or empty state, never sample data. There is no
 mock mode and no switch: `src/api/config.ts` only holds the boot block (`BOOT`) and the SSE event names.
 
-- `src/api/client.ts` — typed fetch client: the `X-Sutra-Token` header, the server's `{error: {code, message, details}}` envelope as `ApiError`, and tab-heal
+- `src/api/client.ts` — the one place that asks the server, a typed fetch client: the `X-Sutra-Token` header, the server's `{error: {code, message, details}}` envelope as `ApiError`, and tab-heal
   (after a server restart the launch token dies; the client re-reads the boot block and replays the write once).
 - `src/api/events.ts` — the SSE invalidation stream (`GET /api/events`, loopback, no token); hooks refetch on the named events.
 - One `src/api/<area>.ts` per backend area, one hook per screen concern. Session ids are opaque strings, never parsed or built in the UI.

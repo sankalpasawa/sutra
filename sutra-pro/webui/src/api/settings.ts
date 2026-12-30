@@ -1,9 +1,8 @@
 /** What every page of Settings shares: how an answer is read, and the sentence of a refusal. Each page has its own file beside this one (models, connectors,
  *  workdir, limits, notices, recurring, notes, engineSettings).
  *
- *  The client keeps only the HTTP status of a refusal, not the server's sentence, so each write is checked in the page first with the server's own rules
- *  where they can be known, and a refusal is told by its status (`failureWords`). */
-import { ApiError } from './client'
+ *  Each write is checked in the page first with the server's own rules where they can be known, and a refusal is told by its status (`failureWords`). */
+import { ApiError, NO_ANSWER } from './client'
 
 /** A refusal decided here, before any request (or after a fresh read): its message is the sentence the owner reads. */
 export class Refused extends Error {
@@ -13,9 +12,6 @@ export class Refused extends Error {
   }
 }
 
-const NO_ANSWER = 'Sutra Pro did not answer. Check that the app is still running, then try again.'
-const NO_KEY = 'This window was opened without its access key, so nothing can be changed. Reload it from the app.'
-
 /** The sentence for a failed read or write: a refusal of our own, else the call's own sentence for that HTTP status,
  *  else the fallback; a request that never got an answer says so. */
 export function failureWords(err: unknown, fallback: string, byStatus: Partial<Record<number, string>> = {}): string {
@@ -23,7 +19,7 @@ export function failureWords(err: unknown, fallback: string, byStatus: Partial<R
   if (err instanceof ApiError) {
     const own = byStatus[err.status]
     if (own) return own
-    if (err.status === 401) return NO_KEY
+    if (err.status === 401) return err.message
     return fallback
   }
   return NO_ANSWER

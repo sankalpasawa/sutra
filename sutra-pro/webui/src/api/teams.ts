@@ -10,7 +10,7 @@
  *  before the handler runs. Every route but the read carries the X-Sutra-Token (api.patch/del/put attach it).
  *
  *  The mappers keep what the server sent and invent nothing. */
-import { ApiError, api } from './client'
+import { ApiError, NO_ANSWER, api } from './client'
 
 /* ---------------- the wire ---------------- */
 
@@ -64,25 +64,21 @@ export function mapTeam(raw: unknown): Team {
 
 /* ---------------- plain words for a failure ---------------- */
 
-const UNREACHABLE = 'Sutra Pro could not be reached. Check that it is still open.'
-
 /** Why a rename failed. The server's envelope carries its own sentence (ApiError.message), so a refusal shows it; the
  *  status gives the fallback when it did not. */
 export function renameErrorWords(err: unknown): string {
-  if (!(err instanceof ApiError)) return UNREACHABLE
+  if (!(err instanceof ApiError)) return NO_ANSWER
   if (err.status === 422) return err.message || 'That name was not accepted. Use 1 to 80 plain characters.'
   if (err.status === 404) return 'Sutra Pro could not find that project any more.'
-  if (err.status === 401) return 'Sutra Pro did not accept the change from this window. Reload it and try again.'
   if (err.status === 409) return err.message || 'That project is busy. Stop it first.'
   return err.message || 'The project could not be renamed. Try again.'
 }
 
 /** Why a delete (hide) failed. A working project is refused by the server (409); its words are shown. */
 export function deleteErrorWords(err: unknown): string {
-  if (!(err instanceof ApiError)) return UNREACHABLE
+  if (!(err instanceof ApiError)) return NO_ANSWER
   if (err.status === 404) return 'That project is already gone.'
   if (err.status === 409) return err.message || 'That project is working. Stop it first, then delete it.'
-  if (err.status === 401) return 'Sutra Pro did not accept the change from this window. Reload it and try again.'
   return err.message || 'The project could not be deleted. Try again.'
 }
 

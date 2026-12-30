@@ -413,7 +413,7 @@ describe('failureWords', () => {
     expect(failureWords(new Refused('Choose the team.'), 'fallback')).toBe('Choose the team.')
     expect(failureWords(new ApiError(409, 'POST x -> 409'), 'fallback', { 409: 'The team is busy.' })).toBe('The team is busy.')
     expect(failureWords(new ApiError(500, 'GET x -> 500'), 'fallback')).toBe('fallback')
-    expect(failureWords(new ApiError(401, 'PUT x -> 401'), 'fallback')).toMatch(/access key/)
+    expect(failureWords(new ApiError(401, 'Reload it from the app.'), 'fallback')).toBe('Reload it from the app.')
     expect(failureWords(new TypeError('Failed to fetch'), 'fallback')).toMatch(/did not answer/)
   })
 })

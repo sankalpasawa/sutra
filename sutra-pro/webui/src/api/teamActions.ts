@@ -8,7 +8,7 @@
  *
  *  None of these starts a run or a model call, but each changes a live team: they are wired here and reached only by the owner's
  *  click in the served app. Tests stub `fetch`; nothing here is ever called against a live server by a test. */
-import { ApiError, api } from './client'
+import { ApiError, NO_ANSWER, api } from './client'
 import type { DepartmentWire } from './orgTeams'
 import { fetchDepartment } from './teamRun'
 
@@ -78,5 +78,5 @@ export function actionRefusal(action: TeamAction, err: unknown): string {
     if (err.status === 403) return 'This project was deleted. It cannot be changed.'
     return action === 'decide' ? 'The setting did not change. Try again.' : 'That did not work. Try again.'
   }
-  return 'Sutra Pro could not be reached. Check that it is still open.'
+  return NO_ANSWER
 }

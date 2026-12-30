@@ -1,8 +1,6 @@
 import {
-  FAILED,
   MAX_FILE_BYTES,
   MAX_REQUEST_FILES,
-  RefusedError,
   addProjectFile,
   canCreate,
   checkFileType,
@@ -15,12 +13,12 @@ import {
   hasFiles,
   mapTeamMade,
   readBase64,
-  refusalOf,
+  refusedField,
   sutraFolder,
   teamBody,
 } from '../api/newProject'
 import type { FormInput } from '../api/newProject'
-import { ApiError } from '../api/client'
+import { ApiError, NO_ANSWER } from '../api/client'
 
 const form = (over: Partial<FormInput> = {}): FormInput => ({
   name: 'Pulse',
@@ -229,20 +227,11 @@ describe('reading the answers', () => {
 
 })
 
-describe('refusalOf (the app error envelope)', () => {
-  it('keeps the sentence and the field a team refusal names', () => {
-    const body = { error: { code: 'name_taken', message: 'A project called Pulse already exists', details: { field: 'name' } } }
-    expect(refusalOf(409, body)).toEqual({ status: 409, code: 'name_taken', message: 'A project called Pulse already exists', field: 'name' })
-    expect(refusalOf(422, { error: { code: 'validation', message: 'There is no folder at /nope', details: { field: 'folder' } } }).field).toBe('folder')
-    expect(refusalOf(422, { error: { code: 'validation', message: 'Choose read and edit, or read only', details: { field: 'access' } } }).field).toBe('access')
-  })
-
-  it('has no field for a refusal about nothing in particular, and a plain sentence when there is none', () => {
-    expect(refusalOf(422, { error: { code: 'validation', message: 'The request was refused', details: { violations: [] } } })).toMatchObject({
-      field: null,
-      message: 'The request was refused',
-    })
-    expect(refusalOf(502, '<html>')).toEqual({ status: 502, code: '', message: FAILED, field: null })
+describe('refusedField', () => {
+  const about = (field: unknown): ApiError => new ApiError(422, 'x', 'validation', { field })
+  it('is the field of the form that the refusal names; who may write in the folder is said at the folder', () => {
+    expect([about('name'), about('folder'), about('access')].map(refusedField)).toEqual(['name', 'folder', 'folder'])
+    expect([about('other'), new ApiError(502, 'x'), new TypeError('x')].map(refusedField)).toEqual([null, null, null])
   })
 })
 
@@ -285,18 +274,18 @@ describe('the calls (fetch stubbed; no server is reached)', () => {
     expect(made).toEqual({ id: 'pulse', name: 'Pulse', folder: '~/work/pulse', access: 'edit' })
     expect(calls[0].url).toBe('/api/teams')
     expect(calls[0].init.method).toBe('POST')
-    const headers = calls[0].init.headers as Record<string, string>
-    expect(headers['X-Sutra-Token']).toBeTruthy()
-    expect(headers['Content-Type']).toBe('application/json')
+    const headers = new Headers(calls[0].init.headers)
+    expect(headers.get('X-Sutra-Token')).toBeTruthy()
+    expect(headers.get('Content-Type')).toBe('application/json')
     expect(JSON.parse(String(calls[0].init.body))).toEqual({ name: 'Pulse', folder: '~/work/pulse', access: 'edit' })
   })
 
   it('a refusal comes back with its sentence and field, still an ApiError', async () => {
     answer = () => json(409, { error: { code: 'name_taken', message: 'A project called Pulse already exists', details: { field: 'name' } } })
     const err = await createTeam({ name: 'Pulse' }).catch((e: unknown) => e)
-    expect(err).toBeInstanceOf(RefusedError)
     expect(err).toBeInstanceOf(ApiError)
-    expect(err).toMatchObject({ status: 409, code: 'name_taken', field: 'name', message: 'A project called Pulse already exists' })
+    expect(err).toMatchObject({ status: 409, code: 'name_taken', message: 'A project called Pulse already exists' })
+    expect(refusedField(err)).toBe('name')
   })
 
   it('POST /api/teams/{id}/files sends the name and the base64 bytes', async () => {
@@ -309,7 +298,8 @@ describe('the calls (fetch stubbed; no server is reached)', () => {
   it('a failed connection is the plain sentence', async () => {
     vi.stubGlobal('fetch', () => Promise.reject(new TypeError('Failed to fetch')))
     const err = await createTeam({ name: 'Pulse' }).catch((e: unknown) => e)
-    expect(err).toMatchObject({ status: 0, code: 'network', message: FAILED })
+    expect(err).toMatchObject({ message: NO_ANSWER })
+    expect(refusedField(err)).toBeNull()
   })
 })
 

@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from 'react'
-import { FAILED, RefusedError, addProjectFile, createTeam, readBase64, teamBody } from '../api/newProject'
+import { FAILED, addProjectFile, createTeam, readBase64, refusedField, teamBody } from '../api/newProject'
 import type { Access } from '../api/newProject'
 import { pinOutput } from '../api/output'
 import { saveDecideDefault } from '../api/startDecide'
@@ -54,11 +54,6 @@ export interface FormError {
 export type NewProjectState = { phase: 'editing'; error: FormError | null } | { phase: 'working' } | { phase: 'done'; busy: boolean; made: MadeProject }
 
 const words = (err: unknown): string => (err instanceof Error && err.message ? err.message : FAILED)
-
-function formErrorOf(err: unknown): FormError {
-  if (!(err instanceof RefusedError)) return { field: 'form', message: FAILED }
-  return { field: err.field === 'name' ? 'name' : err.field === 'folder' || err.field === 'access' ? 'folder' : 'form', message: err.message }
-}
 
 /** A request that did not reach the team stands in the project's own box too: the owner may be on another page by now. */
 function hold(made: MadeProject, usd: number | null): MadeProject {
@@ -135,7 +130,7 @@ export function useNewProject(): {
         const next = missing ? { ...made, start: made.brief ? ('held' as const) : ('none' as const) } : await send(made)
         return put({ phase: 'done', busy: false, made: hold(next, req.usd) })
       } catch (err) {
-        return put({ phase: 'editing', error: formErrorOf(err) })
+        return put({ phase: 'editing', error: { field: refusedField(err) ?? 'form', message: words(err) } })
       } finally {
         busy.current = false
       }

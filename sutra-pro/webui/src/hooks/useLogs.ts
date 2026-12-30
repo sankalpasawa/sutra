@@ -192,7 +192,7 @@ export type DiagnosticsState =
   | { status: 'idle' }
   | { status: 'preparing' }
   | { status: 'saved'; fileName: string }
-  | { status: 'error'; message: string }
+  | { status: 'error' }
 
 /** The diagnostics zip as a real browser download: GET /api/ops/diagnostics with the token
  *  header, then the browser saves it under the server's file name. */
@@ -217,9 +217,8 @@ export function useDiagnostics(): { state: DiagnosticsState; download: () => voi
         saveBlob(blob, fileName)
         if (mounted.current) setState({ status: 'saved', fileName })
       })
-      .catch((err: unknown) => {
-        const words = err instanceof TypeError ? 'the Sutra Pro server did not answer' : err instanceof Error ? err.message : ''
-        if (mounted.current) setState({ status: 'error', message: words || 'the app did not answer' })
+      .catch(() => {
+        if (mounted.current) setState({ status: 'error' })
       })
       .finally(() => {
         busy.current = false
