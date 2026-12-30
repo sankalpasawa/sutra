@@ -82,6 +82,12 @@ describe('a run that stopped', () => {
     await waitFor(() => expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Nothing needs you.'))
   })
 
+  it('the oldest that waits can be one that the closed app cut off', async () => {
+    await openAttention([question({ waiting_s: 300 })], [stopped({ outcome: 'the app was closed while it ran', asked: 'Which colours?', since_s: 14 * 3600 })])
+    expect(await screen.findByRole('heading', { level: 1, name: '2 things need you.' })).toBeInTheDocument()
+    expect(screen.getByText(/^The oldest has waited 14 h/)).toBeInTheDocument()
+  })
+
   it('says which project did not go on with the others', async () => {
     const closed = { outcome: 'the app was closed while it ran', asked: 'Which colours?' }, BOOKS = 'tsk_0000000000aa'
     await openAttention([], [stopped(closed), stopped({ ...closed, task_id: BOOKS, dept_name: 'Books' })], { [`POST /api/tasks/${TASK}/continue`]: {}, [`POST /api/tasks/${BOOKS}/continue`]: () => errorEnvelope(409, 'conflict', 'no') })

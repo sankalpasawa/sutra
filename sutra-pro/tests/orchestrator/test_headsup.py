@@ -13,7 +13,7 @@ from orchestrator.test_tasks import ask, tenv  # noqa: F401  (tenv is a fixture 
 from sutra_app.orchestrator.api import chat as chat_api
 from sutra_app.orchestrator.api.deps import install_error_handlers, redacted_response_class
 from sutra_app.orchestrator.chats import ChatStore
-from sutra_app.orchestrator.headsup import QUIET_AFTER_S, STOP_KEY, WINDOW_S, HeadsUp, HeadsUpOut
+from sutra_app.orchestrator.headsup import ASKED_WINDOW_S, QUIET_AFTER_S, STOP_KEY, WINDOW_S, HeadsUp, HeadsUpOut
 from sutra_app.orchestrator.nodes_store import GATE_REFUSED_CLOSED, GATE_REFUSED_SLEEP, GATE_REFUSED_TIME
 from sutra_app.orchestrator.redact import Redactor
 from sutra_app.orchestrator.services import Services
@@ -93,6 +93,53 @@ def test_a_run_that_ended_with_a_question_nobody_answered_says_what_it_had_asked
     with db.tx() as tx:
         chats.mark_answered(tx, last.id, answer.id)
     assert {i.task_id: i.asked for i in HeadsUp(db).items(NOW)} == {stop: "Which currency?", crash: None}
+
+
+def ask_in(db, world: World, node: str, task: str, **over):
+    sid = world.session_of[node]
+    with db.tx() as tx:
+        return ChatStore(db).post(tx, sid, msg(sid, "Which colours?", task_id=task, kind="question", **over))
+
+
+def test_a_question_that_the_closed_app_cut_off_outlives_the_weekend_and_other_news_does_not(db, clock):
+    world = World(db, clock)
+    asked = put(world, 1, "web", "stopped", ended=NOW - 63 * HOUR, outcome="Stopped: stopped on request", stopped_by="app")
+    broke = put(world, 2, "sales", "crashed", ended=NOW - 63 * HOUR, outcome="The team stopped unexpectedly.")
+    for node, task in (("web", asked), ("sales", broke)):
+        ask_in(db, world, node, task)
+    [item] = HeadsUp(db).items(NOW)
+    assert (item.task_id, item.asked, item.retry, item.since_s) == (asked, "Which colours?", True, 63 * HOUR)
+    assert HeadsUp(db).items(NOW + ASKED_WINDOW_S) == []
+    put(world, 3, "web", "done", created=NOW - 60 * HOUR, ended=NOW - 59 * HOUR)       # newer work of the team is in its place
+    assert HeadsUp(db).items(NOW) == []
+
+
+def test_a_closed_app_without_an_open_question_is_news_for_a_day_only(db, clock):
+    world = World(db, clock)
+    put(world, 1, "web", "stopped", ended=NOW - 25 * HOUR, stopped_by="app")
+    assert HeadsUp(db).items(NOW) == []
+
+
+def test_a_question_that_the_team_answered_itself_waits_for_nobody(db, clock, tmp_path):
+    world = World(db, clock)
+    run = "j2-20260512-140200-aaaa"
+    task = put(world, 1, "web", "stopped", ended=NOW - HOUR, stopped_by="app")
+    ask_in(db, world, "web", task, src_ref=f"{run}#chat:3")
+    assert HeadsUp(db).items(NOW)[0].asked == "Which colours?"
+    rows = [{"id": 3, "who": "identity", "text": "Which colours?", "pause": "info"}, {"id": 4, "who": "user", "text": "Decide for me: go on.", "auto": True}]
+    (tmp_path / "chat.jsonl").write_text("\n".join(map(json.dumps, rows)), encoding="utf-8")
+    [item] = HeadsUp(db, folder_of={run: tmp_path}.get).items(NOW)
+    assert item.asked is None and item.kind == "problem"
+
+
+def test_nothing_of_a_deleted_project_is_listed(db, clock):
+    world = World(db, clock)
+    task = put(world, 1, "web", "stopped", ended=NOW - HOUR, stopped_by="app")
+    ask_in(db, world, "web", task)
+    put(world, 2, "web", "running", last_event=NOW - HOUR, created=NOW - 3 * HOUR)
+    assert len(HeadsUp(db).items(NOW)) == 2
+    world.sql("UPDATE departments SET hidden_at = ? WHERE id = 'web'", NOW - 60)
+    assert HeadsUp(db).items(NOW) == []
 
 
 def test_a_crash_while_the_app_was_closed_reads_that_way(db, clock):

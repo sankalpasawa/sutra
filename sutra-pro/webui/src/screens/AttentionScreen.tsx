@@ -93,7 +93,7 @@ export function AttentionScreen(): ReactElement {
 
   const data = state.status === 'ready' ? state.data : null
   const offer = useNoticeOffer(asks.length + cutOff.length + headsUp.length > 0)
-  const oldest = Math.max(0, ...asks.map((e) => (e.kind === 'ask' ? (e.item.waitingS ?? 0) : 0))) + lists.elapsedMs / 1000
+  const oldest = Math.max(0, ...asks.map((e) => (e.kind === 'ask' ? (e.item.waitingS ?? 0) : 0)), ...cutOff.map((e) => (e.kind === 'stopped' ? e.row.sinceS : 0))) + lists.elapsedMs / 1000
   const atWork = useTeamList().teams.filter((t) => t.tone === 'making').length
 
   const opened = (e: Entry): ReactElement => {

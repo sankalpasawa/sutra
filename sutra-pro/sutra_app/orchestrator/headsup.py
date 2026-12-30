@@ -6,13 +6,16 @@ Three kinds of row, all derived at read time from the `tasks` table (nothing is 
 
     problem    a task that crashed, or stopped without the owner asking, in the last 24 h, and that nothing newer has replaced: no
                retry of it (`parent_task_id`) and no later task of that team (a follow-up the owner wrote supersedes it). It offers
-               Try again (the existing POST /api/tasks/{id}/retry) and it counts on the badge. A project that ended because its question
-               had no answer in time is one too (D896): its steps were cancelled, not stopped, so no task tells it. Its row bears the
+               Try again (the existing POST /api/tasks/{id}/retry) and it counts on the badge. A run that the
+               closed app ended over a question of its team is no news that gets old: it is listed for 14 days, so that no weekend takes
+               the question away. A project that ended because its question had no answer in time is one too (D896): its steps were cancelled, not stopped, so no task tells it. Its row bears the
                project's title in the place of a team, and the first of its steps.
     quiet      a task starting or running whose last sign of life (`last_event_at`) is 10 minutes old or more. Computed, so it clears
                itself the moment the team writes again. Never counted.
     finished   a task done, or done with open items, in the last 24 h: a quiet FYI row. Done with open items offers Try again while
                nothing newer replaced it. Never counted.
+
+Nothing of a project that the owner deleted is listed (D896).
 
 The owner's own stop is never listed. The engine ends a stopped run with the same words whoever asked ('Stopped: stopped on request'),
 so `TaskService` writes who asked into the reserved settings key `_stopped_by` ("owner" or "app", beside `_seed_from`) before it
@@ -20,6 +23,8 @@ starts the stop ladder; the owner's words of the server's own ending ('stopped b
 """
 import json
 import sqlite3
+from collections.abc import Callable
+from pathlib import Path
 from typing import Annotated, Any, Literal
 
 from pydantic import StringConstraints, model_serializer
@@ -31,17 +36,20 @@ from sutra_app.orchestrator.db import Database
 from sutra_app.orchestrator.ids import iso_z
 from sutra_app.orchestrator.nodes_store import GATE_REFUSED_CLOSED, GATE_REFUSED_SLEEP, GATE_REFUSED_TIME, is_node_task, project_of_task
 from sutra_app.orchestrator.models import Count, Iso, Name, NodeId, TaskId, TaskStatus
+from sutra_app.orchestrator.run_answers import answered
 from sutra_app.orchestrator.waiting import age_words
 
-__all__ = ["HeadsUp", "HeadsUpOut", "WINDOW_S", "QUIET_AFTER_S", "STOP_KEY", "OWNER_STOP_WORDS", "MAX_FINISHED"]
+__all__ = ["HeadsUp", "HeadsUpOut", "WINDOW_S", "ASKED_WINDOW_S", "QUIET_AFTER_S", "STOP_KEY", "OWNER_STOP_WORDS", "MAX_FINISHED"]
 
 WINDOW_S = 24 * 3600               # a crash or a finish is news for this long after it ended
+ASKED_WINDOW_S = 14 * 24 * 3600    # a question that the closed app cut off waits this long
 QUIET_AFTER_S = 600                # a working team with no event for this long "went quiet"
 MAX_FINISHED = 50                  # FYI rows sent at most (the page shows three and "+N more")
 STOP_KEY = "_stopped_by"           # who asked a live task to stop: "owner" or "app"
 OWNER_STOP_WORDS = frozenset({"stopped by you", "reset by you"})
 _ENDED = ("crashed", "stopped", "done", "done_with_open_items")
 _WORKING = ("starting", "running")
+_KEPT = " AND t.dept_id NOT IN (SELECT id FROM departments WHERE hidden_at IS NOT NULL)"       # not of a project that the owner deleted
 
 
 class HeadsUpOut(Value):
@@ -90,8 +98,9 @@ def closed_by_app(settings_json: str | None, outcome: str) -> bool:
 class HeadsUp:
     """Reads only; one call is one consistent read of `tasks` (a `db.read()` block)."""
 
-    def __init__(self, db: Database, *, nodes: bool = False) -> None:
+    def __init__(self, db: Database, *, nodes: bool = False, folder_of: Callable[[str], Path | None] = lambda run_id: None) -> None:
         self.db = db
+        self.folder_of = folder_of          # the folder of a run by its id: its record knows the answers that a team gave itself
         self.nodes = nodes                  # SUTRA_NODES_V1 is on (D383): only then is a step of a stopped project looked for; off, no node table is read
 
     def items(self, now: int) -> list[HeadsUpOut]:
@@ -99,13 +108,15 @@ class HeadsUp:
             rows = conn.execute(
                 "SELECT t.rowid AS seq, t.id, t.dept_id, t.title, t.status, t.outcome, t.created_at, t.started_at, t.ended_at,"
                 " t.last_event_at, t.settings_json, o.name FROM tasks t LEFT JOIN org_nodes o ON o.id = t.dept_id"
-                f" WHERE (t.status IN ({','.join('?' * len(_ENDED))}) AND t.ended_at >= ?) OR t.status IN ({','.join('?' * len(_WORKING))})"
+                f" WHERE ((t.status IN ({','.join('?' * len(_ENDED))}) AND t.ended_at >= ?) OR t.status IN ({','.join('?' * len(_WORKING))})"
+                " OR (t.status IN ('stopped','crashed') AND t.ended_at >= ? AND EXISTS (SELECT 1 FROM chat_messages m WHERE m.task_id = t.id"
+                f" AND m.kind = 'question' AND m.answered_by IS NULL))){_KEPT}"
                 " ORDER BY coalesce(t.ended_at, t.last_event_at, t.started_at, t.created_at) DESC, t.rowid DESC",
-                (*_ENDED, int(now) - WINDOW_S, *_WORKING)).fetchall()
+                (*_ENDED, int(now) - WINDOW_S, *_WORKING, int(now) - ASKED_WINDOW_S)).fetchall()
             problems, quiet, finished = [], [], []
             for r in rows:
                 item = self._item(conn, r, int(now))
-                if item is None:
+                if item is None or (item.kind == "problem" and item.since_s > WINDOW_S and not (item.asked and closed_by_app(r["settings_json"], item.outcome))):
                     continue
                 {"problem": problems, "quiet": quiet, "finished": finished}[item.kind].append(item)
             if self.nodes:
@@ -116,7 +127,7 @@ class HeadsUp:
     def _unanswered(conn: sqlite3.Connection, now: int) -> list[HeadsUpOut]:
         rows = conn.execute(
             "SELECT p.id, p.title, p.ended_at, p.stop_reason, t.id AS task, t.dept_id, t.status, min(n.rowid) FROM projects p JOIN agent_nodes n ON n.project_id = p.id"
-            " JOIN tasks t ON t.id = n.task_id WHERE p.status = 'stopped' AND p.ended_at >= ? AND p.stop_reason IN (?,?,?) GROUP BY p.id",
+            f" JOIN tasks t ON t.id = n.task_id WHERE p.status = 'stopped' AND p.ended_at >= ? AND p.stop_reason IN (?,?,?){_KEPT} GROUP BY p.id",
             (now - WINDOW_S, GATE_REFUSED_SLEEP, GATE_REFUSED_CLOSED, GATE_REFUSED_TIME)).fetchall()
         out = []
         for r in rows:
@@ -147,11 +158,12 @@ class HeadsUp:
     def _of_a_step(conn: sqlite3.Connection, task_id: str) -> bool:
         return is_node_task(conn, task_id)
 
-    @staticmethod
-    def _asked(conn: sqlite3.Connection, task_id: str) -> str | None:
-        """The newest question of the task that nobody answered, without its options."""
-        row = conn.execute("SELECT text FROM chat_messages WHERE task_id = ? AND kind = 'question' AND answered_by IS NULL ORDER BY id DESC LIMIT 1", (task_id,)).fetchone()
-        return (_one_line(trailing_options(row["text"])[0], 600) or None) if row is not None else None
+    def _asked(self, conn: sqlite3.Connection, task_id: str) -> str | None:
+        """The newest question of the task that nobody answered, without its options. One that the team answered itself ("Decide for me") has no line in the chat."""
+        row = conn.execute("SELECT text, src_ref FROM chat_messages WHERE task_id = ? AND kind = 'question' AND answered_by IS NULL ORDER BY id DESC LIMIT 1", (task_id,)).fetchone()
+        if row is None or answered(row["src_ref"], self.folder_of):
+            return None
+        return _one_line(trailing_options(row["text"])[0], 600) or None
 
     def _item(self, conn: sqlite3.Connection, r: sqlite3.Row, now: int) -> HeadsUpOut | None:
         status = r["status"]

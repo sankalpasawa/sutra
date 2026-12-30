@@ -97,7 +97,9 @@ def build_router() -> APIRouter:
     async def get_heads_up(request: Request) -> RedactedJSONResponse:
         services = services_of(request)
         now = services.clock.now()
-        return respond(request, await run_blocking(lambda: HeadsUp(services.db, nodes=getattr(services, "projects", None) is not None).items(now)))
+        tasks = getattr(services, "tasks", None)
+        lane = HeadsUp(services.db, nodes=getattr(services, "projects", None) is not None, **({"folder_of": tasks.run_folder} if tasks is not None else {}))
+        return respond(request, await run_blocking(lambda: lane.items(now)))
 
     return router
 

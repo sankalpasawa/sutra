@@ -2,6 +2,7 @@
 record of that run, `chat.jsonl`, as the next line of the owner after the pause.
 
     with_answers(conn, folder_of, page)    # the messages, each such question with `said`
+    answered(src_ref, folder_of)           # whether the record has an answer to this one question
 
 The question of a run is stored with the `src_ref` `<run id>#chat:<line>` (projector.py). A record that is missing or cut off leaves the question as it is.
 """
@@ -16,7 +17,7 @@ from pathlib import Path
 from sutra_app.library.types import clip
 from sutra_app.orchestrator.models import ChatMessageOut
 
-__all__ = ["answers_in", "with_answers"]
+__all__ = ["answered", "answers_in", "with_answers"]
 
 SAID_CHARS = 20_000
 _REF = re.compile(r"([A-Za-z0-9_.\-]{1,120})#chat:(\d{1,12})")
@@ -42,6 +43,12 @@ def answers_in(folder: Path) -> dict[int, str]:
         elif waits is not None and row.get("who") == "user" and isinstance(row.get("text"), str) and row["text"].strip():
             out[waits], waits = clip(row["text"], SAID_CHARS), None
     return out
+
+
+def answered(src_ref: str | None, folder_of: Callable[[str], Path | None]) -> bool:
+    ref = _REF.fullmatch(src_ref or "")
+    folder = folder_of(ref[1]) if ref else None
+    return folder is not None and int(ref[2]) in answers_in(folder)
 
 
 def with_answers(conn: sqlite3.Connection, folder_of: Callable[[str], Path | None], page: Sequence[ChatMessageOut]) -> list[ChatMessageOut]:
