@@ -14,7 +14,8 @@ import { Row, Table } from '../../components/ui/lists'
 import type { NestNode } from '../team/map/nest'
 import { useBox } from '../../hooks/useBox'
 import { useRead } from '../team/side/useRead'
-import { capital, dollars, several } from '../team/side/words'
+import { moneyCell } from '../../lib/money'
+import { capital, several } from '../team/side/words'
 import { useProject } from './ProjectContext'
 import { TeamPlan } from './TeamPlan'
 import { FINAL, POLICY_WORDS, clean, word } from './projectText'
@@ -24,7 +25,7 @@ const COLS = [
   { name: 'Built', width: '146px' },
   { name: 'Begins after', width: 'minmax(120px, 1fr)' },
   { name: 'Reads', width: 'minmax(0, 2fr)' },
-  { name: 'May change', width: 'minmax(124px, 0.8fr)' },
+  { name: 'May change', width: 'minmax(84px, 0.8fr)' },
   { name: 'Spent', width: '60px', right: true },
   { name: <span className="sr-only">Stop</span>, width: '32px' },
 ]
@@ -113,7 +114,7 @@ function mayChange({ grants, role }: ProjectNode): string {
 /** What a team cost so far. "+": some of its calls came without a price, so it can be more. */
 function Spent({ of: { usd, calls, unpriced } }: { of: ProjectNode }): ReactElement {
   if (calls && typeof usd !== 'number') return <span title="Its calls came without a price">{several(calls, 'call')}</span>
-  return <span title={unpriced ? `${several(unpriced, 'call')} came without a price` : undefined}>{`${dollars(usd ?? 0)}${unpriced ? '+' : ''}`}</span>
+  return <span title={unpriced ? `${several(unpriced, 'call')} came without a price` : undefined}>{`${moneyCell(usd ?? 0)}${unpriced ? '+' : ''}`}</span>
 }
 
 const Long = ({ text, mono }: { text: string; mono?: boolean }): ReactElement => (

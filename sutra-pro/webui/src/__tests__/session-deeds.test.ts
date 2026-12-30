@@ -26,7 +26,7 @@ describe('a thing that was done, in words', () => {
     ['a search with no result', 'Glob', { pattern: '*.md' }, { text: 'No files found' }, 'Looked for files named “*.md” | nothing found'],
     ['a new file', 'Write', { file_path: '/work/x/rules.ts', content: 'a\nb\nc\nd\n' }, { text: 'ok' }, 'Wrote rules.ts | 4 lines'],
     ['a change', 'Edit', { file_path: '/work/x/rules.ts', old_string: 'a\nb', new_string: 'a\nc\nd' }, { text: 'ok' }, 'Changed rules.ts | 2 new lines, 1 taken out'],
-    ['a command', 'Bash', { command: 'npm test' }, { text: 'ok' }, 'Ran npm test | 1.0 s'],
+    ['a command', 'Bash', { command: 'npm test' }, { text: 'ok' }, 'Ran npm test | 1 s'],
     ['a command on the page of the project', 'mcp__sutra_page__run_command', { command: 'npm test' }, { text: 'ok' }, 'Ran npm test'],
     ['a try of the page', 'mcp__sutra_page__page_check', { steps: '[]' }, { text: 'ok' }, 'Tried the page out'],
     ['a helper', 'Task', { description: 'check the words', prompt: 'long' }, { text: 'ok' }, 'Gave to a helper: check the words'],

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fmtClock, fmtStarted, resumeCommand } from '../components/session/format'
+import { resumeCommand, tookMs } from '../components/session/format'
 
 describe('resumeCommand: one `cd` and one `claude`, whatever the folder is called', () => {
   it('leaves a plain path and id as they are', () => {
@@ -26,11 +26,6 @@ describe('resumeCommand: one `cd` and one `claude`, whatever the folder is calle
   })
 })
 
-it('a time that the server could not give is no time, never a wrong one', () => {
-  expect(fmtClock('2026-12-01T10:00:01.000Z')).toMatch(/^\d\d:\d\d:\d\d$/)
-  // the engine's own clock has no date, so it is not one
-  for (const bad of [null, undefined, '', '10:00:01', 'soon']) {
-    expect(fmtClock(bad)).toBe('')
-    expect(fmtStarted(bad)).toBe('')
-  }
+it('how long a call took: rounded to whole seconds before it is split, so it never says "60 s"', () => {
+  expect([null, 0, 999, 1200, 59_499, 59_500, 119_700, 3_599_700, 5_400_000].map(tookMs)).toEqual(['', '<1 s', '<1 s', '1 s', '59 s', '1 min', '2 min', '1 h', '90 min'])
 })

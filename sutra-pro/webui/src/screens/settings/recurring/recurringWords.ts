@@ -1,11 +1,10 @@
 import { EVERY } from '../../../api/recurring'
 import type { LiveSchedule, RecurringBody, RecurringDraft, RecurringRun, RecurringTask } from '../../../api/recurring'
 import type { State } from '../../../components/ui/Mark'
+import { clock, MONTHS, soon, WEEKDAYS } from '../../../lib/when'
 
-const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 /** Monday is 0, as the server counts. */
-export const WEEK = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+export const WEEK = [...WEEKDAYS.slice(1), WEEKDAYS[0]!]
 const two = (n: number): string => String(n).padStart(2, '0')
 const dateOf = (iso: string): Date | null => {
   const ms = Date.parse(iso)
@@ -13,15 +12,10 @@ const dateOf = (iso: string): Date | null => {
 }
 
 /** Pure: a moment to come: "today, 18:00", "tomorrow, 09:00", "Friday, 09:00", "1 June, 07:00". */
-export function comingWords(at: Date, now: Date = new Date()): string {
-  const midnight = (x: Date): number => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate())
-  const days = Math.round((midnight(at) - midnight(now)) / 86_400_000)
-  const day = days === 0 ? 'today' : days === 1 ? 'tomorrow' : days > 1 && days < 7 ? DAYS[at.getDay()] : `${at.getDate()} ${MONTHS[at.getMonth()]}`
-  return `${day}, ${two(at.getHours())}:${two(at.getMinutes())}`
-}
+export const comingWords = (at: Date, now: Date = new Date()): string => `${soon(at, now)}, ${clock(at)}`
 
 /** Pure: a moment to come with its date, for the one time it is said on its own: "Monday, 18 May, 08:00". */
-export const dateWords = (at: Date): string => `${DAYS[at.getDay()]}, ${at.getDate()} ${MONTHS[at.getMonth()]}, ${two(at.getHours())}:${two(at.getMinutes())}`
+export const dateWords = (at: Date): string => `${WEEKDAYS[at.getDay()]}, ${at.getDate()} ${MONTHS[at.getMonth()]}, ${clock(at)}`
 
 /** Pure: a day of the month: "the 1st", "the 22nd". */
 export const dayOfMonth = (n: number): string => `the ${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`

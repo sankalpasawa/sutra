@@ -6,7 +6,7 @@ import { Nothing } from '../../components/ui/States'
 import type { Loaded } from '../../hooks/useSettings'
 import { runNames } from '../../lib/runNames'
 import type { RunName } from '../../lib/runNames'
-import { day } from '../../lib/when'
+import { clock, day } from '../../lib/when'
 import { Part, Ready } from '../settings/pieces'
 import { begin, namedRun } from './again'
 import { linesOf, middleOf, pairsOf, sideOf } from './compareRuns'
@@ -71,7 +71,7 @@ function Sides({ mine, other, mineName, otherName, select }: { mine: Side; other
 function shortName(card: RunCard, beside: number): string {
   const d = new Date(begin(card) * 1000)
   const same = new Date(beside * 1000).toDateString() === d.toDateString()
-  return same ? `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : day(begin(card))
+  return same ? clock(d) : day(d)
 }
 
 /** Two runs beside each other. `theirs` is the read of the other run; null stands for the middle of all runs. */

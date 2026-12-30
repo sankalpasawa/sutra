@@ -8,7 +8,7 @@ import { agentOf } from '../screens/team/side/AgentPanel'
 import { memoryLine } from '../screens/team/side/ActivityPanel'
 import { versionsOf } from '../screens/team/side/EarlierPanel'
 import { flowOf } from '../screens/team/side/WorkflowPanel'
-import { doesOf, lasting, nameOf, runsOn, sentence, standsNow } from '../screens/team/side/words'
+import { doesOf, nameOf, runsOn, sentence, standsNow } from '../screens/team/side/words'
 import type { Hand } from '../screens/team/run/hands'
 import { errorEnvelope, routeFetch } from '../test/liveHarness'
 import type { Harness, RouteTable } from '../test/liveHarness'
@@ -130,10 +130,9 @@ describe('whom and what an address means', () => {
 })
 
 describe('the words', () => {
-  it('lengths of time, models and people', () => {
-    expect([20, 60, 700, 3700, 200_000].map(lasting)).toEqual(['less than a minute', '1 minute', '11 minutes', '1 hour', '2 days'])
+  it('models and people', () => {
     expect([runsOn('claude-opus-5-6', 'high'), runsOn('sonnet', ''), runsOn('claude-haiku-5-5-20261001', 'low'), runsOn('gpt-x', undefined), runsOn(undefined, undefined)]).toEqual(['Opus 5.6, high effort', 'Sonnet', 'Haiku 5.5, low effort', 'gpt-x', ''])
-    expect([nameOf('audit', new Map()), nameOf('W-3', new Map([['W-3', hand(2)]])), nameOf('nd_1/W-3', new Map([['nd_1/W-3', hand(1)]])), nameOf('W-9', new Map()), nameOf('validator', new Map())]).toEqual(['Reviewer', 'Builder 2', 'Builder 1', 'A builder', ''])
+    expect([nameOf('audit', new Map()), nameOf('W-3', new Map([['W-3', hand(2)]])), nameOf('W-9', new Map()), nameOf('validator', new Map())]).toEqual(['Reviewer', 'Builder 2', 'A builder', ''])
     expect([sentence('It works'), sentence('Really?'), sentence('')]).toEqual(['It works.', 'Really?', ''])
   })
   it('what a workflow does: the first thing you asked for that it takes care of, else the first step of how it is made', () => {

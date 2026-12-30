@@ -13,6 +13,7 @@ import { Mark, SAYS } from '../../components/ui/Mark'
 import { Nothing } from '../../components/ui/States'
 import { Meter } from '../../components/ui/controls'
 import { KeyValue, Row, Table, Wf } from '../../components/ui/lists'
+import { money } from '../../lib/money'
 import { howLong } from '../../lib/when'
 import { libraryRoute, teamRoute } from '../../lib/routes'
 import { libraryEntry } from '../library/libraryParams'
@@ -22,7 +23,7 @@ import { tagOf } from '../team/map/nest'
 import { PlanView } from '../team/plan/PlanView'
 import { Coming, NotRead, Part } from '../team/side/parts'
 import { useRead } from '../team/side/useRead'
-import { capital, dollars, several, stampOf } from '../team/side/words'
+import { capital, several, stampOf } from '../team/side/words'
 import { OfTeam, useProject } from './ProjectContext'
 import { whyEnded } from './projectStanding'
 import { clean, sentence } from './projectText'
@@ -73,7 +74,7 @@ function Facts({ node }: { node: ProjectNode }): ReactElement {
         rows={[
           !!node.title && node.title !== names.get(node.id) && ['Its part', cut ? `${node.title}…` : node.title],
           (node.attempt ?? 1) > 1 && ['Tries', `This is try ${node.attempt}.`],
-          !!node.calls && ['It took', [several(node.calls, 'call'), node.minutes ? howLong(node.minutes * 60) : '', typeof node.usd === 'number' ? `${dollars(node.usd)}${node.unpriced ? ' or more' : ''}` : 'no price yet'].filter(Boolean).join(', ')],
+          !!node.calls && ['It took', [several(node.calls, 'call'), node.minutes ? howLong(node.minutes * 60) : '', typeof node.usd === 'number' ? `${money(node.usd)}${node.unpriced ? ' or more' : ''}` : 'no price yet'].filter(Boolean).join(', ')],
         ]}
       />
     </div>

@@ -3,10 +3,11 @@ import type { KeyboardEvent, ReactElement, ReactNode } from 'react'
 import { motion } from 'framer-motion'
 import type { TeamAgent } from '../../api/chat'
 import { JOB, faceOf, isJob } from '../../lib/faces'
+import { money, tokens } from '../../lib/money'
+import { when } from '../../lib/when'
 import { useEnter } from '../../motion/transitions'
 import { Face } from '../ui/Face'
 import { AgentSession } from './AgentSession'
-import { fmtCost, fmtCount, fmtStarted } from './format'
 import { agentStateWords, useLiveAgentRow } from './liveAgentRow'
 import '../../styles/session.css'
 
@@ -77,8 +78,8 @@ export function AgentSessionPanel({
   const eff = agent.effective ?? {}
   const model = [eff.provider, eff.model, eff.effort].filter(Boolean).join(' · ')
   const u = agent.usage
-  const tokens = u && (typeof u.tokens_in === 'number' || typeof u.tokens_out === 'number') ? `${fmtCount(u.tokens_in ?? 0)} in / ${fmtCount(u.tokens_out ?? 0)} out` : ''
-  const cost = u && typeof u.usd === 'number' ? fmtCost(u.usd) : ''
+  const used = u && (typeof u.tokens_in === 'number' || typeof u.tokens_out === 'number') ? `${tokens(u.tokens_in ?? 0)} in / ${tokens(u.tokens_out ?? 0)} out` : ''
+  const cost = u && typeof u.usd === 'number' ? money(u.usd) : ''
   const calls = u && typeof u.calls === 'number' ? String(u.calls) : ''
 
   return (
@@ -110,9 +111,9 @@ export function AgentSessionPanel({
             <Fact label="State" value={agentStateWords(agent.state ?? '')} />
             <Fact label="Model" value={model} />
             <Fact label="Calls" value={calls} />
-            <Fact label="Tokens" value={tokens} />
+            <Fact label="Tokens" value={used} />
             <Fact label="Cost" value={cost} />
-            <Fact label="Last active" value={fmtStarted(agent.last_at)} />
+            <Fact label="Last active" value={when(agent.last_at)} />
           </dl>
           {aside}
         </div>

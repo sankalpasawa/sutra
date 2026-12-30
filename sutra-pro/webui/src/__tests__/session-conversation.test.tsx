@@ -98,7 +98,7 @@ describe('a session of Claude', () => {
     mount()
     await screen.findByText('I will read the page first.')
     // the first answer is three records (10/5, 10/9, 10/30) and counts once with 30; then 12/40; the helper's 3/4
-    expect(within(turnWith('I will read the page first.')).getByText(/^\d\d:\d\d$/)).toHaveAttribute('title', expect.stringContaining('9.0 s, 25 tokens read, 74 written'))
+    expect(within(turnWith('I will read the page first.')).getByText(/^\d\d:\d\d$/)).toHaveAttribute('title', expect.stringContaining('9 s, 25 tokens read, 74 written'))
     expect(screen.getByRole('banner')).toHaveTextContent(/since .+, 12 s, 25 tokens read, 74 written, \$0\.43$/)
   })
 
@@ -131,7 +131,7 @@ describe('copy and Open in Claude Code', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
     expect(await screen.findByText('The conversation is copied.')).toBeInTheDocument()
     const at = clock('2026-12-01T10:00:00.000Z')
-    expect(writeText.mock.calls).toEqual([[`You, ${at}\nRun it\n\nClaude, ${at}\nI look first.\n- Ran ls, 1.0 s`]])
+    expect(writeText.mock.calls).toEqual([[`You, ${at}\nRun it\n\nClaude, ${at}\nI look first.\n- Ran ls, 1 s`]])
   })
 
   it('Open in Claude Code copies the exact command, and is not there when the chat recorded none', async () => {

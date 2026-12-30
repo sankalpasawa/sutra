@@ -2,7 +2,7 @@ import { CONN_STATE_LABEL } from '../../../api/connectors'
 import type { ConnectorDetail } from '../../../api/connectors'
 import type { SetupJob, SetupProviderInfo } from '../../../api/cliSetup'
 import type { State } from '../../../components/ui/Mark'
-import { clock } from '../../../lib/when'
+import { clock, soon } from '../../../lib/when'
 
 /** One maker of models as the page shows it: what the set-up knows of it, and what the connector knows of it. */
 export interface Maker {
@@ -76,16 +76,11 @@ export function modelsHead(makers: Maker[], first: string): { h1: string; sub: s
   return { h1: `${SHORT[lead.name]} is ready.`, sub: 'It does all the work now.' }
 }
 
-const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
-
 /** Pure: when a plan window starts again, in words: "starts again today at 18:00", "starts again on Friday at 09:00". `at` is Unix seconds; '' when it is not known. */
 export function againWords(at: number | null, now: Date = new Date()): string {
   if (at === null || !Number.isFinite(at)) return ''
   const d = new Date(at * 1000)
   if (d.getTime() <= now.getTime()) return 'has started again'
-  const midnight = (x: Date): number => Date.UTC(x.getFullYear(), x.getMonth(), x.getDate())
-  const days = Math.round((midnight(d) - midnight(now)) / 86_400_000)
-  const day = days === 0 ? 'today' : days === 1 ? 'tomorrow' : days < 7 ? `on ${DAYS[d.getDay()]}` : `on ${d.getDate()} ${MONTHS[d.getMonth()]}`
-  return `starts again ${day} at ${clock(at)}`
+  const day = soon(d, now)
+  return `starts again ${day === 'today' || day === 'tomorrow' ? day : `on ${day}`} at ${clock(at)}`
 }

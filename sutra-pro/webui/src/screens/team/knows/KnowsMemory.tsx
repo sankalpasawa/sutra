@@ -7,13 +7,13 @@ import { Button } from '../../../components/ui/Button'
 import { Switch } from '../../../components/ui/controls'
 import { Title } from '../../../components/ui/lists'
 import { useKept } from '../../../lib/keptRequest'
-import { day } from '../../../lib/when'
+import { longDay } from '../../../lib/when'
 import { clip } from '../../reports/words'
 import { KnownRow } from './KnownRow'
 import type { TakeOut } from './useTakeOut'
 
 const FROM: Readonly<Record<string, string>> = { run: 'from a run', chat: 'from the chat', owner: 'you wrote it', history: 'from an earlier run' }
-const says = (e: MemoryEntry): string => [FROM[e.source] ?? '', day(e.at), e.on ? '' : 'switched off'].filter(Boolean).join(', ')
+const says = (e: MemoryEntry): string => [FROM[e.source] ?? '', longDay(e.at), e.on ? '' : 'switched off'].filter(Boolean).join(', ')
 
 const lineKey = (n: number): string => `line ${n}`
 

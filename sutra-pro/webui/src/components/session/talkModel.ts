@@ -4,7 +4,7 @@ import { money, tokens } from '../../lib/money'
 import { clock } from '../../lib/when'
 import { count } from '../../screens/reports/words'
 import { modelName } from '../../screens/settings/usage/usageWords'
-import { fmtDuration } from './format'
+import { tookMs } from './format'
 import { saidIn } from './readableCall'
 import type { ReadableDetail } from './readableCall'
 import { ENGINE_CALL_NOT_KEPT, buildConversation } from './sessionModel'
@@ -44,7 +44,7 @@ export interface Said {
 export const noneKept = (turns: readonly Turn[]): boolean => turns.length > 0 && turns.every((t) => t.source === 'engine' && !t.call?.session)
 
 const factsOf = ({ footer: f }: Turn): string =>
-  [f.model && modelName(f.model), fmtDuration(f.elapsedMs), f.input !== null && `${tokens(f.input)} tokens read`, f.output !== null && `${tokens(f.output)} written`, f.costUsd !== null && money(f.costUsd)].filter(Boolean).join(', ')
+  [f.model && modelName(f.model), tookMs(f.elapsedMs), f.input !== null && `${tokens(f.input)} tokens read`, f.output !== null && `${tokens(f.output)} written`, f.costUsd !== null && money(f.costUsd)].filter(Boolean).join(', ')
 
 const GIVEN: Record<string, string> = { Charter: 'the Charter', Budget: 'the budget', Workflow: 'its workflow', Findings: 'what the Reviewer found', Lessons: 'lessons from earlier work', Proposal: 'a proposal', Offer: 'an offer', Conflict: 'a disagreement', Dispute: 'a disagreement' }
 /** "the Charter, the budget, 18 workflows, 35 messages" */

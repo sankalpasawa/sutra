@@ -7,7 +7,7 @@ import { Button } from '../../../components/ui/Button'
 import { Confirm } from '../../../components/ui/Dialog'
 import { Menu } from '../../../components/ui/Menu'
 import { Title } from '../../../components/ui/lists'
-import { day } from '../../../lib/when'
+import { longDay } from '../../../lib/when'
 import { KnownRow } from './KnownRow'
 import type { TakeOut } from './useTakeOut'
 
@@ -17,7 +17,7 @@ export function sizeWords(bytes: number): string {
   return bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
-const says = (f: CtxFile): string => [sizeWords(f.size), day(f.addedAt), f.referenceOnly ? 'only its name goes along' : '', f.enabled ? '' : 'switched off'].filter(Boolean).join(', ')
+const says = (f: CtxFile): string => [sizeWords(f.size), longDay(f.addedAt), f.referenceOnly ? 'only its name goes along' : '', f.enabled ? '' : 'switched off'].filter(Boolean).join(', ')
 
 /** Your files: add some or a whole folder, rename, take out, and switch off without taking out. */
 export function KnowsFiles({ deptId, files, out, reload, onShow, shown }: { deptId: string; files: FilesView; out: TakeOut; reload: () => void; onShow: (f: CtxFile | null) => void; shown: string }): ReactElement {

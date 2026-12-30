@@ -1,7 +1,7 @@
 /** What an agent did, in words: one line for each thing ("Read price.ts", "62 lines"). Pure. */
 import type { IconName } from '../ui/Icon'
 import { count } from '../../screens/reports/words'
-import { fmtDuration } from './format'
+import { tookMs } from './format'
 import type { ToolBlock, ToolKind } from './sessionModel'
 
 export interface Deed {
@@ -60,7 +60,7 @@ function outcome(name: string, tool: ToolBlock): string {
     return [added > 0 ? count(added, 'new line') : '', removed > 0 ? `${removed.toLocaleString('en-US')} taken out` : ''].filter(Boolean).join(', ')
   }
   const out = tool.output
-  if (tool.toolKind === 'run' && tool.durationMs !== null && tool.durationMs >= 1000) return fmtDuration(tool.durationMs)
+  if (tool.toolKind === 'run' && tool.durationMs !== null && tool.durationMs >= 1000) return tookMs(tool.durationMs)
   if (!out || tool.cut) return ''
   if (tool.toolKind === 'search') return found(name, out.text)
   return name === 'Read' && linesIn(out.text) > 0 ? count(linesIn(out.text), 'line') : ''

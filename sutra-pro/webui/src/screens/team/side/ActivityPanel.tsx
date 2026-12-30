@@ -11,7 +11,7 @@ import { SidePanel } from '../../../components/ui/Page'
 import { Seg } from '../../../components/ui/controls'
 import { Wf } from '../../../components/ui/lists'
 import type { FaceKind } from '../../../lib/faces'
-import { clock, day, howLong } from '../../../lib/when'
+import { clock, howLong, runDay } from '../../../lib/when'
 import { useRun } from '../RunContext'
 import type { NestNode } from '../map/nest'
 import { FlowName } from '../run/FlowName'
@@ -98,9 +98,9 @@ export function Everything(): ReactElement {
           )
         })}
         {events.slice(0, shown).map((e, i) => {
-          const d = day(e.at)
+          const d = runDay(e.at)
           return [
-            d !== (i === 0 ? 'today' : day(events[i - 1]!.at)) && (
+            d !== (i === 0 ? 'today' : runDay(events[i - 1]!.at)) && (
               <li key={`d${e.key}`} className="k-t12 k-m rs-day">
                 {d[0]!.toUpperCase() + d.slice(1)}
               </li>

@@ -9,19 +9,16 @@ import { Tag } from '../../components/ui/controls'
 import { UndoToast } from '../../components/ui/Toast'
 import { useNotes, useWriter } from '../../hooks/useSettings'
 import { useKept } from '../../lib/keptRequest'
+import { longDate } from '../../lib/when'
 import { headOf, Part, problemOf, Ready, Said } from './pieces'
 import { SettingsFrame } from './SettingsFrame'
 import { tellIndex } from './useIndexCounts'
 
 const EXAMPLE: Record<NoteGroup, string> = { 'about-you': 'Who you are, in one line', work: 'Something that is true for a while', preferences: 'Add how you like it' }
 const NAME: Record<NoteGroup, string> = { 'about-you': 'About you', work: 'Your work', preferences: 'How you like it done' }
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 
 /** Pure: "2027-06-21" as "21 June", with the year when it is another one. */
-export function dayWords(iso: string, today: string): string {
-  const [y, m, d] = iso.split('-').map(Number)
-  return `${d} ${MONTHS[(m ?? 1) - 1]}${iso.slice(0, 4) === today.slice(0, 4) ? '' : ` ${y}`}`
-}
+export const dayWords = (iso: string, today: string): string => longDate(`${iso}T12:00`, new Date(`${today}T12:00`))
 
 function headline(d: NotesData, hidden: number | null): { h1: string; sub: string } {
   const n = d.notes.filter((x) => !x.expired && x.id !== hidden).length

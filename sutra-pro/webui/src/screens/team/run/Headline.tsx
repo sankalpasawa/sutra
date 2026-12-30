@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { Icon } from '../../../components/ui/Icon'
+import { moneyCell, moneyLimit } from '../../../lib/money'
 import { howLong } from '../../../lib/when'
 import type { TeamState } from '../../../api/teamRun'
 import { several } from '../side/words'
@@ -52,14 +53,13 @@ export function Headline({ standing, words, usd, worked, since = false }: Props)
             <span title={`What the model calls cost${of}, and what they may cost${usd.unpriced ? `. ${several(usd.unpriced, 'call')} came without a price, so it can be more` : ''}`}>
               <Icon name="coin" size={14} />
               <span className="k-num">
-                ${usd.used.toFixed(2)}
+                {moneyCell(usd.used)}
                 {!!usd.unpriced && ' or more'}
-                {usd.limit !== null && ` of $${Number.isInteger(usd.limit) ? usd.limit : usd.limit.toFixed(2)}`}
+                {usd.limit !== null && ` of ${moneyLimit(usd.limit)}`}
               </span>
             </span>
           )}
         </div>
-          {since && (worked !== null || usd) && <span className="run-since">since it went on</span>}
       </div>
       <ol className="run-steps" aria-label="How far the run is">
         {STEPS.map((s, i) => {

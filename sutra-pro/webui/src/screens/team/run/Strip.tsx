@@ -4,7 +4,7 @@ import { Button } from '../../../components/ui/Button'
 import { Face } from '../../../components/ui/Face'
 import { Icon } from '../../../components/ui/Icon'
 import type { IconName } from '../../../components/ui/Icon'
-import { clock, day, when } from '../../../lib/when'
+import { clock, day, runDay, runWhen } from '../../../lib/when'
 import { useRun } from '../RunContext'
 import { awaits, flowsIn, isMade } from '../map/nest'
 import type { NestNode, Nest } from '../map/nest'
@@ -41,9 +41,9 @@ export function EventWords({ e, onOpen }: { e: RunEvent; onOpen?: (flow: NestNod
 /** The head over the last things that happened: when that was. */
 export function lately(at: number, now = Date.now() / 1000): string {
   if (now - at < 600) return 'Just now'
-  const d = day(at, new Date(now * 1000)), then = new Date(at * 1000), hour = then.getHours()
+  const d = runDay(at, new Date(now * 1000)), hour = new Date(at * 1000).getHours()
   if (d === 'today') return `This ${hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}`
-  return d === 'yesterday' ? 'Yesterday' : `On ${now - at < 6 * 86_400 ? then.toLocaleDateString('en-US', { weekday: 'long' }) : d}`
+  return d === 'yesterday' ? 'Yesterday' : `On ${d}`
 }
 
 /** The foot of the page while a run works or has stopped: who is at work and what each does this minute, then what just happened. Three rows in all. */
@@ -56,10 +56,10 @@ export function Strip({ live }: { live: boolean }): ReactElement {
   const shown = crew.slice(0, more ? SHOWN - 1 : SHOWN)
   const events = (run.events ?? eventsOf(run)).filter((e) => !e.inside).slice(0, SHOWN - shown.length - (more ? 1 : 0))
   const next = live && nest && state.step > 5 ? upNext(nest) : [] // while the plan is still made nothing is next
-  const past = shown.length || live || !events[0] || standing.kind === 'asks' ? '' : lately(events[0].at)
+  const past = shown.length || live || !events[0] || (standing.kind === 'asks' && day(events[0].at) === 'today') ? '' : lately(events[0].at)
   const title = shown.length ? 'At work now' : live || !events[0] ? 'Just now' : past || 'Before it asked you'
   // a row of another day than the title speaks of says its own
-  const about = past ? day(events[0]!.at) : 'today', times = events.map((e) => (day(e.at) === about ? clock(e.at) : when(e.at))), far = times.some((t) => t.length > 5)
+  const about = past ? day(events[0]!.at) : 'today', times = events.map((e) => (day(e.at) === about ? clock(e.at) : runWhen(e.at))), far = times.some((t) => t.length > 5)
   return (
     <section className="run-strip" aria-label={shown.length ? 'At work now' : 'What happened last'}>
       <header>

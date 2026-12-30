@@ -4,8 +4,8 @@ import { plainMessage } from '../../lib/addressed'
 import { JOB, isJob } from '../../lib/faces'
 import type { FaceKind } from '../../lib/faces'
 import { runNames } from '../../lib/runNames'
-import { clock, date, day } from '../../lib/when'
-import { capital, count, short, tag, took, usd, whose } from '../reports/words'
+import { clock, date, day, howLong } from '../../lib/when'
+import { capital, count, short, tag, usd, whose } from '../reports/words'
 import { modelName } from '../settings/usage/usageWords'
 import type { Names } from './useNames'
 
@@ -56,7 +56,7 @@ export function facts(c: RawCall): string {
   return [
     c.tokens?.input != null && `${n(c.tokens.input)} tokens read`,
     c.tokens?.output != null && `${n(c.tokens.output)} written`,
-    c.seconds !== null && took(c.seconds),
+    c.seconds !== null && howLong(Math.round(c.seconds)),
   ]
     .filter(Boolean)
     .join(', ')

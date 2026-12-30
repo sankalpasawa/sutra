@@ -3,9 +3,9 @@ import type { UsageReport, UsageSums } from '../../../api/logs'
 import type { LimitsState, Spend } from '../../../api/limits'
 import { faceOf, JOB } from '../../../lib/faces'
 import { money, moneyLimit } from '../../../lib/money'
+import { MONTHS } from '../../../lib/when'
 import { capital } from '../../../lib/words'
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const two = (n: number): string => String(n).padStart(2, '0')
 const keyOf = (d: Date): string => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
 

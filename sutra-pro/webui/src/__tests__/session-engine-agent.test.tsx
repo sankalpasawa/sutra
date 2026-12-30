@@ -55,7 +55,7 @@ describe('a call of an agent', () => {
     expect(within(told).getByRole('group', { name: 'Standing instructions' })).toHaveTextContent('You are Asha.')
     expect(within(told).getByRole('group', { name: 'Prompt' })).toHaveTextContent('What does the client want?')
     const answer = turnWith('A landing page.')
-    expect(within(answer).getByText(clock('2026-12-05T10:00:00Z'))).toHaveAttribute('title', expect.stringMatching(/3\.5 s, 800 tokens read, 120 written, \$0\.01$/))
+    expect(within(answer).getByText(clock('2026-12-05T10:00:00Z'))).toHaveAttribute('title', expect.stringMatching(/4 s, 800 tokens read, 120 written, \$0\.01$/))
     // it is known that a tool was used, and how it ended only where that was written down
     expect(within(answer).getAllByRole('button').map((b) => b.textContent)).toEqual(['Read brief.md', 'Ran lsfailed', 'Read https://example.test'])
     fireEvent.click(within(answer).getByRole('button', { name: 'Read brief.md' }))

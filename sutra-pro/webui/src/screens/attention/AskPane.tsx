@@ -12,11 +12,11 @@ import { Kbd } from '../../components/ui/controls'
 import { Wf } from '../../components/ui/lists'
 import { Mark } from '../../components/ui/Mark'
 import type { CardHandlers } from '../../hooks/useNeedsAnswers'
+import { money } from '../../lib/money'
 import { useRead } from '../team/side/useRead'
 import { askedAt, askedBy, asksMoney, receivers, sendsOut } from './entries'
 import { useRunFacts } from './useRunFacts'
 
-const usd = (n: number): string => `$${n.toFixed(2)}`
 
 /** One open question with everything there is to decide it by, and under it what your answer sets going. Nothing is chosen for you before the run was read:
  *  a yes that sends something is never one press away while nobody can say who gets it. */
@@ -86,8 +86,8 @@ export function AskPane({ item, card, onLater }: { item: NeedsYouItem; card: Car
           </>
         ) : asksMoney(item) && facts?.usd ? (
           <>
-            <b>Spent so far:</b> {usd(facts.usd.used)}
-            {facts.usd.limit !== null && ` of ${usd(facts.usd.limit)}`}, at API prices. Nothing is billed.
+            <b>Spent so far:</b> {money(facts.usd.used)}
+            {facts.usd.limit !== null && ` of ${money(facts.usd.limit)}`}, at API prices. Nothing is billed.
           </>
         ) : permission ? (
           <Deadline of={permission} />

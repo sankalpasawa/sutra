@@ -46,7 +46,7 @@ describe('whose call it is', () => {
 describe('its figures', () => {
   it('short in the list, in full when it is open', () => {
     expect(figures(call())).toMatch(/^Sonnet 5\.6 12k \$0\.01$/)
-    expect(facts(call())).toBe('12,345 tokens read, 900 written, 1 min 15 s')
+    expect(facts(call())).toBe('12,345 tokens read, 900 written, 1 min')
     expect(made(call())).toBe('Sonnet 5.6, $0.01')
   })
   it('what the record does not say is left out', () => {

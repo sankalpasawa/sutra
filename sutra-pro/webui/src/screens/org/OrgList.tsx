@@ -5,6 +5,8 @@ import { Icon } from '../../components/ui/Icon'
 import { GroupHead, Row, Table } from '../../components/ui/lists'
 import { Mark } from '../../components/ui/Mark'
 import { Nothing } from '../../components/ui/States'
+import { moneyCell } from '../../lib/money'
+import { MONTHS } from '../../lib/when'
 import { FIND, FoundChats, TeamName } from './OrgCard'
 import { isAtWork, isStopped, lastUsed, needsYou, noPurpose } from './teams'
 import type { OrgGroup, OrgTeam } from './teams'
@@ -34,7 +36,6 @@ interface Sort {
   down: boolean
 }
 const STATES = ['ask', 'bad', 'live', 'wait', 'stop', 'next', 'done']
-const dollars = (usd: number): string => `$${usd.toFixed(2)}`
 
 function sorted(teams: OrgTeam[], { key, down }: Sort, costs: ReadonlyMap<string, number> | null): OrgTeam[] {
   const by: Record<Key, (a: OrgTeam, b: OrgTeam) => number> = {
@@ -76,7 +77,7 @@ export function OrgList({ teams, groups, costs, show, find, picked, onOpen, onPu
     </button>
   )
   const without = show === 'away' || find.hits ? null : noPurpose(teams)
-  const month = now.toLocaleDateString('en-US', { month: 'short' })
+  const month = MONTHS[now.getMonth()]!.slice(0, 3)
   const cols = [
     { name: head('name', 'Team'), width: 'minmax(130px, 220px)' },
     { name: 'What it is for', width: 'minmax(120px, 1fr)' },
@@ -114,7 +115,7 @@ export function OrgList({ teams, groups, costs, show, find, picked, onOpen, onPu
                   <span key="p" className={`k-ell${t.purpose && !why ? ' k-f2' : ' k-m'}`} style={{ display: 'block' }} title={t.purpose || undefined}>{why || t.purpose}</span>,
                   <span key="s" className={`k-t13 ${t.state === 'ask' || t.open ? 'k-ask' : t.state === 'bad' ? 'k-bad' : 'k-m'}`}>{t.says}</span>,
                   <span key="u" className="k-t13 k-m">{lastUsed(t, now)}</span>,
-                  <span key="c" className="k-m">{costs ? dollars(costs.get(t.id) ?? 0) : ''}</span>,
+                  <span key="c" className="k-m">{costs ? moneyCell(costs.get(t.id) ?? 0) : ''}</span>,
                 ]}
               />
             )

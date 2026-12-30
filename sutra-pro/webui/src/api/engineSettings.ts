@@ -248,12 +248,6 @@ export const ENGINE_REFUSED: Partial<Record<number, string>> = {
 const BUDGET_MIN = 1
 const BUDGET_MAX = 10_000
 
-/** "$20", "$12.50" — whole dollars with no decimals, otherwise exactly two. */
-export function fmtUsd(x: number): string {
-  const n = Math.round((Number(x) || 0) * 100) / 100
-  return '$' + (Number.isInteger(n) ? n.toLocaleString('en-US') : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))
-}
-
 /** Pure: "$12.50", "12.5", "12" → the dollars from 1 to 10000 with at most two decimals, else null. */
 export function parseBudget(text: unknown): number | null {
   const s = String(text === undefined || text === null ? '' : text)

@@ -1,22 +1,13 @@
 import type { MapWorkflow } from '../../../api/runMap'
 import type { TeamState } from '../../../api/teamRun'
 import { JOB, faceOf, isJob } from '../../../lib/faces'
+import { lasting } from '../../../lib/when'
 import { awaits, tagOf } from '../map/nest'
 import type { NestNode } from '../map/nest'
 import type { Hand } from '../run/hands'
 
 export const several = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
 
-/** A length of time inside a sentence: "6 minutes", "2 hours". */
-export function lasting(seconds: number): string {
-  const m = Math.floor(seconds / 60)
-  if (m < 1) return 'less than a minute'
-  if (m < 60) return several(m, 'minute')
-  const h = Math.floor(m / 60)
-  return h < 48 ? several(h, 'hour') : several(Math.floor(h / 24), 'day')
-}
-
-export const dollars = (usd: number): string => (usd > 0 && usd < 0.01 ? 'less than one cent' : `$${usd.toFixed(2)}`)
 
 const MODELS: Readonly<Record<string, string>> = { opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku', fable: 'Fable' }
 /** "claude-opus-5-6" and "high" as a person says them: "Opus 5.6, high effort". A model of another shape keeps its own name. */
@@ -30,7 +21,7 @@ export function runsOn(model: string | null | undefined, effort: string | null |
 /** Who a name on the wire is: a job, a builder by number, or '' for nobody we know. */
 export function nameOf(key: string, hands: ReadonlyMap<string, Hand>): string {
   if (isJob(key)) return JOB[key]
-  const face = faceOf(key.slice(key.indexOf('/') + 1)) // in a project the step stands before the workflow
+  const face = faceOf(key)
   if (face === undefined) return ''
   if (face !== 'builder') return JOB[face]
   const no = hands.get(key)?.builder

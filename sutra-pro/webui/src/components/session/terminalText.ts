@@ -5,7 +5,7 @@
 import type { CallSession, RunningCall } from '../../hooks/useCallSessions'
 import { keptBy } from '../../hooks/useCallSessions'
 import type { TranscriptLiveCall, TranscriptMessage } from '../../api/sessionFeed'
-import { fmtClock } from './format'
+import { clock, clockSeconds } from '../../lib/when'
 import { readCall, replyOf, splitAddressee, who } from './readableCall'
 import { HANDSHAKE_PROMPT, HANDSHAKE_REPLY, diffOf, outputOf, systemLine, thinkingLabel, toolKind, toolSummary } from './sessionModel'
 import type { SessionEvent, SessionTail } from './sessionModel'
@@ -69,7 +69,7 @@ function block(text: string, head: number, tail: number, colour: Paint): string[
 }
 
 const stamp = (ts: string | null | undefined): string => {
-  const t = fmtClock(ts)
+  const t = clockSeconds(ts)
   return t === '' ? '' : `${dim(t)} `
 }
 
@@ -202,7 +202,7 @@ function heardBy(r: Record<string, unknown>): number | null {
 const RULE = `${ESC}35m── `
 /** The line above a call: its number and the time of the first thing it shows. `layout` draws it on to the edge. */
 const rule = (call: number | null, ts: string | null | undefined): string => {
-  const at = fmtClock(ts).slice(0, 5)
+  const at = clock(ts)
   return accent(`── ${call === null ? 'Call' : `Call ${call}`}${at === '' ? '' : ` · ${at}`}`)
 }
 
@@ -232,7 +232,7 @@ export function terminalText({ events, messages, agent, earlier, windowed, sourc
     const s = sessions.get(id)
     return s ? [...(s.more ? [dim('  The first steps of this call are not shown')] : []), ...sessionLines(s.events, t, sent)] : null
   }
-  const startOf = (id: string): string | null | undefined => sessions.get(id)?.events.find((e) => fmtClock(e.ts) !== '')?.ts
+  const startOf = (id: string): string | null | undefined => sessions.get(id)?.events.find((e) => clock(e.ts) !== '')?.ts
   const begin = (call: number | null, ts: string | null | undefined): void => {
     if (out.length > 0) out.push('')
     out.push(rule(call, ts))

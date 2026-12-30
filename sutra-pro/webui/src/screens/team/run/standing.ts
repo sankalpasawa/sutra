@@ -1,6 +1,7 @@
 import type { DepartmentWire } from '../../../api/orgTeams'
 import type { ChatRow, TeamState } from '../../../api/teamRun'
 import type { State } from '../../../components/ui/Mark'
+import { moneyLimit } from '../../../lib/money'
 import { day, howLong } from '../../../lib/when'
 import type { NestNode, Nest } from '../map/nest'
 import { awaits, flowsIn } from '../map/nest'
@@ -42,7 +43,6 @@ const signedOut = (s: TeamState): boolean => SIGNED_OUT.test(`${s.error} ${s.out
 
 const several = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
 const builders = (n: number): string => `${several(n, 'builder')} ${n === 1 ? 'is' : 'are'} at work.`
-const money = (n: number): string => `$${Number.isInteger(n) ? n : n.toFixed(2)}`
 /** "claude" as the program is called. */
 const providerOf = (text: string): string => (/codex/i.test(text) ? 'Codex' : 'Claude')
 
@@ -112,7 +112,7 @@ function stoppedOn(state: TeamState, chat: readonly ChatRow[], why: string): str
 }
 
 /** The engine also stops when what is left does not pay for the next step. */
-const budgetLine = ({ usd }: TeamState): string => `The budget${usd?.limit ? ` of ${money(usd.limit)}` : ''} is ${usd?.limit && usd.limit - usd.used >= 0.01 ? 'almost ' : ''}used.`
+const budgetLine = ({ usd }: TeamState): string => `The budget${usd?.limit ? ` of ${moneyLimit(usd.limit)}` : ''} is ${usd?.limit && usd.limit - usd.used >= 0.01 ? 'almost ' : ''}used.`
 
 /** The checks of every workflow that still counts, added up. */
 export function checksIn(nest: Nest, node: NestNode = nest.root): { passed: number; run: number } {

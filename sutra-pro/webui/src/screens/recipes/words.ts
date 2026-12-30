@@ -1,6 +1,6 @@
-import { fmtUsd } from '../../api/engineSettings'
 import { LIMITS, toLines } from '../../api/recipes'
 import type { RecipeBody, RecipeForm } from '../../api/recipes'
+import { moneyLimit } from '../../lib/money'
 import { day, howLong } from '../../lib/when'
 
 /** How often a recipe was started: "used 2 times, last today", "used once, 3 May", "not used yet". */
@@ -9,7 +9,7 @@ export const usedWords = (r: { used: number; lastUsed: string | null }): string 
 /** What the last finished start came to: "$6 and 30 min the last time". '' when none has finished. */
 export function lastTimeWords(t: { usd: number | null; seconds: number } | null): string {
   if (!t) return ''
-  const usd = t.usd === null ? '' : t.usd < 1 ? 'less than $1' : fmtUsd(Math.round(t.usd))
+  const usd = t.usd === null ? '' : t.usd < 1 ? 'less than $1' : moneyLimit(Math.round(t.usd))
   return `${[usd, howLong(t.seconds)].filter(Boolean).join(' and ')} the last time`
 }
 

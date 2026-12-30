@@ -20,7 +20,8 @@ import { addressed, plainMessage, receiver } from '../../../lib/addressed'
 import type { FlowNames } from '../../../lib/addressed'
 import { faceOf, isJob } from '../../../lib/faces'
 import { rawRoute } from '../../../lib/routes'
-import { clock, when } from '../../../lib/when'
+import { money } from '../../../lib/money'
+import { clock, lasting, runWhen } from '../../../lib/when'
 import { useEnter } from '../../../motion/transitions'
 import { useRun } from '../RunContext'
 import type { Run } from '../RunContext'
@@ -29,7 +30,7 @@ import { Coming, Did, Foot, Group, Line, NotRead, Part } from './parts'
 import { useRead } from './useRead'
 import { awaits } from '../map/nest'
 import type { NestNode } from '../map/nest'
-import { capital, dollars, lasting, nameOf, runsOn, several, stampOf } from './words'
+import { capital, nameOf, runsOn, several, stampOf } from './words'
 
 const built = (n: NestNode | undefined): boolean => n !== undefined && (n.state === 'done' || awaits(n))
 
@@ -160,7 +161,7 @@ function Agent({ who, onClose }: { who: string; onClose: () => void }): ReactEle
             isJob(who) && <p className="k-t14 k-wrap">{DOES[who]}</p>
           )}
           <p className="k-t13 k-m">
-            {live ? (hand || live.since ? `for ${lasting(Date.now() / 1000 - (hand?.from ?? live.since))}` : 'at work now') : hand?.to ? `until ${when(hand.to)}` : 'Not at work now'}
+            {live ? (hand || live.since ? `for ${lasting(Date.now() / 1000 - (hand?.from ?? live.since))}` : 'at work now') : hand?.to ? `until ${runWhen(hand.to)}` : 'Not at work now'}
           </p>
         </div>
       </div>
@@ -196,7 +197,7 @@ function Agent({ who, onClose }: { who: string; onClose: () => void }): ReactEle
             agent !== undefined && runsOn(agent.effective?.model, agent.effective?.effort) !== '' && ['Runs on', runsOn(agent.effective.model, agent.effective.effort)],
             calls > 0 && ['Calls', calls.toLocaleString('en-US')],
             words > 0 && ['Words read', `about ${words.toLocaleString('en-US')}`],
-            usd > 0 && ['Cost', all > usd ? `${dollars(usd)} for this, ${dollars(all)} in all` : dollars(usd)],
+            usd > 0 && ['Cost', all > usd ? `${money(usd)} for this, ${money(all)} in all` : money(usd)],
             ...counted(who, counters.read.status === 'ready' ? counters.read.data : null),
           ]}
         />
@@ -207,7 +208,7 @@ function Agent({ who, onClose }: { who: string; onClose: () => void }): ReactEle
         <Part title="Built before" end={<span className="k-num k-t12 k-m">{several(before.length, 'workflow')}</span>}>
           <Group most={5}>
             {[...before].reverse().map((n) => (
-              <Line key={n.id} sign={null} words={<Wf tag={n.tag} name={n.name} />} end={when(hands.get(n.id)?.to)} onOpen={() => go({ side: 'agent', of: n.id })} />
+              <Line key={n.id} sign={null} words={<Wf tag={n.tag} name={n.name} />} end={runWhen(hands.get(n.id)?.to)} onOpen={() => go({ side: 'agent', of: n.id })} />
             ))}
           </Group>
         </Part>

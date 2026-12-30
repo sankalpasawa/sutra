@@ -4,9 +4,10 @@ import { Mark } from '../../components/ui/Mark'
 import { Pager } from '../../components/ui/Pager'
 import { GroupHead, Row, Table } from '../../components/ui/lists'
 import type { PagedList } from '../../hooks/usePagedList'
+import { moneyCell } from '../../lib/money'
 import { when } from '../../lib/when'
 import { count } from '../reports/words'
-import { groupsOf, markOf, namesOf, tookOf, usd, whenOf } from './words'
+import { groupsOf, markOf, namesOf, tookOf, whenOf } from './words'
 
 const COLS = [
   { name: 'What you asked for', width: 'minmax(0, 1fr)' },
@@ -85,7 +86,7 @@ function cellsOf(item: WorkItem, { name: called, at: clock }: { name: string; at
       {tookOf(item)}
     </span>,
     <span key="cost" className="k-m">
-      {item.usd === null ? '' : usd(item.usd)}
+      {item.usd === null ? '' : moneyCell(item.usd)}
     </span>,
     at,
   ]

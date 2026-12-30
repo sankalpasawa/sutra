@@ -21,7 +21,7 @@ import { SessionHeader } from './SessionHeader'
 import type { SessionState } from './SessionHeader'
 import { Talk, nameIn } from './Talk'
 import type { People } from './Talk'
-import { fmtDuration } from './format'
+import { tookMs } from './format'
 import { ENGINE_NOT_KEPT, buildConversation } from './sessionModel'
 import type { SessionTail, Turn } from './sessionModel'
 import { useStableList } from './stableList'
@@ -97,7 +97,7 @@ function factsText(feed: SessionFeed, turns: Turn[]): string {
   const cost = feed.source === 'engine' ? sum('costUsd') : (turns[turns.length - 1]?.footer.costUsd ?? feed.meta?.usd ?? null)
   return [
     when(from) && `since ${when(from)}`,
-    took >= 0 && fmtDuration(took),
+    took >= 0 && tookMs(took),
     (read !== null || written !== null) && `${tokens(read ?? 0)} tokens read, ${tokens(written ?? 0)} written${feed.hasEarlier ? ' in what is loaded' : ''}`,
     cost !== null && money(cost),
   ]

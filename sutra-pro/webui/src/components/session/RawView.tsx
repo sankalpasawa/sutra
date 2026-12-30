@@ -5,7 +5,7 @@ import type { TranscriptEvent } from '../../api/sessionFeed'
 import { useDisclosureSet } from '../../hooks/useDisclosure'
 import { CopyButton } from '../ui/CopyButton'
 import { Icon } from '../ui/Icon'
-import { fmtClock } from './format'
+import { clockSeconds } from '../../lib/when'
 import { rawLabel } from './sessionModel'
 
 /** What is made of an event once: its one-line JSON and the same in lower case (what a case-insensitive search reads). An event is
@@ -120,7 +120,7 @@ export const RawView = memo(function RawView({
         const key = String(ev.off)
         const isOpen = open.isOpen(key)
         const panelId = `as-raw-${key}`
-        const time = fmtClock(ev.ts)
+        const time = clockSeconds(ev.ts)
         return (
           <div key={key} className={`as-raw-row${isOpen ? ' is-open' : ''}`} role="listitem" data-event-row data-off={ev.off}>
             <button type="button" className="as-raw-head" aria-expanded={isOpen} aria-controls={panelId} onClick={() => open.toggle(key)}>

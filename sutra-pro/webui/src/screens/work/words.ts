@@ -2,11 +2,10 @@ import type { WorkItem, WorkState, WorkTotals } from '../../api/work'
 import type { State } from '../../components/ui/Mark'
 import { money } from '../../lib/money'
 import { runNames } from '../../lib/runNames'
-import { clock, day } from '../../lib/when'
+import { clock, day, MONTHS, WEEKDAYS } from '../../lib/when'
 import { minutes } from '../reports/words'
 
 export const STATE_NAMES: Record<WorkState, string> = { live: 'At work', ask: 'Needs you', done: 'Done', stopped: 'Stopped' }
-export { moneyCell as usd } from '../../lib/money'
 
 /** How an item stands, as a mark. */
 export function markOf(item: WorkItem): State {
@@ -34,14 +33,13 @@ export function tookOf(item: WorkItem, now: number = Date.now()): string {
 
 const DAY = 86_400_000
 const midnight = (d: Date): number => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
-const named = (d: Date, how: Intl.DateTimeFormatOptions): string => d.toLocaleDateString('en-GB', how)
 
 /** When it was asked for: the clock today and yesterday, the weekday for the last few days, else the date. */
 export function whenOf(iso: string, now: Date = new Date()): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return ''
   const back = Math.round((midnight(now) - midnight(d)) / DAY)
-  return back <= 1 ? clock(iso) : back < 4 ? named(d, { weekday: 'long' }) : day(iso, now)
+  return back <= 1 ? clock(iso) : back < 4 ? WEEKDAYS[d.getDay()]! : day(iso, now)
 }
 
 /** The head that an item stands under: "Today", "Yesterday", "Earlier in May", "April", "December 2025". */
@@ -51,8 +49,8 @@ export function groupOf(iso: string, now: Date = new Date()): string {
   const back = Math.round((midnight(now) - midnight(d)) / DAY)
   if (back <= 0) return 'Today'
   if (back === 1) return 'Yesterday'
-  if (d.getFullYear() !== now.getFullYear()) return named(d, { month: 'long', year: 'numeric' })
-  return `${d.getMonth() === now.getMonth() ? 'Earlier in ' : ''}${named(d, { month: 'long' })}`
+  if (d.getFullYear() !== now.getFullYear()) return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`
+  return `${d.getMonth() === now.getMonth() ? 'Earlier in ' : ''}${MONTHS[d.getMonth()]}`
 }
 
 export interface Group {

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import { budgetPresets, fetchUsdBudget, fmtUsd, parseBudget } from '../../api/engineSettings'
+import { budgetPresets, fetchUsdBudget, parseBudget } from '../../api/engineSettings'
 import { checkFiles, fileSize } from '../../api/newProject'
 import type { Access } from '../../api/newProject'
 import { LIMITS, requestText } from '../../api/recipes'
@@ -11,6 +11,7 @@ import { Disclosure } from '../../components/ui/Disclosure'
 import { Icon } from '../../components/ui/Icon'
 import { Field, Select } from '../../components/ui/controls'
 import { useKept } from '../../lib/keptRequest'
+import { moneyLimit } from '../../lib/money'
 import { answersOf } from './useRecipeStart'
 import type { StartOrder } from './useRecipeStart'
 import { RecipeFolder } from './RecipeFolder'
@@ -139,7 +140,7 @@ export function StartRecipe({ recipe, projects, home, busy, error, onStart, onCl
             <Select label="Project" value={project} onChange={setProject} options={[...projects.filter((p) => p.id === home), { id: NEW, name: 'A new project', why: '' }, ...projects.filter((p) => p.id !== home)].map((p) => ({ value: p.id, label: p.why ? `${p.name} (${p.why})` : p.name }))} />
           </Field>
           <Field label="Budget" error={tried && noMoney ? 'An amount from $1 to $10,000, please.' : undefined}>
-            <Select label="Budget" disabled={usual === undefined} value={money || String(usual ?? '')} onChange={(v) => setMoney(v)} options={[...(usual == null ? [{ value: '', label: 'Your usual budget' }] : []), ...amounts.map((n) => ({ value: String(n), label: fmtUsd(n) })), { value: OWN, label: 'My own amount' }]} />
+            <Select label="Budget" disabled={usual === undefined} value={money || String(usual ?? '')} onChange={(v) => setMoney(v)} options={[...(usual == null ? [{ value: '', label: 'Your usual budget' }] : []), ...amounts.map((n) => ({ value: String(n), label: moneyLimit(n) })), { value: OWN, label: 'My own amount' }]} />
             {money === OWN && <input className="k-in" inputMode="decimal" autoComplete="off" autoFocus aria-label="Your own amount in dollars" aria-invalid={(tried && noMoney) || undefined} placeholder="$1 to $10,000" value={own} onChange={(e) => setOwn(e.target.value)} />}
           </Field>
         </div>
