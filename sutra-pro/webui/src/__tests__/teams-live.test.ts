@@ -3,7 +3,6 @@ import { ApiError } from '../api/client'
 import {
   cleanTeamName,
   deleteErrorWords,
-  deleteQuestion,
   hideTeam,
   mapTeam,
   renameErrorWords,
@@ -102,8 +101,5 @@ describe('the plain words for a failure', () => {
     expect(deleteErrorWords(new ApiError(409, 'It is working'))).toBe('It is working')
     expect(deleteErrorWords(new ApiError(404, 'x'))).toMatch(/already gone/)
     expect(deleteErrorWords(new TypeError('x'))).toMatch(/could not be reached/)
-  })
-  it('asks a clear question before a delete', () => {
-    expect(deleteQuestion('Cafe site')).toBe('Delete Cafe site? It leaves the sidebar. Its runs and files stay on disk.')
   })
 })

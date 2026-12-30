@@ -67,34 +67,6 @@ describe('layout foundation: tokens.css', () => {
 })
 
 describe('layout foundation: layout.css primitives', () => {
-  it('.tb wraps, centres and may shrink; .tb-note takes its own row; .tb-end pushes right', () => {
-    const tb = rule(layout, '.tb')
-    expect(tb).toContain('display: flex')
-    expect(tb).toContain('flex-wrap: wrap')
-    expect(tb).toContain('align-items: center')
-    expect(tb).toContain('gap: var(--space-2) var(--space-3)')
-    expect(tb).toContain('min-width: 0')
-    expect(rule(layout, '.tb > *')).toContain('min-width: 0')
-    expect(rule(layout, '.tb-note')).toContain('flex: 1 0 100%')
-    expect(rule(layout, '.tb-note')).toContain('order: 99')
-    expect(rule(layout, '.tb-end')).toContain('margin-inline-start: auto')
-  })
-
-  it('.ctl has one height and never wraps its label', () => {
-    const ctl = rule(layout, '.ctl')
-    expect(ctl).toContain('height: var(--control-h)')
-    expect(ctl).toContain('white-space: nowrap')
-    expect(ctl).toContain('align-items: center')
-    expect(rule(layout, '.ctl-sm')).toContain('height: var(--control-h-sm)')
-    expect(rule(layout, '.ctl-icon')).toContain('width: var(--control-h)')
-    expect(rule(layout, '.ctl .lbl')).toContain('text-overflow: ellipsis')
-  })
-
-  it('control height applies only under .tb (no global .btn rule)', () => {
-    expect(rule(layout, '.tb .btn, .tb .bchippill, .tb .ctx-chip')).toContain('height: var(--control-h)')
-    expect(squash(layout)).not.toMatch(/(^|\}) ?\.btn[ ,{]/)
-  })
-
   it('icons do not shrink and rows centre; .ic-lines puts the icon on the first line (1lh)', () => {
     expect(rule(layout, '.icon')).toContain('flex: none')
     expect(rule(layout, '.icon')).toContain('vertical-align: -0.125em')
@@ -103,17 +75,16 @@ describe('layout foundation: layout.css primitives', () => {
     expect(rule(layout, '.ic-lines > .icon')).toContain('var(--ic, 16px)')
   })
 
-  it('a card is a shrinkable flex column with a pinned footer', () => {
+  it('a card is a shrinkable flex column', () => {
     expect(rule(layout, '.card')).toContain('display: flex')
     expect(rule(layout, '.card')).toContain('flex-direction: column')
     expect(rule(layout, '.card')).toContain('min-width: 0')
-    expect(rule(layout, '.card > .card-foot')).toContain('margin-top: auto')
   })
 
   it('no layout token and no primitive is defined without a user (each deletion is a grep that finds nothing)', () => {
     const unused = ['--icon', '--rail-w', '--icon-xs', '--icon-sm', '--icon-md', '--icon-lg', '--clamp-lines', '--control-h-lg']
     for (const name of unused) expect(tokens).not.toContain(`${name}:`)
-    for (const cls of ['.ic-row', '.cards', '.card-title', '.nowrap']) expect(squash(layout)).not.toContain(`${cls} `)
+    for (const cls of ['.ic-row', '.cards', '.card-title', '.nowrap', '.btn']) expect(squash(layout)).not.toContain(`${cls} `)
   })
 
   it('the shell widths are used where the shell sets them, not written out again', () => {

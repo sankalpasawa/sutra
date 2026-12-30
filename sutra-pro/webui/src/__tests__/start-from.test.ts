@@ -1,18 +1,7 @@
-import { canContinue, newRun, startFromRun } from '../api/startFrom'
+import { newRun, startFromRun } from '../api/startFrom'
 
 const json = (status: number, body: unknown): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
-
-describe('startFrom pure helpers', () => {
-  it('canContinue only for finished runs', () => {
-    expect(canContinue('done')).toBe(true)
-    expect(canContinue('done_with_open_items')).toBe(true)
-    expect(canContinue('crashed')).toBe(false)
-    expect(canContinue('running')).toBe(false)
-    expect(canContinue(null)).toBe(false)
-  })
-
-})
 
 describe('startFrom network calls (WIRED; tests stub fetch)', () => {
   afterEach(() => vi.unstubAllGlobals())

@@ -1,35 +1,4 @@
-/* Screen-level styles: the shared top bar, the tabs of a page, and the page a screen shows when it hit an error. */
-
-.topbar {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 20px;
-  padding: 22px 32px 16px;
-  border-bottom: 1px solid var(--border);
-}
-.topbar h1 {
-  font-family: var(--font-display);
-  font-weight: 800;
-  font-size: 26px;
-  line-height: 1.1;
-  color: var(--fg);
-}
-.topbar .sub {
-  margin-top: 5px;
-  font-size: 14px;
-  color: var(--muted);
-  max-width: 560px;
-}
-/* A control on the top bar keeps its one line and its width; it is the title and its sentence that give way (a "Logs & diagnostics" button
-   that wrapped onto two lines at 1024px, with the sentence beside it staying wide). */
-.topbar > .btn {
-  flex: none;
-  white-space: nowrap;
-}
-.topbar > div:first-child {
-  min-width: 0;
-}
+/* Screen-level styles: the tabs of a page, and the page a screen shows when it hit an error. */
 
 /* The animated route wrapper (motion/AnimatedOutlet) fills the main pane so
    screens lay out exactly as they would under a plain Outlet. */
@@ -64,14 +33,4 @@
 }
 .tab.active {
   color: var(--fg);
-}
-/* animated active indicator (Framer layoutId slides it between tabs) */
-.tab-underline {
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: -1px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--primary);
 }

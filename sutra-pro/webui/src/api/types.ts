@@ -23,8 +23,6 @@ export interface Section {
   name: string
 }
 
-/* ---------------- attention (owner inbox across projects) ---------------- */
-
 /* ---------------- project detail (General / Agent / Website) ---------------- */
 
 /** The five function agents (architecture doc). */

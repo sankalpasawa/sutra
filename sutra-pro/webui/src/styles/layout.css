@@ -3,73 +3,10 @@
  * main.tsx so they win equal-specificity ties against the screen sheets.
  * Tokens come from tokens.css (--space-*, --control-h*, --badge-*, ...).
  *
- *   toolbar      .tb  .tb-end  .tb-note
- *   control      .ctl  .ctl-sm  .ctl-icon   (+ .lbl inside)
  *   icon         .icon  .ic-lines
- *   cards        .card  .card-foot
+ *   cards        .card
  *   text         .trunc  .clamp-2  .clamp-3  .clamp-5  .clamp-8
  */
-
-/* Toolbar: one wrapping row; children may shrink; hints take their own row. */
-.tb {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  min-width: 0;
-}
-.tb > * {
-  min-width: 0;
-}
-/* The primary action stays right, on the last row when the toolbar wraps. */
-.tb-end {
-  margin-inline-start: auto;
-}
-/* A hint or error line inside a toolbar takes its own row. */
-.tb-note {
-  flex: 1 0 100%;
-  order: 99;
-  margin: 0;
-}
-
-/* Control: one height, one baseline, a label never wraps word by word. */
-.ctl {
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  height: var(--control-h);
-  padding: 0 var(--control-pad-x);
-  white-space: nowrap;
-  line-height: 1;
-}
-.ctl-sm {
-  height: var(--control-h-sm);
-}
-.ctl-icon {
-  width: var(--control-h);
-  padding: 0;
-  justify-content: center;
-}
-.ctl .lbl {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-/* Buttons, pills and chips inside a toolbar take the control height. The
-   global .btn is untouched: control height applies ONLY under .tb. */
-.tb .btn,
-.tb .bchippill,
-.tb .ctx-chip {
-  box-sizing: border-box;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-  height: var(--control-h);
-  padding-inline: var(--control-pad-x);
-  white-space: nowrap;
-  line-height: 1;
-}
 
 /* Icons: never squeezed by a flex row, sit on the text baseline. */
 .icon {
@@ -88,15 +25,11 @@
   margin-top: calc((1lh - var(--ic, 16px)) / 2);
 }
 
-/* Cards: a flex column that may shrink, its footer pinned to the bottom so equal-height cards in one grid row keep their last row on one
-   line (audit rule R10; config.mjs cardGrids). Imported last, so this wins the tie against a screen's own `.sg-row + .sg-row` spacing. */
+/* Cards: a flex column that may shrink. */
 .card {
   display: flex;
   flex-direction: column;
   min-width: 0;
-}
-.card > .card-foot {
-  margin-top: auto;
 }
 
 /* Text: truncate to one line, never wrap, or clamp to N lines. */

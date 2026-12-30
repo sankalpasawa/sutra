@@ -86,10 +86,6 @@ export function deleteErrorWords(err: unknown): string {
   return err.message || 'The project could not be deleted. Try again.'
 }
 
-/** The question the owner answers before a delete, as the old rail asks it (project_rail.js:374). */
-export const deleteQuestion = (name: string): string =>
-  `Delete ${cleanTeamName(name) || 'this project'}? It leaves the sidebar. Its runs and files stay on disk.`
-
 /* ---------------- reads and writes ---------------- */
 
 /** Rename a project (PATCH: the token rides on the header). Resolves to the team as the server kept it. */

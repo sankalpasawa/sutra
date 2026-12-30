@@ -11,13 +11,6 @@
  */
 import { api } from './client'
 
-/** A run that can be continued with "Start from this" (start_from.js FINISHED). */
-export const CONTINUABLE = ['done', 'done_with_open_items'] as const
-
-/** Pure: whether "Start from this" is offered for a run of this status (start_from.js canStart). */
-export const canContinue = (status: string | null | undefined): boolean =>
-  (CONTINUABLE as readonly string[]).includes(String(status ?? ''))
-
 /** One task row (TaskOut subset the controls read). */
 export interface TaskOut {
   id: string

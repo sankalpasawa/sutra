@@ -24,12 +24,6 @@ function put(part: Partial<IndexCounts>): void {
 /** A page that changed one of the numbers says so, and the index follows at once. */
 export const tellIndex = put
 
-/** Forget what was read (a test starts with nothing known). */
-export function resetIndexCounts(): void {
-  held = { recurring: null, notes: null, health: null }
-  readAt = 0
-}
-
 function read(): void {
   if (Date.now() - readAt < FRESH_MS) return
   readAt = Date.now()

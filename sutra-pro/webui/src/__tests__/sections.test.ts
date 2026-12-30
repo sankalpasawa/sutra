@@ -4,10 +4,10 @@ import {
   addSection,
   cleanSectionName,
   fetchSectionsDoc,
-  filterGrouped,
   findWords,
   groupProjects,
   mapSectionsDoc,
+  nameMatches,
   newSectionId,
   removeSection,
   renameSection,
@@ -153,34 +153,16 @@ describe('groupProjects', () => {
 })
 
 describe('the find box', () => {
-  const grouped = groupProjects(DOC, [
-    { id: 'web-development', name: 'Café website' },
-    { id: 'prd', name: 'Menu PRD' },
-    { id: 'gmail', name: 'Gmail to Slack digest agent' },
-    { id: 'q3', name: 'Q3 pricing website' },
-  ])
-
   it('cleans the query like the old search box and folds case and accents', () => {
     expect(findWords('  Gmail\u0007  DIGEST ')).toEqual(['gmail', 'digest'])
     expect(findWords('x'.repeat(300)).join('')).toHaveLength(200)
     expect(findWords('   ')).toEqual([])
   })
 
-  it('keeps the projects whose names hold every word, and drops a section with no match', () => {
-    const f = filterGrouped(grouped, findWords('gmail digest'))
-    expect(f.sections).toEqual([])
-    expect(f.rest.map((p) => p.name)).toEqual(['Gmail to Slack digest agent'])
-    const web = filterGrouped(grouped, findWords('cafe'))
-    expect(web.sections.map((s) => [s.section.name, s.projects.map((p) => p.name)])).toEqual([['Clients', ['Café website']]])
-    expect(web.rest).toEqual([])
-  })
-
-  it('keeps every project of a section whose name matches, and leaves the groups alone with no words', () => {
-    const f = filterGrouped(grouped, findWords('client'))
-    expect(f.sections.map((s) => s.projects.map((p) => p.name))).toEqual([['Café website', 'Menu PRD']])
-    expect(filterGrouped(grouped, [])).toBe(grouped)
-    const none = filterGrouped(grouped, findWords('zzz'))
-    expect(none.sections.length + none.rest.length).toBe(0)
+  it('finds a name that holds every word', () => {
+    expect(nameMatches('Gmail to Slack digest agent', findWords('gmail digest'))).toBe(true)
+    expect(nameMatches('Café website', findWords('cafe'))).toBe(true)
+    expect(nameMatches('Menu PRD', findWords('menu plan'))).toBe(false)
   })
 })
 

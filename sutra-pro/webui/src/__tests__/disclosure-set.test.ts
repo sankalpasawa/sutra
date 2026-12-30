@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react'
-import { ancestorsOf, useDisclosureSet } from '../hooks/useDisclosure'
+import { useDisclosureSet } from '../hooks/useDisclosure'
 
 describe('useDisclosureSet', () => {
   it('starts with every key closed', () => {
@@ -56,34 +56,5 @@ describe('useDisclosureSet', () => {
     expect(result.current.toggle).toBe(toggle)
     expect(result.current.reveal).toBe(reveal)
     expect(result.current.collapseAll).toBe(collapseAll)
-  })
-})
-
-describe('ancestorsOf', () => {
-  const parentOf = new Map<string, string | null>([
-    ['dept', null],
-    ['dept/runs', 'dept'],
-    ['dept/runs/j2', 'dept/runs'],
-    ['dept/runs/j2/report.md', 'dept/runs/j2'],
-    ['top.md', null],
-  ])
-
-  it('is root first and excludes the key itself', () => {
-    expect(ancestorsOf(parentOf, 'dept/runs/j2/report.md')).toEqual(['dept', 'dept/runs', 'dept/runs/j2'])
-    expect(ancestorsOf(parentOf, 'dept/runs')).toEqual(['dept'])
-  })
-
-  it('a root has no ancestors; a key the tree does not hold reveals nothing', () => {
-    expect(ancestorsOf(parentOf, 'top.md')).toEqual([])
-    expect(ancestorsOf(parentOf, 'dept')).toEqual([])
-    expect(ancestorsOf(parentOf, 'not/in/tree.md')).toEqual([])
-  })
-
-  it('a cycle in the map ends the walk instead of looping', () => {
-    const loop = new Map<string, string | null>([
-      ['a', 'b'],
-      ['b', 'a'],
-    ])
-    expect(ancestorsOf(loop, 'a')).toEqual(['b'])
   })
 })

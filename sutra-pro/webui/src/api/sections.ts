@@ -281,24 +281,6 @@ export function nameMatches(name: string, words: string[]): boolean {
   return words.every((w) => hay.includes(w))
 }
 
-/** Pure: what the find box leaves. A section whose name matches keeps all its projects; any other keeps only the projects
- *  whose names match, and is left out when none does. No words: the groups as they are. */
-export function filterGrouped<P extends { name: string }>(grouped: GroupedProjects<P>, words: string[]): GroupedProjects<P> {
-  if (words.length === 0) return grouped
-  const keep = (groups: SectionGroup<P>[]): SectionGroup<P>[] =>
-    groups.flatMap((g) => {
-      if (nameMatches(g.section.name, words)) return [g]
-      const projects = g.projects.filter((p) => nameMatches(p.name, words))
-      return projects.length ? [{ section: g.section, projects }] : []
-    })
-  return {
-    sections: keep(grouped.sections),
-    archivedSections: keep(grouped.archivedSections),
-    archivedProjects: grouped.archivedProjects.filter((p) => nameMatches(p.name, words)),
-    rest: grouped.rest.filter((p) => nameMatches(p.name, words)),
-  }
-}
-
 /* ---------------- the two routes ---------------- */
 
 /** GET /api/sections (read: no token). The empty default when nothing was saved or the file is damaged (sections.py:124-139). */

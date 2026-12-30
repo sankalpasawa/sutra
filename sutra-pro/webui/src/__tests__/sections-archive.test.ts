@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   archiveTeam,
   assignTeam,
-  filterGrouped,
   groupProjects,
   isArchivedOnItsOwn,
   isArchivedTeam,
@@ -97,15 +96,6 @@ describe('grouping with archived things', () => {
     const g = groupProjects(odd, projects)
     const all = [...g.sections.flatMap((s) => s.projects), ...g.archivedSections.flatMap((s) => s.projects), ...g.archivedProjects, ...g.rest].map((p) => p.id)
     expect(all.sort()).toEqual(['a', 'b', 'c', 'd', 'e'])
-  })
-
-  it('the find box looks in the Archived group too', () => {
-    const found = filterGrouped(groupProjects(DOC, projects), ['project', 'd'])
-    expect(found.archivedProjects.map((p) => p.id)).toEqual(['d'])
-    expect(found.sections).toEqual([])
-    expect(found.rest).toEqual([])
-    const byName = filterGrouped(groupProjects(DOC, projects), ['old'])
-    expect(byName.archivedSections.map((s) => s.section.name)).toEqual(['Old']) // a section found by its name keeps its projects
   })
 })
 

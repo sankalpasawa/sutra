@@ -83,20 +83,6 @@ export function useDisclosureSet(): DisclosureSet {
   return { isOpen, toggle, reveal, collapseAll }
 }
 
-/** The ancestor chain of `key`, root first, `key` itself excluded. A key that is not in the map (a note the tree does not
- *  hold) has no ancestors, so revealing it opens nothing. A cycle in the map ends the walk instead of looping. */
-export function ancestorsOf(parentOf: ReadonlyMap<string, string | null>, key: string): string[] {
-  const chain: string[] = []
-  const seen = new Set<string>([key])
-  let parent = parentOf.get(key)
-  while (parent != null && !seen.has(parent)) {
-    chain.unshift(parent)
-    seen.add(parent)
-    parent = parentOf.get(parent)
-  }
-  return chain
-}
-
 const ARROWS = new Set(['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft', 'Home', 'End'])
 
 /** A tree item's element: `role="treeitem"`, ideally a `<button>` (so Enter and Space work natively), with `aria-level`

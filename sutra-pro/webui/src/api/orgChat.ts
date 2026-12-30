@@ -24,7 +24,7 @@
  *  stubbed fetch only; nothing in the app calls it except the owner pressing send at runtime.
  */
 import { api } from './client'
-import type { ChatSessionOut, SendResult } from './chat'
+import type { SendResult } from './chat'
 import type { FileCarry } from './attachments'
 import { decideBody } from './startDecide'
 import { outputBody } from './output'
@@ -32,20 +32,6 @@ import { outputBody } from './output'
 /** The org conversation's session id — the single, app-wide chat with the chat agent.
  *  Mirrors the backend constant ORG_SESSION_ID (ids.py:27). */
 export const ORG_SESSION_ID = 'cs_org'
-
-/** The org conversation's progress phase (models.py:218 — the org chat only). The old Home
- *  showed this as a progress strip (#sprog); <LiveChat variant="org"> draws it as the header
- *  chip. It is absent until the agent reports one. */
-export type OrgChatPhase = NonNullable<ChatSessionOut['phase']>
-
-/** The plain-English label for each phase (what the Home strip reads). */
-export const ORG_PHASE_LABEL: Record<OrgChatPhase, string> = {
-  reading: 'Reading',
-  planning: 'Planning',
-  building: 'Building',
-  working: 'Working',
-  ready: 'Ready',
-}
 
 /* ---------------- write (WIRED, never invoked against a live server — RULE 7) ---------------- */
 
