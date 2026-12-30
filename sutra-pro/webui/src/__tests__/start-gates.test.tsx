@@ -15,6 +15,7 @@ import type { Page } from '../test/startKit'
 const FRESH = `${SETUP}?refresh=true`
 const MODEL = 'The teams need Claude to work'
 const CLOSED = 'Set up the closed room for builders?'
+const NO_ROOM = 'No builder can run commands until the closed room is set up.'
 const provider = (over: Record<string, Json> = {}): Json => ({ label: 'Claude Code', installed: false, signed_in: false, path: null, can_install: true, how: '', blocker: '', job: null, ...over }) as Json
 const setup = (claude: Json, ready = false): Json => ({ ready, providers: { claude } })
 const step = (id: string, state: string, extra: Record<string, Json> = {}): Json => ({ id, label: id, state, detail: '', ...extra })
@@ -99,8 +100,11 @@ describe('Claude', () => {
     p.close()
     const never = setup(provider({ can_install: false, blocker: 'This computer does not allow it.' }))
     await send({ [SETUP]: never, [FRESH]: never })
-    expect(await screen.findByRole('alert')).toHaveTextContent('This computer does not allow it.')
-    expect(screen.getByRole('button', { name: 'Get Claude Code' })).toBeDisabled()
+    expect(await screen.findByRole('link', { name: 'Get it from claude.com' })).toHaveAttribute('href', 'https://claude.com/claude-code')
+    expect(screen.getByText(/It cannot be installed from here on this computer\..*press “I have it already”\./)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'I have it already' })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Get Claude Code' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
   it('a read that fails never holds a request back', async () => {
@@ -189,6 +193,43 @@ describe('the closed room', () => {
     expect(words()).toHaveValue('Make a summer menu')
   })
 
+  it('Escape and the X only close it: nothing is kept, and the next request asks again', async () => {
+    await send({ [ROOM]: wire(SANDBOX_WIN_NEEDS_SETUP) })
+    const box = await screen.findByRole('dialog', { name: CLOSED })
+    fireEvent.keyDown(box, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await waitFor(() => expect(sendButton()).toBeEnabled())
+    fireEvent.click(sendButton())
+    fireEvent.click(within(await screen.findByRole('dialog', { name: CLOSED })).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(p.writes()).toEqual([])
+  })
+
+  it('after "Not now" one line says that no builder can run commands, with the button that sets it up', async () => {
+    let room = SANDBOX_WIN_NEEDS_SETUP
+    await send({ [ROOM]: () => wire(room), 'PUT /api/engine/sandbox/prompt': () => wire((room = { ...room, prompt: 'not_now' })) })
+    const box = await screen.findByRole('dialog', { name: CLOSED })
+    expect(screen.queryByText(NO_ROOM)).not.toBeInTheDocument()
+    await act(async () => {})
+    fireEvent.click(within(box).getByRole('button', { name: 'Not now' }))
+    expect(await screen.findByText(NO_ROOM)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Set it up' }))
+    expect(await screen.findByRole('dialog', { name: CLOSED })).toBeInTheDocument()
+  })
+
+  it.each<[string, SandboxWire, boolean]>([
+    ['a room that is broken leads to Health', SANDBOX_WIN_BROKEN, true],
+    ['a PC that does not allow it leads to Health', SANDBOX_WIN_IMPOSSIBLE, true],
+    ['work without it was chosen', withBypassOn(SANDBOX_WIN_NEEDS_SETUP), false],
+    ['it is ready', SANDBOX_WIN_READY, false],
+  ])('on Start: %s', async (_when, room, said) => {
+    p = openPage(<StartScreen />, { [ROOM]: wire(room) })
+    await waitFor(() => expect(p.net.calls().map((c) => c.url)).toContain('/api/engine/sandbox'))
+    await act(async () => {})
+    if (said) expect(screen.getByRole('link', { name: 'See why' })).toHaveAttribute('href', '/logs?tab=health')
+    expect(screen.queryAllByText(NO_ROOM)).toHaveLength(said ? 1 : 0)
+  })
+
   it('working without it stands behind its own warning and one more press', async () => {
     await send({ [ROOM]: wire(SANDBOX_WIN_NEEDS_SETUP), 'PUT /api/engine/sandbox/bypass': wire(withBypassOn(SANDBOX_WIN_NEEDS_SETUP)) })
     const box = await screen.findByRole('dialog', { name: CLOSED })
@@ -211,5 +252,26 @@ describe('the closed room', () => {
     fireEvent.click(go)
     expect(await within(box).findByRole('alert')).toHaveTextContent('Windows is busy.')
     await waitFor(() => expect(go).toBeEnabled())
+  })
+})
+
+describe('a limit that is used up', () => {
+  const at = async (spent: number, level: string, guard: object = {}): Promise<void> => {
+    p = openPage(<StartScreen />, { 'GET /api/limits': { spend: { limit: 400, spent, pct: spent / 400, level, line: '' }, guard } as Json })
+    await waitFor(() => expect(p.net.calls().map((c) => c.url)).toContain('/api/limits'))
+    await act(async () => {})
+  }
+  it('is said under the box, with the way to the limit', async () => {
+    await at(401.2, 'over')
+    expect(screen.getByText('New work waits: $401 of $400 are used this month.')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open the limits' })).toHaveAttribute('href', '/settings?group=usage')
+  })
+  it('of the plan too', async () => {
+    await at(10, 'ok', { enabled: true, level: 'hold', holding: true, line: '92% of the 5-hour window is used' })
+    expect(screen.getByText('New work waits: 92% of the 5-hour window is used.')).toBeInTheDocument()
+  })
+  it('says nothing here while work still starts', async () => {
+    await at(330, 'warn')
+    expect(screen.queryByText(/New work waits/)).not.toBeInTheDocument()
   })
 })

@@ -9,7 +9,7 @@ import { Mark } from '../../components/ui/Mark'
 import '../../styles/start-page.css'
 
 /** The closed room of the builders is not set up on this Windows PC (D571): the one press that does it, with one question of Windows. "Not now" is
- *  kept by the server, so it is not asked again by itself. Working without it (D574) stands folded away behind its own warning, and only when the
+ *  kept by the server, so it is not asked again by itself; Escape and the X only close it, and the next request asks again. Working without it (D574) stands folded away behind its own warning, and only when the
  *  server allows it. */
 export function GateRoom({ onReady, onClose }: { onReady: () => void; onClose: () => void }): ReactElement {
   const { info, busy, note, setup, notNow, bypass } = useSandbox()
@@ -29,7 +29,7 @@ export function GateRoom({ onReady, onClose }: { onReady: () => void; onClose: (
     <Dialog
       title="Set up the closed room for builders?"
       width={520}
-      onClose={later}
+      onClose={onClose}
       foot={
         <>
           <Button look="ghost" onClick={later}>

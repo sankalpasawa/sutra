@@ -16,6 +16,7 @@ import { CompanyChat } from './start/CompanyChat'
 import { OptionsPick } from './start/OptionsPick'
 import { ProjectPick } from './start/ProjectPick'
 import { RequestBox } from './start/RequestBox'
+import { StartWaits } from './start/StartWaits'
 import { Welcome } from './start/Welcome'
 import { newFolderRoute } from './start/folderDrop'
 import { useKept } from '../lib/keptRequest'
@@ -134,6 +135,7 @@ export function StartScreen(): ReactElement {
             <BudgetChip key={pick} scope={pick} usd={usd} onChange={setUsd} />
             <OptionsPick options={options} sections={sections} section={inSection} onSection={(id) => (pick ? void sectionsStore.move(pick, id) : setSection(id))} />
           </RequestBox>
+          <StartWaits asking={gate !== null} />
           <p className="k-t14 k-m" role={drop.note ? 'status' : undefined}>
             {drop.note || 'Or drop a folder here, to start from what you have.'}{' '}
             <Link className="k-lk blue" to="/new">

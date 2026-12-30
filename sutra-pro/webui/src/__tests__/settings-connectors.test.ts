@@ -1,6 +1,6 @@
 import { ApiError } from '../api/client'
 import { cancelCodexSignIn, connState, fetchConnectors, mapConnector, mapQuota, pollCodexSignIn, saveCliPath, startCodexSignIn, testConnector, testWords } from '../api/connectors'
-import { needsYouLimitLine } from '../api/limits'
+import { limitNews, mapLimits, needsYouLimitLine } from '../api/limits'
 import type { LiveProvider } from '../api/connectors'
 import type { LimitsState } from '../api/limits'
 
@@ -87,6 +87,21 @@ describe('needsYouLimitLine', () => {
     expect(needsYouLimitLine({ ...base, spend: { ...base.spend, level: 'over', line: "This month's limit is used up" } })).toBe("This month's limit is used up")
     expect(needsYouLimitLine(base)).toBe('')
     expect(needsYouLimitLine(null)).toBe('')
+  })
+})
+
+describe('the news of the limits', () => {
+  const news = (spend: object, guard: object = {}) => limitNews(mapLimits({ spend: { limit: 400, ...spend }, guard: { enabled: true, level: 'ok', holding: false, ...guard } }))
+  it('a month that is used up says that new work waits, also while the plan holds', () => {
+    expect(news({ spent: 401.2, pct: 1.003, level: 'over' }, { level: 'hold', holding: true, line: 'x' })).toMatchObject({ waits: true, plan: false, head: 'The limit of this month is used up. New work waits.', line: '$401 of $400 are used this month. Raise the limit, or wait for the next month.' })
+  })
+  it('from 80 % on there is a line, and nothing waits', () => {
+    expect(news({ spent: 330, pct: 0.825, level: 'warn' })).toMatchObject({ waits: false, head: '82 % of the limit of this month is used.' })
+  })
+  it('a plan that holds can be let go on, one that is near only says so, and all well is no news', () => {
+    expect(news({ level: 'ok' }, { level: 'hold', holding: true, line: 'x' })).toMatchObject({ waits: true, plan: true })
+    expect(news({ level: 'warn', pct: 0.9 }, { level: 'warn', line: 'x' })).toMatchObject({ waits: false, head: 'A limit is near.', line: 'x.' })
+    expect(news({ level: 'ok' })).toBeNull()
   })
 })
 

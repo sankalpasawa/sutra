@@ -127,6 +127,30 @@ export const saveHold = async (percent: number): Promise<LimitsState> =>
 /** POST /api/limits/continue: one Continue; work held by a plan window proceeds until that window resets. */
 export const continueGuard = async (): Promise<LimitsState> => mapLimits(await api.post<LiveLimits>(`${LIMITS_PATH}/continue`))
 
+/** What the limits have to say now. */
+export interface LimitNews {
+  /** New work waits. */
+  waits: boolean
+  /** It waits for the plan, and one press lets it go on (`continueGuard`). A month that is used up waits for a higher limit. */
+  plan: boolean
+  head: string
+  line: string
+  /** The same in one line, for the page where work is started. */
+  start: string
+}
+
+/** Pure: the news of the limits, null while all is well. The month that is used up comes first: letting the plan go on would not help it. */
+export function limitNews({ spend, guard }: LimitsState): LimitNews | null {
+  const dollars = (n: number): string => `$${Math.round(n).toLocaleString('en-US')}`
+  const used = `${dollars(spend.spent)} of ${dollars(spend.limit ?? 0)} are used this month`
+  if (spend.level === 'over')
+    return { waits: true, plan: false, head: 'The limit of this month is used up. New work waits.', line: `${used}. Raise the limit, or wait for the next month.`, start: `New work waits: ${used}.` }
+  if (guard.holding) return { waits: true, plan: true, head: 'New runs wait for a limit.', line: `${guard.line}.`, start: `New work waits: ${guard.line}.` }
+  if (guard.level === 'hold' || guard.level === 'warn') return { waits: false, plan: false, head: 'A limit is near.', line: `${guard.line}.`, start: '' }
+  if (spend.level === 'warn') return { waits: false, plan: false, head: `${Math.floor((spend.pct ?? 0) * 100)} % of the limit of this month is used.`, line: `${used}. New work waits when it is used up.`, start: '' }
+  return null
+}
+
 /** Pure: one short line for the Needs-you strip when a plan window is near or at its limit, '' otherwise. The guard's own
  *  `line` carries the window and its reset; `holding` means new team runs are waiting. */
 export function needsYouLimitLine(limits: LimitsState | null): string {
