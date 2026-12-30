@@ -72,7 +72,7 @@ function runPreload({ getPathForFile }) {
     webUtils: { getPathForFile },
   };
   const fakeRequire = (name) => { asked.push(name); return electron; };
-  new Function('require', source)(fakeRequire);
+  new Function('require', 'location', source)(fakeRequire, new URL('data:text/html,hi'));      // what it keeps for the pages: kept.test.js
   return { exposed, invoked, asked, sent };
 }
 
@@ -89,6 +89,7 @@ test('the preload bridges exactly chooseFolder, pathForFile and openPath (each o
   const main = fs.readFileSync(path.join(__dirname, '../src/main.js'), 'utf8');
   assert.match(main, /preload: path\.join\(__dirname, 'preload\.js'\)/);
   assert.match(main, /registerFolderPicker\(/);
+  assert.match(main, /registerKept\(/);
 });
 
 test('pathForFile says where a dropped file or folder lives, and gives an empty string for anything else', () => {

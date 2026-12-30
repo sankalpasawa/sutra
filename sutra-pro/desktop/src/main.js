@@ -19,6 +19,7 @@ const { runSelftest, record } = require('./selftest');
 const { createDesktopUpdates } = require('./update_main');
 const { registerFolderPicker } = require('./folder');
 const { registerOpenPath, servedFolders } = require('./open');
+const { registerKept } = require('./kept');
 
 // the stable app, or a beta built from a working tree to try a change beside it (src/channel.js): the name, the id, the data folder and the icon follow
 const channel = channelOf(require('../package.json'));
@@ -260,6 +261,7 @@ async function boot() {
   guardNavigation();
   registerFolderPicker({ ipcMain, dialog, getWindow: () => win, getOrigin: () => supervisor.origin });
   registerOpenPath({ ipcMain, shell, getOrigin: () => supervisor.origin, folders: () => servedFolders({ dataDir: folder, readJson: readServerJson }) });
+  registerKept({ ipcMain, getDir: () => app.getPath('userData'), getOrigin: () => supervisor.origin });
   installMenu();
   createWindow();
   supervisor.on('exit', onServerExit);
