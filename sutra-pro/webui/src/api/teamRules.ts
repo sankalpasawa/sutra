@@ -12,8 +12,11 @@ import { api, ApiError, refusalText } from './client'
 
 const ID_PATTERN = /^[A-Za-z0-9_.:\-]{1,120}$/
 
+/** How a rule counts: the words of the server (RuleIn in orchestrator/standing_rules.py), which takes no other. */
+export const RULE_TAGS = ['always', 'ask', 'never'] as const
+export type RuleTag = (typeof RULE_TAGS)[number]
 export interface RuleOut {
-  tag: string
+  tag: RuleTag
   text: string
 }
 export interface PackOut {
@@ -48,7 +51,7 @@ export function mapRules(out: TeamRulesOut): TeamRulesView {
   const maxRules = typeof out?.max_rules === 'number' ? out.max_rules : 12
   return {
     deptId: out?.dept_id ?? '',
-    rules: rules.map((r) => ({ tag: String(r.tag ?? ''), text: String(r.text ?? '') })),
+    rules: rules.map((r) => ({ tag: RULE_TAGS.find((t) => t === r.tag) ?? 'always', text: String(r.text ?? '') })),
     pack: out?.pack ? { id: out.pack.id, name: out.pack.name } : null,
     rev: out?.rev ?? '',
     maxRules,

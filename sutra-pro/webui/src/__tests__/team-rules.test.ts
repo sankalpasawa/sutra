@@ -33,7 +33,7 @@ describe('team rules', () => {
   })
   it('PUT sends the whole list + rev', async () => {
     serve()
-    await putRules('web', [{ tag: 'custom', text: 'Keep it short.' }], 'rev9')
-    expect(calls).toEqual([{ method: 'PUT', path: '/api/departments/web/rules', body: { rules: [{ tag: 'custom', text: 'Keep it short.' }], rev: 'rev9' } }])
+    await putRules('web', [{ tag: 'always', text: 'Keep it short.' }], 'rev9')
+    expect(calls).toEqual([{ method: 'PUT', path: '/api/departments/web/rules', body: { rules: [{ tag: 'always', text: 'Keep it short.' }], rev: 'rev9' } }])
   })
 })

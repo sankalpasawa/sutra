@@ -61,6 +61,8 @@
 .org-who :is(button, a):hover b { text-decoration: underline; text-underline-offset: 3px; }
 .org-who .k-ell { font-size: 13px; color: var(--muted); }
 .org-rules li { display: flex; align-items: center; gap: 8px; min-height: 31px; padding: 1px 0; border-top: 1px solid var(--border); font-size: 14px; line-height: 20px; }
+.org-rule { display: flex; align-items: center; gap: 8px; }
+.org-rule > .k-in { flex: 1; min-width: 0; }
 .org-beside { margin: 0 -12px; }
 .org-nopurpose { gap: 10px; }
 .org-purpose { gap: 8px; }

@@ -5,8 +5,8 @@ export function teamRulesFixture(deptId: string): TeamRulesOut {
   return {
     dept_id: deptId,
     rules: [
-      { tag: 'custom', text: 'Keep the hero copy under 12 words.' },
-      { tag: 'custom', text: 'Never promise a launch date we have not agreed.' },
+      { tag: 'always', text: 'Keep the hero copy under 12 words.' },
+      { tag: 'never', text: 'Promise a launch date we have not agreed.' },
     ],
     pack: { id: 'money-movement', name: 'Money movement', use_case: 'payments', fits: 'teams that move money', lines: [] },
     declined: [],

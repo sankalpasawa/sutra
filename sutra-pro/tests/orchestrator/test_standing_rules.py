@@ -3,6 +3,10 @@
 The real `TaskService` runs on `TEnv` (test_tasks) with a fake launcher; what a run is told is read back from its `task.json`, the document the engine
 reads, whose `framing` the engine host posts as the one system line "Context from the team lead: ...". The routes run over a `Services` with no wiring
 at all: the store is built from `services.db` on each call."""
+import re
+from pathlib import Path
+from typing import get_args
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -15,7 +19,7 @@ from sutra_app.orchestrator.errors import AppError, NotFound
 from sutra_app.orchestrator.models import RunSpec
 from sutra_app.orchestrator.redact import Redactor
 from sutra_app.orchestrator.services import Services
-from sutra_app.orchestrator.standing_rules import FRAMING_MAX, KEY, RuleIn, StandingRules, framing_for
+from sutra_app.orchestrator.standing_rules import FRAMING_MAX, KEY, RuleIn, RulesIn, StandingRules, framing_for
 
 TOKEN = "X-Sutra-Token"
 SECRET = "sk-aaaaaaaa11111111"
@@ -285,3 +289,13 @@ def test_the_rev_follows_the_list_and_not_the_pick(tenv):
     with pytest.raises(AppError) as info:
         rules.put("web", [], rev="not-the-current-one")
     assert info.value.code == "validation" and info.value.details["violations"][0]["code"] == "stale_rules" and info.value.details["current"]["rev"] == two.rev
+
+
+def test_the_page_sends_the_words_that_the_server_takes():
+    """The page once sent a word of its own ("custom"), so no team could get a rule. Its words are read from its source, and its body goes through the check of the route."""
+    source = (Path(__file__).resolve().parents[2] / "webui" / "src" / "api" / "teamRules.ts").read_text(encoding="utf-8")
+    said = re.search(r"RULE_TAGS = \[([^\]]*)\]", source)
+    words = re.findall(r"'(\w+)'", said.group(1))
+    assert sorted(words) == sorted(get_args(RuleIn.model_fields["tag"].annotation))
+    sent = {"rules": [{"tag": word, "text": f"Rule {word}"} for word in words], "rev": "abc123"}
+    assert [r.tag for r in RulesIn.model_validate(sent).rules] == words
