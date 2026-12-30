@@ -43,8 +43,31 @@ it('shows the whole text with your answer in it, and sends it to the project it 
   await waitFor(() => expect(here()).toMatch(/^\/team\/p1/))
   const [[where, body], ...rest] = page.writes()
   expect(where).toBe('POST /api/say?dept=p1')
-  expect((body as { text: string }).text).toBe(text)
+  expect(body).toEqual({ text, start: true })
   expect(rest).toEqual([])
+})
+
+it('two quick presses send it once', async () => {
+  const box = await openStart({ 'POST /api/say?dept=p1': SENT })
+  fireEvent.change(within(box).getByRole('textbox', { name: MONTH }), { target: { value: 'May' } })
+  const button = within(box).getByRole('button', { name: 'Start' })
+  fireEvent.click(button)
+  expect(button).toBeDisabled() // before anybody asked whether a model is there
+  fireEvent.click(button)
+  await waitFor(() => expect(here()).toMatch(/^\/team\/p1/))
+  expect(page.writes()).toHaveLength(1)
+})
+
+it.each([
+  ['is at work', { 'GET /api/departments': [{ id: 'p1', name: 'Landing page', node_status: 'running', live_task_id: 'tsk_1' }] }],
+  ['waits for your answer', { 'GET /api/needs-you': [{ dept_id: 'p1' }] }],
+])('a project that %s starts no recipe, and says so where it is chosen', async (why, over: RouteTable) => {
+  const box = await openStart(over)
+  expect(await within(box).findByText(`Landing page ${why}. Choose another one, or a new project.`)).toBeInTheDocument()
+  expect(within(box).getByRole('option', { name: `Landing page (${why})` })).toBeInTheDocument()
+  expect(within(box).getByRole('button', { name: 'Start' })).toBeDisabled()
+  fireEvent.change(within(box).getByRole('combobox', { name: 'Project' }), { target: { value: '' } })
+  expect(within(box).getByRole('button', { name: 'Start' })).toBeEnabled()
 })
 
 it('asks for what is missing before anything is sent', async () => {

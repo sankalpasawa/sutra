@@ -80,7 +80,7 @@ class Commands(Protocol):
     handler validates; this object acts."""
 
     def say(self, text: str, template: Optional[str] = None, workflows: Optional[str] = None, budget: Optional[str] = None,
-            usd_budget: Optional[str] = None) -> bool: ...      # False: busy (409)
+            usd_budget: Optional[str] = None, start: bool = False) -> bool: ...      # False: busy (409); start: words that begin a run and are nothing else (D896)
     #   template and workflows: a run template and its workflows (J2 sync 6, D182), passed only when the body has a template; budget: the start
     #   page's Budget field as J2_BUDGET text (D251), passed only when the body has one
     def set_output(self, out: Any) -> Tuple[bool, str]: ...    # (accepted, the output type now)
@@ -1157,12 +1157,14 @@ def say(ctx: RunCtx, body: dict) -> Reply:
     budget, too = _say_budget(body)
     usd, usd_wrong = _say_usd_budget(body)
     files, files_wrong = _say_files(body)
-    if too or usd_wrong or files_wrong:
-        return _json({"error": too or usd_wrong or files_wrong}, 400)
+    start = body.get("start")      # D896: these words begin a run. A team that waits for an answer, or works, refuses them (409), else they would be that answer, or a note
+    start_wrong = None if start is None or isinstance(start, bool) else "start must be true or false"
+    if too or usd_wrong or files_wrong or start_wrong:
+        return _json({"error": too or usd_wrong or files_wrong or start_wrong}, 400)
     if ctx.commands is None:
         return _no_commands()
     extra = {**({"budget": budget} if budget else {}),
-             **({"usd_budget": usd} if usd else {}), **({"files": files} if files else {})}
+             **({"usd_budget": usd} if usd else {}), **({"files": files} if files else {}), **({"start": True} if start else {})}
     ok = bool(ctx.commands.say(text, **extra))
     return _json({"ok": ok}, 200 if ok else 409)
 

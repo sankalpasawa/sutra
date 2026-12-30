@@ -203,7 +203,7 @@ describe('Start over', () => {
     await waitFor(() => expect(closed).toBe(1))
     expect(writes()).toEqual([
       { method: 'POST', url: '/api/reset?dept=web-design' },
-      { method: 'POST', url: '/api/say?dept=web-design', body: { text: 'Build two pages', usd_budget: 12 } },
+      { method: 'POST', url: '/api/say?dept=web-design', body: { text: 'Build two pages', start: true, usd_budget: 12 } },
     ])
     expect(page.expect).toHaveBeenCalled()
     expect(page.reload).toHaveBeenCalled()

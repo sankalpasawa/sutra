@@ -128,7 +128,7 @@ describe('the first request', () => {
     expect(p.writes().filter(([c]) => c.startsWith('POST'))).toEqual([
       ['POST /api/teams', { name: 'Menu' }],
       ['POST /api/teams/menu/files', { name: 'prices.csv', content_b64: CSV_B64 }],
-      ['POST /api/say?dept=menu', { text: 'A summer menu', usd_budget: 7.5 }],
+      ['POST /api/say?dept=menu', { text: 'A summer menu', start: true, usd_budget: 7.5 }],
     ])
     expect(JSON.stringify(p.writes().find(([c]) => c === 'PUT /api/sections')?.[1])).toContain('"menu"')
   })
@@ -173,7 +173,7 @@ describe('a request that waits', () => {
     await held(down)
     fireEvent.click(button('Start without this file'))
     await waitFor(() => expect(here()).toBe('/team/menu'))
-    expect(p.writes().filter(([c]) => c === 'POST /api/say?dept=menu')).toEqual([['POST /api/say?dept=menu', { text: 'A summer menu' }]])
+    expect(p.writes().filter(([c]) => c === 'POST /api/say?dept=menu')).toEqual([['POST /api/say?dept=menu', { text: 'A summer menu', start: true }]])
   })
 
   it('goes along to the page of the project, words and file', async () => {
@@ -189,7 +189,7 @@ describe('a request that waits', () => {
     call('Menu')
     say('A summer menu')
     fireEvent.click(button('Create and start'))
-    expect(await screen.findByText('Menu is working. Wait for it, or stop it.')).toBeInTheDocument()
+    expect(await screen.findByText('Menu is at work, or waits for your answer. A new request can begin when that is over.')).toBeInTheDocument()
   })
 
   it('that was refused can be sent again, the same words to the same project', async () => {

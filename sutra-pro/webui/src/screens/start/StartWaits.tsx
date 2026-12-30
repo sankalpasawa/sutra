@@ -2,15 +2,19 @@ import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { Link } from 'react-router-dom'
 import { limitNews } from '../../api/limits'
+import { whyNoStart } from '../../api/orgTeams'
+import type { TeamRow } from '../../api/orgTeams'
 import { fetchSandbox, shouldAsk } from '../../api/sandbox'
 import type { SandboxInfo } from '../../api/sandbox'
 import { Mark } from '../../components/ui/Mark'
 import { useLimits } from '../../hooks/useSettings'
+import { teamRoute } from '../../lib/routes'
 import { GateRoom } from './GateRoom'
 
 /** What holds new work back, said where it is asked for: builders that cannot run a command because the closed room is not there, and a limit that is
- *  used up. Nothing is drawn while neither is so. `asking`: the window that asks for what is missing is open; when it closes, the room is read again. */
-export function StartWaits({ asking }: { asking: boolean }): ReactElement | null {
+ *  used up. So does the chosen `project` while it is at work or waits for you. Nothing is drawn while none is so. `asking`: the window that asks for what
+ *  is missing is open; when it closes, the room is read again. */
+export function StartWaits({ asking, project }: { asking: boolean; project?: TeamRow }): ReactElement | null {
   const [room, setRoom] = useState<SandboxInfo | null>(null)
   const [open, setOpen] = useState(false)
   const limits = useLimits()
@@ -26,9 +30,21 @@ export function StartWaits({ asking }: { asking: boolean }): ReactElement | null
   // while the window still asks by itself, there is nothing to say twice
   const closed = room !== null && (room.state === 'needs_setup' || room.state === 'broken') && !room.bypass.on && !shouldAsk(room)
   const news = limits.state.status === 'ready' ? limitNews(limits.state.data) : null
-  if (!closed && !news?.waits) return null
+  const why = project ? whyNoStart(project) : ''
+  if (!closed && !news?.waits && !why) return null
   return (
     <div className="st-waits k-t14">
+      {project && why && (
+        <p className="k-row">
+          <Mark state={project.tone === 'needs' ? 'ask' : 'wait'} size={15} />
+          <span>
+            {project.name} {why}. A new request can begin when that is over.
+          </span>
+          <Link className="k-lk blue" to={teamRoute(project.id)}>
+            Open it
+          </Link>
+        </p>
+      )}
       {closed && (
         <p className="k-row">
           <Mark state="ask" size={15} />

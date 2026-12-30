@@ -30,7 +30,7 @@ it('asks what to do first and sends it to this project', async () => {
   say('A price list')
   fireEvent.click(sendButton())
   await waitFor(() => expect(told).toBe(1))
-  expect(p.writes()).toEqual([['POST /api/say?dept=p1', { text: 'A price list' }]])
+  expect(p.writes()).toEqual([['POST /api/say?dept=p1', { text: 'A price list', start: true }]])
 })
 
 it('still holds the request that waited, sends its file again, and forgets it once it is sent', async () => {
@@ -44,14 +44,14 @@ it('still holds the request that waited, sends its file again, and forgets it on
   expect(screen.getAllByRole('listitem').map((l) => [l.textContent, l.className])).toEqual([['rooms.csv3 B', ''], ['prices.csvnot read', 'bad']])
   expect(screen.queryByRole('button', { name: 'Take rooms.csv out' })).not.toBeInTheDocument()
   fireEvent.click(sendButton())
-  expect(await screen.findByRole('alert')).toHaveTextContent('Landing page is working. Wait for it, or stop it.')
+  expect(await screen.findByRole('alert')).toHaveTextContent('Landing page is at work, or waits for your answer. A new request can begin when that is over.')
   expect(inBox('p1')).toEqual({ text: 'A price list', files: ['prices.csv'] })
   no = false
   fireEvent.click(sendButton())
   await waitFor(() => expect(told).toBe(1))
   expect(inBox('p1')).toEqual({ text: '', files: [] })
   expect(p.writes()[0]).toEqual(['POST /api/teams/p1/attachments', { name: 'prices.csv', content_b64: CSV_B64 }])
-  expect(p.writes().at(-1)).toEqual(['POST /api/say?dept=p1', { text: 'A price list', files: [{ id: 'at1', name: 'prices.csv' }] }])
+  expect(p.writes().at(-1)).toEqual(['POST /api/say?dept=p1', { text: 'A price list', start: true, files: [{ id: 'at1', name: 'prices.csv' }] }])
 })
 
 it('of a deleted project takes nothing', () => {

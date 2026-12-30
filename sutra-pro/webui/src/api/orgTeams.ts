@@ -98,6 +98,9 @@ export interface TeamRow {
   quietS?: number
 }
 
+/** Why a new request cannot begin in this project now, after its name; '' when it can. The server has the last word (409). */
+export const whyNoStart = (t: Pick<TeamRow, 'tone' | 'queued'>): string => (t.tone === 'needs' ? 'waits for your answer' : t.queued ? 'waits for its turn' : t.tone === 'making' ? 'is at work' : '')
+
 const askedTeams = (needs: NeedsYouWire[]): Set<string> =>
   new Set((Array.isArray(needs) ? needs : []).map((n) => n?.dept_id).filter((x): x is string => typeof x === 'string'))
 

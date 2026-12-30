@@ -135,7 +135,7 @@ describe('a request without a project', () => {
     expect(p.writes()).toEqual([
       ['POST /api/teams', { name: 'Summer menu' }],
       ['POST /api/teams/menu/files', { name: 'prices.csv', content_b64: CSV_B64 }],
-      ['POST /api/say?dept=menu', { text: 'Make a summer menu' }],
+      ['POST /api/say?dept=menu', { text: 'Make a summer menu', start: true }],
     ])
   })
 
@@ -236,11 +236,11 @@ describe('a request to a project of yours', () => {
     await waitFor(() => expect(here()).toBe('/team/p1'))
     const [upload, send] = p.writes()
     expect(upload[1]).toEqual({ name: 'prices.csv', content_b64: CSV_B64 })
-    expect(send).toEqual(['POST /api/say?dept=p1', { text: 'Add a price list', usd_budget: 60, files: [{ id: 'at1', name: 'prices.csv' }] }])
+    expect(send).toEqual(['POST /api/say?dept=p1', { text: 'Add a price list', start: true, usd_budget: 60, files: [{ id: 'at1', name: 'prices.csv' }] }])
   })
 
   it.each([
-    [409, 'Landing page is working. Wait for it, or stop it.'],
+    [409, 'Landing page is at work, or waits for your answer. A new request can begin when that is over.'],
     [403, 'This project was deleted.'],
     [429, 'Too many requests at once. Wait a minute.'], // the words of the server
   ])('refused with %s it stays in the box and says why', async (status, why) => {
@@ -251,6 +251,22 @@ describe('a request to a project of yours', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(why)
     expect(words()).toHaveValue('Add a price list')
     expect(here()).toBe('/')
+  })
+
+  // the list of the teams outlives a test, and one at work is asked whether it is quiet: so that one comes first
+  it.each([
+    ['is at work', 'running'],
+    ['waits for your answer', 'waiting_on_you'],
+  ])('that %s cannot begin another one: Send is off, the page says why, and the words stay', async (why, now) => {
+    await open({ 'GET /api/departments': [dept('p1', 'Landing page', now)], 'GET /api/state?dept=p1&since=1000000000': { status: 'running' } })
+    say('Add a price list')
+    expect(sendButton()).toBeEnabled()
+    await pick('Landing page')
+    expect(await screen.findByText(`Landing page ${why}. A new request can begin when that is over.`)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open it' })).toHaveAttribute('href', '/team/p1')
+    expect(sendButton()).toBeDisabled()
+    expect(words()).toHaveValue('Add a price list')
+    expect(p.writes()).toEqual([])
   })
 
   it('takes ten files along, the eleventh says so, and one that the server refuses says why', async () => {
@@ -279,7 +295,7 @@ describe('a request to a project of yours', () => {
     await pick('Landing page')
     say('Add a price list')
     fireEvent.click(sendButton())
-    expect(await screen.findByRole('alert')).toHaveTextContent('Landing page is working.')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Landing page is at work')
     fireEvent.click(screen.getByRole('button', { name: 'turn' }))
     fireEvent.click(screen.getByRole('button', { name: 'turn' }))
     expect(words()).toHaveValue('Add a price list')
@@ -358,7 +374,7 @@ describe('the options', () => {
       ['POST /api/teams', { name: 'Summer menu' }],
       ['POST /api/output?dept=menu', { type: 'website' }],
       ['POST /api/settings?dept=menu', { decide_for_me: true }],
-      ['POST /api/say?dept=menu', { text: 'Make a summer menu' }],
+      ['POST /api/say?dept=menu', { text: 'Make a summer menu', start: true }],
     ])
   })
 

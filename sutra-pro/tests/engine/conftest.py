@@ -312,11 +312,11 @@ class FakeServices:
         return self.departments.get(dept_id)
 
     def deliver_to_department(self, dept_id: str, text: str, *, scope_id: Optional[str] = None,
-                              settings: Optional[dict] = None, input_files: Optional[list] = None) -> FakeDelivery:
-        self.deliveries.append({"dept_id": dept_id, "text": text, "scope_id": scope_id, "settings": settings, **({"input_files": input_files} if input_files else {})})
-        if self.busy:
-            raise FakeBusy(dept_id)
+                              settings: Optional[dict] = None, input_files: Optional[list] = None, start: bool = False) -> FakeDelivery:
+        self.deliveries.append({"dept_id": dept_id, "text": text, "scope_id": scope_id, "settings": settings, **({"input_files": input_files} if input_files else {}), **({"start": True} if start else {})})
         live = [r for r in self.runs if r.dept_id == dept_id and r.status == "waiting_user"]
+        if self.busy or (start and live):
+            raise FakeBusy(dept_id)
         return FakeDelivery("answer", live[-1].task_id) if live else FakeDelivery("follow_up", f"tsk_{len(self.runs):012x}")
 
     def stop_live(self, dept_id: str) -> bool:

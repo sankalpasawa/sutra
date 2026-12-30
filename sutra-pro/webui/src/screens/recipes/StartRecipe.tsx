@@ -57,8 +57,8 @@ function Answer({ label, value, file, error, onText, onFile }: { label: string; 
 }
 
 /** What a recipe needs before it starts: its answers, the project that does it and what that may cost. What the team gets is shown in full, and nothing
- *  goes out before Start. */
-export function StartRecipe({ recipe, projects, home, busy, error, onStart, onClose }: { recipe: RecipeDetail; projects: ReadonlyArray<{ id: string; name: string }>; home: string; busy: boolean; error: string; onStart: (order: StartOrder) => void; onClose: () => void }): ReactElement {
+ *  goes out before Start. A project that is at work or waits for you (`why`) cannot start one. */
+export function StartRecipe({ recipe, projects, home, busy, error, onStart, onClose }: { recipe: RecipeDetail; projects: ReadonlyArray<{ id: string; name: string; why: string }>; home: string; busy: boolean; error: string; onStart: (order: StartOrder) => void; onClose: () => void }): ReactElement {
   const needs = recipe.body.needs
   const [texts, setTexts] = useState(() => needs.map(() => ''))
   const [files, setFiles] = useState<Array<File | null>>(() => needs.map(() => null))
@@ -88,6 +88,7 @@ export function StartRecipe({ recipe, projects, home, busy, error, onStart, onCl
   const wrong = needs.map((_, i) => problemOf(files[i]) || (tried && !answers[i] ? 'The recipe needs this.' : ''))
   const usd = money === OWN ? parseBudget(own) : money ? Number(money) : null // null is the usual budget
   const noMoney = money === OWN && usd === null
+  const to = projects.find((p) => p.id === project)
   const text = requestText(recipe.title, recipe.body, answers.map((a, i) => a || `[${needs[i].label}]`), more)
   const change = <T,>(list: readonly T[], i: number, v: T): T[] => list.map((x, k) => (k === i ? v : x))
 
@@ -97,7 +98,7 @@ export function StartRecipe({ recipe, projects, home, busy, error, onStart, onCl
       requestAnimationFrame(() => form.current?.querySelector<HTMLElement>('[aria-invalid="true"], .k-field:has([role="alert"]) button')?.focus())
       return
     }
-    onStart({ title: recipe.title, text, files: files.filter((f): f is File => f !== null), project: projects.find((p) => p.id === project) ?? null, taken: projects.map((p) => p.name), usd: usd === usual ? null : usd })
+    onStart({ title: recipe.title, text, files: files.filter((f): f is File => f !== null), project: to ?? null, taken: projects.map((p) => p.name), usd: usd === usual ? null : usd })
   }
   return (
     <Dialog
@@ -109,7 +110,7 @@ export function StartRecipe({ recipe, projects, home, busy, error, onStart, onCl
           <Button look="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button look="primary" disabled={busy} onClick={start}>
+          <Button look="primary" disabled={busy || !!to?.why} onClick={start}>
             {busy ? 'Starting' : 'Start'}
           </Button>
         </>
@@ -120,8 +121,8 @@ export function StartRecipe({ recipe, projects, home, busy, error, onStart, onCl
           <Answer key={i} label={n.label} value={texts[i]} file={files[i]} error={wrong[i]} onText={(t) => setTexts((all) => change(all, i, t))} onFile={(f) => setFiles((all) => change(all, i, f))} />
         ))}
         <div className="rc-two">
-          <Field label="Project">
-            <Select label="Project" value={project} onChange={setProject} options={[...projects.filter((p) => p.id === home), { id: NEW, name: 'A new project' }, ...projects.filter((p) => p.id !== home)].map((p) => ({ value: p.id, label: p.name }))} />
+          <Field label="Project" error={to?.why ? `${to.name} ${to.why}. Choose another one, or a new project.` : undefined}>
+            <Select label="Project" value={project} onChange={setProject} options={[...projects.filter((p) => p.id === home), { id: NEW, name: 'A new project', why: '' }, ...projects.filter((p) => p.id !== home)].map((p) => ({ value: p.id, label: p.why ? `${p.name} (${p.why})` : p.name }))} />
           </Field>
           <Field label="Budget" error={tried && noMoney ? 'An amount from $1 to $10,000, please.' : undefined}>
             <Select label="Budget" disabled={usual === undefined} value={money || String(usual ?? '')} onChange={(v) => setMoney(v)} options={[...(usual == null ? [{ value: '', label: 'Your usual budget' }] : []), ...budgetPresets(usual ?? 20).map((n) => ({ value: String(n), label: fmtUsd(n) })), { value: OWN, label: 'My own amount' }]} />

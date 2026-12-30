@@ -197,7 +197,7 @@ export default {
             const page = document.querySelector('.nw.held')
             if (!page) return 'the page of a held request is not drawn: Create did not reach it'
             const said = page.textContent.replace(/\\s+/g, ' ')
-            for (const words of ['The project is made. Your request did not reach the team.', 'Folder ~/Documents/Sutra Pro/Pilates studio', 'The team is busy with another request.']) if (!said.includes(words)) return JSON.stringify(words) + ' is not on the page: ' + JSON.stringify(said)
+            for (const words of ['The project is made. Your request did not reach the team.', 'Folder ~/Documents/Sutra Pro/Pilates studio', 'Pilates studio is at work, or waits for your answer. A new request can begin when that is over.']) if (!said.includes(words)) return JSON.stringify(words) + ' is not on the page: ' + JSON.stringify(said)
             const buttons = Array.from(page.querySelectorAll('.nw-foot button')).map((b) => b.textContent.trim())
             return buttons.join() === 'Open the project,Send it again' ? true : 'the buttons are ' + JSON.stringify(buttons)
           })()`,

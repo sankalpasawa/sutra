@@ -141,7 +141,7 @@ const ROUTE_URLS: RouteCase[] = [
   {
     // a team whose last real run left a 600,000-byte log: its Result tab opens on the log's LAST page, 250,000 bytes of it, in one read (PAG-11)
     path: '/team/quarterly-report?tab=result',
-    shows: 'run.log',
+    shows: 'Open run.log',
     urls: [
       '/api/departments/quarterly-report',
       '/api/state?dept=quarterly-report&since=0',
@@ -158,7 +158,7 @@ const ROUTE_URLS: RouteCase[] = [
   {
     // a team that builds a page: its Page tab reads the run, what it made, and the page's own source (for the parts a change can be asked of)
     path: '/team/bean-there?tab=page',
-    shows: 'Ask for a change to the page',
+    shows: 'Ask for a change',
     urls: ['/api/departments/bean-there', '/api/state?dept=bean-there&since=0', '/api/artifacts?dept=bean-there', '/api/map?dept=bean-there', '/api/chats?node_id=bean-there&include=archived&own=true', '/api/teams/bean-there/agents', '/api/state?dept=bean-there&since=1', '/api/artifact?name=site%2Findex.html&dept=bean-there'],
   },
   { path: `/project/${PLAN}`, heading: PLAN_HEADING, shows: 'Gmail to Slack digest agent', urls: PROJECT },

@@ -49,6 +49,19 @@ def test_a_body_without_files_is_handed_to_the_port_exactly_as_before(api):
     assert all("input_files" not in d for d in api.svc.deliveries)
 
 
+def test_words_that_begin_a_run_say_so_to_the_port_and_a_busy_team_refuses_them(api):
+    """D896: `start` goes along only when it is true, and is a yes or a no."""
+    assert say(api, start=True).status_code == 200 and api.svc.deliveries[-1]["start"] is True
+    for body in ({}, {"start": False}, {"start": None}):
+        assert say(api, **body).status_code == 200 and "start" not in api.svc.deliveries[-1]
+    sent = len(api.svc.deliveries)
+    got = say(api, start="yes")
+    assert got.status_code == 400 and got.json() == {"error": "start must be true or false"} and len(api.svc.deliveries) == sent
+    api.svc.busy = True
+    got = say(api, start=True)
+    assert (got.status_code, got.json()) == (409, {"ok": False})
+
+
 @pytest.mark.parametrize("files", ["spec.docx", {"id": A}, [{"id": A}], [{"id": "short", "name": "x.txt"}], [{"id": A, "name": 5}], [A], [{"id": A, "name": "x", "extra": 1}],
                                    [{"id": A, "name": "x.txt"}] * 11])
 def test_a_files_field_of_the_wrong_shape_is_400_and_nothing_is_delivered(api, files):

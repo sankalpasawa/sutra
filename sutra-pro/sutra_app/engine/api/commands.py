@@ -96,10 +96,11 @@ class DeptCommands:
                 return ref
         return ctxmod.current_ref(self.services, self.dept_id)
 
-    def say(self, text: str, budget: Optional[str] = None, usd_budget: Optional[str] = None, files: Optional[list] = None) -> bool:
+    def say(self, text: str, budget: Optional[str] = None, usd_budget: Optional[str] = None, files: Optional[list] = None, start: bool = False) -> bool:
         """Deliver the owner's words. `budget` (D251, checked by the route) is this delivery's J2_BUDGET: the start
         page's Budget field, sent with the start page's first message only (never kept in page.json). `files` (D451, checked for shape by the route): `[{id, name}]` of the
-        attachment store's files that go with the words; the orchestrator looks them up, copies them into the run and refuses the whole send when one is gone."""
+        attachment store's files that go with the words; the orchestrator looks them up, copies them into the run and refuses the whole send when one is gone.
+        `start` (D896): the words begin a run or are refused as busy; they are never the answer to an open question nor a note to a working team."""
         page = ctxmod.read_page(self.services.data_dir, self.dept_id)
         settings = dict(page.next_settings)
         if budget:
@@ -108,7 +109,8 @@ class DeptCommands:
             settings["J2_USD_BUDGET"] = str(usd_budget)
         settings = settings or None
         try:
-            delivery = self.services.deliver_to_department(self.dept_id, text, settings=settings, **({"input_files": files} if files else {}))     # D451: the port is handed files only when there are some
+            delivery = self.services.deliver_to_department(self.dept_id, text, settings=settings, **({"input_files": files} if files else {}),     # D451: the port is handed files only when there are some
+                                                           **({"start": True} if start else {}))
         except Exception as exc:        # noqa: BLE001 - only the orchestrator's busy refusal is an answer, the rest is a bug
             if is_busy(exc):
                 return False

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import type { ReactElement } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useHere } from '../../hooks/useHere'
 import { useNewProject } from '../../hooks/useNewProject'
@@ -6,6 +7,7 @@ import type { MadeProject } from '../../hooks/useNewProject'
 import { teamRoute } from '../../lib/routes'
 import { nameFromRequest } from '../new/words'
 import { sendRequest } from '../../lib/sendRequest'
+import { useGate } from '../start/useGate'
 
 export interface StartOrder {
   /** The recipe's name: a new project gets it. */
@@ -21,11 +23,13 @@ export interface StartOrder {
 }
 
 /** Sends what a recipe became as the first request of a new project, or as the next one of a project that exists, and opens that project. It is the
- *  way every request goes (Start), so a file that did not arrive holds a new project back: `held` is then that project. */
-export function useRecipeStart(): { busy: boolean; error: string; held: { made: MadeProject; busy: boolean } | null; send: (order: StartOrder) => Promise<void>; retry: (name: string) => void; start: () => void } {
+ *  way every request goes (Start): what must be there first is asked for in the window that `gate` draws, and a file that did not arrive holds a new
+ *  project back: `held` is then that project. It is busy from the first press on, so a second one sends nothing. */
+export function useRecipeStart(): { busy: boolean; error: string; gate: ReactElement | null; held: { made: MadeProject; busy: boolean } | null; send: (order: StartOrder) => Promise<void>; retry: (name: string) => void; start: () => void } {
   const navigate = useNavigate()
   const { state, create, retry, start, dismissError } = useNewProject()
   const here = useHere()
+  const { pass, gate } = useGate()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -41,6 +45,7 @@ export function useRecipeStart(): { busy: boolean; error: string; held: { made: 
       setBusy(true)
       setError('')
       dismissError()
+      if (!(await pass())) return setBusy(false)
       if (!order.project) {
         void create({ name: nameFromRequest(order.title, order.taken), folder: '', access: null, brief: order.text, usd: order.usd, files: order.files })
         return
@@ -53,7 +58,7 @@ export function useRecipeStart(): { busy: boolean; error: string; held: { made: 
         setBusy(false)
       }
     },
-    [create, dismissError, navigate, here],
+    [pass, create, dismissError, navigate, here],
   )
-  return { busy, error, held: state.phase === 'done' && state.made.start !== 'sent' ? { made: state.made, busy: state.busy } : null, send, retry, start }
+  return { busy, error, gate, held: state.phase === 'done' && state.made.start !== 'sent' ? { made: state.made, busy: state.busy } : null, send, retry, start }
 }

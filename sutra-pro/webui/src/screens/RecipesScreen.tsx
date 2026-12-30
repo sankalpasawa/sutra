@@ -5,6 +5,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { draftFromText, recipeDraftFrom } from '../api/recipeDraft'
 import { EMPTY_FORM, LIMITS, archiveRecipe, copyRecipe, createRecipe, formFromRecipe, originNote, payloadFromForm, revertRecipe, updateRecipe } from '../api/recipes'
 import type { RecipeCard, RecipeForm } from '../api/recipes'
+import { whyNoStart } from '../api/orgTeams'
 import { isArchivedTeam } from '../api/sections'
 import { Button } from '../components/ui/Button'
 import { Page } from '../components/ui/Page'
@@ -22,7 +23,6 @@ import { RecipeVersions } from './recipes/RecipeVersions'
 import { StartRecipe } from './recipes/StartRecipe'
 import { NEW_KEY, dropWords, keepWords, keptWords } from './recipes/keptWords'
 import { useRecipeStart } from './recipes/useRecipeStart'
-import { useGate } from './start/useGate'
 
 /** How long a recipe that was put away can be taken back at the foot of the window. */
 export const UNDO_MS = 10_000
@@ -44,7 +44,6 @@ export function RecipesScreen(): ReactElement {
   const [error, setError] = useState('')
   const [open, setOpen] = useState<'' | 'start' | 'versions'>('')
   const [undo, setUndo] = useState<{ id: string; title: string } | null>(null)
-  const { pass, gate } = useGate()
   const starting = useRecipeStart()
   const file = useRef<HTMLInputElement>(null)
 
@@ -157,7 +156,7 @@ export function RecipesScreen(): ReactElement {
     )
   }
 
-  const mine = teams.filter((t) => !isArchivedTeam(doc, t.id)).map((t) => ({ id: t.id, name: t.name }))
+  const mine = teams.filter((t) => !isArchivedTeam(doc, t.id)).map((t) => ({ id: t.id, name: t.name, why: whyNoStart(t) }))
   const home = recipe?.origin ? (mine.find((t) => t.name === recipe.origin) ?? null) : null
   const body = (): ReactElement => {
     if (list.status === 'loading') return <Waiting label="Loading the recipes" />
@@ -263,7 +262,7 @@ export function RecipesScreen(): ReactElement {
           busy={starting.busy}
           error={starting.error}
           onClose={() => setOpen('')}
-          onStart={(order) => void pass().then((go) => (go ? starting.send(order) : undefined))}
+          onStart={(order) => void starting.send(order)}
         />
       )}
       {recipe && open === 'versions' && <RecipeVersions recipe={recipe} busy={busy} onRead={(v) => go({ recipe: recipe.id, ...(v === recipe.currentVersion ? {} : { version: String(v) }) })} onBack={(v) => back(recipe.id, v)} onClose={() => setOpen('')} />}
@@ -272,7 +271,7 @@ export function RecipesScreen(): ReactElement {
           <Button onClick={() => void setAway(undo, false)}>Undo</Button>
         </Toast>
       )}
-      {gate}
+      {starting.gate}
     </>
   )
 }

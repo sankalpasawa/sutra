@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { ReactElement } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { MAX_REQUEST_FILES } from '../api/newProject'
+import { whyNoStart } from '../api/orgTeams'
 import { isArchivedTeam, sectionOfTeam, toSections } from '../api/sections'
 import { Button } from '../components/ui/Button'
 import { BudgetChip } from '../components/ui/BudgetChip'
@@ -79,6 +80,7 @@ export function StartScreen(): ReactElement {
   }, [making, navigate])
 
   const mine = teams.filter((t) => !isArchivedTeam(doc, t.id))
+  const team = teams.find((t) => t.id === pick)
   // the project was picked before another page was looked at, and is gone since
   const gone = pick !== '' && status === 'ready' && !mine.some((t) => t.id === pick)
   useEffect(() => {
@@ -94,7 +96,7 @@ export function StartScreen(): ReactElement {
   async function go(): Promise<void> {
     const brief = text.trim()
     if (pick) {
-      const sent = await send(() => sendRequest({ id: pick, name: teams.find((t) => t.id === pick)?.name ?? pick }, brief, files.good, usd))
+      const sent = await send(() => sendRequest({ id: pick, name: team?.name ?? pick }, brief, files.good, usd))
       if (sent && here.current) navigate(teamRoute(pick))
       return
     }
@@ -130,12 +132,12 @@ export function StartScreen(): ReactElement {
         )}
         <div className="st-in">
           <h1 className="st-h1">What should we make next?</h1>
-          <RequestBox text={text} onText={setText} files={files} focus={!chat} busy={busy} held={options.busy} error={error} onSend={() => void go()} placeholder={pick ? 'Say what this project should do next' : undefined}>
+          <RequestBox text={text} onText={setText} files={files} focus={!chat} busy={busy} held={options.busy || (!!team && whyNoStart(team) !== '')} error={error} onSend={() => void go()} placeholder={pick ? 'Say what this project should do next' : undefined}>
             <ProjectPick teams={mine} pick={pick} onPick={choose} onName={() => navigate('/new')} />
             <BudgetChip key={pick} scope={pick} usd={usd} onChange={setUsd} />
             <OptionsPick options={options} sections={sections} section={inSection} onSection={(id) => (pick ? void sectionsStore.move(pick, id) : setSection(id))} />
           </RequestBox>
-          <StartWaits asking={gate !== null} />
+          <StartWaits asking={gate !== null} project={busy ? undefined : team} />
           <p className="k-t14 k-m" role={drop.note ? 'status' : undefined}>
             {drop.note || 'Or drop a folder here, to start from what you have.'}{' '}
             <Link className="k-lk blue" to="/new">

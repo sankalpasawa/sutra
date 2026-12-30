@@ -45,7 +45,8 @@ class EngineServices(Protocol):
 
     def resolve_run(self, run_id: Optional[str], dept_id: str) -> Optional[RunRefLike]: ...     # run_id wins, else live, else latest
     def deliver_to_department(self, dept_id: str, text: str, *, scope_id: Optional[str] = None,
-                              settings: Optional[dict] = None, input_files: Optional[Sequence[dict]] = None) -> DeliveryLike: ...      # raises Busy; `input_files=[{id, name}]` (D451) is passed only when the request carries files
+                              settings: Optional[dict] = None, input_files: Optional[Sequence[dict]] = None,
+                              start: bool = False) -> DeliveryLike: ...      # raises Busy; `input_files=[{id, name}]` (D451) and `start` (D896) are passed only when the request carries them
     def stop_live(self, dept_id: str) -> bool: ...          # True: nothing of the team is starting or running afterwards
     def department(self, dept_id: str) -> Optional[DeptLike]: ...
 

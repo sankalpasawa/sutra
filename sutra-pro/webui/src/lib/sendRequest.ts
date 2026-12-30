@@ -1,8 +1,8 @@
 import { ApiError } from '../api/client'
 import { uploadAttachment } from '../api/attachments'
 import type { FileCarry } from '../api/attachments'
+import { startInProject } from '../api/compose'
 import { readBase64 } from '../api/newProject'
-import { sendToProjectWithBudget } from '../api/runBudget'
 
 const why = (err: unknown): string => (err instanceof Error ? err.message : '')
 
@@ -18,9 +18,9 @@ export async function sendRequest(project: { id: string; name: string }, text: s
     }
   }
   try {
-    await sendToProjectWithBudget(project.id, text, refs, usd)
+    await startInProject(project.id, text, refs, usd)
   } catch (err) {
     const status = err instanceof ApiError ? err.status : 0
-    throw new Error(status === 409 ? `${project.name} is working. Wait for it, or stop it.` : status === 403 ? 'This project was deleted.' : why(err))
+    throw new Error(status === 409 ? `${project.name} is at work, or waits for your answer. A new request can begin when that is over.` : status === 403 ? 'This project was deleted.' : why(err))
   }
 }
