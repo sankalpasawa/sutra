@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react'
 import { Nothing, Waiting, Failed } from '../../../components/ui/States'
 import type { Read } from '../side/useRead'
-import { several } from '../side/words'
+import { several } from '../../../lib/words'
 import { around, diffLines } from './diff'
 
 export interface Pair {

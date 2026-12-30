@@ -188,20 +188,6 @@ export function checkFiles(files: ReadonlyArray<{ name: string; size: number }>,
 
 /* ---------------- what a chip says about a file (attach_bar.js:42-50, :57-66) ---------------- */
 
-const SIZE_UNITS = ['B', 'KB', 'MB'] as const
-
-/** A file's size in the chip's own words — AttachBar.size (attach_bar.js:42-47): bytes whole,
- *  KB and MB to at most one decimal, anything that is not a finite size 0 B. */
-export function fileSize(bytes: number): string {
-  let v = Number.isFinite(bytes) ? Math.max(0, bytes) : 0
-  let i = 0
-  while (v >= 1024 && i < SIZE_UNITS.length - 1) {
-    v /= 1024
-    i += 1
-  }
-  return `${Number(v.toFixed(i === 0 ? 0 : 1))} ${SIZE_UNITS[i]}`
-}
-
 /** The field of the form that a refusal is about (`details.field` of the server's envelope); null when it is about none of them. */
 export function refusedField(err: unknown): 'name' | 'folder' | null {
   const field = err instanceof ApiError && isObj(err.details) ? err.details.field : null

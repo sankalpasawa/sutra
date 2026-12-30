@@ -15,7 +15,8 @@ import { familyOf, libraryEntry } from './libraryParams'
 import type { LibraryEntry } from './libraryParams'
 import { Find, Line, Passed, useLibraryAddress } from './pieces'
 import { useLibraryPager } from './useLibraryPager'
-import { hiddenWords, several, tagOf, usedBy } from './words'
+import { hiddenWords, tagOf, usedBy } from './words'
+import { several } from '../../lib/words'
 
 const COLS = [
   { name: 'Template', width: 'minmax(120px, 210px)' },

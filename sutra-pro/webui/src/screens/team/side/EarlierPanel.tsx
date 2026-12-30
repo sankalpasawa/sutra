@@ -18,7 +18,8 @@ import type { Nest, NestNode } from '../map/nest'
 import type { Hand } from '../run/hands'
 import { Coming, FlowLine, NotRead } from './parts'
 import { useRead } from './useRead'
-import { sentence, several, stampOf } from './words'
+import { stampOf } from './words'
+import { sentence, several } from '../../../lib/words'
 
 export interface Version {
   no: number

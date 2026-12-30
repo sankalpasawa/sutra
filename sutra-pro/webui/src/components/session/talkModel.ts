@@ -2,7 +2,7 @@
 import type { CallSessions } from '../../hooks/useCallSessions'
 import { money, tokens } from '../../lib/money'
 import { clock } from '../../lib/when'
-import { count } from '../../screens/reports/words'
+import { several } from '../../lib/words'
 import { modelName } from '../../screens/settings/usage/usageWords'
 import { tookMs } from './format'
 import { saidIn } from './readableCall'
@@ -49,7 +49,7 @@ const factsOf = ({ footer: f }: Turn): string =>
 const GIVEN: Record<string, string> = { Charter: 'the Charter', Budget: 'the budget', Workflow: 'its workflow', Findings: 'what the Reviewer found', Lessons: 'lessons from earlier work', Proposal: 'a proposal', Offer: 'an offer', Conflict: 'a disagreement', Dispute: 'a disagreement' }
 /** "the Charter, the budget, 18 workflows, 35 messages" */
 function givenWords(given: readonly ReadableDetail[]): string {
-  const words = given.map((g) => GIVEN[g.label] ?? (/^\d/.test(g.value) ? count(parseInt(g.value, 10), g.label === 'Chat' ? 'message' : 'workflow') : g.label.toLowerCase()))
+  const words = given.map((g) => GIVEN[g.label] ?? (/^\d/.test(g.value) ? several(parseInt(g.value, 10), g.label === 'Chat' ? 'message' : 'workflow') : g.label.toLowerCase()))
   return [...new Set(words)].join(', ')
 }
 
@@ -96,7 +96,7 @@ function claudeTalk(turns: readonly Turn[], told: 'app' | 'you'): Said[] {
 /** The records that are no part of a talk are counted once, at its end: they stand among the raw lines. */
 function withOthers(out: Said[], turns: readonly Turn[]): Said[] {
   const n = turns.reduce((sum, t) => sum + t.otherRecords + t.entries.reduce((k, e) => k + (e.kind === 'assistant' ? e.blocks.filter((b) => b.kind === 'other').length : 0), 0), 0)
-  if (n > 0) out[out.length - 1]?.parts.push({ kind: 'note', id: 'others', text: `${count(n, 'other record')} ${n === 1 ? 'stands' : 'stand'} in Raw lines.` })
+  if (n > 0) out[out.length - 1]?.parts.push({ kind: 'note', id: 'others', text: `${several(n, 'other record')} ${n === 1 ? 'stands' : 'stand'} in Raw lines.` })
   return out
 }
 

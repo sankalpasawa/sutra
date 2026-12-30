@@ -11,7 +11,7 @@ import { clock, day } from '../../../lib/when'
 import { useRun } from '../RunContext'
 import type { Nest } from '../map/nest'
 import { useRead } from '../side/useRead'
-import { several } from '../side/words'
+import { several } from '../../../lib/words'
 import { Printed } from './ProgramResult'
 
 const COLS = [

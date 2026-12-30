@@ -2,7 +2,7 @@ import { RENDER_CAP } from '../../../api/teamResult'
 import type { MainResult, RunFile, RunRecord } from '../../../api/teamResult'
 import { extOf, fileKind } from '../../../lib/files'
 import { pageAmong } from '../files/fileTree'
-import { several } from '../side/words'
+import { several } from '../../../lib/words'
 
 /** The main result of a run that ran no program: the file of its own kind of result when exactly one has it, else its page, else its only file, else none
  *  stands out. */

@@ -8,7 +8,6 @@ import {
   cleanName,
   createTeam,
   desktopFolderPicker,
-  fileSize,
   filesOf,
   hasFiles,
   mapTeamMade,
@@ -300,28 +299,5 @@ describe('the calls (fetch stubbed; no server is reached)', () => {
     const err = await createTeam({ name: 'Pulse' }).catch((e: unknown) => e)
     expect(err).toMatchObject({ message: NO_ANSWER })
     expect(refusedField(err)).toBeNull()
-  })
-})
-
-/* ---------------- what a chip says about a file (attach_bar.js:42-50) ---------------- */
-
-describe('fileSize — AttachBar.size', () => {
-  it('counts bytes whole and KB/MB to at most one decimal, stepping at 1024', () => {
-    expect(fileSize(0)).toBe('0 B')
-    expect(fileSize(500)).toBe('500 B')
-    expect(fileSize(1023)).toBe('1023 B')
-    expect(fileSize(1024)).toBe('1 KB')
-    expect(fileSize(2560)).toBe('2.5 KB')
-    expect(fileSize(1024 * 1024 - 1)).toBe('1024 KB')
-    expect(fileSize(1024 * 1024)).toBe('1 MB')
-    expect(fileSize(1_572_864)).toBe('1.5 MB')
-    expect(fileSize(20 * 1024 * 1024)).toBe('20 MB') // the ceiling stays in MB
-  })
-
-  it('rounds a part of a byte and reads anything that is not a size as nothing', () => {
-    expect(fileSize(0.4)).toBe('0 B')
-    expect(fileSize(-5)).toBe('0 B')
-    expect(fileSize(Number.NaN)).toBe('0 B')
-    expect(fileSize(Number.POSITIVE_INFINITY)).toBe('0 B')
   })
 })

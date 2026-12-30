@@ -1,5 +1,6 @@
 import type { Judged, TeamState } from '../../../api/teamRun'
 import type { State } from '../../../components/ui/Mark'
+import { capital } from '../../../lib/words'
 import { tagOf } from '../map/nest'
 
 export interface Promised {
@@ -15,7 +16,6 @@ export interface Promised {
 /** What a finished run names as still open, one line for each: a thing you asked for by its number, a workflow by its name, or its run with real data. */
 const LINES = /(?:; |[.:] )(?=done-when item \d+|[^;:.]+ is not built: |W-[\w.-]+'s real run )/
 const linesOf = (outcome: string): string[] => (/^Done with open items/.test(outcome) ? outcome.split(LINES).slice(1).map((l) => l.replace(/\.\s*$/, '')) : [])
-const upper = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)
 
 const WORDS: Readonly<Record<Judged, readonly [State, string]>> = { passed: ['done', 'met'], remark: ['done', 'met, with a remark'], unchecked: ['off', 'could not be checked'], wrong: ['ask', 'not met'] }
 
@@ -28,7 +28,7 @@ export function promisesOf(s: Ended): Promised[] {
     const wanted = s.wanted[Number(/^done-when item (\d+)/.exec(line)?.[1]) - 1], it = all.find((p) => p.text === wanted)
     if (!it || it.state === 'ask' || it.word === WORDS.unchecked[1]) continue
     ;[it.state, it.word] = WORDS.wrong
-    it.note = upper(/ (?:blocked: |\((?:not built|blocked): )(.*?)\)?$/.exec(line)?.[1] ?? '')
+    it.note = capital(/ (?:blocked: |\((?:not built|blocked): )(.*?)\)?$/.exec(line)?.[1] ?? '')
   }
   return all
 }
@@ -37,9 +37,9 @@ export function promisesOf(s: Ended): Promised[] {
 export function openOf(s: Ended): Promised[] {
   const beside = linesOf(s.outcome).flatMap((line): Promised[] => {
     const [, name, why = ''] = /^(?!done-when)([^;:.]+) is not built: (.*)$/.exec(line) ?? []
-    if (name) return [{ text: `${upper(name)} is not built.`, state: 'ask', word: '', note: upper(why) }]
+    if (name) return [{ text: `${capital(name)} is not built.`, state: 'ask', word: '', note: capital(why) }]
     const [, id, how, more = ''] = /^(W-[\w.-]+)'s real run (has not run|did not pass)(?:: (.*))?$/.exec(line) ?? []
-    return id ? [{ text: `The run of ${tagOf(id)} with real data ${how === 'has not run' ? 'has not happened' : 'did not pass'}.`, state: 'ask', word: '', note: upper(more) }] : []
+    return id ? [{ text: `The run of ${tagOf(id)} with real data ${how === 'has not run' ? 'has not happened' : 'did not pass'}.`, state: 'ask', word: '', note: capital(more) }] : []
   })
   return [...promisesOf(s).filter((p) => p.word !== '' && p.state !== 'done'), ...beside]
 }

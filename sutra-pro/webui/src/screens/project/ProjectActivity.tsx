@@ -12,7 +12,8 @@ import { Coming, Did, NotRead, Part } from '../team/side/parts'
 import { useRead } from '../team/side/useRead'
 import { stampOf } from '../team/side/words'
 import { OfTeam, useProject } from './ProjectContext'
-import { answeredWords, listed } from './projectText'
+import { answeredWords } from './projectText'
+import { listed } from '../../lib/words'
 
 /** Everything that happened in the project, all teams together, or only what was decided without asking you: by a team, or by Sutra Pro on a question
  *  of the project while "Decide for me" was on. */

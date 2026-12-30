@@ -1,7 +1,7 @@
 import type { NestCircle } from '../../../three/nest/circle'
 import { atIt } from '../run/hands'
 import type { Hand } from '../run/hands'
-import { several } from '../side/words'
+import { several } from '../../../lib/words'
 import { awaits, flowsIn, isMade, tagOf } from './nest'
 import type { NestNode, Through } from './nest'
 

@@ -3,7 +3,8 @@ import type { SystemPermissionCardWire } from '../../api/project'
 import type { Sending } from '../../components/ask/Question'
 import { Button } from '../../components/ui/Button'
 import { Mark } from '../../components/ui/Mark'
-import { clean, sentence } from './projectText'
+import { clean } from './projectText'
+import { capital, sentence } from '../../lib/words'
 import '../../styles/ask.css'
 
 /** Something that only you can allow, in the settings of this computer: what it is, what to do there, and the two ways on. */
@@ -30,7 +31,7 @@ export function SystemCard({ card, from, sending = { status: 'idle' }, onCheck, 
       </header>
       <h2>{title}</h2>
       <p className="ask-why">
-        {card.label && `${sentence(card.label.charAt(0).toUpperCase() + card.label.slice(1))} `}
+        {card.label && `${sentence(capital(card.label))} `}
         {affects.length > 0 && `Waiting for it: ${affects.join(', ')}.`}
       </p>
       <ol className="pj-steps">

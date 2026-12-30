@@ -11,7 +11,7 @@ import { sendRequest } from '../../../lib/sendRequest'
 import { useRun } from '../RunContext'
 import { NotRead } from './parts'
 import { useRead } from './useRead'
-import { sentence } from './words'
+import { sentence } from '../../../lib/words'
 
 interface Came {
   id: string

@@ -22,7 +22,7 @@ import type { RawChat } from './raw/useRawChat'
 import { began, callerOf, callerText, runOptions, share, tally } from './raw/words'
 import type { Names } from './raw/useNames'
 import type { Caller } from './raw/words'
-import { count } from './reports/words'
+import { several } from '../lib/words'
 import '../styles/rawchat.css'
 
 const NO_ONE: CallListResult['fns'] = []
@@ -139,7 +139,7 @@ function Tools({ rc, names }: { rc: RawChat; names: Names }): ReactElement {
         </span>
       )}
       <span className="k-gr" />
-      {readable !== 0 && <Find label={readable ? `Find a word in all ${count(readable, 'call')}` : 'Find a word in all calls'} value={asked.q} width={280} onCommit={(q) => ask({ q }, true)} />}
+      {readable !== 0 && <Find label={readable ? `Find a word in all ${several(readable, 'call')}` : 'Find a word in all calls'} value={asked.q} width={280} onCommit={(q) => ask({ q }, true)} />}
     </>
   )
 }

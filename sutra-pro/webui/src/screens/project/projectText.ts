@@ -5,7 +5,7 @@
 import { ownBudget } from '../../api/project'
 import type { AuditRow, DecidedRow, ProjectRow } from '../../api/project'
 import { brokeOff } from '../team/run/events'
-import { several } from '../team/side/words'
+import { capital, sentence, several } from '../../lib/words'
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -16,12 +16,8 @@ export const clean = (v: unknown): string =>
     .replace(/\s+/g, ' ')
     .trim()
 
-/** "Words, Look and Pages". */
-export const listed = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
-
 /** For words that stand after a colon. */
 export const small = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1)
-export const sentence = (text: string): string => (text && !/[.!?]$/.test(text) ? text + '.' : text)
 
 const word = <T>(table: Record<string, T>, key: string, fallback: T): T =>
   Object.prototype.hasOwnProperty.call(table, key) ? table[key] : fallback
@@ -217,7 +213,7 @@ export function stopWords(reason: unknown, project: ProjectRow | null): string {
       : 'It was stopped before it finished'
   }
   const said = REASONS.find(([re]) => re.test(low))?.[1] ?? (brokeOff(raw) || (SENTENCE.test(low) ? raw.replace(/\bstep(s?)\b/g, 'team$1') : 'Something went wrong'))
-  return said.charAt(0).toUpperCase() + said.slice(1)
+  return capital(said)
 }
 
 /** What Decide for me answered, said like the question (projects.py `_WORDS`), by the row of the server's table. */
@@ -230,7 +226,7 @@ const ANSWERED: Record<string, (team: string, project: ProjectRow) => string> = 
   scope_violation: (team) => `No, the work of ${team} is set aside. It changed files that no team was given.`,
 }
 export function answeredWords(d: DecidedRow, team: string | undefined, project: ProjectRow): string {
-  return ANSWERED[d.rule]?.(team ?? 'a team', project) ?? sentence(`${d.decision === 'yes' ? 'Yes' : 'No'}. ${d.why.charAt(0).toUpperCase()}${d.why.slice(1)}`)
+  return ANSWERED[d.rule]?.(team ?? 'a team', project) ?? sentence(`${d.decision === 'yes' ? 'Yes' : 'No'}. ${capital(d.why)}`)
 }
 
 /** What one tool-use row says in plain words (project_view.js `toolWords`). */

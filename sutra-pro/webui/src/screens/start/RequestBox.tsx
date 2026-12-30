@@ -3,10 +3,9 @@ import type { CSSProperties, ReactElement, ReactNode } from 'react'
 import { IconButton } from '../../components/ui/Button'
 import { Icon } from '../../components/ui/Icon'
 import { notTaken, pastedFiles } from '../../api/attachments'
-import { BRIEF_CHARS, fileSize } from '../../api/newProject'
+import { BRIEF_CHARS } from '../../api/newProject'
+import { fileSize } from '../../lib/words'
 import type { RequestFiles } from './useRequestFiles'
-
-const size = (bytes: number): string => fileSize(bytes).replace('.0 ', ' ')
 
 /** The one box a request is written in: on Start, in the New project form, and in a project where nothing runs. Its words, its files, and in
  *  `children` the choices of the page. Enter makes a new line; Ctrl Enter sends. Without `onSend` the page has a button of its own. */
@@ -102,7 +101,7 @@ export function RequestBox({
             <li key={f.name} title={f.name}>
               <Icon name="file" size={12} />
               <span className="k-ell">{f.name}</span>
-              <span className="k-m k-t12">{size(f.size)}</span>
+              <span className="k-m k-t12">{fileSize(f.size)}</span>
             </li>
           ))}
           {files.list.map(({ file, problem }, i) => {
@@ -111,7 +110,7 @@ export function RequestBox({
               <li key={`${file.name}-${i}`} className={why ? 'bad' : undefined} title={file.name}>
                 <Icon name="file" size={12} />
                 <span className="k-ell">{file.name}</span>
-                <span className="k-m k-t12">{why || size(file.size)}</span>
+                <span className="k-m k-t12">{why || fileSize(file.size)}</span>
                 <IconButton icon="x" size={12} label={`Take ${file.name} out`} disabled={busy} onClick={() => files.remove(i)} />
               </li>
             )

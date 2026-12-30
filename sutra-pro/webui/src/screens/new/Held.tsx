@@ -4,7 +4,8 @@ import { Button } from '../../components/ui/Button'
 import { Mark } from '../../components/ui/Mark'
 import type { State } from '../../components/ui/Mark'
 import { Page } from '../../components/ui/Page'
-import { ACCESS_SAYS, fileSize } from '../../api/newProject'
+import { ACCESS_SAYS } from '../../api/newProject'
+import { fileSize, listed } from '../../lib/words'
 import type { MadeProject } from '../../hooks/useNewProject'
 import { teamRoute } from '../../lib/routes'
 import '../../styles/start-page.css'
@@ -45,7 +46,7 @@ export function Held({ made, busy, onRetry, onStart }: { made: MadeProject; busy
         </p>
         <ul className="k-cd nw-list" aria-live="polite">
           {row('done', `Folder ${made.folder}`, ACCESS_SAYS[made.access])}
-          {there.length > 0 && row('done', there.map((f) => f.file.name).join(', ').replace(/, ([^,]*)$/, ' and $1'), fileSize(there.reduce((n, f) => n + f.file.size, 0)).replace('.0 ', ' '))}
+          {there.length > 0 && row('done', listed(there.map((f) => f.file.name)), fileSize(there.reduce((n, f) => n + f.file.size, 0)))}
           {missing.map((f) => row('bad', f.file.name, f.problem, () => onRetry(f.file.name)))}
           {refused && row('bad', 'Your request', made.startError)}
         </ul>

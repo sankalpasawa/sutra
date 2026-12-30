@@ -54,19 +54,6 @@ interface WelcomeState {
 const MODEL_NAMES: Record<string, string> = { claude: 'Claude', codex: 'Codex', stub: 'The built-in stub' }
 export const modelName = (n: string): string => MODEL_NAMES[n] ?? n
 
-/** Sizes in words (welcome.js humanBytes). A non-number is "unknown". */
-export function humanBytes(n: unknown): string {
-  if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) return 'unknown'
-  const units = ['B', 'KB', 'MB', 'GB', 'TB']
-  let v = n
-  let i = 0
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024
-    i += 1
-  }
-  return `${Number(v.toFixed(i === 0 ? 0 : 1))} ${units[i]}`
-}
-
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
 
 /** GET /api/ops/welcome — whether the owner has said Got it, and the facts (null when seen or

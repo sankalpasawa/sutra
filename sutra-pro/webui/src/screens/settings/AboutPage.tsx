@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import type { ReactElement } from 'react'
 import { Link } from 'react-router-dom'
-import { bytesText, fetchOpsInfo } from '../../api/logs'
+import { fetchOpsInfo } from '../../api/logs'
+import { fileSize } from '../../lib/words'
 import type { OpsInfo } from '../../api/logs'
 import { fetchSafeCopy, makeSafeCopy } from '../../api/safeCopy'
 import type { SafeCopy } from '../../api/safeCopy'
@@ -27,7 +28,7 @@ const loaded = <T,>(s: Loaded<T>): T | null => (s.status === 'ready' ? s.data : 
 const onDay = (at: string | number, now: Date): string => (day(at, now) === 'today' ? `today at ${when(at, now)}` : when(at, now))
 /** Pure: when the last safe copy was made, and where the copies are. */
 const IN_IT = 'Chats, settings and the records of your runs in one file, without your keys.'
-const copyWords = (c: SafeCopy | null, now: Date = new Date()): string => (c ? `The last one is from ${onDay(c.at, now)} (${bytesText(c.bytes)}). The newest 7 are kept, in the folder backups of the data folder.` : 'There is none yet.')
+const copyWords = (c: SafeCopy | null, now: Date = new Date()): string => (c ? `The last one is from ${onDay(c.at, now)} (${fileSize(c.bytes)}). The newest 7 are kept, in the folder backups of the data folder.` : 'There is none yet.')
 /** Pure: when it last looked for a newer version, in words. */
 export function lookedWords(s: UpdateSetting | null, now: Date = new Date()): string {
   const at = s?.last?.at ?? null
@@ -46,8 +47,8 @@ function headline(info: OpsInfo | null, s: UpdateSetting | null, found: UpdateCh
 const facts = (i: OpsInfo): Array<readonly [string, string]> => [
   ['Version', i.version ?? 'not known'],
   ['Data folder', i.dataDir ?? 'not known'],
-  ['Database', `${i.schema === null ? 'not known' : `version ${i.schema}`}${i.schema !== null && i.schemaExpected !== null && i.schema !== i.schemaExpected ? `, and the app expects ${i.schemaExpected}` : ', in order'}, ${bytesText(i.dbBytes)}`],
-  ['Free on the disk', bytesText(i.freeBytes)],
+  ['Database', `${i.schema === null ? 'not known' : `version ${i.schema}`}${i.schema !== null && i.schemaExpected !== null && i.schema !== i.schemaExpected ? `, and the app expects ${i.schemaExpected}` : ', in order'}, ${fileSize(i.dbBytes)}`],
+  ['Free on the disk', fileSize(i.freeBytes)],
   ['Network', i.offline ? 'offline: nothing leaves this computer' : 'only this computer can open the app'],
   ['System', [i.platform, i.python && `Python ${i.python}`].filter(Boolean).join(', ') || 'not known'],
 ]

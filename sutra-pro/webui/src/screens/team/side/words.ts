@@ -2,11 +2,10 @@ import type { MapWorkflow } from '../../../api/runMap'
 import type { TeamState } from '../../../api/teamRun'
 import { JOB, faceOf, isJob } from '../../../lib/faces'
 import { lasting } from '../../../lib/when'
+import { capital, sentence, several } from '../../../lib/words'
 import { awaits, tagOf } from '../map/nest'
 import type { NestNode } from '../map/nest'
 import type { Hand } from '../run/hands'
-
-export const several = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
 
 
 const MODELS: Readonly<Record<string, string>> = { opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku', fable: 'Fable' }
@@ -69,7 +68,3 @@ export function doesOf({ covers, method }: Pick<MapWorkflow, 'covers' | 'method'
 /** Changes whenever the run moved: a call ended or began, something was said, a workflow or the status changed. What an agent does at this moment is no such step:
  *  that is in the state itself, and it changes every few seconds. */
 export const stampOf = (s: TeamState): string => `${s.runId}|${s.total}|${s.calls.length}|${s.status}|${s.versions}|${s.partsDone}|${s.live.map((l) => l.key).join()}`
-
-export const sentence = (text: string): string => (text === '' || /[.!?…]$/.test(text) ? text : `${text}.`)
-
-export const capital = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1)

@@ -30,7 +30,8 @@ import { Coming, Did, Foot, Group, Line, NotRead, Part } from './parts'
 import { useRead } from './useRead'
 import { awaits } from '../map/nest'
 import type { NestNode } from '../map/nest'
-import { capital, nameOf, runsOn, several, stampOf } from './words'
+import { nameOf, runsOn, stampOf } from './words'
+import { capital, several } from '../../../lib/words'
 
 const built = (n: NestNode | undefined): boolean => n !== undefined && (n.state === 'done' || awaits(n))
 

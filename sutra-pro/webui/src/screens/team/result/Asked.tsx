@@ -4,7 +4,7 @@ import { Mark } from '../../../components/ui/Mark'
 import { Title } from '../../../components/ui/lists'
 import { useRun } from '../RunContext'
 import { openOf, promisesOf } from '../run/promises'
-import { capital, sentence } from '../side/words'
+import { capital, sentence } from '../../../lib/words'
 
 /** The column beside a result: what can be done with it, what you asked for, and what is still open. */
 export function Beside({ acts, onChecked, children }: { acts: ReactNode; onChecked: () => void; children?: ReactNode }): ReactElement {

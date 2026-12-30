@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
-import { fileSize } from '../../api/newProject'
+import { fileSize, several } from '../../lib/words'
 import { checkShare, safeGithub } from '../../api/sharedLibrary'
 import type { ShareRef, ShareResult, ShareSeen } from '../../api/sharedLibrary'
 import { Button } from '../../components/ui/Button'
@@ -9,7 +9,6 @@ import { Mark } from '../../components/ui/Mark'
 import type { State } from '../../components/ui/Mark'
 import { Waiting } from '../../components/ui/States'
 import { comeBack, forget, leave, passOn, sendingKey, useSending } from '../../hooks/useSending'
-import { several } from './words'
 
 const Check = ({ state, head, text }: { state: State; head: string; text?: string }): ReactElement => (
   <li>

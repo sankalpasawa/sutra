@@ -1,6 +1,6 @@
 /** What an agent did, in words: one line for each thing ("Read price.ts", "62 lines"). Pure. */
 import type { IconName } from '../ui/Icon'
-import { count } from '../../screens/reports/words'
+import { several } from '../../lib/words'
 import { tookMs } from './format'
 import type { ToolBlock, ToolKind } from './sessionModel'
 
@@ -47,23 +47,23 @@ const linesIn = (text: string): number => (text.trim() === '' ? 0 : text.replace
 function found(name: string, text: string): string {
   if (/^No (matches|files) found/i.test(text.trim()) || text.trim() === '') return 'nothing found'
   const files = /^Found (\d+) files?\b/.exec(text)
-  if (files) return count(Number(files[1]), 'file')
+  if (files) return several(Number(files[1]), 'file')
   const n = linesIn(text)
-  return name === 'Grep' && text.split('\n').some((l) => /:\d+(?:[:-]|$)/.test(l)) ? count(n, 'place') : count(n, 'file')
+  return name === 'Grep' && text.split('\n').some((l) => /:\d+(?:[:-]|$)/.test(l)) ? several(n, 'place') : several(n, 'file')
 }
 
 /** What came of a call that ended well. */
 function outcome(name: string, tool: ToolBlock): string {
   if (tool.diff) {
     const { added, removed } = tool.diff
-    if (name === 'Write') return count(added, 'line')
-    return [added > 0 ? count(added, 'new line') : '', removed > 0 ? `${removed.toLocaleString('en-US')} taken out` : ''].filter(Boolean).join(', ')
+    if (name === 'Write') return several(added, 'line')
+    return [added > 0 ? several(added, 'new line') : '', removed > 0 ? `${removed.toLocaleString('en-US')} taken out` : ''].filter(Boolean).join(', ')
   }
   const out = tool.output
   if (tool.toolKind === 'run' && tool.durationMs !== null && tool.durationMs >= 1000) return tookMs(tool.durationMs)
   if (!out || tool.cut) return ''
   if (tool.toolKind === 'search') return found(name, out.text)
-  return name === 'Read' && linesIn(out.text) > 0 ? count(linesIn(out.text), 'line') : ''
+  return name === 'Read' && linesIn(out.text) > 0 ? several(linesIn(out.text), 'line') : ''
 }
 
 export function deedOf(tool: ToolBlock): Deed {

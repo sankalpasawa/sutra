@@ -5,11 +5,11 @@ import { clip } from '../reports/words'
 import { flowsIn } from '../team/map/nest'
 import type { Nest } from '../team/map/nest'
 import type { Kind, Standing } from '../team/run/standing'
-import { several } from '../team/side/words'
 import { isHeld } from './projectAsks'
 import type { ProjectAsk } from './projectAsks'
 import { isActive } from './projectNest'
-import { listed, sentence, small, stopWords } from './projectText'
+import { small, stopWords } from './projectText'
+import { listed, sentence, several } from '../../lib/words'
 import type { TeamRead } from './useTeams'
 
 export interface Facts {

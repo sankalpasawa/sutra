@@ -8,3 +8,18 @@ export const listed = (items: readonly string[]): string => (items.length < 2 ? 
 
 /** With a full stop at its end, when it has none. */
 export const sentence = (text: string): string => (text === '' || /[.!?…]$/.test(text) ? text : `${text}.`)
+
+/** The size of a file: "812 bytes", "8 KB", "1.4 MB", "214 GB"; "unknown" when nobody knows it. */
+export function fileSize(bytes: number | null): string {
+  if (bytes === null || !Number.isFinite(bytes) || bytes < 0) return 'unknown'
+  const units = ['KB', 'MB', 'GB', 'TB']
+  let n = bytes
+  let unit = -1
+  // what would be rounded up to 1024 is one of the next unit
+  while (Math.round(n) >= 1024 && unit < units.length - 1) {
+    n /= 1024
+    unit += 1
+  }
+  if (unit < 0) return several(Math.round(n), 'byte')
+  return `${Number(n.toFixed(unit > 0 && n < 100 ? 1 : 0))} ${units[unit]}`
+}

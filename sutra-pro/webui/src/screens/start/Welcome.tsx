@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { humanBytes, modelName } from '../../api/welcome'
+import { modelName } from '../../api/welcome'
+import { fileSize, listed } from '../../lib/words'
 import type { WelcomeFacts } from '../../api/welcome'
 import { useWelcome } from '../../hooks/useWelcome'
 import { Button } from '../../components/ui/Button'
@@ -8,8 +9,6 @@ import { Dialog } from '../../components/ui/Dialog'
 import { Icon } from '../../components/ui/Icon'
 import { Mark } from '../../components/ui/Mark'
 import '../../styles/start-page.css'
-
-const list = (names: string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
 
 function Fact({ sign, head, to, children }: { sign: ReactNode; head: string; to?: string; children: ReactNode }): ReactElement {
   return (
@@ -35,12 +34,12 @@ function Facts({ facts }: { facts: WelcomeFacts }): ReactElement {
   const update = facts.egress?.auto_update
   return (
     <ul className="gt-steps">
-      <Fact sign={<Mark state={ready.length ? 'done' : 'ask'} />} head={ready.length ? `${list(ready)} ${ready.length > 1 ? 'answer' : 'answers'}` : first?.state === 'stub' ? 'No model answers' : `${first ? modelName(first.name) : 'Claude'} cannot answer yet`} to="/settings?group=models">
+      <Fact sign={<Mark state={ready.length ? 'done' : 'ask'} />} head={ready.length ? `${listed(ready)} ${ready.length > 1 ? 'answer' : 'answers'}` : first?.state === 'stub' ? 'No model answers' : `${first ? modelName(first.name) : 'Claude'} cannot answer yet`} to="/settings?group=models">
         {ready.length ? 'Installed and signed in with your plan.' : first?.why || 'You can set it up when you send your first request.'}
       </Fact>
       <Fact sign={<Mark state="done" />} head="Your files stay on this computer" to="/settings?group=workdir">
         {dir ? `In ${dir}. ` : ''}
-        {Number.isFinite(free) ? `${humanBytes(free).replace('.0 ', ' ')} are free.` : ''}
+        {Number.isFinite(free) ? `${fileSize(free)} are free.` : ''}
       </Fact>
       <Fact sign={<Icon name="up" size={16} />} head="What leaves it">
         What you type, and the files a step reads, go to the model you chose. Keys and passwords are taken out of a message before it goes. A builder can open pages of the web.

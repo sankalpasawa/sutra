@@ -20,7 +20,8 @@ import { eventsOf, nth } from '../run/events'
 import type { RunEvent } from '../run/events'
 import { Coming, Did, NotRead } from './parts'
 import { useRead } from './useRead'
-import { nameOf, sentence, stampOf } from './words'
+import { nameOf, stampOf } from './words'
+import { capital, sentence } from '../../../lib/words'
 
 const PAGE = 100
 const SIGN: Readonly<Record<FaceKind, IconName>> = { identity: 'msg', adaptation: 'tree', priority: 'coin', coordination: 'users', audit: 'shield', builder: 'check' }
@@ -102,7 +103,7 @@ export function Everything(): ReactElement {
           return [
             d !== (i === 0 ? 'today' : runDay(events[i - 1]!.at)) && (
               <li key={`d${e.key}`} className="k-t12 k-m rs-day">
-                {d[0]!.toUpperCase() + d.slice(1)}
+                {capital(d)}
               </li>
             ),
             <Did key={e.key} at={clock(e.at)} icon={signOf(e)} note={e.note}>

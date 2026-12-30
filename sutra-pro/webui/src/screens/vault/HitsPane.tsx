@@ -3,7 +3,7 @@ import { Button } from '../../components/ui/Button'
 import { Marked } from '../../components/ui/Marked'
 import { Failed } from '../../components/ui/States'
 import { day } from '../../lib/when'
-import { several } from '../team/side/words'
+import { several } from '../../lib/words'
 import type { VaultMap } from './tree'
 import type { VaultSearch } from './useSearch'
 

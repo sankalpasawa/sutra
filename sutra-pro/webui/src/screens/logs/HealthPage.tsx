@@ -2,7 +2,8 @@ import '../../styles/logs.css'
 import { Fragment, useEffect } from 'react'
 import type { ReactElement } from 'react'
 import { Link } from 'react-router-dom'
-import { bytesText, sortChecks, splitTicks } from '../../api/logs'
+import { sortChecks, splitTicks } from '../../api/logs'
+import { fileSize } from '../../lib/words'
 import type { DoctorCheck, OpsInfo } from '../../api/logs'
 import { fetchSafeCopy } from '../../api/safeCopy'
 import { Button, LinkButton } from '../../components/ui/Button'
@@ -153,8 +154,8 @@ function Numbers({ info }: { info: OpsInfo }): ReactElement {
           info.liveTasks !== null && ['Teams at work', count(info.liveTasks)],
           info.port !== null && ['Address', `127.0.0.1:${info.port}`],
           info.offline !== null && ['Network', info.offline ? 'off, no model is asked' : 'on'],
-          info.schema !== null && ['Database', `version ${info.schema}${info.schemaExpected !== null && info.schemaExpected !== info.schema ? `, this app needs ${info.schemaExpected}` : ''}${info.dbBytes !== null ? `, ${bytesText(info.dbBytes)}` : ''}`],
-          info.freeBytes !== null && ['Room on the disk', `${bytesText(info.freeBytes)} free`],
+          info.schema !== null && ['Database', `version ${info.schema}${info.schemaExpected !== null && info.schemaExpected !== info.schema ? `, this app needs ${info.schemaExpected}` : ''}${info.dbBytes !== null ? `, ${fileSize(info.dbBytes)}` : ''}`],
+          info.freeBytes !== null && ['Room on the disk', `${fileSize(info.freeBytes)} free`],
           info.atomLog !== null && ['Steps in the work log', count(info.atomLog.rows)],
           info.usageRows !== null && ['Calls on record', count(info.usageRows)],
           es !== null && [

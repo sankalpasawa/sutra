@@ -4,8 +4,10 @@ import { plainMessage } from '../../lib/addressed'
 import { JOB, isJob } from '../../lib/faces'
 import type { FaceKind } from '../../lib/faces'
 import { runNames } from '../../lib/runNames'
+import { money, moneyCell, tokens } from '../../lib/money'
 import { clock, date, day, howLong } from '../../lib/when'
-import { capital, count, short, tag, usd, whose } from '../reports/words'
+import { tag, whose } from '../reports/words'
+import { capital, several } from '../../lib/words'
 import { modelName } from '../settings/usage/usageWords'
 import type { Names } from './useNames'
 
@@ -47,9 +49,9 @@ export const callerText = (c: Caller): string => [c.name, [c.tag, c.flow].filter
 export const shortClock = (t: string): string => /^\d\d?:\d\d/.exec(t)?.[0] ?? t
 
 /** The end of a row: which model, how much it read, what it cost. */
-export const figures = (c: RawCall): string => [c.model && modelName(c.model), c.tokens?.input != null && short(c.tokens.input), c.usd !== null && usd(c.usd)].filter(Boolean).join(' ')
+export const figures = (c: RawCall): string => [c.model && modelName(c.model), c.tokens?.input != null && tokens(c.tokens.input), c.usd !== null && moneyCell(c.usd)].filter(Boolean).join(' ')
 /** The model of the open one and its price. */
-export const made = (c: RawCall): string => [c.model && modelName(c.model), c.usd !== null && usd(c.usd)].filter(Boolean).join(', ')
+export const made = (c: RawCall): string => [c.model && modelName(c.model), c.usd !== null && money(c.usd)].filter(Boolean).join(', ')
 /** How much the open one read and wrote, and how long it took. */
 export function facts(c: RawCall): string {
   const n = (v: number): string => v.toLocaleString('en-US')
@@ -75,10 +77,10 @@ function lost(unkept: number, all: number): string {
 }
 /** How many calls the run made, what they cost, and how many of them have no words here. */
 export const tally = (a: CallListResult): string =>
-  [`${count(a.total, 'call')} in this run${a.usd > 0 ? `, ${usd(a.usd)} at API prices` : ''}`, lost(a.unkept, a.total)].filter(Boolean).map((s) => `${s}.`).join(' ')
+  [`${several(a.total, 'call')} in this run${a.usd > 0 ? `, ${money(a.usd)} at API prices` : ''}`, lost(a.unkept, a.total)].filter(Boolean).map((s) => `${s}.`).join(' ')
 /** What an agent did in the run: "23 calls, $0.74", and how many of those have no words here. */
 export const share = (c: { calls: number; usd: number; unkept: number }): string =>
-  [[count(c.calls, 'call'), c.usd > 0 && usd(c.usd)].filter(Boolean).join(', '), lost(c.unkept, c.calls)].filter(Boolean).join('. ')
+  [[several(c.calls, 'call'), c.usd > 0 && money(c.usd)].filter(Boolean).join(', '), lost(c.unkept, c.calls)].filter(Boolean).join('. ')
 
 /** When the run began that this one went on from: "23 Dec", or the clock when that was today. */
 export const began = (at: string): string => (day(at) === 'today' ? clock(at) : date(at))

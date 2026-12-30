@@ -3,7 +3,7 @@ import { IconButton } from '../../components/ui/Button'
 import { Confirm } from '../../components/ui/Dialog'
 import { Icon } from '../../components/ui/Icon'
 import { Field } from '../../components/ui/controls'
-import { listed } from '../project/projectText'
+import { listed } from '../../lib/words'
 import '../../styles/chat.css'
 
 interface Carried {

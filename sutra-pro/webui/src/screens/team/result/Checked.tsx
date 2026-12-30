@@ -11,7 +11,8 @@ import { useRun } from '../RunContext'
 import { promisesOf } from '../run/promises'
 import { checksIn } from '../run/standing'
 import { useRead } from '../side/useRead'
-import { capital, sentence, several, stampOf } from '../side/words'
+import { stampOf } from '../side/words'
+import { capital, sentence, several } from '../../../lib/words'
 
 const COLS = [
   { name: 'What you asked for', width: 'minmax(0, 1.05fr)' },

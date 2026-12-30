@@ -41,7 +41,7 @@ it('still holds the request that waited, sends its file again, and forgets it on
   expect(words()).toHaveValue('A price list')
   expect(screen.getByText(/^One file could not be read\./)).toBeInTheDocument()
   // the one that is in the project already is there to be seen, the other one is red
-  expect(screen.getAllByRole('listitem').map((l) => [l.textContent, l.className])).toEqual([['rooms.csv3 B', ''], ['prices.csvnot read', 'bad']])
+  expect(screen.getAllByRole('listitem').map((l) => [l.textContent, l.className])).toEqual([['rooms.csv3 bytes', ''], ['prices.csvnot read', 'bad']])
   expect(screen.queryByRole('button', { name: 'Take rooms.csv out' })).not.toBeInTheDocument()
   fireEvent.click(sendButton())
   expect(await screen.findByRole('alert')).toHaveTextContent('Landing page is at work, or waits for your answer. A new request can begin when that is over.')

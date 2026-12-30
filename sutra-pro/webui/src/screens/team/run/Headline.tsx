@@ -4,7 +4,7 @@ import { Icon } from '../../../components/ui/Icon'
 import { moneyCell, moneyLimit } from '../../../lib/money'
 import { howLong } from '../../../lib/when'
 import type { TeamState } from '../../../api/teamRun'
-import { several } from '../side/words'
+import { several } from '../../../lib/words'
 import type { Standing } from './standing'
 
 const STEPS = ['Your idea', 'Plan', 'Build', 'Check', 'Ready']

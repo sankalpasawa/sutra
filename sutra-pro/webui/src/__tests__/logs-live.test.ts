@@ -3,7 +3,7 @@ import { LOG_FETCH, loadAtomLog, loadNewerAtomLog, loadOlderAtomLog, mapAtomLogR
 import type { AtomLogEntry } from '../api/atomLog'
 import { diagnosticsFileName, fetchDiagnostics } from '../api/download'
 import { saveFile } from '../lib/saveFile'
-import { bytesText, fetchDoctor, mapDoctor, mapOpsInfo, sortChecks, splitTicks } from '../api/logs'
+import { fetchDoctor, mapDoctor, mapOpsInfo, sortChecks, splitTicks } from '../api/logs'
 
 /** The body of a log row: the library's LedgerRow (sutra_app/library/atom.py:748-768), with the
  *  Record's `kind` and `schema_version` (library/base.py:104-105). */
@@ -241,11 +241,6 @@ describe('mapDoctor', () => {
       { code: true, text: 'codex --version' },
     ])
     expect(splitTicks('chmod 600 ~/.sutra-pro/.env')).toEqual([{ code: false, text: 'chmod 600 ~/.sutra-pro/.env' }])
-  })
-
-  it('writes sizes in words', () => {
-    expect([512, 1310720, 42949672960].map(bytesText)).toEqual(['512 B', '1.3 MB', '40.0 GB'])
-    expect(bytesText(null)).toBe('unknown')
   })
 })
 

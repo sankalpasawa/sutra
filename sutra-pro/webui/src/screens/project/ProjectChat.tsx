@@ -25,7 +25,8 @@ import { useProject } from './ProjectContext'
 import { SystemCard } from './SystemCard'
 import type { ProjectAsk } from './projectAsks'
 import { isActive } from './projectNest'
-import { FINAL, listed, whyNoWords } from './projectText'
+import { FINAL, whyNoWords } from './projectText'
+import { listed } from '../../lib/words'
 import { whoDecides } from './wholeRun'
 
 /** What the line under the name says about one team alone names that team; "Nothing needs you" is true of the project. */

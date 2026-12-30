@@ -6,7 +6,7 @@ import { Button } from '../../../components/ui/Button'
 import { Confirm } from '../../../components/ui/Dialog'
 import { useRun } from '../RunContext'
 import { comesOf } from '../phase'
-import { several } from './words'
+import { several } from '../../../lib/words'
 
 const NOTHING_TO_STOP = 'There is no work to stop any more.'
 

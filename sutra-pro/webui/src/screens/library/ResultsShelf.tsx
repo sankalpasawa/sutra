@@ -14,7 +14,7 @@ import { LibraryPage, useShelves } from './LibraryPage'
 import { ResultPanel } from './ResultPanel'
 import type { LibraryEntry } from './libraryParams'
 import { Find, Line, Passed, useLibraryAddress } from './pieces'
-import { several } from './words'
+import { several } from '../../lib/words'
 import { SHELF_PAGE } from './useLibraryPager'
 
 const COLS = [

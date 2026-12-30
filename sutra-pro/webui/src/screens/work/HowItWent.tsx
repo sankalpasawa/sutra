@@ -5,7 +5,8 @@ import { Mark } from '../../components/ui/Mark'
 import type { State } from '../../components/ui/Mark'
 import { clock } from '../../lib/when'
 import { pointsOf, readRun, stepTimes, testsOf } from '../reports/runModel'
-import { count, isLive, minutes } from '../reports/words'
+import { isLive, minutes } from '../reports/words'
+import { several } from '../../lib/words'
 
 const Step = ({ mark, says, end }: { mark: State; says: string; end: string }): ReactElement => (
   <li>
@@ -27,12 +28,12 @@ export function RunSteps({ d }: { d: RunDiagnostic }): ReactElement {
   const builders = new Set(run.builders.values()).size
   const tests = testsOf(run)
   const [wrong, unseen] = [pointsOf(d, 'wrong'), pointsOf(d, 'unchecked')]
-  const found = [wrong > 0 && `${count(wrong, 'point')} not right`, unseen > 0 && `${count(unseen, 'point')} could not be checked`].filter(Boolean).join(', ')
+  const found = [wrong > 0 && `${several(wrong, 'point')} not right`, unseen > 0 && `${several(unseen, 'point')} could not be checked`].filter(Boolean).join(', ')
   const long = (s: number | null): string => (s === null ? '' : minutes(s))
   const steps: Array<{ mark: State; says: string; end: string }> = [
-    { mark: time.understood === null && flows === 0 ? 'next' : 'done', says: `Understood${questions === 0 ? ', no questions' : questions ? `, ${count(questions, 'question')}` : ''}`, end: long(time.understood) },
-    { mark: flows > 0 ? 'done' : time.planned === null ? 'next' : halfway, says: flows > 0 ? `Planned: ${count(flows, 'workflow')}` : 'Planned', end: long(time.planned) },
-    { mark: flows > 0 && built === flows ? 'done' : time.built === null ? 'next' : halfway, says: flows > 0 && built < flows ? `Built: ${built} of ${flows}` : builders > 0 ? `Built by ${count(builders, 'builder')}` : 'Built', end: long(time.built) },
+    { mark: time.understood === null && flows === 0 ? 'next' : 'done', says: `Understood${questions === 0 ? ', no questions' : questions ? `, ${several(questions, 'question')}` : ''}`, end: long(time.understood) },
+    { mark: flows > 0 ? 'done' : time.planned === null ? 'next' : halfway, says: flows > 0 ? `Planned: ${several(flows, 'workflow')}` : 'Planned', end: long(time.planned) },
+    { mark: flows > 0 && built === flows ? 'done' : time.built === null ? 'next' : halfway, says: flows > 0 && built < flows ? `Built: ${built} of ${flows}` : builders > 0 ? `Built by ${several(builders, 'builder')}` : 'Built', end: long(time.built) },
     { mark: wrong > 0 ? 'bad' : unseen > 0 ? 'off' : ended ? 'done' : time.checked === null ? 'next' : halfway, says: found ? `Checked: ${found}` : tests && ended ? `Checked: ${tests.passed} of ${tests.ran}` : 'Checked', end: long(time.checked) },
     { mark: ended ? 'done' : 'next', says: 'Handed to you', end: ended ? clock(run.to) : '' },
   ]

@@ -5,7 +5,7 @@ import { Pager } from '../../../components/ui/Pager'
 import { ListRow } from '../../../components/ui/lists'
 import { pageSlice, usePagedList } from '../../../hooks/usePagedList'
 import { useRun } from '../RunContext'
-import { several } from '../side/words'
+import { several } from '../../../lib/words'
 
 const WORD = (c: TestCheck): string => (c.pass === true ? 'Passed' : c.pass === false ? 'Failed' : 'Could not run')
 

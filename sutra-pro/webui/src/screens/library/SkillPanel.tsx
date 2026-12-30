@@ -18,7 +18,8 @@ import { useRead } from '../team/side/useRead'
 import { addressOf, libraryEntry, libraryParams } from './libraryParams'
 import type { LibraryEntry } from './libraryParams'
 import { Part, RunLink } from './pieces'
-import { STANDING, needWords, several, skillTitle, sourceWords, standingWords, tagOf } from './words'
+import { STANDING, needWords, skillTitle, sourceWords, standingWords, tagOf } from './words'
+import { several } from '../../lib/words'
 
 /** Builds shown before "Show all". */
 const FEW = 8

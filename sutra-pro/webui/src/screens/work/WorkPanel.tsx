@@ -17,7 +17,8 @@ import { money, moneyLimit } from '../../lib/money'
 import { reportRoute, teamRoute } from '../../lib/routes'
 import { Again } from '../attention/Again'
 import { when } from '../../lib/when'
-import { WHY, capital, count, listed } from '../reports/words'
+import { WHY } from '../reports/words'
+import { capital, listed, several } from '../../lib/words'
 import { useGate } from '../start/useGate'
 import { useRead } from '../team/side/useRead'
 import { ProjectSteps, RunSteps } from './HowItWent'
@@ -142,7 +143,7 @@ function Facts({ item, d }: { item: WorkItem; d: RunDiagnostic | null }): ReactE
           item.createdAt !== '' && ['Asked', when(item.createdAt)],
           took !== '' && ['Took', took],
           cost !== null && ['Cost', `${money(cost)}${limit !== null ? ` of ${moneyLimit(limit)}` : ''}`],
-          files > 0 && ['Made', count(files, 'file')],
+          files > 0 && ['Made', several(files, 'file')],
           models.length > 0 && ['Ran on', listed(models)],
           item.kind === 'task' && item.state !== 'live' && ['Report', <Link className="k-lk blue" to={reportRoute(item.id)}>Time, money and faults</Link>],
         ]}

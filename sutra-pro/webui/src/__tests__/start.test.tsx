@@ -115,7 +115,7 @@ describe('the box', () => {
     const prices = csv()
     addFiles(prices, new File(['x'], 'plan.xlsx'), new File([], 'empty.md'))
     addFiles(prices, new File(['<svg/>'], 'logo.svg'))
-    expect(list()).toEqual(['prices.csv3 B', 'plan.xlsxsave it as CSV or PDF', 'empty.mdempty', 'logo.svg6 B'])
+    expect(list()).toEqual(['prices.csv3 bytes', 'plan.xlsxsave it as CSV or PDF', 'empty.mdempty', 'logo.svg6 bytes'])
     expect(screen.getByRole('alert')).toHaveTextContent('The 2 files in red are not taken along. The team can read images, PDFs, Word and text files.')
     fireEvent.click(screen.getByRole('button', { name: 'Take plan.xlsx out' }))
     expect(screen.getByRole('alert').textContent).toBe('The file in red is not taken along.') // its kind is not the reason

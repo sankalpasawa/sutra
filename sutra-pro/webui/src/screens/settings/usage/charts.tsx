@@ -1,9 +1,9 @@
 import type { ReactElement } from 'react'
 import { moneyCell, moneyLimit } from '../../../lib/money'
+import { several } from '../../../lib/words'
 import { scaleOf } from './usageWords'
 import type { Column, Share } from './usageWords'
 
-const callsWords = (n: number): string => `${n.toLocaleString('en-US')} ${n === 1 ? 'call' : 'calls'}`
 const costWords = (usd: number | null, calls: number): string => (calls === 0 ? 'nothing' : usd === null ? 'no price' : moneyCell(usd))
 
 /** What each day cost, one column a day. The same numbers stand in a list for a screen reader. */
@@ -26,7 +26,7 @@ export function Columns({ columns, label }: { columns: ReadonlyArray<Column>; la
               {c.usd !== null && c.usd > 0 && <i style={{ height: `${(100 * c.usd) / top}%` }} />}
               <span className="us-tip">
                 <b>{c.name}</b>, {costWords(c.usd, c.calls)}
-                {c.calls > 0 && <span className="k-m">{callsWords(c.calls)}</span>}
+                {c.calls > 0 && <span className="k-m">{several(c.calls, 'call')}</span>}
               </span>
             </div>
           ))}
@@ -42,7 +42,7 @@ export function Columns({ columns, label }: { columns: ReadonlyArray<Column>; la
           .filter((c) => c.calls > 0)
           .map((c) => (
             <li key={c.key}>
-              {c.name}: {costWords(c.usd, c.calls)}, {callsWords(c.calls)}
+              {c.name}: {costWords(c.usd, c.calls)}, {several(c.calls, 'call')}
             </li>
           ))}
       </ul>
@@ -56,7 +56,7 @@ export function Bars({ rows, label }: { rows: ReadonlyArray<Share>; label: strin
   return (
     <ul className="us-bars" aria-label={label}>
       {rows.map((r) => (
-        <li key={r.key} title={r.also ?? callsWords(r.calls)}>
+        <li key={r.key} title={r.also ?? several(r.calls, 'call')}>
           <span className="k-ell">{r.name}</span>
           <span aria-hidden="true">{most > 0 && r.usd !== null && <i style={{ width: `${(100 * r.usd) / most}%` }} />}</span>
           <span className="k-num k-m">{costWords(r.usd, r.calls)}</span>

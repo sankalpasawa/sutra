@@ -13,7 +13,7 @@ import { OfTeam, useProject } from './ProjectContext'
 import { changedIn, listOfTeams } from './filesOfTeams'
 import type { TeamFiles } from './filesOfTeams'
 import { isActive, split, under } from './projectNest'
-import { listed } from './projectText'
+import { listed } from '../../lib/words'
 import '../../styles/run-files.css'
 
 /** The files of all teams, a folder for each, and beside them the one that is open. */

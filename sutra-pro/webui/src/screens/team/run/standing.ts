@@ -3,6 +3,7 @@ import type { ChatRow, TeamState } from '../../../api/teamRun'
 import type { State } from '../../../components/ui/Mark'
 import { moneyLimit } from '../../../lib/money'
 import { day, howLong } from '../../../lib/when'
+import { several } from '../../../lib/words'
 import type { NestNode, Nest } from '../map/nest'
 import { awaits, flowsIn } from '../map/nest'
 import { isReady, isRunning, questionOf, settled } from '../phase'
@@ -41,7 +42,6 @@ const MONEY: readonly string[] = ['ruling_budget', 'limit']
 export const isSend = (s: TeamState): boolean => s.paused !== null && SEND.includes(s.paused.kind)
 const signedOut = (s: TeamState): boolean => SIGNED_OUT.test(`${s.error} ${s.outcome}`)
 
-const several = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`
 const builders = (n: number): string => `${several(n, 'builder')} ${n === 1 ? 'is' : 'are'} at work.`
 /** "claude" as the program is called. */
 const providerOf = (text: string): string => (/codex/i.test(text) ? 'Codex' : 'Claude')

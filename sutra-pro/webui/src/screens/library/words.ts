@@ -3,13 +3,12 @@ import type { ShapeFit, TemplateField, TemplateUse } from '../../api/templateDet
 import type { SkillVersion } from '../../api/skillDetail'
 import type { State } from '../../components/ui/Mark'
 import { extOf, fileKind } from '../../lib/files'
-
-export const several = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString()} ${n === 1 ? one : many}`
+import { capital, several } from '../../lib/words'
 
 /** A skill's name as a person writes it: the Library keeps "read-a-price-list". */
 export const skillTitle = (name: string): string => {
   const words = /\s/.test(name) ? name : name.replace(/-/g, ' ')
-  return words.charAt(0).toUpperCase() + words.slice(1)
+  return capital(words)
 }
 
 /** A workflow's number as the Map writes it: "W-3.2" is "W3.2". */

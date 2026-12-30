@@ -13,7 +13,8 @@ import { libraryEntry } from './libraryParams'
 import type { LibraryEntry } from './libraryParams'
 import { Find, Line, Passed, useLibraryAddress } from './pieces'
 import { useLibraryPager } from './useLibraryPager'
-import { SOURCE, STANDING, several, skillTitle } from './words'
+import { SOURCE, STANDING, skillTitle } from './words'
+import { several } from '../../lib/words'
 
 const COLS = [
   { name: 'Skill', width: 'minmax(160px, 322px)' },

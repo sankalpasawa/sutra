@@ -1,7 +1,7 @@
 import type { State } from '../../../components/ui/Mark'
 import { awaits, flowsIn, isMade } from '../map/nest'
 import type { Nest, NestNode } from '../map/nest'
-import { capital, several } from '../side/words'
+import { capital, several } from '../../../lib/words'
 
 /** What the checks say about a file: its state, and the sentence. */
 export interface Proof {

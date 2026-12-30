@@ -8,7 +8,7 @@ import { SidePanel } from '../../components/ui/Page'
 import { Waiting } from '../../components/ui/States'
 import { when } from '../../lib/when'
 import { Part } from './pieces'
-import { several } from './words'
+import { several } from '../../lib/words'
 
 /** When this computer looked last, and what came of it. */
 export function lookedWords(s: SharedStatus): string {

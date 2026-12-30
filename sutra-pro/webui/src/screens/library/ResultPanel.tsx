@@ -21,7 +21,8 @@ import { day, when } from '../../lib/when'
 import { useRead } from '../team/side/useRead'
 import { ShareDialog } from './ShareDialog'
 import { Part } from './pieces'
-import { fileRole, several } from './words'
+import { fileRole } from './words'
+import { several } from '../../lib/words'
 
 /** Files of a part that are named here; the rest stand on the Files view of the run. */
 const FEW = 12

@@ -8,16 +8,11 @@ import { Confirm } from '../../../components/ui/Dialog'
 import { Menu } from '../../../components/ui/Menu'
 import { Title } from '../../../components/ui/lists'
 import { longDay } from '../../../lib/when'
+import { fileSize } from '../../../lib/words'
 import { KnownRow } from './KnownRow'
 import type { TakeOut } from './useTakeOut'
 
-/** 12,400 bytes as "12 KB". */
-export function sizeWords(bytes: number): string {
-  if (bytes < 1024) return `${bytes} bytes`
-  return bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} KB` : `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-}
-
-const says = (f: CtxFile): string => [sizeWords(f.size), longDay(f.addedAt), f.referenceOnly ? 'only its name goes along' : '', f.enabled ? '' : 'switched off'].filter(Boolean).join(', ')
+const says = (f: CtxFile): string => [fileSize(f.size), longDay(f.addedAt), f.referenceOnly ? 'only its name goes along' : '', f.enabled ? '' : 'switched off'].filter(Boolean).join(', ')
 
 /** Your files: add some or a whole folder, rename, take out, and switch off without taking out. */
 export function KnowsFiles({ deptId, files, out, reload, onShow, shown }: { deptId: string; files: FilesView; out: TakeOut; reload: () => void; onShow: (f: CtxFile | null) => void; shown: string }): ReactElement {

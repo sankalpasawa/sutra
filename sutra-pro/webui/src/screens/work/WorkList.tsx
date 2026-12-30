@@ -6,7 +6,7 @@ import { GroupHead, Row, Table } from '../../components/ui/lists'
 import type { PagedList } from '../../hooks/usePagedList'
 import { moneyCell } from '../../lib/money'
 import { when } from '../../lib/when'
-import { count } from '../reports/words'
+import { several } from '../../lib/words'
 import { groupsOf, markOf, namesOf, tookOf, whenOf } from './words'
 
 const COLS = [
@@ -53,7 +53,7 @@ function cellsOf(item: WorkItem, { name: called, at: clock }: { name: string; at
         {called}
       </span>
       {clock && whenOf(item.createdAt) !== clock && <span className="k-t13 k-m wk-at">{clock}</span>}
-      {item.status === 'done_with_open_items' && <span className="k-t13 k-ask">{item.openPoints > 0 ? count(item.openPoints, 'open point') : 'open points'}</span>}
+      {item.status === 'done_with_open_items' && <span className="k-t13 k-ask">{item.openPoints > 0 ? several(item.openPoints, 'open point') : 'open points'}</span>}
     </span>
   )
   const team = (

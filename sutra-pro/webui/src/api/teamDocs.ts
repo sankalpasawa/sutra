@@ -10,6 +10,7 @@
  *
  *  A run that recorded none of these shows none of it: the callers draw nothing for a missing answer, never a placeholder. */
 import { beganAt } from '../lib/when'
+import { several } from '../lib/words'
 import { fetchFileText } from './teamResult'
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -147,13 +148,12 @@ export function testsOf(receipts: readonly Receipt[], workflows?: readonly strin
   }
 }
 
-const many = (n: number, one: string, more = one + 's'): string => `${n.toLocaleString('en-US')} ${n === 1 ? one : more}`
 
 /** The strip's words: "14 passed", "all passed", "2 failed, 12 passed", "1 of 2 runs failed", "could not run". */
 export function testsLine(t: TestRun): string {
   if (t.bad > 0) {
     if (t.failed !== null) return t.passed !== null ? `${t.failed.toLocaleString('en-US')} failed, ${t.passed.toLocaleString('en-US')} passed` : `${t.failed.toLocaleString('en-US')} failed`
-    return `${t.bad} of ${many(t.checks.length, 'run')} failed`
+    return `${t.bad} of ${several(t.checks.length, 'run')} failed`
   }
   if (t.ok === 0) return 'could not run'
   const all = t.notRun === 0
@@ -165,11 +165,11 @@ export function testsLine(t: TestRun): string {
 export function testsHeadline(t: TestRun): string {
   const total = t.passed !== null ? t.passed + (t.failed ?? 0) : null
   if (t.bad > 0) {
-    if (t.failed !== null && total !== null) return `${t.failed.toLocaleString('en-US')} of ${many(total, 'test')} failed`
-    return `${t.bad} of ${many(t.checks.length, 'test run')} failed`
+    if (t.failed !== null && total !== null) return `${t.failed.toLocaleString('en-US')} of ${several(total, 'test')} failed`
+    return `${t.bad} of ${several(t.checks.length, 'test run')} failed`
   }
   if (t.ok === 0) return 'The tests could not run'
-  const head = t.passed !== null ? many(t.passed, 'test') : many(t.checks.length, 'test run')
+  const head = t.passed !== null ? several(t.passed, 'test') : several(t.checks.length, 'test run')
   return t.notRun === 0 ? `${head}, all passed` : `${head} passed, the rest could not run`
 }
 

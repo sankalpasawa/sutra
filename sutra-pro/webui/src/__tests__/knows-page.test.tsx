@@ -74,7 +74,7 @@ describe('your files', () => {
   it('each with its size, its day and whether it goes along; switched, renamed', async () => {
     await open({ [`PATCH ${AT}/files/pf_1`]: FILE })
     expect(row('brief.md')).toHaveTextContent('2 KB')
-    expect(row('shop.png')).toHaveTextContent('3.0 MB')
+    expect(row('shop.png')).toHaveTextContent('3 MB')
     expect(row('shop.png')).toHaveTextContent('only its name goes along, switched off')
     expect(within(row('shop.png')).queryByRole('button', { name: 'shop.png' })).toBeNull() // a picture has no words to show
     fireEvent.click(within(row('brief.md')).getByRole('switch', { name: 'Use brief.md' }))

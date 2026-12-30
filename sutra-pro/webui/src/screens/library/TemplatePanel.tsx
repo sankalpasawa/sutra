@@ -20,7 +20,8 @@ import { ShareDialog } from './ShareDialog'
 import { libraryEntry, libraryParams } from './libraryParams'
 import type { LibraryEntry } from './libraryParams'
 import { Part, RunLink, useLibraryAddress } from './pieces'
-import { fieldWords, several, tagOf, useMark, whyWords } from './words'
+import { fieldWords, tagOf, useMark, whyWords } from './words'
+import { sentence, several } from '../../lib/words'
 
 /** Uses shown before "Show all". */
 const FEW = 6
@@ -80,13 +81,12 @@ function Body({ d }: { d: TemplateDetail }): ReactElement {
   const team = d.maker?.team ?? dept
   const why = d.uses[picked]
   const ofFiles = d.kind === 'workflow'
-  const ended = (x: string): string => x.replace(/([^.!?])$/, '$1.')
   const about = d.useWhen ?? d.description ?? (ofFiles ? `It gives ${d.files.length === 0 ? 'no file' : `the ${several(d.files.length, 'file')} below`}` : `It gives the shape of a ${d.typeLabel}`)
   return (
     <>
       <div className="k-col lb-lead">
         <p className="k-t14 k-f2 k-wrap">
-          {ended(about)} {usesWords(d)}
+          {sentence(about)} {usesWords(d)}
           {d.builtOn && (
             <>
               {' '}
@@ -112,7 +112,7 @@ function Body({ d }: { d: TemplateDetail }): ReactElement {
             <Select small width={150} label="Version" value={String(d.version)} onChange={(v) => open({ entry: libraryEntry(d.name, v), family: d.family || undefined })} options={d.versions.map((v) => ({ value: String(v.version), label: `Version ${v.version}${v.version === latest ? ', now' : ''}` }))} />
           )}
         </div>
-        {d.missing && <p className="k-t13 k-m k-wrap">Made because this was missing: {ended(d.missing)}</p>}
+        {d.missing && <p className="k-t13 k-m k-wrap">Made because this was missing: {sentence(d.missing)}</p>}
         <p className="k-t13 k-m k-wrap">
           {d.maker ? (
             <>
