@@ -41,7 +41,8 @@ export function ProgramResult({ runs, onChecked }: { runs: readonly RealRun[]; o
         if (e instanceof ApiError && e.status === 404) return null // the run left no record that can be read
         throw e
       }),
-    `${row.id}|${run ?? ''}`,
+    run ?? '',
+    row.id,
   )
   const rec = read.status === 'ready' && read.data?.receipt === row.id ? read.data : null
   return (

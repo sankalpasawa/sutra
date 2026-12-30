@@ -40,6 +40,18 @@ describe('one file', () => {
     expect(within(await about()).getByRole('link', { name: 'Open the page' })).toHaveAttribute('href', `/view?name=site%2Findex.html&${D}`)
   })
 
+  it('a page in a folder is the result, the highest one, with its files under it; what the engine keeps is no result', async () => {
+    const page = boot(list([item('shop/help/index.html'), item('shop/index.html', { name: 'The shop' }), item('shop/data.js', { name: 'The prices' }), item('agent/receipts.json'), item('realization.md'), item('site/shots/a.png')]))
+    expect(await screen.findByTitle('The shop')).toHaveAttribute('src', `/view?name=shop%2Findex.html&${D}`)
+    const side = within(await about())
+    expect(side.getByRole('link', { name: 'Open the page' })).toHaveAttribute('href', `/view?name=shop%2Findex.html&${D}`)
+    expect(side.getByRole('link', { name: 'Download' })).toHaveAttribute('download', 'index.html')
+    const others = within(screen.getByRole('region', { name: 'The other files' }))
+    expect(others.getAllByRole('button').map((b) => b.textContent)).toEqual(['index.htmlin shop/help', 'data.jsin shop, The prices'])
+    fireEvent.click(others.getByRole('button', { name: /data\.js/ }))
+    expect(page.went).toEqual([{ tab: 'files', file: 'shop/data.js' }])
+  })
+
   it('a paper is read here, printed, or saved; the table that belongs to it opens under Files', async () => {
     const page = boot(list([item('report.md')], [item('report.csv')]), { [read('report.md')]: plain('# July\n\nAll paid.\n') }, { state: { status: 'waiting', outcome: 'Done', files: ['report.docx'] } })
     expect(within(await screen.findByRole('article', { name: 'report.md' })).getByRole('heading', { name: 'July' })).toBeInTheDocument()
@@ -139,5 +151,18 @@ describe('messages that wait for a yes', () => {
     h!.restore()
     boot(list([]), { [read('receipts.jsonl')]: plain(answer(true, [{ type: 'real_run', workflow: 'W-2', id: 'rr-2', t: '2026-12-01T09:30:00', exit: 0 }])), [read('letter.md')]: plain('Dear') }, { ...given, state: { status: 'waiting', outcome: 'Done' } })
     expect(await screen.findByText(/^Sent .* at 09:30\.$/)).toBeInTheDocument()
+  })
+
+  it('the headline says how many went out, and nothing of the kind when the sending broke off', async () => {
+    const sent = (exit: number): string => [...SENDS, { type: 'send_approval', workflow: 'W-2', answer: 'yes' }, { type: 'real_run', workflow: 'W-2', id: 'rr-2', t: '2026-12-01T09:30:00', exit }].map((x) => JSON.stringify(x)).join('\n')
+    for (const exit of [0, 1]) {
+      const page = boot(list([]), { [read('receipts.jsonl')]: plain(sent(exit)), [read('letter.md')]: plain('Dear') }, { ...given, state: { status: 'waiting', outcome: 'Done' } })
+      await screen.findByText(exit ? /^It ran, but ended with an error/ : /^Sent .* at /)
+      const heads = page.setHeadline.mock.calls.map(([x]) => (x as { h1: string } | null)?.h1).filter(Boolean)
+      expect(heads).toEqual(exit ? [] : expect.arrayContaining(['3 messages went out.']))
+      cleanup()
+      h!.restore()
+    }
+    h = null
   })
 })

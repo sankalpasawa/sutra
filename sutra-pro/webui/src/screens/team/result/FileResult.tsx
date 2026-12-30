@@ -1,6 +1,6 @@
 import type { ReactElement, ReactNode } from 'react'
 import { showArtifactInFolder } from '../../../api/catalog'
-import { fetchFileText, fileFrameSrc, fileSrc, siteHref } from '../../../api/teamResult'
+import { fetchFileText, fileFrameSrc, fileSrc } from '../../../api/teamResult'
 import type { FileList, RunFile } from '../../../api/teamResult'
 import { fileHref } from '../../../api/teamRun'
 import { Button } from '../../../components/ui/Button'
@@ -15,8 +15,9 @@ import { useRun } from '../RunContext'
 import { useRead } from '../side/useRead'
 import { Beside } from './Asked'
 
-/** The result is one file: a page in its frame, a paper to read, a table, a picture. What can be done with it stands beside it. */
-export function FileResult({ file, files, onChecked }: { file: RunFile; files: FileList; onChecked: () => void }): ReactElement {
+/** The result is one file: a page in its frame, a paper to read, a table, a picture. What can be done with it stands beside it, and under it the `others`
+ *  that belong to it. */
+export function FileResult({ file, files, others, onChecked }: { file: RunFile; files: FileList; others: ReactNode; onChecked: () => void }): ReactElement {
   const { deptId, run, state, go } = useRun()
   const { said, say } = useSaid()
   const kind = fileKind(file.file), isText = kind !== 'frame' && kind !== 'image' && kind !== 'download'
@@ -35,21 +36,24 @@ export function FileResult({ file, files, onChecked }: { file: RunFile; files: F
   )
 
   if (kind === 'frame') {
-    // the page of a site opens with its other pages and its scripts; any other page opens as the file that it is
-    const href = state.page ? siteHref(deptId, run) : fileFrameSrc(deptId, file.file, run)
+    // the server answers the page with its own styles, scripts and pictures in it, so it is whole in the browser and as one saved file
+    const href = fileFrameSrc(deptId, file.file, run)
     return (
       <div className="rr rr-page">
         {said}
-        <PageFrame
-          title={file.name}
-          src={fileFrameSrc(deptId, file.file, run)}
-          bar="on this computer only"
-          tools={
-            <a className="iconbtn" href={href} target="_blank" rel="noopener noreferrer" aria-label="Open it in the browser" title="Open it in the browser">
-              <Icon name="expand" size={16} />
-            </a>
-          }
-        />
+        <div className="rr-main">
+          <PageFrame
+            title={file.name}
+            src={href}
+            bar="on this computer only"
+            tools={
+              <a className="iconbtn" href={href} target="_blank" rel="noopener noreferrer" aria-label="Open it in the browser" title="Open it in the browser">
+                <Icon name="expand" size={16} />
+              </a>
+            }
+          />
+          {others}
+        </div>
         <Beside
           onChecked={onChecked}
           acts={
@@ -58,6 +62,9 @@ export function FileResult({ file, files, onChecked }: { file: RunFile; files: F
                 <Icon name="open" size={14} />
                 Open the page
               </a>
+              <Save href={href} name={baseName(file.file)}>
+                Download
+              </Save>
               {folder}
             </>
           }
@@ -81,6 +88,7 @@ export function FileResult({ file, files, onChecked }: { file: RunFile; files: F
         ) : (
           <TextBody kind={kind as 'text'} text={text} file={file.file} />
         )}
+        {others}
       </article>
       <Beside
         onChecked={onChecked}

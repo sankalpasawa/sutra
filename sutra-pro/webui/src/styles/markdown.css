@@ -56,6 +56,7 @@
 }
 .md-tw {
   overflow-x: auto;
+  scrollbar-width: thin;
   margin: 6px 0;
 }
 .md-t {
@@ -68,6 +69,12 @@
   padding: 4px 8px;
   text-align: left;
   vertical-align: top;
+  /* a word or a number is never cut in two: the table moves sideways in its own frame */
+  overflow-wrap: normal;
+}
+.md-t th,
+.md-t .md-ar {
+  white-space: nowrap;
 }
 .md-t th {
   background: var(--sel);

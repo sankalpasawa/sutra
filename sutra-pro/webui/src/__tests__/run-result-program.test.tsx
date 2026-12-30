@@ -61,6 +61,21 @@ describe('a run for real', () => {
     expect(screen.queryByText('the second run')).toBeNull()
   })
 
+  it('another run that cannot be read says so, and the run before it is gone from the page; the choice of the run stays', async () => {
+    let no = true
+    boot({ [GROUPS]: res.groups, [RECORD2]: { ...res.record, receipt: 'rr-build-2', main: null, main_result: null, results: [] }, [RECORD]: () => (no ? errorEnvelope(500, 'internal', 'boom') : new Response(JSON.stringify({ ...res.record, main: null, main_result: null, results: [] }), { headers: { 'Content-Type': 'application/json' } })) })
+    const which = await screen.findByRole('combobox', { name: 'Which run' })
+    await screen.findByRole('radio', { name: 'How it ran' })
+    which.focus()
+    fireEvent.change(which, { target: { value: 'rr-build-1' } })
+    expect(await screen.findByText('The run could not be read')).toBeInTheDocument()
+    expect(screen.queryByRole('radio', { name: 'How it ran' })).toBeNull()
+    expect(which).toHaveFocus()
+    no = false
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('radio', { name: 'How it ran' })).toBeInTheDocument()
+  })
+
   it('a page is a sandboxed frame, and no part of it is read as text', async () => {
     boot({ [GROUPS]: ONE_RUN, [RECORD]: { ...res.record, main_result: { path: 'site/index.html', exists: true, size: 4096, text: true, copied: true, lines: 80 } } })
     const frame = (await screen.findByTitle('index.html')) as HTMLIFrameElement

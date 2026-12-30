@@ -16,8 +16,8 @@ import { Printed } from './ProgramResult'
 
 const COLS = [
   { name: 'To', width: 'minmax(0, 1fr)' },
-  { name: 'By', width: '88px' },
-  { name: 'Messages', width: '76px', right: true },
+  { name: 'By', width: 'var(--by, 88px)' },
+  { name: 'Messages', width: 'var(--sent, 76px)', right: true },
 ]
 
 /** The files that the messages are written with: the pages and texts of the workflow that sends, and of the ones it reads. */
@@ -31,7 +31,7 @@ export function wordsOf(nest: Nest | null, workflow: string): string[] {
 
 /** What waits to go out, or went: to whom, by what, how many, and the words it is written with. */
 export function Outbox({ box }: { box: Box }): ReactElement {
-  const { deptId, run, nest, go, setHeadline } = useRun()
+  const { deptId, run, nest, standing, go, setHeadline } = useRun()
   const files = useMemo(() => wordsOf(nest, box.workflow), [nest, box.workflow])
   const [part, setPart] = useState<'words' | 'said'>('words')
   const [picked, setPicked] = useState('')
@@ -41,18 +41,19 @@ export function Outbox({ box }: { box: Box }): ReactElement {
   const shown = file && part === 'words' ? 'words' : 'said'
   const waits = !box.real && box.answer !== 'no'
 
-  const h1 = waits ? `${several(box.total, 'message')} ${box.total === 1 ? 'is' : 'are'} ready to go out.` : ''
+  const h1 = waits ? `${several(box.total, 'message')} ${box.total === 1 ? 'is' : 'are'} ready to go out.` : box.real?.ok ? `${several(box.total, 'message')} went out.` : ''
+  const sub = waits ? 'The practice run sent nothing. This is what goes out.' : standing.sub
   useEffect(() => {
-    if (h1) setHeadline({ h1, sub: 'The practice run sent nothing. This is what goes out.' })
+    if (h1) setHeadline({ h1, sub })
     return () => setHeadline(null)
-  }, [h1, setHeadline])
+  }, [h1, sub, setHeadline])
 
   return (
     <div className="rr rr-out">
       <div className="rr-to">
         <Table label="Who gets a message" cols={COLS}>
           {box.lines.map((l, i) => (
-            <Row key={i} title={l.to} cells={[<div className="k-b5 k-ell">{l.to}</div>, l.via, l.count]} />
+            <Row key={i} title={l.to} cells={[<Whom to={l.to} />, l.via, l.count]} />
           ))}
         </Table>
       </div>
@@ -85,6 +86,18 @@ export function Outbox({ box }: { box: Box }): ReactElement {
               : 'This is the text that the program fills in for each one. Nothing goes out before you say yes.'}
         </p>
       </section>
+    </div>
+  )
+}
+
+/** A long address goes on in a second line, and is parted at its "@" first. */
+const Whom = ({ to }: { to: string }): ReactElement => {
+  const at = to.indexOf('@') + 1
+  return (
+    <div className="k-b5 rr-whom">
+      {to.slice(0, at)}
+      <wbr />
+      {to.slice(at)}
     </div>
   )
 }

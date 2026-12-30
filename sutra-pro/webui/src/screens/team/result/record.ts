@@ -1,13 +1,14 @@
 import { RENDER_CAP } from '../../../api/teamResult'
-import type { FileList, MainResult, RunFile, RunRecord } from '../../../api/teamResult'
+import type { MainResult, RunFile, RunRecord } from '../../../api/teamResult'
 import { extOf, fileKind } from '../../../lib/files'
+import { pageAmong } from '../files/fileTree'
 import { several } from '../side/words'
 
-/** The main result of a run that ran no program: the file of its own kind of result when exactly one has it, else its only file, else none stands out. */
-export function mainFile(files: FileList, outputType: string): RunFile | null {
-  const rows = files.deliverables
+/** The main result of a run that ran no program: the file of its own kind of result when exactly one has it, else its page, else its only file, else none
+ *  stands out. */
+export function mainFile(rows: readonly RunFile[], outputType: string): RunFile | null {
   const own = outputType ? rows.filter((r) => r.type === outputType) : []
-  return own.length === 1 ? own[0]! : rows.length === 1 ? rows[0]! : null
+  return own.length === 1 ? own[0]! : pageAmong(rows) ?? (rows.length === 1 ? rows[0]! : null)
 }
 
 /** How the copy of what a program made is shown, from the file itself: its ending, its size and whether it is text. */

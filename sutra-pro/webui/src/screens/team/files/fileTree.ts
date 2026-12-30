@@ -35,6 +35,9 @@ export const filesOf = (made: ReadonlyArray<Folder | TreeFile>): TreeFile[] => m
 
 /** The charter as the engine keeps it. */
 export const CHARTER = 'goal.json'
+/** What an older engine put beside a result: its records once more, its plan as a text, and the builds before the last one with their pictures. */
+const KEPT = /^(agent\/(audits\/A-\d+|conditions|goal|receipts|workflows)\.json|realization\.md|site\/([\w-]+-)?v\d+\.\w+|site\/shots\/.+)$/
+export const isKept = (path: string): boolean => KEPT.test(path)
 /** A file as a list of the run names it. */
 type Named = Pick<RunFile, 'file' | 'name' | 'workflows'>
 const isPaper = (f: Named, docs: ReadonlySet<string>): boolean => f.file === CHARTER || docs.has(f.file)
@@ -57,18 +60,33 @@ export function fileTree(nest: Nest | null, list: { [K in keyof FileList]: reado
     const files = under(n)
     return n.kids.length > 0 && n.kind !== 'versions' ? (files.length ? [{ id: n.id, name: n.name, files }] : []) : files
   })
-  const rest = (list?.deliverables ?? []).filter((f) => !last.has(f.file) && !isPaper(f, named))
+  const rest = (list?.deliverables ?? []).filter((f) => !last.has(f.file) && !isPaper(f, named) && !isKept(f.file))
+  const kept = (list?.deliverables ?? []).filter((f) => !last.has(f.file) && !isPaper(f, named) && isKept(f.file))
   made.push(...rest.map((f) => row(f.file, nest?.byId.get(f.workflows?.at(-1) ?? '') ?? null)))
   return {
     made,
     papers: papers.map((f) => row(f.file, null, docs.get(f.file) || (f.file === CHARTER ? 'Charter' : f.name))).filter((f, i, all) => all.findIndex((x) => x.path === f.path) === i),
-    records: (list?.records ?? []).filter((f) => !last.has(f.file) && !isPaper(f, named)).map((f) => row(f.file, null, f.name)),
+    records: [...(list?.records ?? []).filter((f) => !last.has(f.file) && !isPaper(f, named)), ...kept].map((f) => row(f.file, null, f.name)),
   }
 }
 
 /** How many files the team made: the number over them on the Files tab, for every other place that says it. */
 export const madeCount = (nest: Nest | null, made: { deliverables: readonly Named[] } | null, state: Pick<TeamState, 'docsetFiles' | 'folderChanged'>): number =>
   filesOf(fileTree(nest, made && { deliverables: made.deliverables, records: [] }, state).made).length
+
+/** The files that are the result of a run: what it delivered, without the papers of the plan and what the engine keeps. A run that made nothing but its
+ *  papers has those. */
+export function resultsOf<F extends { file: string }>(delivered: readonly F[], docs: TeamState['docsetFiles']): F[] {
+  const papers = new Set([CHARTER, ...docs.map((d) => d.md)])
+  const own = delivered.filter((f) => !isKept(f.file)), made = own.filter((f) => !papers.has(f.file))
+  return made.length ? made : own
+}
+
+/** The page among them: the `index.html` that lies highest, alone or in the folder of the result; null when there is none. */
+export function pageAmong<F extends { file: string }>(files: readonly F[]): F | null {
+  const depth = (f: F): number => f.file.split(/[\\/]/).length
+  return [...files].filter((f) => /(^|[\\/])index\.html?$/i.test(f.file)).sort((a, b) => depth(a) - depth(b))[0] ?? null
+}
 
 /** The file that is open before one was picked: of the workflow that a builder has been at for the longest time, else the first result, else the first
  *  that the run made. */

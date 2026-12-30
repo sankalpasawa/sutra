@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseRunGraph } from '../api/runGraph'
 import { mapOutbox } from '../api/teamDocs'
-import type { FileList, MainResult, RunRecord } from '../api/teamResult'
+import type { FileList, MainResult, RunFile, RunRecord } from '../api/teamResult'
 import { mapGroups, mapRunRecord } from '../api/teamResult'
 import type { MapWorkflow } from '../api/runMap'
 import { mapTeamState } from '../api/teamRun'
@@ -347,13 +347,14 @@ describe('what changed in a file', () => {
 
 describe('the result, from the record', () => {
   const row = (name: string, type: string) => ({ name, file: name, form: 'doc', type })
-  const files = (...rows: ReturnType<typeof row>[]): FileList => ({ deliverables: rows, records: [] }) as unknown as FileList
+  const files = (...rows: ReturnType<typeof row>[]): RunFile[] => rows as unknown as RunFile[]
   const main = (path: string, o: Partial<MainResult> = {}): MainResult => ({ path, size: 10, copied: true, text: true, lines: 1, ...o })
-  it('the main file is the one of the run’s own kind, else the only one', () => {
+  it('the main file is the one of the run’s own kind, else its page, else the only one', () => {
     expect(mainFile(files(row('a.md', 'a'), row('b.md', 'b')), 'b')?.file).toBe('b.md')
     expect(mainFile(files(row('a.md', 'a')), '')?.file).toBe('a.md')
     expect(mainFile(files(row('a.md', 'x'), row('b.md', 'x')), 'x')).toBeNull()
     expect(mainFile(files(), 'x')).toBeNull()
+    expect(mainFile(files(row('shop/data.js', 'folder'), row('shop\\help\\index.html', 'folder'), row('shop\\index.html', 'folder')), 'folder')?.file).toBe('shop\\index.html')
   })
   it('how a copy is shown: a page or a drawing that is too large is text, and what was not copied cannot be shown', () => {
     expect([main('r.md'), main('i.html'), main('i.html', { size: 2_000_000 }), main('d.svg'), main('p.png', { text: false }), main('b.zip', { text: false }), main('r.md', { copied: false }), main('x.log'), null].map(copyKind)).toEqual(['markdown', 'page', 'text', 'drawing', 'picture', 'none', 'none', 'log', 'none'])

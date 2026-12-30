@@ -7,6 +7,12 @@
 .rr-paper > :first-child > * { max-width: 600px; margin-inline: auto; }
 .rr-paper > :first-child > .fb-wide, .rr-paper > :first-child > .fb-code { max-width: none; }
 
+/* the page has the whole height, and what belongs to it stands under it */
+.rr-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.rr-main > .pf { flex: 1 0 auto; }
+.rr-main > .rr-files { flex: none; }
+.rr-paper > article > .rr-files { margin-top: 24px; padding-top: 8px; border-top: 1px solid var(--border); }
+
 .rr-side { width: 288px; flex: none; display: flex; flex-direction: column; gap: 14px; }
 .rr-paper > .rr-side { width: 272px; padding: 20px 32px 20px 0; overflow-y: auto; scrollbar-width: none; }
 .rr-side > * { flex: none; }
@@ -50,6 +56,8 @@
 
 /* messages */
 .rr-to .k-tr:not(.th) { min-height: 39px; }
+/* whom you say yes to is never cut */
+.rr-whom { padding: 6px 0; overflow-wrap: anywhere; }
 .rr-to { width: 500px; flex: none; padding: 8px 20px 12px; border-right: 1px solid var(--border); overflow-y: auto; scrollbar-width: thin; }
 .rr-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 18px 32px 16px 24px; }
 .rr-words > * { flex: none; }
@@ -65,7 +73,7 @@ iframe.rr-letter { border: 0; background: white; }
   .rr { flex-direction: column; overflow-y: auto; }
   .rr > * { flex: none; }
   .rr-page { padding: 12px 16px 24px; }
-  .rr-page > .pf, .rr-box { min-height: 480px; }
+  .rr-main > .pf, .rr-box { min-height: 480px; }
   .rr-side, .rr-paper > .rr-side { width: auto; padding: 0 16px 24px; }
   .rr-page > .rr-side { padding: 0; }
   .rr-paper > :first-child { padding: 20px 16px; overflow: visible; }
@@ -75,6 +83,8 @@ iframe.rr-letter { border: 0; background: white; }
 }
 /* a phone has no room for three columns: the proof stands under what was asked for */
 @media (max-width: 640px) {
+  .rr-to { --by: 36px; --sent: 58px; }
+  .rr-to .k-tr { gap: 0 8px; padding: 0 8px; }
   .rr-checked > .k-row:first-child { flex-wrap: wrap; }
   .rr-checked .k-tr { grid-template-columns: minmax(0, 1fr) auto; }
   .rr-checked .k-tr.th { display: none; }
