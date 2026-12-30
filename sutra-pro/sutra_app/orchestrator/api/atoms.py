@@ -2,6 +2,7 @@
 
     GET /api/atoms?node_id=&task_id=&status=&limit=&offset=   -> AtomOut[]   (newest first; `status` is a display word; limit 1..500, default 50)
     GET /api/atoms/log?node_id=&after=&limit=                 -> AtomLogRow[] (the Atom log in `seq` order; `after` is a seq)
+    GET /api/atoms/{id}/tries                                 -> AtomTry[]   (how each try went, the first one first)
     GET /api/atoms/{id}                                       -> AtomOut     (404 not_found; the id is the stored key, so '<run>:W-3.a1' is valid)
 
 `/atoms/log` is declared before `/atoms/{id}`. The router reads `request.app.state.services.atoms` (an `AtomStore`).
@@ -53,6 +54,11 @@ def build_router() -> APIRouter:
     @router.get("/{atom_id}", summary="One atom")
     async def get_atom(request: Request, atom_id: str = Path(pattern=ID_PATTERN)) -> RedactedJSONResponse:
         return respond(request, await run_blocking(lambda: _store(request).get(atom_id)))
+
+    @router.get("/{atom_id}/tries", summary="How each try of one atom went")
+    async def atom_tries(request: Request, atom_id: str = Path(pattern=ID_PATTERN)) -> RedactedJSONResponse:
+        data_dir = services_of(request).settings.data_dir
+        return respond(request, await run_blocking(lambda: _store(request).tries(atom_id, data_dir)))
 
     return router
 

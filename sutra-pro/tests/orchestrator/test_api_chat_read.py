@@ -1,5 +1,8 @@
 """Chat, atom and usage read routes (ORCH-3): shapes validated against the response models, query rules, error bodies, reads
 without a token, redaction, `GET /api/atoms/log` in seq order."""
+import json
+from datetime import datetime
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -15,6 +18,7 @@ from sutra_app.orchestrator.api import usage as usage_api
 from sutra_app.orchestrator.api.chat import MessagePage
 from sutra_app.orchestrator.api.deps import install_error_handlers, redacted_response_class
 from sutra_app.orchestrator.api.usage import UsageList, UsageSummary
+from sutra_app.orchestrator.atom_tries import count
 from sutra_app.orchestrator.atoms import AtomStore
 from sutra_app.orchestrator.chats import ChatStore
 from sutra_app.orchestrator.models import AtomLogRow, AtomOut, ChatMessageOut, ChatSessionOut, NeedsYouOut
@@ -141,7 +145,7 @@ def filled(world):
     """One closed function atom (with its ledger row), one open one, and a closed builder atom."""
     store = AtomStore(world.db, chats=ChatStore(world.db), graph=world.store)
     task = world.task(1, "web", "running")
-    step = world.step(task, "W-1", "web")
+    step = world.step(task, "W-1", "web", label="Landing page")
     first = opened()
     apply(world.db, store, fn_event(first), task=task)
     apply(world.db, store, fn_event(close_with(first.atom, 0)), task=task)
@@ -174,12 +178,62 @@ def test_the_atom_log_pages_in_seq_order_and_log_is_not_taken_for_an_atom_id(cli
     page = client.get("/api/atoms/log").json()
     assert [r["seq"] for r in page] == [1, 2] and all(AtomLogRow.model_validate(r) for r in page)
     assert (page[0]["atom_id"], page[0]["status"], page[1]["atom_id"]) == (filled["first"], "closed", f"{RUN}:W-1.a1")
-    assert set(page[0]) == {"seq", "atom_id", "node_id", "status", "body", "ts"}
+    assert set(page[0]) == {"seq", "atom_id", "node_id", "status", "body", "ts", "checks", "workflow"}
+    assert [r["checks"] for r in page] == [{"passed": 1, "run": 1, "all": 1}] * 2
+    assert [r["workflow"] for r in page] == ["", "Landing page"]                # a step of a workflow has its name, the turn of an agent has none
     assert [r["seq"] for r in client.get("/api/atoms/log", params={"after": 1}).json()] == [2]
     assert [r["seq"] for r in client.get("/api/atoms/log", params={"limit": 1}).json()] == [1]
     assert [r["atom_id"] for r in client.get("/api/atoms/log", params={"node_id": "web.adaptation"}).json()] == [filled["first"]]
     for params in ({"after": -1}, {"limit": 0}, {"limit": 501}):
         error_of(client.get("/api/atoms/log", params=params), 422, "validation")
+
+
+def test_a_line_of_the_log_counts_the_checks_that_ran_and_none_when_none_did(world):
+    met = [{"check": "a", "method": "m", "met": True}, {"check": "b", "method": "m", "met": False}, {"check": "c", "method": "m", "met": None}]
+    assert count(met, None).model_dump() == {"passed": 1, "run": 2, "all": 3}
+    late = {"template": "turn-posted", "results": [{"attempt": 1, "exit_code": 0, "evidence": "deferred: judged when the turn ends"}]}
+    ran = {"template": "reply-valid", "results": [{"attempt": 1, "exit_code": 1, "evidence": "x"}, {"attempt": 2, "exit_code": 0, "evidence": "ok"}]}
+    assert count(None, [ran, late]).model_dump() == {"passed": 1, "run": 1, "all": 2}
+    assert count([], [late]) is None and count(None, None) is None
+
+
+def test_the_tries_of_an_agents_step_each_with_what_was_found(client, world):
+    store = AtomStore(world.db, chats=ChatStore(world.db), graph=world.store)
+    task = world.task(1, "web", "running")
+    first = opened()
+    apply(world.db, store, fn_event(first), task=task)
+    again = close_with(first.atom, 1)
+    apply(world.db, store, fn_event(again), task=task)
+    apply(world.db, store, fn_event(close_with(again.atom, 0)), task=task)
+    tries = client.get(f"/api/atoms/{first.atom.id}/tries").json()
+    assert [(t["no"], t["passed"], t["checks"]) for t in tries] == [
+        (1, False, {"passed": 0, "run": 1, "all": 1}), (2, True, {"passed": 1, "run": 1, "all": 1})]
+    assert tries[0]["reason"] and tries[0]["at"] and tries[1]["reason"] == ""
+    error_of(client.get("/api/atoms/a-0000000000-99/tries"), 404, "not_found")
+
+
+def test_the_tries_of_a_builders_step_come_from_the_receipts_of_its_run(client, world, settings):
+    store = AtomStore(world.db, chats=ChatStore(world.db), graph=world.store)
+    task = world.task(1, "web", "running")
+    step = world.step(task, "W-1", "web")
+    apply(world.db, store, view_event(step, "open"), task=task)
+    apply(world.db, store, view_event(step, "closed", attempt=3, ts_closed=5100), task=task)
+    built = f"/api/atoms/{RUN}:W-1.a1/tries"
+    assert [(t["no"], t["passed"], t["reason"], t["at"]) for t in client.get(built).json()] == [       # no record of the run: they were, and no more
+        (1, None, "", None), (2, None, "", None), (3, True, "", "1970-01-01T01:25:00Z")]
+
+    folder = settings.data_dir / "departments" / "web" / "runs" / RUN
+    folder.mkdir(parents=True)
+    rows = [{"atom": "W-1.a1", "check": "days", "pass": False, "evidence": "counted in hours", "attempt": 1, "t": "2026-11-04T15:21:00"},
+            {"atom": "W-1.a1", "check": "days", "pass": True, "evidence": "ok", "attempt": 1, "recheck": True, "t": "2026-11-04T15:21:05"},
+            {"atom": "W-1.a1", "check": "hours", "pass": False, "evidence": "24 is missing", "attempt": 1, "t": "2026-11-04T15:21:06"},
+            {"atom": "W-1.a1", "expected": "a page", "met": True, "attempt": 1, "t": "2026-11-04T15:21:07"},
+            {"atom": "W-1.a10", "check": "days", "pass": False, "evidence": "of another step", "attempt": 2, "t": "2026-11-04T15:22:00"}]
+    (folder / "receipts.jsonl").write_text("\n".join([*map(json.dumps, rows), '{"atom": "W-1.a1", "che']), encoding="utf-8")
+    one, two, three = client.get(built).json()
+    assert (one["passed"], one["checks"], one["check"], one["reason"]) == (False, {"passed": 1, "run": 2, "all": 2}, "hours", "24 is missing")
+    assert datetime.fromisoformat(one["at"]) == datetime(2026, 11, 4, 15, 21, 6).astimezone()
+    assert two["passed"] is None and three["passed"] is True
 
 
 # ---- usage ---------------------------------------------------------------------------------------------------------------------------

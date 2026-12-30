@@ -5,6 +5,7 @@
     atoms.upsert(tx, checked_atom, ...)          # the one writer of `atoms`; computes `display`
     atoms.append_ledger(tx, checked_row)         # the one writer of `atom_ledger`; one row per atom, ever
     atoms.get(id) / atoms.find(...) / atoms.log(...)     # AtomOut, AtomOut[], AtomLogRow[]
+    atoms.tries(id, data_dir)                            # AtomTry[]: how each try of one step went
 
 Two schemas share the table. `work-atom/0.3` is a function node's atom (the library `Atom`, id `a-<sid>-<nn>`); `atom/1` is a
 builder's J2 view (the library `AtomView`, stored under the key `<run_id>:<J2 id>` because J2 restarts at W-1 in every run).
@@ -29,6 +30,7 @@ import logging
 import sqlite3
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import ValidationError
@@ -39,10 +41,11 @@ from sutra_app.library.atom import (
 from sutra_app.library.gate import GATE, Checked, GateError
 from sutra_app.library.node import Node
 from sutra_app.library.types import FUNCTIONS, clip
+from sutra_app.orchestrator.atom_tries import count, read_tries
 from sutra_app.orchestrator.db import Database, Tx
 from sutra_app.orchestrator.errors import NotFound
 from sutra_app.orchestrator.ids import iso_z
-from sutra_app.orchestrator.models import AtomCard, AtomLogRow, AtomOut, RunAtom, UsageTotals
+from sutra_app.orchestrator.models import AtomCard, AtomLogRow, AtomOut, AtomTry, RunAtom, UsageTotals
 
 __all__ = ["AtomStore", "AtomResult", "DISPLAY_WORDS", "ATOMS_LIMIT"]
 
@@ -159,15 +162,23 @@ class AtomStore:
 
     def log(self, *, node_id: str | None = None, after: int = 0, limit: int = 50) -> list[AtomLogRow]:
         """The Atom log in `seq` order, rows with a `seq` above `after`."""
-        where, args = ["seq > ?"], [max(0, int(after))]
+        where, args = ["l.seq > ?"], [max(0, int(after))]
         if node_id is not None:
-            where.append("node_id = ?")
+            where.append("l.node_id = ?")
             args.append(node_id)
         rows = self.db.conn().execute(
-            f"SELECT seq, atom_id, node_id, status, body, ts FROM atom_ledger WHERE {' AND '.join(where)} ORDER BY seq LIMIT ?",
+            "SELECT l.seq, l.atom_id, l.node_id, l.status, l.body, l.ts, n.label,"
+            " json_extract(a.body, '$.verification') AS built, json_extract(a.body, '$.verify.checks') AS turned"
+            " FROM atom_ledger l LEFT JOIN atoms a ON a.id = l.atom_id LEFT JOIN graph_nodes n ON n.id = l.node_id AND n.kind = 'step'"
+            f" WHERE {' AND '.join(where)} ORDER BY l.seq LIMIT ?",
             (*args, max(1, min(int(limit), ATOMS_LIMIT)))).fetchall()
         return [AtomLogRow(seq=r["seq"], atom_id=r["atom_id"], node_id=r["node_id"], status=r["status"], body=json.loads(r["body"]),
-                           ts=iso_z(r["ts"])) for r in rows]
+                           ts=iso_z(r["ts"]), checks=count(json.loads(r["built"] or "[]"), json.loads(r["turned"] or "[]")),
+                           workflow=(r["label"] or "")[:200]) for r in rows]
+
+    def tries(self, atom_id: str, data_dir: Path) -> list[AtomTry]:
+        """How each try of one step went, the first one first."""
+        return read_tries(self.db.conn(), data_dir, self.get(atom_id))
 
     # ---- the two writers -------------------------------------------------------------------------------------------
 

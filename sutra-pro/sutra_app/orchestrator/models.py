@@ -708,8 +708,28 @@ class AtomOut(Value):
     usage: UsageTotals = UsageTotals()
 
 
+class AtomChecks(Value):
+    """How many checks of one try passed, how many ran, and how many there are."""
+
+    passed: Count
+    run: Count
+    all: Count
+
+
+class AtomTry(Value):
+    """One try of a step: `check` and `reason` are the first check that found a fault and what it found. `passed` is None when no result was kept."""
+
+    no: Annotated[int, Field(ge=1, le=3)]
+    passed: bool | None = None
+    checks: AtomChecks | None = None
+    check: Name = ""
+    reason: Annotated[str, StringConstraints(max_length=500)] = ""
+    at: Iso | None = None
+
+
 class AtomLogRow(Value):
-    """One row of the Atom log (`atom_ledger`); `status` is the display word at the end; `body` is the library LedgerRow."""
+    """One row of the Atom log (`atom_ledger`); `status` is the display word at the end; `body` is the library LedgerRow. `checks` counts the last
+    try and `workflow` is the name of the workflow it belongs to; both are read from the atom and its node, which may be gone."""
 
     seq: Annotated[int, Field(ge=1)]
     atom_id: Ident
@@ -717,6 +737,8 @@ class AtomLogRow(Value):
     status: Literal["closed", "verify_failed", "abandoned", "refused"]
     body: JsonObject
     ts: Iso
+    checks: AtomChecks | None = None
+    workflow: Name = ""
 
 
 class UsageOut(Value):
