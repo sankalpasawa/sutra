@@ -7,7 +7,6 @@
  *        (engine/j2.py:4944 `snapshot`): status, step, goal, paused, outcome, studio (engine/j2_studio.py `build`), chat[since:]
  *        and `total` (the chat rows the run holds). 404 {error:"no such run"} when the team has no run yet.
  *    GET /api/artifacts?dept=[&run=]                 engine/views.py:680 -> engine/j2_artifacts.py:222 `listing`: {deliverables, records}
- *    GET /api/record?dept=&sec=|&art=[&run=]         engine/views.py:776 -> j2_studio.record / deliverable_record; 404 {error:"no such part"}
  *
  *  The mappers keep what the server sent and invent nothing: a missing field is its empty value, never a sample. */
 import { api } from './client'
@@ -334,34 +333,6 @@ export const boardQuestions = (raw: unknown): BoardQuestion[] =>
       ? [{ id: str(e.id), askedBy: str(e.asked_by), to: str(e.to), question: str(e.question), answer: str(e.answer), answeredBy: str(e.answered_by), status: str(e.status) }]
       : [],
   )
-
-/** A whole deliverable's record (j2_studio.deliverable_record). */
-export interface DeliverableRecord {
-  goal: string
-  method: Array<{ sec: string; name: string; person: PersonKey; done: boolean }>
-  file: string
-  partsDone: number
-  parts: number
-  itemsMet: number
-  items: number
-}
-
-export function mapDeliverableRecord(raw: unknown): DeliverableRecord {
-  const r = isObj(raw) ? raw : {}
-  const out = isObj(r.output) ? r.output : {}
-  const check = isObj(r.check) ? r.check : {}
-  return {
-    goal: str(r.goal),
-    method: list(r.method).flatMap((p) =>
-      isObj(p) && str(p.sec) ? [{ sec: str(p.sec), name: str(p.name), person: isPersonKey(p.person) ? p.person : 'mira', done: typeof p.settled === 'boolean' ? p.settled : p.st === 'done' }] : [],
-    ),
-    file: str(out.file),
-    partsDone: num(check.parts_done),
-    parts: num(check.parts),
-    itemsMet: num(check.items_met),
-    items: num(check.items),
-  }
-}
 
 /* ---------------- reads ---------------- */
 

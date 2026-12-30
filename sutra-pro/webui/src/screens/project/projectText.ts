@@ -2,7 +2,7 @@
  * Pure: strings in, strings out, no DOM. Every label is the owner's: no "node", "lease" or
  * "tier" leaks through. React components render these (escaping is React's job, so these
  * never HTML-escape). */
-import type { AuditRow, NodeMessage, ProjectNode, ProjectRow } from '../../api/project'
+import type { AuditRow, ProjectRow } from '../../api/project'
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -13,18 +13,13 @@ export const clean = (v: unknown): string =>
     .replace(/\s+/g, ' ')
     .trim()
 
-const group = (n: number): string => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')
-
-export const credits = (n: number | null | undefined): string =>
-  Number.isFinite(n) ? group(n as number) + ((n as number) === 1 ? ' credit' : ' credits') : ''
-
 export const sentence = (text: string): string => (text && !/[.!?]$/.test(text) ? text + '.' : text)
 
 const word = <T>(table: Record<string, T>, key: string, fallback: T): T =>
   Object.prototype.hasOwnProperty.call(table, key) ? table[key] : fallback
 export { word }
 
-export const STATUS_WORDS: Record<string, string> = {
+const STATUS_WORDS: Record<string, string> = {
   planning: 'Planning',
   awaiting_approval: 'Waiting for your answer',
   running: 'Working',
@@ -33,21 +28,6 @@ export const STATUS_WORDS: Record<string, string> = {
   done_with_open_items: 'Done, but some steps did not finish',
   stopped: 'Stopped',
   failed: 'Could not finish',
-}
-
-export const STATE_WORDS: Record<string, string> = {
-  planned: 'Waiting its turn',
-  awaiting_approval: 'Waiting for your answer',
-  awaiting_system: 'Waiting for your computer to allow it',
-  ready: 'Ready to start',
-  queued: 'Waiting to start',
-  leased: 'Starting',
-  running: 'Working',
-  handing_off: 'Handing in its work',
-  done: 'Done',
-  failed: 'Did not finish',
-  cancelled: 'Cancelled',
-  expired: 'Ran out of time',
 }
 
 export const ACTIVE = ['leased', 'running', 'handing_off']
@@ -135,6 +115,13 @@ export const ACTION_WORDS: Record<string, string> = {
   'plan.too_big': 'The plan was too big',
 }
 
+/** The moments that changed the project itself. Everything else in its record is how it was made. */
+export const MOMENTS: readonly string[] = [
+  'project.created', 'plan.accepted', 'plan.refused', 'gate.asked', 'system.asked', 'gate.decided', 'approval.denied', 'project.paused', 'project.resumed',
+  'project.stopped', 'project.ended', 'project.decide_for_me', 'node.rework', 'verdict.received', 'review.loop_cap', 'trigger.project_usd',
+  'trigger.project_month', 'trigger.project_wall', 'scope.violation',
+]
+
 const NO_REASON = [
   'tool.pending',
   'tool.logged',
@@ -150,7 +137,7 @@ const NO_REASON = [
   'resume',
 ]
 
-export const OPINION_WORDS: Record<string, string> = {
+const OPINION_WORDS: Record<string, string> = {
   approve: 'approves of the work',
   changes: 'asks for changes',
   reject: 'does not approve of the work',
@@ -172,7 +159,7 @@ const has = (table: Record<string, unknown>, key: string): boolean =>
   Object.prototype.hasOwnProperty.call(table, key)
 
 /** The run's own plumbing (engine/host/handoff.py ENGINE_FILES): never named as the step's output. */
-export const PLUMBING = [
+const PLUMBING = [
   'agent_live.json', 'artifacts.json', 'atoms.json', 'audits.json', 'autofix.json', 'calls.jsonl',
   'changes.json', 'chat.jsonl', 'choices.json', 'conditions.json', 'conflicts.json', 'deliverable.json',
   'events.jsonl', 'goal.json', 'handoff.accepted.json', 'handoff.json', 'inbox.jsonl', 'live.json',
@@ -239,7 +226,7 @@ const names = (list: string[], n: number): string =>
   list.length <= n ? list.join(', ') : list.slice(0, n).join(', ') + ' and ' + (list.length - n) + ' more'
 
 /** What a hand-off says in plain words: that the step handed its work in, and the files it made. */
-export function handoffText(body: Record<string, unknown>): string {
+function handoffText(body: Record<string, unknown>): string {
   const files = (Array.isArray(body.files) ? body.files : [])
     .map((f) => (isObj(f) ? clean(f.path) : ''))
     .filter((f) => f && PLUMBING.indexOf(f) < 0)
@@ -276,48 +263,4 @@ export function verdictPrefix(body: unknown): string {
   if (isObj(body) && typeof body.verdict === 'string' && has(OPINION_WORDS, body.verdict))
     return 'gave its opinion: ' + OPINION_WORDS[body.verdict] + '. '
   return ''
-}
-
-/** The files a hand-off changed in the owner's folder (for the Files / Result tabs). */
-export function changedFiles(messages: NodeMessage[]): string[] {
-  const seen = new Set<string>()
-  const out: string[] = []
-  for (const m of messages) {
-    const body = m.body
-    if (!isObj(body)) continue
-    const changes = Array.isArray(body.changes) ? body.changes : []
-    for (const c of changes) {
-      const path = clean(c)
-      if (path && !seen.has(path)) {
-        seen.add(path)
-        out.push(path)
-      }
-    }
-  }
-  return out
-}
-
-/** "12:04" from an ISO time in the viewer's zone; "" for anything else (project_view.js `clock`). */
-export function clock(iso: unknown): string {
-  const d = typeof iso === 'string' ? new Date(iso) : null
-  return d && !isNaN(d.getTime())
-    ? String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0')
-    : ''
-}
-
-/** What one step used, in the owner's units (project_view.js `usedHtml`); "" before a call. */
-export function usedWords(n: Pick<ProjectNode, 'calls' | 'minutes' | 'usd'>): string {
-  if (!Number.isFinite(n.calls) || (n.calls ?? 0) <= 0) return ''
-  const calls = n.calls as number
-  const parts = [calls + (calls === 1 ? ' call' : ' calls')]
-  if (Number.isFinite(n.minutes)) {
-    const minutes = n.minutes as number
-    parts.push(
-      minutes < 1
-        ? 'under a minute'
-        : (minutes >= 10 ? Math.round(minutes) : minutes) + (minutes === 1 ? ' minute' : ' minutes'),
-    )
-  }
-  parts.push(Number.isFinite(n.usd) ? 'about $' + (n.usd as number).toFixed(2) : 'no price yet')
-  return 'Used: ' + parts.join(', ')
 }

@@ -4,13 +4,15 @@ import type { State } from '../../../components/ui/Mark'
 /** The run as circles: every workflow of the record is one circle, and a circle holds others only where the record says that it does.
  *
  *    run       everything
+ *    team      in a project of several teams (screens/project/projectNest.ts): one step of it, with the workflows of the team that has it
+ *    step      in such a project: a step that is no team's work, like the check of the whole
  *    kind      the workflows of one kind of work (the plan's word for it); only when a level would hold more than CROWD circles
  *    split     what the planner cut one workflow into; the piece that kept the name joins the others. A piece that was cut again is a circle in it
  *    versions  a workflow with the ones that later took its place or fixed its work; the newest one speaks for it
  *    flow      one workflow
  *
  *  Nothing here draws. The map, the plan and the headline of a run all count with this one tree, so they cannot say different things. */
-export type NestKind = 'run' | 'kind' | 'split' | 'versions' | 'flow'
+export type NestKind = 'run' | 'team' | 'step' | 'kind' | 'split' | 'versions' | 'flow'
 
 export interface NestNode {
   id: string
@@ -26,6 +28,8 @@ export interface NestNode {
   /** The workflows inside that still count (one that was replaced does not), and how many of them are built. A workflow counts itself. */
   total: number
   done: number
+  /** What it says of itself in a few words, when no workflow can say it: a team that waits for another one, a check of the whole. */
+  says?: string
 }
 
 export interface Nest {
@@ -46,7 +50,8 @@ export interface Now {
 /** More circles than this on one level cannot carry their names at the size of a laptop. */
 export const CROWD = 40
 
-export const tagOf = (id: string): string => id.replace(/^W-/, 'W')
+/** "W-4" as a person writes it. In a project of several teams the id has the team in front, which the tag leaves out. */
+export const tagOf = (id: string): string => id.replace(/^(?:.*\/)?W-/, 'W')
 
 /** A later workflow took its place: it is kept in the picture, and counts no more. */
 const replaced = (w: MapWorkflow): boolean => w.later !== '' || w.status === 'superseded'
@@ -197,6 +202,8 @@ export function pathTo(node: NestNode): NestNode[] {
 }
 /** The circle `id` names, or `at` when the tree has none of that name. */
 export const enter = (nest: Nest, at: NestNode, id: string): NestNode => nest.byId.get(id) ?? at
+/** The team that a circle lies in, or is; null in a run, which has one team. */
+export const teamOf = (node: NestNode): NestNode | null => pathTo(node).find((n) => n.kind === 'team') ?? null
 /** One step out. The whole run stays the whole run. */
 export const leave = (at: NestNode): NestNode => at.parent ?? at
 

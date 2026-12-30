@@ -8,7 +8,7 @@ import { GroupHead } from '../../../components/ui/lists'
 import { testsLine } from '../../../api/teamDocs'
 import { fileKind } from '../../../lib/files'
 import { filesOf, isFolder } from './fileTree'
-import type { Folder, TreeFile } from './fileTree'
+import type { FileTree, Folder, TreeFile } from './fileTree'
 import type { RunFiles } from './useRunFiles'
 
 /** What the list can open besides the files of the run. */
@@ -19,8 +19,24 @@ export const YOURS = ':you/'
 const PAPERS = 'papers', RECORDS = 'records'
 const signOf = (path: string): IconName => (fileKind(path) === 'image' ? 'image' : 'file')
 
-/** The files of a run in groups: what the team made, part by part, the plan on paper, what the run wrote down, and what came from you. */
-export function FileList({ files: { tree, yours, tests, questions }, open, onOpen }: { files: RunFiles; open: string; onOpen: (file: string) => void }): ReactElement {
+/** What the list shows: the files, and what else can be opened from it. `open` is the name an entry has in the address. */
+export interface Listed {
+  tree: FileTree
+  yours: Array<{ open: string; name: string; used: boolean }>
+  about: Array<{ open: string; name: string; sign: IconName; end: ReactNode }>
+}
+export const listOf = ({ tree, yours, tests, questions }: RunFiles): Listed => ({
+  tree,
+  yours: yours.map((f) => ({ open: YOURS + f.id, name: f.name, used: f.enabled })),
+  about: [
+    ...(tests ? [{ open: TESTS, name: 'Tests', sign: 'check' as const, end: testsLine(tests) }] : []),
+    ...(questions.length > 0 ? [{ open: QUESTIONS, name: 'Asked in the team', sign: 'msg' as const, end: questions.length }] : []),
+  ],
+})
+
+/** The files of a run in groups: what the team made, part by part, the plan on paper, what the run wrote down, and what came from you. `by`: the head
+ *  over the first group. `at`: a folder that is open from the start. */
+export function FileList({ files: { tree, yours, about }, open, onOpen, by = 'Made by the team', at = '' }: { files: Listed; open: string; onOpen: (file: string) => void; by?: string; at?: string }): ReactElement {
   const [find, setFind] = useState('')
   const [turned, setTurned] = useState<ReadonlySet<string>>(new Set())
   const word = find.trim().toLowerCase()
@@ -31,7 +47,7 @@ export function FileList({ files: { tree, yours, tests, questions }, open, onOpe
   const papers = tree.papers.filter(fits)
 
   // the folder of the open file is open from the start; a press turns it
-  const isOpen = (f: Folder): boolean => word !== '' || f.files.some((x) => x.path === open) !== turned.has(f.id)
+  const isOpen = (f: Folder): boolean => word !== '' || (f.id === at || f.files.some((x) => x.path === open)) !== turned.has(f.id)
   const turn = (id: string): void =>
     setTurned((was) => {
       const now = new Set(was)
@@ -39,7 +55,7 @@ export function FileList({ files: { tree, yours, tests, questions }, open, onOpe
       return now
     })
   const row = (f: TreeFile, sign?: IconName): ReactElement => (
-    <Row key={f.path} name={f.name} title={f.path} sign={sign} on={f.path === open} onOpen={() => onOpen(f.path)}>
+    <Row key={f.path} name={f.name} title={f.title ?? f.path} sign={sign} on={f.path === open} onOpen={() => onOpen(f.path)}>
       {f.yours && <Tag>yours</Tag>}
       {f.by?.state === 'live' && <Mark state="live" size={14} />}
       {f.by && <span title={f.by.name}>{f.by.tag}</span>}
@@ -65,7 +81,7 @@ export function FileList({ files: { tree, yours, tests, questions }, open, onOpe
     <nav className="rf-list" aria-label="Files">
       <FindBox label="Find a file" value={find} onChange={setFind} />
       <div className="rf-groups">
-        <GroupHead n={made.length}>Made by the team</GroupHead>
+        <GroupHead n={made.length}>{by}</GroupHead>
         {tree.made.map((x) => (isFolder(x) ? folder(x) : fits(x) && row(x, parts ? undefined : signOf(x.path))))}
         {made.length === 0 && <p className="rf-none">{word ? 'No file fits.' : 'Nothing yet.'}</p>}
         {parts && folder({ id: PAPERS, name: 'Plan papers', files: tree.papers })}
@@ -79,25 +95,20 @@ export function FileList({ files: { tree, yours, tests, questions }, open, onOpe
           <>
             <GroupHead n={mine.length}>From you</GroupHead>
             {mine.map((f) => (
-              <Row key={f.id} name={f.name} sign={signOf(f.name)} on={open === YOURS + f.id} onOpen={() => onOpen(YOURS + f.id)}>
-                {!f.enabled && 'not used'}
+              <Row key={f.open} name={f.name} sign={signOf(f.name)} on={open === f.open} onOpen={() => onOpen(f.open)}>
+                {!f.used && 'not used'}
               </Row>
             ))}
           </>
         )}
-        {word === '' && (tests || questions.length > 0 || tree.records.length > 0) && (
+        {word === '' && (about.length > 0 || tree.records.length > 0) && (
           <>
             <GroupHead>About the work</GroupHead>
-            {tests && (
-              <Row name="Tests" sign="check" on={open === TESTS} onOpen={() => onOpen(TESTS)}>
-                {testsLine(tests)}
+            {about.map((a) => (
+              <Row key={a.open} name={a.name} sign={a.sign} on={open === a.open} onOpen={() => onOpen(a.open)}>
+                {a.end}
               </Row>
-            )}
-            {questions.length > 0 && (
-              <Row name="Asked in the team" sign="msg" on={open === QUESTIONS} onOpen={() => onOpen(QUESTIONS)}>
-                {questions.length}
-              </Row>
-            )}
+            ))}
           </>
         )}
         {folder({ id: RECORDS, name: 'Records of the run', files: tree.records })}

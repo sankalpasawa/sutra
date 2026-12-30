@@ -27,20 +27,22 @@ export interface RunFiles {
   questions: BoardQuestion[]
 }
 
-/** Everything that the Files tab lists. It is read when the tab opens and whenever the run moves on. A read beside the list of files that fails leaves
- *  its own rows out and nothing else. */
+/** Everything that the Files tab lists of one run, as the server gives it. A read beside the list of files that fails leaves its own rows out and nothing else. */
+export async function readRunFiles(deptId: string, run: string | undefined): Promise<Omit<RunFiles, 'tree'>> {
+  const [list, groups, receipts, questions, yours] = await Promise.all([
+    fetchFileList(deptId, run),
+    fetchGroups(deptId, run).catch(() => null),
+    fetchReceipts(deptId, run),
+    fetchBoard(deptId, run).catch(() => []),
+    fetchFiles(deptId).catch(() => null),
+  ])
+  return { list, docs: groups?.docs ?? [], tests: receipts && testsOf(receipts), questions, yours: yours?.files ?? [] }
+}
+
+/** The files of the run of this page. They are read when the tab opens and whenever the run moves on. */
 export function useRunFiles(): { files: RunFiles | null; failed: boolean; again: () => void } {
   const { deptId, run, state, nest } = useRun()
-  const { read, again } = useRead(async () => {
-    const [list, groups, receipts, questions, yours] = await Promise.all([
-      fetchFileList(deptId, run),
-      fetchGroups(deptId, run).catch(() => null),
-      fetchReceipts(deptId, run),
-      fetchBoard(deptId, run).catch(() => []),
-      fetchFiles(deptId).catch(() => null),
-    ])
-    return { list, docs: groups?.docs ?? [], tests: receipts && testsOf(receipts), questions, yours: yours?.files ?? [] }
-  }, `${deptId}|${run ?? ''}|${stampOf(state)}`)
+  const { read, again } = useRead(() => readRunFiles(deptId, run), `${deptId}|${run ?? ''}|${stampOf(state)}`)
   const files = useMemo(() => (read.status === 'ready' ? { ...read.data, tree: fileTree(nest, read.data.list, state) } : null), [read, nest, state])
   return { files, failed: read.status === 'failed', again }
 }

@@ -1,9 +1,11 @@
 import { createContext, useContext } from 'react'
+import type { ReactNode } from 'react'
 import type { DraftSeed } from '../../components/chat/Composer'
 import type { DepartmentWire } from '../../api/orgTeams'
 import type { RunMap } from '../../api/runMap'
 import type { ArtifactList, ChatRow, TeamState } from '../../api/teamRun'
 import type { Nest } from './map/nest'
+import type { RunEvent } from './run/events'
 import type { Hand } from './run/hands'
 import type { Standing } from './run/standing'
 import type { TeamAskList } from './useTeamAsks'
@@ -61,6 +63,14 @@ export interface Run {
   reload: () => void
   /** Call it when the run was told to go on (after "Go on", or an answer): its last state stays on the page until it works again. */
   expect: () => void
+  /** Only in a project of several teams: the team whose run this is, for a sentence that names one of its workflows. */
+  team?: string
+  /** Only there: the box that chooses whose run a panel shows. */
+  chooser?: ReactNode
+  /** Only for the project as a whole: what happened in all of its teams, the newest first. */
+  events?: RunEvent[]
+  /** Only for the project as a whole: how long its teams worked, in seconds. */
+  worked?: number | null
 }
 
 export const RunContext = createContext<Run | null>(null)

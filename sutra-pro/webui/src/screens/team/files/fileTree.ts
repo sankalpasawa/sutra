@@ -8,6 +8,8 @@ import type { Hand } from '../run/hands'
 export interface TreeFile {
   path: string
   name: string
+  /** What a pointer reads over the name, when it is not the path. */
+  title?: string
   /** The workflow that wrote it last; null for a file that no workflow of the record names. */
   by: NestNode | null
   /** You changed it in the project folder after the team saved it. */

@@ -1,10 +1,11 @@
-/** The two "Save as a recipe" PRESSES, each from the screen the owner presses it on.
+/** The "Save as a recipe" PRESS on finished work, from the screen the owner presses it on. The same press in a project's menu is in
+ *  project-controls.test.tsx.
  *
  *  save-project-as-recipe.test.tsx calls the api function itself and then hands the draft to the
  *  Recipes screen by hand, so reverting either button left it green. These tests press the real
  *  control and follow the draft all the way into the editor:
  *
- *    screens/project/ProjectHeader.tsx:136-147   "Save as a recipe" on a finished project
+ *    screens/project/ProjectMenu.tsx             "Save as a recipe" on a finished project
  *    screens/attention/DonePane.tsx              "Save as a recipe" on finished work
  *
  *  Both go to POST /api/projects/{id}/save-as-recipe {} (sutra_app/orchestrator/api/recipes.py:156-159,
@@ -22,9 +23,7 @@ vi.mock('../api/events', () => ({ subscribeEvents: () => vi.fn() }))
 
 import { saveAsRecipe as fromRecipes } from '../api/recipes'
 import { AttentionScreen } from '../screens/AttentionScreen'
-import { ProjectHeader } from '../screens/project/ProjectHeader'
 import { RecipesScreen } from '../screens/RecipesScreen'
-import type { ProjectSnapshot } from '../api/project'
 
 const PROJECT = 'prj_9f8e7d6c5b4a'
 
@@ -56,20 +55,6 @@ const FINISHED = {
   retry: false,
   project_id: PROJECT,
 }
-
-const snapshot = (): ProjectSnapshot => ({
-  project: { id: PROJECT, title: 'Close the books', status: 'done' },
-  nodes: [],
-  edges: [],
-  caps: {},
-  spend: { usd: 1.25, calls: 3 },
-  approvals: [],
-  cards: [],
-  system_cards: [],
-  questions: [],
-  request: 'Close the books for March',
-  last_message_seq: 0,
-})
 
 interface Call {
   method: string
@@ -124,35 +109,6 @@ async function expectPrefilledEditor(): Promise<void> {
   expect(screen.getAllByRole('textbox', { name: /^Step \d+$/ }).map((x) => (x as HTMLInputElement).value)).toEqual(['Gather the numbers', 'Write the summary', 'Send it to the board'])
   expect(screen.getByLabelText('The result must be like this')).toHaveValue('One page, no jargon')
 }
-
-describe('"Save as a recipe" on a finished project (ProjectHeader)', () => {
-  it('POSTs /api/projects/{id}/save-as-recipe {} and opens the editor on the draft', async () => {
-    withRecipes(<ProjectHeader snapshot={snapshot()} reload={vi.fn()} />, `/project/${PROJECT}`)
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Save as a recipe' }))
-
-    await waitFor(() => expect(callTo('POST', `/api/projects/${PROJECT}/save-as-recipe`)).toBeTruthy())
-    expect(callTo('POST', `/api/projects/${PROJECT}/save-as-recipe`)).toMatchObject({ body: {}, token: expect.any(String) })
-    await expectPrefilledEditor()
-  })
-
-  it('is the only write the press makes: nothing is saved and no run is started', async () => {
-    withRecipes(<ProjectHeader snapshot={snapshot()} reload={vi.fn()} />, `/project/${PROJECT}`)
-    fireEvent.click(await screen.findByRole('button', { name: 'Save as a recipe' }))
-    await expectPrefilledEditor()
-
-    expect(calls.filter((c) => c.method !== 'GET').map((c) => `${c.method} ${c.url}`)).toEqual([`POST /api/projects/${PROJECT}/save-as-recipe`])
-  })
-
-  it('is not offered while the project is still running', async () => {
-    const live = snapshot()
-    live.project.status = 'running'
-    withRecipes(<ProjectHeader snapshot={live} reload={vi.fn()} />, `/project/${PROJECT}`)
-
-    expect(await screen.findByRole('button', { name: 'Stop everything' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Save as a recipe' })).toBeNull()
-  })
-})
 
 describe('saveAsRecipe reads the one shape the route answers', () => {
   it('reads the draft the route really answers: a six-part body, not a string', async () => {

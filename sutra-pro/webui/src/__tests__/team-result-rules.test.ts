@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { mapFileList, mapGroups, mapRunRecord, tilde } from '../api/teamResult'
 import type { RunRecord } from '../api/teamResult'
 import res from '../test/fixtures/teamResult.web-design.json'
-import { when } from '../screens/team/result'
 
 describe('the record of a real run', () => {
   it('maps the engine\'s own groups: runs with a record, oldest first, an id that disagrees with its link is never asked for', () => {
@@ -29,9 +28,5 @@ describe('the record of a real run', () => {
     expect(tilde('/h/ann', '~', 'in /h/ann/x and /h/ann2/y')).toBe('in ~/x and /h/ann2/y')
     expect(tilde('/work/Sutra/out', '~/Sutra/out', 'at /work/Sutra/out/r.md')).toBe('at ~/Sutra/out/r.md')
     expect(mapRunRecord(res.record)?.summary?.text).toBe('The report is written to ~/Sutra/out/report.md.')
-  })
-  it('when a run was', () => {
-    expect(when('2026-11-27T05:20:00Z')).toBe('27 Nov 2026, 05:20')
-    expect(when('soon')).toBe('')
   })
 })

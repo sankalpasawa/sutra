@@ -4,10 +4,10 @@ import { Button } from '../../../components/ui/Button'
 import { Icon } from '../../../components/ui/Icon'
 import { Mark } from '../../../components/ui/Mark'
 import type { Hand } from '../run/hands'
-import { several, standsNow } from '../side/words'
+import { capital, several, standsNow } from '../side/words'
 import { Diamond } from './MarksKey'
 import type { NestNode, Through } from './nest'
-import { count, filesLine, fullName, noteOf } from './words'
+import { count, filesLine, fullName, noteOf, teamsIn } from './words'
 
 /** Rows that stand open; the others come with "and 14 more". */
 const ROWS = 8
@@ -87,7 +87,7 @@ export function RunCard({ node, through, hands, live, ended, folded, now, filesA
     if (whole) return <Card label={node.name} folded={folded} sign={<Sign icon="box" />} title={title} sub={live ? 'No workflow yet' : 'It ended before a workflow was planned'} />
     const waits = (flow?.reads ?? []).map((id) => through.from.find((f) => f.by.id === id)?.by).filter((n): n is NestNode => n !== undefined && n.state !== 'done' && n.state !== 'off')
     return (
-      <Card label={fullName(node)} folded={folded} title={title} sub={standsNow(node, flow ? hands.get(flow.id) : undefined, waits, now)} sign={<span className="k-avx"><Mark state={node.state} /></span>}>
+      <Card label={fullName(node)} folded={folded} title={title} sub={node.says !== undefined ? `${capital(node.says)}.` : standsNow(node, flow ? hands.get(flow.id) : undefined, waits, now)} sign={<span className="k-avx"><Mark state={node.state} /></span>}>
         {flow?.purpose && <p className="rm-for">{flow.purpose}</p>}
         {node.state === 'ask' && (
           <Button small onClick={onAnswer}>
@@ -106,9 +106,10 @@ export function RunCard({ node, through, hands, live, ended, folded, now, filesA
     )
   }
   const versions = node.kind === 'versions', rows = all ? node.kids : node.kids.slice(0, node.kids.length <= ROWS + 1 ? ROWS + 1 : ROWS), left = node.kids.length - rows.length
-  const sub = whole ? several(node.kids.length, 'part') : versions ? several(node.kids.length, 'version') : `${count(node.done)} of ${count(node.total)} built`
+  const teams = teamsIn(node)
+  const sub = teams ? several(teams, 'team') : whole ? several(node.kids.length, 'part') : versions ? several(node.kids.length, 'version') : `${count(node.done)} of ${count(node.total)} built`
   return (
-    <Card label={`${fullName(node)}, part by part`} folded={folded} sign={<Sign icon={whole ? 'box' : 'nest'} />} title={title} sub={sub}>
+    <Card label={`${fullName(node)}, part by part`} folded={folded} sign={<Sign icon={teams ? 'users' : whole ? 'box' : 'nest'} />} title={title} sub={sub}>
       <ul className="rm-rows" onPointerLeave={() => onLight('')}>
         {rows.map((k) => (
           <li key={k.id}>
@@ -118,7 +119,7 @@ export function RunCard({ node, through, hands, live, ended, folded, now, filesA
                 {k.tag && <span className="k-wt">{k.tag} </span>}
                 {k.name}
               </span>
-              <span className={`e ${k.kids.length === 0 && (k.state === 'ask' || k.state === 'bad') ? `is-${k.state}` : ''}`}>{noteOf(k, hands)}</span>
+              <span className={`e ${(k.kids.length === 0 || k.kind === 'team') && (k.state === 'ask' || k.state === 'bad') ? `is-${k.state}` : ''}`}>{noteOf(k, hands)}</span>
             </button>
           </li>
         ))}
@@ -144,7 +145,7 @@ export function RunCard({ node, through, hands, live, ended, folded, now, filesA
   )
 }
 
-const Sign = ({ icon }: { icon: 'box' | 'nest' }): ReactElement => (
+const Sign = ({ icon }: { icon: 'box' | 'nest' | 'users' }): ReactElement => (
   <span className="k-avx" aria-hidden="true">
     <Icon name={icon} size={14} />
   </span>

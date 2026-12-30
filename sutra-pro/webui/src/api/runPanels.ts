@@ -4,8 +4,7 @@
  *
  *  They read and change nothing. */
 import { api, ApiError } from './client'
-import { deptOf } from './project'
-import type { ProjectRow } from './project'
+import { fetchStanding } from './org'
 
 const enc = encodeURIComponent
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -52,7 +51,8 @@ const named = (v: unknown): string => (isObj(v) ? str(v.name) : str(v))
 function templateOf(how: Record<string, unknown>): UsedTemplate | null {
   const lib = isObj(how.library) ? how.library : null
   if (lib && (str(lib.template) || str(lib.reason))) return { name: str(lib.template), version: typeof lib.version === 'number' ? lib.version : null, action: str(lib.action), reason: str(lib.reason) }
-  return named(how.template) ? { name: named(how.template), version: null, action: '', reason: '' } : null
+  // a plan that wanted no template writes "none"
+  return named(how.template) && named(how.template) !== 'none' ? { name: named(how.template), version: null, action: '', reason: '' } : null
 }
 
 export function mapFlow(raw: unknown): FlowDetail | null {
@@ -112,11 +112,8 @@ export async function taskOfRun(dept: string, run: string): Promise<string | nul
   return isObj(ref) && str(ref.task_id) ? str(ref.task_id) : null
 }
 
-/** The newest project whose steps run in this team: what a recipe is made from. Null for a team that was asked in its own chat. */
-export async function planOf(dept: string): Promise<string | null> {
-  const rows = await api.get<ProjectRow[]>('/api/projects')
-  return (Array.isArray(rows) ? rows : []).find((r) => deptOf({ caps: r.caps ?? {} }) === dept)?.id ?? null
-}
+/** The project of several teams that this team is part of: what a recipe is made from. Null for a team that was asked in its own chat. */
+export const planOf = async (dept: string): Promise<string | null> => (await fetchStanding()).get(dept)?.project?.id ?? null
 
 /** An earlier run of the project, newest first. `status` is the engine's own word for how it ended, '' when its task is gone. */
 export interface EarlierRun {

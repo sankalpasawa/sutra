@@ -3,6 +3,7 @@ import type { ChatRow, TeamState } from '../../../api/teamRun'
 import { addressed, plainMessage, receiver } from '../../../lib/addressed'
 import { JOB, isJob } from '../../../lib/faces'
 import type { FaceKind } from '../../../lib/faces'
+import type { IconName } from '../../../components/ui/Icon'
 import { decisionOption } from '../../project/decisionOptions'
 import type { Nest, NestNode } from '../map/nest'
 import { flowsIn } from '../map/nest'
@@ -26,10 +27,10 @@ export interface RunEvent {
   /** The team talked among itself: it stands under All activity only. */
   inside: boolean
   /** Neither a person nor you: the run itself. */
-  sign?: 'stop'
+  sign?: IconName
 }
 
-const event = (key: string, at: number, who: FaceKind | '', before: string, more: Partial<RunEvent> = {}): RunEvent => ({ key, at, who, before, flow: null, after: '', note: '', inside: false, ...more })
+export const event = (key: string, at: number, who: FaceKind | '', before: string, more: Partial<RunEvent> = {}): RunEvent => ({ key, at, who, before, flow: null, after: '', note: '', inside: false, ...more })
 const short = (text: string): string => {
   const line = text.replace(/\s+/g, ' ').trim()
   return line.length <= 120 ? line : `${line.slice(0, line.lastIndexOf(' ', 118))}…`
@@ -51,7 +52,14 @@ function stopWords(why: string): string {
   return SIGNED_OUT.test(why) ? 'The run stopped: the account was signed out.' : 'Something went wrong, and the run stopped.'
 }
 
-type Facts = { state: TeamState; chat: readonly ChatRow[]; nest: Nest | null; hands: ReadonlyMap<string, Hand> }
+interface Facts {
+  state: TeamState
+  chat: readonly ChatRow[]
+  nest: Nest | null
+  hands: ReadonlyMap<string, Hand>
+  /** The run is one team's part of a project: its first words came from the project's plan, not from you. */
+  part?: boolean
+}
 
 /** What happened in the run, the newest first: what you wrote and answered, the plan, every workflow that was finished or failed, every check of the whole,
  *  every stop, and what the team wrote. Only what the record holds. */
@@ -62,7 +70,7 @@ export function eventsOf(run: Facts): RunEvent[] {
 }
 
 /** What the rows of the chat tell: yours, those of the functions, and the lines of the engine about failed checks and stops. */
-function written({ state, chat, nest, hands }: Facts): RunEvent[] {
+function written({ state, chat, nest, hands, part }: Facts): RunEvent[] {
   const out: RunEvent[] = []
   const at = dater(state.runId), calls = dated(state)
   let request = '', choices: string[] | null = null, stop: RunEvent | null = null
@@ -71,7 +79,7 @@ function written({ state, chat, nest, hands }: Facts): RunEvent[] {
     if (t === null || !m.text) continue
     const key = `m${m.id}`
     if (m.who === 'user') {
-      if (!request) out.push(event(key, t, '', 'You sent the request.'))
+      if (!request) out.push(...(part ? [] : [event(key, t, '', 'You sent the request.')]))
       else if (m.text === request) out.push(event(key, t, '', 'The run went on with your request.'))
       else out.push(event(key, t, '', choices ? 'You answered:' : 'You wrote:', { after: `“${short(choices?.[Number(NUMBER.exec(m.text)?.[1]) - 1] ?? m.text)}”` }))
       request ||= m.text
@@ -133,17 +141,27 @@ export function lastMoment(state: TeamState, chat: readonly ChatRow[]): number |
   return all.length ? Math.max(...all) : beganAt(state.runId)
 }
 
-/** How long the run was at work (seconds), without the times it stood still: nothing in its record for longer than a pause, and no call open. Null when the record has no times. */
-export function workedSeconds(state: TeamState, chat: readonly ChatRow[], working: boolean, now: number): number | null {
+type Span = [from: number, to: number]
+const joined = (spans: Span[], gap: number): Span[] => {
+  const out: Span[] = []
+  for (const [from, to] of [...spans].sort((a, b) => a[0] - b[0])) {
+    const last = out[out.length - 1]
+    if (last && from - last[1] < gap) last[1] = Math.max(last[1], to)
+    else out.push([from, to])
+  }
+  return out
+}
+
+/** The times at which the run was at work: a time in which nothing stands in its record for longer than a pause, and no call was open, is none. Null when the record has no times. */
+export function workedSpans(state: TeamState, chat: readonly ChatRow[], working: boolean, now: number): Span[] | null {
   const start = beganAt(state.runId)
   if (start === null) return null
-  const at = dater(state.runId)
-  const spans: Array<[number, number]> = [[start, start]]
+  const at = dater(state.runId), said = dater(state.runId)
+  const spans: Span[] = [[start, start]]
   for (const c of state.calls) {
     const end = at(c.t)
-    if (end !== null) spans.push([end - c.seconds, end])
+    if (end !== null) spans.push([Math.max(start, end - c.seconds), end])
   }
-  const said = dater(state.runId)
   for (const m of chat) {
     const t = said(m.t)
     if (t !== null) spans.push([t, t])
@@ -152,13 +170,14 @@ export function workedSeconds(state: TeamState, chat: readonly ChatRow[], workin
     for (const l of state.live) spans.push([l.since, now])
     spans.push([now, now])
   }
-  spans.sort((a, b) => a[0] - b[0])
-  let seconds = 0
-  let end = start
-  for (const [from, to] of spans) {
-    if (from > end && from - end < PAUSE) seconds += from - end
-    if (to > end) seconds += to - Math.max(from, end)
-    end = Math.max(end, to)
-  }
-  return seconds
+  return joined(spans, PAUSE)
+}
+
+/** How long all of these times are together (seconds), what lies over each other counted once. */
+export const secondsOf = (spans: readonly Span[]): number => joined(spans.map(([a, b]) => [a, b]), 0).reduce((sum, [from, to]) => sum + to - from, 0)
+
+/** How long the run was at work (seconds), without the times it stood still. Null when the record has no times. */
+export function workedSeconds(state: TeamState, chat: readonly ChatRow[], working: boolean, now: number): number | null {
+  const spans = workedSpans(state, chat, working, now)
+  return spans && secondsOf(spans)
 }

@@ -6,9 +6,7 @@ export interface Neighbour {
 }
 /** The teams whose steps stand right before and right after the steps of one team in the plan that they share. */
 export function neighbours(plan: ProjectSnapshot, team: string): Neighbour[] {
-  const steps = (plan.caps as { plan?: Array<{ ref?: unknown; dept?: unknown }> } | undefined)?.plan
-  const deptOf = new Map((Array.isArray(steps) ? steps : []).map((s) => [String(s?.ref ?? ''), typeof s?.dept === 'string' ? s.dept : '']))
-  const teamOf = new Map(plan.nodes.map((n) => [n.id, deptOf.get(n.plan_ref ?? '') ?? '']))
+  const teamOf = new Map(plan.nodes.map((n) => [n.id, n.dept_id ?? '']))
   const before = new Set<string>(), after = new Set<string>()
   for (const e of plan.edges) {
     if (e.kind !== 'depends_on') continue

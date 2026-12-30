@@ -6,7 +6,6 @@
  *   toolbar      .tb  .tb-end  .tb-note
  *   control      .ctl  .ctl-sm  .ctl-icon   (+ .lbl inside)
  *   icon         .icon  .ic-lines
- *   badge        .badge-anchor  .badge-dot
  *   cards        .card  .card-foot
  *   text         .trunc  .clamp-2  .clamp-3  .clamp-5  .clamp-8
  */
@@ -87,32 +86,6 @@
 }
 .ic-lines > .icon {
   margin-top: calc((1lh - var(--ic, 16px)) / 2);
-}
-
-/* Badge on an icon corner: anchored to the glyph, never over it. */
-.badge-anchor {
-  position: relative;
-  display: inline-flex;
-}
-.badge-dot {
-  position: absolute;
-  top: 0;
-  right: 0;
-  /* the badge's centre lands just OUTSIDE the glyph's corner (60% of its own box), so it never covers the icon */
-  transform: translate(60%, -60%);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: var(--badge-size);
-  height: var(--badge-size);
-  padding: 0 4px;
-  border-radius: 999px;
-  background: var(--warn);
-  color: var(--bg);
-  box-shadow: 0 0 0 2px var(--badge-ring);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1;
 }
 
 /* Cards: a flex column that may shrink, its footer pinned to the bottom so equal-height cards in one grid row keep their last row on one

@@ -8,9 +8,8 @@ import type { Standing } from './standing'
 const STEPS = ['Your idea', 'Plan', 'Build', 'Check', 'Ready']
 
 /** The one sentence of the page, what backs it, how long and how much so far, and the five steps of a run. Its height never changes, so nothing under it jumps. */
-export function Headline({ standing, words, state, chat, now }: { standing: Standing; words: { h1: string; sub: string } | null; state: TeamState; chat: readonly ChatRow[]; now: number }): ReactElement {
+export function Headline({ standing, words, state, chat, now, worked = workedSeconds(state, chat, standing.kind === 'working', now) }: { standing: Standing; words: { h1: string; sub: string } | null; state: TeamState; chat: readonly ChatRow[]; now: number; worked?: number | null }): ReactElement {
   const { h1, sub } = words ?? standing
-  const worked = workedSeconds(state, chat, standing.kind === 'working', now)
   const usd = state.usd
   return (
     <div className="run-hl">

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { fetchActivity, fetchLibraryUses, fetchMade, fetchStory, madeGroup, mapActivity, mapLibraryUses, mapMade, mapStory } from '../api/agentStory'
+import { fetchActivity, fetchLibraryUses, mapActivity, mapLibraryUses } from '../api/agentStory'
 import { bootServed, routeFetch, type Harness } from '../test/liveHarness'
 
-/* The reads the project page's agent cards, step stories, agent logs and file list draw from. Each fetcher is matched by its EXACT method + URL;
+/* The reads the agents' logs and the Library's part of a run draw from. Each fetcher is matched by its EXACT method + URL;
  * the mappers are pure and keep only what the server sent. Nothing reaches a server. */
 
 let h: Harness | null = null
@@ -19,51 +19,6 @@ function net(table: Parameters<typeof routeFetch>[0]): Harness {
   h = routeFetch(table)
   return h
 }
-
-describe('the run story: GET /api/state', () => {
-  it('maps the chat rows, who works now, the status, the outcome and whether it waits on a question', () => {
-    const s = mapStory({
-      status: 'waiting',
-      outcome: 'Done: ready',
-      paused: { kind: 'question' },
-      run_id: 'j2-1',
-      chat: [
-        { id: 4, who: 'identity', t: '09:00:05', text: 'Which mailbox?', pause: true },
-        { id: 5, who: 'W-3', text: '' },
-        { id: 6, who: 'audit', t: '09:01:00', text: 'Checked W-3' },
-      ],
-      live: { 'W-4': { tool: 'Write', call: 3 }, audit: {} },
-    })
-    expect(s.rows).toEqual([
-      { id: '4', t: '09:00:05', who: 'identity', text: 'Which mailbox?', pause: true },
-      { id: '6', t: '09:01:00', who: 'audit', text: 'Checked W-3', pause: false },
-    ])
-    expect(s.live).toEqual([
-      { key: 'W-4', tool: 'Write' },
-      { key: 'audit', tool: '' },
-    ])
-    expect([s.status, s.outcome, s.paused, s.run]).toEqual(['waiting', 'Done: ready', true, 'j2-1'])
-  })
-
-  it('a missing field is its empty value, never a sample', () => {
-    expect(mapStory(null)).toEqual({ rows: [], live: [], status: '', outcome: '', paused: false, run: '', quietS: null })
-  })
-
-  it('asks the run by its exact URL, with and without a run', async () => {
-    net({ 'GET /api/state?dept=web-design&since=0': { status: 'idle', chat: [] }, 'GET /api/state?dept=web-design&since=0&run=j2-9': { status: 'saved', chat: [] } })
-    expect((await fetchStory('web-design')).status).toBe('idle')
-    expect((await fetchStory('web-design', 'j2-9')).status).toBe('saved')
-  })
-
-  it('a team with no run (404) has an empty story, not an error; any other refusal throws', async () => {
-    net({
-      'GET /api/state?dept=a&since=0': () => new Response(JSON.stringify({ error: 'no such run' }), { status: 404, headers: { 'Content-Type': 'application/json' } }),
-      'GET /api/state?dept=b&since=0': () => new Response(JSON.stringify({ error: 'boom' }), { status: 500, headers: { 'Content-Type': 'application/json' } }),
-    })
-    expect((await fetchStory('a')).rows).toEqual([])
-    await expect(fetchStory('b')).rejects.toBeTruthy()
-  })
-})
 
 describe('what one agent did: GET /api/activity', () => {
   const EVENTS = {
@@ -160,38 +115,5 @@ describe('the library entries a run used: GET /api/run-templates', () => {
   it('asks for the run by its exact URL', async () => {
     net({ 'GET /api/run-templates?dept=web-design&run=j2-1': { decisions: [] } })
     expect(await fetchLibraryUses('web-design', 'j2-1')).toEqual([])
-  })
-})
-
-describe('what the team made: GET /api/artifacts', () => {
-  it('groups by the output type’s form first, then the file’s own extension', () => {
-    expect(madeGroup('document', 'prd.md')).toBe('documents')
-    expect(madeGroup('doc', 'x.docx')).toBe('documents')
-    expect(madeGroup('page', 'site/index.html')).toBe('code')
-    expect(madeGroup('data', 'agent.py')).toBe('code')
-    expect(madeGroup('data', 'digest.csv')).toBe('results')
-    expect(madeGroup('image', 'shot.png')).toBe('results')
-    expect(madeGroup('', 'notes.md')).toBe('documents')
-  })
-
-  it('maps the deliverables with their workflows and version; the records are not what the team made', () => {
-    const made = mapMade({
-      deliverables: [
-        { name: 'Product requirements', label: 'PRD', file: 'prd.md', form: 'document', workflows: ['W-3'], version: 2 },
-        { name: 'Agent', file: 'agent.py', form: 'data', workflows: ['W-6', 'W-7'], version: null },
-        { file: '' },
-      ],
-      records: [{ name: 'Chat', file: 'chat.jsonl', form: 'data' }],
-    })
-    expect(made).toEqual([
-      { name: 'Product requirements', file: 'prd.md', form: 'document', workflows: ['W-3'], version: '2', group: 'documents' },
-      { name: 'Agent', file: 'agent.py', form: 'data', workflows: ['W-6', 'W-7'], version: '', group: 'code' },
-    ])
-  })
-
-  it('asks for the team’s run, and a given run, by exact URLs', async () => {
-    net({ 'GET /api/artifacts?dept=web-design': { deliverables: [] }, 'GET /api/artifacts?dept=web-design&run=j2-1': { deliverables: [] } })
-    expect(await fetchMade('web-design')).toEqual([])
-    expect(await fetchMade('web-design', 'j2-1')).toEqual([])
   })
 })

@@ -131,6 +131,7 @@ function Agent({ who, onClose }: { who: string; onClose: () => void }): ReactEle
   const flows = Object.fromEntries((run.map?.workflows ?? []).map((w) => [w.id, w.name]))
   return (
     <SidePanel label={name} title={name} onClose={onClose} foot={foot}>
+      {isJob(who) && run.chooser}
       <div className="k-row rs-who">
         <Face kind={kind} size={56} move={live ? (kind === 'builder' ? 'type' : 'read') : undefined} state={live ? 'work' : flow?.state === 'ask' ? 'wait' : 'idle'} />
         <div className="k-gr">

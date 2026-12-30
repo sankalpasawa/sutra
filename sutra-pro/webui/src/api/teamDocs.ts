@@ -2,9 +2,6 @@
  *
  *  Every word here is a pure function of rows the engine already writes; nothing is read from a route that does not exist and nothing is
  *  invented. The reads (all GET, no token):
- *    GET /api/record?dept=&art=<name>[&run=]     engine/views.py `record` -> j2_studio.deliverable_record: the parts that made the deliverable
- *                                                 (`method`: who), the audit's items met (`check.items_met` of `check.items`), `check.fixed`
- *                                                 (parts that were fixed) and `output.version`; 404 when the run has no such deliverable
  *    GET /api/artifact?name=receipts.jsonl&dept= the run's check receipts (one JSON object a line, written by code only, j2.py `_receipt`);
  *                                                 a `test-passed` receipt is one test run on a copy of the folder, its `evidence` the command, its
  *                                                 exit and the last line it printed
@@ -12,42 +9,11 @@
  *    GET /api/artifact?name=summary.json&dept=   how the run ended (engine/j2.py `_write_summary`, written by code when the run ends): the Digest tab
  *
  *  A run that recorded none of these shows none of it: the callers draw nothing for a missing answer, never a placeholder. */
-import { api } from './client'
 import { fetchFileText } from './teamResult'
-import { mapDeliverableRecord } from './teamRun'
-import type { DeliverableRecord } from './teamRun'
 
-const enc = encodeURIComponent
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
-
-/* ---------------- the record of one deliverable ---------------- */
-
-/** `deliverable_record` with the two fields a document header needs besides what the drawer shows. */
-export interface DocRecord extends DeliverableRecord {
-  /** How many of its parts were fixed after a check sent them back. */
-  fixed: number
-  /** The version the record names (`output.version`); null when the run keeps none. */
-  version: number | null
-}
-
-export function mapDocRecord(raw: unknown): DocRecord {
-  const r = isObj(raw) ? raw : {}
-  const out = isObj(r.output) ? r.output : {}
-  const check = isObj(r.check) ? r.check : {}
-  return { ...mapDeliverableRecord(raw), fixed: num(check.fixed), version: typeof out.version === 'number' && Number.isFinite(out.version) ? out.version : null }
-}
-
-/** GET /api/record?dept=&art=[&run=]. A run with no such deliverable (404) or a read that fails is `null`: the header then says only what the
- *  file's own row says. */
-export async function fetchDocRecord(dept: string, art: string, run?: string): Promise<DocRecord | null> {
-  try {
-    return mapDocRecord(await api.get<unknown>(`/api/record?dept=${enc(dept)}&art=${enc(art)}${run ? `&run=${enc(run)}` : ''}`))
-  } catch {
-    return null
-  }
-}
 
 /* ---------------- the check receipts ---------------- */
 

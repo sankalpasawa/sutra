@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react'
-import type { KeyboardEvent, ReactElement } from 'react'
+import type { KeyboardEvent, ReactElement, ReactNode } from 'react'
 import { useRun } from '../RunContext'
 import { useWide } from '../run/useWide'
 import { ActivityPanel } from './ActivityPanel'
@@ -9,10 +9,10 @@ import { EarlierPanel } from './EarlierPanel'
 import { WorkflowPanel } from './WorkflowPanel'
 import '../../../styles/run-side.css'
 
-/** The right column of a run: the chat, or one thing in detail in its place. Its cross and Escape bring back what stood there before, the open chat or
- *  its folded strip, and the focus goes back to what opened it. */
-export function RunSide(): ReactElement {
-  const { view, go, ask: say, asked } = useRun()
+/** The frame of the right column: the chat, or one thing in detail in its place. The cross of a detail and Escape bring back what stood there before, the
+ *  open chat or its folded strip, and the focus goes back to what opened it. `children` draws what stands in it. */
+export function SideFrame({ children }: { children: (close: () => void, ask: (text: string) => void) => ReactNode }): ReactElement {
+  const { view, go, ask: say } = useRun()
   const wide = useWide()
   const detail = view.side !== '' && view.side !== 'chat'
 
@@ -52,17 +52,29 @@ export function RunSide(): ReactElement {
 
   return (
     <div className="rs" ref={box} tabIndex={-1} onKeyDown={onKeyDown}>
-      {view.side === 'activity' || view.side === 'decisions' ? (
-        <ActivityPanel onClose={close} onAsk={ask} />
-      ) : view.side === 'earlier' ? (
-        <EarlierPanel onClose={close} />
-      ) : view.side === 'workflow' ? (
-        <WorkflowPanel onClose={close} onAsk={ask} />
-      ) : view.side === 'agent' ? (
-        <AgentPanel onClose={close} />
-      ) : (
-        <ChatSide seed={asked} folded={view.side === ''} onFold={(folded) => go({ side: folded ? '' : 'chat', of: '' })} />
-      )}
+      {children(close, ask)}
     </div>
+  )
+}
+
+/** The right column of a run. */
+export function RunSide(): ReactElement {
+  const { view, go, asked } = useRun()
+  return (
+    <SideFrame>
+      {(close, ask) =>
+        view.side === 'activity' || view.side === 'decisions' ? (
+          <ActivityPanel onClose={close} onAsk={ask} />
+        ) : view.side === 'earlier' ? (
+          <EarlierPanel onClose={close} />
+        ) : view.side === 'workflow' ? (
+          <WorkflowPanel onClose={close} onAsk={ask} />
+        ) : view.side === 'agent' ? (
+          <AgentPanel onClose={close} />
+        ) : (
+          <ChatSide seed={asked} folded={view.side === ''} onFold={(folded) => go({ side: folded ? '' : 'chat', of: '' })} />
+        )
+      }
+    </SideFrame>
   )
 }

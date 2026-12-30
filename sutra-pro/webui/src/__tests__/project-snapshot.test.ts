@@ -2,8 +2,7 @@ import {
   answerApproval,
   answerStepQuestion,
   decidedList,
-  deptOf,
-  depths,
+  deptsOf,
   fetchProjectAudit,
   fetchProjectMessages,
   fetchProjectSnapshot,
@@ -14,7 +13,6 @@ import {
   systemCheck,
   systemSkip,
   type AuditRow,
-  type ProjectEdge,
 } from '../api/project'
 
 /* The api module goes through the shared client, which calls the global fetch — so every read and
@@ -97,23 +95,6 @@ describe('pure selectors', () => {
     expect(nodeName(undefined)).toBe('A step')
   })
 
-  it('depths places each node one past its deepest predecessor; both edge kinds count', () => {
-    const nodes = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
-    const edges: ProjectEdge[] = [
-      { from: 'a', to: 'b', kind: 'depends_on' },
-      { from: 'b', to: 'c', kind: 'conflict' },
-    ]
-    expect(depths(nodes, edges)).toEqual({ a: 0, b: 1, c: 2 })
-  })
-
-  it('depths does not loop on a cycle', () => {
-    const edges: ProjectEdge[] = [
-      { from: 'a', to: 'b', kind: 'depends_on' },
-      { from: 'b', to: 'a', kind: 'depends_on' },
-    ]
-    expect(() => depths([{ id: 'a' }, { id: 'b' }], edges)).not.toThrow()
-  })
-
   it('decidedList keeps only the rule-answered gate rows, as yes/no + the rule words', () => {
     const audit: AuditRow[] = [
       { seq: 1, at: '2026-11-02T09:00:00Z', action: 'gate.decided', decision: 'allow_once', reason: 'decided_by rule:decide_for_me:tier3: it is a low tier' },
@@ -125,8 +106,7 @@ describe('pure selectors', () => {
     expect(out[0]).toMatchObject({ decision: 'yes', why: 'it is a low tier' })
   })
 
-  it('deptOf reads the first plan step that names a team', () => {
-    expect(deptOf({ caps: { plan: [{ ref: 'a1' }, { ref: 'a2', dept: 'pulse' }] } })).toBe('pulse')
-    expect(deptOf({ caps: {} })).toBeUndefined()
+  it('deptsOf names every team once, in the order of the plan, and nothing for a step without one', () => {
+    expect(deptsOf([{ dept_id: null }, { dept_id: 'words' }, { dept_id: 'look' }, { dept_id: 'words' }, {}])).toEqual(['words', 'look'])
   })
 })

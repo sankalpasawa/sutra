@@ -1,5 +1,6 @@
 import type { TeamState } from '../../../api/teamRun'
 import { JOB, faceOf, isJob } from '../../../lib/faces'
+import { tagOf } from '../map/nest'
 import type { NestNode } from '../map/nest'
 import type { Hand } from '../run/hands'
 
@@ -36,13 +37,13 @@ export function nameOf(key: string, hands: ReadonlyMap<string, Hand>): string {
 }
 
 /** How a workflow stands, in one sentence. `busy`: somebody works on it at this moment, which a failed one
- *  is not always. `faults`: how many of its checks found something, when the record names them. */
-export function standsNow(n: NestNode, hand: Hand | undefined, waitsFor: readonly NestNode[], now: number, busy = false, faults = 0): string {
+ *  is not always. `faults`: how many of its checks found something, when the record names them; else the count of the map. */
+export function standsNow(n: NestNode, hand: Hand | undefined, waitsFor: readonly NestNode[], now: number, busy = false, faults?: number): string {
   const who = hand ? `Builder ${hand.builder}` : 'A builder'
-  const failed = (n.flow?.checks.run ?? 0) - (n.flow?.checks.passed ?? 0)
+  const failed = faults ?? (n.flow?.checks.run ?? 0) - (n.flow?.checks.passed ?? 0)
   switch (n.state) {
     case 'live':
-      if (faults > 0) return `${who} is fixing ${several(faults, 'fault')} now.`
+      if (faults) return `${who} is fixing ${several(faults, 'fault')} now.`
       return hand ? `${who} has been at it for ${lasting(now - hand.from)}.` : 'A builder is at work on it.'
     case 'done':
       return hand?.to ? `${who} built it in ${lasting(hand.seconds)}.` : 'It is built.'
@@ -55,7 +56,7 @@ export function standsNow(n: NestNode, hand: Hand | undefined, waitsFor: readonl
     case 'stop':
       return 'The work on it was stopped. It can go on from there.'
     case 'off':
-      return n.flow?.later ? `${n.flow.later.replace(/^W-/, 'W')} took its place.` : 'It is not needed any more.'
+      return n.flow?.later ? `${tagOf(n.flow.later)} took its place.` : 'It is not needed any more.'
     default:
       return waitsFor.length === 0 ? 'It has not been started.' : `It waits for ${waitsFor.slice(0, 2).map((w) => `${w.tag} ${w.name}`).join(' and ')}${waitsFor.length > 2 ? ` and ${waitsFor.length - 2} more` : ''}.`
   }

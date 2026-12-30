@@ -41,8 +41,7 @@ export type NodeStateWire =
 
 export type NodeRoleWire = 'planner' | 'worker' | 'reviewer'
 
-/** ProjectOut (models.py). `caps` is the frozen cap table (its `plan` lists the steps, each
- *  with the `dept` it runs in). */
+/** ProjectOut (models.py). `caps` is the frozen cap table; the plan in it stays on the server. */
 export interface ProjectRow {
   id: string
   request_id?: string | null
@@ -70,6 +69,9 @@ export interface ProjectNode {
   runtime?: 'inline' | 'engine' | 'light'
   plan_ref?: string
   title?: string
+  /** The team that the step runs in, and that team's run of it. Null for a step without a task, and `run_id` until it has begun. */
+  dept_id?: string | null
+  run_id?: string | null
   calls?: number | null
   usd?: number | null
   minutes?: number | null
@@ -213,6 +215,19 @@ export const fetchProjectMessages = (id: string, after = 0, limit = 200): Promis
  * WIRED, not called against a live server here — the unit tests invoke them with a stubbed
  * fetch (no model quota is ever spent). */
 
+export interface StartRequest {
+  /** The same id twice starts one project. */
+  client_id: string
+  text: string
+  usd_budget?: number
+  failure_policy?: 'stop_branch' | 'stop_all'
+  decide_for_me?: boolean
+  /** The one team that it is planned in; without it the company decides which teams are needed. */
+  team_id?: string
+}
+/** POST /api/projects: a request in your own words, planned by the company as a new project. The answer comes before the plan. */
+export const startProject = (request: StartRequest): Promise<unknown> => api.post('/api/projects', request)
+
 /** POST /api/projects/{id}/pause {resume}. Returns the ProjectOut. */
 export const pauseProject = (id: string, resume: boolean): Promise<ProjectRow> =>
   api.post<ProjectRow>(`/api/projects/${enc(id)}/pause`, { resume })
@@ -263,23 +278,9 @@ export const answerStepQuestion = (
 const isObj = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v)
 
-/** The project's team/dept id: the first plan step that names one (projects.py caps.plan).
- *  Undefined while a new project is still being planned. */
-export function deptOf(snapshot: Pick<ProjectSnapshot, 'caps'>): string | undefined {
-  return deptsOf(snapshot)[0]
-}
-
-/** Every team the plan's steps run in, each once, in the order the plan first names them (projects.py caps.plan). Empty while a new project is
- *  still being planned. */
-export function deptsOf(snapshot: Pick<ProjectSnapshot, 'caps'>): string[] {
-  const caps = snapshot.caps as { plan?: Array<{ dept?: unknown }> } | undefined
-  const plan = Array.isArray(caps?.plan) ? caps!.plan : []
-  const found: string[] = []
-  for (const step of plan) {
-    const dept = isObj(step) ? step.dept : undefined
-    if (typeof dept === 'string' && dept && !found.includes(dept)) found.push(dept)
-  }
-  return found
+/** Every team that the steps of a project run in, each once, in the order of the plan. Empty while the project is still being planned. */
+export function deptsOf(nodes: ReadonlyArray<Pick<ProjectNode, 'dept_id'>>): string[] {
+  return [...new Set(nodes.flatMap((n) => (n.dept_id ? [n.dept_id] : [])))]
 }
 
 /** A step's name in the owner's words (project_store.js `nodeName`): its title, else "Step
@@ -295,31 +296,6 @@ export function nodeName(node: Partial<ProjectNode> | undefined): string {
       : ''
   if (title && title !== ref) return title.length > 70 ? title.slice(0, 69).trimEnd() + '…' : title
   return ref ? 'Step ' + ref : 'A step'
-}
-
-/** The depth of each node: 0 when nothing comes before it, else one more than its deepest
- *  earlier node. Both edge kinds count; a cycle cannot loop (project_store.js `depths`). */
-export function depths(nodes: Array<Pick<ProjectNode, 'id'>>, edges: ProjectEdge[]): Record<string, number> {
-  const ids = nodes.map((n) => n.id)
-  const before: Record<string, string[]> = {}
-  ids.forEach((id) => {
-    before[id] = []
-  })
-  edges.forEach((e) => {
-    if (e && before[e.to] && before[e.from]) before[e.to].push(e.from)
-  })
-  const out: Record<string, number> = {}
-  const walking: Record<string, boolean> = {}
-  const go = (id: string): number => {
-    if (id in out) return out[id]
-    if (walking[id]) return 0
-    walking[id] = true
-    out[id] = before[id].length ? 1 + Math.max(...before[id].map(go)) : 0
-    walking[id] = false
-    return out[id]
-  }
-  ids.forEach(go)
-  return out
 }
 
 /** The start of the reason of an audit row the rule table answered (gatekeeper.DECIDE_FOR_ME). */

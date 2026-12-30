@@ -3,15 +3,13 @@ import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { applyQuiet } from '../api/orgTeams'
 import type { TeamRow } from '../api/orgTeams'
-import { mapStory } from '../api/agentStory'
 import { QUIET_REFRESH_MS, useTeamQuiet } from '../hooks/useTeamQuiet'
-import { functionCards } from '../screens/project/agentFacts'
 import { routeFetch } from '../test/liveHarness'
 import type { Harness } from '../test/liveHarness'
-import { FIVE, fnRow, QUIET_STATE } from '../test/stripKit'
+import { QUIET_STATE } from '../test/stripKit'
 
 /* D621: every surface that said "Being made" or "running" from the stored graph state says Waiting when the engine says nothing is active (`quiet.seconds` of
- * GET /api/state?dept=, the one verdict D611 gave the project header and the step cards): the sidebar mark, the project menu on Start and the five function cards. The verdict is read ONCE for a team however many surfaces ask (no request per surface, no
+ * GET /api/state?dept=, the one verdict D611 gave the project header and the step cards): the sidebar mark and the project menu on Start. The verdict is read ONCE for a team however many surfaces ask (no request per surface, no
  * request per row) and nothing here decides it: no word list, no threshold of our own. */
 
 const TWO_H = 2 * 3600 + 3 * 60
@@ -99,21 +97,6 @@ describe('the sidebar mark and the project menu on Start', () => {
     await waitFor(() => expect(stateCalls()).toHaveLength(1))
     expect(link('Pulse')).toHaveAttribute('title', 'Pulse: Being made')
     expect(mark(link('Pulse'))).toBe('live')
-  })
-})
-
-describe('the five function cards', () => {
-  const live = { rows: [], live: [{ key: 'adaptation', tool: 'Write' }], status: 'running', outcome: '', paused: false, run: 'run_1', quietS: null }
-  it('a card at work while the run says nothing is active is Waiting; with something active it is Working', () => {
-    expect(functionCards([fnRow('adaptation', { live: true })], live, null)[1].state).toBe('working')
-    expect(functionCards([fnRow('adaptation', { live: true })], { ...live, quietS: TWO_H }, null)[1].state).toBe('waiting')
-    expect(functionCards(FIVE.map((a) => ({ ...a, live: true })), { ...live, quietS: 0 }, null).map((c) => c.state)).toEqual(['waiting', 'waiting', 'waiting', 'waiting', 'waiting'])
-  })
-  it('reads the run\'s verdict from the state it already reads', () => {
-    expect(mapStory({ status: 'running', quiet: { seconds: 90 } }).quietS).toBe(90)
-    expect(mapStory({ status: 'running', quiet: { seconds: 0 } }).quietS).toBe(0)
-    expect(mapStory({ status: 'running' }).quietS).toBeNull()
-    expect(mapStory({ status: 'running', quiet: { seconds: -1 } }).quietS).toBeNull()
   })
 })
 

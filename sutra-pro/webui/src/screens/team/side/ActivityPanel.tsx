@@ -14,6 +14,7 @@ import type { FaceKind } from '../../../lib/faces'
 import { clock, day } from '../../../lib/when'
 import { useRun } from '../RunContext'
 import type { NestNode } from '../map/nest'
+import { FlowName } from '../run/FlowName'
 import { EventWords, toolIcon } from '../run/Strip'
 import { eventsOf } from '../run/events'
 import type { RunEvent } from '../run/events'
@@ -57,11 +58,11 @@ export function ActivityPanel({ onClose, onAsk }: { onClose: () => void; onAsk: 
   )
 }
 
-function Everything(): ReactElement {
+export function Everything(): ReactElement {
   const run = useRun()
   const { state, chat, nest, hands, go } = run
   const [shown, setShown] = useState(PAGE)
-  const events = useMemo(() => eventsOf({ state, chat, nest, hands }), [state, chat, nest, hands])
+  const events = useMemo(() => run.events ?? eventsOf({ state, chat, nest, hands }), [run.events, state, chat, nest, hands])
   const open = (n: NestNode): void => go({ side: 'workflow', of: n.id })
   const busy = state.status === 'running' ? state.live : []
   if (events.length === 0 && busy.length === 0) return <p className="k-t13 k-m">Nothing has happened yet.</p>
@@ -75,7 +76,7 @@ function Everything(): ReactElement {
             <Did key={l.key} at={clock(l.since)} icon={l.tool ? toolIcon(l.tool) : 'clock'} note={n ? who : undefined}>
               {n ? (
                 <button type="button" className="k-lk" onClick={() => open(n)}>
-                  <Wf tag={n.tag} name={n.name} />
+                  <FlowName n={n} />
                 </button>
               ) : (
                 `The ${who || 'team'}`
@@ -110,7 +111,7 @@ function Everything(): ReactElement {
 /** The line that "Keep it" writes into what the team remembers. */
 export const memoryLine = (d: Decision): string => [sentence(d.about), sentence(d.text)].filter(Boolean).join(' ')
 
-function Decisions({ rows, onAsk }: { rows: readonly Decision[]; onAsk: (draft: string) => void }): ReactElement {
+export function Decisions({ rows, onAsk }: { rows: readonly Decision[]; onAsk: (draft: string) => void }): ReactElement {
   const { deptId, run, archived, nest, go } = useRun()
   const memory = useRead(() => fetchMemory(deptId), 'memory')
   const [kept, setKept] = useState<ReadonlySet<string>>(new Set())

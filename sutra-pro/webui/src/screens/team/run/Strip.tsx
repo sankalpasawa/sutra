@@ -4,11 +4,11 @@ import { Button } from '../../../components/ui/Button'
 import { Face } from '../../../components/ui/Face'
 import { Icon } from '../../../components/ui/Icon'
 import type { IconName } from '../../../components/ui/Icon'
-import { Wf } from '../../../components/ui/lists'
 import { clock, day } from '../../../lib/when'
 import { useRun } from '../RunContext'
 import { flowsIn } from '../map/nest'
 import type { NestNode, Nest } from '../map/nest'
+import { FlowName } from './FlowName'
 import { eventsOf } from './events'
 import type { RunEvent } from './events'
 
@@ -25,7 +25,7 @@ export function upNext(nest: Nest, n = 2): NestNode[] {
 /** The words of one event, with its workflow as a button. */
 export function EventWords({ e, onOpen }: { e: RunEvent; onOpen?: (flow: NestNode) => void }): ReactElement {
   const f = e.flow
-  const name = f && <Wf tag={f.tag} name={f.name} />
+  const name = f && <FlowName n={f} />
   return (
     <>
       {e.before} {f && (onOpen ? <button type="button" className="k-lk" onClick={() => onOpen(f)}>{name}</button> : name)}
@@ -42,7 +42,7 @@ export function Strip({ live }: { live: boolean }): ReactElement {
   const crew = live && nest ? state.live.map((l) => ({ l, n: nest.byId.get(l.key) ?? null })).filter((x): x is { l: (typeof state.live)[number]; n: NestNode } => x.n !== null) : []
   const more = crew.length > SHOWN ? crew.length - (SHOWN - 1) : 0
   const shown = crew.slice(0, more ? SHOWN - 1 : SHOWN)
-  const events = eventsOf(run).filter((e) => !e.inside).slice(0, SHOWN - shown.length - (more ? 1 : 0))
+  const events = (run.events ?? eventsOf(run)).filter((e) => !e.inside).slice(0, SHOWN - shown.length - (more ? 1 : 0))
   const next = live && nest ? upNext(nest) : []
   const when = events[0] ? day(events[0].at) : ''
   return (
@@ -58,7 +58,7 @@ export function Strip({ live }: { live: boolean }): ReactElement {
         <div key={l.key} className="run-line">
           <Face kind="builder" size={18} state="work" no={hands.get(l.key)?.builder} />
           <button type="button" className="k-lk k-b5 k-ell run-who" onClick={() => open(n)}>
-            <Wf tag={n.tag} name={n.name} />
+            <FlowName n={n} />
           </button>
           <Icon name={l.tool ? toolIcon(l.tool) : 'clock'} size={14} />
           <span className={`k-ell${l.tool ? ' k-shine' : ' k-m'}`}>{l.tool || 'starting'}</span>

@@ -1,8 +1,0 @@
-/* Project screen — interactive states layered on top of project.css:
-   the header chat toggle. */
-
-/* the header "Chat with …" button doubles as the chat toggle */
-.ph-chat.active {
-  background: var(--sel);
-  color: var(--primary);
-}

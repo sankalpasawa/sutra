@@ -9,11 +9,15 @@ import type { NestNode, Through } from './nest'
 export const fileName = (path: string): string => path.split('/').pop() || path
 export const fullName = (n: NestNode): string => [n.tag, n.name].filter(Boolean).join(' ')
 export const count = (n: number): string => n.toLocaleString('en-US')
+/** What the whole holds, in a few words: "19 workflows", and in a project of several teams "4 teams, 19 workflows". */
+export const holds = (root: NestNode): string => [teamsIn(root) ? several(teamsIn(root), 'team') : '', workflows(root.total)].filter(Boolean).join(', ')
+export const teamsIn = (n: NestNode): number => n.kids.filter((k) => k.kind === 'team').length
 export const workflows = (n: number): string => (n === 1 ? '1 workflow' : `${count(n)} workflows`)
 
 /** The state of one workflow in two or three words. Among the versions of one work it says which version it is, unless it needs a look. */
 export function wordOf(n: NestNode, hands: ReadonlyMap<string, Hand>): string {
   const w = n.flow, version = n.parent?.kind === 'versions'
+  if (n.says !== undefined) return n.says
   switch (n.state) {
     case 'live': {
       const no = w && hands.get(w.id)?.builder
@@ -64,7 +68,7 @@ export function circlesOf(root: NestNode, hands: ReadonlyMap<string, Hand>, plan
 /** Its files in one line for the foot of a card, '' when the record has none of it. */
 export function filesLine(n: NestNode, t: Through, ended: boolean): string {
   const files = filesIn(n).length
-  if (n.kind === 'run') return files ? `${count(files)} ${files === 1 ? 'file' : 'files'}${ended ? '' : ' so far'}` : ''
+  if (n.kind === 'run' || n.kind === 'team') return files ? `${count(files)} ${files === 1 ? 'file' : 'files'}${ended ? '' : ' so far'}` : ''
   const from = t.from.length, by = readersOf(t).length
   return [files ? several(files, 'file') : '', from ? `made from ${count(from)}` : '', by ? `read by ${count(by)}` : ''].filter(Boolean).join(', ').replace(/^./, (c) => c.toUpperCase())
 }

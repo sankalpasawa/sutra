@@ -52,24 +52,18 @@ export function teamRoute(id: string, o: TeamRouteOpts = {}): string {
   return `/team/${encodeURIComponent(id)}${query({ file: o.file, of: o.agent || o.of, run: o.run, side: o.agent ? 'agent' : o.side, tab: o.tab })}`
 }
 
-/** The tabs of a plan's page: the work, the Page tab (only when a team of the plan has made a page), the Result, the Files and how it was made. */
-export type ProjectTab = 'work' | 'page' | 'result' | 'files' | 'how'
+/** The views of a project of several teams. Page is there only when one of them has made a page; `result` is what the teams made: the page, else the files. */
+export type ProjectTab = 'map' | 'page' | 'plan' | 'files' | 'result'
 
 export interface ProjectRouteOpts {
   tab?: ProjectTab
-  /** The team whose page the Page tab shows, when the plan has more than one that made a page. */
+  /** The team to look at: its circle, its page, its part of the plan, or its files. */
   team?: string
 }
 
-/** `/project/:prjId` — a multi-team plan (plan ids only), on a tab and, for the Page tab, a team. */
+/** `/project/:prjId` — a multi-team plan (plan ids only), on a tab and, there, at a team. */
 export function projectRoute(prj: string, o: ProjectRouteOpts = {}): string {
   return `/project/${encodeURIComponent(prj)}${query({ tab: o.tab, team: o.team })}`
-}
-
-/** The query of a plan page's address as the page itself writes it when a tab or a team is picked (the path stays where it is): the very string
- *  `projectRoute` ends with. */
-export function projectParams(o: ProjectRouteOpts = {}): URLSearchParams {
-  return new URLSearchParams(query({ tab: o.tab, team: o.team }))
 }
 
 export interface LibraryRouteOpts {
@@ -112,12 +106,14 @@ export function rawRoute(o: { team: string; run?: string | null; fn?: string | n
   return `/raw${query({ fn: o.fn, run: o.run, team: o.team })}`
 }
 
-/** `/team/:deptId/knows`: what every request of a project begins with: its files, its rules, what it remembers. */
-export const knowsRoute = (id: string): string => `/team/${encodeURIComponent(id)}/knows`
+/** `/team/:deptId/knows`: what every request of a project begins with: its files, its rules, what it remembers. `project`: the project of several teams
+ *  that it was opened from, and leads back to. */
+export const knowsRoute = (id: string, project?: string): string => `/team/${encodeURIComponent(id)}/knows${query({ project })}`
 
 /** The views of a run's report. */
 export const REPORT_TABS = ['summary', 'work', 'time', 'agents', 'compare', 'record'] as const
 export type ReportTab = (typeof REPORT_TABS)[number]
+
 /** The report of one run, by its task (`tsk_...`): time, money and faults. `beside` is the run it is compared with. Without a task, all reports. */
 export const reportRoute = (task?: string | null, tab: ReportTab = 'summary', beside?: string): string => `/settings/diagnostics${query({ run: task, tab: tab === 'summary' ? undefined : tab, with: beside })}`
 

@@ -1,90 +1,71 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { ReactElement } from 'react'
-import { actionRefusal, setDecideForMe } from '../../api/teamActions'
-import { fetchArtifacts } from '../../api/teamRun'
-import { MenuShell } from '../team/MenuShell'
-import { CopyFolderItem, DownloadItem, StartOverItem } from '../team/menuItems'
+import { useNavigate } from 'react-router-dom'
+import { saveAsRecipe } from '../../api/recipes'
+import { archiveHref, copyText, fetchFolderPath } from '../../api/teamExports'
+import { Button, IconButton } from '../../components/ui/Button'
+import { Menu } from '../../components/ui/Menu'
+import type { MenuEntry } from '../../components/ui/Menu'
+import { Toast } from '../../components/ui/Toast'
+import { knowsRoute, teamRoute } from '../../lib/routes'
+import { useProject } from './ProjectContext'
+import { ProjectOver } from './ProjectOver'
+import { FINAL } from './projectText'
 
-/** The Decide for me switch as a menu item, bound to the project's `decide_for_me`. The owner's switch is the team's (`POST /api/settings?dept=`:
- *  the same one the team page has): a click shows at once, the engine's answer then wins, and a refusal puts the old value back and says why.
- *  Turning it ON answers the project's open questions at once; turning it OFF applies to what the project asks next only, as the server does. */
-function DecideItem({ dept, value, onNote }: { dept: string | undefined; value: boolean; onNote: (text: string) => void }): ReactElement {
-  const [own, setOwn] = useState<boolean | null>(null)
-  const [busy, setBusy] = useState(false)
-  const shown = own ?? value
-  // a newer state from the project (another tab, the run itself) replaces whatever this click showed
-  useEffect(() => setOwn(null), [value])
+/** The "…" of the bar: everything else that can be done with the project. What belongs to one team (what it knows, its folder, its files) asks which one. */
+export function ProjectMenu(): ReactElement {
+  const { id, name, snapshot, steps, names, teams, whole: { archived, go } } = useProject()
+  const navigate = useNavigate()
+  const [over, setOver] = useState(false)
+  const [note, setNote] = useState('')
+  const own = steps.filter((n) => n.dept_id && n.role !== 'reviewer').map((n) => ({ step: n.id, dept: n.dept_id as string, name: names.get(n.id) as string }))
+  const begun = own.filter((t) => teams.get(t.step)?.state)
+  const ended = FINAL.includes(snapshot.project.status)
 
-  async function flip(): Promise<void> {
-    if (busy || !dept) return
-    const next = !shown
-    setOwn(next)
-    setBusy(true)
-    onNote('')
+  async function copyFolder(dept: string): Promise<void> {
     try {
-      const now = await setDecideForMe(dept, next)
-      setOwn(now)
-      onNote(now ? 'Decide for me is on: Sutra answers the questions it may for you.' : 'Decide for me is off: questions come to you.')
-    } catch (err) {
-      setOwn(null)
-      onNote(actionRefusal('decide', err))
-    } finally {
-      setBusy(false)
+      const path = await fetchFolderPath(dept)
+      if (!path) return setNote('This team has no folder yet.')
+      setNote((await copyText(path)) ? `Copied ${path}` : `It could not be copied. The folder is ${path}`)
+    } catch {
+      setNote('The folder could not be read. Try again.')
     }
   }
-
-  return (
-    <button type="button" role="menuitemcheckbox" aria-checked={shown} className="team-menu-item" disabled={!dept || busy} onClick={() => void flip()}>
-      <span className={`team-menu-switch${shown ? ' on' : ''}`}>
-        <span className="team-switch-track" aria-hidden="true">
-          <i />
-        </span>
-        <span className="lbl">Decide for me</span>
-      </span>
-      {!dept && <small className="team-menu-sub">Available once the plan has a team</small>}
-    </button>
-  )
-}
-
-/** The project header's "..." menu: Decide for me, Download all files (one zip of what the plan's team made), Copy folder path and Start
- *  over (with what it throws away). The last three act on the team the plan runs in; before the plan has one they are not offered. The
- *  count of files is read when the menu opens. */
-export function ProjectMenu({
-  dept,
-  decideForMe,
-  partsDone,
-  onNote,
-  onReset,
-}: {
-  dept: string | undefined
-  decideForMe: boolean
-  /** How many parts of the plan are done: what Start over throws away. */
-  partsDone: number
-  onNote: (text: string) => void
-  /** Start over went through: read the project again. */
-  onReset: () => void
-}): ReactElement {
-  const [files, setFiles] = useState(0)
-  function read(): void {
-    if (!dept) return
-    fetchArtifacts(dept)
-      .then((list) => setFiles(list.deliverables.length + list.records))
-      .catch(() => setFiles(0))
+  async function recipe(): Promise<void> {
+    try {
+      navigate('/recipes', { state: { recipeDraft: await saveAsRecipe(id), recipeDraftFrom: name } })
+    } catch {
+      setNote('The recipe could not be made. Try again.')
+    }
   }
+  /** One entry with a list of the teams in it. */
+  const each = (label: string, icon: 'note' | 'copy' | 'download' | 'users', of: typeof own, item: (t: (typeof own)[number]) => { to: string } | { onPick: () => void }, sub?: string): MenuEntry => ({
+    label, icon, sub, off: of.length ? undefined : 'No team has begun yet', itemsLabel: label, items: of.map((t) => ({ label: t.name, ...item(t) })),
+  })
+
+  const items: Array<MenuEntry | false> = [
+    each('What the teams know', 'note', own, (t) => ({ to: knowsRoute(t.dept, id) }), 'Your files, rules and what they remember'),
+    each('The page of a team', 'users', own, (t) => ({ to: teamRoute(t.dept) })),
+    { label: 'Earlier versions and runs', icon: 'history', off: begun.length ? undefined : 'No team has begun yet', onPick: () => go({ side: 'earlier', of: '' }) },
+    { label: 'All activity', icon: 'pulse', onPick: () => go({ side: 'activity', of: '' }) },
+    '-',
+    each('Copy the path of a folder', 'copy', own, (t) => ({ onPick: () => void copyFolder(t.dept) })),
+    each('Download all files', 'download', begun, (t) => ({ onPick: () => window.location.assign(archiveHref(t.dept, teams.get(t.step)?.run)) })),
+    { label: 'Save as a recipe', icon: 'recipe', off: ended ? undefined : 'When the work is finished', onPick: () => void recipe() },
+    !archived && '-',
+    !archived && { label: 'Start over', icon: 'redo', off: ended ? undefined : 'It is at work. Stop it first.', onPick: () => setOver(true) },
+  ]
   return (
-    <MenuShell onOpen={read}>
-      {(close) => (
-        <>
-          <DecideItem dept={dept} value={decideForMe} onNote={onNote} />
-          {dept && (
-            <>
-              <DownloadItem dept={dept} count={files} onDone={close} />
-              <CopyFolderItem dept={dept} onNote={onNote} onDone={close} />
-              <StartOverItem dept={dept} finished={partsDone} disabled={false} onNote={onNote} onDone={close} onReset={onReset} />
-            </>
-          )}
-        </>
+    <>
+      <Menu label={`${name} options`} width={280} items={items} trigger={(p) => <IconButton icon="more" label={`More for ${name}`} {...p} />} />
+      {over && <ProjectOver onClose={() => setOver(false)} />}
+      {note && (
+        <Toast text={note}>
+          <Button small look="ghost" onClick={() => setNote('')}>
+            Close
+          </Button>
+        </Toast>
       )}
-    </MenuShell>
+    </>
   )
 }

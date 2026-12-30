@@ -12,11 +12,11 @@ import { FilesFar, FilesNear } from './FilesView'
 import { TOP, frameOf } from './frame'
 import type { Frame } from './frame'
 import { MarksKey } from './MarksKey'
-import { through } from './nest'
+import { teamOf, through } from './nest'
 import type { Nest } from './nest'
 import { Card, Foot, RunCard } from './RunCard'
 import { useFiles } from './useFiles'
-import { circlesOf, fullName, sentenceOf, workflows } from './words'
+import { circlesOf, fullName, holds, sentenceOf, workflows } from './words'
 import '../../../styles/run-map.css'
 
 /** The Map tab: the run as circles in circles, with its files as diamonds, under the row of the functions that look after it. */
@@ -60,8 +60,9 @@ function Picture({ nest, frame }: { nest: Nest; frame: Frame }): ReactElement {
   const controls = useRef<NestControls>(null)
 
   /* ---- the files of the circle ---- */
-  const charter = map?.nodes.find((n) => n.id === 'work:charter')?.file ?? ''
-  const open = view.through && !whole && !plan
+  const team = teamOf(node)
+  const charter = map?.nodes.find((n) => n.id === (team ? `${team.id}/work:charter` : 'work:charter'))?.file ?? ''
+  const open = view.through && !whole && !plan && node.kind !== 'team'
   const files = useFiles(open, node, links, tree, frame, charter, listed || !frame.near, go)
   const { laid, picked, far } = files
   const words = useMemo(() => (open ? sentenceOf(node, links, picked) : null), [open, node, links, picked])
@@ -80,7 +81,13 @@ function Picture({ nest, frame }: { nest: Nest; frame: Frame }): ReactElement {
   }, [open])
   const shut = useCallback(() => go({ through: false }), [go])
   const onStep = useCallback((id: string) => go({ at: id === nest.root.id ? '' : id, through: false }), [go, nest.root.id])
-  const onFiles = useCallback((id: string) => (id === nest.root.id ? go({ tab: 'files', file: '' }) : go({ at: id, through: true })), [go, nest.root.id])
+  // the whole run and a team have more files than lines can show: they stand on their own tab
+  const onFiles = useCallback((id: string) => {
+    const kind = nest.byId.get(id)?.kind
+    if (kind === 'run') go({ tab: 'files', file: '' })
+    else if (kind === 'team') go({ tab: 'files', at: id, file: '' })
+    else go({ at: id, through: true })
+  }, [go, nest])
 
   // Escape works from anywhere on the page that has no use of its own for it
   const out = node.parent
@@ -137,7 +144,7 @@ function Picture({ nest, frame }: { nest: Nest; frame: Frame }): ReactElement {
           width={frame.W}
           height={frame.scene}
           inset={open && far && !listed ? frame.farInset : frame.inset}
-          count={workflows(nest.root.total)}
+          count={holds(nest.root)}
           about={chat.find((m) => m.who === 'user')?.text}
           plan={plan}
           open={laid?.open}

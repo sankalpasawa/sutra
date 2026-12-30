@@ -57,7 +57,7 @@ const endOf = (r: EarlierRun): { mark: State; words: string } => ENDED[r.status]
 
 /** The versions of this run, and the runs that this project had before it. */
 export function EarlierPanel({ onClose }: { onClose: () => void }): ReactElement {
-  const { deptId, run, state, nest, hands } = useRun()
+  const { deptId, run, state, nest, hands, chooser } = useRun()
   const stamp = `${run ?? ''}|${stampOf(state)}`
   const rounds = useRead(() => fetchRounds(deptId, run), stamp)
   const runs = useRead(() => fetchEarlier(deptId), stamp)
@@ -66,6 +66,7 @@ export function EarlierPanel({ onClose }: { onClose: () => void }): ReactElement
   const earlier = runs.read.status === 'ready' ? runs.read.data.filter((r) => r.id !== now) : []
   return (
     <SidePanel label="Earlier versions and runs" sign={<Icon name="history" size={16} />} title="Earlier versions" onClose={onClose}>
+      {chooser}
       <p className="k-t13 k-m">Each change you ask for makes a new version. Its files take the place of the ones before.</p>
       {nest ? (
         <ul className="rs-cards">
@@ -77,7 +78,7 @@ export function EarlierPanel({ onClose }: { onClose: () => void }): ReactElement
         <Coming label="Loading the versions" />
       )}
       <section className="k-cd rs-runs">
-        <h3>Earlier runs of this project</h3>
+        <h3>{chooser ? 'Earlier runs of this team' : 'Earlier runs of this project'}</h3>
         {runs.read.status === 'loading' ? (
           <Coming label="Loading the earlier runs" />
         ) : runs.read.status === 'failed' ? (

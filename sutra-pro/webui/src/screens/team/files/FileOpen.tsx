@@ -127,12 +127,13 @@ export const Viewer = ({ name, title, by, tools, children }: { name: string; tit
 
 /** "made by W3.2 Refund rules, read by 6 workflows": the one leads to the workflow, the others to its circle with the files open. */
 function By({ file: { by, path } }: { file: TreeFile }): ReactElement | null {
-  const { nest, go } = useRun()
+  const { nest, go, team } = useRun()
   if (!by || !nest) return null
   const readers = new Set(through(nest, by).readers.filter((r) => r.files.length === 0 || r.files.includes(path)).map((r) => r.node.id)).size
   return (
     <>
       made by{' '}
+      {team && `${team}, `}
       <button type="button" className="k-lk" onClick={() => go({ side: 'workflow', of: by.id })}>
         <Wf tag={by.tag} name={by.name} />
       </button>

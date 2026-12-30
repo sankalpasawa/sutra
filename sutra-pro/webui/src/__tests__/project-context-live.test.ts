@@ -2,7 +2,6 @@ import {
   addFile,
   addMemoryLine,
   deleteMemoryLine,
-  deptFromSnapshot,
   fetchContext,
   fetchFiles,
   fetchInstructions,
@@ -15,7 +14,6 @@ import {
   putMemory,
   removeAllFiles,
   removeFile,
-  resolveDept,
   saveInstructions,
   setMemoryEnabled,
 } from '../api/projectContext'
@@ -91,46 +89,6 @@ describe('mappers (snake_case wire -> camelCase UI)', () => {
 })
 
 /* ---------------- dept resolution: prj_ run id -> team dept slug ---------------- */
-
-describe('deptFromSnapshot', () => {
-  it("reads the team from the plan's first step", () => {
-    expect(deptFromSnapshot({ caps: { plan: [{ ref: 'a1', dept: 'pulse' }, { ref: 'a2', dept: 'pulse' }] } })).toBe('pulse')
-  })
-  it('skips steps with no dept, and is null when the plan is empty or absent', () => {
-    expect(deptFromSnapshot({ caps: { plan: [{ ref: 'a1' }, { ref: 'a2', dept: 'web' }] } })).toBe('web')
-    expect(deptFromSnapshot({ caps: { plan: [] } })).toBeNull()
-    expect(deptFromSnapshot({})).toBeNull()
-    expect(deptFromSnapshot(null)).toBeNull()
-  })
-})
-
-describe('resolveDept', () => {
-  afterEach(() => vi.unstubAllGlobals())
-
-  it('uses an explicit deptId and does not touch the network', async () => {
-    const f = vi.fn()
-    vi.stubGlobal('fetch', f)
-    expect(await resolveDept({ id: 'prj_abc', deptId: 'pulse' })).toBe('pulse')
-    expect(f).not.toHaveBeenCalled()
-  })
-
-  it("resolves the team from the run snapshot's caps", async () => {
-    const f = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ caps: { plan: [{ ref: 'a1', dept: 'pulse' }] } }) })
-    vi.stubGlobal('fetch', f)
-    expect(await resolveDept({ id: 'prj_abc123' })).toBe('pulse')
-    expect(f.mock.calls[0][0]).toBe('/api/projects/prj_abc123')
-  })
-
-  it('falls back to the project id when the snapshot has no team', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ caps: {} }) }))
-    expect(await resolveDept({ id: 'prj_zzz' })).toBe('prj_zzz')
-  })
-
-  it('falls back to the project id when the snapshot read fails', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: false, status: 404, json: async () => ({ error: { code: 'not_found', message: 'no' } }) }))
-    expect(await resolveDept({ id: 'prj_gone' })).toBe('prj_gone')
-  })
-})
 
 /* ---------------- reads/writes: exact method + path + body ---------------- */
 

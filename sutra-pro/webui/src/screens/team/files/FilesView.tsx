@@ -2,7 +2,7 @@ import type { ReactElement } from 'react'
 import { Failed, Nothing, Waiting } from '../../../components/ui/States'
 import { baseName } from '../../../lib/files'
 import { useRun } from '../RunContext'
-import { FileList, QUESTIONS, TESTS, YOURS } from './FileList'
+import { FileList, QUESTIONS, TESTS, YOURS, listOf } from './FileList'
 import { FileOpen } from './FileOpen'
 import { QuestionsOpen } from './QuestionsOpen'
 import { TestsOpen } from './TestsOpen'
@@ -21,13 +21,14 @@ export function FilesView(): ReactElement {
   const open = view.file || firstFile(files.tree, hands, files.list.deliverables)
   return (
     <div className="rf">
-      <FileList files={files} open={open} onOpen={(file) => go({ file })} />
+      <FileList files={listOf(files)} open={open} onOpen={(file) => go({ file })} />
       <Open key={open} files={files} open={open} />
     </div>
   )
 }
 
-function Open({ files, open }: { files: RunFiles; open: string }): ReactElement {
+/** The open file, or what stands there when there is none. */
+export function Open({ files, open }: { files: RunFiles; open: string }): ReactElement {
   const { tree, tests, questions, yours, docs } = files
   if (open === TESTS && tests) return <TestsOpen tests={tests} />
   if (open === QUESTIONS && questions.length > 0) return <QuestionsOpen questions={questions} />

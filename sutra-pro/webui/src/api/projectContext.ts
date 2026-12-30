@@ -21,8 +21,7 @@
  *    delete line  delete_memory        L206   MemoryOut      (path n >= 1)
  *    context      get_context          L212   preview        (project_delivery.py preview L37-L52)
  *
- *  The project route carries a `prj_` run id, but these routes key on the team's
- *  dept slug (DEPT_ID_RE, e.g. "pulse") — see api/projectContext resolveDept. */
+ *  Every route is asked by the id of the team (DEPT_ID_RE, e.g. "pulse"), never by that of a project of several teams (`prj_…`). */
 import { api } from './client'
 
 /* ---------------- wire shapes (snake_case, exactly as the server sends) ---------------- */
@@ -275,39 +274,6 @@ export function mapContext(r: RawContext): ContextPreview {
       runBlock: r.sizes?.run_block ?? 0,
     },
   }
-}
-
-/* ---------------- resolving the team/dept id ---------------- */
-
-/** The project page addresses a `prj_` run id, but context routes key on the team's
- *  dept slug. The run snapshot (GET /api/projects/{id}) freezes the plan's caps, whose
- *  steps each name their team: caps.plan[*].dept. Returns the first named dept, or null
- *  (a project not yet planned has no caps.plan). */
-export function deptFromSnapshot(snap: unknown): string | null {
-  const caps = (snap as { caps?: { plan?: Array<{ dept?: unknown }> } } | null)?.caps
-  const plan = Array.isArray(caps?.plan) ? caps.plan : []
-  for (const step of plan) {
-    const dept = typeof step?.dept === 'string' ? step.dept.trim() : ''
-    if (dept) return dept
-  }
-  return null
-}
-
-/** The {dept} to use for a project's context routes. Prefers an explicit `deptId`
- *  the snapshot mapper may carry (forward-compatible), then the run snapshot's
- *  caps.plan dept, and last the project id itself (the old UI's plain id). A read:
- *  no model-quota cost. */
-export async function resolveDept(detail: { id: string; deptId?: string }): Promise<string> {
-  const explicit = detail.deptId?.trim()
-  if (explicit) return explicit
-  try {
-    const snap = await api.get<unknown>(`/api/projects/${encodeURIComponent(detail.id)}`)
-    const dept = deptFromSnapshot(snap)
-    if (dept) return dept
-  } catch {
-    // fall through to the plain id
-  }
-  return detail.id
 }
 
 const base = (dept: string): string => `/api/teams/${encodeURIComponent(dept)}`

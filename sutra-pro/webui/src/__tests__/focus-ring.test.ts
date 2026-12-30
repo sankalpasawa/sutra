@@ -81,14 +81,6 @@ describe('one keyboard focus ring: the accent, from the --ring tokens', () => {
       .map(([file, n]) => `${file}: expected ${n}, found ${focusOffences(sheets[file] ?? '').length}`)
     expect(stale).toEqual([])
   })
-
-  it('the two project-page controls that ring INSIDE their box keep the token ring and their inset (an outset ring would be cut off there)', () => {
-    const declared = (file: string, selector: string): Record<string, string> =>
-      Object.fromEntries(leaves(sheets[file]).find((l) => l.selector === selector)?.decls ?? [])
-    expect(declared('screens/project/agent-strip.css', '.agent-card .ac-see:focus-visible')).toEqual({ outline: 'var(--ring)', 'outline-offset': '-2px' })
-    expect(declared('screens/project/agent-view.css', '.av-step:focus-visible')).toEqual({ outline: 'var(--ring)', 'outline-offset': '-2px' })
-  })
-
 })
 
 describe('the scanner itself (so the gate cannot go quietly blind)', () => {

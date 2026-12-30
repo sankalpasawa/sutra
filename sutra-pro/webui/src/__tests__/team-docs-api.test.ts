@@ -1,7 +1,7 @@
-/** FEAT-DOCS, the data layer: what the document viewers say is a pure function of rows the engine wrote (receipts.jsonl, /api/record, the Documents
+/** FEAT-DOCS, the data layer: what the document viewers say is a pure function of rows the engine wrote (receipts.jsonl, the Documents
  *  group of /api/artifacts/groups, summary.json). Every URL is asserted whole; a part the run did not record maps to nothing. */
 import { afterEach, describe, expect, it } from 'vitest'
-import { fetchDocRecord, fetchReceipts, fetchRunSummary, fixesOf, mapDocRecord, mapReceipts, mapSummary, testsHeadline, testsLine, testsOf, workflowOf } from '../api/teamDocs'
+import { fetchReceipts, fetchRunSummary, fixesOf, mapReceipts, mapSummary, testsHeadline, testsLine, testsOf, workflowOf } from '../api/teamDocs'
 import { mapDocRows, mapFileList } from '../api/teamResult'
 import { routeFetch, type Harness } from '../test/liveHarness'
 
@@ -104,17 +104,6 @@ describe('fixesOf', () => {
   })
 })
 
-describe('mapDocRecord', () => {
-  it('reads the fixed count and the version beside what the drawer reads', () => {
-    const r = mapDocRecord({ goal: 'g', method: [{ sec: 's1', name: 'Problem', person: 'mira', st: 'done' }], output: { file: 'prd.md', version: 8 }, check: { parts_done: 1, parts: 1, items_met: 5, items: 5, fixed: 2 } })
-    expect([r.version, r.fixed, r.itemsMet, r.items, r.file]).toEqual([8, 2, 5, 5, 'prd.md'])
-    expect(r.method.map((p) => p.person)).toEqual(['mira'])
-  })
-  it('a record with no version has none (never 0)', () => {
-    expect(mapDocRecord({ output: { file: 'prd.md', version: null } }).version).toBeNull()
-  })
-})
-
 describe('mapDocRows', () => {
   const body = {
     groups: [
@@ -203,16 +192,6 @@ describe('mapSummary', () => {
 })
 
 describe('the reads, by their exact URLs', () => {
-  it('GET /api/record?dept=&art= (with the run when given), and a 404 is null', async () => {
-    h = routeFetch({
-      'GET /api/record?dept=web-design&art=Product%20requirements': { output: { file: 'prd.md', version: 8 }, check: { items: 5, items_met: 5 } },
-      'GET /api/record?dept=web-design&art=Product%20requirements&run=r2': () => new Response('{"error":"no such part"}', { status: 404, headers: { 'Content-Type': 'application/json' } }),
-    })
-    expect((await fetchDocRecord('web-design', 'Product requirements'))!.version).toBe(8)
-    expect(await fetchDocRecord('web-design', 'Product requirements', 'r2')).toBeNull()
-    expect(h.unmatched()).toEqual([])
-  })
-
   it('GET /api/artifact?name=receipts.jsonl&dept= and a refusal is null (nothing is known, so nothing is said)', async () => {
     h = routeFetch({
       'GET /api/artifact?name=receipts.jsonl&dept=web-design': () => new Response(line({ evidence: PYTEST }), { status: 200 }),

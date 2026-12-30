@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import type { ReactElement } from 'react'
-import { useParams } from 'react-router-dom'
+import type { ReactElement, ReactNode } from 'react'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../../api/client'
+import { deptsOf, fetchProjectSnapshot } from '../../../api/project'
 import { fetchFileContent, saveInstructions } from '../../../api/projectContext'
 import type { ContextPreview, CtxFile, Instructions } from '../../../api/projectContext'
 import { Button, LinkButton } from '../../../components/ui/Button'
@@ -10,11 +11,13 @@ import { Fold } from '../../../components/ui/Fold'
 import { Icon } from '../../../components/ui/Icon'
 import { Page, SidePanel } from '../../../components/ui/Page'
 import { Failed, Nothing, Waiting } from '../../../components/ui/States'
+import { Select } from '../../../components/ui/controls'
 import { Title } from '../../../components/ui/lists'
 import { useProjectContext } from '../../../hooks/useProjectContext'
+import { useTeamList } from '../../../hooks/useTeamList'
 import { useTeamDept } from '../../../hooks/useTeamRun'
-import { teamRoute } from '../../../lib/routes'
-import { docKindOf } from '../../project/projectFiles'
+import { knowsRoute, projectRoute, teamRoute } from '../../../lib/routes'
+import { fileKind } from '../../../lib/files'
 import { NotRead, Coming } from '../side/parts'
 import { useRead } from '../side/useRead'
 import { KnowsFiles } from './KnowsFiles'
@@ -23,10 +26,15 @@ import '../../../styles/run-side.css'
 
 const LABEL = 'What the team knows'
 
-/** `/team/:deptId/knows`: what every request of a project begins with. */
+/** `/team/:deptId/knows`: what every request of a project begins with. With `?project=` it is reached from a project of several teams: the way back leads
+ *  there, and the other teams can be chosen. */
 export function TeamKnows(): ReactElement {
   const { deptId = '' } = useParams()
+  const [params] = useSearchParams()
+  const project = params.get('project') ?? ''
   const { read, reload } = useTeamDept(deptId)
+  const whole = useRead(async () => (project ? fetchProjectSnapshot(project) : null), project)
+  const from = whole.read.status === 'ready' ? whole.read.data : null
   if (read.status === 'missing')
     return (
       <Nothing title={`There is no project called ${deptId}`.trim()} text="It may have been deleted, or the link is out of date.">
@@ -42,21 +50,31 @@ export function TeamKnows(): ReactElement {
       name={name}
       crumbs={[
         { label: 'All projects', to: '/work' },
+        ...(from ? [{ label: from.project.title || 'The project', to: projectRoute(project) }] : []),
         { label: name || '…', to: teamRoute(deptId) },
       ]}
+      actions={from && <OtherTeam deptId={deptId} project={project} of={deptsOf(from.nodes)} />}
     />
   )
 }
 
+function OtherTeam({ deptId, project, of }: { deptId: string; project: string; of: readonly string[] }): ReactElement | null {
+  const go = useNavigate()
+  const { teams } = useTeamList()
+  if (of.length < 2) return null
+  return <Select label="Which team" value={deptId} onChange={(id) => go(knowsRoute(id, project), { replace: true })} options={of.map((id) => ({ value: id, label: teams.find((t) => t.id === id)?.name || id }))} />
+}
+
 /** The files, the rules and the remembered facts of one project, each with a switch, and the very text that goes to the model. */
-export function KnowsPage({ deptId, name, crumbs }: { deptId: string; name: string; crumbs: ReadonlyArray<{ label: string; to: string }> }): ReactElement {
-  const { state, reload } = useProjectContext({ id: deptId, deptId })
+export function KnowsPage({ deptId, name, crumbs, actions }: { deptId: string; name: string; crumbs: ReadonlyArray<{ label: string; to: string }>; actions?: ReactNode }): ReactElement {
+  const { state, reload } = useProjectContext(deptId)
   const [shown, setShown] = useState<CtxFile | null>(null)
   return (
     <Page
       label={LABEL}
       crumbs={crumbs}
       title={LABEL}
+      actions={actions}
       h1="What the team knows before it begins."
       sub={`It holds for every request${name ? ` in ${name}` : ''}. Switch off what it should leave alone.`}
       right={shown && <FileText key={shown.id} deptId={deptId} file={shown} onClose={() => setShown(null)} />}
@@ -206,6 +224,12 @@ const Said = ({ title, text }: { title: string; text: string }): ReactElement =>
   </div>
 )
 
+/** A page is read here as its text: it runs nowhere but in the frame of the run that made it. */
+const kindOf = (name: string): 'markdown' | 'text' | 'code' | 'table' | 'json' => {
+  const kind = fileKind(name)
+  return kind === 'frame' || kind === 'image' || kind === 'download' ? 'text' : kind
+}
+
 /** The words of one file, beside the page. */
 function FileText({ deptId, file, onClose }: { deptId: string; file: CtxFile; onClose: () => void }): ReactElement {
   const { read, again } = useRead(() => fetchFileContent(deptId, file.id), file.id)
@@ -218,7 +242,7 @@ function FileText({ deptId, file, onClose }: { deptId: string; file: CtxFile; on
       ) : (
         <>
           {read.data.truncated && <p className="k-t13 k-m">It is long. These are its first {read.data.chars.toLocaleString('en-US')} characters.</p>}
-          <TextBody kind={docKindOf(file.name)} file={file.name} text={read.data.text} complete={!read.data.truncated} />
+          <TextBody kind={kindOf(file.name)} file={file.name} text={read.data.text} complete={!read.data.truncated} />
         </>
       )}
     </SidePanel>

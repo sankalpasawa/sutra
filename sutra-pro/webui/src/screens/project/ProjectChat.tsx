@@ -1,0 +1,109 @@
+import { useMemo, useState } from 'react'
+import type { ReactElement } from 'react'
+import { answerQuestion, decide } from '../../api/attention'
+import { answerStepQuestion, systemCheck, systemSkip } from '../../api/project'
+import { NeedsQuestion } from '../../components/ask/NeedsQuestion'
+import type { Sending } from '../../components/ask/Question'
+import { LiveChat } from '../../components/chat/LiveChat'
+import { Button } from '../../components/ui/Button'
+import { Mark } from '../../components/ui/Mark'
+import { errorWords } from '../../hooks/useNeedsAnswers'
+import { JOB } from '../../lib/faces'
+import { chatPlaceholder, isRunning } from '../team/phase'
+import { FlowName } from '../team/run/FlowName'
+import { DecideSwitch } from '../team/side/DecideSwitch'
+import { chatStatus } from '../team/side/chatStatus'
+import { useProject } from './ProjectContext'
+import { SystemCard } from './SystemCard'
+import type { ProjectAsk } from './projectAsks'
+import { FINAL } from './projectText'
+
+/** The chat of a project, at the right of its page: with the Chief of Staff of one of its teams, whose name stands under the face and who can be changed in
+ *  the menu. What waits for you stands at its foot, from whichever team it comes, in the place of the message box, until it is answered or put off. */
+export function ProjectChat(): ReactElement {
+  const { id, snapshot, asks, steps, names, teams, runOf, chatOf, setChat, whole, reload } = useProject()
+  const { view, go, asked, archived, nest, state } = whole
+  const [later, setLater] = useState<ReadonlySet<string>>(new Set())
+  const [sent, setSent] = useState<Record<string, Sending>>({})
+  const open = archived ? [] : asks, now = open.find((a) => !later.has(a.key))
+
+  // the chat that you chose, else the one the question came from, else that of the first team
+  const chats = steps.filter((n) => teams.get(n.id)?.dept.session_id).map((n) => n.id)
+  const step = [chatOf, now?.step ?? '', ...chats].find((s) => chats.includes(s)) ?? ''
+  const run = runOf(step), dept = teams.get(step)?.dept
+  const frozen = archived || run?.run !== undefined
+  const waits = open.some((a) => a.step === step)
+
+  async function send(a: ProjectAsk, act: () => Promise<unknown>): Promise<void> {
+    const say = (how: Sending): void => setSent((s) => ({ ...s, [a.key]: how }))
+    say({ status: 'pending' })
+    try {
+      await act()
+      say({ status: 'done' })
+      // what the team says to the answer is said in its own chat
+      if (chats.includes(a.step)) setChat(a.step)
+      reload()
+    } catch (err) {
+      say({ status: 'failed', error: errorWords(err) })
+    }
+  }
+
+  const { words, face } = run && run.run === undefined ? chatStatus(run.state, run.chat, waits ? [{ messageId: 0, kind: 'question', text: '' }] : []) : { words: 'Nothing is running', face: 'idle' as const }
+  const numbers = useMemo(() => Object.fromEntries([...(run?.hands ?? [])].map(([flow, h]) => [flow, h.builder])), [run?.hands])
+  const flows = useMemo(() => Object.fromEntries((run?.map?.workflows ?? []).map((w) => [w.id, w.name])), [run?.map])
+
+  const flow = now?.flow ? nest?.byId.get(now.flow) : undefined
+  const from = now && (flow ? <FlowName n={flow} /> : (names.get(now.step) ?? whole.name))
+  const show = now && (flow || nest?.byId.has(now.step)) ? { onOpen: () => go({ tab: 'map', at: flow ? flow.id : now.step }) } : undefined
+  const put = (a: ProjectAsk) => (): void => setLater((s) => new Set(s).add(a.key))
+  const card = now && (
+    <div className="k-cd ask ch-ask" key={now.key}>
+      {now.item ? (
+        <NeedsQuestion
+          item={now.item}
+          from={from}
+          show={show}
+          sending={sent[now.key]}
+          onOption={(i) => void send(now, () => answerStepQuestion(id, now.item!.messageId, i + 1))}
+          onSend={(text) => void send(now, () => answerQuestion(now.item!.sessionId, text))}
+          onDecide={(choice) => void send(now, () => decide(now.item!, choice))}
+          onLater={put(now)}
+        />
+      ) : (
+        <SystemCard card={now.system!} from={from} show={show} sending={sent[now.key]} onCheck={() => void send(now, () => systemCheck(id, now.system!.item))} onSkip={() => void send(now, () => systemSkip(id, now.system!.item))} onLater={put(now)} />
+      )}
+    </div>
+  )
+
+  return (
+    <LiveChat
+      variant="team"
+      sid={dept?.session_id || undefined}
+      deptId={run?.deptId}
+      who={JOB.identity}
+      state={face}
+      status={chats.length > 1 ? `${names.get(step)}: ${words.charAt(0).toLowerCase()}${words.slice(1)}` : words}
+      side={run && <DecideSwitch deptId={run.deptId} value={state.decideForMe} disabled={frozen || FINAL.includes(snapshot.project.status)} />}
+      menu={chats.length > 1 ? [{ label: 'The chat of a team', sub: names.get(step), icon: 'users', itemsLabel: 'The chat of a team', items: chats.map((s) => ({ label: names.get(s) ?? s, on: s === step, onPick: () => setChat(s) })) }] : []}
+      fold={{ folded: view.side === '', onFold: (folded) => go({ side: folded ? '' : 'chat', of: '' }) }}
+      numbers={numbers}
+      flows={flows}
+      placeholder={run ? chatPlaceholder(run.state, run.chat, []) : undefined}
+      draftSeed={asked ?? undefined}
+      teamWorking={run ? isRunning(run.state) && !frozen && !waits : false}
+      foot={card}
+      footMessageId={now?.item?.kind === 'question' ? now.item.messageId : undefined}
+    >
+      {step === '' && <p className="ch-none">{snapshot.request ? `You asked for: “${snapshot.request}”` : 'The chat of each team stands here as soon as it begins.'}</p>}
+      {!now && open.length > 0 && (
+        <div className="k-row rs-later">
+          <Mark state="ask" />
+          <span className="k-gr k-t13">{open.length === 1 ? 'One question waits for you.' : `${open.length} questions wait for you.`}</span>
+          <Button small onClick={() => setLater(new Set())}>
+            Answer
+          </Button>
+        </div>
+      )}
+    </LiveChat>
+  )
+}

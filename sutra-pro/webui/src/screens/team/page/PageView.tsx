@@ -28,7 +28,7 @@ export function PageView(): ReactElement {
 }
 
 function Live({ page }: { page: Deliverable }): ReactElement {
-  const { deptId, run, state } = useRun()
+  const { deptId, run, state, chooser } = useRun()
   const drawn = usePageReload(state.status === 'running' && !run)
   const [again, setAgain] = useState(0)
   return (
@@ -40,6 +40,7 @@ function Live({ page }: { page: Deliverable }): ReactElement {
         bar={<Newest />}
         tools={
           <>
+            {chooser}
             <a className="iconbtn" href={siteHref(deptId, run)} target="_blank" rel="noopener noreferrer" aria-label="Open it in the browser" title="Open it in the browser">
               <Icon name="expand" size={16} />
             </a>
