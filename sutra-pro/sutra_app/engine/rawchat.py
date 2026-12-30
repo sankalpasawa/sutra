@@ -9,7 +9,7 @@
                                  left out.
                                  `q` keeps the calls whose function, model, system prompt, prompt or raw reply hold it (case-insensitive), `fn` those of one
                                  function; `matched` counts them, `total` counts every call, `usd` is what every call of the run cost and `fns` who made them,
-                                 with how many each.
+                                 with how many each, what those cost, and how many of them were not kept.
     live_tail(run_dir, scrub=None)   {at, agents: {name: {call, since, text, tool, tools}}}: what each working agent has written so far
                                  (`agent_live.json`, D133), the text capped to LIVE_TEXT_CHARS; {} agents when there is no live file.
 
@@ -18,7 +18,6 @@ anything is cut, so that no half of one is left.
 """
 import json
 import os
-from collections import Counter
 from collections.abc import Callable
 from datetime import datetime
 from typing import Any, Optional
@@ -131,16 +130,19 @@ def call_list(run_dir: Optional[str], offset: Any = 0, limit: Any = DEFAULT_LIMI
             place[number] = i
     total = 0
     usd = 0.0
-    fns: Counter = Counter()
+    fns: dict = {}                               # who: [how many calls, what they cost, how many have no words here]
     found: list = []                             # (its place, where its line begins in the file or None)
     kept = set()
     path = os.path.join(run_dir, CALLS_FILE) if run_dir else None
 
-    def count(who: str, cost: Any) -> None:
+    def count(who: str, cost: Any, unkept: int = 0) -> None:
         nonlocal total, usd
         total += 1
         usd += _num(cost) or 0
-        fns[who] += 1
+        mine = fns.setdefault(who, [0, 0.0, 0])
+        mine[0] += 1
+        mine[1] += _num(cost) or 0
+        mine[2] += unkept
 
     if path and os.path.isfile(path):
         with open(path, "rb") as f:
@@ -160,15 +162,16 @@ def call_list(run_dir: Optional[str], offset: Any = 0, limit: Any = DEFAULT_LIMI
         if i in kept:
             continue
         who = request.get("fn") if isinstance(request.get("fn"), str) else ""
-        count(who, request.get("usd"))
+        count(who, request.get("usd"), 1)
         if (not fn or who == fn) and not needle:
             found.append((i, None))
     found.sort(key=lambda x: x[0])               # it keeps the order of the file where the places are the same
     if newest:
         found.reverse()
     rows = [_unkept_row(requests[i], i) if at is None else row_of(_record_at(path, at), scrub) for i, at in found[offset:offset + limit]]
+    who_made = [{"fn": name, "calls": n, "usd": round(cost, 6), "unkept": unkept} for name, (n, cost, unkept) in fns.items()]
     return {"total": total, "unkept": len(requests) - len(kept - {None}), "matched": len(found), "offset": offset, "limit": limit, "q": needle, "usd": round(usd, 6),
-            "fns": [{"fn": name, "calls": n} for name, n in fns.items()], "after": _before(run_dir) if own and own.went_on else None, "calls": rows}
+            "fns": who_made, "after": _before(run_dir) if own and own.went_on else None, "calls": rows}
 
 
 def _record(line: bytes) -> Optional[dict]:

@@ -9,6 +9,7 @@
  *  is usable it says so (`parsed: false`) and the view shows the raw text exactly as before: nothing is ever hidden, and the Raw tab is untouched.
  */
 
+import { FLOW } from '../../lib/addressed'
 import { JOB, isJob } from '../../lib/faces'
 
 /** One message of the call: `to` is who it is for ("You", "Priority", "W-4"), null when the call does not say. */
@@ -65,13 +66,15 @@ const words = (s: string): string => {
 
 // ---------------------------------------------------------------- who
 
+const STEP = new RegExp(`^${FLOW}`)
+
 /** The name the app shows for a role: its job ("audit" is the Reviewer). The Requester is "You"; a builder is its step ("W-14 Builder" -> "W-14"); an unknown role is shown as written. */
 export function who(role: string): string {
   const t = role.trim()
   const k = t.toLowerCase()
   if (k === 'you' || k.startsWith('requester')) return 'You'
   if (isJob(k)) return JOB[k]
-  const step = /^W-\d+\b/.exec(t)
+  const step = STEP.exec(t)
   if (step) return step[0]
   return t
 }
@@ -96,7 +99,7 @@ export function replyOf(row: unknown): Obj | null {
 }
 
 /** A leading "@Name" (and a "Builder" after a step's id) is who the text is for: "@W-4 Builder Envelope check..." -> to "W-4". The Requester is "You". */
-const AT = /^@([A-Za-z][\w-]*)(?:\s+Builder\b)?[\s:,]*/
+const AT = /^@([A-Za-z][\w-]*(?:\.\d+)*)(?:\s+Builder\b)?[\s:,]*/
 
 export function splitAddressee(text: string): ReadableMessage {
   const t = text.trim()
@@ -128,6 +131,19 @@ export function messagesOf(reply: Obj): ReadableMessage[] {
     out.push(m.to === null && str(reply.next) !== '' ? { to: str(reply.next), text: m.text } : m)
   }
   return out
+}
+
+/** What an answer says as far as it has come: the agents answer in JSON whose first field is what they say, and it may stop in the middle of it.
+ *  '' for JSON that says nothing yet. */
+const SAID = /^\s*(?:```(?:json)?\s*)?\{\s*"say"\s*:\s*"((?:[^"\\]|\\.)*)/
+export function saidIn(answer: string): string {
+  const said = SAID.exec(answer)?.[1]
+  if (said === undefined) return /^\s*[{[`]/.test(answer) ? '' : answer
+  try {
+    return JSON.parse(`"${said}"`) as string
+  } catch {
+    return said
+  }
 }
 
 // ---------------------------------------------------------------- details
@@ -199,7 +215,7 @@ const GIVEN_SKIP = new Set(['task'])
 /** A line that carries a JSON object or list is part of the prompt, not a summary of it: it is not shown. */
 const LOOKS_JSON = /[[{]\s*["{[]/
 /** "18 registered: W-1 done, W-2 done, ..., W-18 held": a list of steps and their states. */
-const STEP_LIST = /^([^:]*?):\s*((?:W-\d+ [a-z]+(?:,\s*)?)+)$/
+const STEP_LIST = /^([^:]*?):\s*((?:W-[\d.]+ [a-z_]+(?:,\s*)?)+)$/
 
 /** One given value, short: up to its first ";" (the rest lists item by item), and a list of step states counted:
  *  "18 registered: W-1 done, ..., W-18 held" -> "18 registered (15 done, 2 running, 1 held)". */
@@ -208,7 +224,7 @@ function shortGiven(value: string): string {
   const m = STEP_LIST.exec(s)
   if (!m) return s
   const counts = new Map<string, number>()
-  for (const x of m[2].matchAll(/W-\d+ ([a-z]+)/g)) counts.set(x[1], (counts.get(x[1]) ?? 0) + 1)
+  for (const x of m[2].matchAll(/W-[\d.]+ ([a-z_]+)/g)) counts.set(x[1], (counts.get(x[1]) ?? 0) + 1)
   return `${m[1]} (${[...counts].map(([k, n]) => `${n} ${k}`).join(', ')})`
 }
 

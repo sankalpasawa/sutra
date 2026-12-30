@@ -1,4 +1,5 @@
 import type { CallListResult, RawCall, RunRow } from '../../api/rawchat'
+import { saidIn } from '../../components/session/readableCall'
 import { plainMessage } from '../../lib/addressed'
 import { JOB, isJob } from '../../lib/faces'
 import type { FaceKind } from '../../lib/faces'
@@ -7,18 +8,6 @@ import { clock, date, day } from '../../lib/when'
 import { capital, count, short, tag, took, usd, whose } from '../reports/words'
 import { modelName } from '../settings/usage/usageWords'
 import type { Names } from './useNames'
-
-/** The words an answer opens with: the engine's agents answer in JSON whose first field is what they say. The preview may stop in the middle of it. */
-const SAID = /^\s*(?:```(?:json)?\s*)?\{\s*"say"\s*:\s*"((?:[^"\\]|\\.)*)/
-function saidIn(preview: string): string {
-  const said = SAID.exec(preview)?.[1]
-  if (said === undefined) return /^\s*[{[`]/.test(preview) ? '' : preview
-  try {
-    return JSON.parse(`"${said}"`) as string
-  } catch {
-    return said
-  }
-}
 
 /** A line of a list has no code marks, and calls a workflow as the rest of the app does: W7. */
 const asLine = (words: string): string => words.replace(/`/g, '').replace(/\bW-(?=\d)/g, 'W')
@@ -84,5 +73,9 @@ export function tally(a: CallListResult): string {
   if (a.unkept < a.total) return `${made} ${a.unkept.toLocaleString('en-US')} of them ${a.unkept === 1 ? 'was' : 'were'} not kept word for word.`
   return `${made} ${a.total === 1 ? 'It was' : 'They were'} not kept word for word.`
 }
+/** What an agent did in the run: "23 calls, $0.74", and how many of those have no words here. */
+export const share = (c: { calls: number; usd: number; unkept: number }): string =>
+  `${[count(c.calls, 'call'), c.usd > 0 && usd(c.usd)].filter(Boolean).join(', ')}${c.unkept > 0 ? `. ${c.unkept.toLocaleString('en-US')} of them ${c.unkept === 1 ? 'was' : 'were'} not kept word for word` : ''}`
+
 /** When the run began that this one went on from: "23 Dec", or the clock when that was today. */
 export const began = (at: string): string => (day(at) === 'today' ? clock(at) : date(at))

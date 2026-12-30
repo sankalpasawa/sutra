@@ -63,7 +63,8 @@ def test_the_newest_first_the_calls_of_one_function_and_what_the_run_cost(api):
     ref = svc.add_run("web", files={"calls.jsonl": "\n".join([call(1), call(2, "W-1"), call(3, "W-1", usd=None), call(4)]) + "\n"})
     read = lambda more: client.get(f"/api/calls?dept=web&run={ref.run_id}{more}").json()                 # noqa: E731
     body = read("&order=new&limit=3")
-    assert [c["id"] for c in body["calls"]] == [4, 3, 2] and body["usd"] == 0.07 and body["fns"] == [{"fn": "identity", "calls": 2}, {"fn": "W-1", "calls": 2}]
+    assert [c["id"] for c in body["calls"]] == [4, 3, 2] and body["usd"] == 0.07
+    assert body["fns"] == [{"fn": "identity", "calls": 2, "usd": 0.05, "unkept": 0}, {"fn": "W-1", "calls": 2, "usd": 0.02, "unkept": 0}]
     assert [c["id"] for c in read("&order=new&limit=3&offset=3")["calls"]] == [1] and read("&order=new&limit=3&offset=9")["calls"] == []
     mine = read("&fn=W-1&order=new")
     assert [c["id"] for c in mine["calls"]] == [3, 2] and mine["matched"] == 2 and mine["total"] == 4 and mine["usd"] == 0.07
@@ -101,7 +102,8 @@ def test_a_call_whose_words_were_not_kept_is_a_row_and_counts(api):
     plan, broken = body["calls"][1:3]
     assert plan["ok"] is True and broken["ok"] is False and plan["usd"] == 2.0 and plan["tokens"] == {"input": 5, "output": 2} and len(plan["t"]) == 8
     assert [c.get("ref") or c["id"] for c in read("&order=new&limit=2&offset=1")["calls"]] == [2, "u2"]
-    assert [c["ref"] for c in read("&fn=adaptation")["calls"]] == ["u1"] and {f["fn"]: f["calls"] for f in body["fns"]} == {"identity": 2, "W-1": 2, "adaptation": 1}
+    assert [c["ref"] for c in read("&fn=adaptation")["calls"]] == ["u1"] and {f["fn"]: (f["calls"], f["usd"], f["unkept"]) for f in body["fns"]} == {
+        "identity": (2, 0.04, 0), "W-1": (2, 0.52, 1), "adaptation": (1, 2.0, 1)}
     assert [c["id"] for c in read("&q=prompt")["calls"]] == [1, 2, 3], "a word is found only where words were kept"
 
 

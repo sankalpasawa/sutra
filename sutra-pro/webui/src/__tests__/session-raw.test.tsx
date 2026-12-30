@@ -100,9 +100,9 @@ describe('raw mode: one row per event', () => {
     expect(within(row).getByRole('button', { name: 'Copy the event 5' })).toHaveTextContent('Copied')
   })
 
-  it('Copy all writes one JSON line per loaded event', async () => {
+  it('"Copy" at the top writes one JSON line for each loaded event', async () => {
     await mountRaw()
-    fireEvent.click(screen.getByRole('button', { name: 'Copy all loaded events, one JSON per line' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
     await act(async () => {})
     const written = writeText.mock.calls[0][0] as string
     const lines = written.split('\n')
@@ -149,7 +149,7 @@ describe('raw mode: one row per event', () => {
     for (const el of screen.getAllByRole('button')) {
       expect((el.getAttribute('aria-label') ?? el.textContent ?? '').trim(), el.outerHTML).not.toBe('')
     }
-    expect(screen.getByRole('searchbox', { name: 'Search the loaded events' })).toBeInTheDocument()
+    expect(screen.getByRole('searchbox', { name: 'Find in the loaded lines' })).toBeInTheDocument()
   })
 
   it('the mode switch is the host\'s when it passes onModeChange', async () => {
@@ -157,7 +157,7 @@ describe('raw mode: one row per event', () => {
     const onModeChange = vi.fn()
     render(<AgentSession sessionId={GOLDEN_SID} mode="raw" onModeChange={onModeChange} />)
     await screen.findByRole('list', { name: 'Every event of the session' })
-    fireEvent.click(screen.getByRole('button', { name: 'Conversation' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Conversation' }))
     expect(onModeChange).toHaveBeenCalledWith('conversation')
     // the host did not change `mode`, so it is still raw
     expect(screen.getByRole('list', { name: 'Every event of the session' })).toBeInTheDocument()
@@ -176,9 +176,9 @@ describe('raw mode: one row per event', () => {
     serve()
     render(<AgentSession sessionId={GOLDEN_SID} />)
     await screen.findByText('I will read the page first.')
-    fireEvent.click(screen.getByRole('button', { name: 'Raw' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Raw lines' }))
     expect(screen.getByRole('list', { name: 'Every event of the session' })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Conversation' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Conversation' }))
     expect(screen.getByText('I will read the page first.')).toBeInTheDocument()
   })
 })
@@ -192,9 +192,9 @@ describe('raw mode: search', () => {
 
   it('counts every match in the loaded events, marks each, and clearing removes them', async () => {
     const { container } = await mountRaw(events)
-    const box = screen.getByRole('searchbox', { name: 'Search the loaded events' })
+    const box = screen.getByRole('searchbox', { name: 'Find in the loaded lines' })
     fireEvent.change(box, { target: { value: 'zebra' } })
-    expect(screen.getByText('3 matches in the loaded events')).toBeInTheDocument()
+    expect(screen.getByText('3 times in the loaded lines')).toBeInTheDocument()
     const marks = Array.from(container.querySelectorAll('mark.as-mark'))
     expect(marks).toHaveLength(3)
     expect(marks.map((m) => m.textContent)).toEqual(['zebra', 'Zebra', 'ZEBRA'])
@@ -202,34 +202,34 @@ describe('raw mode: search', () => {
     expect(marks[0]).toHaveClass('as-mark-active')
     fireEvent.change(box, { target: { value: '' } })
     expect(container.querySelectorAll('mark')).toHaveLength(0)
-    expect(screen.queryByText(/matches in the loaded events/)).toBeNull()
+    expect(screen.queryByText(/in the loaded lines$/)).toBeNull()
   })
 
   it('Next and Prev walk the matches (wrapping), one is current at a time', async () => {
     const { container } = await mountRaw(events)
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search the loaded events' }), { target: { value: 'zebra' } })
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Find in the loaded lines' }), { target: { value: 'zebra' } })
     const active = (): string => container.querySelector('.as-mark-active')?.getAttribute('data-match') ?? ''
     expect(active()).toBe('0')
-    fireEvent.click(screen.getByRole('button', { name: 'Next match' }))
+    fireEvent.click(screen.getByRole('button', { name: 'The next place' }))
     expect(active()).toBe('1')
-    fireEvent.click(screen.getByRole('button', { name: 'Next match' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Next match' }))
+    fireEvent.click(screen.getByRole('button', { name: 'The next place' }))
+    fireEvent.click(screen.getByRole('button', { name: 'The next place' }))
     expect(active()).toBe('0')
-    fireEvent.click(screen.getByRole('button', { name: 'Previous match' }))
+    fireEvent.click(screen.getByRole('button', { name: 'The place before' }))
     expect(active()).toBe('2')
   })
 
   it('one match is "1 match"; none says so and disables the steppers', async () => {
     await mountRaw(events)
-    const box = screen.getByRole('searchbox', { name: 'Search the loaded events' })
+    const box = screen.getByRole('searchbox', { name: 'Find in the loaded lines' })
     fireEvent.change(box, { target: { value: 'nothing here' } })
-    expect(screen.getByText('1 match in the loaded events')).toBeInTheDocument()
+    expect(screen.getByText('Once in the loaded lines')).toBeInTheDocument()
     fireEvent.change(box, { target: { value: 'qqq' } })
-    expect(screen.getByText('No matches in the loaded events')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Next match' })).toBeDisabled()
+    expect(screen.getByText('Not in the loaded lines')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'The next place' })).toBeDisabled()
   })
 
-  it('"Search the whole session" asks the server (q= last, encoded) and can be cleared', async () => {
+  it('"Find in the whole session" asks the server (q= last, encoded) and can be cleared', async () => {
     const q = `${URL_BASE}?limit=100&q=big%20zebra`
     h = routeFetch({
       [tailUrl(GOLDEN_SID)]: page({ events }),
@@ -237,14 +237,14 @@ describe('raw mode: search', () => {
     })
     const { container } = render(<AgentSession sessionId={GOLDEN_SID} mode="raw" onModeChange={() => {}} />)
     await screen.findByRole('list', { name: 'Every event of the session' })
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search the loaded events' }), { target: { value: ' big zebra ' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Search the whole session' }))
-    await screen.findByText(/Showing the events of the whole session that match/)
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Find in the loaded lines' }), { target: { value: ' big zebra ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Find in the whole session' }))
+    await screen.findByText(/Only the lines of the whole session with “ ?big zebra ?” are shown\./)
     expect(h.calls().map((c) => c.url)).toEqual([`${URL_BASE}?limit=100`, q])
     expect(rows(container)).toHaveLength(1)
     // the search box stays where it was while the server answered
-    expect(screen.getByRole('searchbox', { name: 'Search the loaded events' })).toHaveValue(' big zebra ')
-    fireEvent.click(screen.getByRole('button', { name: 'Clear the whole-session search' }))
+    expect(screen.getByRole('searchbox', { name: 'Find in the loaded lines' })).toHaveValue(' big zebra ')
+    fireEvent.click(screen.getByRole('button', { name: 'Show all lines' }))
     await waitFor(() => expect(rows(container)).toHaveLength(3))
     expect(h.calls().map((c) => c.url)).toEqual([`${URL_BASE}?limit=100`, q, `${URL_BASE}?limit=100`])
   })
@@ -256,9 +256,9 @@ describe('raw mode: search', () => {
     })
     render(<AgentSession sessionId={GOLDEN_SID} mode="raw" onModeChange={() => {}} />)
     await screen.findByRole('list', { name: 'Every event of the session' })
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search the loaded events' }), { target: { value: 'qqq' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Search the whole session' }))
-    await screen.findByText('No event matches that search.')
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Find in the loaded lines' }), { target: { value: 'qqq' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Find in the whole session' }))
+    await screen.findByText('No line with “qqq”')
   })
 })
 
@@ -319,24 +319,24 @@ describe('raw mode: following a live session', () => {
     await flush(1000)
     expect(rows(container)).toHaveLength(9)
     expect(box.scrollTop).toBe(900)
-    expect(screen.queryByRole('button', { name: /Jump to latest/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Go to the newest/ })).toBeNull()
   })
 
-  it('scrolled up, a new event does not move the reader; a Jump to latest pill appears and returns to the tail', async () => {
+  it('scrolled up, a new event does not move the reader; "Go to the newest" appears and returns to the tail', async () => {
     liveSession()
     const { container } = render(<AgentSession sessionId={GOLDEN_SID} mode="raw" onModeChange={() => {}} />)
     await flush(0)
     const box = container.querySelector('.as-scroll') as HTMLElement
     box.scrollTop = 100
     fireEvent.scroll(box)
-    expect(screen.getByRole('button', { name: 'Jump to latest' })).toBeInTheDocument() // D537: scrolled up on a live tail, nothing new yet: no count
+    expect(screen.getByRole('button', { name: 'Go to the newest' })).toBeInTheDocument() // D537: scrolled up on a live tail, nothing new yet: no count
     await flush(1000)
     expect(rows(container)).toHaveLength(9)
     expect(box.scrollTop).toBe(100)
-    const pill = screen.getByRole('button', { name: 'Jump to latest (1 new)' })
+    const pill = screen.getByRole('button', { name: 'Go to the newest (1 new)' })
     fireEvent.click(pill)
     expect(box.scrollTop).toBe(900)
-    expect(screen.queryByRole('button', { name: /Jump to latest/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Go to the newest/ })).toBeNull()
   })
 
   it('following polls newer events with after= exactly, once a second', async () => {
@@ -370,7 +370,7 @@ describe('raw mode: earlier events', () => {
   })
   afterEach(() => undo())
 
-  it('Load 100 earlier events prepends without moving what the reader is looking at', async () => {
+  it('"Show what came before" prepends without moving what the reader is looking at', async () => {
     h = routeFetch({
       [tailUrl(GOLDEN_SID)]: page({ events: many(10, 8), prev_before: 1000, next_after: 1800 }),
       [`GET ${URL_BASE}?before=1000&limit=100`]: page({ events: many(5, 5), prev_before: null }),
@@ -380,7 +380,7 @@ describe('raw mode: earlier events', () => {
     const box = container.querySelector('.as-scroll') as HTMLElement
     box.scrollTop = 50 // reading near the top
     fireEvent.scroll(box)
-    fireEvent.click(screen.getByRole('button', { name: 'Load 100 earlier events' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show what came before' }))
     await waitFor(() => expect(rows(container)).toHaveLength(13))
     // five rows of 100 px came in above: the same row is under the reader's eye
     expect(box.scrollTop).toBe(550)

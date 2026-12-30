@@ -41,7 +41,7 @@ describe('the panel header of a step', () => {
     h = routeFetch({ [tailUrl('cs_w')]: page({ session_id: 'cs_w', source: 'engine', events: [engineCall(1, 'W-18')] }) })
     const { container } = render(<AgentSession sessionId="cs_w" agentState={agentState} />)
     await screen.findByText('reply of call 1')
-    return container.querySelector('.as-state')
+    return container.querySelector('header [data-state]')
   }
   it('a failed step (fault) says Failed', async () => {
     const badge = await show('fault')

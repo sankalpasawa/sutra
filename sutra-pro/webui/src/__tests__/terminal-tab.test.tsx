@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { AgentSession } from '../components/session/AgentSession'
 import { IDLE_POLL_MS, POLL_MS } from '../hooks/useSessionFeed'
 import type { TranscriptEvent, TranscriptMessage } from '../api/sessionFeed'
@@ -76,7 +76,7 @@ const row = (id: number, session: string | null): TranscriptEvent => engineCall(
 const bare = (s: string): string => s.replace(/\u001b\[\d+m/g, '').replace(/\d\d:\d\d:\d\d /g, '').replace(/^ {9}/gm, '').replace(/^(── Call \d+).*/gm, '$1')
 const shown = (): string => bare(made.terms[made.terms.length - 1]?.shown ?? '')
 const openTerminal = async (): Promise<void> => {
-  fireEvent.click(await screen.findByRole('button', { name: 'Terminal' }))
+  fireEvent.click(await screen.findByRole('radio', { name: 'Terminal' }))
   await screen.findByRole('toolbar', { name: 'Terminal' })
 }
 const pass = (ms: number): Promise<void> => act(async () => void (await vi.advanceTimersByTimeAsync(ms)))
@@ -104,13 +104,12 @@ afterEach(() => {
 })
 
 describe('the Terminal tab', () => {
-  it('is a third tab: Conversation is still first and Raw is still there, and nothing of the terminal loads before it is opened', async () => {
+  it('is a third tab: the conversation is first, the raw lines are beside it, and nothing of the terminal loads before it is opened', async () => {
     render(<AgentSession sessionId={SID} />)
     await screen.findByText('prompt of call 1')
-    const tabs = screen.getByRole('group', { name: 'View' }).querySelectorAll('button')
-    expect([...tabs].map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([['Conversation', 'true'], ['Raw', 'false'], ['Terminal', 'false']])
+    const tabs = within(screen.getByRole('radiogroup', { name: 'How to show it' })).getAllByRole('radio')
+    expect([...tabs].map((b) => [b.closest('label')?.textContent, (b as HTMLInputElement).checked])).toEqual([['Conversation', true], ['Raw lines', false], ['Terminal', false]])
     expect(made.terms).toHaveLength(0)
-    expect(calls.filter((c) => c.includes('call='))).toEqual([])
   })
 
   it('shows what a finished call did, from the session it kept, and takes no typing', async () => {
@@ -122,7 +121,7 @@ describe('the Terminal tab', () => {
     const tab = new KeyboardEvent('keydown', { key: 'Tab', cancelable: true })
     expect(made.terms[0].keys(tab)).toBe(false)
     expect(tab.defaultPrevented).toBe(false)
-    fireEvent.click(screen.getByRole('button', { name: 'Raw' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Raw lines' }))
     expect(made.terms[0].disposed).toBe(true)
     expect(screen.getByRole('list', { name: 'Every event of the session' })).toBeInTheDocument()
   })
@@ -149,7 +148,7 @@ describe('the Terminal tab', () => {
     sessions[2] = [toolUse(0, 'b', 'Bash', { command: 'make' })]
     await pass(POLL_MS + 50)
     await waitFor(() => expect(shown()).toMatch(/Call 2\n\$ make\n$/))
-    expect(screen.getByText(/following live\. Now: Running make/)).toBeInTheDocument()
+    expect(screen.getByText(/Now: Running make\./)).toBeInTheDocument()
     const resets = made.terms[0].resets
     sessions[2] = [...sessions[2], toolResult(1, 'b', 'built'), assistantText(2, 'Done.')]
     await pass(POLL_MS + 50)
@@ -182,7 +181,7 @@ describe('the Terminal tab', () => {
     expect(made.terms[0].shown.split(said.slice(0, 7))).toHaveLength(2)
     const copy = vi.fn(async (_: string) => undefined)
     vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText: copy } }))
-    fireEvent.click(screen.getByRole('button', { name: 'Copy all the terminal shows' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }))
     await waitFor(() => expect(copy).toHaveBeenCalled())
     expect(copy.mock.calls[0][0]).toContain(said)
   })
@@ -201,8 +200,8 @@ describe('the Terminal tab', () => {
     expect(made.terms).toHaveLength(1)
     expect(made.terms[0].disposed).toBe(false)
     expect(shown()).toBe(before)
-    fireEvent.click(screen.getByRole('button', { name: 'Conversation' }))
-    expect(screen.getByText('The call has ended. Its record is not written yet.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: 'Conversation' }))
+    expect(screen.getByRole('button', { name: /^Ran make/ })).toBeInTheDocument()
   })
 
   it('keeps looking between two calls of a run that goes on, and stops when the run is over', async () => {

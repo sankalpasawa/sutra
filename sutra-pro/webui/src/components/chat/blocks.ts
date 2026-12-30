@@ -1,8 +1,8 @@
 /** blocks.ts — the bridge between the chat's block view (`BlockView`, messageModel.ts: a tool call paired with its
- *  result, as stored or as streamed) and the shared session cards (components/session: `ToolCard`, `ThinkingRow`).
- *  The chat column draws a tool call with the SAME card the Session view draws; this file only reshapes what the chat
+ *  result, as stored or as streamed) and the lines of a session (components/session: `ToolLine`, `ThinkingRow`).
+ *  The chat column draws a tool call with the SAME line the Session view draws; this file only reshapes what the chat
  *  has. It never invents: a stored or streamed call carries no input, no diff and no duration, so those stay absent and
- *  the card hides what it does not have.
+ *  the line hides what it does not have.
  */
 import type { ToolBlock, ToolOutput, ToolStatus } from '../session/sessionModel'
 import type { BlockView } from './messageModel'
@@ -15,7 +15,7 @@ export const toolKind = (k: unknown): ToolKind => (typeof k === 'string' && (TOO
 
 const KIND_NAME: Record<ToolKind, string> = { read: 'Read', edit: 'Edit', run: 'Run', search: 'Search', web: 'Web', other: 'Tool' }
 
-/** A chat block's status as the card's: `open` is running, `error` (or a failed result) is failed. */
+/** A chat block's status as the line's: `open` is running, `error` (or a failed result) is failed. */
 function toolStatus(b: BlockView): ToolStatus {
   if (b.isError || b.status === 'error') return 'failed'
   if (b.status === 'open') return 'running'

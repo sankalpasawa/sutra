@@ -16,6 +16,7 @@
  *      conversation does not draw is counted in `Turn.otherRecords` ("see Raw").
  */
 
+import { ownName } from './deeds'
 import { readCall } from './readableCall'
 import type { ReadableCall } from './readableCall'
 
@@ -48,8 +49,8 @@ export type ToolStatus = 'running' | 'done' | 'failed' | 'interrupted' | 'unload
 export type SessionTail = 'live' | 'ended' | 'cut'
 
 export interface DiffLine {
-  kind: 'add' | 'del'
-  /** 1-based line number inside the old text (del) or the new text (add) of its hunk */
+  kind: 'add' | 'del' | 'same'
+  /** 1-based line number inside the old text (del) or the new text (add, same) of its hunk */
   no: number
   text: string
   /** which edit of a MultiEdit the line belongs to (0 for Edit and Write) */
@@ -189,9 +190,9 @@ export interface Turn {
   footer: TurnFooter
   /** records this turn holds that the conversation does not draw (counted, see Raw) */
   otherRecords: number
-  /** engine call with a full Claude session behind it (D549): the call id to drill into with `?call=` */
-  drillCall: number | null
-  /** engine call whose reply reads as messages (readableCall.ts): drawn instead of the raw prompt and reply, which stay one click away */
+  /** an engine call: its number, and the Claude session that it kept ('' when it kept none, D549), which `?call=` reads */
+  call: { id: number | null; session: string } | null
+  /** engine call whose reply reads as messages (readableCall.ts): said instead of the raw prompt and reply, which stay one click away */
   readable?: ReadableTurn
 }
 
@@ -209,16 +210,16 @@ export interface Usage {
   cacheCreation: number | null
 }
 
-/** The sentence an engine tool card shows where Claude's would show the tool output, for a call that kept no Claude session. */
-export const ENGINE_OUTPUT_NOTE = 'Output is not kept for engine calls'
+/** The sentence of an engine's tool call where Claude's would show what came back, for a call that kept no Claude session. */
+export const ENGINE_OUTPUT_NOTE = 'What came back was not kept.'
 /** The line of an engine session none of whose calls kept a Claude session (a function agent's calls with the engine setting `keep_sessions` off, D565, which is the
  *  default; a call Codex answered; a call that ran in the owner's folder): the exact record of tool results and thinking exists nowhere, and the view says so instead of
  *  leaving a gap. It is said from the rows alone: a call whose row names a session (`tools.session`) is never "not kept". */
-export const ENGINE_NOT_KEPT = "This agent's tool results and thinking are not kept."
+export const ENGINE_NOT_KEPT = 'What its tools answered, and what it thought, was not kept.'
 /** The same line for one call, in a session where other calls did keep theirs (D549, D565). */
-export const ENGINE_CALL_NOT_KEPT = "This call's tool results and thinking are not kept."
-/** The same card for a call that kept its Claude session (D549): the output is in that session, which the turn offers to open. */
-export const ENGINE_SESSION_NOTE = "The output is in this call's full Claude session, below"
+export const ENGINE_CALL_NOT_KEPT = 'What its tools answered in this call, and what it thought, was not kept.'
+/** The same for a call that kept its Claude session (D549): what came back is in that session, which is not read yet. */
+export const ENGINE_SESSION_NOTE = 'What came back stands in the steps of this call, which are not loaded.'
 
 export const HANDSHAKE_PROMPT = 'Continue from where you left off.'
 export const HANDSHAKE_REPLY = 'No response requested.'
@@ -273,19 +274,31 @@ export function toolKind(name: string): ToolKind {
   }
 }
 
+/** A field of an input that was too long to keep whole: it is the beginning of its JSON then. */
+function inText(input: string, key: string): string | null {
+  const said = new RegExp(`"${key}":\\s*"((?:[^"\\\\]|\\\\.)*)`).exec(input)?.[1]
+  if (said === undefined) return null
+  try {
+    return JSON.parse(`"${said}"`) as string
+  } catch {
+    return said
+  }
+}
+
 /** The one-line argument of a tool call (ellipsis is the view's job; the full text stays in `title`). */
 export function toolSummary(name: string, input: unknown): string {
   const o = obj(input)
   const pick = (...keys: string[]): string | null => {
     for (const k of keys) {
-      const v = o[k]
+      const v = typeof input === 'string' ? inText(input, k) : o[k]
       if (typeof v === 'string' && v !== '') return v
     }
     return null
   }
   let got: string | null = null
-  switch (name) {
+  switch (ownName(name)) {
     case 'Bash':
+    case 'run_command':
       got = pick('command')
       break
     case 'Read':
@@ -316,7 +329,7 @@ export function toolSummary(name: string, input: unknown): string {
   }
   if (got !== null) return got
   for (const v of Object.values(o)) if (typeof v === 'string' && v !== '') return v
-  return `{${Object.keys(o).length} keys}`
+  return ''
 }
 
 /** The lines of a text (a closing newline does not make an extra empty line; '' has none). */
@@ -327,10 +340,16 @@ function linesOf(text: string): string[] {
   return parts
 }
 
+/** The lines that a change took out and put in. Those around them that stayed as they were are marked as such: a change names them only to be found. */
 function hunkLines(oldText: string, newText: string, hunk: number): DiffLine[] {
-  const del = linesOf(oldText).map((text, i): DiffLine => ({ kind: 'del', no: i + 1, text, hunk }))
-  const add = linesOf(newText).map((text, i): DiffLine => ({ kind: 'add', no: i + 1, text, hunk }))
-  return [...del, ...add]
+  const was = linesOf(oldText)
+  const now = linesOf(newText)
+  let top = 0
+  while (top < was.length && top < now.length && was[top] === now[top]) top++
+  let end = 0
+  while (end < was.length - top && end < now.length - top && was[was.length - 1 - end] === now[now.length - 1 - end]) end++
+  const lines = (list: string[], kind: DiffLine['kind'], from: number, to: number): DiffLine[] => list.slice(from, to).map((text, i) => ({ kind, no: from + i + 1, text, hunk }))
+  return [...lines(now, 'same', 0, top), ...lines(was, 'del', top, was.length - end), ...lines(now, 'add', top, now.length - end), ...lines(now, 'same', now.length - end, now.length)]
 }
 
 /** The change an Edit, MultiEdit or Write call makes, built from its input (null for any other tool). */
@@ -448,9 +467,9 @@ function buildEngineCall(b: Builder, r: Record<string, unknown>, ev: SessionEven
   t.systemPrompt = str(r.system) || null
   const blocks: Block[] = []
   const reply = str(r.raw)
-  // a reply that reads as messages is drawn from them; the raw text then lives under "Show the original", not as a second bubble
+  // a call that says what woke it, or whose reply reads as messages, is drawn from those; the whole of it is one press away
   const rc = readCall(r)
-  if (rc.parsed && rc.messages.length > 0) t.readable = { call: rc, rawReply: reply }
+  if (rc.trigger || (rc.parsed && rc.messages.length > 0)) t.readable = { call: rc, rawReply: reply }
   else if (reply.trim() !== '') blocks.push({ kind: 'text', id: `m:${key}:reply`, text: reply })
   const toolsObj = obj(r.tools)
   // D549: `tools.session` is the id (a string) of the Claude session the call kept; a call that kept none has null or no key
@@ -492,7 +511,7 @@ function buildEngineCall(b: Builder, r: Record<string, unknown>, ev: SessionEven
     costUsd: num(r.usd),
   }
   const id = num(r.id)
-  t.drillCall = kept ? id : null
+  t.call = { id, session: kept ? String(toolsObj.session) : '' }
 }
 
 // ---------------------------------------------------------------- build
@@ -554,7 +573,7 @@ export function buildConversation(events: SessionEvent[], source: SessionSource,
 
   const open = (key: string, user: UserPrompt | null): Builder => {
     const b: Builder = {
-      turn: { id: `t:${key}`, source, user, systemPrompt: null, entries: [], footer: { ...emptyFooter(), costUsd: cost }, otherRecords: 0, drillCall: null },
+      turn: { id: `t:${key}`, source, user, systemPrompt: null, entries: [], footer: { ...emptyFooter(), costUsd: cost }, otherRecords: 0, call: null },
       times: [],
       usage: new Map(),
       lastModel: null,

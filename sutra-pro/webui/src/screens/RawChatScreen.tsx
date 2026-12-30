@@ -1,7 +1,11 @@
+import { useMemo } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { fetchResume } from '../api/rawchat'
+import type { CallListResult } from '../api/rawchat'
+import { when } from '../lib/when'
 import { AgentSession } from '../components/session/AgentSession'
+import type { People } from '../components/session/Talk'
 import { Button, LinkButton } from '../components/ui/Button'
 import { Icon } from '../components/ui/Icon'
 import { Page } from '../components/ui/Page'
@@ -14,13 +18,13 @@ import { CallPane, PaneHead, UnkeptPane, Whose, WritingPane } from './raw/CallPa
 import { useNames } from './raw/useNames'
 import { useRawChat } from './raw/useRawChat'
 import type { RawChat } from './raw/useRawChat'
-import { began, callerOf, callerText, runOptions, tally } from './raw/words'
+import { began, callerOf, callerText, runOptions, share, tally } from './raw/words'
 import type { Names } from './raw/useNames'
 import type { Caller } from './raw/words'
 import { count } from './reports/words'
 import '../styles/rawchat.css'
 
-const NO_ONE: ReadonlyArray<{ fn: string; calls: number }> = []
+const NO_ONE: CallListResult['fns'] = []
 
 /** Raw chat: every word that went between the app and the models in a run. The calls stand at the left; one of them, or the whole session of its agent, at the right. */
 export function RawChatScreen(): ReactElement {
@@ -145,7 +149,8 @@ function Body({ rc, names }: { rc: RawChat; names: Names }): ReactElement {
   const writing = rc.writing.find((a) => a.name === live)
   const head = { whole, onWhole: rc.setWhole, onBack: () => rc.open(null) }
   const who = callerOf(agent, names)
-  const made = list.list?.fns.find((f) => f.fn === agent)?.calls
+  const made = list.list?.fns.find((f) => f.fn === agent)
+  const people = useMemo<People>(() => ({ me: callerOf(agent, names), of: (key) => callerOf(key, names), flows: names.flows }), [agent, names])
   const pane = (): ReactElement => {
     if (unkept && !unkept.row)
       return (
@@ -163,12 +168,28 @@ function Body({ rc, names }: { rc: RawChat; names: Names }): ReactElement {
       )
     if (whole)
       return (
-        <>
-          <PaneHead {...head} who={who} live={Boolean(writing)} title={`${who.name}, from the first word on`} sub={<>{who.tag && <><Whose who={who} />, </>}{made ? count(made, 'call') : 'in this run'}</>} />
-          <div className="rc-session">
-            <AgentSession key={`${asked.team}:${asked.run}:${agent}`} deptId={asked.team} runId={(asked.run || list.list?.run) ?? undefined} agent={agent} />
-          </div>
-        </>
+        <AgentSession
+          key={`${asked.team}:${asked.run}:${agent}`}
+          variant="page"
+          deptId={asked.team}
+          runId={(asked.run || list.list?.run) ?? undefined}
+          agent={agent}
+          people={people}
+          head={({ since, whole: all, live: works }) => (
+            <PaneHead
+              {...head}
+              who={who}
+              live={works || Boolean(writing)}
+              title={`${who.name}, ${all === null ? 'the whole session' : all ? 'from the first word on' : 'the newest part'}`}
+              sub={
+                <>
+                  {[who.tag && <Whose key="whose" who={who} />, since && `since ${when(since)}`].filter(Boolean).map((x, i) => (i ? [', ', x] : x))}
+                  {made && `${who.tag || since ? '. ' : ''}${share(made)}`}
+                </>
+              }
+            />
+          )}
+        />
       )
     if (live)
       return writing ? (

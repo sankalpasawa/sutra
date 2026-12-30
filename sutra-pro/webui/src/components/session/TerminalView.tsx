@@ -6,12 +6,11 @@ import type { ITheme } from '@xterm/xterm'
 import '@xterm/xterm/css/xterm.css'
 import { useTheme } from '../../lib/theme'
 import { colourResolver } from '../../three/scenePaint'
-import { CopyButton } from '../ui/CopyButton'
+import { Button } from '../ui/Button'
 import { layouter } from './terminalText'
 
 /** Lines kept above the screen: more than the loaded events can make in practice, and still bounded. */
 const SCROLLBACK = 20_000
-const COLOUR_CODES = /\u001b\[\d+m/g
 
 /** The terminal's colours, from the design tokens as the page's theme has them now. */
 function readTheme(): ITheme {
@@ -125,10 +124,9 @@ export default function TerminalView({ text, label }: { text: string; label: str
   return (
     <div className="as-term">
       <div className="as-term-tools" role="toolbar" aria-label="Terminal">
-        <button type="button" className="as-btn" onClick={() => term.current?.scrollToBottom()}>
-          Jump to latest
-        </button>
-        <CopyButton label="terminal text" value={text.replace(COLOUR_CODES, '')} text="Copy all" className="as-btn" ariaLabel="Copy all the terminal shows" />
+        <Button small look="ghost" icon="down" onClick={() => term.current?.scrollToBottom()}>
+          Go to the newest
+        </Button>
       </div>
       <div className="as-term-frame">
         <div className="as-term-box" ref={box} role="group" aria-label={label} />

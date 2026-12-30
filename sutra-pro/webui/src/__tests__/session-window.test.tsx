@@ -59,36 +59,36 @@ afterEach(() => {
 })
 
 describe('a windowed session (paging back past the cap dropped the newest end)', () => {
-  it('says it is an older window, offers Jump to latest, and the pill reloads the tail', () => {
+  it('says it is an older part, and "Go to the newest" reads the newest again', () => {
     feedBox.feed = feed({ windowed: true })
     render(<AgentSession sessionId="cs_w" />)
-    expect(screen.getByText('Showing an older window. Jump to latest reloads the tail.')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Jump to latest' }))
+    expect(screen.getByText('This is an older part of the session. What came after it is not loaded.')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Go to the newest' }))
     expect(jumpToLatest).toHaveBeenCalledTimes(1)
   })
 
-  it('a session that is not windowed has no such notice and no pill', () => {
+  it('a session that is not windowed has no such notice and no button', () => {
     feedBox.feed = feed({ windowed: false })
     render(<AgentSession sessionId="cs_w" />)
-    expect(screen.queryByText(/older window/)).toBeNull()
-    expect(screen.queryByRole('button', { name: /Jump to latest/ })).toBeNull()
+    expect(screen.queryByText(/older part/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /Go to the newest/ })).toBeNull()
   })
 
-  it('Load 100 earlier events asks the feed to page back; while it loads the button is disabled and says so', () => {
+  it('"Show what came before" asks the feed to page back; while it loads the button is disabled and says so', () => {
     feedBox.feed = feed()
     const { rerender } = render(<AgentSession sessionId="cs_w" />)
-    fireEvent.click(screen.getByRole('button', { name: 'Load 100 earlier events' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Show what came before' }))
     expect(loadEarlier).toHaveBeenCalledTimes(1)
     feedBox.feed = feed({ loadingEarlier: true })
     rerender(<AgentSession sessionId="cs_w" />)
-    expect(screen.getByRole('button', { name: 'Loading earlier events...' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Loading what came before' })).toBeDisabled()
   })
 
   it('an error while following keeps what is on screen and offers Try again', () => {
     feedBox.feed = feed({ error: 'The server went away.' })
     render(<AgentSession sessionId="cs_w" />)
     expect(screen.getByText('The prompt in view')).toBeInTheDocument()
-    expect(screen.getByRole('alert')).toHaveTextContent('The session could not be refreshed: The server went away.')
+    expect(screen.getByRole('alert')).toHaveTextContent('The session could not be read again: The server went away.')
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(refresh).toHaveBeenCalledTimes(1)
   })

@@ -11,7 +11,7 @@ import { Face } from '../ui/Face'
 import { Icon } from '../ui/Icon'
 import { Mark } from '../ui/Mark'
 import { ThinkingRow } from '../session/ThinkingRow'
-import { ToolCard } from '../session/ToolCard'
+import { ToolLine } from '../session/ToolLine'
 import { ChatCardView } from './ChatCardView'
 import type { Asked } from './asked'
 import { toToolBlock } from './blocks'
@@ -42,7 +42,7 @@ function Body({ part, answered }: { part: Part; answered?: boolean }): ReactElem
       return (
         <div className="ch-tools">
           {part.blocks.map((b) => (
-            <ToolCard key={b.id} tool={toToolBlock(b)} />
+            <ToolLine key={b.id} tool={toToolBlock(b)} />
           ))}
         </div>
       )

@@ -95,7 +95,7 @@ describe('an engine agent: its calls, then the one that runs', () => {
 
   it('a call with no session shows its tools and reply, and says the output was not kept', () => {
     expect(text({ events: [kept(3, null)] })).toEqual(['── Call 3', '$ ls', '  The output was not kept', 'reply of call 3'])
-    expect(text({ events: [kept(3, 'unread')] })[2]).toBe('  The output is in Conversation')
+    expect(text({ events: [kept(3, 'unread')] })[2]).toBe('  What came back is in Conversation')
   })
 
   it('a running call that keeps no session shows its reply so far; one that does waits for its records', () => {

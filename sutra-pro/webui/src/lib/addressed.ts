@@ -4,7 +4,7 @@ import { JOB, isJob } from './faces'
 
 const NAMES = 'Identity|Adaptation|Priority|Coordination|Audit'
 /** A workflow, or a part of one that was cut into several: "W-3", "W-3.2.1". */
-const FLOW = 'W-\\d+(?:\\.\\d+)*'
+export const FLOW = 'W-\\d+(?:\\.\\d+)*'
 const FIRST = new RegExp(`^\\s*@(Requester|${NAMES}|${FLOW})\\b(?:\\s+Builder\\b)?[\\s:,]*`, 'i')
 const INSIDE = new RegExp(`(^|[^\\w@/.])@(?:(${NAMES})\\b|(${FLOW})\\b(?:\\s+Builder\\b)?)`, 'g')
 

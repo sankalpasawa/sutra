@@ -5,7 +5,7 @@ import { countMatches } from '../../api/rawchat'
 import type { LiveAgent, RawCall, RawCallFull } from '../../api/rawchat'
 import type { TranscriptResume } from '../../api/sessionFeed'
 import { copyText } from '../../api/teamExports'
-import { resumeCommand } from '../../components/session/format'
+import { NOT_COPIED, openInClaude } from '../../components/session/openInClaude'
 import { Button, IconButton } from '../../components/ui/Button'
 import { Mark } from '../../components/ui/Mark'
 import { Nothing } from '../../components/ui/States'
@@ -61,16 +61,7 @@ export function CallPane({ call, names, needle, resume, head }: { call: RawCallF
   const on = chosen ?? PARTS.find((p) => found(p.key) > 0)?.key ?? 'reply'
   const part = PARTS.find((p) => p.key === on)!
   const { said, say } = useSaid()
-  const copy = async (what: string, done: string): Promise<void> => say((await copyText(what)) ? done : 'The browser did not let it be copied.')
-  const terminal = async (): Promise<void> => {
-    try {
-      const at = await resume()
-      if (at) await copy(resumeCommand(at.cwd, at.session_id), 'The command is copied. Paste it in a terminal.')
-      else say('This session is not on this computer any more.')
-    } catch {
-      say('Sutra Pro did not answer. Try it again.')
-    }
-  }
+  const copy = async (what: string, done: string): Promise<void> => say((await copyText(what)) ? done : NOT_COPIED)
   const who = callerOf(call.fn, names)
   const hits = PARTS.reduce((n, p) => n + found(p.key), 0)
   return (
@@ -82,7 +73,7 @@ export function CallPane({ call, names, needle, resume, head }: { call: RawCallF
         <IconButton icon="copy" label="Copy" disabled={!text[on]} onClick={() => void copy(text[on], `${part.label}: copied.`)} />
         <IconButton icon="download" label="Download" disabled={!text[on]} onClick={() => saveBlob(new Blob([text[on]], { type: 'text/plain' }), `call-${call.id}-${on}.txt`)} />
         {call.session && (
-          <Button look="ghost" icon="term" title="Copies the command that opens this session of Claude in a terminal" onClick={() => void terminal()}>
+          <Button look="ghost" icon="term" title="Copies the command that opens this session of Claude in a terminal" onClick={() => void openInClaude(resume).then(say)}>
             Open in Claude Code
           </Button>
         )}

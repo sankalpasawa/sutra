@@ -4,41 +4,22 @@ import type { Diff } from './sessionModel'
 /** The most lines drawn; a bigger change says how many it left out (a 5,000-line Write must not be 5,000 rows). */
 export const MAX_DIFF_LINES = 400
 
-/** The change an Edit, MultiEdit or Write call makes, built from its input: removed lines, then added ones, each with its line number
- *  inside its own text. Every row is the one session grid (number | sign + code); code never wraps, it scrolls. */
+/** What was written, line by line with its numbers. In a change the lines that went and the lines that came are marked; a new file is only its lines. */
 export function DiffView({ diff }: { diff: Diff }): ReactElement {
   const shown = diff.lines.slice(0, MAX_DIFF_LINES)
   const hidden = diff.lines.length - shown.length
-  const name = diff.file === '' ? 'the file' : diff.file
+  const change = diff.removed > 0
   return (
-    <div className="as-diff" role="group" aria-label={`Changes to ${name}: ${diff.added} added, ${diff.removed} removed`}>
-      <div className="as-diff-head">
-        <span className="as-diff-file trunc" title={diff.file}>
-          {diff.file === '' ? 'Changes' : diff.file}
-        </span>
-        <span className="as-diff-count as-num">
-          <span className="as-add-n">+{diff.added}</span> <span className="as-del-n">&minus;{diff.removed}</span>
-        </span>
+    <>
+      <div className="as-code as-numbered" role="group" aria-label={`${diff.file || 'The file'}: ${diff.added} lines written, ${diff.removed} taken out`}>
+        {shown.map((line, i) => (
+          <div key={i} className={[change ? line.kind : '', i > 0 && shown[i - 1].hunk !== line.hunk ? 'gap' : ''].filter(Boolean).join(' ') || undefined} data-n={line.no}>
+            {change && line.kind !== 'same' && <span className="sr-only">{line.kind === 'add' ? 'New: ' : 'Taken out: '}</span>}
+            {line.text}
+          </div>
+        ))}
       </div>
-      <div className="as-diff-body">
-        {shown.map((line, i) => {
-          const first = i === 0 || shown[i - 1].hunk !== line.hunk
-          return (
-            <div key={`${line.hunk}:${line.kind}:${line.no}`} className="as-diff-group">
-              {first && i > 0 && <div className="as-diff-sep">edit {line.hunk + 1}</div>}
-              <div className={`as-diff-line as-${line.kind}`} data-diff={line.kind}>
-                <span className="as-diff-no as-num">{line.no}</span>
-                <span className="as-diff-sign">
-                  <span aria-hidden="true">{line.kind === 'add' ? '+' : '−'}</span>
-                  <span className="sr-only">{line.kind === 'add' ? 'Added line' : 'Removed line'}</span>
-                </span>
-                <code className="as-diff-text">{line.text === '' ? ' ' : line.text}</code>
-              </div>
-            </div>
-          )
-        })}
-        {hidden > 0 && <div className="as-diff-more">{hidden} more lines are not shown here (see Raw).</div>}
-      </div>
-    </div>
+      {hidden > 0 && <p className="as-note">{hidden.toLocaleString('en-US')} more lines are not shown here.</p>}
+    </>
   )
 }

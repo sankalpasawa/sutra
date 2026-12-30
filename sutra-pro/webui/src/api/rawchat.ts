@@ -58,6 +58,13 @@ export interface RawCallFull extends RawCall {
   session: boolean
 }
 
+export interface Caller {
+  fn: string
+  calls: number
+  usd: number
+  unkept: number
+}
+
 export interface CallListResult {
   /** Every call of the run. */
   total: number
@@ -66,8 +73,8 @@ export interface CallListResult {
   matched: number
   /** What every call of the run cost together, at API prices. */
   usd: number
-  /** Who made the calls of the run, and how many each. */
-  fns: Array<{ fn: string; calls: number }>
+  /** Who made the calls of the run: how many each, what those cost, and how many of them were not kept word for word. */
+  fns: Caller[]
   calls: RawCall[]
   /** Where this page of them begins. */
   offset: number
@@ -163,7 +170,7 @@ export function mapCallList(raw: unknown): CallListResult {
     unkept: num(o.unkept) ?? 0,
     matched: num(o.matched) ?? 0,
     usd: num(o.usd) ?? 0,
-    fns: (Array.isArray(o.fns) ? o.fns : []).filter(isObj).map((f) => ({ fn: str(f.fn), calls: num(f.calls) ?? 0 })),
+    fns: (Array.isArray(o.fns) ? o.fns : []).filter(isObj).map((f) => ({ fn: str(f.fn), calls: num(f.calls) ?? 0, usd: num(f.usd) ?? 0, unkept: num(f.unkept) ?? 0 })),
     calls: rows.map(mapCallRow).filter((c): c is RawCall => c !== null),
     offset: num(o.offset) ?? 0,
     after: typeof o.after === 'string' ? o.after : null,

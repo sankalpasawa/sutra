@@ -167,8 +167,8 @@ describe('toolKind, toolSummary', () => {
     ['WebSearch', { query: 'react 18' }, 'react 18'],
     ['Task', { description: 'check style', prompt: 'long' }, 'check style'],
     ['mcp__thing__go', { first: 'alpha', second: 'beta' }, 'alpha'],
-    ['mcp__thing__go', { count: 3, flag: true }, '{2 keys}'],
-    ['Bash', {}, '{0 keys}'],
+    ['mcp__thing__go', { count: 3, flag: true }, ''],
+    ['Bash', {}, ''],
   ])('%s %j -> %s', (name, input, want) => {
     expect(toolSummary(name, input)).toBe(want)
   })
@@ -324,8 +324,8 @@ describe('engine source', () => {
     expect(toolsOf(turns[0]).map((b) => b.status)).toEqual(['done', 'failed', 'unknown'])
   })
 
-  it('offers the drill only for a call with a Claude session behind it, and draws no cost it was not given', () => {
-    expect(turns.map((t) => t.drillCall)).toEqual([null, 12])
+  it('names the session of a call that kept one, and draws no cost it was not given', () => {
+    expect(turns.map((t) => t.call)).toEqual([{ id: 11, session: '' }, { id: 12, session: '33333333-3333-4333-8333-333333333333' }])
     expect(turns[1].footer.costUsd).toBeNull()
   })
 
@@ -341,7 +341,7 @@ describe('engine source', () => {
     expect(sessions.every((s) => s === undefined || typeof s === 'string')).toBe(true)
   })
 
-  it('a session that is not an id string (null, empty, an object no backend row holds) offers no drill and keeps the note', () => {
+  it('a session that is not an id string (null, empty, an object no backend row holds) is no session, and the note stays', () => {
     const row = (session: unknown): Turn => {
       const ev = JSON.parse(JSON.stringify(engine[1])) as SessionEvent
       ;(ev.raw as { tools: { session: unknown } }).tools.session = session
@@ -349,7 +349,7 @@ describe('engine source', () => {
     }
     for (const s of [null, '', { id: 's-0002' }]) {
       const t = row(s)
-      expect(t.drillCall).toBeNull()
+      expect(t.call?.session).toBe('')
       expect(toolsOf(t).map((b) => b.note)).toEqual([ENGINE_OUTPUT_NOTE])
     }
   })

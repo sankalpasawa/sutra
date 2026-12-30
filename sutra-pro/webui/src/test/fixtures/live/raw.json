@@ -12,6 +12,7 @@
   },
   "/api/calls?dept=web-design&offset=0&limit=50&order=new": {
     "total": 2,
+    "unkept": 0,
     "matched": 2,
     "offset": 0,
     "limit": 50,
@@ -20,7 +21,9 @@
     "fns": [
       {
         "fn": "identity",
-        "calls": 2
+        "calls": 2,
+        "usd": 0.04,
+        "unkept": 0
       }
     ],
     "calls": [
@@ -76,6 +79,11 @@
       }
     ],
     "run": "j2-20261201-090000-0001",
+    "after": null,
+    "project": {
+      "name": "Web design",
+      "deleted": false
+    },
     "mode": "saved",
     "live": false
   },

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 
 import { AgentSession } from '../components/session/AgentSession'
 import { buildConversation } from '../components/session/sessionModel'
@@ -56,27 +56,29 @@ describe('a function agent call that reads as messages', () => {
     expect(JSON.stringify(turn.entries)).toContain('reply of call 2')
   })
 
-  it('the panel reads as a chat: what woke it, who wrote to whom, the details, what it looked at, the original one click away', async () => {
+  it('reads as a talk: who wrote to it, whom it answers, what it was given, and the original one click away', async () => {
     h = routeFetch({ [tailUrl(SID)]: page({ session_id: SID, source: 'engine', events: [readable] as never }) })
-    const { container } = render(<AgentSession sessionId={SID} />)
+    render(<AgentSession sessionId={SID} />)
     await screen.findByText('Ready now: W-1 and W-2.')
-    const turn = container.querySelector('[data-turn]') as HTMLElement
-    // the message that woke it, on the other side, with who wrote it and to whom
-    const woke = turn.querySelector('.as-rc-in') as HTMLElement
-    expect(woke.querySelector('.as-rc-who')).toHaveTextContent('W-2 → Orchestrator')
+    const turns = within(screen.getByRole('region', { name: 'Conversation' })).getAllByRole('region')
+    expect(turns).toHaveLength(2)
+    const [woke, answer] = turns
+    // the message that woke it stands with whoever wrote it
+    expect(woke).toHaveAccessibleName(/^W-2/)
     expect(woke).toHaveTextContent('I wrote specs/safety.md.')
-    // what it wrote: from the agent's plain name to the next one's
-    expect(turn.querySelector('.as-rc-out .as-rc-who')).toHaveTextContent('Orchestrator → Budget Manager')
-    expect(turn.querySelector('.as-rc-details')).toHaveTextContent('Ready nowW-1, W-2')
-    expect(turn.querySelector('.as-rc-details')).toHaveTextContent('Run orderW-1, W-2, W-3')
-    expect(turn.querySelector('.as-rc-given')).toHaveTextContent('Looking atCharter: Pulse: 30 done-when items · Workflows: 3 registered (2 done, 1 held)')
-    // the STATE dump, the JSON and the system prompt are not on screen until asked for
-    expect(turn).not.toHaveTextContent('STATE:')
-    expect(turn).not.toHaveTextContent('You are the Coordination function.')
-    expect(turn.querySelector('.as-bubble')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Show the original prompt and reply' }))
-    expect(turn).toHaveTextContent('You are the Coordination function.')
-    expect(turn).toHaveTextContent('STATE:')
-    expect(turn).toHaveTextContent('"ready_now"')
+    expect(answer).toHaveTextContent('to Budget Manager')
+    // the prompt, the standing instructions and the JSON are not on the screen until they are asked for
+    for (const turn of turns) expect(turn).not.toHaveTextContent(/STATE:|You are the Coordination function|"ready_now"/)
+    const given = within(woke).getByRole('button', { name: /^What it was given/ })
+    expect(given).toHaveTextContent('the Charter, 3 workflows')
+    fireEvent.click(given)
+    expect(woke).toHaveTextContent('CharterPulse: 30 done-when items')
+    expect(woke).toHaveTextContent('Workflows3 registered (2 done, 1 held)')
+    expect(woke).toHaveTextContent('You are the Coordination function.')
+    expect(woke).toHaveTextContent('STATE:')
+    fireEvent.click(within(answer).getByRole('button', { name: /^Its whole answer/ }))
+    expect(answer).toHaveTextContent('Ready nowW-1, W-2')
+    expect(answer).toHaveTextContent('Run orderW-1, W-2, W-3')
+    expect(answer).toHaveTextContent('"ready_now"')
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { TIME_UNKNOWN, clockLabel, fmtClock, fmtStarted, resumeCommand, startedLabel } from '../components/session/format'
+import { fmtClock, fmtStarted, resumeCommand } from '../components/session/format'
 
 describe('resumeCommand: one `cd` and one `claude`, whatever the folder is called', () => {
   it('leaves a plain path and id as they are', () => {
@@ -26,22 +26,11 @@ describe('resumeCommand: one `cd` and one `claude`, whatever the folder is calle
   })
 })
 
-describe('the words for a time the server could not give', () => {
-  it('an ISO stamp is a clock and a start; anything else is "unknown", never a blank', () => {
-    const iso = '2026-12-01T10:00:01.000Z'
-    expect(clockLabel(iso)).toBe(fmtClock(iso))
-    expect(clockLabel(iso)).toMatch(/^\d\d:\d\d:\d\d$/)
-    expect(startedLabel(iso)).toBe(`Started ${fmtStarted(iso)}`)
-    for (const bad of [null, undefined, '', '10:00:01', 'soon']) {
-      expect(clockLabel(bad)).toBe(TIME_UNKNOWN)
-      expect(startedLabel(bad)).toBe('Start time unknown')
-    }
-    expect(TIME_UNKNOWN).toBe('time unknown')
-  })
-
-  it('a bare HH:MM:SS (the engine\'s own clock, no date) is not a date', () => {
-    expect(Number.isNaN(Date.parse('10:00:01'))).toBe(true)
-    expect(fmtClock('10:00:01')).toBe('')
-    expect(fmtStarted('10:00:01')).toBe('')
-  })
+it('a time that the server could not give is no time, never a wrong one', () => {
+  expect(fmtClock('2026-12-01T10:00:01.000Z')).toMatch(/^\d\d:\d\d:\d\d$/)
+  // the engine's own clock has no date, so it is not one
+  for (const bad of [null, undefined, '', '10:00:01', 'soon']) {
+    expect(fmtClock(bad)).toBe('')
+    expect(fmtStarted(bad)).toBe('')
+  }
 })

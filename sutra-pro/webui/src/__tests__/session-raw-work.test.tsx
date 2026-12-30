@@ -77,11 +77,11 @@ describe('the Raw view does its per-event work once', () => {
       await vi.advanceTimersByTimeAsync(10)
     })
     expect(screen.getByRole('list', { name: 'Every event of the session' })).toBeInTheDocument()
-    const box = screen.getByRole('searchbox', { name: 'Search the loaded events' })
+    const box = screen.getByRole('searchbox', { name: 'Find in the loaded lines' })
     for (const typed of ['p', 'pr', 'prompt 1']) {
       fireEvent.change(box, { target: { value: typed } })
     }
-    expect(screen.getByText(/matches? in the loaded events/)).toBeInTheDocument()
+    expect(screen.getByText(/in the loaded lines$/)).toBeInTheDocument()
     for (let i = 0; i < 3; i++) {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(1000)

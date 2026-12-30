@@ -62,17 +62,3 @@ function shellWord(word: string): string {
 export function resumeCommand(cwd: string, sessionId: string): string {
   return `cd ${shellWord(cwd)} && claude --resume ${shellWord(sessionId)}`
 }
-
-/** What a missing or unreadable time is called, wherever a time would have been drawn. */
-export const TIME_UNKNOWN = 'time unknown'
-
-/** The clock of a turn: HH:MM:SS, or `time unknown` when the record has no real time (never a blank). */
-export function clockLabel(ts: string | null | undefined): string {
-  return fmtClock(ts) || TIME_UNKNOWN
-}
-
-/** The header's first fact: `Started Dec 1, 10:00`, or `Start time unknown` when there is no real time (never `Started ` and nothing after it). */
-export function startedLabel(ts: string | null | undefined): string {
-  const when = fmtStarted(ts)
-  return when === '' ? 'Start time unknown' : `Started ${when}`
-}

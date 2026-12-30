@@ -30,14 +30,11 @@
 .rc-pane > [role='alert'] { flex: 1; min-height: 0; padding-left: 24px; }
 .rc-foot { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 32px 12px 24px; border-top: 1px solid var(--border); }
 .rc-foot > * { white-space: nowrap; }
-.rc-session { flex: 1; min-height: 0; margin-top: 12px; }
-/* the head above says whose session it is */
-.rc-session :is(.as-face, .as-who) { display: none; }
-.rc-session .as-header { padding: 0 32px 10px 24px; }
 
 @media (max-width: 1160px) {
   .rc-list { width: 320px; }
   .rc-head { padding-right: 20px; }
+  .rc-head h2,
   .rc-head p { white-space: normal; }
   .rc-foot { flex-wrap: wrap; }
   .rc-parts { flex-wrap: wrap; margin-right: 20px; }
@@ -49,4 +46,12 @@
   .rc.open .rc-list { display: none; }
   .rc-back.iconbtn { display: inline-flex; }
   .rc-parts .k-tabs { overflow-x: auto; }
+}
+/* a phone has no room for the head of the page and for what was opened: "All calls" brings the head back */
+@media (max-width: 600px) {
+  .k-pg:has(.rc.open) > .k-hl,
+  .k-pg:has(.rc.open) > .k-tools { display: none; }
+  .k-bd.fix > .rc.open { margin-top: 0; border-top: 0; }
+  .rc-head { flex-wrap: wrap; padding: 14px 16px 0; }
+  .rc-head > .k-gr { flex-basis: 60%; }
 }

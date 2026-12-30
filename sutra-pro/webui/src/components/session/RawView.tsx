@@ -122,14 +122,14 @@ export const RawView = memo(function RawView({
         const panelId = `as-raw-${key}`
         const time = fmtClock(ev.ts)
         return (
-          <div key={key} className={`as-row as-raw-row${isOpen ? ' is-open' : ''}`} role="listitem" data-event-row data-off={ev.off}>
+          <div key={key} className={`as-raw-row${isOpen ? ' is-open' : ''}`} role="listitem" data-event-row data-off={ev.off}>
             <button type="button" className="as-raw-head" aria-expanded={isOpen} aria-controls={panelId} onClick={() => open.toggle(key)}>
               <span className="as-chev" aria-hidden="true">
-                <Icon name="down" size={14} />
+                <Icon name="right" size={14} />
               </span>
               <span className="as-raw-n as-num">#{i + 1}</span>
               <span className="as-raw-time as-num">{time === '' ? '--:--:--' : time}</span>
-              <span className="as-raw-type trunc" title={rawLabel(ev)}>
+              <span className="as-raw-type k-ell" title={rawLabel(ev)}>
                 {rawLabel(ev)}
               </span>
               <span className="as-raw-json">
@@ -145,7 +145,7 @@ export const RawView = memo(function RawView({
               <CopyButton label={`event ${i + 1}`} value={lines[i]} />
             </span>
             {isOpen && (
-              <pre id={panelId} className="as-pre as-raw-pretty">
+              <pre id={panelId} className="as-code as-raw-pretty">
                 {JSON.stringify(ev.raw, null, 2)}
               </pre>
             )}

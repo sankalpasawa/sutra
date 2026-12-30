@@ -126,13 +126,12 @@ describe('AgentSessionPanel', () => {
     expect(document.activeElement).toBe(last)
   })
 
-  it('focus order: the mode switch comes first, then the rest of the header, then the list', async () => {
+  it('focus order: the close button of the head, the look, what can be done, then the talk', async () => {
     await openPanel()
     const dialog = screen.getByRole('dialog')
-    const order = Array.from(dialog.querySelectorAll<HTMLElement>('button, [tabindex="0"]')).map((el) => el.getAttribute('aria-label') ?? el.textContent)
-    expect(order.slice(0, 5)).toEqual(['Conversation', 'Raw', 'Terminal', 'Open in Claude Code: copy the command that resumes this session', 'Close the session'])
-    expect(order[5]).toBe('Conversation') // the scrolling region (aria-label) comes after the header
-    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Conversation' }))
+    const order = Array.from(dialog.querySelectorAll<HTMLElement>('a, button, input, [tabindex="0"]')).map((el) => el.getAttribute('aria-label') ?? el.closest('label')?.textContent)
+    expect(order.slice(0, 8)).toEqual(['Close the session', 'Conversation', 'Raw lines', 'Terminal', 'Copy', 'Download', 'Open in Claude Code', 'Conversation'])
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Close the session' }))
   })
 
   it('a click on the backdrop closes it; a click inside does not', async () => {
@@ -144,20 +143,7 @@ describe('AgentSessionPanel', () => {
   })
 })
 
-describe('AgentSession refresh and the host', () => {
-  it('a session that is not live has a Refresh button; it reads newer events with after= exactly', async () => {
-    h = routeFetch({
-      [tailUrl(GOLDEN_SID)]: GOLDEN,
-      [`GET /api/chats/${GOLDEN_SID}/transcript?after=${GOLDEN.next_after}&limit=100`]: { ...GOLDEN, events: [] },
-    })
-    render(<AgentSession sessionId={GOLDEN_SID} />)
-    await screen.findByText('I will read the page first.')
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }))
-    await waitFor(() => expect(h!.calls()).toHaveLength(2))
-    expect(h!.calls()[1].url).toBe(`/api/chats/${GOLDEN_SID}/transcript?after=34922&limit=100`)
-    expect(h!.unmatched()).toEqual([])
-  })
-
+describe('AgentSession and its host', () => {
   it('bumping refreshKey reads now, with the same exact URL', async () => {
     h = routeFetch({
       [tailUrl(GOLDEN_SID)]: GOLDEN,

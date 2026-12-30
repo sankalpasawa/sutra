@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { fetchTranscript } from '../api/sessionFeed'
 import type { TranscriptEvent, TranscriptLiveCall } from '../api/sessionFeed'
 import { POLL_MS, RING_EVENTS } from './useSessionFeed'
@@ -24,7 +24,13 @@ export interface RunningCall {
 export interface CallSessions {
   /** By Claude session id. A session that is not here has not been read (or could not be). */
   sessions: ReadonlyMap<string, CallSession>
+  /** The sessions that were asked for and are not here: they are not on this computer any more, or could not be read. */
+  missing: ReadonlyMap<string, 'gone' | 'failed'>
+  /** The sessions that are being read for the first time. */
+  reading: ReadonlySet<string>
   running: RunningCall | null
+  /** Reads the session of an older call too. */
+  ask: (session: string) => void
 }
 
 interface Want {
@@ -51,6 +57,9 @@ export function keptBy(raw: unknown): { session: string; call: number } | null {
 export function useCallSessions(sid: string | null, rows: TranscriptEvent[], liveCall: TranscriptLiveCall | null, enabled: boolean): CallSessions {
   const store = useRef<{ sid: string | null; held: Map<string, Held> }>({ sid: null, held: new Map() })
   const [sessions, setSessions] = useState<ReadonlyMap<string, CallSession>>(() => new Map())
+  const [missing, setMissing] = useState<ReadonlyMap<string, 'gone' | 'failed'>>(() => new Map())
+  const [asked, setAsked] = useState<ReadonlySet<string>>(() => new Set())
+  const [tick, setTick] = useState(0)
 
   // a call's row is written a moment after the call ends: until then it is still the last thing in the terminal
   const last = useRef<{ sid: string | null; call: number; session: string | null } | null>(null)
@@ -76,16 +85,19 @@ export function useCallSessions(sid: string | null, rows: TranscriptEvent[], liv
       if (k && k.session !== '') add({ ...k, live: false })
     }
     if (running && running.session) add({ session: running.session, call: running.call, live: running.live })
-    return [...bySession.values()].slice(-CALL_SESSIONS_MAX)
-  }, [enabled, rows, running])
+    const all = [...bySession.values()]
+    return all.filter((w, i) => i >= all.length - CALL_SESSIONS_MAX || asked.has(w.session))
+  }, [enabled, rows, running, asked])
   const key = JSON.stringify(wants)
 
   useEffect(() => {
     if (store.current.sid !== sid) {
       store.current = { sid, held: new Map() }
       setSessions(new Map())
+      setMissing(new Map())
     }
     if (!sid) return
+    const miss = (session: string, why: 'gone' | 'failed'): void => setMissing((was) => (was.get(session) === why ? was : new Map(was).set(session, why)))
     const held = store.current.held
     const list = JSON.parse(key) as Want[]
     let dead = false
@@ -108,7 +120,10 @@ export function useCallSessions(sid: string | null, rows: TranscriptEvent[], liv
           const page = await fetchTranscript(sid, cursor === null ? { call: w.call, limit: PAGE } : { call: w.call, after: cursor, limit: PAGE })
           if (dead) return
           more = false
-          if (page.source !== 'claude') break // no file yet (it is written a moment after the call starts), or none any more
+          if (page.source !== 'claude') {
+            if (!w.live && !was) miss(w.session, 'gone')
+            break // no file yet (it is written a moment after the call starts), or none any more
+          }
           const fresh = cursor === null || page.reset
           const all = fresh ? page.events : (was?.events ?? []).concat(page.events)
           const events = all.length > RING_EVENTS ? all.slice(all.length - RING_EVENTS) : all
@@ -118,6 +133,7 @@ export function useCallSessions(sid: string | null, rows: TranscriptEvent[], liv
         }
       } catch {
         // between a call's end and its row the server does not know the call; what was read stays, and a running call is asked again
+        if (!dead && !w.live && !held.has(w.session)) miss(w.session, 'failed')
       }
       if (!dead && w.live) later(w)
     }
@@ -127,7 +143,17 @@ export function useCallSessions(sid: string | null, rows: TranscriptEvent[], liv
       dead = true
       for (const t of timers) clearTimeout(t)
     }
-  }, [sid, key])
+  }, [sid, key, tick])
 
-  return useMemo(() => ({ sessions, running }), [sessions, running])
+  const ask = useCallback((session: string): void => {
+    setMissing((was) => {
+      const left = new Map(was)
+      left.delete(session)
+      return left
+    })
+    setAsked((was) => new Set(was).add(session))
+    setTick((n) => n + 1)
+  }, [])
+  const reading = useMemo(() => new Set(wants.map((w) => w.session).filter((s) => !sessions.has(s) && !missing.has(s))), [wants, sessions, missing])
+  return useMemo(() => ({ sessions, missing, reading, running, ask }), [sessions, missing, reading, running, ask])
 }

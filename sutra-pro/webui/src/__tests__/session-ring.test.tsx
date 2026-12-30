@@ -72,40 +72,38 @@ function measure(el: HTMLElement, top: number): { top: () => number } {
 describe('a live feed of 1,200 events', () => {
   it('the conversation shows the newest 500 and says so with the count', async () => {
     const { container } = await mountLive(1200)
-    const note = container.querySelector('.as-ring') as HTMLElement
-    expect(note).toHaveTextContent('Showing the newest 500 events. 700 older events left this view.')
-    expect(container.querySelectorAll('.as-assistant')).toHaveLength(500)
+    const note = screen.getByText(/^The newest 500 records/)
+    expect(note).toHaveTextContent('The newest 500 records are shown. 700 older ones left this view.')
+    expect(container.querySelectorAll('.as-said')).toHaveLength(500)
     expect(screen.getByText('reply 1199')).toBeInTheDocument()
     expect(screen.getByText('reply 700')).toBeInTheDocument()
     expect(screen.queryByText('reply 699')).toBeNull()
-    expect(container.querySelector('.as-bar')).toHaveTextContent('500 events loaded, following live')
     expect(h?.unmatched()).toEqual([])
   })
 
   it('the raw view shows the same 500 rows and the same note', async () => {
     const { container } = await mountLive(1200)
-    fireEvent.click(screen.getByRole('button', { name: 'Raw' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Raw lines' }))
     const rows = Array.from(container.querySelectorAll<HTMLElement>('[data-event-row]'))
     expect(rows).toHaveLength(500)
     expect(rows[0].dataset.off).toBe(String(70000))
     expect(rows[499].dataset.off).toBe(String(119900))
-    expect(container.querySelector('.as-ring')).toHaveTextContent('Showing the newest 500 events. 700 older events left this view.')
+    expect(container).toHaveTextContent('The newest 500 records are shown. 700 older ones left this view.')
   })
 
   it('a feed that fits the ring says nothing about a cut', async () => {
     const { container } = await mountLive(300)
-    expect(container.querySelectorAll('.as-assistant')).toHaveLength(299)
-    expect(container.querySelector('.as-ring')).toBeNull()
-    expect(container).not.toHaveTextContent('Showing the newest')
+    expect(container.querySelectorAll('.as-said')).toHaveLength(300)
+    expect(container).not.toHaveTextContent('left this view')
   })
 
-  it('"Load 100 earlier events" is still offered where the ring cut', async () => {
+  it('"Show what came before" is still offered where the ring cut', async () => {
     await mountLive(1200)
-    expect(screen.getByRole('button', { name: 'Load 100 earlier events' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Show what came before' })).toBeInTheDocument()
   })
 })
 
-describe('following and Jump to latest on a live tail', () => {
+describe('following and "Go to the newest" on a live tail', () => {
   it('follows the newest event while the reader is at the bottom, and shows no button', async () => {
     h = routeFetch(liveSession(300))
     const { container } = render(<AgentSession sessionId={SID} />)
@@ -113,14 +111,14 @@ describe('following and Jump to latest on a live tail', () => {
     const box = container.querySelector('.as-scroll') as HTMLElement
     const pos = measure(box, 1600) // at the bottom
     fireEvent.scroll(box)
-    expect(screen.queryByRole('button', { name: /Jump to latest/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Go to the newest/ })).toBeNull()
     await settle(3000) // two more pages arrive
     expect(pos.top()).toBe(2000)
-    expect(screen.queryByRole('button', { name: /Jump to latest/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Go to the newest/ })).toBeNull()
     expect(screen.getByText('reply 299')).toBeInTheDocument()
   })
 
-  it('a reader who scrolled up is left where they are, gets Jump to latest, and the button takes them to the newest', async () => {
+  it('a reader who scrolled up is left where they are, gets "Go to the newest", and the button takes them to the newest', async () => {
     h = routeFetch(liveSession(300))
     const { container } = render(<AgentSession sessionId={SID} />)
     await settle(0)
@@ -128,13 +126,13 @@ describe('following and Jump to latest on a live tail', () => {
     const pos = measure(box, 100) // far from the bottom
     fireEvent.scroll(box)
     // a live session that the reader is not at the bottom of: the button is there, before anything new arrives
-    expect(screen.getByRole('button', { name: 'Jump to latest' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Go to the newest' })).toBeInTheDocument()
     await settle(3000)
     expect(pos.top()).toBe(100) // not dragged to the bottom while reading
-    expect(screen.getByRole('button', { name: /Jump to latest \(\d+ new\)/ })).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /Jump to latest/ }))
+    expect(screen.getByRole('button', { name: /Go to the newest \(\d+ new\)/ })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Go to the newest/ }))
     expect(pos.top()).toBe(2000)
-    expect(screen.queryByRole('button', { name: /Jump to latest/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Go to the newest/ })).toBeNull()
   })
 
   it('a session that is not live shows no button to a reader who scrolled up (there is no tail to jump to)', async () => {
@@ -144,12 +142,12 @@ describe('following and Jump to latest on a live tail', () => {
     const box = container.querySelector('.as-scroll') as HTMLElement
     measure(box, 100)
     fireEvent.scroll(box)
-    expect(screen.queryByRole('button', { name: /Jump to latest/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Go to the newest/ })).toBeNull()
   })
 })
 
 describe('a tool call with no result in a window that stops short of the end', () => {
-  it('is Not loaded, not Running and not Interrupted', async () => {
+  it('says that how it ended is not loaded, never that it runs or did not finish', async () => {
     // five pages back from the tail make 600 events: the ring keeps the oldest 500 and the newest end (with the result) is out
     const tool = event(450, { type: 'assistant', uuid: 'a450', message: { id: 'm450', role: 'assistant', content: [{ type: 'tool_use', id: 'toolu_edge', name: 'Bash', input: { command: 'ls' } }] } })
     const pageAt = (from: number, to: number): TranscriptEvent[] => Array.from({ length: to - from }, (_, k) => (from + k === 450 ? tool : at(from + k)))
@@ -164,13 +162,11 @@ describe('a tool call with no result in a window that stops short of the end', (
     const { container } = render(<AgentSession sessionId={SID} />)
     await settle(0)
     for (let i = 0; i < 5; i += 1) {
-      fireEvent.click(screen.getByRole('button', { name: /earlier events/ }))
+      fireEvent.click(screen.getByRole('button', { name: 'Show what came before' }))
       await settle(0)
     }
-    expect(screen.getByText('Showing an older window. Jump to latest reloads the tail.')).toBeInTheDocument()
-    const card = container.querySelector('.as-tool') as HTMLElement
-    expect(card).toHaveAttribute('data-status', 'unloaded')
-    expect(card.querySelector('.as-status')).toHaveTextContent('Not loaded')
-    expect(card.querySelector('.as-spin')).toBeNull()
+    expect(screen.getByText('This is an older part of the session. What came after it is not loaded.')).toBeInTheDocument()
+    const card = container.querySelector('[data-state="unloaded"]') as HTMLElement
+    expect(card).toHaveTextContent('Ran lshow it ended is not loaded')
   })
 })

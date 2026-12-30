@@ -58,7 +58,7 @@ async function mount(rows: RouteTable, props: { deptId?: string; agent?: TeamAge
 
 const fact = (label: string): string | null | undefined =>
   Array.from(document.querySelectorAll('.as-fact')).find((f) => f.querySelector('dt')?.textContent === label)?.querySelector('dd')?.textContent
-const header = (): HTMLElement => document.querySelector('.as-state') as HTMLElement
+const header = (): HTMLElement => document.querySelector('.agent-session header [data-state]') as HTMLElement
 
 describe('the dialog follows the live agent row', () => {
   it('reads the row at once: a snapshot that said running becomes failed, with the new calls, and the header says Failed', async () => {
@@ -193,7 +193,7 @@ describe('the chat opens the dialog with its own team and run', () => {
     fireEvent.click(await screen.findByRole('menuitem', { name: /^Every word of it/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Open wide' }))
     const dialog = await screen.findByRole('dialog', { name: 'Writer, session' })
-    await waitFor(() => expect((dialog.querySelector('.as-state') as HTMLElement).textContent).toBe('Failed'))
+    await waitFor(() => expect((dialog.querySelector('.agent-session header [data-state]') as HTMLElement).textContent).toBe('Failed'))
     expect(new Set(h.calls().map((c) => c.url).filter((u) => u.startsWith('/api/teams/')))).toEqual(new Set(['/api/teams/pulse/agents', AGENTS]))
     expect(h.unmatched()).toEqual([])
   })

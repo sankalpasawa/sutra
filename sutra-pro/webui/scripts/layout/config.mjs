@@ -206,7 +206,7 @@ export default {
     },
     // ---- the Session view of a chat that used tools (the golden Claude transcript), conversation and raw
     { name: 'company chat session, conversation', route: '/?chat=1', states: ['full'], steps: OPEN_CHAT_SESSION },
-    { name: 'company chat session, raw', route: '/?chat=1', states: ['full'], steps: [...OPEN_CHAT_SESSION, { click: { role: 'button', name: 'Raw' } }] },
+    { name: 'company chat session, raw', route: '/?chat=1', states: ['full'], steps: [...OPEN_CHAT_SESSION, { click: { role: 'radio', name: 'Raw lines' } }] },
     // the same Session view when there is no Claude session to show (the empty fixtures' transcript says `no_turn_yet`): the panel's honest sentence, drawn alone
     {
       name: 'company chat session, no session yet',
@@ -220,9 +220,9 @@ export default {
           expr: `(() => {
             const panel = document.querySelector('section[aria-label="Claude session"]')
             if (!panel) return 'the Session panel is not open'
-            const said = (panel.querySelector('.as-msg')?.textContent ?? '').replace(/\\s+/g, ' ').trim()
+            const said = (panel.querySelector('.as-scroll')?.textContent ?? '').replace(/\\s+/g, ' ').trim()
             if (said !== 'This chat has not started a Claude session yet.') return 'the panel says ' + JSON.stringify(said || panel.textContent.replace(/\\s+/g, ' ').trim().slice(0, 120))
-            if (panel.querySelector('.as-skeleton, [role="alert"], .as-turn')) return 'a skeleton, an error or a turn is drawn beside the sentence'
+            if (panel.querySelector('.k-sk, [role="alert"], .as-said')) return 'a skeleton, an error or a turn is drawn beside the sentence'
             return true
           })()`,
         },
@@ -232,7 +232,7 @@ export default {
     { name: 'menu of a run open', route: '/team/web-design', states: ['full'], steps: [{ click: { role: 'button', name: 'More for', contains: true } }] },
     { name: 'menu of the chat of a run open', route: '/team/web-design?side=chat', states: ['full'], steps: [{ click: '.ch-who' }] },
     { name: 'session of the chat of a run, conversation', route: '/team/web-design?side=chat', states: ['full'], steps: OPEN_CHAT_SESSION },
-    { name: 'session of the chat of a run, raw', route: '/team/web-design?side=chat', states: ['full'], steps: [...OPEN_CHAT_SESSION, { click: { role: 'button', name: 'Raw' } }] },
+    { name: 'session of the chat of a run, raw', route: '/team/web-design?side=chat', states: ['full'], steps: [...OPEN_CHAT_SESSION, { click: { role: 'radio', name: 'Raw lines' } }] },
     { name: 'what a workflow asked, unfolded', route: '/team/web-design?tab=plan&side=workflow&of=W-3', states: ['full'], steps: [{ click: { role: 'button', name: 'What it asked, and told', contains: true } }] },
     {
       name: 'terminal of an agent',
@@ -463,7 +463,7 @@ export default {
    *  its box is a finding (a row of chips or a card that runs out of its pane and hides the overflow behind a scrollbar). Every entry names
    *  the component and why its sideways scroll is the design; add one only with that reason, never to silence a finding. */
   hscrollers: [
-    { selector: 'pre, .md-pre, .msg-code, .as-pre, .pcx-pre, .tr-text, .tr-code', reason: 'code and plain-text blocks (the Files tab code view included) keep their line breaks and scroll sideways rather than wrap' },
+    { selector: 'pre, .md-pre, .msg-code, .as-code, .pcx-pre, .tr-text, .tr-code', reason: 'code and plain-text blocks (the Files tab code view included) keep their line breaks and scroll sideways rather than wrap' },
     { selector: '.md-tw, .tr-table-wrap, .tpl-table-wrap', reason: 'a table keeps its columns and scrolls sideways inside its own wrapper (a markdown table, a CSV, a template page’s tables)' },
     { selector: '.agent-strip', reason: 'the project page agent strip is one row of agent cards that scrolls sideways (min-width 158px each)' },
     { selector: '.pw-graph', reason: 'the step graph is wider than a narrow pane and scrolls inside its own box' },

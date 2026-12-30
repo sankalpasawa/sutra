@@ -166,7 +166,7 @@ function rowLines(r: Record<string, unknown>, ts: string | null | undefined, kep
     out.push(...commandLines(str(c.name), c.input, null))
     if (c.ok === false) out.push(red('  failed'))
   }
-  if (out.length > 0) out.push(dim(kept ? '  The output is in Conversation' : '  The output was not kept'))
+  if (out.length > 0) out.push(dim(kept ? '  What came back is in Conversation' : '  The output was not kept'))
   if (answered) return out
   const call = readCall(r)
   const said = call.parsed && call.messages.length > 0 ? call.messages.map((m) => m.text) : [str(r.raw)]
@@ -230,7 +230,7 @@ export function terminalText({ events, messages, agent, earlier, windowed, sourc
   const out: string[] = []
   const session = (id: string, t: SessionTail, sent: Sent): string[] | null => {
     const s = sessions.get(id)
-    return s ? [...(s.more ? [dim('  Earlier records of this call are in Conversation')] : []), ...sessionLines(s.events, t, sent)] : null
+    return s ? [...(s.more ? [dim('  The first steps of this call are not shown')] : []), ...sessionLines(s.events, t, sent)] : null
   }
   const startOf = (id: string): string | null | undefined => sessions.get(id)?.events.find((e) => fmtClock(e.ts) !== '')?.ts
   const begin = (call: number | null, ts: string | null | undefined): void => {
@@ -304,6 +304,9 @@ export function terminalText({ events, messages, agent, earlier, windowed, sourc
   }
   return out.map((l) => `${l}\n`).join('') + end
 }
+
+/** The same without its colours, to copy. */
+export const plainTerminal = (text: string): string => text.replace(/\u001b\[\d+m/g, '')
 
 /** The reply so far, made longer by what the server sent now. The server keeps only its last 4,000 characters, so past that the two are joined where they overlap. */
 export function growText(had: string, now: string): string {

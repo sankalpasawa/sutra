@@ -1,5 +1,5 @@
-/** The chat column draws a tool call as the shared session card (components/session/ToolCard), collapsed until the reader opens it,
- *  and thinking as the shared row. <LiveChat> is mounted on the served path (LIVE, a fetch table by EXACT url, SSE frames pushed in);
+/** The chat column draws a tool call as the line of a session (components/session/ToolLine), closed until the reader opens it,
+ *  and thinking as the shared line. <LiveChat> is mounted on the served path (LIVE, a fetch table by EXACT url, SSE frames pushed in);
  *  every URL is a GET and nothing starts a run or a model call. */
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
@@ -34,10 +34,10 @@ afterEach(() => {
   expect(h?.unmatched() ?? []).toEqual([])
 })
 
-const cards = (root: HTMLElement): HTMLElement[] => Array.from(root.querySelectorAll<HTMLElement>('.as-tool'))
-const word = (card: HTMLElement): string => (card.querySelector('.as-status')?.textContent ?? '').trim()
+const lines = (root: HTMLElement): HTMLElement[] => Array.from(root.querySelectorAll<HTMLElement>('.as-fold'))
+const said = (line: HTMLElement): string => (within(line).getAllByRole('button')[0].textContent ?? '').trim()
 
-describe('a settled turn: one collapsed card per tool call', () => {
+describe('a settled turn: one closed line for each thing that it did', () => {
   const three = wire({
     id: 1,
     text: 'Done reading.',
@@ -52,41 +52,38 @@ describe('a settled turn: one collapsed card per tool call', () => {
     ],
   })
 
-  it('draws three collapsed cards with their names and one-line summaries, and no one-line fold', async () => {
+  it('says in words what was done, three times, and has no fold around them', async () => {
     const root = await mount([three])
     await screen.findByText('Done reading.')
-    const found = cards(root)
+    const found = lines(root)
     expect(found).toHaveLength(3)
     expect(found.map((c) => c.getAttribute('data-open'))).toEqual(['false', 'false', 'false'])
-    expect(found.map((c) => c.querySelector('.as-tool-name')?.textContent)).toEqual(['Read', 'Bash', 'Grep'])
-    expect(found.map((c) => c.querySelector('.as-tool-sum')?.textContent)).toEqual(['src/app.ts', 'npm test', 'TODO'])
-    expect(found.map(word)).toEqual(['Done', 'Done', 'Done'])
+    expect(found.map(said)).toEqual(['Read src/app.ts1 line', 'Ran npm test', 'Looked for “TODO”1 file'])
     expect(screen.queryByText(/tool calls?:/)).toBeNull()
     expect(screen.queryByText('12 passed')).toBeNull() // closed: the output is not in the page yet
   })
 
-  it('opening a card shows what the chat stored (the output); there is no Input section, because none is stored', async () => {
+  it('a line opens to what the chat stored: what came back', async () => {
     const root = await mount([three])
     await screen.findByText('Done reading.')
-    const second = cards(root)[1]
+    const second = lines(root)[1]
     fireEvent.click(within(second).getByRole('button'))
     expect(second.getAttribute('data-open')).toBe('true')
-    expect(within(second).getByText('12 passed')).toBeInTheDocument()
-    expect(within(second).queryByText('Input')).toBeNull()
-    expect(cards(root).map((c) => c.getAttribute('data-open'))).toEqual(['false', 'true', 'false'])
+    expect(within(second).getByText(/12 passed/)).toBeInTheDocument()
+    expect(lines(root).map((c) => c.getAttribute('data-open'))).toEqual(['false', 'true', 'false'])
   })
 
-  it('a settled thinking block is one shared row that says nothing was kept, never an invented sentence', async () => {
+  it('a settled thinking block is one shared line that says nothing was kept, never an invented sentence', async () => {
     const root = await mount([wire({ id: 1, text: 'Answer', blocks: [block('thinking'), block('text', 'Answer')] })])
     await screen.findByText('Answer')
-    const row = root.querySelector('[data-kind="thinking"]')
-    expect(row).not.toBeNull()
-    expect(row!.querySelector('button')).toBeNull() // nothing to open: the chat stores no thinking text
+    const row = root.querySelector('[data-state="thinking"]')
+    expect(row).toHaveTextContent('what it thought was not kept')
+    expect(row!.closest('button')).toBeNull() // nothing to open: the chat stores no thinking text
   })
 })
 
 describe('how a call ended', () => {
-  it('a failed result tints the card and says Failed; a call with no result in a failed turn says Interrupted; a plain call says Done', async () => {
+  it('a failed one says so in red; one with no answer in a turn that broke did not finish; a plain one says nothing more', async () => {
     const root = await mount([
       wire({
         id: 1,
@@ -104,14 +101,14 @@ describe('how a call ended', () => {
       }),
     ])
     await screen.findByText('It stopped.')
-    const found = cards(root)
-    expect(found.map(word)).toEqual(['Failed', 'Done', 'Interrupted'])
-    expect(found.map((c) => c.classList.contains('as-tool-failed'))).toEqual([true, false, false])
-    expect(found.map((c) => c.getAttribute('data-status'))).toEqual(['failed', 'done', 'interrupted'])
+    const found = lines(root)
+    expect(found.map(said)).toEqual(['Ran rm -rf buildfailed', 'Ran npm run build', 'Ran git pushdid not finish'])
+    expect(found.map((c) => c.querySelector('.k-bad') !== null)).toEqual([true, false, false])
+    expect(found.map((c) => c.getAttribute('data-state'))).toEqual(['failed', 'done', 'interrupted'])
   })
 })
 
-describe('a live turn: the card follows the block', () => {
+describe('a live turn: the line follows the block', () => {
   const frame = (seq: number, type: string, payload: Record<string, unknown> = {}, blockId?: string): void =>
     act(() =>
       h.emit('chat.live', {
@@ -128,25 +125,20 @@ describe('a live turn: the card follows the block', () => {
       }),
     )
 
-  it('a tool_use block is Running with a spinner (collapsed) and Done once block.end arrives', async () => {
+  it('is said as going on, and as done once block.end arrives', async () => {
     const root = await mount([])
     frame(1, 'turn.accepted', { attempt_no: 1 })
     frame(2, 'turn.started', { provider: 'claude', model: 'opus' })
     frame(3, 'block.start', { type: 'tool_use', kind: 'run', name: 'Bash' }, 'b1')
     frame(4, 'block.update', { title: 'npm test', target: '' }, 'b1')
 
-    await waitFor(() => expect(cards(root)).toHaveLength(1))
-    const live = cards(root)[0]
-    expect(word(live)).toBe('Running')
-    expect(live.getAttribute('data-status')).toBe('running')
+    await waitFor(() => expect(lines(root)).toHaveLength(1))
+    const live = lines(root)[0]
+    expect(said(live)).toBe('Running npm testnow')
     expect(live.getAttribute('data-open')).toBe('false')
-    expect(live.querySelector('.as-spin')).not.toBeNull()
-    expect(live.querySelector('.as-tool-name')?.textContent).toBe('Bash')
-    expect(live.querySelector('.as-tool-sum')?.textContent).toBe('npm test')
 
     frame(5, 'block.end', { status: 'ok' }, 'b1')
-    await waitFor(() => expect(word(cards(root)[0])).toBe('Done'))
-    expect(cards(root)[0].querySelector('.as-spin')).toBeNull()
+    await waitFor(() => expect(said(lines(root)[0])).toBe('Ran npm test'))
   })
 })
 
@@ -157,7 +149,7 @@ describe('the old fold is gone from the source', () => {
 
   it('reads the real source (a scan of nothing proves nothing)', () => {
     expect(Object.keys(files).length).toBeGreaterThan(100)
-    expect(files['../components/chat/Message.tsx']).toContain('ToolCard')
+    expect(files['../components/chat/Message.tsx']).toContain('ToolLine')
   })
 
   it('no .lc-fold or .lc-think class remains anywhere in src', () => {
