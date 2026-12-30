@@ -1,10 +1,10 @@
 /** A picture that could not be drawn says so over what stands in its place, and is drawn again when the owner asks. */
 import { fireEvent, render, screen } from '@testing-library/react'
-import { Suspense } from 'react'
+import { lazy, Suspense } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { NestList } from '../three/nest/NestList'
 import type { NestCircle } from '../three/nest/circle'
-import { refetchable } from '../three/nest/useCanvas'
+import { refetchable } from '../three/refetchable'
 import { WebGLBoundary } from '../three/WebGLBoundary'
 
 const one = (id: string, over: Partial<NestCircle> = {}): NestCircle => ({ id, name: id, tag: '', state: 'done', word: 'ready', done: 0, total: 1, files: 0, fileWord: '', kids: [], ...over })
@@ -38,7 +38,7 @@ describe('a picture that could not be drawn', () => {
   it('whose part did not arrive is fetched again by the press, also where it opens later', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     const load = vi.fn().mockRejectedValueOnce(new Error('the app was closed')).mockResolvedValue({ default: () => <p>The circles</p> })
-    const usePart = refetchable(load)
+    const usePart = refetchable(() => lazy(load))
     const Picture = (): JSX.Element => {
       const [Part, again] = usePart()
       return (

@@ -1,7 +1,8 @@
-import { Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent, ReactElement, Ref } from 'react'
 import { Icon } from '../../components/ui/Icon'
 import { useMotion } from '../../lib/theme'
+import { refetchable } from '../refetchable'
 import { WebGLBoundary } from '../WebGLBoundary'
 import type { NestCircle } from './circle'
 import { NestList } from './NestList'
@@ -10,10 +11,12 @@ import type { OpenFiles } from './picture'
 import { Stage } from './stage'
 import type { Host, Inset } from './stage'
 import { forgetWidths } from './text'
-import { useCanvas } from './useCanvas'
 import { usePointer } from './usePointer'
 import { ZoomButtons, zoomKey } from './ZoomButtons'
 import './nest.css'
+
+// Three.js is a chunk of its own: it is fetched when the first picture is drawn.
+const useCanvas = refetchable(() => lazy(() => import('./NestCanvas')))
 
 export interface NestControls {
   /** Lights the circle that is pointed at in a list beside the picture ('' for none). */
