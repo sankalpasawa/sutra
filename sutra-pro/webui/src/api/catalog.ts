@@ -53,7 +53,7 @@ const deptAmp = (dept: string): string => (dept ? `&dept=${encodeURIComponent(de
 const fileQuery = (name: string, run: string, dept: string): string =>
   `name=${encodeURIComponent(name)}&run=${encodeURIComponent(run)}${deptAmp(dept)}`
 
-/** The raw file, for a download link (library_ext.js `fileUrl('/api/artifact', ...)`). */
+/** The raw file, for a download link. */
 export const artifactUrl = (dept: string, name: string, run: string): string => `/api/artifact?${fileQuery(name, run, dept)}`
 
 /* ---------------- calls ---------------- */

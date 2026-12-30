@@ -4,27 +4,27 @@
  *  The contract, read from the backend (paths under sutra_app/orchestrator/):
  *
  *    POST /api/teams               {name, folder?, access?: "edit"|"read"} -> 201 {team: DepartmentOut, folder, access}
- *                                  api/teams.py:25-29 (TeamIn, closed), :55-58 (route), team_admin.py:124-142 (create).
+ *                                  TeamIn, api/teams.py -> TeamAdmin.create, team_admin.py
  *                                  A project is a team (D426): made by code, no model call, no credits. The folder is
- *                                  checked (team_admin.py:282-286); without one the server makes Documents/Sutra Pro/<name>.
- *    POST /api/teams/{id}/files    {name, content_b64} -> 201 FileOut      api/project_context.py:127-137, UploadIn api/chat_v2.py:85-87 (D451)
+ *                                  checked; without one the server makes Documents/Sutra Pro/<name>.
+ *    POST /api/teams/{id}/files    {name, content_b64} -> 201 FileOut      api/project_context.py, UploadIn api/chat_v2.py (D451)
  *    POST /api/say?dept=           the first request, sent to the project like any other (D708)      hooks/useNewProject.ts
  *
- *  A refusal is the app's envelope {error: {code, message, details}} (errors.py:92-93, api/deps.py:81-86); a refusal of
- *  POST /api/teams names its field in `details.field` (team_admin.py:57-59, 120, 151, 263, 286). */
+ *  A refusal is the app's envelope {error: {code, message, details}} (errors.py, api/deps.py); a refusal of
+ *  POST /api/teams names its field in `details.field`. */
 import { api, ApiError } from './client'
 
 /* ---------------- limits, each the server's own ---------------- */
 
-/** A project name, after whitespace is collapsed (team_admin.py:39, clean_name :53-60). */
+/** A project name, after whitespace is collapsed (team_admin.py NAME_CHARS, clean_name). */
 export const NAME_CHARS = 80
-/** StartBody.text (api/projects.py:68). */
+/** MAX_TEXT, what the store of the messages holds. */
 export const BRIEF_CHARS = 200000 // D638: as long as a message (was 8000)
-/** The folder field of the old box (create_project.js:72); TeamIn.folder takes up to 1100 (api/teams.py:28). */
+/** The folder's path. TeamIn.folder takes up to 1100. */
 export const FOLDER_CHARS = 1024
-/** One file (connectors/attachments.py:29, its sentence at :117). */
+/** One file (connectors/attachments.py MAX_BYTES). */
 export const MAX_FILE_BYTES = 20 * 1024 * 1024
-/** Files of one project (orchestrator/project_context.py:29). */
+/** Files of one project (project_context.py MAX_FILES). */
 export const MAX_PROJECT_FILES = 50
 /** Files that go with one request to a project that is there (SAY_FILES_MAX, engine/views.py). */
 export const MAX_REQUEST_FILES = 10
@@ -32,29 +32,27 @@ export const MAX_REQUEST_FILES = 10
 /* ---------------- the kinds of file the store takes ----------------
  *
  *  POST /api/teams/{id}/files stores the bytes through the same AttachmentStore as every other
- *  attachment (api/project_context.py:137-144 -> connectors/attachments.py `AttachmentStore.save`),
- *  so a kind it will not take is refused here BEFORE anything is created — the old box did exactly
- *  this with ChatSearch.checkFile (create_project.js:105, chat_search.js:87-97), and its lists are
- *  the server's own (connectors/attachments.py:30-38, `limits()` :49-51). */
+ *  attachment (connectors/attachments.py `AttachmentStore.save`), so a kind it will not take is refused
+ *  here BEFORE anything is created. The lists are the server's own. */
 
-/** TEXT_EXT (connectors/attachments.py:30-34), without the dot. */
+/** TEXT_EXT, without the dot. */
 export const TEXT_EXT: readonly string[] = [
   'txt', 'md', 'markdown', 'csv', 'tsv', 'json', 'jsonl', 'log', 'yaml', 'yml', 'toml', 'ini', 'xml', 'svg', 'html', 'htm',
   'css', 'js', 'jsx', 'ts', 'tsx', 'py', 'sql', 'sh', 'rb', 'go', 'java', 'rs', 'c', 'h', 'cc', 'cpp', 'hpp', 'cs',
   'php', 'swift', 'kt', 'scala', 'lua', 'r', 'tex', 'ipynb', 'tf', 'gradle', 'properties', 'conf', 'cfg', 'bat', 'ps1',
 ]
-/** TEXT_NAMES: text by their whole name, with no extension (connectors/attachments.py:35). */
+/** TEXT_NAMES: text by their whole name, with no extension. */
 export const TEXT_NAMES: readonly string[] = ['makefile', 'dockerfile', 'readme', 'license']
-/** The image and PDF types `sniff` knows (connectors/attachments.py:29, `limits()` :51). */
+/** The image and PDF types `sniff` knows. */
 export const BINARY_EXT: readonly string[] = ['gif', 'jpeg', 'jpg', 'pdf', 'png', 'webp']
-/** WORD_EXT: the one office format the store reads (connectors/attachments.py:36). */
+/** WORD_EXT: the one office format the store reads. */
 export const WORD_EXT: readonly string[] = ['docx']
-/** OFFICE_REFUSED: refused by name, with a sentence of their own (connectors/attachments.py:37). */
+/** OFFICE_REFUSED: refused by name, with a sentence of their own. */
 export const OFFICE_REFUSED: readonly string[] = ['xls', 'xlsx', 'ppt', 'pptx']
-/** _BLOCKED (connectors/attachments.py:38): names that usually hold a secret are never stored as text. */
+/** _BLOCKED: names that usually hold a secret are never stored as text. */
 const SECRET_NAME = /^(\.env.*|id_rsa.*|credentials.*|.*\.pem|.*\.key)$/i
 /** The extension, lower case and without the dot; '' for a name that has none (a leading dot is part
- *  of the name, not an extension: `.env` -> '', as in chat_search.js:33 and os.path.splitext). */
+ *  of the name, not an extension: `.env` -> '', as os.path.splitext has it). */
 export function extOf(name: string): string {
   const i = name.lastIndexOf('.')
   return i > 0 ? name.slice(i + 1).toLowerCase() : ''
@@ -73,9 +71,9 @@ export function checkFileType(rawName: string): string {
   return takes ? '' : 'not a kind it can read'
 }
 
-/* ---------------- files dropped on the box (create_project.js:266-273) ---------------- */
+/* ---------------- files dropped on the box ---------------- */
 
-/** Whether a drag carries files at all — AttachBar.hasFiles (attach_bar.js:80-83). A dragover that
+/** Whether a drag carries files at all. A dragover that
  *  answers true is the one the page takes over, so the browser does not open the file instead. */
 export function hasFiles(transfer: unknown): boolean {
   if (transfer === null || typeof transfer !== 'object') return false
@@ -86,7 +84,7 @@ export function hasFiles(transfer: unknown): boolean {
   }
 }
 
-/** The dropped files, or null for "this drop is not files" — AttachBar.filesOf (attach_bar.js:70-78). */
+/** The dropped files, or null for "this drop is not files". */
 export function filesOf(transfer: unknown): File[] | null {
   if (transfer === null || typeof transfer !== 'object') return null
   const dt = transfer as DataTransfer
@@ -109,12 +107,12 @@ export function filesOf(transfer: unknown): File[] | null {
   return list.length ? list : null
 }
 export type Access = 'edit' | 'read'
-/** What each answer means for the owner's own folder (connectors/workdir.py:57). */
+/** What each answer means for the owner's own folder (`access`, connectors/workdir.py). */
 export const ACCESS_SAYS: Record<Access, string> = { edit: 'The team may read and change it', read: 'The team may only read it' }
 
 /* ---------------- request bodies (what this page sends) ---------------- */
 
-/** TeamIn (api/teams.py:25-29). `access` goes only with a folder, as in the old box. */
+/** TeamIn (api/teams.py). `access` goes only with a folder. */
 export interface TeamIn {
   name: string
   folder?: string
@@ -126,7 +124,7 @@ export interface TeamIn {
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 
-/** The name as the server keeps it: whitespace collapsed (team_admin.py:55). */
+/** The name as the server keeps it: whitespace collapsed (clean_name). */
 export const cleanName = (raw: string): string => raw.replace(/\s+/g, ' ').trim()
 
 export interface FormInput {
@@ -142,7 +140,7 @@ export interface FormInput {
 }
 
 /** Create stays disabled until a name is typed (D426: 1 to 80 characters) and while a picked folder
- *  waits for its trust answer (create_project.js:35-40); a first request may be at most BRIEF_CHARS long. */
+ *  waits for its trust answer; a first request may be at most BRIEF_CHARS long. */
 export function canCreate(f: FormInput): boolean {
   const name = cleanName(f.name)
   if (!name || name.length > NAME_CHARS || f.busy === true || f.editingFolder) return false
@@ -152,7 +150,7 @@ export function canCreate(f: FormInput): boolean {
   return true
 }
 
-/** The body of POST /api/teams, as the old box builds it (create_project.js:42-51). */
+/** The body of POST /api/teams. */
 export function teamBody(name: string, folder: string, access: Access | null): TeamIn {
   const out: TeamIn = { name: cleanName(name) }
   const path = folder.trim()
@@ -163,8 +161,8 @@ export function teamBody(name: string, folder: string, access: Access | null): T
   return out
 }
 
-/** The folder a project with no folder of its own gets, as the server stores it (`~/Documents/Sutra Pro/<name>`; on Windows the old box
- *  wrote it from Documents, with no `~`). '' until a name is typed: the folder is named for it. */
+/** The folder a project with no folder of its own gets, as the server stores it (`~/Documents/Sutra Pro/<name>`; on Windows it
+ *  is shown from Documents on, with no `~`). '' until a name is typed: the folder is named for it. */
 export function sutraFolder(name: string, win: boolean): string {
   const clean = cleanName(name)
   if (!clean) return ''
@@ -186,15 +184,13 @@ export function checkFiles(files: ReadonlyArray<{ name: string; size: number }>,
   })
 }
 
-/* ---------------- what a chip says about a file (attach_bar.js:42-50, :57-66) ---------------- */
-
 /** The field of the form that a refusal is about (`details.field` of the server's envelope); null when it is about none of them. */
 export function refusedField(err: unknown): 'name' | 'folder' | null {
   const field = err instanceof ApiError && isObj(err.details) ? err.details.field : null
   return field === 'name' ? 'name' : field === 'folder' || field === 'access' ? 'folder' : null
 }
 
-/** What the page shows of the made project: POST /api/teams' answer (api/teams.py:58; DepartmentOut models.py:635-643). */
+/** What the page shows of the made project: POST /api/teams' answer (DepartmentOut, models.py). */
 export interface TeamMade {
   id: string
   name: string
@@ -237,7 +233,7 @@ export async function addProjectFile(teamId: string, name: string, contentB64: s
   await api.post(`/api/teams/${encodeURIComponent(teamId)}/files`, { name, content_b64: contentB64 })
 }
 
-/** A file's bytes as base64 (UploadIn.content_b64), read in the page; the old box's sentences (create_project.js:195-203). */
+/** A file's bytes as base64 (UploadIn.content_b64), read in the page. */
 export function readBase64(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     if (typeof FileReader !== 'function') {

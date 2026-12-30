@@ -14,7 +14,7 @@ export interface AttentionPrefs {
   maxNudges: number
 }
 
-/** GET /api/ops/attention (ops/attention_api.py:3): {quiet_hours, nudges_per_hour, default_nudges_per_hour, max_nudges_per_hour, quiet_now}. */
+/** GET /api/ops/attention (ops/attention_api.py): {quiet_hours, nudges_per_hour, default_nudges_per_hour, max_nudges_per_hour, quiet_now}. */
 export interface LiveAttention {
   quiet_hours?: { start?: string; end?: string } | null
   nudges_per_hour?: number

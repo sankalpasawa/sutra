@@ -1,9 +1,8 @@
 /** liveIntake.ts — the intake of a live chat turn: what a `chat.live` frame means before anything
- *  draws it. Migration of sutra_app/ui/static/js/chat_live_events.js (STR-8; streaming design D201,
- *  D202, D220, D221). No DOM, no network, no store: one input (a frame as received on /api/events),
+ *  draws it (D201, D202, D220, D221). No DOM, no network, no store: one input (a frame as received on /api/events),
  *  one output (a list of actions for the live-turn reducer in useLiveChat).
  *
- *  The envelope the server emits is LiveTurn._publish_locked (sutra_app/orchestrator/live_turn.py:151-160):
+ *  The envelope the server emits is LiveTurn._publish_locked (sutra_app/orchestrator/live_turn.py):
  *    {v, id, conversation_id, message_id, generation_id, attempt, seq, ts, type, payload, block_id?}
  *  `type` is one of TYPES below; the SSE frame id is 0 (control event), so ordering is by payload `seq`.
  */

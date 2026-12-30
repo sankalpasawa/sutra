@@ -1,9 +1,8 @@
-/** Standing rules of a team — the node drawer's "Standing rules" panel (add / remove a line). GAP2
- *  rules-notes; sutra_app/orchestrator/api/rules_notes.py.
+/** The standing rules of a team, one line each: read, added and taken out (sutra_app/orchestrator/api/rules_notes.py).
  *
- *    GET /api/departments/{id}/rules   rules_notes.py:61 -> TeamRulesOut
- *      TeamRulesOut   standing_rules.py:79  {dept_id, rules: RuleOut[], pack: PackOut|null, declined, rev, max_rules, max_chars}
- *      RuleOut        standing_rules.py:55  {tag, text}
+ *    GET /api/departments/{id}/rules   -> TeamRulesOut (standing_rules.py)
+ *      TeamRulesOut   {dept_id, rules: RuleOut[], pack: PackOut|null, declined, rev, max_rules, max_chars}
+ *      RuleOut        {tag, text}
  *    PUT /api/departments/{id}/rules   {rules?, pack?, rev?} -> TeamRulesOut   (needs the token, D81)
  *      `rev` is the rev of the list the owner read: a list that changed since is refused (409-ish, `details.current`).
  *

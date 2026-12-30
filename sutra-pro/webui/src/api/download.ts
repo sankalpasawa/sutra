@@ -4,7 +4,7 @@ import { api } from './client'
 const FALLBACK_NAME = 'sutra-pro-diagnostics.zip'
 
 /** The file name from the response's Content-Disposition (`attachment; filename="sutra-pro-
- *  diagnostics-20261204T101500Z.zip"`, ops/api.py:401-403); a plain fallback otherwise. */
+ *  diagnostics-20261204T101500Z.zip"`, ops/api.py); a plain fallback otherwise. */
 export function diagnosticsFileName(header: string | null): string {
   const m = header ? /filename="([^"]+)"/.exec(header) : null
   return m && /^[A-Za-z0-9._-]{1,120}$/.test(m[1]) ? m[1] : FALLBACK_NAME

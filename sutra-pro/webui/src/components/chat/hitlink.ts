@@ -1,10 +1,10 @@
 /** hitlink.ts — the deep link an in-chat search hit opens.
  *
- *  A row of GET /api/chats/search (sutra_app/orchestrator/api/chat_v2.py:127-134, built by
+ *  A row of GET /api/chats/search (sutra_app/orchestrator/api/chat_v2.py, built by
  *  `ChatSearch.search`) names BOTH the chat and the message that matched. Opening a hit therefore
  *  goes to `/chat/<sid>?m=<message id>`: the route carries the matched message id, so <LiveChat>
  *  can put that line in view and mark it instead of dropping the reader at the newest message.
- *  The `m-<id>` key is the one `mapChatMessageFull` gives a stored message (api/chat.ts:461).
+ *  The `m-<id>` key is the one `mapChatMessageFull` gives a stored message (api/chat.ts).
  */
 
 /** The query key that carries the matched message id. */

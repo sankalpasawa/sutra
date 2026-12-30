@@ -14,7 +14,7 @@ export interface RecipeNeed {
   label: string
 }
 
-/** A recipe's six parts (recipes.py:3-10, clean_body at :61-88). */
+/** A recipe's six parts (clean_body, recipes.py). */
 export interface RecipeBody {
   overview: string
   procedure: string[]
@@ -24,7 +24,7 @@ export interface RecipeBody {
   needs: RecipeNeed[]
 }
 
-/** One entry of a recipe's history (recipes.py:194-195), newest first. */
+/** One entry of a recipe's history (recipes.py), newest first. */
 export interface LiveRecipeVersion {
   version: number
   note: string
@@ -32,8 +32,8 @@ export interface LiveRecipeVersion {
   sha256: string
 }
 
-/** GET /api/recipes/{id}[?version=n]: RecipeService.get (recipes.py:184-197). A starter
- *  (RecipeService._starter, recipes.py:162-167) has no `current_version` and no versions. */
+/** GET /api/recipes/{id}[?version=n]: RecipeService.get (recipes.py). A starter
+ *  (RecipeService._starter, recipes.py) has no `current_version` and no versions. */
 export interface LiveRecipe {
   id: string
   title: string
@@ -49,26 +49,26 @@ export interface LiveRecipe {
   last_time?: { at: string; usd: number | null; seconds: number } | null
 }
 
-/** POST /api/recipes (201), PUT /{id}, POST /{id}/revert, POST /{id}/copy (201): recipes.py:209, :233, :250, :264. */
+/** POST /api/recipes (201), PUT /{id}, POST /{id}/revert, POST /{id}/copy (201): recipes.py. */
 export interface RecipeSaved {
   id: string
   version: number
 }
 
-/** POST /api/recipes/{id}/archive: recipes.py:259. */
+/** POST /api/recipes/{id}/archive: recipes.py. */
 export interface RecipeArchived {
   id: string
   status: RecipeStatus
 }
 
-/** POST /api/recipes/import: a DRAFT; nothing is saved (api/recipes.py:93-100). */
+/** POST /api/recipes/import: a DRAFT; nothing is saved (api/recipes.py). */
 export interface RecipeImported {
   title: string
   body: RecipeBody
   draft: true
 }
 
-/** What a save sends: CreateIn / RecipeIn (api/recipes.py:32-40). */
+/** What a save sends: CreateIn / RecipeIn (api/recipes.py). */
 export interface RecipePayload {
   title: string
   body: RecipeBody
@@ -134,8 +134,8 @@ export interface RecipeForm {
   note: string
 }
 
-/** The server's limits (recipes.py:36-42; ImportIn api/recipes.py:59; a note is kept to 120
- *  characters, recipes.py:208 and :230). Shown to the owner; the server checks them again. */
+/** The server's limits (recipes.py; ImportIn api/recipes.py; a note is kept to 120
+ *  characters, recipes.py). Shown to the owner; the server checks them again. */
 export const LIMITS = {
   title: 80,
   overview: 600,
@@ -151,7 +151,7 @@ export const LIMITS = {
   markdown: 30_000,
 } as const
 
-/** A recipe id the server can answer: `rcp_` + 12 hex, or a starter's `starter-<slug>` (recipes.py:44-45). */
+/** A recipe id the server can answer: `rcp_` + 12 hex, or a starter's `starter-<slug>` (recipes.py). */
 export const RECIPE_ID = /^(rcp_[0-9a-f]{12}|starter-[a-z0-9-]{1,60})$/
 
 /* ---------------- pure helpers ---------------- */
@@ -284,7 +284,7 @@ export function payloadFromForm(f: RecipeForm): RecipePayload {
 export type BlankPart = { kind: 'text'; text: string } | { kind: 'blank'; n: number }
 
 /** A line split at its blanks: `$1`..`$9` stand for what the recipe asks for, `$$` is one dollar
- *  sign (recipes.py:43). */
+ *  sign (recipes.py). */
 export function splitBlanks(text: string): BlankPart[] {
   const out: BlankPart[] = []
   const push = (t: string): void => {
@@ -325,12 +325,12 @@ export const exportUrl = (id: string): string => `/api/recipes/${encodeURICompon
 
 /* ---------------- reads (no token needed; api.get attaches it anyway) ---------------- */
 
-/** GET /api/recipes[?archived=1] (api/recipes.py:87-90). */
+/** GET /api/recipes[?archived=1] (api/recipes.py). */
 export async function fetchRecipes(archived: boolean): Promise<RecipeList> {
   return mapRecipeList(await api.get<unknown>(archived ? '/api/recipes?archived=1' : '/api/recipes'))
 }
 
-/** GET /api/recipes/{id}[?version=n] (api/recipes.py:107-110). */
+/** GET /api/recipes/{id}[?version=n] (api/recipes.py). */
 export async function fetchRecipe(id: string, version?: number | null): Promise<RecipeDetail> {
   if (!RECIPE_ID.test(id)) throw new ApiError(404, 'that recipe was not found')
   const q = version ? `?version=${version}` : ''
@@ -341,28 +341,28 @@ export async function fetchRecipe(id: string, version?: number | null): Promise<
 
 const at = (id: string): string => `/api/recipes/${encodeURIComponent(id)}`
 
-/** POST /api/recipes {title, body, note} → 201 {id, version: 1} (api/recipes.py:102-105). */
+/** POST /api/recipes {title, body, note} → 201 {id, version: 1} (api/recipes.py). */
 export const createRecipe = (p: RecipePayload): Promise<RecipeSaved> => api.post('/api/recipes', p)
 
-/** PUT /api/recipes/{id} {title, body, note} → a new version (api/recipes.py:112-115). */
+/** PUT /api/recipes/{id} {title, body, note} → a new version (api/recipes.py). */
 export const updateRecipe = (id: string, p: RecipePayload): Promise<RecipeSaved> => api.put(at(id), p)
 
-/** POST /api/recipes/{id}/revert {version} → a NEW version with that version's words (api/recipes.py:117-120). */
+/** POST /api/recipes/{id}/revert {version} → a NEW version with that version's words (api/recipes.py). */
 export const revertRecipe = (id: string, version: number): Promise<RecipeSaved> =>
   api.post(`${at(id)}/revert`, { version })
 
-/** POST /api/recipes/{id}/archive {archived} → {id, status} (api/recipes.py:122-125). */
+/** POST /api/recipes/{id}/archive {archived} → {id, status} (api/recipes.py). */
 export const archiveRecipe = (id: string, archived: boolean): Promise<RecipeArchived> =>
   api.post(`${at(id)}/archive`, { archived })
 
-/** POST /api/recipes/{id}/copy {} → 201 {id, version}: the owner's own copy (api/recipes.py:127-130). */
+/** POST /api/recipes/{id}/copy {} → 201 {id, version}: the owner's own copy (api/recipes.py). */
 export const copyRecipe = (id: string): Promise<RecipeSaved> => api.post(`${at(id)}/copy`, {})
 
-/** POST /api/recipes/import {markdown} → a draft; nothing is saved (api/recipes.py:93-100). */
+/** POST /api/recipes/import {markdown} → a draft; nothing is saved (api/recipes.py). */
 export const importRecipe = (markdown: string): Promise<RecipeImported> =>
   api.post('/api/recipes/import', { markdown })
 
-/** POST /api/projects/{id}/save-as-recipe {} → {title, body, draft: true} (api/recipes.py:156-159).
+/** POST /api/projects/{id}/save-as-recipe {} → {title, body, draft: true} (api/recipes.py).
  *  A DRAFT made by code from a finished project: its title, and the titles of its steps as the
  *  procedure. Nothing is saved — the owner opens it in the editor and saves it (this is the
  *  "Start from this" / "Save as a recipe" wiring; it needs SUTRA_NODES_V1 and SUTRA_RECIPES_V1). */

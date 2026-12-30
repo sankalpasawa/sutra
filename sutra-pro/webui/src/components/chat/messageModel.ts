@@ -61,7 +61,7 @@ export const isBrokeOff = (m: Pick<MessageLike, 'role' | 'kind' | 'text'>): bool
 const filled = (s: string | undefined): s is string => typeof s === 'string' && s.trim() !== ''
 
 /** The stored blocks of a settled message as the view's blocks: a tool_use + its following
- *  tool_result become ONE block; consecutive text blocks are merged (chat_live_activity.js fromStored).
+ *  tool_result become ONE block; consecutive text blocks are merged.
  *  `failed` means the turn ended badly, so a tool with no result is 'interrupted', not 'ok'. */
 export function fromStoredBlocks(blocks: ChatBlock[] | undefined, opts: { failed?: boolean } = {}): BlockView[] {
   const list = blocks ?? []

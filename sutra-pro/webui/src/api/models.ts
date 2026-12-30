@@ -5,7 +5,7 @@ import { clean, isObj, Refused } from './settings'
 const POLICY_PATH = '/api/connectors/policy'
 const MODELS_PATH = '/api/connectors/models'
 
-/** `Effort` (sutra_app/connectors/models.py:29). The app shows them by these very names, the ones Claude uses. */
+/** `Effort` (sutra_app/connectors/models.py). The app shows them by these very names, the ones Claude uses. */
 export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 export type Effort = (typeof EFFORTS)[number]
 export const isEffort = (v: unknown): v is Effort => typeof v === 'string' && (EFFORTS as readonly string[]).includes(v)
@@ -13,7 +13,7 @@ export const isEffort = (v: unknown): v is Effort => typeof v === 'string' && (E
 const PROVIDER_NAMES: Record<string, string> = { claude: 'Claude', codex: 'Codex' }
 export const providerName = (p: string): string => PROVIDER_NAMES[p] ?? (p ? p[0].toUpperCase() + p.slice(1) : 'Provider')
 
-/** `RoutingPolicy` (connectors/policy.py:186) as GET /api/connectors/policy answers it. The model is closed and a PUT
+/** `RoutingPolicy` (connectors/policy.py) as GET /api/connectors/policy answers it. The model is closed and a PUT
  *  replaces the whole policy, so every key is carried through untouched. */
 export interface LivePolicy {
   version?: number
@@ -22,7 +22,7 @@ export interface LivePolicy {
   [key: string]: unknown
 }
 
-/** `ModelInfo` (connectors/models.py:196) plus the `provider` the union of GET /api/connectors/models adds (api.py:225). */
+/** `ModelInfo` (connectors/models.py) plus the `provider` the union of GET /api/connectors/models adds (api.py). */
 export interface LiveModelInfo {
   slug?: string
   label?: string
@@ -122,8 +122,8 @@ export function modelRows(policy: LivePolicy, models: ModelsByProvider): ModelRo
   })
 }
 
-/** The effort a new chat starts with when it has none of its own (`defaults.effort_text`, policy.py:78; the router's
- *  chat_start takes `spec.effort or resolved.effort`, router.py:956). The server's default is high. */
+/** The effort a new chat starts with when it has none of its own (`defaults.effort_text`, policy.py; the router's
+ *  chat_start takes `spec.effort or resolved.effort`, router.py). The server's default is high. */
 export function policyEffort(policy: LivePolicy): Effort {
   const e = policy.defaults?.effort_text
   return isEffort(e) ? e : 'high'

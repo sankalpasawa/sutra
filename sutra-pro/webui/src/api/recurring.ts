@@ -4,8 +4,8 @@ import { clean, HM, isObj, num, Refused } from './settings'
 
 const RECURRING_PATH = '/api/recurring'
 const REC_ID = /^rec_[0-9a-f]{12}$/
-export const MAX_RECURRING = 50 // orchestrator/recurring.py:56
-export const MAX_REC_TEXT = 4000 // orchestrator/recurring.py:57
+export const MAX_RECURRING = 50 // orchestrator/recurring.py
+export const MAX_REC_TEXT = 4000 // orchestrator/recurring.py
 
 export type Every = 'hour' | 'day' | 'weekdays' | 'week' | 'month'
 export const EVERY: Array<[Every, string]> = [
@@ -56,7 +56,7 @@ export interface LiveSchedule {
   weekday?: number
   day?: number
 }
-/** `RunOut` (orchestrator/recurring.py:68). */
+/** `RunOut` (orchestrator/recurring.py). */
 export interface LiveRun {
   id?: number
   due_at?: string
@@ -67,7 +67,7 @@ export interface LiveRun {
   folded?: number
   reason?: string
 }
-/** `RecurringOut` (orchestrator/recurring.py:82). */
+/** `RecurringOut` (orchestrator/recurring.py). */
 export interface LiveRecurring {
   id?: string
   dept_id?: string
@@ -134,7 +134,7 @@ export interface RecurringDraft {
 }
 export const DEFAULT_DRAFT: RecurringDraft = { teamId: '', text: '', every: 'weekdays', time: '09:00', minute: '0', weekday: '0', day: '1' }
 
-/** `RecurringIn` (orchestrator/api/recurring.py:31): {dept_id, text, schedule}; `Schedule` (schedule.py:33) is
+/** `RecurringIn` (orchestrator/api/recurring.py): {dept_id, text, schedule}; `Schedule` (schedule.py) is
  *  {every, hour, minute, weekday, day} and nothing else. */
 export interface RecurringBody {
   dept_id: string

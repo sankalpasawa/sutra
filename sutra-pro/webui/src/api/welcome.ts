@@ -1,11 +1,11 @@
-/** The first-run welcome card (old welcome.js, backend sutra_app/ops/welcome.py). Four facts read
- *  from this machine; the owner's "Got it" is stored on the server so it never comes back. No field
+/** The first-run welcome (sutra_app/ops/welcome.py). Four facts read
+ *  from this machine; the owner's "Start" is stored on the server so it never comes back. No field
  *  is invented — the wire is:
  *
- *    GET  /api/ops/welcome       -> {seen, facts: {models, data, egress, autonomy} | null}   welcome.py:118-126 (read, no token)
- *    POST /api/ops/welcome/seen  {} -> {seen: true}                                          welcome.py:128-132 (token)
+ *    GET  /api/ops/welcome       -> {seen, facts: {models, data, egress, autonomy} | null}   (read, no token)
+ *    POST /api/ops/welcome/seen  {} -> {seen: true}                                          (token)
  *
- *  A read failure is treated as "nothing to show" (a card must never break the page, welcome.js load).
+ *  A read failure is treated as "nothing to show" (a card must never break the page).
  */
 import { api } from './client'
 
@@ -50,7 +50,7 @@ interface WelcomeState {
   facts: WelcomeFacts | null
 }
 
-/** Display names (welcome.js NAMES). */
+/** Display names. */
 const MODEL_NAMES: Record<string, string> = { claude: 'Claude', codex: 'Codex', stub: 'The built-in stub' }
 export const modelName = (n: string): string => MODEL_NAMES[n] ?? n
 

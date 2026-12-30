@@ -6,7 +6,7 @@
  *                                                 a `test-passed` receipt is one test run on a copy of the folder, its `evidence` the command, its
  *                                                 exit and the last line it printed
  *    GET /api/artifacts/groups?dept=             the Documents rows (teamResult.ts `mapDocRows`): the copies the run kept and the workflows of a file
- *    GET /api/artifact?name=summary.json&dept=   how the run ended (engine/j2.py `_write_summary`, written by code when the run ends): the Digest tab
+ *    GET /api/artifact?name=summary.json&dept=   how the run ended (engine/j2.py `_write_summary`, written by code when the run ends): Result, Checked
  *
  *  A run that recorded none of these shows none of it: the callers draw nothing for a missing answer, never a placeholder. */
 import { beganAt } from '../lib/when'
@@ -253,7 +253,7 @@ export async function fetchOutbox(dept: string, run: string | undefined, runId: 
   }
 }
 
-/* ---------------- how the run ended: the Digest ---------------- */
+/* ---------------- how the run ended ---------------- */
 
 export interface RunDigest {
   /** The run's own closing sentence ("Done: ..."). */
@@ -294,7 +294,7 @@ export function mapSummary(raw: unknown): RunDigest | null {
 }
 
 /** GET /api/artifact?name=summary.json&dept=[&run=]. A run that has not ended has no summary yet (404), a refusal or a file that is not a
- *  summary is `null`: the Digest tab is then not drawn. */
+ *  summary is `null`: Checked then leaves that part out. */
 export async function fetchRunSummary(dept: string, run?: string): Promise<RunDigest | null> {
   try {
     return mapSummary(JSON.parse(await fetchFileText(dept, 'summary.json', run)))

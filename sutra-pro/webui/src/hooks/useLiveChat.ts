@@ -1,6 +1,4 @@
-/** useLiveChat — the brain of the live chat engine the whole app mounts. Migration of
- *  chat_live_view.js + chat_live_store.js + chat_live_client.js + chat_view.js + chat_composer.js
- *  into one React hook. It:
+/** useLiveChat — the brain of the live chat engine the whole app mounts. It:
  *    - loads the session (GET /api/chats/{sid}) and its history (GET /api/chats/{sid}/messages),
  *    - streams a live reply in via the SSE `chat.live` / `chat.partial` frames (api/events.ts,
  *      topic 'chat'), through the intake (components/chat/liveIntake.ts), seeding itself from the

@@ -26,7 +26,7 @@ export interface Workdir {
   instructions: string
 }
 
-/** `workdir_body` (connectors/api.py:182): {path, usable, problem, access, preview, instructions}. */
+/** `workdir_body` (connectors/api.py): {path, usable, problem, access, preview, instructions}. */
 export interface LiveWorkdir {
   path?: string | null
   usable?: boolean

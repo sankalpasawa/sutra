@@ -1,4 +1,4 @@
-/* The owner's words for the project page — ported from project_view.js (MAN-13, D326).
+/* The owner's words for the project page (D326).
  * Pure: strings in, strings out, no DOM. Every label is the owner's: no "node", "lease" or
  * "tier" leaks through. React components render these (escaping is React's job, so these
  * never HTML-escape). */
@@ -232,7 +232,7 @@ export function answeredWords(d: DecidedRow, team: string | undefined, project: 
   return ANSWERED[d.rule]?.(team ?? 'a team', project) ?? sentence(`${d.decision === 'yes' ? 'Yes' : 'No'}. ${capital(d.why)}`)
 }
 
-/** What one tool-use row says in plain words (project_view.js `toolWords`). */
+/** What one tool-use row says in plain words. */
 export function toolWords(reason: unknown): string {
   const m = /^(read|edit|run|search|web|sutra|github|other)(?: (.+?))?, (\d+) times?$/.exec(clean(reason))
   if (!m) return 'A team used a tool'
@@ -247,7 +247,7 @@ export function toolWords(reason: unknown): string {
   return 'A team ' + verb + what + (m[1] === 'run' || m[1] === 'web' ? ' ' : ', ') + n
 }
 
-/** The detail line of an audit row (project_view.js `reasonWords`): "" when there is nothing to say. */
+/** The detail line of an audit row: "" when there is nothing to say. */
 export function reasonWords(row: AuditRow, project: ProjectRow | null): string {
   const action = clean(row.action)
   const reason = clean(row.reason)
@@ -290,7 +290,7 @@ function handoffText(body: Record<string, unknown>): string {
   )
 }
 
-/** What a message body says in the owner's words (project_view.js `textOf`); "" for the engine's own words. */
+/** What a message body says in the owner's words; "" for the engine's own words. */
 export function textOf(body: unknown): string {
   if (typeof body === 'string') return ENGINE_WORDS.test(body) ? '' : clean(body)
   if (isObj(body)) {
@@ -301,7 +301,7 @@ export function textOf(body: unknown): string {
   return ''
 }
 
-/** The verdict prefix of a message, when it carried one (project_view.js messagesHtml). */
+/** The verdict prefix of a message, when it carried one. */
 export function verdictPrefix(body: unknown): string {
   if (isObj(body) && typeof body.verdict === 'string' && has(OPINION_WORDS, body.verdict))
     return 'gave its opinion: ' + OPINION_WORDS[body.verdict] + '. '

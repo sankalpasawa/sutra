@@ -1,7 +1,5 @@
-/** The tab-title count and one desktop notice per new thing that needs the owner (old
- *  chat_attention.js, from the app's agNotify rules). Pure, DOM-free logic — the Notification API
- *  and localStorage are the browser's own and live in the hook. Ported faithfully, typed against the
- *  mapped Attention shapes (NeedsYouItem / HeadsUpRow), with the same rules:
+/** The tab-title count and one desktop notice per new thing that needs the owner. Pure, DOM-free logic — the Notification API
+ *  and localStorage are the browser's own and live in the hook. The rules:
  *    - the first update is not news (everything then is settled silently);
  *    - a key becomes due MIN_MS (20s) after it is first seen, so a question answered within seconds
  *      makes no noise;
@@ -36,7 +34,7 @@ export interface NotifyItem {
   ref: NotifyRef
 }
 
-/** The tab title with a leading count (chat_attention.js titleFor). 0 gives the base back; an
+/** The tab title with a leading count. 0 gives the base back; an
  *  existing "(N) " is replaced, never stacked. */
 export const baseOf = (title: string): string => String(title).replace(PREFIX, '')
 export function titleFor(base: string, n: number): string {
@@ -48,7 +46,7 @@ export function titleFor(base: string, n: number): string {
 const isFinishedItem = (item: NotifyItem): boolean => /^f:/.test(String(item.key))
 
 /** One entry per question/approval that needs the owner, per heads-up problem not marked seen, and
- *  — with {finished:true} — per finished heads-up row (chat_attention.js itemsOf). `seen` is the
+ *  — with {finished:true} — per finished heads-up row. `seen` is the
  *  task ids the owner let be. */
 export function itemsOf(
   needs: readonly NeedsYouItem[],
@@ -166,7 +164,7 @@ export interface NotifyPlan {
   history: number[]
 }
 
-/** Decide, for the current items, what to announce now and when to wake next (chat_attention.js plan). */
+/** Decide, for the current items, what to announce now and when to wake next. */
 export function plan(prev: NotifyState | null, items: NotifyItem[], env: NotifyEnv): NotifyPlan {
   const now = Number.isFinite(env.now) ? env.now : 0
   const minMs = Number.isFinite(env.minMs) && (env.minMs as number) >= 0 ? (env.minMs as number) : MIN_MS
@@ -211,7 +209,7 @@ export function plan(prev: NotifyState | null, items: NotifyItem[], env: NotifyE
 
 /* ---------------- the owner's quiet hours + hourly cap (read) ---------------- */
 
-/** The notice preferences (sutra_app/ops/attention_api.py:3):
+/** The notice preferences (sutra_app/ops/attention_api.py):
  *    GET /api/ops/attention -> {quiet_hours: {start, end} | null, nudges_per_hour, ...}
  *  The window is cleaned here (an invalid one is null → never quiet); `nudges_per_hour` must be a
  *  whole number, else it is left unknown (finished pings suppressed). Read → no token needed. */

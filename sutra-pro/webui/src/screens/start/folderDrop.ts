@@ -1,6 +1,6 @@
 import { NAME_CHARS, FOLDER_CHARS, filesOf, hasFiles } from '../../api/newProject'
 
-/** Dropping a folder on Start (deck screen 09): what a drag carries, how a dropped folder is told from a file, where its path comes from
+/** Dropping a folder on Start: what a drag carries, how a dropped folder is told from a file, where its path comes from
  *  (the desktop app only), and the one address that carries it to the New project page. Plain functions, no React, so each branch is
  *  proven on its own with a fake DataTransfer and a fake bridge. */
 

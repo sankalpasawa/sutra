@@ -40,7 +40,7 @@ const cls = (base: string) => ({ isActive }: { isActive: boolean }): string => `
  *  `compact` is a strip of icons, for the pages where work is watched and the width belongs to the page (a project): a setting
  *  (Settings, Look), which the panel button changes too. On the other pages that button's choice is kept on its own (lib/folded).
  *
- *  The strip PEEKS (deck 02): the pointer resting on its left edge floats the full sidebar over the page. "Keep sidebar open" in that panel opens it for
+ *  The strip PEEKS: the pointer resting on its left edge floats the full sidebar over the page. "Keep sidebar open" in that panel opens it for
  *  good; Escape, leaving it, or opening a page closes the peek. For the keyboard the strip stays, and says the name of the icon it is on (sidebar.css).
  *
  *  The line with Undo stands here and not in the list of projects: a project page has only the strip. */

@@ -1,24 +1,23 @@
 /** Settings, Models: each maker in detail, its test, its program file, the sign-in of Codex.
  *
- *  The richer provider status the Connectors group draws (the shared ProviderStatus / api/live.ts drops the quota,
- *  plan and account this group needs). Shapes are the backend's own:
+ *  The shapes are the server's own (sutra_app/connectors/api.py):
  *
- *    detail        GET  /api/connectors/status                          sutra_app/connectors/api.py:207 (router.py:154)
- *    test          POST /api/connectors/{provider}/test                 sutra_app/connectors/api.py:268
- *    cli path      PUT  /api/connectors/{provider}/path                 sutra_app/connectors/api.py:300 ({path: string|null})
- *    sign-in       POST /api/connectors/codex/sign-in                   sutra_app/connectors/api.py:281 -> {id, url, code, expires_in}
- *                  GET  /api/connectors/codex/sign-in/{id}              sutra_app/connectors/api.py:246 -> {state, reason}
- *                  DEL  /api/connectors/codex/sign-in/{id}              sutra_app/connectors/api.py:285 (204)
+ *    detail        GET  /api/connectors/status
+ *    test          POST /api/connectors/{provider}/test
+ *    cli path      PUT  /api/connectors/{provider}/path                 {path: string|null}
+ *    sign-in       POST /api/connectors/codex/sign-in                   -> {id, url, code, expires_in}
+ *                  GET  /api/connectors/codex/sign-in/{id}              -> {state, reason}
+ *                  DEL  /api/connectors/codex/sign-in/{id}              (204)
  */
 import { api } from './client'
 import { providerName } from './models'
 import { clean, isObj, num, Refused } from './settings'
 
 const CONNECTORS_PATH = '/api/connectors'
-/** The providers whose CLI file can be chosen and that offer the device sign-in (connectors/bins.py:36 CHOOSABLE). */
+/** The providers whose CLI file can be chosen and that offer the device sign-in (connectors/bins.py CHOOSABLE). */
 export const CHOOSABLE = ['claude', 'codex'] as const
 
-/** `HealthState.state` (connectors/health.py:51). */
+/** `HealthState.state` (connectors/health.py). */
 export type Health = 'ok' | 'cooldown' | 'quota' | 'breaker' | 'signed_out' | 'missing' | 'unknown'
 /** The health word the group shows (the task's Ready / Not signed in / Limited / Out of quota). */
 export type ConnState = 'ready' | 'not_installed' | 'signed_out' | 'quota' | 'limited' | 'unknown'
@@ -59,7 +58,7 @@ export interface ConnectorDetail {
   today: { calls: number; tokens: number; usd: number }
 }
 
-/** `ProviderStatus` as GET /api/connectors/status serialises it (router.py:154). */
+/** `ProviderStatus` as GET /api/connectors/status serialises it. */
 export interface LiveProvider {
   name?: string
   installed?: boolean
@@ -153,7 +152,7 @@ export interface TestResult {
   usd: number | null
   reply: string
 }
-/** `{ok, provider, model, seconds, tokens_in, tokens_out, usd, reply}` (api.py:277). */
+/** `{ok, provider, model, seconds, tokens_in, tokens_out, usd, reply}`. */
 interface LiveTest {
   ok?: boolean
   provider?: string

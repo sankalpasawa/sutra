@@ -18,12 +18,12 @@ import type { TaskOut } from './startFrom'
 
 /* ----------------------------- needs-you ---------------------------------- */
 
-/** The three shapes GET /api/needs-you returns (models.py:710). A `question` is a
+/** The three shapes GET /api/needs-you returns (NeedsYouOut.kind, models.py). A `question` is a
  *  team's own open question; `approval` is a pending chart change; `node_approval`
  *  is an open question of a multi-agent project (D317). */
 export type NeedsYouKind = 'question' | 'approval' | 'node_approval'
 
-/** One row of GET /api/needs-you, mapped from NeedsYouOut (models.py:707-728). */
+/** One row of GET /api/needs-you, mapped from NeedsYouOut (models.py). */
 export interface NeedsYouItem {
   /** chat_messages id — the card/question this answers. */
   messageId: number
@@ -67,13 +67,13 @@ export interface ProjectApproval {
 }
 
 /** One project an approval would start: the change's ref and the name it suggests
- *  (ProposedAdd, models.py:287-290). */
+ *  (ProposedAdd, models.py). */
 export interface ProposedAdd {
   ref: string
   name: string
 }
 
-/** Wire shape of NeedsYouOut (models.py:707-728); extra keys ignored. */
+/** Wire shape of NeedsYouOut (models.py); extra keys ignored. */
 interface NeedsYouOut {
   message_id: number
   session_id: string
@@ -146,12 +146,12 @@ export function questionOptions(text: string): string[] {
 
 /* ------------------------------ heads-up ---------------------------------- */
 
-/** The three heads-up rows (headsup.py:45): a `problem` (crashed / stopped on its
+/** The three heads-up rows (HeadsUpOut.kind, headsup.py): a `problem` (crashed / stopped on its
  *  own), a `quiet` team, or `finished` work. */
 export type HeadsUpKind = 'problem' | 'quiet' | 'finished'
 export type HeadsUpTone = 'err' | 'stop' | 'warn' | 'ok'
 
-/** One row of GET /api/heads-up, mapped from HeadsUpOut (headsup.py:44-66). */
+/** One row of GET /api/heads-up, mapped from HeadsUpOut (headsup.py). */
 export interface HeadsUpRow {
   kind: HeadsUpKind
   tone: HeadsUpTone
@@ -176,7 +176,7 @@ export interface HeadsUpRow {
   asked: string
 }
 
-/** Wire shape of HeadsUpOut (headsup.py:44-66); `project_id` omitted when absent. */
+/** Wire shape of HeadsUpOut (headsup.py); `project_id` omitted when absent. */
 interface HeadsUpOut {
   kind: string
   tone: string
@@ -197,7 +197,7 @@ interface HeadsUpOut {
 const HEADS_KINDS: HeadsUpKind[] = ['problem', 'quiet', 'finished']
 const HEADS_TONES: HeadsUpTone[] = ['err', 'stop', 'warn', 'ok']
 
-/** Pure: one HeadsUpOut row -> a HeadsUpRow. Faithful to headsup.py:44-66. */
+/** Pure: one HeadsUpOut row -> a HeadsUpRow. */
 export function mapHeadsUp(r: HeadsUpOut): HeadsUpRow {
   const kind = (HEADS_KINDS as string[]).includes(r.kind) ? (r.kind as HeadsUpKind) : 'finished'
   const tone = (HEADS_TONES as string[]).includes(r.tone) ? (r.tone as HeadsUpTone) : 'ok'

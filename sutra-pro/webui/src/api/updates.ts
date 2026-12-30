@@ -1,8 +1,8 @@
 /** Software updates (Settings → About): is a newer Sutra Pro out, and whether the app checks by itself.
  *
- *    GET  /api/ops/update-setting            -> {auto, chosen, default, desktop, offline, last, install, notes_url}   sutra_app/ops/update_api.py:126 (open read)
- *    PUT  /api/ops/update-setting {auto}     -> the same                                                    update_api.py:131 (needs the token)
- *    POST /api/ops/update-check              -> {current, latest, newer, url, notes_url, how, kind, error, tag, said}   update_api.py:104 (needs the token)
+ *    GET  /api/ops/update-setting            -> {auto, chosen, default, desktop, offline, last, install, notes_url}   sutra_app/ops/update_api.py (open read)
+ *    PUT  /api/ops/update-setting {auto}     -> the same                                                    update_api.py (needs the token)
+ *    POST /api/ops/update-check              -> {current, latest, newer, url, notes_url, how, kind, error, tag, said}   update_api.py (needs the token)
  *
  *  update-check is a POST on purpose (it makes an outbound request to GitHub), downloads nothing, and answers 200 with
  *  `error` set when GitHub could not be asked (the page shows the sentence, not an error). Offline it is a 409. */
@@ -77,7 +77,7 @@ export interface UpdateCheck {
   /** set when GitHub could not be asked (a 200 with the sentence). */
   error: string
 }
-/** `Answer` + `said` (update_check.py:78, update_api.py:112). */
+/** `Answer` + `said` (update_check.py, update_api.py). */
 interface LiveCheck {
   current?: string
   latest?: string | null

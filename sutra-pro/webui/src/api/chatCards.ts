@@ -1,6 +1,6 @@
 /** chatCards.ts — a stored chat message's `card`, read defensively.
  *
- *  A card message (`kind: "card"`) carries a ChatCard and no text (orchestrator/records.py:86-87,112-115). The wire
+ *  A card message (`kind: "card"`) carries a ChatCard and no text (orchestrator/records.py). The wire
  *  shapes are the Pydantic models in orchestrator/models.py (named per type below). The page never trusts them: the
  *  value is whatever the store held, so every string passes through `plain()` (a non-string is '', never
  *  "[object Object]"), every list through `list()`, every count through `count()`. `parseCard` never throws.
@@ -142,9 +142,9 @@ export function parseCard(raw: unknown): ChatCard | null {
   const type = plain(raw.type).trim()
   if (type === '') return null
   switch (type) {
-    case 'task': // TaskCard, models.py:269
+    case 'task': // TaskCard, models.py
       return { type, taskId: plain(raw.task_id), deptId: plain(raw.dept_id), deptName: plain(raw.dept_name), title: plain(raw.title), status: plain(raw.status), projectId: plain(raw.project_id) }
-    case 'done': // DoneCard, models.py:356 — the team is named by `report.dept_id` (a top-level `dept_id` is read too)
+    case 'done': // DoneCard, models.py — the team is named by `report.dept_id` (a top-level `dept_id` is read too)
       return {
         type,
         taskId: plain(raw.task_id),
@@ -155,11 +155,11 @@ export function parseCard(raw: unknown): ChatCard | null {
         outcome: plain(raw.outcome),
         projectId: plain(raw.project_id),
       }
-    case 'team_chat': // TeamChatCard, models.py:324
+    case 'team_chat': // TeamChatCard, models.py
       return { type, name: plain(raw.name), about: plain(raw.about) === 'question' ? 'question' : 'started', sessionId: plain(raw.session_id) }
-    case 'needs_you': // NeedsYouCard, models.py:315
+    case 'needs_you': // NeedsYouCard, models.py
       return { type, deptName: plain(raw.dept_name), text: plain(raw.text), options: labels(raw.options) }
-    case 'approval': // ApprovalCard, models.py:293
+    case 'approval': // ApprovalCard, models.py
       return {
         type,
         question: plain(raw.question),
@@ -169,13 +169,13 @@ export function parseCard(raw: unknown): ChatCard | null {
           .map((a) => plain(rec(a).name))
           .filter((s) => s.trim() !== ''),
       }
-    case 'choice': // ChoiceCard, models.py:309
+    case 'choice': // ChoiceCard, models.py
       return { type, question: plain(raw.question), options: labels(raw.options) }
-    case 'node_approval': // NodeApprovalCard, models.py:472
+    case 'node_approval': // NodeApprovalCard, models.py
       return { type, question: plain(raw.question), options: labels(raw.options) }
-    case 'system_permission': // SystemPermissionCard, models.py:806
+    case 'system_permission': // SystemPermissionCard, models.py
       return { type, label: plain(raw.label) || plain(raw.item), steps: strings(raw.steps) }
-    case 'chart_change': // ChartChangeCard, models.py:258
+    case 'chart_change': // ChartChangeCard, models.py
       return {
         type,
         summary: plain(raw.summary),
@@ -186,7 +186,7 @@ export function parseCard(raw: unknown): ChatCard | null {
         pending: raw.pending === true,
       }
     case 'deliverable': {
-      // DeliverableCard, models.py:394
+      // DeliverableCard, models.py
       const changes = isObj(raw.changes)
         ? {
             files: list(raw.changes.files)
@@ -197,7 +197,7 @@ export function parseCard(raw: unknown): ChatCard | null {
         : null
       return { type, deptId: plain(raw.dept_id), label: plain(raw.label), text: plain(raw.text), cut: raw.cut === true, changes }
     }
-    case 'answer_sources': // AnswerCard, models.py:439
+    case 'answer_sources': // AnswerCard, models.py
       return {
         type,
         sources: list(raw.sources)
@@ -207,7 +207,7 @@ export function parseCard(raw: unknown): ChatCard | null {
         more: count(raw.more),
         tried: count(raw.tried),
       }
-    case 'atom': // AtomCard, models.py:463
+    case 'atom': // AtomCard, models.py
       return {
         type,
         atomId: plain(raw.atom_id),

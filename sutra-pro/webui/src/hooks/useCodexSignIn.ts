@@ -1,4 +1,4 @@
-/** The Codex device sign-in, as a small state machine (old settings_view.js sign-in flow):
+/** The Codex device sign-in, as a small state machine:
  *
  *    idle → (start) → starting → pending  (show the link + one-time code; poll GET sign-in until it resolves)
  *                                   ↳ signed_in | failed | expired

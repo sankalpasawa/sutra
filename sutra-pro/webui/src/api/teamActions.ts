@@ -1,9 +1,9 @@
 /** Team actions: the three writes a team page makes on its own run. Each is the engine's own route, answered for `?dept=`.
  *
- *    POST /api/settings?dept=<d>   {decide_for_me: bool}  -> {ok, decide_for_me}   engine/api/commands.py:39 -> views.py:1061
+ *    POST /api/settings?dept=<d>   {decide_for_me: bool}  -> {ok, decide_for_me}   engine/api/commands.py -> views.py
  *        the Decide for me switch; the answer says what the switch is NOW (the server's value wins over a click)
- *    POST /api/reset?dept=<d>      (no body)              -> {ok}                  views.py:1087; 409 = a run is going on
- *    POST /api/tasks/<tsk_...>/stop  {}                   -> TaskOut               orchestrator/api/tasks.py:126; 409 = it has ended
+ *    POST /api/reset?dept=<d>      (no body)              -> {ok}                  views.py; 409 = a run is going on
+ *    POST /api/tasks/<tsk_...>/stop  {}                   -> TaskOut               orchestrator/api/tasks.py; 409 = it has ended
  *    POST /api/tasks/<tsk_...>/continue {}                -> TaskOut               orchestrator/api/tasks.py (D699); 409 = it did not stop
  *
  *  None of these starts a run or a model call, but each changes a live team: they are wired here and reached only by the owner's

@@ -2,8 +2,7 @@
  * GET /api/projects/{id} (snapshot), /audit and /messages, plus every control the page
  * writes. Mirrors sutra_app/orchestrator/projects.py (snapshot) and models.py
  * (ProjectOut, NodeOut, NodeApprovalCard, SystemPermissionCard). Nothing is invented:
- * every field here exists on the wire, and every endpoint is one the old project page
- * already called (project_page.js).
+ * every field here exists on the wire.
  *
  * Every read goes through the shared `api` client; a 404 rejects with ApiError(404) so the
  * page says the project is gone (never a sample project). */
@@ -296,7 +295,7 @@ export const answerStepQuestion = (
     option,
   })
 
-/* ---------------- pure selectors (ported from project_store.js) ---------------- */
+/* ---------------- pure selectors ---------------- */
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -306,7 +305,7 @@ export function deptsOf(nodes: ReadonlyArray<Pick<ProjectNode, 'dept_id'>>): str
   return [...new Set(nodes.flatMap((n) => (n.dept_id ? [n.dept_id] : [])))]
 }
 
-/** A step's name in the owner's words (project_store.js `nodeName`): its title, else "Step
+/** A step's name in the owner's words: its title, else "Step
  *  <ref>", "The reviewer" or "The planner". */
 export function nodeName(node: Partial<ProjectNode> | undefined): string {
   if (!node || typeof node !== 'object') return 'A step'
@@ -334,8 +333,7 @@ export interface DecidedRow {
   why: string
 }
 
-/** The questions Sutra answered for the owner while Decide for me was on (project_store.js
- *  `decidedList`): which answer, by which rule, oldest first. */
+/** The questions Sutra answered for the owner while Decide for me was on: which answer, by which rule, oldest first. */
 export function decidedList(rows: AuditRow[] | undefined): DecidedRow[] {
   return (Array.isArray(rows) ? rows : [])
     .filter(

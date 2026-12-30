@@ -3,15 +3,15 @@
  *  here is invented.
  *
  *  Reads  (no token needed on loopback, but `api` attaches it anyway):
- *    GET /api/chats/{sid}                     -> ChatSessionOut            (sutra_app/orchestrator/api/chat.py:68-69; models.py:205-224)
- *    GET /api/chats/{sid}/messages?after&limit-> MessagePage (oldest first)(chat.py:70-78; MessagePage chat.py:32-34; ChatMessageOut models.py:495-520)
+ *    GET /api/chats/{sid}                     -> ChatSessionOut            (sutra_app/orchestrator/api/chat.py; the shapes in models.py)
+ *    GET /api/chats/{sid}/messages?after&limit-> MessagePage (oldest first)(ChatMessageOut)
  *    GET /api/chats?own=true                   -> ChatSessionOut[]          the owner's own chats, without the chats of agents
  *    GET /api/chats?node_id=&include=archived&own=true  -> ChatSessionOut[]          every chat a project has or had
- *    GET /api/chats/{sid}/turn                 -> TurnSnapshot | {live:false}(chat_v2.py:300-308)
+ *    GET /api/chats/{sid}/turn                 -> TurnSnapshot | {live:false}(api/chat_v2.py)
  *  Write (RULE 7 — WIRED here and from the composer, but NEVER called against a live
  *  server; tests exercise it with a stubbed fetch only):
  *    POST /api/chats/{sid}/messages {text}     -> 202 Accepted (org) | 200 Delivery (team)
- *                                                (agent.py:78-93; ChatPost models.py:565-585; Accepted 587-589; Delivery 592-595)
+ *                                                (api/agent.py: ChatPost, Accepted, Delivery)
  */
 import { api } from './client'
 import { parseCard } from './chatCards'
@@ -19,7 +19,7 @@ import type { ChatCard } from './chatCards'
 
 /* ---------------- wire shapes (subset the chat column reads) ---------------- */
 
-/** One stored chat message (models.py:495-520). Only the fields the chat column
+/** One stored chat message (ChatMessageOut). Only the fields the chat column
  *  needs are typed; the server sends more, which we ignore. */
 export interface ChatMessageOut {
   id: number
@@ -32,13 +32,13 @@ export interface ChatMessageOut {
   at: string
 }
 
-/** GET /api/chats/{sid}/messages (chat.py:32-34). */
+/** GET /api/chats/{sid}/messages (MessagePage, api/chat.py). */
 export interface MessagePage {
   messages: ChatMessageOut[]
   next_after: number
 }
 
-/** A chat session (models.py:205-224). `live` is present only while a turn streams. */
+/** A chat session (ChatSessionOut, models.py). `live` is present only while a turn streams. */
 export interface ChatSessionOut {
   id: string
   node_id: string
@@ -48,10 +48,6 @@ export interface ChatSessionOut {
   status: 'active' | 'archived'
   filed_under?: string | null
   last_message_id: number
-  /** The org conversation's progress phase (models.py:218 — the org chat only; left out
-   *  for every other session). The Home org thread renders it as a progress strip. */
-  phase?: 'reading' | 'planning' | 'building' | 'working' | 'ready' | null
-  /** The four fields below are on the wire already (models.py:211-224). */
   provider_session_id?: string | null
   connector?: string
   model?: string
@@ -59,13 +55,13 @@ export interface ChatSessionOut {
   live?: { generation_id?: string; seq?: number; state?: string; attempt_no?: number } | null
 }
 
-/** GET /api/chats/{sid}/turn (chat_v2.py:300-308): a live turn's snapshot, or {live:false}. */
+/** GET /api/chats/{sid}/turn: a live turn's snapshot, or {live:false}. */
 export interface TurnSnapshot {
   live: boolean
   [k: string]: unknown
 }
 
-/** POST /api/chats/{sid}/messages answers (agent.py:88-92): the org chat 202-Accepts and
+/** POST /api/chats/{sid}/messages answers (api/agent.py): the org chat 202-Accepts and
  *  runs the turn behind it; a team chat 200-Delivers. Both carry the stored id of the
  *  owner's line. */
 export interface SendAccepted {
@@ -152,7 +148,7 @@ export function fetchChatTurn(sid: string): Promise<TurnSnapshot> {
 
 /* ---------------- write (WIRED, never invoked against a live server — RULE 7) ---------------- */
 
-/** The longest line the composer and the store accept (ChatPost.text, models.py:566). */
+/** The longest line the composer and the store accept (ChatPost.text). */
 export const MAX_MESSAGE_CHARS = 200000 // D638: direct_turns.MAX_TEXT, what the store holds (was 8000)
 
 /** POST /api/chats/{sid}/messages {text}. Returns the stored id of the owner's line (Accepted for the org chat, Delivery for a team chat). In the chat of
@@ -163,14 +159,13 @@ export function sendChatMessage(sid: string, text: string, files: ReadonlyArray<
 }
 
 /* ======================================================================================
- *  CHAT SYSTEM — the rest of the live chat engine (migration of chat_live_*.js, chat_view.js,
- *  chat_composer.js, chat_search.js, model_pick.js, agent_chats.js, function_chat.js).
- *  Every wire shape below is read off the orchestrator's router + Pydantic models; file:line
- *  citations accompany each. Writes that spend model quota (direct/retry/steer) are WIRED here
- *  and exercised ONLY with a stubbed fetch — never against a live server (RULE 5/7).
+ *  The live chat: what a turn is made of, what it runs on, the search, asking the model itself,
+ *  and a note to one agent. The shapes are the server's own (api/chat_v2.py, api/agent_chats.py).
+ *  What spends the owner's model quota (direct, retry, steer) is only ever sent by a press of the
+ *  owner; the tests answer it with a stubbed fetch.
  * ==================================================================================== */
 
-/** The settled provider blocks of a chat turn (library/chat.py:54-63). A reply stores these in
+/** The settled provider blocks of a chat turn (library/chat.py). A reply stores these in
  *  order (`ordered`), so the view draws text, thinking and tool calls exactly as they ran. */
 export interface ChatBlock {
   type: 'text' | 'thinking' | 'tool_use' | 'tool_result'
@@ -182,7 +177,7 @@ export interface ChatBlock {
 }
 
 /** A fuller stored message than the subset above: the live chat column needs blocks, the turn it
- *  answers, which attempt it is, and the {provider,model} that wrote it (models.py:495-520). */
+ *  answers, which attempt it is, and the {provider,model} that wrote it (ChatMessageOut). */
 export interface ChatMessageFull extends ChatMessageOut {
   blocks?: ChatBlock[]
   turn?: number
@@ -204,9 +199,9 @@ export type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 export const EFFORTS: readonly Effort[] = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 export const PROVIDER_NAMES: Record<string, string> = { claude: 'Claude', codex: 'Codex' }
 
-/* ---------------- provider pill + model/effort picker (model_pick.js, chat_pill.js) ---------------- */
+/* ---------------- provider pill + model/effort picker ---------------- */
 
-/** One model a chat can run on, as the picker lists it (chat_models.py `ModelOption`; GET providers). */
+/** One model a chat can run on, as the picker lists it (connectors/model_catalog.py `ModelOption`; GET providers). */
 export interface ModelOption {
   slug: string
   label?: string
@@ -215,8 +210,8 @@ export interface ModelOption {
   efforts?: Effort[]
 }
 
-/** One provider as the pill shows it (chat_models.py:36-54 `ProviderPill`; GET /api/chats/{sid}/providers,
- *  chat_v2.py:161-184 which also adds `chosen`, `chat_model`, `chat_effort`). */
+/** One provider as the pill shows it (connectors/chat_models.py `ProviderPill`; GET /api/chats/{sid}/providers
+ *  also adds `chosen`, `chat_model`, `chat_effort`). */
 export interface ProviderPill {
   name: string
   ready: boolean
@@ -232,7 +227,7 @@ export interface ProviderPill {
   chat_effort?: Effort | null
 }
 
-/** GET /api/chats/{sid}/providers (chat_v2.py:161-184). `effective` is what the chat actually runs on,
+/** GET /api/chats/{sid}/providers. `effective` is what the chat actually runs on,
  *  with where that came from (own pick / the run / the team / the policy default, D131). */
 export interface ProvidersOut {
   providers: ProviderPill[]
@@ -244,7 +239,7 @@ export interface ProvidersOut {
   ask?: boolean
 }
 
-/** PUT /api/chats/{sid}/choice response (chat_v2.py:223-224). */
+/** PUT /api/chats/{sid}/choice response. */
 export interface ChoiceOut {
   session_id: string
   provider: string | null
@@ -260,13 +255,13 @@ export function fetchProviders(sid: string): Promise<ProvidersOut> {
 }
 
 /** PUT /api/chats/{sid}/choice {provider, model?, effort?} — pin a provider, model or effort
- *  (chat_v2.py:186-224). `provider:null` clears the chat's own pick back to the policy default.
- *  One select changes at a time: the server keeps the other (model_pick.js choiceRequest). */
+ *  (ChoiceIn). `provider:null` clears the chat's own pick back to the policy default.
+ *  One select changes at a time: the server keeps the other. */
 export function putChoice(sid: string, body: { provider: string | null; model?: string; effort?: Effort }): Promise<ChoiceOut> {
   return api.put<ChoiceOut>(`/api/chats/${enc(sid)}/choice`, body)
 }
 
-/** The PUT body for a single select change (model_pick.js selectRequest): a model change never
+/** The PUT body for a single select change: a model change never
  *  re-sends the effort and the reverse, so the server keeps the stored one. Returns null when the
  *  value is not one the provider offers — nothing is sent (the select never lies). */
 export function choiceForSelect(
@@ -285,9 +280,9 @@ export function choiceForSelect(
   return (allowed as readonly string[]).includes(value) ? { provider, effort: value as Effort } : null
 }
 
-/* ---------------- in-chat search (chat_search.js) ---------------- */
+/* ---------------- in-chat search ---------------- */
 
-/** One row of GET /api/chats/search (chat_v2.py:127-134, `ChatSearch.search`). */
+/** One row of GET /api/chats/search (`ChatSearch.search`). */
 export interface ChatSearchRow {
   session_id: string
   message_id: number
@@ -297,7 +292,7 @@ export interface ChatSearchRow {
   archived?: boolean
 }
 
-/** The scope a search of this chat uses (chat_search.js scopeOf): a team scopes to the dept, a
+/** The scope a search of this chat uses: a team scopes to the dept, a
  *  node chat to its node, everything else is 'all'. */
 export function searchScopeOf(session: Pick<ChatSessionOut, 'kind' | 'node_id'> | undefined, deptId?: string): string {
   const s = session
@@ -307,7 +302,7 @@ export function searchScopeOf(session: Pick<ChatSessionOut, 'kind' | 'node_id'> 
   return 'all'
 }
 
-/** GET /api/chats/search?q&scope&include=archived — at most 50 matches (chat_v2.py:127-134). A blank
+/** GET /api/chats/search?q&scope&include=archived — at most 50 matches. A blank
  *  query asks nothing (returns an empty list without a call). */
 export async function searchChats(q: string, scope = 'all', includeArchived = false): Promise<ChatSearchRow[]> {
   const words = q.trim()
@@ -319,9 +314,9 @@ export async function searchChats(q: string, scope = 'all', includeArchived = fa
   return out.results ?? []
 }
 
-/* ---------------- direct 'ask the model' + stop + retry (chat_v2.py:240-326) ---------------- */
+/* ---------------- direct 'ask the model' + stop + retry ---------------- */
 
-/** POST /api/chats/{sid}/direct body (DirectIn, chat_v2.py:90-98). `names` are the owner's file
+/** POST /api/chats/{sid}/direct body (DirectIn). `names` are the owner's file
  *  names in order; `client_id` makes a repeated send idempotent (D220). */
 export interface DirectPost {
   text: string
@@ -332,7 +327,7 @@ export interface DirectPost {
   mode?: 'ask'
 }
 
-/** The 202 of a started live turn (chat_v2.py:591-592) or the 200 of a duplicate (chat_v2.py:537-539). */
+/** The 202 of a started live turn or the 200 of a duplicate. */
 export interface DirectResult {
   message_id: number | null
   turn: 'started' | 'queued' | 'done'
@@ -350,27 +345,27 @@ export function postDirect(sid: string, body: DirectPost): Promise<DirectResult>
   return api.post<DirectResult>(`/api/chats/${enc(sid)}/direct`, body)
 }
 
-/** POST /api/chats/{sid}/direct/stop (chat_v2.py:290-298). Answers at once; the process stops in
+/** POST /api/chats/{sid}/direct/stop. Answers at once; the process stops in
  *  the background. `stopped:true` means a turn was running. */
 export function stopDirect(sid: string): Promise<{ session_id: string; stopped: boolean; state?: string }> {
   return api.post(`/api/chats/${enc(sid)}/direct/stop`)
 }
 
-/** POST /api/chats/{sid}/direct/retry {message_id, client_id?} (chat_v2.py:310-325). Only the newest
+/** POST /api/chats/{sid}/direct/retry {message_id, client_id?} (RetryIn). Only the newest
  *  owner line, and only after a failed or stopped try. WIRED, never invoked against a live server. */
 export function retryDirect(sid: string, messageId: number, clientId?: string): Promise<DirectResult> {
   return api.post<DirectResult>(`/api/chats/${enc(sid)}/direct/retry`, { message_id: messageId, client_id: clientId })
 }
 
-/* ---------------- per-agent chats: steer + the agents list (agent_chats.js) ---------------- */
+/* ---------------- per-agent chats: steer + the agents list ---------------- */
 
-/** POST /api/chats/{sid}/steer {text} — a note read at the agent's next call (agent_chats.py:67-96).
+/** POST /api/chats/{sid}/steer {text} — a note read at the agent's next call.
  *  WIRED, never invoked against a live server. */
 export function postSteer(sid: string, text: string): Promise<{ message_id: number; session_id: string; applies: 'next_call' }> {
   return api.post(`/api/chats/${enc(sid)}/steer`, { text })
 }
 
-/** One of a team's agent chats (agent_chats.py:3-10, GET /api/teams/{dept}/agents). */
+/** One of a team's agent chats (GET /api/teams/{dept}/agents). */
 export interface TeamAgent {
   agent: string
   label: string

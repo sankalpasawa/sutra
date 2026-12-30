@@ -1,5 +1,4 @@
-/** ChatCardView — a stored `card` message drawn as a read-only summary (the old UI drew nine card types:
- *  chat_view.js 485-492; the semantics are copied, not the code). Nothing here writes: answering stays on the Attention
+/** ChatCardView — a stored `card` message drawn as a read-only summary. Nothing here writes: answering stays on the Attention
  *  screen, so a card that asks something links there. Links are React Router `<Link to>` built from lib/routes.ts
  *  (and hitlink.ts for a chat); a card whose link has no target draws none. A card of an unknown type is a muted
  *  "Card (<type>)" line, never blank. The words come from api/chatCards.ts `parseCard`, which has already made every

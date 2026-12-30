@@ -1,4 +1,4 @@
-/** Tab heal: a tab that outlives a server restart (the old app's tab_heal.js).
+/** Tab heal: a tab that outlives a server restart.
  *
  *  The launch token is random per launch and never on disk (D81), so a restart kills the token of every tab still open:
  *  reads still work (they need no token), the SSE stream reconnects, the page looks healthy — and every write is refused
@@ -7,16 +7,16 @@
  *  that failed. No new server route: the token still reaches the page only through the boot block (D81).
  *
  *  `client.ts` owns the token and the retry; it calls `healToken` once on a dead-token write and tries again with the
- *  new token (see the integration snippet in the PR). This module is pure logic plus one same-origin GET, so it tests
+ *  new token. This module is pure logic plus one same-origin GET, so it tests
  *  with a stubbed fetch and no document. */
 
 const MAX_HTML = 2 * 1024 * 1024
 /** boot.py TOKEN_MIN_LENGTH — a token shorter than this is never trusted. */
 const MIN_TOKEN = 16
-/** At most one heal in this window, so a server that keeps refusing cannot make a loop (tab_heal.js GUARD_MS). */
+/** At most one heal in this window, so a server that keeps refusing cannot make a loop. */
 export const GUARD_MS = 60 * 1000
 const BLOCK = /<script\b[^>]*\bid\s*=\s*["']sutra-boot["'][^>]*>([\s\S]*?)<\/script\s*>/i
-/** One leading slash, never "//host" or "/\host" (the same rule as the old sutra_ctx.js). */
+/** One leading slash, never "//host" or "/\host". */
 const ROOT_RELATIVE = /^\/(?![/\\])[^\u0000-\u001f]*$/
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -48,12 +48,12 @@ export function parseBootToken(html: unknown, expect: BootExpect): string | null
   return boot.token
 }
 
-/** An ApiError-shaped value that is the 401 `bad_token`: the dead-token refusal (tab_heal.js isDead). */
+/** An ApiError-shaped value that is the 401 `bad_token`: the dead-token refusal. */
 export function isDeadToken(error: unknown): boolean {
   return isObj(error) && error.status === 401 && error.code === 'bad_token'
 }
 
-/** The page's own path and query as a safe same-origin URL, or "" (tab_heal.js pagePath). */
+/** The page's own path and query as a safe same-origin URL, or "". */
 export function pagePath(loc: { pathname?: string; search?: string } | undefined): string {
   const path = loc && typeof loc.pathname === 'string' ? loc.pathname : ''
   const query = loc && typeof loc.search === 'string' ? loc.search : ''

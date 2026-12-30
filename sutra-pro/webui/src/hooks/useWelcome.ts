@@ -2,16 +2,16 @@ import { useCallback, useEffect, useState } from 'react'
 import { acknowledgeWelcome, fetchWelcome } from '../api/welcome'
 import type { WelcomeFacts } from '../api/welcome'
 
-/** The first-run welcome card's state (old welcome.js start). It reads GET /api/ops/welcome and
- *  shows the card only when the owner has not said "Got it" and there are facts. "Got it" stores the
- *  acknowledgement on the server (POST /api/ops/welcome/seen); "Not now" hides it until the app is
- *  opened again and writes nothing on the server. An unreadable answer shows no card. */
+/** The state of the first-run welcome. It reads GET /api/ops/welcome and shows the window only when
+ *  the owner has not pressed "Start" in it yet and there are facts. "Start" is kept on the server
+ *  (POST /api/ops/welcome/seen); "Show this again next time" closes it until the app is opened
+ *  again and writes nothing on the server. An unreadable answer shows no card. */
 export interface UseWelcome {
   /** the facts to show, or null when the card should not show (seen, unreadable, or dismissed). */
   facts: WelcomeFacts | null
-  /** "Got it": store the acknowledgement and close for good. */
+  /** "Start": kept on the server, closed for good. */
   gotIt: () => void
-  /** "Not now": close until the app is opened again. */
+  /** "Show this again next time", and the cross: closed until the app is opened again. */
   notNow: () => void
 }
 

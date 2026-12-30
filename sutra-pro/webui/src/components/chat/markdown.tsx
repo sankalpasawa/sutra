@@ -1,9 +1,9 @@
-/** markdown.tsx — a model's reply drawn as formatted text, as React nodes (never HTML). Migration of
- *  sutra_app/ui/static/js/chat_markdown.js. The text is UNTRUSTED (whatever a model wrote); because the
+/** markdown.tsx — a model's reply drawn as formatted text, as React nodes (never HTML).
+ *  The text is UNTRUSTED (whatever a model wrote); because the
  *  output is React elements with text as children, React escapes it, so no "<" of the text can become an
  *  element and the "no HTML" rule holds (a `[label](url)` and a bare address stay plain text, so the page makes
  *  no external URL from a reply). The ONE link is in-app: the exact word `/p/prj_<12 hex>` an org-chat note ends
- *  with (sutra_app/agent/runner.py:65) becomes a router Link "Open the project" to projectRoute(id).
+ *  with (sutra_app/orchestrator/agent/runner.py) becomes a router Link "Open the project" to projectRoute(id).
  *  `renderText` lets a caller decorate PLAIN-TEXT runs only (a wikilink, a tag), never code spans or blocks.
  *
  *  Blocks: paragraphs (a single newline is a <br/>), fenced code (``` / ~~~, an unclosed fence runs to the
@@ -484,7 +484,7 @@ function renderBlocks(blocks: MdBlock[], keyer: () => number, rt?: RenderText): 
 }
 
 /** Hold the streamed text's last line when it would re-shape once the next line arrives: an
- *  unfinished table row, or a header whose separator has not come yet (chat_markdown.js hold). */
+ *  unfinished table row, or a header whose separator has not come yet. */
 export function holdStreaming(value: string): string {
   const t = normal(value)
   const lines = t.split('\n')

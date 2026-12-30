@@ -3,10 +3,10 @@
  *
  *  Routes (all reads, no token; every one answers for `?dept=`, and for a saved run `&run=`):
  *    GET /api/departments/{id}                       sutra_app/orchestrator/api/departments.py -> DepartmentOut | 404 not_found
- *    GET /api/state?dept=&since=[&run=]              sutra_app/engine/api/state.py -> engine/views.py:342 `state`: the run's snapshot
- *        (engine/j2.py:4944 `snapshot`): status, step, goal, paused, outcome, studio (engine/j2_studio.py `build`), chat[since:]
+ *    GET /api/state?dept=&since=[&run=]              sutra_app/engine/api/state.py -> engine/views.py `state`: the run's snapshot
+ *        (engine/j2.py `snapshot`): status, step, goal, paused, outcome, studio (engine/j2_studio.py `build`), chat[since:]
  *        and `total` (the chat rows the run holds). 404 {error:"no such run"} when the team has no run yet.
- *    GET /api/artifacts?dept=[&run=]                 engine/views.py:680 -> engine/j2_artifacts.py:222 `listing`: {deliverables, records}
+ *    GET /api/artifacts?dept=[&run=]                 engine/views.py -> engine/j2_artifacts.py `listing`: {deliverables, records}
  *
  *  The mappers keep what the server sent and invent nothing: a missing field is its empty value, never a sample. */
 import { api } from './client'

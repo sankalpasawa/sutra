@@ -50,11 +50,11 @@ const clean = (v: unknown): string => (typeof v === 'string' ? v.replace(/[\u000
 
 /* ---------------- the one tone of a team ----------------
  * Every surface that shows a team's state (the sidebar, the Agent Org, the Start picker, Map, team page header) reads it
- * from teamTone, so two dots for one team can never disagree. It ports project_rail.js stateOf (the old rail). */
+ * from teamTone, so two dots for one team can never disagree. */
 
 export type TeamTone = 'needs' | 'making' | 'problem' | 'done' | 'idle'
 
-/** The words a first-time owner reads for each tone (project_rail.js WORDS). */
+/** The words a first-time owner reads for each tone. */
 export const TEAM_WORDS: Record<TeamTone, string> = {
   needs: 'Needs your answer',
   making: 'Being made',
@@ -70,7 +70,7 @@ const FINISHED = ['done', 'done_with_open_items']
 const STOPPED = ['stopped', 'cancelled']
 const QUEUED = ['blocked', 'queued']
 
-/** Pure: a department + whether it has an open question → its tone. Order, as the old rail: needs, then fault, then making
+/** Pure: a department + whether it has an open question → its tone. Order: needs, then fault, then making
  *  (running, waiting or a live task), then done, then a crashed last run, then idle. A team running again after a crash
  *  is being made, not broken. */
 export function teamTone(d: DepartmentWire, asked: boolean): TeamTone {

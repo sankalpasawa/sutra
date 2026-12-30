@@ -1,11 +1,10 @@
-/** The Engine group of Settings: GET and PUT /api/engine/settings[?dept=] (sutra_app/engine/api/settings.py:180,188).
+/** The Engine group of Settings: GET and PUT /api/engine/settings[?dept=] (sutra_app/engine/api/settings.py).
  *
  *    GET  -> {schema, defaults, global, department (with dept), effective, editable, locked, effective_flags, output_types, next_run}
  *    PUT  {"set": {field: value}, "unset": [field]}  -> the same body again; 422 `validation` with {violations} on a refusal
  *
  *  Without `dept` the layer is `<data>/engine.json` (every team); with it the team's own file. A change applies to the
- *  NEXT run of that scope. The words, the kinds of control and the body rules are the old page's (settings_view.js
- *  engineHtml / engineBody / parseValue), kept so the two pages never disagree about a field. */
+ *  NEXT run of that scope. */
 import { api, ApiError } from './client'
 import { isObj } from './settings'
 
@@ -19,7 +18,7 @@ interface OutputType {
   form?: string
   pin?: boolean
 }
-/** `settings_view` (engine/api/settings.py:71). */
+/** `settings_view` (engine/api/settings.py). */
 export interface EngineSettings {
   schema?: string
   defaults: Record<string, EngineValue>
@@ -243,8 +242,7 @@ export const ENGINE_REFUSED: Partial<Record<number, string>> = {
 
  *  The dollar budget one run may use (API price, estimated). The chip reads the effective `usd_budget` of a scope
  *  (GET /api/engine/settings[?dept=], effective.usd_budget) and offers half / default / double / Custom. A pick rides
- *  with the next request only (`usd_budget` in the request body the start form sends); nothing is sent for the default.
- *  These are the pure twins of the old budget_chip.js (fmt, parse, presets). */
+ *  with the next request only (`usd_budget` in the request body the start form sends); nothing is sent for the default. */
 const BUDGET_MIN = 1
 const BUDGET_MAX = 10_000
 

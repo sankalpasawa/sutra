@@ -27,7 +27,7 @@ export interface NotesData {
   maxChars: number
 }
 
-/** `NotesOut` (orchestrator/notes.py:73): {notes: NoteOut[], groups: [{id, label}], per_group, max_chars}. */
+/** `NotesOut` (orchestrator/notes.py): {notes: NoteOut[], groups: [{id, label}], per_group, max_chars}. */
 export interface LiveNotes {
   notes?: Array<{ id?: number; group?: string; text?: string; expires?: string | null; expired?: boolean }>
   groups?: Array<{ id?: string; label?: string }>
@@ -62,7 +62,7 @@ export interface NoteForm {
   expires: string
 }
 
-/** Pure: the server's refusals that can be known before sending (OwnerNotes._check and add, notes.py:146,163): an empty
+/** Pure: the server's refusals that can be known before sending (OwnerNotes._check and add, notes.py): an empty
  *  or too long line, a bad or past date, a full group. '' when the note may be sent. A key in the text is the server's
  *  to find. `editing` is the id of the note being changed (it does not count against its own group). */
 export function noteProblem(data: NotesData, form: NoteForm, today: string, editing = 0): string {

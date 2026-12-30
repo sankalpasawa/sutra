@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
 
 export interface ArchivedState {
-  /** This project was deleted (hidden, D426) or merged away: writes are refused (boot.py:40-41). */
+  /** This project was deleted (hidden, D426) or merged away: writes are refused (boot.py). */
   archived: boolean
-  /** The banner text the server wrote (boot.py:78-89 archived_note), '' when none. */
+  /** The banner text the server wrote (boot.py archived_note), '' when none. */
   note: string
 }
 

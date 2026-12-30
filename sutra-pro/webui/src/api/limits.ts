@@ -4,7 +4,7 @@ import { api } from './client'
 import { clean, isObj, num } from './settings'
 
 const LIMITS_PATH = '/api/limits'
-export const MAX_LIMIT_USD = 100_000 // orchestrator/limits.py:57
+export const MAX_LIMIT_USD = 100_000 // orchestrator/limits.py
 
 export type SpendLevel = 'none' | 'ok' | 'warn' | 'over'
 export type GuardLevel = 'none' | 'ok' | 'warn' | 'hold'
@@ -35,7 +35,7 @@ export interface LimitsState {
   guard: Guard
 }
 
-/** `Limits.state()` (orchestrator/limits.py:283): spend_status (:168) and guard_reading (:229). */
+/** `Limits.state()` (orchestrator/limits.py): spend_status and guard_reading. */
 export interface LiveLimits {
   spend?: {
     limit?: number | null
@@ -111,7 +111,7 @@ export function guardWords(g: Guard): string {
 
 export const fetchLimits = async (): Promise<LimitsState> => mapLimits(await api.get<LiveLimits>(LIMITS_PATH))
 
-/** PUT {monthly_usd}: null clears the limit. Raising it starts what waited for it (limits.py:7). */
+/** PUT {monthly_usd}: null clears the limit. Raising it starts what waited for it. */
 export const saveMonthlyLimit = async (value: number | null): Promise<LimitsState> =>
   mapLimits(await api.put<LiveLimits>(LIMITS_PATH, { monthly_usd: value }))
 

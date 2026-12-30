@@ -6,27 +6,27 @@
  *                                                           write, X-Sutra-Token; replaces the WHOLE document, or answers
  *                                                           422 `validation` naming each refusal (sections.py clean_doc)
  *
- *  The document (sections.py:8-16): {"version": 2, "sections": [{"id": "sec_ab12cd", "name": "Clients",
+ *  The document (clean_doc): {"version": 2, "sections": [{"id": "sec_ab12cd", "name": "Clients",
  *  "teams": ["web-development"], "collapsed": false, "archived": false}], "archived_teams": ["old-site"]}. A team is a
- *  department id (engine/spec.py:36), in ONE place: a section, the Archived group (`archived_teams`), or neither, which shows
+ *  department id (is_dept_id, engine/spec.py), in ONE place: a section, the Archived group (`archived_teams`), or neither, which shows
  *  it under "All projects". An archived section sits in the Archived group with its teams. Version 1 (before archiving) is
  *  still read: nothing is archived. The helpers here never change the document they are given. */
 import { ApiError, api } from './client'
 import type { Section } from './types'
 
 export const SECTIONS_PATH = '/api/sections'
-/** sections.py:36-40: the document's version, at most 30 sections, a name of 1 to 40 characters, ids like sec_ab12cd. */
+/** The server's own limits (sections.py): the document's version, at most 30 sections, a name of 1 to 40 characters, ids like sec_ab12cd. */
 export const SECTIONS_VERSION = 2
 export const MAX_SECTIONS = 30
 export const SECTION_NAME_CHARS = 40
 export const SECTION_ID_RE = /^sec_[a-z0-9]{4,16}$/
-/** sections.py:43: the control characters a name loses before it is trimmed. */
+/** The control characters a name loses before it is trimmed. */
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/g
 
 export interface SectionEntry {
   id: string
   name: string
-  /** The team (department) ids filed in this section (engine/spec.py:36 `^[a-z][a-z0-9-]{1,39}$`). */
+  /** The team (department) ids filed in this section (`^[a-z][a-z0-9-]{1,39}$`). */
   teams: string[]
   /** Folded shut in the sidebar. */
   collapsed: boolean
@@ -61,7 +61,7 @@ export const wireDoc = (doc: SectionsDoc): { version: number; sections: SectionE
 
 /** Pure: the body of GET or PUT /api/sections -> a well-formed document. Every field the server keeps is kept as it came,
  *  the teams and the folded state too, so the next PUT of the whole document never drops them; an entry that is not a
- *  section (no id) is left out, and anything else reads as the empty default, as the old sidebar does (sections_store.js). */
+ *  section (no id) is left out, and anything else reads as the empty default. */
 export function mapSectionsDoc(raw: unknown): SectionsDoc {
   const list = isObj(raw) && Array.isArray(raw.sections) ? raw.sections : []
   const shelved = isObj(raw) && Array.isArray(raw.archived_teams) ? raw.archived_teams : []
@@ -83,12 +83,12 @@ export function mapSectionsDoc(raw: unknown): SectionsDoc {
 /** Pure: the {id, name} list the rest of the app reads (the Start screen's scope menu). */
 export const toSections = (doc: SectionsDoc): Section[] => doc.sections.filter((s) => !s.archived).map(({ id, name }) => ({ id, name }))
 
-/** A name as the server keeps it (sections.py:51-53): control characters dropped, then trimmed. A non-string is "". */
+/** A name as the server keeps it (clean_name): control characters dropped, then trimmed. A non-string is "". */
 export function cleanSectionName(value: unknown): string {
   return typeof value === 'string' ? value.replace(CONTROL, '').trim() : ''
 }
 
-/** Why a cleaned name would be refused, in words, or '' (sections.py:86-90). Counted like Python's len(): code points. */
+/** Why a cleaned name would be refused, in words, or '' (_check). Counted like Python's len(): code points. */
 export function sectionNameProblem(name: string): string {
   if (name === '') return 'A section needs a name.'
   if ([...name].length > SECTION_NAME_CHARS) return `A section name can be at most ${SECTION_NAME_CHARS} characters.`
@@ -156,7 +156,7 @@ export function foldSection(doc: SectionsDoc, id: string, collapsed: boolean): S
 }
 
 /** Pure: a new document with `teamId` in `sectionId` and out of every other section AND out of the Archived group, or in
- *  none when `sectionId` is null (back to "All projects"), as the old rail's assign() does (sections_store.js:824-832). An
+ *  none when `sectionId` is null (back to "All projects"). An
  *  unknown section id changes nothing (the document comes back unchanged), and an empty team id is a no-op. A team sits in
  *  one place only. */
 export function assignTeam(doc: SectionsDoc, teamId: string, sectionId: string | null): SectionsDoc {
@@ -242,7 +242,7 @@ export interface GroupedProjects<P> {
   archivedProjects: P[]
 }
 
-/** Pure: the old sidebar's group() (sections_store.js): each section in order with the sidebar's projects its `teams`
+/** Pure: the groups of the sidebar: each section in order with the sidebar's projects its `teams`
  *  holds, in the sidebar's own order (a project sits in the first section that lists it), then every other project,
  *  newest first (D724: a new project was the last of 55 rows, past the group's ROW_CAP, so the owner could not find it). A
  *  team the sidebar does not show is left out of the groups and stays in the document. */
@@ -268,7 +268,7 @@ export function groupProjects<P extends { id: string }>(doc: SectionsDoc, projec
 
 const fold = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
-/** The words of a find query, cleaned as the old search box cleans it (team_find.js:25, 34: control characters and runs of
+/** The words of a find query, cleaned (control characters and runs of
  *  space are one space, at most 200 characters), then compared without case or accents ("cafe" finds "Café"). */
 export function findWords(query: string): string[] {
   const clean = query.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200)
@@ -283,18 +283,18 @@ export function nameMatches(name: string, words: string[]): boolean {
 
 /* ---------------- the two routes ---------------- */
 
-/** GET /api/sections (read: no token). The empty default when nothing was saved or the file is damaged (sections.py:124-139). */
+/** GET /api/sections (read: no token). The empty default when nothing was saved or the file is damaged (SectionsStore.load). */
 export async function fetchSectionsDoc(): Promise<SectionsDoc> {
   return mapSectionsDoc(await api.get<unknown>(SECTIONS_PATH))
 }
 
-/** PUT /api/sections (write: api.put attaches X-Sutra-Token) with the WHOLE document, as the old sidebar sends it
- *  (sections_store.js save()). Answers the document as the server kept it (sections.py:141-145). */
+/** PUT /api/sections (write: api.put attaches X-Sutra-Token) with the WHOLE document.
+ *  Answers the document as the server kept it (SectionsStore.save). */
 export async function saveSectionsDoc(doc: SectionsDoc): Promise<SectionsDoc> {
   return mapSectionsDoc(await api.put<unknown>(SECTIONS_PATH, wireDoc(doc)))
 }
 
-/** A failed save, in words: a 422 is the server refusing the document (sections.py:110-115); anything else did not arrive. */
+/** A failed save, in words: a 422 is the server refusing the document (clean_doc); anything else did not arrive. */
 export function sectionsSaveProblem(err: unknown): string {
   if (err instanceof ApiError && err.status === 422) return 'Sutra Pro refused that change to your sections.'
   return 'Your sections could not be saved. Try again.'

@@ -22,9 +22,9 @@ export interface Team {
 
 /* ---------------- the server's rules, mirrored ---------------- */
 
-/** engine/spec.py:36 — the department-id rule, no underscore; the route rejects any other shape (teams.py:71,76). */
+/** DEPT_ID_RE of engine/spec.py: the department-id rule, no underscore; the route rejects any other shape. */
 export const DEPT_ID_RE = /^[a-z][a-z0-9-]{1,39}$/
-/** TeamAdmin's rule, the sentence the owner reads: a project name is 1 to 80 characters (teams.py:30). */
+/** TeamAdmin's rule, the sentence the owner reads: a project name is 1 to 80 characters. */
 export const TEAM_NAME_CHARS = 80
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)

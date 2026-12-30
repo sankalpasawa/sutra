@@ -15,7 +15,7 @@ import { DEPT_ID_RE } from '../api/teams'
 const PLAN_ID_RE = /^prj_[0-9a-f]{12}$/
 
 export const isPlanId = (id: unknown): id is string => typeof id === 'string' && PLAN_ID_RE.test(id)
-/** engine/spec.py:36 — a department id (a team). Plan ids contain `_`, which a team id never does. */
+/** DEPT_ID_RE of engine/spec.py: a department id (a team). Plan ids contain `_`, which a team id never does. */
 export const isTeamId = (id: unknown): id is string => typeof id === 'string' && DEPT_ID_RE.test(id)
 
 type Param = string | number | null | undefined

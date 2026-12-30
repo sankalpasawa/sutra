@@ -90,7 +90,7 @@ export interface LiveChatProps {
   onSay?: () => void
 }
 
-/** The one chat of the app: at the right of a project, of the company, in the drawer of an agent, and as a page of its own. A face and a name
+/** The one chat of the app: at the right of a project, of Start (the company's chat), and as a page of its own. A face and a name
  *  with one menu (whom to talk to, look something up, what it runs on), what was said, and the message box. The words go to the team's run while it
  *  works (D698). Where nothing runs the model of the chat answers, and a new run starts only with "Let the team do it": a question costs no run. With
  *  "Ask only" that model changes nothing. */

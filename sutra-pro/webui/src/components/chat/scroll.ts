@@ -1,5 +1,4 @@
-/** scroll.ts — reading older messages is never interrupted. Migration of the pure parts of
- *  sutra_app/ui/static/js/chat_scroll.js (GAP-chat-comfort): a transcript follows its newest line
+/** scroll.ts — reading older messages is never interrupted: a transcript follows its newest line
  *  until the reader moves up; then it stays put and a pill says how many messages arrived below.
  */
 export const SLOP = 24

@@ -1,19 +1,18 @@
 /** Find a project or its work across the whole org: the server reads team and division names, their purpose, task
- *  titles and task outcomes, then the messages of the owner's own chats — full text, best match first (the old rail's search box,
- *  sutra_app/ui/static/js/team_find.js).
+ *  titles and task outcomes, then the messages of the owner's own chats — full text, best match first.
  *
- *  The contract (sutra_app/orchestrator/api/insight.py:62-72, model sutra_app/orchestrator/team_find.py:38-50):
+ *  The contract (sutra_app/orchestrator/api/insight.py, shapes in sutra_app/orchestrator/team_find.py):
  *    GET /api/find?q=  -> {teams: FoundOut[], counts, truncated, messages: [{session_id, message_id, role, title, snippet, at, archived}]}   read, no token
- *  A query under two characters finds nothing ('one character is not a search', team_find.py:53-56); the server says
- *  the same, so the box asks only for a real query. `teams` is at most 20 rows (team_find.py:46 LIMIT); `messages` is at
- *  most 8 (insight.py:26 MESSAGE_HITS). Nothing from the wire is trusted: ids that are not ids never become a route. */
+ *  A query under two characters finds nothing (MIN_CHARS); the server says
+ *  the same, so the box asks only for a real query. `teams` is at most 20 rows (LIMIT); `messages` is at
+ *  most 8 (MESSAGE_HITS). Nothing from the wire is trusted: ids that are not ids never become a route. */
 import { api } from './client'
 import { chatName } from '../lib/faces'
 import { isPlanId, isTeamId, routeOfRef } from '../lib/routes'
 
 /* ---------------- the wire ---------------- */
 
-/** FoundOut (team_find.py:38-45): one team or division that matched, with why and a snippet. */
+/** FoundOut: one team or division that matched, with why and a snippet. */
 export interface FoundOut {
   team_id: string
   team_name: string
@@ -31,7 +30,7 @@ export interface FindTeam {
   teamId: string
   /** The team itself or the part of it that was found: several rows can be of one team. */
   nodeId: string
-  /** The team's address, "Bakery site › Menu", else its name (team_find.py:42). */
+  /** The team's address, "Bakery site › Menu", else its name. */
   label: string
   /** Plain words: "found in its purpose: the snippet". */
   why: string
@@ -47,7 +46,7 @@ export interface FindChat {
   at: string
   title: string
   snippet: string
-  /** An older, archived chat (team_find.js:54). */
+  /** An older, archived chat. */
   older: boolean
   /** The owner wrote it. */
   mine: boolean
@@ -56,7 +55,7 @@ export interface FindChat {
 export interface FindResult {
   teams: FindTeam[]
   chats: FindChat[]
-  /** More teams matched than are shown: add a word to narrow it (team_find.js:63). */
+  /** More teams matched than are shown: add a word to narrow it. */
   truncated: boolean
   /** Nothing matched at all. */
   empty: boolean
@@ -64,9 +63,9 @@ export interface FindResult {
 
 /* ---------------- the server's rules, mirrored ---------------- */
 
-/** team_find.py:52 MIN_CHARS — a query needs one word of at least two characters. */
+/** MIN_CHARS: a query needs one word of at least two characters. */
 export const FIND_MIN_CHARS = 2
-/** team_find.py:53 MAX_WORDS — only the first five words count. */
+/** MAX_WORDS: only the first five words count. */
 export const FIND_MAX_WORDS = 5
 
 /** Where the words were found, for each field the server names. */
@@ -79,7 +78,7 @@ function line(v: unknown): string {
   return s.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
 }
 
-/** The words of a query as the server counts them (team_find.py:52-56): lower case, distinct, the first five; [] when
+/** The words of a query as the server counts them: lower case, distinct, the first five; [] when
  *  none of them has two characters, so the box does not ask. */
 export function findWordsFor(query: string): string[] {
   const words = [...new Set(line(query).toLowerCase().split(' ').filter(Boolean))].slice(0, FIND_MAX_WORDS)
@@ -134,7 +133,7 @@ export function mapFindResult(raw: unknown): FindResult {
 /* ---------------- the read ---------------- */
 
 /** GET /api/find for a query, or an empty result when the query is not findable (so no request is made). The query is
- *  capped at the server's 200 characters (insight.py:62). */
+ *  capped at the server's 200 characters. */
 export async function fetchFind(query: string): Promise<FindResult> {
   if (!isFindable(query)) return { teams: [], chats: [], truncated: false, empty: true }
   const q = line(query).slice(0, 200)

@@ -1,5 +1,5 @@
 /** The central (Shared) library (D501). The contract is the engine router
- *  sutra_app/engine/api/shared_library.py:74-77 and the shapes sutra_app/engine/shared_library.py
+ *  sutra_app/engine/api/shared_library.py and the shapes sutra_app/engine/shared_library.py
  *  (`status`, :/def status) and sutra_app/engine/shared_share.py (`what`/`send`, :319/:338).
  *
  *    GET  /api/shared-library?dept=          this computer's own record — never the network
@@ -98,7 +98,7 @@ export const safeGithub = (url: string | null): string => (url && /^https:\/\/gi
 
 const STATE = new Set(['taken', 'shared', 'refused'])
 
-/** The kinds the central library shares, with the owner's words (shared_library.js KINDS). */
+/** The kinds the central library shares, with the owner's words. */
 export const SHARE_KIND_WORDS: Record<string, string> = {
   template: 'section template',
   'run-template': 'run template',

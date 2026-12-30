@@ -107,7 +107,7 @@ export interface TranscriptPage {
 
 // ---- the transcript ------------------------------------------------------------------------------
 
-// Every id in a URL (design 6.1); chat.py:29 and graph.py:22 use the same pattern.
+// Every id in a URL (design 6.1); chat.py and graph.py use the same pattern.
 const ID_PATTERN = /^[A-Za-z0-9_.:\-]{1,120}$/
 
 const enc = encodeURIComponent
