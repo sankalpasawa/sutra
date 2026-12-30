@@ -1,81 +1,67 @@
-import { render, screen, fireEvent, within, waitFor } from '@testing-library/react'
+/** What one request may use: the usual amount of its project, three times and six times of it, or one of your own. */
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { useState } from 'react'
+import { MemoryRouter } from 'react-router-dom'
 import { BudgetChip } from '../components/ui/BudgetChip'
 import { errorEnvelope, routeFetch } from '../test/liveHarness'
+import type { Harness, RouteTable } from '../test/liveHarness'
 
-describe('<BudgetChip>', () => {
-  it('draws the default dollars and opens the popover with half / default / double / Custom', () => {
-    render(<BudgetChip defaultUsd={20} source="default" />)
-    const pill = screen.getByRole('button', { name: /\$20 budget, default, API price/i })
-    expect(pill).toHaveTextContent('$20 budget')
-    fireEvent.click(pill)
-    const dialog = screen.getByRole('dialog', { name: 'Run budget' })
-    const row = within(dialog).getByRole('group', { name: 'Budget for this request' })
-    expect(within(row).getByRole('button', { name: /\$10/ })).toBeInTheDocument()
-    expect(within(row).getByRole('button', { name: /\$20\s*default/ })).toBeInTheDocument()
-    expect(within(row).getByRole('button', { name: /\$40/ })).toBeInTheDocument()
-    expect(within(row).getByRole('button', { name: 'Custom' })).toBeInTheDocument()
-  })
-
-  it('a pick calls onChange with the dollars (null for the default) and updates the pill', () => {
-    const onChange = vi.fn()
-    render(<BudgetChip defaultUsd={20} source="team" onChange={onChange} />)
-    fireEvent.click(screen.getByRole('button', { name: /budget/i }))
-    fireEvent.click(screen.getByRole('button', { name: /^\$40/ }))
-    expect(onChange).toHaveBeenLastCalledWith(40)
-    expect(screen.getByRole('button', { name: /\$40 budget, this request/i })).toBeInTheDocument()
-    // picking the default again sends null (nothing rides with the request)
-    fireEvent.click(screen.getByRole('button', { name: /budget/i }))
-    fireEvent.click(screen.getByRole('button', { name: /\$20\s*default/ }))
-    expect(onChange).toHaveBeenLastCalledWith(null)
-  })
-
-  it('Custom becomes a box; a good amount applies as you type, a bad one marks it and changes nothing', () => {
-    const onChange = vi.fn()
-    render(<BudgetChip defaultUsd={20} onChange={onChange} />)
-    fireEvent.click(screen.getByRole('button', { name: /budget/i }))
-    fireEvent.click(screen.getByRole('button', { name: 'Custom' }))
-    const box = screen.getByRole('textbox', { name: /another amount/i })
-    fireEvent.change(box, { target: { value: '35' } })
-    expect(onChange).toHaveBeenLastCalledWith(35)
-    onChange.mockClear()
-    fireEvent.change(box, { target: { value: 'abc' } })
-    expect(onChange).not.toHaveBeenCalled()
-    expect(box).toHaveAttribute('aria-invalid', 'true')
-  })
+let net: Harness
+let sent: Array<number | null>
+function Chip({ scope }: { scope?: string }): JSX.Element {
+  const [usd, setUsd] = useState<number | null>(null)
+  return <BudgetChip scope={scope} usd={usd} onChange={(n) => (sent.push(n), setUsd(n))} />
+}
+const open = (table: RouteTable = { 'GET /api/engine/settings': { effective: { usd_budget: 20 } } }, scope?: string): void => {
+  sent = []
+  net = routeFetch(table)
+  render(<Chip scope={scope} />, { wrapper: MemoryRouter })
+}
+afterEach(async () => {
+  await act(async () => {})
+  const stray = net.unmatched()
+  cleanup()
+  net.restore()
+  expect(stray).toEqual([])
 })
 
-describe('<BudgetChip> reading its own default', () => {
-  it('draws nothing until GET /api/engine/settings answered, then the server dollars (all teams)', async () => {
-    const h = routeFetch({ 'GET /api/engine/settings': { effective: { usd_budget: 35 } } })
-    try {
-      render(<BudgetChip />)
-      expect(screen.queryByRole('button', { name: /budget/i })).toBeNull()
-      expect(await screen.findByRole('button', { name: /\$35 budget, default, API price/i })).toBeInTheDocument()
-      expect(h.calls().map((c) => `${c.method} ${c.url}`)).toEqual(['GET /api/engine/settings'])
-    } finally {
-      h.restore()
-    }
-  })
+it('is not drawn before the usual budget is known, and shows that of its project', async () => {
+  open({ 'GET /api/engine/settings?dept=web': { effective: { usd_budget: 12 } } }, 'web')
+  expect(screen.queryByRole('button')).not.toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: '$12 budget' })).toBeInTheDocument()
+})
 
-  it('reads the team budget for a scope', async () => {
-    const h = routeFetch({ 'GET /api/engine/settings?dept=web': { effective: { usd_budget: 12 } } })
-    try {
-      render(<BudgetChip scope="web" source="team" />)
-      expect(await screen.findByRole('button', { name: /\$12 budget, team default, API price/i })).toBeInTheDocument()
-      expect(h.unmatched()).toEqual([])
-    } finally {
-      h.restore()
-    }
-  })
+it('shows the $20 of the engine when the budget cannot be read', async () => {
+  open({ 'GET /api/engine/settings': () => errorEnvelope(500, 'internal', 'x') })
+  expect(await screen.findByRole('button', { name: '$20 budget' })).toBeInTheDocument()
+})
 
-  it('when the read fails the chip falls back to the engine documented $20, never to a sample figure', async () => {
-    const h = routeFetch({ 'GET /api/engine/settings': () => errorEnvelope(500, 'internal', 'down') })
-    try {
-      render(<BudgetChip />)
-      await waitFor(() => expect(h.calls()).toHaveLength(1))
-      expect(await screen.findByRole('button', { name: /\$20 budget, default, API price/i })).toBeInTheDocument()
-    } finally {
-      h.restore()
-    }
-  })
+it('gives an amount to the next request, and nothing for the usual one', async () => {
+  open()
+  fireEvent.click(await screen.findByRole('button', { name: '$20 budget' }))
+  expect(screen.getAllByRole('radio').map((r) => (r as HTMLInputElement).value)).toEqual(['20', '60', '120'])
+  fireEvent.click(screen.getByRole('radio', { name: '$60' }))
+  expect(screen.getByRole('button', { name: '$60 budget' })).toBeInTheDocument()
+  expect(screen.getByText(/You chose \$60 for this one\./)).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('radio', { name: '$20' }))
+  expect(sent).toEqual([60, null])
+})
+
+it('takes an amount of your own while you type, marks one it cannot take, and closes on Enter', async () => {
+  open()
+  const chip = await screen.findByRole('button', { name: '$20 budget' })
+  fireEvent.click(chip)
+  const own = screen.getByRole('textbox', { name: 'Your own amount in dollars' })
+  fireEvent.change(own, { target: { value: '35' } })
+  expect(sent).toEqual([35])
+  fireEvent.change(own, { target: { value: '99999' } })
+  expect(own).toHaveAttribute('aria-invalid', 'true')
+  expect(screen.getByRole('alert')).toHaveTextContent('An amount from $1 to $10,000, please.')
+  fireEvent.keyDown(own, { key: 'Enter' })
+  expect(own).toBeInTheDocument() // a wrong amount does not close
+  expect(sent).toEqual([35])
+  fireEvent.change(own, { target: { value: '40' } })
+  fireEvent.keyDown(own, { key: 'Enter' })
+  expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+  expect(chip).toHaveFocus()
 })

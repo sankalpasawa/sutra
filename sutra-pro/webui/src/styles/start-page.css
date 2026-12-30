@@ -6,8 +6,10 @@
 .st-chat { position: absolute; top: 10px; right: 16px; z-index: 1; }
 .st-in { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 26px; padding: 16px 24px 88px; }
 .st-in > * { flex: none; max-width: 100%; }
+.st-in > p { text-align: center; }
+/* in a project that has not begun, its page already gives the room */
+.run-idle > .st-in { flex: none; max-width: 100%; padding: 0; }
 .st-h1 { font-size: 26px; line-height: 32px; font-weight: 600; letter-spacing: -0.02em; overflow-wrap: anywhere; }
-.st-folder { gap: 8px; margin: 0; }
 .st-in > .st-h1 + p { margin: -18px 0 0; }
 .st-drop { position: absolute; inset: 12px; z-index: 20; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; border: 2px dashed var(--primary); border-radius: 16px; background: var(--bg); font-size: 16px; line-height: 24px; pointer-events: none; }
 .st-drop > .k-m { font-size: 14px; }

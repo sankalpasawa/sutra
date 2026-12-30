@@ -111,11 +111,3 @@ export async function pinOutput(dept: string, type: string): Promise<string> {
   const reply = await api.post<{ output?: string }>(`/api/output?dept=${enc(dept)}`, { type })
   return clean(reply && reply.output) || type
 }
-
-/* ---------------- the project last picked on the start heading ---------------- */
-
-/** PUT /api/teams/last {dept} — remember the project picked on the start heading. "" clears it. */
-export async function saveLastProject(dept: string): Promise<string> {
-  const got = await api.put<{ dept?: string }>('/api/teams/last', { dept })
-  return clean(got && got.dept)
-}

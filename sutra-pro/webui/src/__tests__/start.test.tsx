@@ -1,68 +1,246 @@
-import { render, screen, fireEvent, within } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+/** Start: one box, a project for it, and the request on its way. Every write is compared whole. */
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { StartScreen } from '../screens/StartScreen'
-import { routeFetch, type Harness, type RouteTable } from '../test/liveHarness'
-import { userWire, wire } from '../test/fixtures/chatWire'
-import { startReads } from '../test/startKit'
+import { errorEnvelope } from '../test/liveHarness'
+import type { RouteTable } from '../test/liveHarness'
+import { CSV_B64, addFiles, csv, engine, here, openPage, say, sendButton, words } from '../test/startKit'
+import type { Page } from '../test/startKit'
 
-let net: Harness
-
-async function mount(extra: RouteTable = {}): Promise<void> {
-  net = routeFetch(startReads(extra))
-  render(
-    <MemoryRouter>
-      <StartScreen />
-    </MemoryRouter>,
-  )
-  // the output pick has read its types: the composer is complete
-  await screen.findByRole('option', { name: 'Website' })
+let p: Page
+const open = async (over: RouteTable = {}, at: Parameters<typeof openPage>[2] = '/'): Promise<void> => {
+  p = openPage(<StartScreen />, over, at)
+  await screen.findByRole('button', { name: '$20 budget' })
+}
+const made = (id: string, name: string): RouteTable => ({ 'POST /api/teams': { team: { id, name }, folder: `~/Documents/Sutra Pro/${name}`, access: 'edit' }, [`POST /api/say?dept=${id}`]: { ok: true } })
+async function pick(name: string): Promise<void> {
+  fireEvent.click(await screen.findByRole('button', { name: 'New project' }))
+  fireEvent.click(within(screen.getByRole('menu', { name: 'Which project' })).getByRole('menuitemradio', { name: new RegExp(name) }))
 }
 
-afterEach(() => {
-  const stray = net.unmatched()
-  net.restore()
+beforeEach(() => localStorage.clear())
+afterEach(async () => {
+  await act(async () => {})
+  const stray = p.net.unmatched()
+  cleanup()
+  p.close()
   expect(stray).toEqual([])
 })
 
-describe('StartScreen composer', () => {
-  it('opens the scope menu with the owner’s sections and changes the scope, sending nothing', async () => {
-    await mount()
-    fireEvent.click(screen.getByRole('button', { name: /all projects/i }))
-    const menu = screen.getByRole('menu', { name: /where this project lives/i })
-    fireEvent.click(await within(menu).findByRole('menuitemradio', { name: 'People & HR' }))
-    // the chip now reflects the chosen scope and the menu has closed
-    expect(screen.getByRole('button', { name: /people & hr/i })).toBeInTheDocument()
+describe('the box', () => {
+  it('waits for words: Send is off, the cursor is in it, and nothing is written by looking', async () => {
+    await open()
+    expect(screen.getByRole('heading', { level: 1, name: 'What should we make next?' })).toBeInTheDocument()
+    expect(words()).toHaveFocus()
+    expect(sendButton()).toBeDisabled()
+    say('   ')
+    expect(sendButton()).toBeDisabled()
+    say('A menu')
+    expect(sendButton()).toBeEnabled()
+    expect(p.writes()).toEqual([])
+  })
+
+  it('takes the words that another page gave it', async () => {
+    await open({}, { pathname: '/', state: { say: 'a booking page' } })
+    expect(words()).toHaveValue('a booking page')
+  })
+
+  it('shows a file that cannot go, says why, and lets it be taken out', async () => {
+    await open()
+    addFiles(csv(), new File(['x'], 'plan.xlsx'))
+    const list = screen.getByRole('list', { name: 'Files that go with it' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(2)
+    expect(screen.getByRole('alert')).toHaveTextContent('plan.xlsx is not taken along. Excel and PowerPoint files cannot be attached.')
+    fireEvent.click(screen.getByRole('button', { name: 'Take plan.xlsx out' }))
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(within(list).getAllByRole('listitem')).toHaveLength(1)
+  })
+})
+
+describe('a request without a project', () => {
+  it('makes one, named from the request, gives it the files, sends it, and opens its page', async () => {
+    await open({ ...made('menu', 'Summer menu'), 'POST /api/teams/menu/files': { id: 'f1' } })
+    say('Make a summer menu')
+    addFiles(csv())
+    fireEvent.click(sendButton())
+    await waitFor(() => expect(here()).toBe('/team/menu'))
+    expect(p.writes()).toEqual([
+      ['POST /api/teams', { name: 'Summer menu' }],
+      ['POST /api/teams/menu/files', { name: 'prices.csv', content_b64: CSV_B64 }],
+      ['POST /api/say?dept=menu', { text: 'Make a summer menu' }],
+    ])
+  })
+
+  it('goes out with Ctrl Enter; a plain Enter is a new line', async () => {
+    await open(made('menu', 'Summer menu'))
+    say('Make a summer menu')
+    fireEvent.keyDown(words(), { key: 'Enter' })
+    expect(p.writes()).toEqual([])
+    fireEvent.keyDown(words(), { key: 'Enter', ctrlKey: true })
+    await waitFor(() => expect(here()).toBe('/team/menu'))
+  })
+
+  it('is sent once, however often the button is pressed', async () => {
+    await open(made('menu', 'Summer menu'))
+    say('Make a summer menu')
+    fireEvent.click(sendButton())
+    fireEvent.click(sendButton())
+    fireEvent.keyDown(words(), { key: 'Enter', ctrlKey: true })
+    await waitFor(() => expect(here()).toBe('/team/menu'))
+    expect(p.writes()).toHaveLength(2)
+  })
+
+  it('stays in the box with the reason when the project cannot be made', async () => {
+    await open({ 'POST /api/teams': () => errorEnvelope(422, 'invalid', 'There is a project with this name.') })
+    say('Make a summer menu')
+    fireEvent.click(sendButton())
+    expect(await screen.findByRole('alert')).toHaveTextContent('There is a project with this name.')
+    expect(words()).toHaveValue('Make a summer menu')
+    expect(sendButton()).toBeEnabled()
+  })
+
+  it('waits on its own page when a file did not arrive', async () => {
+    await open({ ...made('menu', 'Summer menu'), 'POST /api/teams/menu/files': () => errorEnvelope(500, 'internal', 'The disk is full.') })
+    say('Make a summer menu')
+    addFiles(csv())
+    fireEvent.click(sendButton())
+    expect(await screen.findByRole('heading', { level: 1, name: 'The project is made. One file is missing.' })).toBeInTheDocument()
+    expect(p.writes().map(([call]) => call)).not.toContain('POST /api/say?dept=menu')
+  })
+})
+
+describe('a request to a project of yours', () => {
+  it('takes its files along and goes there, with the dollars that were chosen', async () => {
+    await open({ 'POST /api/teams/p1/attachments': { id: 'at1', name: 'prices.csv' }, 'POST /api/say?dept=p1': { ok: true } })
+    await pick('Landing page')
+    fireEvent.click(await screen.findByRole('button', { name: '$20 budget' }))
+    fireEvent.click(screen.getByRole('radio', { name: '$60' }))
+    say('Add a price list')
+    addFiles(csv())
+    fireEvent.click(sendButton())
+    await waitFor(() => expect(here()).toBe('/team/p1'))
+    const [upload, send] = p.writes()
+    expect(upload[1]).toEqual({ name: 'prices.csv', content_b64: CSV_B64 })
+    expect(send).toEqual(['POST /api/say?dept=p1', { text: 'Add a price list', usd_budget: 60, files: [{ id: 'at1', name: 'prices.csv' }] }])
+  })
+
+  it.each([
+    [409, 'Landing page is working. Wait for it or stop it.'],
+    [403, 'This project was deleted.'],
+    [500, 'That did not work. Try again.'],
+  ])('refused with %s it stays in the box and says why', async (status, why) => {
+    await open({ 'POST /api/say?dept=p1': () => errorEnvelope(status, 'no', 'x') })
+    await pick('Landing page')
+    say('Add a price list')
+    fireEvent.click(sendButton())
+    expect(await screen.findByRole('alert')).toHaveTextContent(why)
+    expect(words()).toHaveValue('Add a price list')
+    expect(here()).toBe('/')
+  })
+})
+
+describe('which project', () => {
+  it('finds one by name, walks the list with the arrows, and gives the focus back on Escape', async () => {
+    await open()
+    const chip = await screen.findByRole('button', { name: 'New project' })
+    fireEvent.click(chip)
+    const menu = screen.getByRole('menu', { name: 'Which project' })
+    const box = within(menu).getByRole('searchbox', { name: 'Find a project' })
+    fireEvent.change(box, { target: { value: 'inbox' } })
+    expect(within(menu).getAllByRole('menuitemradio')).toHaveLength(1)
+    box.focus()
+    fireEvent.keyDown(box, { key: 'ArrowDown' })
+    expect(within(menu).getByRole('menuitemradio', { name: /Inbox agent/ })).toHaveFocus()
+    fireEvent.change(box, { target: { value: 'nothing like it' } })
+    expect(within(menu).getByText('No project has this in its name.')).toBeInTheDocument()
+    fireEvent.keyDown(menu, { key: 'Escape' })
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
-    // with no project picked the choice is held for the one picked next: no PUT /api/sections yet (that write is proved in start-scope-live)
-    expect(net.calls().filter((c) => c.method !== 'GET')).toEqual([])
-    expect(net.calls().filter((c) => c.url === '/api/sections')).toHaveLength(1)
+    expect(chip).toHaveFocus()
   })
 
-  it('shows the org conversation the server holds, read from cs_org, and no made-up thread', async () => {
-    await mount({
-      'GET /api/chats/cs_org/messages?after=0&limit=200': {
-        messages: [wire({ id: 1, text: 'Tell me what to plan, and I will hand it to the teams.' }), userWire({ id: 2, text: 'Plan the autumn newsletter' })],
-        next_after: 2,
-      },
-    })
-    expect(await screen.findByText('Tell me what to plan, and I will hand it to the teams.')).toBeInTheDocument()
-    expect(screen.getByText('Plan the autumn newsletter')).toBeInTheDocument()
-    const reads = net.calls().map((c) => `${c.method} ${c.url}`)
-    expect(reads).toContain('GET /api/chats/cs_org')
-    expect(reads).toContain('GET /api/chats/cs_org/messages?after=0&limit=200')
-    // the old sample thread is gone, and the one-shot brief box stays its own control above the conversation
-    expect(screen.queryByText('Where did the café website land?')).not.toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: /describe what to make/i })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument()
+  it('shows those opened lately first, and opens the form for a name or a folder with the words so far', async () => {
+    localStorage.setItem('sutra:start-recent', '["p2","gone"]')
+    await open()
+    say('a booking page')
+    fireEvent.click(await screen.findByRole('button', { name: 'New project' }))
+    const rows = within(screen.getByRole('menu')).getAllByRole('menuitemradio').map((r) => r.querySelector('.k-gr')!.textContent)
+    expect(rows.slice(1)).toEqual(['Inbox agent', 'Landing page'])
+    fireEvent.click(screen.getByRole('menuitem', { name: /Name it, or use a folder you have/ }))
+    expect(here()).toBe('/new {"say":"a booking page"}')
+  })
+})
+
+describe('the section', () => {
+  it('of the address holds the project that is made', async () => {
+    await open(made('menu', 'Summer menu'), '/?section=sec_hr0001')
+    fireEvent.click(screen.getByRole('button', { name: 'Options' }))
+    await waitFor(() => expect(screen.getByRole('combobox', { name: 'Section' })).toHaveValue('sec_hr0001'))
+    say('Make a summer menu')
+    fireEvent.click(sendButton())
+    await waitFor(() => expect(here()).toBe('/team/menu'))
+    const put = p.writes().find(([call]) => call === 'PUT /api/sections')?.[1] as { sections: Array<{ teams: string[] }> }
+    expect(put.sections[0].teams).toContain('menu')
+  })
+})
+
+describe('the options', () => {
+  const options = (): void => void fireEvent.click(screen.getByRole('button', { name: 'Options' }))
+  const make = (): HTMLSelectElement => screen.getByRole('combobox', { name: 'What to make' })
+
+  it('are held while there is no project, and set on the one that is made before its request', async () => {
+    await open({ ...made('menu', 'Summer menu'), 'POST /api/output?dept=menu': { output: 'website' }, 'POST /api/settings?dept=menu': { decide_for_me: true } })
+    options()
+    await waitFor(() => expect([...make().options].map((o) => o.textContent)).toEqual(['Let the team decide', 'Website', 'Report']))
+    fireEvent.change(make(), { target: { value: 'website' } })
+    fireEvent.click(screen.getByRole('switch', { name: 'Decide for me' }))
+    expect(p.writes()).toEqual([])
+    say('Make a summer menu')
+    fireEvent.click(sendButton())
+    await waitFor(() => expect(here()).toBe('/team/menu'))
+    expect(p.writes()).toEqual([
+      ['POST /api/teams', { name: 'Summer menu' }],
+      ['POST /api/output?dept=menu', { type: 'website' }],
+      ['POST /api/settings?dept=menu', { decide_for_me: true }],
+      ['POST /api/say?dept=menu', { text: 'Make a summer menu' }],
+    ])
   })
 
-  it('disables submit until there is a brief', async () => {
-    await mount()
-    const send = screen.getByRole('button', { name: 'Start' })
-    expect(send).toBeDisabled()
-    fireEvent.change(screen.getByRole('textbox', { name: /describe what to make/i }), {
-      target: { value: 'a café website' },
-    })
-    expect(send).not.toBeDisabled()
+  it('a choice made before a project was picked is kept in that project, and the request cannot overtake it', async () => {
+    let answer: (() => void) | undefined
+    await open({ 'POST /api/output?dept=p1': () => new Promise<Response>((done) => (answer = () => done(new Response('{"output":"website"}', { headers: { 'Content-Type': 'application/json' } })))), 'POST /api/say?dept=p1': { ok: true } })
+    options()
+    await waitFor(() => expect(make().options).toHaveLength(3))
+    fireEvent.change(make(), { target: { value: 'website' } })
+    options()
+    await pick('Landing page')
+    say('Add a price list')
+    await waitFor(() => expect(answer).toBeDefined())
+    fireEvent.click(sendButton())
+    await act(async () => {})
+    expect(p.writes().map(([call]) => call)).toEqual(['POST /api/output?dept=p1'])
+    await act(async () => answer?.())
+    fireEvent.click(sendButton())
+    await waitFor(() => expect(here()).toBe('/team/p1'))
+  })
+
+  it('says when a project has made something already, and shows what it really makes', async () => {
+    let output = 'auto'
+    await open({ 'GET /api/engine/settings?dept=p1': () => engine({}, output), 'POST /api/output?dept=p1': () => ((output = 'report'), errorEnvelope(409, 'started', 'The run has started.')) })
+    await pick('Landing page')
+    options()
+    await waitFor(() => expect(make().options).toHaveLength(3))
+    fireEvent.change(make(), { target: { value: 'website' } })
+    expect(await screen.findByText(/This project has made something already/)).toBeInTheDocument()
+    await waitFor(() => expect(make()).toHaveValue('report'))
+  })
+
+  it('Decide for me of a project is its own, and goes back when it was not kept', async () => {
+    await open({ 'GET /api/engine/settings?dept=p1': engine({ decide_for_me: true }), 'POST /api/settings?dept=p1': () => errorEnvelope(500, 'internal', 'x') })
+    await pick('Landing page')
+    options()
+    const decide = await screen.findByRole('switch', { name: 'Decide for me' })
+    await waitFor(() => expect(decide).toBeChecked())
+    fireEvent.click(decide)
+    expect(await screen.findByText('That was not kept. Try again.')).toBeInTheDocument()
+    expect(decide).toBeChecked()
   })
 })

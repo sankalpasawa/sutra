@@ -23,7 +23,7 @@ describe('useProjects', () => {
     net = routeFetch({ 'GET /api/projects': () => rows as object })
     const { result } = renderHook(() => useProjects())
     expect(result.current.projects).toEqual([]) // nothing before the first answer, never a sample project
-    await waitFor(() => expect(result.current.projects).toEqual([{ id: PLAN.id, name: 'Launch plan', status: 'running' }]))
+    await waitFor(() => expect(result.current.projects).toEqual([{ id: PLAN.id, name: 'Launch plan', status: 'running', state: 'running' }]))
     expect(net.streams()).toEqual(['/api/events'])
 
     rows = [PLAN2, PLAN]

@@ -45,6 +45,7 @@ describe('the theme store with storage blocked', () => {
   it('the OS is light: the toggle goes dark, then light, then dark again, and the store agrees with what is drawn each time', async () => {
     osIsDark(false)
     const theme = await import('../lib/theme')
+    theme.setTheme('system')
     expect(theme.effectiveTheme()).toBe('light')
 
     expect(theme.toggleTheme()).toBe('dark')
@@ -136,6 +137,7 @@ describe('the theme store with storage blocked', () => {
   it('the button the owner presses: its label and icon flip on every click', async () => {
     osIsDark(false)
     const { ThemeToggle } = await import('../components/shell/ThemeToggle')
+    ;(await import('../lib/theme')).setTheme('light')
     const Toggle = (): ReactElement => <ThemeToggle />
     render(<Toggle />)
     const press = (): void => void act(() => void fireEvent.click(screen.getByRole('button')))
@@ -150,11 +152,11 @@ describe('the theme store with storage blocked', () => {
     expect(screen.getByRole('button', { name: 'Switch to light theme' })).toBeInTheDocument()
   })
 
-  it('the pick is applied on start-up from what storage says (nothing): the OS decides', async () => {
-    osIsDark(true)
+  it('the pick is applied on start-up from what storage says (nothing): the app is dark, whatever the OS says', async () => {
+    osIsDark(false)
     const theme = await import('../lib/theme')
     theme.initTheme()
-    expect(html.hasAttribute('data-theme')).toBe(false)
+    expect(html.getAttribute('data-theme')).toBe('dark')
     expect(theme.effectiveTheme()).toBe('dark')
   })
 })

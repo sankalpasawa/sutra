@@ -9,7 +9,7 @@ import { Sidebar, PEEK_CLOSE_MS, PEEK_OPEN_MS } from '../components/shell/Sideba
 import { sectionsStore } from '../hooks/useSections'
 import { routeFetch } from '../test/liveHarness'
 import type { Harness } from '../test/liveHarness'
-import shellCss from '../styles/shell.css?raw'
+import sidebarCss from '../styles/sidebar.css?raw'
 
 let net: Harness
 
@@ -44,6 +44,7 @@ const advance = (ms: number): void => {
 }
 
 beforeEach(() => {
+  localStorage.clear()
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
 })
 afterEach(() => {
@@ -55,7 +56,7 @@ afterEach(() => {
 })
 
 describe('the rail peeks', () => {
-  it('is the 68px rail with no sidebar panel until the pointer rests on its left edge', async () => {
+  it('is a strip of icons with no sidebar panel until the pointer rests on its left edge', async () => {
     await mountRail()
     expect(rail()).toHaveClass('collapsed')
     expect(peekPanel()).toBeNull()
@@ -71,8 +72,8 @@ describe('the rail peeks', () => {
     advance(1)
     const panel = peekPanel()
     expect(panel).not.toBeNull()
-    expect(within(panel as HTMLElement).getByText('New project')).toBeInTheDocument()
-    expect(within(panel as HTMLElement).getByRole('searchbox', { name: 'Find a project' })).toBeInTheDocument()
+    expect(within(panel as HTMLElement).getByText('New')).toBeInTheDocument()
+    expect(within(panel as HTMLElement).getByRole('button', { name: /^Find/ })).toBeInTheDocument()
     expect(within(panel as HTMLElement).getByRole('button', { name: 'Keep sidebar open' })).toBeInTheDocument()
     expect(rail()).toHaveClass('collapsed') // the rail keeps its place under it
   })
@@ -102,7 +103,7 @@ describe('the rail peeks', () => {
 
   it('the keyboard entering the rail brings it out at once, no delay', async () => {
     await mountRail()
-    fireEvent.focus(screen.getByRole('link', { name: /New project/ }))
+    fireEvent.focus(screen.getByRole('link', { name: 'New' }))
     expect(peekPanel()).not.toBeNull()
   })
 
@@ -116,7 +117,7 @@ describe('the rail peeks', () => {
 
   it('Escape closes it and puts the keyboard back on the rail button', async () => {
     await mountRail()
-    fireEvent.focus(screen.getByRole('link', { name: /New project/ }))
+    fireEvent.focus(screen.getByRole('link', { name: 'New' }))
     const panel = peekPanel() as HTMLElement
     within(panel).getByRole('button', { name: 'Keep sidebar open' }).focus()
     fireEvent.keyDown(panel, { key: 'Escape' })
@@ -142,7 +143,7 @@ describe('the rail peeks', () => {
 
   it('"Keep sidebar open" makes it the sidebar for good: no rail, no peek, the collapse button back', async () => {
     await mountRail()
-    fireEvent.focus(screen.getByRole('link', { name: /New project/ }))
+    fireEvent.focus(screen.getByRole('link', { name: 'New' }))
     fireEvent.click(within(peekPanel() as HTMLElement).getByRole('button', { name: 'Keep sidebar open' }))
     expect(peekPanel()).toBeNull()
     expect(rail()).not.toHaveClass('collapsed')
@@ -151,13 +152,13 @@ describe('the rail peeks', () => {
 
   it('opening a page from the peek closes it', async () => {
     await mountRail()
-    fireEvent.focus(screen.getByRole('link', { name: /New project/ }))
+    fireEvent.focus(screen.getByRole('link', { name: 'New' }))
     fireEvent.click(within(peekPanel() as HTMLElement).getByRole('link', { name: /Library/ }))
     await waitFor(() => expect(peekPanel()).toBeNull())
   })
 
   it('slides in only when the person has not asked for reduced motion', () => {
-    const css = shellCss.replace(/\/\*[\s\S]*?\*\//g, '')
+    const css = sidebarCss.replace(/\/\*[\s\S]*?\*\//g, '')
     const blocks = [...css.matchAll(/@media \(prefers-reduced-motion: no-preference\) \{([\s\S]*?)\n\}/g)]
     const mine = blocks.find((m) => m[1].includes('.sidebar-peek'))
     expect(mine?.[1]).toContain('animation')

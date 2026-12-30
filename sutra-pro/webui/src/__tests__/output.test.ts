@@ -7,7 +7,6 @@ import {
   optionsFor,
   outputOf,
   pinOutput,
-  saveLastProject,
   typesOf,
 } from '../api/output'
 import { ApiError } from '../api/client'
@@ -93,13 +92,5 @@ describe('output + teams/last network calls', () => {
     vi.stubGlobal('fetch', f)
     await expect(pinOutput('inbox', 'website')).rejects.toMatchObject({ status: 409 })
     await expect(pinOutput('inbox', 'website')).rejects.toBeInstanceOf(ApiError)
-  })
-
-  it('saveLastProject PUTs /api/teams/last {dept}', async () => {
-    const f = vi.fn().mockResolvedValue(json(200, { dept: 'landing' }))
-    vi.stubGlobal('fetch', f)
-    const got = await saveLastProject('landing')
-    expect(f).toHaveBeenCalledWith('/api/teams/last', expect.objectContaining({ method: 'PUT', body: '{"dept":"landing"}' }))
-    expect(got).toBe('landing')
   })
 })

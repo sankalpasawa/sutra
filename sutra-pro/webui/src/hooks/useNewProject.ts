@@ -96,14 +96,15 @@ export function useNewProject(): {
 
   const send = useCallback(async (made: MadeProject): Promise<MadeProject> => {
     const req = asked.current
-    if (!req || !made.brief) return { ...made, start: 'none' }
+    if (!req) return { ...made, start: 'none' }
     try {
       if (req.output) await pinOutput(made.id, req.output)
       if (req.decide !== null && req.decide !== undefined) await saveDecideDefault(made.id, req.decide)
+      if (!made.brief) return { ...made, start: 'none' }
       await sendToProjectWithBudget(made.id, made.brief, [], req.usd)
       return { ...made, start: 'sent', startError: '' }
     } catch (err) {
-      return { ...made, start: 'failed', startError: words(err) }
+      return made.brief ? { ...made, start: 'failed', startError: words(err) } : { ...made, start: 'none' } // the project's own box shows the options as they are
     }
   }, [])
 

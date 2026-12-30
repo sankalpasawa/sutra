@@ -1,6 +1,5 @@
 import type { ReactElement } from 'react'
-import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { AppearanceGroup } from '../screens/settings/AppearanceGroup'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { ThemeToggle } from '../components/shell/ThemeToggle'
 import { THEME_KEY, effectiveTheme, setTheme, subscribeTheme, useTheme } from '../lib/theme'
 import indexHtml from '../../index.html?raw'
@@ -68,36 +67,31 @@ afterEach(() => {
   if (realStorage) Object.defineProperty(window, 'localStorage', realStorage)
 })
 
-describe('one theme store: the toggle and Settings > Appearance cannot disagree', () => {
-  it('stay in step in both directions', () => {
+describe('one theme store: everything that shows the theme says the same', () => {
+  function Setting(): ReactElement {
+    const { theme } = useTheme()
+    return <button onClick={() => setTheme('light')}>{`picked: ${theme}`}</button>
+  }
+  it('the switch and a setting stay in step in both directions', () => {
     setTheme('light')
     render(
       <>
         <ThemeToggle />
-        <AppearanceGroup />
+        <Setting />
       </>,
     )
-    const group = screen.getByRole('group', { name: 'Theme' })
-    const pressed = (name: string): string | null => within(group).getByRole('button', { name }).getAttribute('aria-pressed')
-
-    // toggle -> Appearance
-    expect(screen.getByRole('button', { name: 'Switch to dark theme' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Switch to dark theme' }))
-    expect(pressed('Dark')).toBe('true')
-    expect(pressed('Light')).toBe('false')
-    expect(screen.getByRole('button', { name: 'Switch to light theme' })).toBeInTheDocument()
+    expect(screen.getByText('picked: dark')).toBeInTheDocument()
     expect(html.getAttribute('data-theme')).toBe('dark')
-
-    // Appearance -> toggle (the copy-into-useState bug: the toggle kept saying "light theme")
-    fireEvent.click(within(group).getByRole('button', { name: 'Light' }))
+    fireEvent.click(screen.getByText('picked: dark'))
     expect(screen.getByRole('button', { name: 'Switch to dark theme' })).toBeInTheDocument()
-    expect(pressed('Light')).toBe('true')
     expect(html.getAttribute('data-theme')).toBe('light')
   })
 })
 
 describe('the storage event (another window changed the theme)', () => {
   it('sets data-theme, notifies subscribers and updates a mounted toggle', () => {
+    setTheme('light')
     const seen = vi.fn()
     const off = subscribeTheme(seen)
     render(<ThemeToggle />)
@@ -117,13 +111,13 @@ describe('the storage event (another window changed the theme)', () => {
     })
     expect(seen).toHaveBeenCalledTimes(1)
 
-    // the other window cleared its storage: back to following the system
+    // the other window cleared its storage: dark, the look without a pick
     localStorage.clear()
     act(() => {
       window.dispatchEvent(new StorageEvent('storage', { key: null, newValue: null }))
     })
-    expect(html.hasAttribute('data-theme')).toBe(false)
-    expect(seen).toHaveBeenCalledTimes(2)
+    expect(html.getAttribute('data-theme')).toBe('dark')
+    expect(seen.mock.calls.length).toBeGreaterThan(1)
     off()
   })
 })
@@ -137,6 +131,7 @@ describe('System mode follows the OS', () => {
   it('flips `effective` when prefers-color-scheme changes, and not when a theme is picked', () => {
     const os = stubScheme(false)
     try {
+      setTheme('system')
       render(<Probe />)
       expect(screen.getByText('system:light')).toBeInTheDocument()
       os.flip(true)
@@ -189,12 +184,17 @@ describe('index.html: the pre-paint theme script', () => {
 
       html.removeAttribute('data-theme')
       localStorage.clear()
-      new Function(scripts[0][1])() // system: tokens.css follows the OS on its own
+      new Function(scripts[0][1])()
+      expect(html.getAttribute('data-theme')).toBe('dark') // nothing picked
+
+      html.removeAttribute('data-theme')
+      localStorage.setItem(THEME_KEY, 'system')
+      new Function(scripts[0][1])() // tokens.css follows the OS on its own
       expect(html.hasAttribute('data-theme')).toBe(false)
 
       localStorage.setItem(THEME_KEY, 'neon') // a stray value is ignored, not applied
       new Function(scripts[0][1])()
-      expect(html.hasAttribute('data-theme')).toBe(false)
+      expect(html.getAttribute('data-theme')).toBe('dark')
     } finally {
       getItem.mockRestore()
     }

@@ -20,7 +20,7 @@ export function Held({ made, busy, onRetry, onStart }: { made: MadeProject; busy
   const there = made.files.filter((f) => !f.problem)
   const refused = made.start === 'failed'
   const open = (): void => {
-    keepRequest(made.id, { text: made.brief, files: missing.map((f) => f.file), folder: `${made.folder}. ${ACCESS_SAYS[made.access]}.` })
+    keepRequest(made.id, { text: made.brief, files: missing.map((f) => f.file) })
     navigate(teamRoute(made.id))
   }
   const row = (state: State, head: string, text: string, again?: () => void): ReactElement => (

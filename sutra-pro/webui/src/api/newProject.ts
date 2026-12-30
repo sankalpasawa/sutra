@@ -8,24 +8,11 @@
  *                                  A project is a team (D426): made by code, no model call, no credits. The folder is
  *                                  checked (team_admin.py:282-286); without one the server makes Documents/Sutra Pro/<name>.
  *    POST /api/teams/{id}/files    {name, content_b64} -> 201 FileOut      api/project_context.py:127-137, UploadIn api/chat_v2.py:85-87 (D451)
- *    POST /api/projects            {client_id, text, team_id, usd_budget?, failure_policy?, decide_for_me?} -> 202 {message_id, turn, duplicate: false, client_id}
- *                                  a repeated client_id -> 200 {duplicate: true, message_id, client_id}
- *                                  api/projects.py (StartBody, closed and strict; the route, D326). It has no name or folder field.
- *                                  `team_id` is the id POST /api/teams just answered: the first request is planned INSIDE the team it
- *                                  made, so a new project is its own world and never runs in an older team.
- *                                  `usd_budget` is the Budget chip's dollars at API price for this one request (D423, carried by
- *                                  this route since D516). The route's work-credits `budget` is never sent from here (D423).
- *    GET  /api/projects?client_id= -> ProjectOut[]   the project that POST started; [] until its plan is made (api/projects.py:132-142, D334)
- *    GET  /api/chats/cs_org/messages?after=<message_id - 1> -> MessagePage   the request is the owner's line `message_id` of the org chat: its `state`
- *                                  turns `error` when the plan could not be made, with the reason as the next `kind: "error"` line (`planFailureOf`)
+ *    POST /api/say?dept=           the first request, sent to the project like any other (D708)      hooks/useNewProject.ts
  *
- *  This is how the old Create project box sends the same choices (sutra_app/ui/static/js/create_project.js:42-51, :218).
  *  A refusal is the app's envelope {error: {code, message, details}} (errors.py:92-93, api/deps.py:81-86); a refusal of
  *  POST /api/teams names its field in `details.field` (team_admin.py:57-59, 120, 151, 263, 286). */
 import { api, ApiError } from './client'
-import { fetchChatHistory } from './chat'
-import { fetchEngineSettings, fmtUsd } from './engineSettings'
-import { ORG_SESSION_ID } from './orgChat'
 
 /* ---------------- limits, each the server's own ---------------- */
 
@@ -142,16 +129,6 @@ export interface TeamIn {
   access?: Access
 }
 
-/** The fields of StartBody this page sends; failure_policy and decide_for_me keep their defaults. */
-export interface StartIn {
-  client_id: string
-  text: string
-  /** The team POST /api/teams made for this project (its `team.id`): the server plans the request inside it. */
-  team_id: string
-  /** D516: the Budget chip's dollars for this one request. Left out for the team's own default. */
-  usd_budget?: number
-}
-
 /* ---------------- pure helpers ---------------- */
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -194,22 +171,6 @@ export function teamBody(name: string, folder: string, access: Access | null): T
   return out
 }
 
-/** The body of POST /api/projects, or null when there is no first request. The ONE builder of a first request for a just-made team
- *  (the form, Asha and a dropped folder all send it through `useNewProject`): it always names the team (`team_id`, the id
- *  POST /api/teams answered), so the request is planned inside the new team and never in an older one. Nothing else is sent for a
- *  default: no `usd_budget` unless the owner set an amount on the Budget chip (D423, D516) — an absent
- *  field means the team's own budget. No credits are ever sent (D423). */
-export function startBody(brief: string, clientId: string, teamId: string, usd: number | null = null): StartIn | null {
-  const text = brief.trim()
-  if (!text) return null
-  return {
-    client_id: clientId,
-    text,
-    team_id: teamId,
-    ...(usd == null ? {} : { usd_budget: usd }),
-  }
-}
-
 /** A client_id the server accepts (^[A-Za-z0-9_-]{8,64}$, api/projects.py:67); kept for a retry, so a
  *  second send of the same request starts nothing (D326). */
 export function newClientId(): string {
@@ -234,57 +195,6 @@ export function sutraFolder(name: string, win: boolean): string {
   const clean = cleanName(name)
   if (!clean) return ''
   return win ? ['Documents', 'Sutra Pro', clean].join('\\') : ['~', 'Documents', 'Sutra Pro', clean].join('/')
-}
-
-/* ---------------- what Sutra will and will not do on its own for this project ----------------
- *
- *  The confirmation after Create says only what the settings of THIS project say. GET /api/engine/settings?dept=<team id> answers
- *  `effective` = the values a run of that team reads (engine/api/settings.py settings_view: defaults < all-teams file < the team's file),
- *  and that includes the locked ones. D452 (docs/DECISIONS.md:3201): a planned real run goes without approval, so "nothing runs until
- *  you say yes" is never written here. What a team does ask for is a decision, a permission, or a limit it hits (api/projects.py
- *  approvals; the usd_budget hint, engineSettings.ts), and what an email does is `send_mode` (engine/j2_send.py MODES). */
-
-export type SendMode = 'dry-run' | 'mock' | 'live'
-
-/** The three settings the confirmation reads; null for one the answer did not hold in a readable form. */
-export interface RunPromises {
-  /** `effective.usd_budget`: what one run may use, in dollars at API price. */
-  usd: number | null
-  /** `effective.send_mode` (locked). */
-  send: SendMode | null
-  /** `effective.decide_for_me`: the team answers its own questions with the suggested option. */
-  decideForMe: boolean | null
-}
-
-/** Pure: GET /api/engine/settings?dept= -> the three settings, each null when it is missing or not of the type the engine writes. */
-export function runPromisesOf(raw: unknown): RunPromises {
-  const eff = isObj(raw) && isObj(raw.effective) ? raw.effective : {}
-  const usd = eff.usd_budget
-  const send = eff.send_mode
-  return {
-    usd: typeof usd === 'number' && Number.isFinite(usd) && usd > 0 ? usd : null,
-    send: send === 'dry-run' || send === 'mock' || send === 'live' ? send : null,
-    decideForMe: typeof eff.decide_for_me === 'boolean' ? eff.decide_for_me : null,
-  }
-}
-
-/** Pure: the sentences of the confirmation, in order, each one a fact of the settings (nothing for a setting that could not be read).
- *  `usd` is the amount the owner set on the Budget chip for this one request, null when they left the team's own. */
-export function runPromiseLines(p: RunPromises, usd: number | null): string[] {
-  const lines: string[] = []
-  if (usd != null) lines.push(`This request may use up to ${fmtUsd(usd)} (API price) and asks you before it goes over.`)
-  else if (p.usd != null) lines.push(`A run stays inside ${fmtUsd(p.usd)} (API price) and asks you before it goes over.`)
-  if (p.decideForMe === true) lines.push('Decide for me is on for this team: it answers its own questions with the suggested option.')
-  else if (p.decideForMe === false) lines.push('When the team needs a decision or hits a limit, it asks you in Attention and waits.')
-  if (p.send === 'dry-run') lines.push('Emails Sutra writes are drafts: nothing is sent. A program a team builds asks you before it sends anything.')      // R-33: send_mode covers Sutra's own emails; a built program's real run has its own send question
-  else if (p.send === 'live') lines.push('Emails a team writes are sent for real, because the locked setting send_mode is live.')
-  else if (p.send === 'mock') lines.push('Emails a team writes are not sent: send_mode is mock, which only records them.')
-  return lines
-}
-
-/** GET /api/engine/settings?dept=<team id> (a read: no token): what a run of the new project will use. */
-export async function fetchRunPromises(teamId: string): Promise<RunPromises> {
-  return runPromisesOf(await fetchEngineSettings(teamId))
 }
 
 /** Why each chosen file would be refused, '' when it can go: the server's own sentences, checked before
@@ -338,9 +248,6 @@ export function fileKind(name: string): FileKind {
   return 'text'
 }
 
-/** The three letters the kind tile shows — AttachBar's TILE (attach_bar.js:39). */
-export const KIND_TILE: Record<FileKind, string> = { image: 'IMG', pdf: 'PDF', text: 'TXT' }
-
 export type RefusalField = 'name' | 'folder' | 'access'
 
 export interface Refusal {
@@ -393,58 +300,6 @@ export function mapTeamMade(raw: unknown, typed: string): TeamMade {
     folder: str(r.folder),
     access: r.access === 'read' ? 'read' : 'edit',
   }
-}
-
-export interface StartAccepted {
-  duplicate: boolean
-  turn: 'started' | 'queued' | null
-  /** The owner's line of this request in the org chat (`cs_org`): where the server later says whether the plan could be made. null when the answer carried none. */
-  messageId: number | null
-}
-
-/** POST /api/projects' answer: 202 {message_id, turn, duplicate: false} or 200 {duplicate: true, message_id} (api/projects.py:152-157; Accepted models.py:587-589). */
-export function mapStartAccepted(raw: unknown): StartAccepted {
-  const r = isObj(raw) ? raw : {}
-  return {
-    duplicate: r.duplicate === true,
-    turn: r.turn === 'started' || r.turn === 'queued' ? r.turn : null,
-    messageId: typeof r.message_id === 'number' && Number.isInteger(r.message_id) && r.message_id >= 1 ? r.message_id : null,
-  }
-}
-
-/** The id of the project a POST started (GET /api/projects?client_id=, ProjectOut models.py:787-803), null until it exists. */
-export function firstProjectId(rows: unknown): string | null {
-  if (!Array.isArray(rows)) return null
-  const first: unknown = rows[0]
-  return isObj(first) && str(first.id) ? str(first.id) : null
-}
-
-/* ---------------- when the plan of a first request ends without a project ---------------- */
-
-/** How long the confirmation waits for a project with no word from the server: a plan may be stuck, or the stream may have dropped, and the
- *  button must never stay disabled for ever. After this the button opens the team's page and says so (120 seconds). */
-export const PLAN_WAIT_MS = 120_000
-
-/** Pure: GET /api/chats/cs_org/messages?after=<message_id - 1> -> why the plan of the owner's line `messageId` ended with no project, or null while it has not.
- *
- *  A first request is the owner's line `messageId` of the org chat. When its plan cannot be made the server turns that line's `state` to `error` and
- *  writes the reason as an agent line of `kind: "error"` after it (agent/runner.py `_write_cards`, `_finish_error`; `recover()` does the same for a line an
- *  app that stopped left pending). So only THIS line counts: another request's `error` is not this plan's. The sentence is the server's own, the newest
- *  error line after this one (the queue runs one request at a time, so it is the one written with this line's state); '' when the page holds none. */
-export function planFailureOf(page: unknown, messageId: number): string | null {
-  const rows: unknown[] = isObj(page) && Array.isArray(page.messages) ? page.messages : []
-  const mine = rows.find((r) => isObj(r) && r.id === messageId && r.role === 'user')
-  if (!isObj(mine) || mine.state !== 'error') return null
-  for (let i = rows.length - 1; i >= 0; i -= 1) {
-    const r = rows[i]
-    if (isObj(r) && typeof r.id === 'number' && r.id > messageId && r.role === 'agent' && r.kind === 'error') return str(r.text).trim()
-  }
-  return ''
-}
-
-/** GET /api/chats/cs_org/messages from the owner's line on (a read: no token): see `planFailureOf`. */
-export async function fetchPlanFailure(messageId: number): Promise<string | null> {
-  return planFailureOf(await fetchChatHistory(ORG_SESSION_ID, messageId - 1), messageId)
 }
 
 export const isWindows = (platform: string = typeof navigator === 'undefined' ? '' : navigator.platform): boolean =>
@@ -501,16 +356,6 @@ export async function createTeam(body: TeamIn): Promise<TeamMade> {
 /** POST /api/teams/{id}/files: one file kept with the project; every run and chat of it can read it. */
 export async function addProjectFile(teamId: string, name: string, contentB64: string): Promise<void> {
   await post(`/api/teams/${encodeURIComponent(teamId)}/files`, { name, content_b64: contentB64 })
-}
-
-/** POST /api/projects: the first request, in the owner's words, with its dollar budget when one was set. This starts work (a planner call). */
-export async function startFirstRequest(body: StartIn): Promise<StartAccepted> {
-  return mapStartAccepted(await post('/api/projects', body))
-}
-
-/** GET /api/projects?client_id= (a read: no token needed). */
-export async function findStartedProject(clientId: string): Promise<string | null> {
-  return firstProjectId(await api.get<unknown>(`/api/projects?client_id=${encodeURIComponent(clientId)}`))
 }
 
 /** A file's bytes as base64 (UploadIn.content_b64), read in the page; the old box's sentences (create_project.js:195-203). */

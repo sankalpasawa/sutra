@@ -1,6 +1,4 @@
 import { api } from './client'
-import { outputBody } from './output'
-import { decideBody } from './startDecide'
 import { crumbParts } from './vaultCrumb'
 import { AGENT_COLOR } from '../components/ui/Avatar'
 import { agoLabel } from '../lib/ago'
@@ -74,20 +72,6 @@ export async function fetchProjects(): Promise<Project[]> {
     status: mapStatus(r.status, Boolean(r.paused)),
     state: r.status,
   }))
-}
-
-/** POST /api/projects (write → api.post attaches X-Sutra-Token). Returns the
- *  org-chat message id for the started project. */
-export async function createProject(
-  text: string,
-  output: string | null = null,
-  decide: boolean | null = null,
-): Promise<{ message_id?: string; duplicate?: boolean }> {
-  const raw = crypto.randomUUID ? crypto.randomUUID() : `web-${Date.now()}-${Math.random().toString(36).slice(2, 12)}`
-  const client_id = raw.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64)
-  // D517: the owner's output pick rides the request (StartBody.output); `auto` or no pick leaves the key out
-  // the Decide for me switch rides it only when it is on (StartBody.decide_for_me)
-  return api.post('/api/projects', { client_id, text, ...outputBody(output), ...decideBody(decide) })
 }
 
 /* ---------------- vault (read-only /api/vault/*, SUTRA_VAULT_V1) ----------------

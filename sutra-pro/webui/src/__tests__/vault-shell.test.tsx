@@ -48,6 +48,7 @@ const sidebars = (): HTMLElement[] => screen.queryAllByRole('navigation', { name
 const themeToggles = (): HTMLElement[] => screen.queryAllByRole('button', { name: /Switch to (light|dark) theme/ })
 
 beforeEach(() => {
+  localStorage.clear() // the fold of the sidebar is kept
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
 })
 afterEach(async () => {
@@ -90,9 +91,10 @@ describe('/vault has the one app sidebar, as the icon rail', () => {
     expect(main.querySelector('aside.vlinks')).not.toBeNull()
   })
 
-  it('has one theme toggle and no ribbon', async () => {
+  it('has one theme toggle, in the sidebar when it is open, and no ribbon', async () => {
     await mountApp('/vault')
     await screen.findByRole('heading', { name: 'Vault' })
+    fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }))
     expect(themeToggles()).toHaveLength(1)
     expect(document.querySelector('.ribbon')).toBeNull()
     expect(document.querySelector('.vault-app')).toBeNull()
@@ -100,29 +102,27 @@ describe('/vault has the one app sidebar, as the icon rail', () => {
 })
 
 describe('the Attention badge in the collapsed sidebar', () => {
-  it('is a badge dot "2" inside the nav item\'s one badge anchor when /api/needs-you returns 2 rows', async () => {
+  it('is one count "2" on the bell when /api/needs-you returns 2 rows', async () => {
     await mountApp('/vault', 2)
     const rail = (await screen.findAllByRole('navigation', { name: 'Projects and sections' }))[0]
     expect(rail).toHaveClass('collapsed')
     const dot = await waitFor(() => {
-      const el = rail.querySelector<HTMLElement>('a[href="/attention"] .badge-anchor .badge-dot')
-      if (!el) throw new Error('no badge dot yet')
+      const el = rail.querySelector<HTMLElement>('a[href="/attention"] .k-ct.ask')
+      if (!el) throw new Error('no count yet')
       return el
     })
     expect(dot).toHaveTextContent('2')
     expect(dot).toHaveAttribute('aria-label', '2 waiting')
-    // one grid: the bell and its dot share the one anchor, and no second badge recipe is drawn in the rail
-    expect(rail.querySelectorAll('.badge-dot')).toHaveLength(1)
-    expect(rail.querySelectorAll('.bdg, .badge, .ph-badge')).toHaveLength(0)
+    expect(rail.querySelectorAll('.k-ct')).toHaveLength(1)
     expect(h!.calls().filter((c) => c.url === '/api/needs-you')).not.toHaveLength(0)
   })
 
-  it('draws no dot at count 0', async () => {
+  it('draws no count at 0', async () => {
     await mountApp('/vault', 0)
     const rail = await screen.findByRole('navigation', { name: 'Projects and sections' })
     await waitFor(() => expect(h!.calls().some((c) => c.url === '/api/needs-you')).toBe(true))
-    expect(rail.querySelector('a[href="/attention"] .badge-anchor')).not.toBeNull()
-    expect(rail.querySelector('.badge-dot')).toBeNull()
+    expect(rail.querySelector('a[href="/attention"]')).not.toBeNull()
+    expect(rail.querySelector('.k-ct')).toBeNull()
   })
 })
 

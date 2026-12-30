@@ -70,7 +70,7 @@ describe('mapFindResult', () => {
     expect(rows.teams.map((t) => t.route)).toEqual(['/team/web-design', '/project/prj_0123456789ab'])
   })
   it('maps the chat hits and marks an archived one older', () => {
-    expect(res.chats[0]).toEqual({ sessionId: 'cs_0123456789ab', title: 'Menu chat', snippet: 'the summer menu', older: true })
+    expect(res.chats[0]).toEqual({ sessionId: 'cs_0123456789ab', messageId: 3, at: '2026-11-01T00:00:00Z', title: 'Menu chat', snippet: 'the summer menu', older: true })
   })
   it('carries truncated and is not empty when something matched', () => {
     expect(res.truncated).toBe(true)

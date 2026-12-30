@@ -1,0 +1,215 @@
+/** What must be there before a request can start work: Claude, and the closed room of the builders on Windows. Both are asked for when the request
+ *  is sent, over the page, and the request goes on by itself. A chat asks for Claude when it is opened. */
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { CHAT_ROUTE, mapSetup } from '../api/cliSetup'
+import { CliSetupGate } from '../components/setup/CliSetupGate'
+import { StartScreen } from '../screens/StartScreen'
+import { errorEnvelope, routeFetch } from '../test/liveHarness'
+import type { Harness, Json, RouteTable } from '../test/liveHarness'
+import { RUNNING, SANDBOX_MAC, SANDBOX_WIN_BROKEN, SANDBOX_WIN_IMPOSSIBLE, SANDBOX_WIN_NEEDS_SETUP, SANDBOX_WIN_OFF, SANDBOX_WIN_READY, withBypassOn, withSetup } from '../test/fixtures/sandbox'
+import type { SandboxWire } from '../test/fixtures/sandbox'
+import { ROOM, SETUP, here, openPage, say, sendButton, words } from '../test/startKit'
+import type { Page } from '../test/startKit'
+
+const FRESH = `${SETUP}?refresh=true`
+const MODEL = 'The teams need Claude to work'
+const CLOSED = 'Set up the closed room for builders?'
+const provider = (over: Record<string, Json> = {}): Json => ({ label: 'Claude Code', installed: false, signed_in: false, path: null, can_install: true, how: '', blocker: '', job: null, ...over }) as Json
+const setup = (claude: Json, ready = false): Json => ({ ready, providers: { claude } })
+const step = (id: string, state: string, extra: Record<string, Json> = {}): Json => ({ id, label: id, state, detail: '', ...extra })
+const job = (state: string, steps: Json[], reason = ''): Json => ({ id: 'j1', provider: 'claude', label: 'Claude Code', state, reason, steps, log: [] })
+const wire = (b: SandboxWire): Json => b as unknown as Json
+const GOES: RouteTable = { 'POST /api/teams': { team: { id: 'menu', name: 'Summer menu' }, folder: '~/x', access: 'edit' }, 'POST /api/say?dept=menu': { ok: true } }
+
+let p: Page
+let net: Harness | undefined
+const send = async (over: RouteTable): Promise<void> => {
+  p = openPage(<StartScreen />, { ...GOES, ...over })
+  await screen.findByRole('button', { name: '$20 budget' })
+  say('Make a summer menu')
+  fireEvent.click(sendButton())
+}
+const went = (): Promise<void> => waitFor(() => expect(here()).toBe('/team/menu'))
+beforeEach(() => localStorage.clear())
+afterEach(async () => {
+  await act(async () => {})
+  const stray = (net ?? p.net).unmatched()
+  cleanup()
+  vi.useRealTimers()
+  if (net) net.restore()
+  else p.close()
+  net = undefined
+  expect(stray).toEqual([])
+})
+
+describe('Claude', () => {
+  it('is asked for only when it is missing; "Not now" keeps the request in its box and nothing was made', async () => {
+    await send({ [SETUP]: setup(provider()), [FRESH]: setup(provider()) })
+    const box = await screen.findByRole('dialog', { name: MODEL })
+    expect(within(box).getByText('Your request is kept. It starts as soon as Claude is here.')).toBeInTheDocument()
+    fireEvent.click(within(box).getByRole('button', { name: 'Not now' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(words()).toHaveValue('Make a summer menu')
+    await waitFor(() => expect(sendButton()).toBeEnabled())
+    expect(p.writes()).toEqual([])
+  })
+
+  it('that was installed a minute ago counts: the programs themselves are asked before the owner is', async () => {
+    await send({ [SETUP]: setup(provider()), [FRESH]: setup(provider({ installed: true, signed_in: true }), true) })
+    await went()
+  })
+
+  it('is fetched, signed in and tried, a line each, and then the request goes on by itself', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let now = setup(provider())
+    const opened = vi.spyOn(window, 'open').mockReturnValue(null)
+    await send({
+      [SETUP]: () => now,
+      [FRESH]: () => now,
+      [`POST /api/connectors/setup/claude/install`]: () => {
+        const j = job('running', [step('download', 'running', { detail: '40 of 90 MB' }), step('sign_in', 'pending'), step('verify', 'pending')])
+        now = setup(provider({ job: j }))
+        return j
+      },
+    })
+    const box = await screen.findByRole('dialog', { name: MODEL })
+    fireEvent.click(await within(box).findByRole('button', { name: 'Get Claude Code' }))
+    expect(await within(box).findByText('40 of 90 MB')).toBeInTheDocument()
+    expect(within(box).getByRole('button', { name: 'Sign in' })).toBeDisabled()
+
+    now = setup(provider({ installed: true, job: job('running', [step('download', 'done'), step('sign_in', 'waiting', { extra: { url: 'https://claude.ai/x', code: 'AB-12' } }), step('verify', 'pending')]) }))
+    await act(() => vi.advanceTimersByTimeAsync(2000))
+    expect(within(box).getByText('AB-12')).toBeInTheDocument()
+    fireEvent.click(within(box).getByRole('button', { name: 'Sign in' }))
+    expect(opened).toHaveBeenCalledWith('https://claude.ai/x', '_blank', 'noopener')
+
+    now = setup(provider({ installed: true, signed_in: true }), true)
+    await act(() => vi.advanceTimersByTimeAsync(2000))
+    await went()
+  })
+
+  it('that could not be installed says why, and can be tried again; one that cannot be installed here says that', async () => {
+    const failed = setup(provider({ job: job('failed', [step('download', 'failed')], 'The download was cut off.') }))
+    await send({ [SETUP]: failed, [FRESH]: failed })
+    const box = await screen.findByRole('dialog', { name: MODEL })
+    expect(await within(box).findByRole('alert')).toHaveTextContent('The download was cut off.')
+    expect(within(box).getByRole('button', { name: 'Try again' })).toBeEnabled()
+    cleanup()
+    p.close()
+    const never = setup(provider({ can_install: false, blocker: 'This computer does not allow it.' }))
+    await send({ [SETUP]: never, [FRESH]: never })
+    expect(await screen.findByRole('alert')).toHaveTextContent('This computer does not allow it.')
+    expect(screen.getByRole('button', { name: 'Get Claude Code' })).toBeDisabled()
+  })
+
+  it('a read that fails never holds a request back', async () => {
+    await send({ [SETUP]: () => errorEnvelope(500, 'internal', 'x') })
+    await went()
+  })
+  it('reads a status without trusting what is missing', () => {
+    expect(mapSetup({ providers: { claude: { label: 'Claude Code' } } })).toMatchObject({ ready: false, providers: [{ installed: false, signedIn: false, canInstall: false }] })
+  })
+})
+
+describe('a chat without a model', () => {
+  const open = (path: string, table: RouteTable): void => {
+    net = routeFetch(table)
+    render(
+      <MemoryRouter initialEntries={[path]}>
+        <CliSetupGate />
+      </MemoryRouter>,
+    )
+  }
+  it('asks where a chat is, and nowhere else', () => {
+    for (const ok of ['/project/p1', '/team/d1', '/raw', '/chat/s1']) expect(CHAT_ROUTE.test(ok), ok).toBe(true)
+    for (const no of ['/', '/new', '/settings', '/library', '/chatty', '/attention']) expect(CHAT_ROUTE.test(no), no).toBe(false)
+  })
+  it('asks when it is opened, and "Not now" closes it', async () => {
+    open('/raw', { [FRESH]: setup(provider()), [SETUP]: setup(provider()) })
+    const box = await screen.findByRole('dialog', { name: MODEL })
+    expect(within(box).getByText('You can write as soon as Claude is here.')).toBeInTheDocument()
+    await act(async () => {})
+    fireEvent.click(within(box).getByRole('button', { name: 'Not now' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+  it.each<[string, Json | (() => Response)]>([
+    ['a model is ready', setup(provider(), true)],
+    ['an install runs already', setup(provider({ job: job('running', [step('download', 'running')]) }))],
+    ['the read fails', () => errorEnvelope(500, 'internal', 'x')],
+  ])('says nothing when %s', async (_when, answer) => {
+    open('/team/d1', { [FRESH]: answer as Json })
+    await waitFor(() => expect(net?.calls()).toHaveLength(1))
+    await act(async () => {})
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+})
+
+describe('the closed room', () => {
+  it.each<[string, SandboxWire]>([
+    ['macOS', SANDBOX_MAC],
+    ['Windows, ready', SANDBOX_WIN_READY],
+    ['Windows, off on purpose', SANDBOX_WIN_OFF],
+    ['Windows, a PC that does not allow it', SANDBOX_WIN_IMPOSSIBLE],
+    ['Windows, broken', SANDBOX_WIN_BROKEN],
+    ['Windows, "Not now" was said before', { ...SANDBOX_WIN_NEEDS_SETUP, prompt: 'not_now' }],
+    ['Windows, being set up already', withSetup(SANDBOX_WIN_NEEDS_SETUP, 'running', RUNNING)],
+  ])('is not asked about: %s', async (_when, room) => {
+    await send({ [ROOM]: wire(room) })
+    await went()
+  })
+
+  it('"Set it up" is one press, says what the server says, and the request goes on when it is ready', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let room = SANDBOX_WIN_NEEDS_SETUP
+    await send({
+      [ROOM]: () => wire(room),
+      [`${ROOM}?fresh=1`]: () => wire(room),
+      'POST /api/engine/sandbox/setup': () => wire((room = withSetup(SANDBOX_WIN_NEEDS_SETUP, 'running', RUNNING))),
+    })
+    const box = await screen.findByRole('dialog', { name: CLOSED })
+    const go = within(box).getByRole('button', { name: 'Set it up' })
+    await waitFor(() => expect(go).toBeEnabled())
+    fireEvent.click(go)
+    expect(await within(box).findByText(RUNNING)).toBeInTheDocument()
+    expect(go).toBeDisabled()
+    room = SANDBOX_WIN_READY
+    await act(() => vi.advanceTimersByTimeAsync(5000))
+    await went()
+    expect(p.writes().filter(([call]) => call.includes('sandbox'))).toHaveLength(1)
+  })
+
+  it('"Not now" is kept by the server, and the request stays in its box', async () => {
+    await send({ [ROOM]: wire(SANDBOX_WIN_NEEDS_SETUP), 'PUT /api/engine/sandbox/prompt': wire({ ...SANDBOX_WIN_NEEDS_SETUP, prompt: 'not_now' }) })
+    const box = await screen.findByRole('dialog', { name: CLOSED })
+    await act(async () => {})
+    fireEvent.click(within(box).getByRole('button', { name: 'Not now' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(p.writes().map(([call]) => call)).toEqual(['PUT /api/engine/sandbox/prompt'])
+    expect(words()).toHaveValue('Make a summer menu')
+  })
+
+  it('working without it stands behind its own warning and one more press', async () => {
+    await send({ [ROOM]: wire(SANDBOX_WIN_NEEDS_SETUP), 'PUT /api/engine/sandbox/bypass': wire(withBypassOn(SANDBOX_WIN_NEEDS_SETUP)) })
+    const box = await screen.findByRole('dialog', { name: CLOSED })
+    const more = await within(box).findByRole('button', { name: 'Work without it' })
+    expect(more).toHaveAttribute('aria-expanded', 'false')
+    expect(p.writes()).toEqual([])
+    fireEvent.click(more)
+    expect(within(box).getByText(/a builder could read and change any file that you can/)).toBeInTheDocument()
+    expect(p.writes()).toEqual([])
+    fireEvent.click(within(box).getByRole('button', { name: 'I understand, work without it' }))
+    await went()
+    expect(p.writes()[0][1]).toMatchObject({ on: true })
+  })
+
+  it('a refusal is said in the words of the server, and the press can be made again', async () => {
+    await send({ [ROOM]: wire(SANDBOX_WIN_NEEDS_SETUP), 'POST /api/engine/sandbox/setup': () => errorEnvelope(409, 'busy', 'Windows is busy.') })
+    const box = await screen.findByRole('dialog', { name: CLOSED })
+    const go = within(box).getByRole('button', { name: 'Set it up' })
+    await waitFor(() => expect(go).toBeEnabled())
+    fireEvent.click(go)
+    expect(await within(box).findByRole('alert')).toHaveTextContent('Windows is busy.')
+    await waitFor(() => expect(go).toBeEnabled())
+  })
+})

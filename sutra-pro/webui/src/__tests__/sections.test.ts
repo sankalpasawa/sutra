@@ -73,11 +73,11 @@ describe('section names', () => {
 })
 
 describe('addSection', () => {
-  it('puts a new section, folded shut, with a fresh id at the end and leaves the others as they were', () => {
+  it('puts a new section, open, with a fresh id at the end and leaves the others as they were', () => {
     const before = clone(DOC)
     const out = addSection(before, '  Research ')
     if (!out.ok) throw new Error(out.problem)
-    expect(out.section).toMatchObject({ name: 'Research', teams: [], collapsed: true })
+    expect(out.section).toMatchObject({ name: 'Research', teams: [], collapsed: false })
     expect(out.section.id).toMatch(SECTION_ID_RE)
     expect(out.doc.sections).toEqual([...DOC.sections, out.section])
     expect(before).toEqual(DOC) // the document it was given is not changed
@@ -262,7 +262,7 @@ describe('createSectionsStore', () => {
     await store.settled()
     expect(writes).toHaveLength(1)
     expect(writes[0].sections.slice(0, 2)).toEqual(DOC.sections)
-    expect(writes[0].sections[2]).toEqual({ id: out.id, name: 'Research', teams: [], collapsed: true, archived: false })
+    expect(writes[0].sections[2]).toEqual({ id: out.id, name: 'Research', teams: [], collapsed: false, archived: false })
     expect(store.getSnapshot()).toMatchObject({ saving: false, error: '' })
     stop()
   })

@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import type { ReactElement } from 'react'
 import { BudgetChip } from '../../components/ui/BudgetChip'
-import { Icon } from '../../components/ui/Icon'
 import { toSections, sectionOfTeam } from '../../api/sections'
 import { sectionsStore, useSectionsStore } from '../../hooks/useSections'
 import { OptionsPick } from '../start/OptionsPick'
@@ -59,12 +58,6 @@ export function TeamEmpty({ dept, name, archived, onSent }: { dept: string; name
         <BudgetChip scope={dept} usd={usd} onChange={setUsd} />
         <OptionsPick options={options} sections={toSections(doc)} section={sectionOfTeam(doc, dept)} onSection={(id) => void sectionsStore.move(dept, id)} />
       </RequestBox>
-      {kept?.folder && (
-        <p className="k-t14 k-m k-row st-folder">
-          <Icon name="folder" size={16} />
-          {kept.folder}
-        </p>
-      )}
       {gate}
     </div>
   )

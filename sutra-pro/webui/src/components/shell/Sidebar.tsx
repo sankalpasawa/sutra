@@ -192,7 +192,7 @@ export function Sidebar({ compact = false }: { compact?: boolean }): ReactElemen
         ))}
         <span className="k-gr" />
         {primaryNav.map((item) => iconLink(item.to, item.label, item.icon))}
-        {iconLink('/settings', 'Settings and logs', 'sliders')}
+        {iconLink(location.pathname === '/logs' ? '/logs' : '/settings', 'Settings and logs', 'sliders')}
       </>
     )
   }

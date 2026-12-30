@@ -1,50 +1,66 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+/** The first launch: what is good to know, read from this computer, over Start. */
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Welcome } from '../screens/start/Welcome'
+import type { Json } from '../test/liveHarness'
+import { openPage } from '../test/startKit'
+import type { Page } from '../test/startKit'
 
-const json = (status: number, body: unknown): Response =>
-  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
-
-const FACTS = {
+const READ = 'GET /api/ops/welcome'
+const SEEN = 'POST /api/ops/welcome/seen'
+const facts = (over: Record<string, Json> = {}): Json => ({
   models: [
     { name: 'claude', state: 'ready', why: '', fix: '' },
-    { name: 'codex', state: 'not_ready', why: 'it is not signed in', fix: 'run `claude auth login`' },
+    { name: 'codex', state: 'not_ready', why: 'It is not signed in.', fix: '' },
   ],
-  data: { dir: '~/.sutra-pro', db_bytes: 1048576, free_bytes: 5368709120, backup: 'sutra-pro backup' },
+  data: { dir: '~/.sutra-pro', db_bytes: 1048576, free_bytes: 5368709120, backup: '' },
   egress: { scrub: true, api_key_refused: true, only_your_cli: true, auto_update: { on: true, desktop: true } },
   autonomy: { budget: 200, usd_budget: 5, send_mode: 'dry-run', asks: true },
+  ...over,
+}) as Json
+let p: Page
+const open = async (answer: Json): Promise<HTMLElement> => {
+  p = openPage(<Welcome />, { [READ]: answer, [SEEN]: { seen: true } })
+  return screen.findByRole('dialog', { name: 'Welcome to Sutra Pro' })
 }
+afterEach(async () => {
+  await act(async () => {})
+  const stray = p.net.unmatched()
+  cleanup()
+  p.close()
+  expect(stray).toEqual([])
+})
 
-describe('Welcome card (served app)', () => {
-  afterEach(() => vi.unstubAllGlobals())
+it('says which model answers, where the files are, what leaves the computer and what is asked first', async () => {
+  const box = await open({ seen: false, facts: facts() })
+  expect(within(box).getByText('Claude answers')).toBeInTheDocument()
+  expect(within(box).getByText('In ~/.sutra-pro. 5 GB are free.')).toBeInTheDocument()
+  expect(within(box).getByText(/go to the model you chose\. Nothing else\./)).toBeInTheDocument()
+  expect(within(box).getByText('To spend more than the budget, to send anything, and to use a folder of yours.')).toBeInTheDocument()
+})
 
-  it('shows the four facts read from this machine when the owner has not said Got it', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(200, { seen: false, facts: FACTS })))
-    render(<Welcome />)
-    expect(await screen.findByRole('dialog', { name: /welcome to sutra pro/i })).toBeInTheDocument()
-    expect(screen.getByText('Claude')).toBeInTheDocument()
-    expect(screen.getByText(/claude auth login/)).toBeInTheDocument()
-    expect(screen.getByText('~/.sutra-pro')).toBeInTheDocument()
-  })
+it('says so when no model can answer, and when the engine sends emails without asking', async () => {
+  const box = await open({ seen: false, facts: facts({ models: [{ name: 'claude', state: 'not_ready', why: 'It is not installed.', fix: '' }], autonomy: { budget: 200, usd_budget: 5, send_mode: 'live', asks: true } }) })
+  expect(within(box).getByText('Claude cannot answer yet')).toBeInTheDocument()
+  expect(within(box).getByText('It is not installed.')).toBeInTheDocument()
+  expect(within(box).getByText(/Emails go out without a question/)).toBeInTheDocument()
+})
 
-  it('does not show when the owner has already seen it', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(json(200, { seen: true, facts: null })))
-    const { container } = render(<Welcome />)
-    await waitFor(() => expect(container.querySelector('.sw-overlay')).toBeNull())
-  })
+it('"Start" keeps it away for good; "Show this again next time" writes nothing', async () => {
+  await open({ seen: false, facts: facts() })
+  fireEvent.click(screen.getByRole('button', { name: 'Show this again next time' }))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  expect(p.writes()).toEqual([])
+  cleanup()
+  p.close()
+  await open({ seen: false, facts: facts() })
+  fireEvent.click(screen.getByRole('button', { name: 'Start' }))
+  await waitFor(() => expect(p.writes().map(([c]) => c)).toEqual([SEEN]))
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+})
 
-  it('"Got it" stores the acknowledgement (POST /api/ops/welcome/seen) and closes', async () => {
-    const calls: Array<{ url: string; method: string }> = []
-    vi.stubGlobal(
-      'fetch',
-      vi.fn((url: string, init: RequestInit = {}) => {
-        calls.push({ url, method: init.method ?? 'GET' })
-        if (url === '/api/ops/welcome/seen') return Promise.resolve(json(200, { seen: true }))
-        return Promise.resolve(json(200, { seen: false, facts: FACTS }))
-      }),
-    )
-    render(<Welcome />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Got it' }))
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(calls.find((c) => c.method === 'POST')?.url).toBe('/api/ops/welcome/seen')
-  })
+it('does not come when it was seen', async () => {
+  p = openPage(<Welcome />, { [READ]: { seen: true, facts: null } })
+  await waitFor(() => expect(p.net.calls()).toHaveLength(1))
+  await act(async () => {})
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 })

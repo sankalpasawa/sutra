@@ -34,7 +34,7 @@ describe('the sidebar attention pill', () => {
       </MemoryRouter>,
     )
     const badge = await waitFor(() => {
-      const el = document.querySelector('.navrow .badge-anchor .badge-dot')
+      const el = document.querySelector('.navrow .k-ct.ask')
       if (!el) throw new Error('no badge yet')
       return el
     })
@@ -51,6 +51,6 @@ describe('the sidebar attention pill', () => {
       </MemoryRouter>,
     )
     await waitFor(() => expect(screen.getByText('Attention')).toBeInTheDocument())
-    expect(document.querySelector('.navrow .badge-dot')).toBeNull()
+    expect(document.querySelector('.navrow .k-ct.ask')).toBeNull()
   })
 })

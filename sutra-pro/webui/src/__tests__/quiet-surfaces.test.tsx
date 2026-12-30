@@ -11,7 +11,6 @@ import { QUIET_REFRESH_MS, useTeamQuiet } from '../hooks/useTeamQuiet'
 import { functionCards } from '../screens/project/agentFacts'
 import { routeFetch } from '../test/liveHarness'
 import type { Harness } from '../test/liveHarness'
-import { startReads } from '../test/startKit'
 import { FIVE, fnRow, QUIET_STATE } from '../test/stripKit'
 
 /* D621: every surface that said "Being made" or "running" from the stored graph state says Waiting when the engine says nothing is active (`quiet.seconds` of
@@ -76,70 +75,46 @@ describe('applyQuiet: the one rule for a row', () => {
   })
 })
 
-describe('the sidebar dot, the Agent Org cards and their function chips share ONE read', () => {
+describe('the sidebar mark and the project menu on Start', () => {
+  const reads = (state: object) => ({
+    'GET /api/departments': [PULSE, OPS],
+    'GET /api/needs-you': [],
+    'GET /api/sections': { version: 2, sections: [], archived_teams: [] },
+    'GET /api/projects': [],
+    [STATE_URL('pulse')]: state,
+  })
   async function mount(state: object): Promise<void> {
-    net = routeFetch({
-      'GET /api/departments': [PULSE, OPS],
-      'GET /api/needs-you': [],
-      'GET /api/sections': { version: 2, sections: [], archived_teams: [] },
-      'GET /api/projects': [],
-      [STATE_URL('pulse')]: state,
-    })
+    net = routeFetch(reads(state))
     const { Sidebar } = await import('../components/shell/Sidebar')
-    const { TeamCards } = await import('../components/org/TeamCards')
+    const { ProjectPick } = await import('../screens/start/ProjectPick')
+    const { useTeamList } = await import('../hooks/useTeamList')
+    const Pick = () => <ProjectPick teams={useTeamList().teams} pick="" onPick={() => {}} onName={() => {}} />
     render(
       <MemoryRouter>
         <Sidebar />
-        <TeamCards />
+        <Pick />
       </MemoryRouter>,
     )
-    fireEvent.click(await screen.findByRole('button', { name: 'All projects' }))
     await screen.findByText('Ops', { selector: '.projrow .label' })
   }
-  const sidebarDot = (name: string): HTMLElement => screen.getByText(name, { selector: '.projrow .label' }).parentElement!.querySelector('.dot') as HTMLElement
-  const card = (id: string): HTMLElement => document.querySelector(`.orgcard[data-dept="${id}"]`) as HTMLElement
+  const link = (name: string): HTMLElement => screen.getByText(name, { selector: '.projrow .label' }).closest('a') as HTMLElement
+  const mark = (box: HTMLElement): string | null => box.querySelector('svg[data-state]')!.getAttribute('data-state')
 
-  it('a team being made whose run is quiet: Waiting and a still ring in the sidebar and on the card, the running chip too, one request in all', async () => {
+  it('a team being made whose run is quiet waits, in both, from one request; a team at rest is not asked about', async () => {
     await mount(QUIET)
-    await waitFor(() => expect(sidebarDot('Pulse')).toHaveAttribute('aria-label', 'Waiting'))
-    expect(sidebarDot('Pulse').className).toBe('dot making still')
-    await waitFor(() => expect(card('pulse').querySelector('.orgstate')).toHaveTextContent('Waiting'))
-    expect(card('pulse').querySelector('.orgstate .dot')!.className).toContain('still')
-    const chips = Array.from(card('pulse').querySelectorAll('.orgagent')).map((c) => [c.textContent, c.querySelector('.dot')!.className])
-    expect(chips).toEqual([
-      ['Asha, talks to youWaiting', 'dot making small still'],
-      ['Planner, plans the workWaiting its turn', 'dot making small'],
-      ['Nora, checks the workDone', 'dot done small'],
-    ])
-    expect(sidebarDot('Ops')).toHaveAttribute('aria-label', 'Not started yet')   // a team at rest is neither asked about nor changed
-    expect(stateCalls()).toEqual(['/api/state?dept=pulse&since=1000000000'])     // the sidebar and the cards asked the same question once
+    await waitFor(() => expect(link('Pulse')).toHaveAttribute('title', 'Pulse: Waiting'))
+    expect(mark(link('Pulse'))).not.toBe('live')
+    expect(link('Ops')).toHaveAttribute('title', 'Ops: Not started yet')
+    fireEvent.click(screen.getByRole('button', { name: 'New project' }))
+    expect(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: 'Waiting Pulse' })).toBeInTheDocument()
+    expect(stateCalls()).toEqual(['/api/state?dept=pulse&since=1000000000'])
   })
 
-  it('the same team with something active keeps "Being made" and its spinning ring', async () => {
+  it('the same team with something active keeps "Being made" and the mark of work', async () => {
     await mount(ACTIVE)
     await waitFor(() => expect(stateCalls()).toHaveLength(1))
-    expect(sidebarDot('Pulse')).toHaveAttribute('aria-label', 'Being made')
-    expect(sidebarDot('Pulse').className).toBe('dot making')
-    expect(card('pulse').querySelector('.orgstate')).toHaveTextContent('Being made')
-    expect(card('pulse').querySelector('.orgagent .dot')!.className).toBe('dot making small')
-  })
-})
-
-describe('the Start picker', () => {
-  it('a team being made whose run is quiet has the still ring and says Waiting as its description', async () => {
-    net = routeFetch(startReads({ 'GET /api/departments': [PULSE, OPS], [STATE_URL('pulse')]: QUIET, 'GET /api/engine/settings?dept=pulse': { output_types: [], effective: { output: 'auto', usd_budget: 20 }, next_run: { output: 'auto' } } }))
-    const { StartScreen } = await import('../screens/StartScreen')
-    render(
-      <MemoryRouter>
-        <StartScreen />
-      </MemoryRouter>,
-    )
-    fireEvent.click(await screen.findByRole('button', { name: /pick a project/i }))
-    const menu = await screen.findByRole('menu', { name: /where this goes/i })
-    const pulse = within(menu).getByRole('menuitemradio', { name: /pulse/i })
-    await waitFor(() => expect(pulse).toHaveAttribute('aria-description', 'Waiting'))
-    expect(pulse.querySelector('.dot')!.className).toBe('dot making still')
-    expect(within(menu).getByRole('menuitemradio', { name: /ops/i })).toHaveAttribute('aria-description', 'Not started yet')
+    expect(link('Pulse')).toHaveAttribute('title', 'Pulse: Being made')
+    expect(mark(link('Pulse'))).toBe('live')
   })
 })
 
@@ -335,14 +310,14 @@ describe('useTeamQuiet: one read per team however many surfaces ask', () => {
   })
 })
 
-describe('the team page chat (Asha)', () => {
-  it('says Waiting under her name while the run is live and nothing is active', async () => {
-    const { ashaStatus } = await import('../screens/team/chatStatus')
+describe('the chat of a team', () => {
+  it('says Waiting under the name while the run is live and nothing is active', async () => {
+    const { chatStatus } = await import('../screens/team/side/chatStatus')
     const fixture = (await import('../test/fixtures/teamState.web-design.json')).default
     const { mapTeamState } = await import('../api/teamRun')
     const running = mapTeamState({ ...fixture, status: 'running', step: 6 })
     const quiet = mapTeamState({ ...fixture, status: 'running', step: 6, quiet: { seconds: 30 } })
-    expect(ashaStatus(running, [])).not.toBe('Waiting')
-    expect(ashaStatus(quiet, [])).toBe('Waiting')
+    expect(chatStatus(running, []).words).not.toBe('Waiting')
+    expect(chatStatus(quiet, []).words).toBe('Waiting')
   })
 })

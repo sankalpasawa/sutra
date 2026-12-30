@@ -1,23 +1,18 @@
-/** Whether the owner folded the sidebar, kept in this browser: once for the ordinary pages and once for the pages where work is watched, because
- *  there it starts folded. null means that they never chose. A store that cannot be read or written is no choice. */
+/** Whether the owner folded the sidebar on the ordinary pages, kept in this browser. (Beside a project it is a setting: lib/theme useNarrow.)
+ *  null means that they never chose. A store that cannot be read or written is no choice. */
 const KEY = 'sutra:sidebar-folded'
-export type Where = 'page' | 'run'
 
-const read = (): Partial<Record<Where, boolean>> => {
+export function readFolded(): boolean | null {
   try {
-    const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as unknown
-    return raw !== null && typeof raw === 'object' ? (raw as Partial<Record<Where, boolean>>) : {}
+    const kept = localStorage.getItem(KEY)
+    return kept === 'yes' ? true : kept === 'no' ? false : null
   } catch {
-    return {}
+    return null
   }
 }
-export function readFolded(where: Where): boolean | null {
-  const kept = read()[where]
-  return typeof kept === 'boolean' ? kept : null
-}
-export function keepFolded(where: Where, folded: boolean): void {
+export function keepFolded(folded: boolean): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ ...read(), [where]: folded }))
+    localStorage.setItem(KEY, folded ? 'yes' : 'no')
   } catch {
     /* no store: the choice holds until the page is closed */
   }
