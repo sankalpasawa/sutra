@@ -20,7 +20,7 @@ export const dollars = (usd: number): string => (usd > 0 && usd < 0.01 ? 'less t
 
 const MODELS: Readonly<Record<string, string>> = { opus: 'Opus', sonnet: 'Sonnet', haiku: 'Haiku', fable: 'Fable' }
 /** "claude-opus-5-6" and "high" as a person says them: "Opus 5.6, high effort". A model of another shape keeps its own name. */
-export function runsOn(model: string | undefined, effort: string | undefined): string {
+export function runsOn(model: string | null | undefined, effort: string | null | undefined): string {
   const m = /^(?:claude-)?([a-z]+)(?:-(\d+)(?:-(\d{1,2}))?)?(?:-\d{6,})?$/.exec(model ?? '')
   const known = MODELS[m?.[1] ?? '']
   const name = known ? [known, [m?.[2], m?.[3]].filter(Boolean).join('.')].filter(Boolean).join(' ') : (model ?? '')
