@@ -105,8 +105,8 @@ export function standingOf(f: Facts): Standing {
   if (!state.saved && f.dept.app_closed) return at('stopped', 'stop', 'Stopped', stoppedOn(state, chat, APP_CLOSED), further('You can go on from there.'))
   // the program of the run is gone: its task knows whether you stopped it, and of a saved run its last words do
   if (state.saved ? /^Stopped: stopped on request/.test(state.outcome) || endsWithYourStop(chat) : f.dept.last_status === 'stopped') return at('stopped', 'stop', 'Stopped', 'You stopped it.', total || unplanned ? further(total > done && done > 0 ? `${total - done === 1 ? 'The other one waits' : `The other ${total - done} wait`} until you go on.` : '').trim() : state.saved ? safe : 'It waits until you go on.')
-  // for a moment after the app was opened again its team's row still says that it works: why it ended is not known yet
-  if (!state.saved && isOpen(f.dept) && (state.error || /^Crashed/.test(state.outcome))) return at('stopped', 'stop', 'Stopped', 'The work has stopped.', further('You can go on from there.'))
+  // for a moment after it ended, by your Stop too, and after the app was opened again, its team's row still says that it works: why it ended is not known yet
+  if (!state.saved && isOpen(f.dept) && (state.error || /^(Crashed|Stopped)/.test(state.outcome))) return at('stopped', 'stop', 'Stopped', 'The work has stopped.', further('You can go on from there.'))
   if (state.error || /^(Crashed|Stopped)/.test(state.outcome)) return at('crashed', 'bad', 'Stopped', 'Something went wrong, and it stopped.', further('You can go on from there.'))
   return at('idle', 'next', 'Not at work', state.saved ? `${name} ended here.` : 'Nothing is running.', state.saved ? safe : built)
 }
