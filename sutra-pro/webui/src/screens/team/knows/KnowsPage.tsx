@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError } from '../../../api/client'
 import { deptsOf, fetchProjectSnapshot } from '../../../api/project'
@@ -19,6 +20,7 @@ import { useTeamList } from '../../../hooks/useTeamList'
 import { useTeamDept } from '../../../hooks/useTeamRun'
 import { knowsRoute, projectRoute, teamRoute } from '../../../lib/routes'
 import { fileKind } from '../../../lib/files'
+import { useKept } from '../../../lib/keptRequest'
 import { NotRead, Coming } from '../side/parts'
 import { useRead } from '../side/useRead'
 import { KnowsFiles } from './KnowsFiles'
@@ -101,48 +103,43 @@ export function KnowsPage({ deptId, name, crumbs, actions }: { deptId: string; n
   )
 }
 
-/** The rules, as one text. What you wrote is never lost: a change made in another window is said, and you choose. */
+/** The rules, as one text. What you wrote and did not save is there again when you come back, with the version that you wrote it over in front of it: when
+ *  the saved rules are newer by then, that is said, and you choose. */
 function Rules({ deptId, rules, reload }: { deptId: string; rules: Instructions; reload: () => void }): ReactElement {
-  const [text, setText] = useState(rules.text)
+  const [now, setNow] = useState(rules)
+  const [kept, setKept] = useKept(`rules-${deptId}`, 'text', '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
-  const base = useRef(rules)
-  const mine = useRef(text)
-  mine.current = text
-  const changed = text !== base.current.text
-  const [other, setOther] = useState(false)
-
-  useEffect(() => {
-    if (mine.current === base.current.text || mine.current === rules.text) {
-      base.current = rules
-      setText(rules.text)
-      setOther(false)
-    } else if (rules.rev !== base.current.rev) setOther(true)
-  }, [rules])
+  useEffect(() => setNow(rules), [rules])
+  const cut = kept.indexOf('\n'), mine = cut >= 0
+  const text = mine ? kept.slice(cut + 1) : now.text, over = mine ? kept.slice(0, cut) : now.rev
+  const changed = text !== now.text, newer = changed && over !== now.rev
+  const write = (words: string, rev: string): void => setKept(words === now.text ? '' : `${rev}\n${words}`)
 
   async function save(): Promise<void> {
     setBusy(true)
     setError('')
     try {
-      base.current = await saveInstructions(deptId, text, base.current.rev || undefined)
-      setOther(false)
+      const got = await saveInstructions(deptId, text, over || undefined)
+      // at once, so that the box never shows the rules of before for a moment
+      flushSync(() => setNow(got))
+      setKept((was) => (was === kept ? '' : `${got.rev}\n${was.slice(was.indexOf('\n') + 1)}`))
       setSaved(true)
       reload()
     } catch (err) {
-      if (err instanceof ApiError && err.status === 409) {
-        setOther(true)
-        reload()
-      } else setError(err instanceof Error && err.message ? err.message : 'The rules could not be saved. Try again.')
+      if (err instanceof ApiError && err.status === 409) reload()
+      else setError(err instanceof Error && err.message ? err.message : 'The rules could not be saved. Try again.')
     } finally {
       setBusy(false)
     }
   }
-  const take = (): void => {
-    base.current = rules
-    setText(rules.text)
-    setOther(false)
+  const choose = (words: string): void => {
+    setError('')
+    write(words, now.rev)
   }
+  const most = rules.maxChars
+  const says = [changed ? 'Not saved yet' : saved ? 'Saved' : '', text.length > most * 0.9 ? `${text.length.toLocaleString('en-US')} of ${most.toLocaleString('en-US')} characters` : ''].filter(Boolean).join(', ')
 
   return (
     <section aria-label="Your rules">
@@ -155,36 +152,29 @@ function Rules({ deptId, rules, reload }: { deptId: string; rules: Instructions;
         rows={9}
         aria-label="Your rules"
         aria-describedby="kn-rules"
-        maxLength={rules.maxChars}
+        maxLength={most}
         value={text}
         onChange={(e) => {
-          setText(e.target.value)
+          write(e.target.value, over)
           setSaved(false)
         }}
       />
-      {other && (
+      {newer && (
         <div className="k-row rs-unread" role="alert">
-          <span className="k-gr k-t13">The rules were changed in another window.</span>
-          <Button small onClick={take}>
+          <span className="k-gr k-t13">The saved rules are newer than yours: they were changed somewhere else.</span>
+          <Button small onClick={() => choose(now.text)}>
             Show those
           </Button>
-          <Button
-            small
-            look="ghost"
-            onClick={() => {
-              base.current = rules
-              setOther(false)
-            }}
-          >
+          <Button small look="ghost" onClick={() => choose(text)}>
             Keep mine
           </Button>
         </div>
       )}
       <div className="k-row kn-save">
         <span className={`k-gr k-t13 ${error ? 'k-bad' : 'k-m'}`} role={error ? 'alert' : 'status'}>
-          {error || (saved && !changed ? 'Saved' : text.length > rules.maxChars * 0.9 ? `${text.length.toLocaleString('en-US')} of ${rules.maxChars.toLocaleString('en-US')} characters` : '')}
+          {error || says}
         </span>
-        <Button look="primary" disabled={busy || !changed || other} onClick={() => void save()}>
+        <Button look="primary" disabled={busy || !changed || newer} onClick={() => void save()}>
           Save
         </Button>
       </div>

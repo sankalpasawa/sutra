@@ -6,6 +6,7 @@ import type { Memory, MemoryEntry } from '../../../api/projectContext'
 import { Button } from '../../../components/ui/Button'
 import { Switch } from '../../../components/ui/controls'
 import { Title } from '../../../components/ui/lists'
+import { useKept } from '../../../lib/keptRequest'
 import { day } from '../../../lib/when'
 import { clip } from '../../reports/words'
 import { KnownRow } from './KnownRow'
@@ -20,7 +21,7 @@ const lineKey = (n: number): string => `line ${n}`
 export function KnowsMemory({ deptId, memory, out, reload }: { deptId: string; memory: Memory; out: TakeOut; reload: () => void }): ReactElement {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [line, setLine] = useState('')
+  const [line, setLine] = useKept(`line-${deptId}`, 'text', '')
   const list = memory.entries.filter((e) => !out.gone.has(lineKey(e.n)))
   const refused = memory.entries.some((e) => lineKey(e.n) === out.refused?.key) ? out.refused?.why : ''
 
@@ -45,7 +46,7 @@ export function KnowsMemory({ deptId, memory, out, reload }: { deptId: string; m
     e.preventDefault()
     const text = line.trim()
     // a full list makes room by dropping another line, so the one that was taken out goes first
-    if (text) void run(async () => { await out.settle(); await addMemoryLine(deptId, text) }).then((ok) => ok && setLine(''))
+    if (text) void run(async () => { await out.settle(); await addMemoryLine(deptId, text) }).then((ok) => ok && setLine((was) => (was === line ? '' : was)))
   }
 
   return (

@@ -201,12 +201,61 @@ describe('your rules', () => {
     now = { ...RULES, text: 'Be loud.', rev: 'two' }
     type('Be short.')
     press(region('Your rules'), 'Save')
-    expect(await within(region('Your rules')).findByRole('alert')).toHaveTextContent('The rules were changed in another window.')
+    expect(await within(region('Your rules')).findByRole('alert')).toHaveTextContent('The saved rules are newer than yours: they were changed somewhere else.')
     expect(screen.getByRole('textbox', { name: 'Your rules' })).toHaveValue('Be short.')
     await waitFor(() => {
       press(region('Your rules'), 'Show those')
       expect(screen.getByRole('textbox', { name: 'Your rules' })).toHaveValue('Be loud.')
     })
+  })
+})
+
+describe('what is written and not saved', () => {
+  const rules = (): HTMLElement => screen.getByRole('textbox', { name: 'Your rules' })
+  /** The app is closed and opened again: only what the browser stored is left. */
+  async function openAgain(over: RouteTable = {}): Promise<void> {
+    cleanup()
+    h.restore()
+    vi.resetModules()
+    const fresh = await import('../screens/team/knows/KnowsPage')
+    h = routeFetch(table(over))
+    const lib = await import('@testing-library/react')
+    const router = await import('react-router-dom')
+    const { createElement } = await import('react')
+    lib.render(createElement(router.MemoryRouter, null, createElement(fresh.KnowsPage, { deptId: 'pulse', name: 'Pulse', crumbs: [] })))
+    await screen.findByRole('region', { name: 'Your files' })
+  }
+
+  it('is there again after leaving the page, and after the app was closed; the page says that it is not saved', async () => {
+    await open()
+    expect(region('Your rules')).not.toHaveTextContent('Not saved yet')
+    fireEvent.change(rules(), { target: { value: 'Be short.\nBe kind.' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Something to remember' }), { target: { value: 'No jokes.' } })
+    expect(region('Your rules')).toHaveTextContent('Not saved yet')
+    cleanup()
+    show()
+    await screen.findByRole('region', { name: 'Your files' })
+    expect(rules()).toHaveValue('Be short.\nBe kind.')
+    expect(region('Your rules')).toHaveTextContent('Not saved yet')
+    await openAgain()
+    expect(rules()).toHaveValue('Be short.\nBe kind.')
+    expect(screen.getByRole('textbox', { name: 'Something to remember' })).toHaveValue('No jokes.')
+    expect(sent()).toEqual([])
+  })
+
+  it('rules that were changed somewhere else meanwhile do not replace it; keeping it saves it over the newer ones', async () => {
+    await open()
+    fireEvent.change(rules(), { target: { value: 'Be short.' } })
+    let now = { ...RULES, text: 'Be loud.', rev: 'two' }
+    await openAgain({ [`GET ${AT}/instructions`]: () => now, [`PUT ${AT}/instructions`]: () => (now = { ...RULES, text: 'Be short.', rev: 'three' }) })
+    expect(within(region('Your rules')).getByRole('alert')).toHaveTextContent('The saved rules are newer than yours')
+    expect(rules()).toHaveValue('Be short.')
+    press(region('Your rules'), 'Keep mine')
+    press(region('Your rules'), 'Save')
+    expect(await within(region('Your rules')).findByText('Saved')).toBeInTheDocument()
+    expect(sent()).toEqual([['PUT', '/instructions', { text: 'Be short.', rev: 'two' }]])
+    await openAgain({ [`GET ${AT}/instructions`]: { ...RULES, text: 'Be plain.', rev: 'four' } })
+    expect(rules()).toHaveValue('Be plain.') // what was saved is no draft any more
   })
 })
 
