@@ -33,8 +33,8 @@ scripts/run.sh
 ```
 
 `scripts/run.sh` checks the setup offline, then starts the server and opens the browser. It creates `.venv` itself when there is none. A checkout serves the old pages until
-the React app is built (`npm ci && npm run build` in `webui/`) and switched on: `SUTRA_WEBUI=1 SUTRA_VAULT_V1=1 SUTRA_NODES_V1=1 SUTRA_WORK_V1=1 SUTRA_RECIPES_V1=1 scripts/run.sh`
-(the five switches its screens read; the wheel and the apps need none of this, see below).
+the React app is built (`npm ci && npm run build` in `webui/`) and switched on: `SUTRA_WEBUI=1 SUTRA_VAULT_V1=1 SUTRA_NODES_V1=1 SUTRA_WORK_V1=1 SUTRA_RECIPES_V1=1 SUTRA_ASK_V1=1 scripts/run.sh`
+(the switches its screens read; the wheel and the apps need none of this, see below).
 
 The apps need no Python and no uv. Download them from the [Sutra Pro releases](https://github.com/sankalpasawa/sutra/releases?q=sutra-pro)
 (the release is named by its tag `sutra-pro-vX.Y.Z`; it is never the repository's "Latest" one, D100):

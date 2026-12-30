@@ -54,6 +54,7 @@ if (BUNDLED_WEBUI) {
   serverEnv.SUTRA_NODES_V1 = '1';
   serverEnv.SUTRA_WORK_V1 = '1';
   serverEnv.SUTRA_RECIPES_V1 = '1';
+  serverEnv.SUTRA_ASK_V1 = '1';
 }
 const supervisor = new Supervisor({
   dataDir: folder,

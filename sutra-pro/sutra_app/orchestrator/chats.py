@@ -59,7 +59,10 @@ _PRESSED = ("(SELECT min(u.id) FROM chat_messages u WHERE u.session_id = chat_me
             " AND u.src_ref = 'choice:' || chat_messages.id)")
 _ANSWERED_BY = ("CASE WHEN kind = 'card' AND json_extract(card_json, '$.type') IN ('approval', 'choice') THEN COALESCE(" + _PRESSED +
                 ", CASE WHEN json_extract(card_json, '$.type') = 'approval' AND json_extract(card_json, '$.change_id') NOT IN"
-                " (SELECT id FROM chart_changes WHERE status = 'pending_approval') THEN id END) ELSE answered_by END AS answered_by")
+                " (SELECT id FROM chart_changes WHERE status = 'pending_approval') THEN id END)"
+                # "<a team> has a question for you" in the org chat is over when the question in the team's own chat is (D896)
+                " WHEN kind = 'card' AND json_extract(card_json, '$.question_message_id') IS NOT NULL THEN"
+                " (SELECT q.answered_by FROM chat_messages q WHERE q.id = json_extract(chat_messages.card_json, '$.question_message_id')) ELSE answered_by END AS answered_by")
 _MESSAGE_COLUMNS = f"id, session_id, role, who, kind, text, card_json, meta_json, pause, {_ANSWERED_BY}, task_id, src_ref, state, at"
 _SESSION_COLUMNS = ("id, node_id, kind, title, writable, status, filed_under, connector, model, provider_session_id, "
                     "last_message_id, note, created_at, updated_at, pinned, pinned_model, pinned_effort, run_id")
@@ -264,17 +267,20 @@ class ChatStore:
 
     # ---- sessions --------------------------------------------------------------------------------------------------
 
-    def sessions(self, *, node_id: str | None = None, include_archived: bool = False, limit: int = MAX_LIMIT) -> list[ChatSessionOut]:
-        """The sessions in creation order. Only the active ones unless `include_archived`; `node_id` limits to one node (for
-        a merged-away division its archived session is listed under the node it was filed under as well as under its own)."""
-        where, args = [], []
+    def sessions(self, *, node_id: str | None = None, include_archived: bool = False, own: bool = False, limit: int = MAX_LIMIT) -> list[ChatSessionOut]:
+        """The newest `limit` sessions, in creation order. Only the active ones unless `include_archived`; `node_id` limits to one node (for
+        a merged-away division its archived session is listed under the node it was filed under as well as under its own). `own`: only the chats the owner
+        writes in. Every run adds chats of its agents (a function's, a step's), which soon fill the list; `GET /api/teams/{dept}/agents` has those (D896)."""
+        where, args = ["1"], []
         if node_id is not None:
             where.append("(node_id = ? OR filed_under = ?)")
             args += [node_id, node_id]
+        if own:
+            where.append("kind NOT IN ('function', 'step')")
         if not include_archived:
             where.append("status = 'active'")
-        sql = f"SELECT {_SESSION_COLUMNS} FROM chat_sessions" + (f" WHERE {' AND '.join(where)}" if where else "") + " ORDER BY created_at, rowid LIMIT ?"
-        rows = self.db.conn().execute(sql, (*args, _clamp(limit))).fetchall()
+        newest = f"SELECT rowid AS made, {_SESSION_COLUMNS} FROM chat_sessions WHERE {' AND '.join(where)} ORDER BY created_at DESC, rowid DESC LIMIT ?"
+        rows = self.db.conn().execute(f"SELECT {_SESSION_COLUMNS} FROM ({newest}) ORDER BY created_at, made", (*args, _clamp(limit))).fetchall()
         return [_session_out(r, self.phase(r["id"])) for r in rows]
 
     def session(self, session_id: str) -> ChatSessionOut:

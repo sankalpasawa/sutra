@@ -83,6 +83,14 @@ def test_archived_sessions_are_listed_only_on_request(world, chats):
     assert [s.id for s in chats.sessions(node_id="sales", include_archived=True)].count(world.session_of["menu"]) == 1   # filed under sales
 
 
+def test_a_list_that_is_cut_keeps_the_newest_chats_and_the_owners_own_are_not_the_agents(world, chats):
+    whole = chats.sessions()
+    assert [s.id for s in chats.sessions(limit=3)] == [s.id for s in whole[-3:]]
+    own = chats.sessions(own=True)
+    assert [s.id for s in own] == [s.id for s in whole if s.kind not in ("function", "step")]
+    assert "cs_org" in [s.id for s in own] and world.session_of["web"] in [s.id for s in own] and len(own) < len(whole)
+
+
 # ---- post and read -----------------------------------------------------------------------------------------------------------------
 
 def test_messages_come_oldest_first_with_ids_that_rise_and_after_and_limit_page(db, world, chats):
@@ -184,6 +192,20 @@ def test_an_answered_question_leaves_the_list_and_the_count_event_says_so(db, wo
         chats.mark_answered(tx, q.id, answer.id)
     assert chats.needs_you() == [] and chats.messages(sid)[0].answered_by == answer.id
     assert events.events[-1].type == "needs_you.changed" and events.events[-1].data == {"count": 0}
+
+
+def test_the_org_chats_card_about_a_teams_question_is_over_with_the_question(db, world, chats):
+    sid = world.session_of["web"]
+    q = post(db, chats, sid, QUESTION, kind="question")
+    body = {"type": "team_chat", "kind": "department", "about": "question", "name": "Web", "node_id": "web", "session_id": sid}
+    with db.tx() as tx:
+        chats.post(tx, "cs_org", card("cs_org", {**body, "question_message_id": q.id}))
+        chats.post(tx, "cs_org", card("cs_org", {**body, "about": "started"}))
+    assert [m.answered_by for m in chats.messages("cs_org")[-2:]] == [None, None]
+    answer = post(db, chats, sid, "Option 1", who="user")
+    with db.tx() as tx:
+        chats.mark_answered(tx, q.id, answer.id)
+    assert [m.answered_by for m in chats.messages("cs_org")[-2:]] == [answer.id, None]
 
 
 def test_a_question_is_answered_once_and_a_second_answer_changes_nothing(db, world, chats, events):

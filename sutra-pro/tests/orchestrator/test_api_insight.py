@@ -112,6 +112,13 @@ def test_the_find_answers_teams_and_then_the_messages_of_the_chat_search(client,
     assert [(m["session_id"], m["archived"]) for m in body["messages"]] == [(session, False)] and "pricing" in body["messages"][0]["snippet"].lower()
 
 
+def test_the_find_looks_in_the_owners_own_chats_and_not_in_the_agents(client, built):
+    with built.db.tx() as tx:
+        tx.conn.execute("INSERT INTO chat_sessions(id, node_id, kind, title, writable, created_at, updated_at) VALUES ('cs_000000000b01','agent-1','function','Identity',0,1,1)")
+        built.chats.post(tx, "cs_000000000b01", GATE.check("chat_message", ChatMessage(kind="text", session_id="cs_000000000b01", role="agent", who="identity", text="zebra crossing", at=1)))
+    assert client.get("/api/find", params={"q": "zebra"}).json()["messages"] == []
+
+
 def test_a_query_of_one_character_finds_nothing_in_either_group(client):
     for q in ("", "p", " a "):
         assert client.get("/api/find", params={"q": q}).json() == {"teams": [], "counts": {"department": 0, "division": 0}, "truncated": False, "messages": []}

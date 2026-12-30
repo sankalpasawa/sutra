@@ -70,7 +70,7 @@ MAX_UPLOAD_BODY_BYTES = MAX_ATTACHMENT_BYTES * 4 // 3 + 64 * 1024        # one f
 STOP_POLL_S = 0.5                # how often the server looks for a stop request (the app.stop file)
 GRACEFUL_SHUTDOWN_S = 5                 # open connections are cancelled after this; the stop ladders then run in the lifespan
 # the orchestrator's own routers, in include order: the agent router first (it owns POST /api/chats/{sid}/messages and the decision route)
-ROUTERS = (events_api, chat_v2, agent_chats, agent, chat, atoms, usage, graph, chart, insight, departments, tasks, recurring, limits, projects, attention_api, system, rules_notes, sections, teams, project_context, appearance, diagnostics_api, session_feed, results)
+ROUTERS = (events_api, chat_v2, agent_chats, agent, chat, atoms, usage, graph, chart, insight, departments, tasks, recurring, limits, projects, attention_api, system, rules_notes, sections, teams, project_context, appearance, diagnostics_api, results, session_feed)
 # plug-ins: (module, how to mount it), in the order orchestrator 6.4 fixes; the library's schema router sits before the UI. `sutra_app.ui` is the old pages (frozen legacy, D532 deletes it);
 # `sutra_app.webhost` is the React host (the HTML error pages, the app at /webui) and does not depend on it (D584): deleting the old UI is dropping its name here and its three page blocks below.
 PLUGINS = ("sutra_app.engine.api", "sutra_app.connectors.api", "sutra_app.library.api", "sutra_app.ui", "sutra_app.webhost")

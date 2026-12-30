@@ -267,7 +267,7 @@ def test_ask_on_is_listed_in_the_public_view_and_a_bad_value_names_the_variable(
 
 # ---- the React app is the default UI where a built app is installed (D566) ---------------------------------------------------------------------
 
-FIVE = ("webui", "vault_v1", "nodes_v1", "work_v1", "recipes_v1")
+SWITCHES = ("webui", "vault_v1", "nodes_v1", "work_v1", "recipes_v1", "ask_v1")
 
 
 def built(folder):
@@ -284,64 +284,64 @@ def nothing_installed(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "project_root", lambda: tmp_path / "no-checkout")
 
 
-def five(s):
-    return {name: getattr(s, name) for name in FIVE}
+def switches(s):
+    return {name: getattr(s, name) for name in SWITCHES}
 
 
-def test_the_five_switches_are_the_ones_the_desktop_app_sets_for_its_react_screens():
+def test_the_switches_are_the_ones_the_desktop_app_sets_for_its_react_screens():
     main = (Path(__file__).resolve().parents[2] / "desktop" / "src" / "main.js").read_text(encoding="utf-8")
     assert {name for name in re.findall(r"serverEnv\.(SUTRA_\w+) = '1'", main)} == {ENV_NAMES[name] for name in config.REACT_SWITCHES}
-    assert config.REACT_SWITCHES == FIVE
+    assert config.REACT_SWITCHES == SWITCHES
 
 
 def test_without_a_built_app_every_switch_keeps_its_old_default(nothing_installed):
-    assert five(load()) == dict.fromkeys(FIVE, False)
-    assert five(load({"SUTRA_WEBUI": "1"})) == {**dict.fromkeys(FIVE, False), "webui": True}
+    assert switches(load()) == dict.fromkeys(SWITCHES, False)
+    assert switches(load({"SUTRA_WEBUI": "1"})) == {**dict.fromkeys(SWITCHES, False), "webui": True}
 
 
-def test_a_built_app_named_by_the_environment_turns_the_react_app_and_its_four_switches_on(tmp_path, nothing_installed):
+def test_a_built_app_named_by_the_environment_turns_the_react_app_and_its_switches_on(tmp_path, nothing_installed):
     s = load({"SUTRA_WEBUI_DIST": str(built(tmp_path / "app"))})
-    assert five(s) == dict.fromkeys(FIVE, True)
+    assert switches(s) == dict.fromkeys(SWITCHES, True)
 
 
 def test_a_built_app_inside_the_package_turns_them_on_too(tmp_path, monkeypatch, nothing_installed):
     monkeypatch.setattr(config, "packaged_webui_dist", lambda: built(tmp_path / "package-copy"))
-    assert five(load()) == dict.fromkeys(FIVE, True)
+    assert switches(load()) == dict.fromkeys(SWITCHES, True)
 
 
 def test_a_folder_without_an_index_is_not_a_built_app(tmp_path, nothing_installed):
     (tmp_path / "empty").mkdir()
-    assert five(load({"SUTRA_WEBUI_DIST": str(tmp_path / "empty")})) == dict.fromkeys(FIVE, False)
-    assert five(load({"SUTRA_WEBUI_DIST": str(tmp_path / "never-made")})) == dict.fromkeys(FIVE, False)
+    assert switches(load({"SUTRA_WEBUI_DIST": str(tmp_path / "empty")})) == dict.fromkeys(SWITCHES, False)
+    assert switches(load({"SUTRA_WEBUI_DIST": str(tmp_path / "never-made")})) == dict.fromkeys(SWITCHES, False)
 
 
 @pytest.mark.parametrize("off", ["0", "off", "false", ""])
 def test_an_explicit_webui_off_is_the_old_pages_with_every_switch_at_its_own_default(off, tmp_path, nothing_installed):
-    assert five(load({"SUTRA_WEBUI_DIST": str(built(tmp_path / "app")), "SUTRA_WEBUI": off})) == dict.fromkeys(FIVE, False)
+    assert switches(load({"SUTRA_WEBUI_DIST": str(built(tmp_path / "app")), "SUTRA_WEBUI": off})) == dict.fromkeys(SWITCHES, False)
 
 
 def test_an_explicit_webui_on_asks_for_that_switch_alone(tmp_path, nothing_installed):
     s = load({"SUTRA_WEBUI_DIST": str(built(tmp_path / "app")), "SUTRA_WEBUI": "1"})
-    assert five(s) == {**dict.fromkeys(FIVE, False), "webui": True}, "the desktop app and the e2e job name all five themselves"
+    assert switches(s) == {**dict.fromkeys(SWITCHES, False), "webui": True}, "the desktop app and the e2e job name the others themselves"
 
 
-@pytest.mark.parametrize("name", FIVE[1:])
-def test_each_of_the_four_has_its_own_kill_switch(name, tmp_path, nothing_installed):
+@pytest.mark.parametrize("name", SWITCHES[1:])
+def test_each_one_has_its_own_kill_switch(name, tmp_path, nothing_installed):
     s = load({"SUTRA_WEBUI_DIST": str(built(tmp_path / "app")), ENV_NAMES[name]: "0"})
-    assert five(s) == {**dict.fromkeys(FIVE, True), name: False}
+    assert switches(s) == {**dict.fromkeys(SWITCHES, True), name: False}
 
 
 def test_a_keyword_beats_the_default_like_every_setting(tmp_path, nothing_installed):
     env = {"SUTRA_WEBUI_DIST": str(built(tmp_path / "app"))}
-    assert five(load(env, webui=False)) == dict.fromkeys(FIVE, False), "webui=False asks for the old pages: no other switch moves"
-    assert five(load(env, nodes_v1=False)) == {**dict.fromkeys(FIVE, True), "nodes_v1": False}
+    assert switches(load(env, webui=False)) == dict.fromkeys(SWITCHES, False), "webui=False asks for the old pages: no other switch moves"
+    assert switches(load(env, nodes_v1=False)) == {**dict.fromkeys(SWITCHES, True), "nodes_v1": False}
 
 
 def test_a_checkouts_own_build_does_not_turn_the_default_on_but_is_what_is_served(tmp_path, monkeypatch, nothing_installed):
     """A developer who ran `npm run build` keeps the old pages until SUTRA_WEBUI=1, and every test run on that machine is the same run."""
     monkeypatch.setattr(config, "project_root", lambda: tmp_path / "checkout")
     checkout = built(tmp_path / "checkout" / "webui" / "dist")
-    assert five(load()) == dict.fromkeys(FIVE, False)
+    assert switches(load()) == dict.fromkeys(SWITCHES, False)
     assert config.webui_dist({}) == checkout
 
 

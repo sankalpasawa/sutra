@@ -96,9 +96,9 @@ def silent_after_s(environ: Mapping[str, str] | None = None) -> float:
 _TRUE = ("1", "true", "yes", "on")
 _FALSE = ("", "0", "false", "no", "off")
 
-# The React app is the UI (D566). These are the five switches its screens read: the desktop app turns the same five on when it bundles the app (desktop/src/main.js).
+# The React app is the UI (D566). These are the switches its screens read: the desktop app turns the same ones on when it bundles the app (desktop/src/main.js).
 # `Settings.load` defaults them ON where the built app is installed, each still turned off by its own variable and all of them by SUTRA_WEBUI=0.
-REACT_SWITCHES = ("webui", "vault_v1", "nodes_v1", "work_v1", "recipes_v1")
+REACT_SWITCHES = ("webui", "vault_v1", "nodes_v1", "work_v1", "recipes_v1", "ask_v1")
 WEBUI_DIST_ENV = "SUTRA_WEBUI_DIST"             # a folder holding a built React app (index.html and assets/): it is read from there
 WEBUI_BUNDLE = "webui_dist"                     # the built app inside the package: scripts/stage_webui.py copies webui/dist here before `uv build`, so a wheel holds it
 
@@ -255,14 +255,14 @@ class Settings(BaseModel):
     work_v1: bool = False
     recipes_v1: bool = False
     # The React UI (D566): on, /webui serves the built React app, the old page addresses redirect into it and the Electron shell loads it (SUTRA_WEBUI; see sutra_app/webhost/webui.py).
-    # `Settings.load` decides the default for a real start: ON, with the four switches the screens read (REACT_SWITCHES), wherever a built app is installed (`webui_default_on`);
+    # `Settings.load` decides the default for a real start: ON, with the switches the screens read (REACT_SWITCHES), wherever a built app is installed (`webui_default_on`);
     # SUTRA_WEBUI=0 is the old pages exactly as before. A Settings built by hand has it off, so a test never depends on what the machine holds.
     webui: bool = False
     # The Vault (D512): a read-only, Obsidian-style view of the agents' documents, templates, skills and transcripts, with [[wikilinks]], backlinks and a graph. Off (the default), its
     # routes (`/api/vault/*`) do not exist and nothing of it is imported; on, it reads and writes nothing: no table, no column, no file.
     vault_v1: bool = False
-    # Ask (DV-1, D350 to D358): `ask_v1` lets the direct chat answer in `mode` "ask", a read-only answer whose every source Sutra checks by code. Off (the default) nothing
-    # of it exists: no field in any answer of the API, no changed route, no switch on the page
+    # Ask (DV-1, D350 to D358): `ask_v1` lets the direct chat answer in `mode` "ask", a read-only answer whose every source Sutra checks by code: "Ask only, change nothing" in the
+    # menu of a chat (D896), so it is one of the REACT_SWITCHES. Off, nothing of it exists: no field in any answer of the API, no changed route, no switch on the page
     ask_v1: bool = False
     # The OS-sandbox hardening of a tool-enabled claude worker (D587): off (the default) a tool-enabled worker keeps today's `--restricted`-only posture and the
     # spawn is byte-identical; on, the connector writes a locked `--settings` file so the worker's commands and file tools cannot read the data dir, the `.env`
@@ -310,8 +310,8 @@ class Settings(BaseModel):
                 values[field] = cls._parse_env(field, name, raw)
         values["data_dir"] = default_data_dir(env)
         values["env_file"] = default_env_file(env)
-        # D566: SUTRA_WEBUI unset, no `webui` given and a built app installed: the React app is the UI, with the four switches its screens read. Each can still be turned
-        # off by its own variable (SUTRA_VAULT_V1=0 ...) or by a keyword argument; SUTRA_WEBUI=0 leaves all five at their own defaults, which is the old pages as before.
+        # D566: SUTRA_WEBUI unset, no `webui` given and a built app installed: the React app is the UI, with the switches its screens read. Each can still be turned
+        # off by its own variable (SUTRA_VAULT_V1=0 ...) or by a keyword argument; SUTRA_WEBUI=0 leaves them all at their own defaults, which is the old pages as before.
         if "webui" not in values and overrides.get("webui") is None and webui_default_on(env):
             for field in REACT_SWITCHES:
                 values.setdefault(field, True)

@@ -59,8 +59,9 @@ def build_router() -> APIRouter:
         request: Request,
         node_id: str | None = Query(None, pattern=ID_PATTERN, description="only the sessions of this node"),
         include: str | None = Query(None, pattern="^archived$", description="archived: add the sessions of merged-away nodes"),
+        own: bool = Query(False, description="only the chats the owner writes in, not the agents' own"),
     ) -> RedactedJSONResponse:
-        found = await run_blocking(lambda: _store(request).sessions(node_id=node_id, include_archived=include == "archived"))
+        found = await run_blocking(lambda: _store(request).sessions(node_id=node_id, include_archived=include == "archived", own=own))
         return respond(request, found)
 
     @router.get("/chats/{sid}", summary="One chat session")

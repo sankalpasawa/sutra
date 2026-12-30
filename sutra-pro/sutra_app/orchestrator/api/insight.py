@@ -71,7 +71,7 @@ def build_router() -> APIRouter:
 
         def read() -> dict:
             found = TeamFind(services.db).search(q).model_dump(mode="json")
-            found["messages"] = ChatSearch(services.db).search(q, limit=MESSAGE_HITS) if words_of(q) else []
+            found["messages"] = ChatSearch(services.db).search(q, own=True, limit=MESSAGE_HITS) if words_of(q) else []
             return found
 
         return _json(request, await run_blocking(read))
