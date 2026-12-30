@@ -12,6 +12,8 @@ export interface Project {
   status: ProjectStatus
   /** The state as the server says it (`done`, `failed`, …). */
   state?: string
+  /** How many teams its plan gives work to. */
+  teams?: number
   /** Optional user section this project is filed under. */
   sectionId?: string
 }

@@ -31,9 +31,9 @@ export function rowOfPlan(p: Project): ProjectRow {
   return { id: p.id, name: p.name, state, word, to: projectRoute(p.id) }
 }
 
-/** The plans that have ended and still stand in the sidebar: the newest few. The rest are on the Work page, because a plan cannot be archived. */
+/** The plans that have ended and still stand in the sidebar: the newest few, and only those that several teams worked on. The rest are on the Work page, because a plan cannot be archived. */
 const ENDED = 5
 export function shownPlans(plans: ReadonlyArray<Project>): ProjectRow[] {
   let ended = 0
-  return plans.map(rowOfPlan).filter((r) => r.state === 'live' || r.state === 'ask' || (ended += 1) <= ENDED)
+  return plans.filter((p) => ['live', 'ask'].includes(rowOfPlan(p).state) || ((p.teams ?? 0) > 1 && (ended += 1) <= ENDED)).map(rowOfPlan)
 }

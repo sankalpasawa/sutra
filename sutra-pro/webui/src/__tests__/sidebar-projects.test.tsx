@@ -61,9 +61,15 @@ describe('the list', () => {
   })
 
   it('keeps every plan that works or waits, and only the five newest that ended', async () => {
-    const plan = (i: number, status: string) => ({ id: `prj_${String(i).padStart(12, '0')}`, title: `Plan ${i}`, status, paused: false })
+    const plan = (i: number, status: string) => ({ id: `prj_${String(i).padStart(12, '0')}`, title: `Plan ${i}`, status, paused: false, caps: { plan: [{ dept: 'p1' }, { dept: 'p2' }] } })
     await mount({ plans: [...Array.from({ length: 7 }, (_, i) => plan(i, 'done')), plan(7, 'running')] })
     expect(names(group('No section')).filter((n) => n.startsWith('Plan'))).toEqual(['Plan 0', 'Plan 1', 'Plan 2', 'Plan 3', 'Plan 4', 'Plan 7'])
+  })
+
+  it('leaves out a plan that ended without giving work to several teams: it has nothing to show, or its one team stands there', async () => {
+    const plan = (title: string, status: string, caps: object) => ({ id: `prj_${title.toLowerCase().padEnd(12, '0')}`, title, status, paused: false, caps })
+    await mount({ plans: [plan('Unplanned', 'stopped', {}), plan('Single', 'done', { plan: [{ dept: 'p1' }, { dept: 'p1' }, { dept: null }] }), plan('Fresh', 'planning', {})] })
+    expect(names(group('No section'))).toEqual(['Fresh', 'Hiring plan', 'Landing page'])
   })
 
   it('says that projects come here when there is none', async () => {

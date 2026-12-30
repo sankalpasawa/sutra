@@ -159,7 +159,7 @@ compacts the database (`VACUUM`) while holding the instance lock.
 They are pages of **Settings and logs**, at the foot of the sidebar (`#/settings?group=usage`, `#/logs`, `#/logs?tab=health`; the old `/console` address leads there):
 
 - **Usage and limits**: what this month's calls would cost at API prices, against your monthly limit, and where the month ends at this pace; a bar for each day (today, 7 days, this
-  month, all); where it went, by project, by agent, by model or by what the calls were for; calls, words read and written, and calls without a price; the steps that cost most and the
+  month, all); where it went, by project, by agent, by kind of work or by model; calls, words read and written, and calls without a price; the steps that cost most and the
   newest calls. Under a subscription the dollars are not a bill. Codex reports tokens; a dollar figure appears only when the policy file carries a rate card for the model. The limits stand
   below: the month's limit, and how much of your plan is kept for you.
 - **Work log**: every step of every agent, newest first, by project, result, day or word: what was to be done, by whom, the check that code ran on it, and which try it was. Press one to
@@ -168,7 +168,7 @@ They are pages of **Settings and logs**, at the foot of the sidebar (`#/settings
   2000 log lines, public settings, schema versions and folder sizes; no chat, prompt, site file, `.env` or `engine.json` value).
 
 The late judge (J2's check of a workflow after the first plan; it is on by default) is billed like any other call: what it cost is the rows "Planning workflows" and "Judging workflows" of
-"Where it went", by what the calls were for.
+"Where it went", by kind of work.
 
 The same data is served by `GET /api/ops/info`, `/api/ops/doctor`, `/api/ops/usage?period=` and `/api/ops/diagnostics` (the last needs the `X-Sutra-Token` header), and by the older `/api/usage/summary?by=dept|fn|provider|day|atom|session|purpose` (with `since=` for a window) and `/api/atoms/log`.
 

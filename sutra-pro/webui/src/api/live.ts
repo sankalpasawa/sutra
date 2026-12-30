@@ -16,6 +16,8 @@ interface ProjectOut {
   paused?: boolean
   budget_usd?: number | null
   created_at?: string
+  /** Its limits, and the plan once there is one: a step names the team that does it. */
+  caps?: { plan?: ReadonlyArray<{ dept?: string | null }> | null } | null
 }
 
 /** The backend's 8 project statuses → the sidebar's 3 status dots. */
@@ -58,6 +60,7 @@ export async function fetchProjects(): Promise<Project[]> {
     name: r.title?.trim() || 'Untitled project',
     status: mapStatus(r.status, Boolean(r.paused)),
     state: r.status,
+    teams: new Set((r.caps?.plan ?? []).flatMap((step) => step.dept || [])).size,
   }))
 }
 
