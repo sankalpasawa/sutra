@@ -71,6 +71,8 @@ export interface Line {
   /** What is different; empty when it is the same. */
   diff: string
 }
+/** An amount as the page writes it: a difference is taken from what the reader sees, else $8.49 and $6.67 are $1.83 apart. */
+const cents = (n: number | null): number | null => (n === null ? null : Math.round(n * 100) / 100)
 const more = (d: number): string => (d > 0 ? 'more' : 'less')
 const near = (d: number, a: number): boolean => Math.abs(d) < Math.max(0.5, a * 0.01)
 /** Every line that both runs have a number for: what is different first, what is the same last. */
@@ -82,7 +84,7 @@ export function linesOf(a: Side, b: Side): Line[] {
   const by = (d: number): string => `${Math.abs(d).toLocaleString('en-US')} ${d > 0 ? 'more' : 'fewer'}`
   const plain = (n: number): string => n.toLocaleString('en-US')
   put('Took', a.wall, b.wall, minutes, (d) => `${took(Math.abs(d))} ${more(d)}`, (d) => near(d, a.wall ?? 0))
-  put('Cost', a.usd, b.usd, usd, (d) => `${usd(Math.abs(d))} ${more(d)}`, (d) => Math.abs(d) < 0.005)
+  put('Cost', cents(a.usd), cents(b.usd), usd, (d) => `${usd(Math.abs(d))} ${more(d)}`, (d) => Math.abs(d) < 0.005)
   put('Workflows', a.workflows, b.workflows, plain, by)
   if (a.first && b.first) {
     const again = a.first.of - a.first.passed - (b.first.of - b.first.passed)
@@ -103,7 +105,8 @@ export function linesOf(a: Side, b: Side): Line[] {
 /** The first sentence of the comparison. */
 export function compareWords(a: Side, b: Side): string {
   const said: string[] = []
-  if (a.usd !== null && b.usd !== null) said.push(Math.abs(a.usd - b.usd) < 0.005 ? 'It cost the same' : `It cost ${usd(Math.abs(a.usd - b.usd))} ${more(a.usd - b.usd)}`)
+  const mine = cents(a.usd), other = cents(b.usd)
+  if (mine !== null && other !== null) said.push(Math.abs(mine - other) < 0.005 ? 'It cost the same' : `It cost ${usd(Math.abs(mine - other))} ${more(mine - other)}`)
   if (a.wall !== null && b.wall !== null) {
     const d = a.wall - b.wall
     const words = near(d, a.wall) ? 'took as long' : `took ${took(Math.abs(d))} ${d > 0 ? 'longer' : 'less'}`

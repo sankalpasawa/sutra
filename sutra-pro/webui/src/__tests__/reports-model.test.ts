@@ -130,6 +130,10 @@ describe('two runs', () => {
   it('puts what is different first, and leaves out a line that one of them has no number for', () => {
     const [a, b] = [sideOf(readRun(NOW)), sideOf(readRun(BEFORE))]
     expect(compareWords(a, b)).toBe('It cost $0.35 more and took as long.')
+    // the difference of what the reader sees: 8.4851 and 6.6699 are 1.8152 apart and written as $8.49 and $6.67
+    const [x, y] = [{ ...a, usd: 8.4851 }, { ...b, usd: 6.6699 }]
+    expect(compareWords(x, y)).toContain('It cost $1.82 more')
+    expect(linesOf(x, y).find((l) => l.name === 'Cost')).toMatchObject({ mine: '$8.49', other: '$6.67', diff: '$1.82 more' })
     const lines = linesOf(a, b)
     expect(lines.filter((l) => l.diff).map((l) => l.name)).toEqual(LINES)
     expect(linesOf({ ...a, tests: null }, b).map((l) => l.name)).not.toContain('Tests')
