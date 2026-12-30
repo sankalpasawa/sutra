@@ -103,12 +103,16 @@ The design shows a little more than the record and the routes of the server hold
 | New project | How many files stand in the folder of a project that waits | No answer counts them |
 | A project of several teams | Pause for one team; which builder asks for a permission; which file went from team to team; what an estimate said | No route; the record names the team only |
 | Chats | "Begin a new chat" and "Earlier chats" of the company; "Open your notes" | The company has one chat, and nothing makes a note of a chat |
-| Attention, Work | Which builder waits, what an answer lets go on, how many points are open | The question names its team only |
+| Attention | Which builder waits, what an answer lets go on | The question names its team only |
+| Work | A word about what should be different with "Go on" | The route that continues a stopped run takes no words: "Start it new" is the place for a changed request |
+| Recipes | The starts of a recipe under a name it had before D896 | A version kept no name until then |
 | Raw chat | The calls of the company's chat | They belong to no run |
 | Agent Org | Which team another one waits for; a move between sections or an archived team in "Changes" | The chart does not log them |
 | Run report | The time lost to a spent budget or a sign-out; why a workflow was given up; why a call was cut off | Not recorded |
 | Find | A workflow of a run, "21 of 50 built" | The search answers with saved workflows and the state alone |
-| Library | Copy a template to a team, take out a template or a result, pass on a skill, compare with and without a skill | No route |
+| Library | Copy a template to a team, take out a template or a result, change a skill or pass it on, compare with and without a skill, start its test | No route |
+| Library, "Pass on" | "Say what it is good for", "Clean it and pass it on" | The check only finds; nothing writes the template again |
+| Library | What each file of a result is for ("the report"); the steps and the inputs of a template that a run made | The record holds the files and the rules alone |
 | Settings, Models | "Make first" for a model that is off, sign out | No route |
 | Settings, Recurring | A budget for one time | A recurring task keeps its words and its rhythm alone; a run of it takes the budget of its team |
 | Settings, Working folder | How many files each folder holds and their size, "Open the folder" | Nothing counts them; the desktop app opens files only, so the path can be copied |
