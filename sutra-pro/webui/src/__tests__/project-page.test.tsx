@@ -65,6 +65,19 @@ describe('the page', () => {
     expect(within(inside).getByRole('button', { name: /W1 Frame/ })).toBeInTheDocument()
     expect(within(inside).queryByRole('button', { name: /Voice/ })).toBeNull()
   })
+  it('the paper beside the circles is the Charter of one team, and with several it leads to the list of all of them', async () => {
+    const map = (id: 'words' | 'pages'): object => ({ ...(teamRoutes(TEAM[id])[`GET /api/map?dept=${id}`] as object), nodes: [{ id: 'work:charter', kind: 'work', label: 'Charter', file: 'goal.json' }] })
+    const listed = (id: string): object => ({ deliverables: [], records: [{ name: 'goal.json', label: 'Charter', form: 'doc', file: 'goal.json', type: '' }], id })
+    await openProject('', { 'GET /api/map?dept=words': map('words') })
+    expect(await screen.findByRole('button', { name: 'The Charter: the plan every workflow reads' })).toBeInTheDocument()
+    cleanup()
+    closeProject()
+    await openProject('', { 'GET /api/map?dept=words': map('words'), 'GET /api/map?dept=pages': map('pages'), 'GET /api/artifacts?dept=words': listed('words'), 'GET /api/artifacts?dept=pages': listed('pages'), 'GET /api/artifact?name=goal.json&dept=words': text('{"statement":"Say it plainly."}') })
+    fireEvent.click(await screen.findByRole('button', { name: 'The Charters: the plan of each team, which its workflows read' }))
+    expect(where()).toContain('tab=files')
+    const papers = await screen.findByRole('button', { name: /^Plan papers/, expanded: true })
+    expect(papers).toHaveTextContent('2')
+  })
   it('offers Page only when a team made one', async () => {
     await openProject()
     await headline()
@@ -160,6 +173,15 @@ describe('the plan', () => {
     await openProject(`tab=plan&at=${LAUNCH}`)
     expect(await screen.findByText('It has not begun')).toBeInTheDocument()
     expect(screen.getByText('Waits for Pages.')).toBeInTheDocument()
+  })
+  it('its part ends with a dot-dot-dot when the server cut it, and stays as it is when it is whole', async () => {
+    const s = (title: string): object => withNodes(projectSnapshot(), { [WORDS]: { title } })
+    await openProject(`tab=plan&at=${WORDS}`, { [READ]: s('Build a one-page site for the launch notes. Keep it to') })
+    expect(await screen.findByText('Build a one-page site for the launch notes. Keep it to…')).toBeInTheDocument()
+    cleanup()
+    closeProject()
+    await openProject(`tab=plan&at=${WORDS}`, { [READ]: s('Write the words of the page') })
+    expect(await screen.findByText('Write the words of the page')).toBeInTheDocument()
   })
   it('how a team was judged: the plan against its bar, and each workflow', async () => {
     await openProject(`tab=plan&at=${WORDS}`, {

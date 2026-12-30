@@ -24,7 +24,7 @@ import { Coming, NotRead, Part } from '../team/side/parts'
 import { useRead } from '../team/side/useRead'
 import { capital, dollars, several, stampOf } from '../team/side/words'
 import { OfTeam, useProject } from './ProjectContext'
-import { sentence, stopWords } from './projectText'
+import { clean, sentence, stopWords } from './projectText'
 
 /** One team's part of the plan: how it stands and what it took, its workflows as on its own page, and how the work was judged. */
 export function TeamPlan({ step }: { step: string }): ReactElement {
@@ -61,6 +61,8 @@ export function TeamPlan({ step }: { step: string }): ReactElement {
 
 function Facts({ node }: { node: ProjectNode }): ReactElement {
   const { snapshot, names } = useProject()
+  // the server cuts a title without a sign that it did
+  const cut = clean(snapshot.request).startsWith(`${node.title} `)
   const why = sentence(stopWords(node.failure_reason, snapshot.project))
   return (
     <div className="pj-facts">
@@ -68,7 +70,7 @@ function Facts({ node }: { node: ProjectNode }): ReactElement {
       <KeyValue
         width={104}
         rows={[
-          !!node.title && node.title !== names.get(node.id) && ['Its part', node.title],
+          !!node.title && node.title !== names.get(node.id) && ['Its part', cut ? `${node.title}…` : node.title],
           (node.attempt ?? 1) > 1 && ['Tries', `This is try ${node.attempt}.`],
           !!node.calls && ['It took', [several(node.calls, 'call'), node.minutes ? howLong(node.minutes * 60) : '', typeof node.usd === 'number' ? `${dollars(node.usd)}${node.unpriced ? ' or more' : ''}` : 'no price yet'].filter(Boolean).join(', ')],
         ]}

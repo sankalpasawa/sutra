@@ -114,6 +114,16 @@ describe('the menu', () => {
     await waitFor(() => expect(where()).toBe('/recipes'))
     expect(writes(h)).toEqual([`POST ${P}/save-as-recipe {}`])
   })
+  it('the report and the folder are those of the team that you choose', async () => {
+    const h = await openProject('', { 'GET /api/departments/words/runs': [{ run_id: 'j2-words', task_id: 'tsk_000000000002', status: 'done' }], 'POST /api/artifact/folder?dept=words': { ok: true } })
+    fireEvent.click(within(await menu()).getByRole('menuitem', { name: /Open the folder/ }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Words' }))
+    await waitFor(() => expect(writes(h).filter((w) => w.includes('folder') && w.includes('words'))).toHaveLength(1))
+    fireEvent.click(within(await menu()).getByRole('menuitem', { name: /Run report/ }))
+    expect(screen.queryByRole('menuitem', { name: 'Launch' })).toBeNull()
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Words' }))
+    await waitFor(() => expect(where()).toBe('/settings/diagnostics?run=tsk_000000000002'))
+  })
   it('the path of a team’s folder is copied', async () => {
     const written = vi.fn(async () => undefined)
     vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { writeText: written } }))
@@ -141,6 +151,17 @@ describe('start over', () => {
     const sent = h.calls().find((c) => c.method === 'POST')
     expect(sent?.url).toBe('/api/projects')
     expect(sent?.body).toEqual({ client_id: expect.stringMatching(/^[0-9a-f]{24}$/), text: 'Build it again, shorter.', usd_budget: 20, failure_policy: 'stop_branch', decide_for_me: false })
+  })
+  it('sends the files of the request again, without the one you took out, and names the one that is gone', async () => {
+    const kept = (id: string, name: string): { id: string; name: string; kept: boolean } => ({ id, name, kept: true })
+    const h = await openProject('', { [`GET ${P}`]: projectSnapshot({ status: 'stopped' }, { request_files: [kept('a', 'plan.md'), kept('b', 'prices.csv'), { id: 'c', name: 'old.pdf', kept: false }] }), ...READY, 'POST /api/projects': { ok: true } })
+    const ask = await open()
+    expect(within(within(ask).getByRole('list', { name: 'Files that go with it' })).getAllByRole('listitem').map((n) => n.textContent)).toEqual(['plan.md', 'prices.csv'])
+    expect(ask).toHaveTextContent('old.pdf came with it too, but is not kept any more and does not go along.')
+    fireEvent.click(within(ask).getByRole('button', { name: 'Remove prices.csv' }))
+    fireEvent.click(within(ask).getByRole('button', { name: 'Start over' }))
+    await dialog('It is being planned')
+    expect(h.calls().find((c) => c.method === 'POST')?.body).toMatchObject({ files: [{ id: 'a', name: 'plan.md' }] })
   })
   it('without words nothing is sent, and a second press after a fault sends the same request, not a second one', async () => {
     let n = 0
