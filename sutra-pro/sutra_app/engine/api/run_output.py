@@ -32,6 +32,8 @@ from fastapi.responses import Response
 import base64
 import html
 
+from sutra_app import oslayer
+
 from .. import doc_reader, runout
 from .commands import read_json_body
 from .ctx import build_ctx, first_values
@@ -48,7 +50,13 @@ NO_SCRIPT_CSP = "sandbox; default-src 'none'; img-src data:; style-src 'unsafe-i
 
 
 def launch(argv) -> None:
-    """Run the command `runout.target` gave (macOS `open`); it returns once the file or folder was handed over."""
+    """Run the command `runout.target` gave (macOS `open`, Windows `explorer.exe`); it returns once the file or folder was handed over.
+    The Explorer's exit code says nothing (it is 1 when the window opened), so only a start that fails is an error there. The path is
+    always quoted for it, because it ends an unquoted one at a comma."""
+    if oslayer.IS_WINDOWS:
+        subprocess.Popen(f'{subprocess.list2cmdline(argv[:-1])} "{argv[-1]}"', stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, **oslayer.hidden_window_kwargs())
+        return
     subprocess.run(argv, check=True, capture_output=True, timeout=LAUNCH_TIMEOUT_S)
 
 

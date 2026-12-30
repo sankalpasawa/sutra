@@ -42,6 +42,7 @@ import codecs
 import fnmatch
 import hashlib
 import json
+import ntpath
 import os
 import re
 import stat
@@ -454,6 +455,20 @@ def row_of(run_dir, rid):
     return next((r for r in reversed(rows) if isinstance(r, dict) and r.get("type") in ROW_TYPES and r.get("id") == rid), None)
 
 
+SYSTEMS = ("darwin", "win32")      # where a file or folder can be handed to the computer
+NOT_HERE = "This button works on a Mac and on Windows only."
+
+
+def _hand_over(path, platform, mark=False):
+    """The command that opens `path` as a double click on it does: a file in its own program, a folder in the Finder or the
+    Explorer. With `mark` the folder that holds `path` opens, and `path` is marked in it. The Explorer is named by its full
+    path, so no program of the same name in the current folder is started."""
+    if platform == "darwin":
+        return ["open", "-R", path] if mark else ["open", path]
+    explorer = ntpath.join(os.environ.get("SystemRoot") or "C:\\Windows", "explorer.exe")
+    return [explorer, "/select,", path] if mark else [explorer, path]
+
+
 def target(run_dir, rid, action, platform=None):
     """The command for "open" (the result file, with the computer's own program) or "folder" (the result shown in its
     folder, or the folder itself when there is no result). The folder and the result come from the receipt row only,
@@ -463,8 +478,8 @@ def target(run_dir, rid, action, platform=None):
     row = row_of(run_dir, rid)
     if row is None:
         raise Refused("This real run is not on record.")
-    if platform != "darwin":
-        raise Refused("This button works on a Mac only, for now.")
+    if platform not in SYSTEMS:
+        raise Refused(NOT_HERE)
     folder = str(row.get("folder") or "")
     if not (os.path.isabs(folder) and os.path.isdir(folder)):
         raise Refused("The folder this run wrote to is not there any more.")
@@ -475,7 +490,7 @@ def target(run_dir, rid, action, platform=None):
             raise Refused("The result file is not in its folder any more.")
         path = None      # Show in folder still shows the folder
     if action == "folder":
-        return ["open", "-R", path] if path else ["open", folder]
+        return _hand_over(path or folder, platform, mark=path is not None)
     if action != "open":
         raise Refused("Not a known action.")
     if path is None:
@@ -487,16 +502,17 @@ def file_command(path, action, platform=None):
     """The command that opens the file at `path` with the computer's own program ("open") or shows it in its folder
     ("folder"). `path` is a real path the CALLER already found to be inside the folder it may show (a real run's result:
     `target`; a file of a run's artifact: views.served_inside, D500); this is the one place that decides what may be
-    opened. Refused, with plain words: not a Mac, the file is gone, and for "open" a folder, a file that may be executed
-    or a kind of file not in open_extensions."""
-    if (platform or sys.platform) != "darwin":
-        raise Refused("This button works on a Mac only, for now.")
+    opened. Refused, with plain words: neither a Mac nor Windows, the file is gone, and for "open" a folder, a file that
+    may be executed or a kind of file not in open_extensions."""
+    platform = platform or sys.platform
+    if platform not in SYSTEMS:
+        raise Refused(NOT_HERE)
     if action not in ("open", "folder"):
         raise Refused("Not a known action.")
     if not (isinstance(path, str) and os.path.isabs(path) and os.path.exists(path)):
         raise Refused("The file is not there any more.")
     if action == "folder":
-        return ["open", "-R", path]
+        return _hand_over(path, platform, mark=True)
     mode = os.stat(path).st_mode
     if not stat.S_ISREG(mode):
         raise Refused("Only a file can be opened, not a folder.")
@@ -504,7 +520,7 @@ def file_command(path, action, platform=None):
         raise Refused("This file can be run as a program, so it is not opened from here. Use Show in folder.")
     if os.path.splitext(path)[1].lower() not in config()["open_extensions"]:
         raise Refused("This kind of file is not opened from here. Use Show in folder.")
-    return ["open", path]
+    return _hand_over(path, platform)
 
 
 def text_of(stream):

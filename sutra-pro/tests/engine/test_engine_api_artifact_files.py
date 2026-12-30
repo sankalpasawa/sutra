@@ -100,7 +100,7 @@ def test_open_keeps_the_allow_list_and_show_in_folder_still_works(api):
     assert launched == [["open", "-R", os.path.join(real, "prog", "go.command")]]
 
 
-def test_only_a_run_of_the_asking_team_and_only_on_a_mac(api, monkeypatch):
+def test_only_a_run_of_the_asking_team_and_only_on_a_mac_or_windows(api, monkeypatch):
     svc, client, launched, ref, _ = api
     svc.add_department("sales")
     head = {"X-Sutra-Token": svc.token}
@@ -111,7 +111,7 @@ def test_only_a_run_of_the_asking_team_and_only_on_a_mac(api, monkeypatch):
     assert client.post("/api/artifact/open?dept=web", content=b"[1]", headers=head).status_code == 400
     monkeypatch.setattr(runout.sys, "platform", "linux")
     got = post(client, svc, "open", name="prog/notes.md", run=ref.run_id)
-    assert got.status_code == 409 and got.json()["error"] == "This button works on a Mac only, for now."
+    assert got.status_code == 409 and got.json()["error"] == "This button works on a Mac and on Windows only."
     assert launched == []
 
 

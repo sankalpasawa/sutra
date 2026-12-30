@@ -303,11 +303,30 @@ def test_open_refuses_a_folder_and_a_path_outside_the_folder(tmp_path):
         runout.target(run_dir, "rr-W-1-3", "open", "darwin")
 
 
+def test_on_windows_the_explorer_shows_and_opens_with_the_same_checks(tmp_path, monkeypatch):
+    monkeypatch.setenv("SystemRoot", "C:\\Windows")
+    explorer = "C:\\Windows\\explorer.exe"
+    run_dir, folder = _target(tmp_path, "notes.md")
+    note = os.path.join(folder, "notes.md")
+    assert runout.target(run_dir, "rr-W-1-1", "folder", "win32") == [explorer, "/select,", note]
+    assert runout.target(run_dir, "rr-W-1-1", "open", "win32") == [explorer, note]
+    (tmp_path / "outside.md").write_text("x", encoding="utf-8")
+    _row(run_dir, folder, "../outside.md", "rr-W-1-2")
+    assert runout.target(run_dir, "rr-W-1-2", "folder", "win32") == [explorer, folder], "a result outside the folder: only the folder is shown"
+    with pytest.raises(runout.Refused, match="not in its folder"):
+        runout.target(run_dir, "rr-W-1-2", "open", "win32")
+    for name in ("go.bat", "tool.exe", "page.html", "link.lnk"):
+        with open(os.path.join(folder, name), "w", encoding="utf-8") as f:
+            f.write("made up")
+        with pytest.raises(runout.Refused, match="kind of file|run as a program"):
+            runout.file_command(os.path.join(folder, name), "open", "win32")
+
+
 def test_open_refuses_an_unknown_run_a_missing_folder_and_another_computer(tmp_path):
     run_dir, folder = _target(tmp_path, "notes.md")
     with pytest.raises(runout.Refused, match="not on record"):
         runout.target(run_dir, "rr-W-9-1", "open", "darwin")
-    with pytest.raises(runout.Refused, match="Mac only"):
+    with pytest.raises(runout.Refused, match="Mac and on Windows only"):
         runout.target(run_dir, "rr-W-1-1", "open", "linux")
     _row(run_dir, os.path.join(folder, "nowhere"), "notes.md", "rr-W-1-2")
     with pytest.raises(runout.Refused, match="not there any more"):

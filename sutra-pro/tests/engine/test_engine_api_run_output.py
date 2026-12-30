@@ -178,6 +178,23 @@ def test_a_command_that_fails_is_a_plain_refusal(api, monkeypatch):
     assert got.status_code == 409 and got.json() == {"ok": False, "error": "The computer could not open it."}
 
 
+def test_the_explorer_gets_the_path_in_quotes_and_its_exit_code_is_no_error(monkeypatch):
+    """Nothing is really started: the call that would start it is stood in for."""
+    started = []
+
+    class Started:
+        returncode = 1
+
+        def __init__(self, line, **how):
+            started.append((line, how))
+    monkeypatch.setattr(run_output.subprocess, "Popen", Started)
+    monkeypatch.setattr(run_output.oslayer, "IS_WINDOWS", True)
+    run_output.launch(["C:\\Windows\\explorer.exe", "/select,", "C:\\made up, too\\a.md"])
+    run_output.launch(["C:\\Windows\\explorer.exe", "C:\\made,up"])
+    assert [line for line, _ in started] == ['C:\\Windows\\explorer.exe /select, "C:\\made up, too\\a.md"', 'C:\\Windows\\explorer.exe "C:\\made,up"']
+    assert all(how["creationflags"] & 0x08000000 for _, how in started), "no window of a console"
+
+
 # ---- the copied result as a page for a frame ----------------------------------------------------------------------------------
 def test_a_markdown_result_is_shown_in_the_document_reader(api):
     svc, client, _, make = api
