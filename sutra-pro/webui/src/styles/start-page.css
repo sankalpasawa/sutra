@@ -66,6 +66,8 @@ ul.nw-list.k-cd { margin: 0; padding: 6px 0; }
 
 @media (max-width: 640px) {
   .st-in { padding-inline: 16px; }
+  /* no room for two: the company chat has all of it */
+  .k-screen:has(> .st) > .chat.col { position: absolute; inset: 0; z-index: 10; width: auto; border-left: 0; background: var(--bg); }
   .nw.held { padding-top: 32px; }
 }
 @media (prefers-reduced-motion: reduce) {
