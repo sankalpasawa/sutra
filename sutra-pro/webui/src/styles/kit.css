@@ -66,7 +66,7 @@
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; flex: none; height: var(--control-h); padding: 0 var(--control-pad-x); border: 1px solid var(--border2); border-radius: var(--radius-sm); background: transparent; color: var(--fg); font-family: inherit; font-size: 14px; font-weight: 500; line-height: 1; white-space: nowrap; }
 .btn:hover:not(:disabled, [aria-disabled='true']) { background: var(--sel); color: var(--fg); }
 .btn.primary { background: var(--primary); border-color: transparent; color: var(--primary-fg); }
-.btn.primary:hover:not(:disabled, [aria-disabled='true']) { background: var(--primary); color: var(--primary-fg); filter: brightness(0.9); }
+.btn.primary:hover:not(:disabled, [aria-disabled='true']) { background: var(--primary-hover); color: var(--primary-fg); }
 .btn.ghost { border-color: transparent; color: var(--fg2); }
 .btn.ghost:hover:not(:disabled, [aria-disabled='true']) { background: var(--faint); }
 .btn.bad { color: var(--bad); }

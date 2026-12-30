@@ -29,6 +29,8 @@ export interface FoundOut {
 export interface FindTeam {
   /** The team the row belongs to; its page is /team/<teamId> (a plan id would open /project/<id>). */
   teamId: string
+  /** The team itself or the part of it that was found: several rows can be of one team. */
+  nodeId: string
   /** The team's address, "Bakery site › Menu", else its name (team_find.py:42). */
   label: string
   /** Plain words: "matched on purpose, the snippet". */
@@ -108,6 +110,7 @@ export function mapFindResult(raw: unknown): FindResult {
     const teamId = line(row.team_id)
     return {
       teamId,
+      nodeId: line(row.node_id) || teamId,
       label: line(row.address) || line(row.team_name) || teamId,
       why: whyWords(row as unknown as FoundOut),
       route: isTeamId(teamId) || isPlanId(teamId) ? routeOfRef({ projectId: teamId, deptId: teamId }) : null,

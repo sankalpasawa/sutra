@@ -118,7 +118,7 @@ describe('the box', () => {
     expect(list()).toEqual(['prices.csv3 B', 'plan.xlsxsave it as CSV or PDF', 'empty.mdempty', 'logo.svg6 B'])
     expect(screen.getByRole('alert')).toHaveTextContent('The 2 files in red are not taken along. The team can read images, PDFs, Word and text files.')
     fireEvent.click(screen.getByRole('button', { name: 'Take plan.xlsx out' }))
-    expect(screen.getByRole('alert')).toHaveTextContent('The file in red is not taken along.')
+    expect(screen.getByRole('alert').textContent).toBe('The file in red is not taken along.') // its kind is not the reason
     fireEvent.click(screen.getByRole('button', { name: 'Take empty.md out' }))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(list()).toHaveLength(2)
@@ -329,6 +329,16 @@ describe('which project', () => {
     fireEvent.keyDown(menu, { key: 'Escape' })
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
     expect(chip).toHaveFocus()
+  })
+
+  it('counts a project of several teams, and opens its own page for what you want of it', async () => {
+    await open({ 'GET /api/departments': Array.from({ length: 6 }, (_, i) => dept(`q${i}`, `Shop ${i}`)), 'GET /api/projects': [{ id: 'prj_0a1b2c3d4e5f', title: 'Website refresh', status: 'running', paused: false }] })
+    fireEvent.click(await screen.findByRole('button', { name: 'New project' }))
+    const menu = screen.getByRole('menu', { name: 'Which project' })
+    expect(await within(menu).findByRole('menuitem', { name: 'All 7 projects' })).toBeInTheDocument()
+    fireEvent.change(within(menu).getByRole('searchbox', { name: 'Find a project' }), { target: { value: 'website' } })
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /Website refresh.*several teams/ }))
+    expect(here()).toBe('/project/prj_0a1b2c3d4e5f')
   })
 
   it('shows those opened lately first, and opens the form for a name or a folder with the words so far', async () => {

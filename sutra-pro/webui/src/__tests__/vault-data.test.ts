@@ -82,10 +82,10 @@ describe('every link', () => {
 })
 
 describe('the search', () => {
-  const doc = (filing: unknown, snippet = 'until 24 hours before') => ({ path: 'a.md', title: 'Refund rules', label: 'Refund rules', kind: 'artifact', filing, snippet })
+  const doc = (filing: unknown, snippet = 'until 24 hours before') => ({ path: 'a.md', title: 'Refund rules', label: 'Refund rules', kind: 'artifact', filing, snippet, mtime: 1778562780 })
   it('asks for one page and says how many there are in all', async () => {
     serve({ 'GET /api/vault/search?q=24%20hours&offset=20&limit=20': { documents: [doc({ department: 'Studio booking', run: 'r' })], counts: { documents: 45 } } })
-    expect(await fetchVaultSearch('24 hours', 20, 20)).toEqual({ total: 45, hits: [{ id: 'a.md', title: 'Refund rules', where: 'Studio booking', snippet: 'until 24 hours before', kind: 'artifact' }] })
+    expect(await fetchVaultSearch('24 hours', 20, 20)).toEqual({ total: 45, hits: [{ id: 'a.md', title: 'Refund rules', where: 'Studio booking', snippet: 'until 24 hours before', kind: 'artifact', at: 1778562780 }] })
   })
   it('never prints an object as text, and a line that is only the title is not said twice', async () => {
     serve({ 'GET /api/vault/search?q=x&offset=0&limit=20': { documents: [doc({ department: { ref: 'studio', name: 'Studio booking' }, run: { id: 'r' } }, 'Refund rules'), doc({ department: {} })] } })

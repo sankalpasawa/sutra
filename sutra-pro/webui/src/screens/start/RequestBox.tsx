@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { CSSProperties, ReactElement, ReactNode } from 'react'
 import { IconButton } from '../../components/ui/Button'
 import { Icon } from '../../components/ui/Icon'
-import { BRIEF_CHARS, fileSize } from '../../api/newProject'
+import { BRIEF_CHARS, checkFileType, fileSize } from '../../api/newProject'
 import type { RequestFiles } from './useRequestFiles'
 
 const size = (bytes: number): string => fileSize(bytes).replace('.0 ', ' ')
@@ -59,8 +59,9 @@ export function RequestBox({
     if (was.current && !busy && (document.activeElement === document.body || document.activeElement === null)) area.current?.focus({ preventScroll: true })
     was.current = busy
   }, [busy])
-  const refused = files.list.filter((f) => f.problem).length
-  const said = error || (refused > 0 && `${refused === 1 ? 'The file in red is' : `The ${refused} files in red are`} not taken along. The team can read images, PDFs, Word and text files.`)
+  const refused = files.list.filter((f) => f.problem)
+  const kinds = refused.some((f) => checkFileType(f.file.name)) ? ' The team can read images, PDFs, Word and text files.' : ''
+  const said = error || (refused.length > 0 && `${refused.length === 1 ? 'The file in red is' : `The ${refused.length} files in red are`} not taken along.${kinds}`)
   const ready = text.trim() !== '' && !busy && !held
 
   return (

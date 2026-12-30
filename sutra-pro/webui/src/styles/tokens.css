@@ -35,6 +35,7 @@
 
   /* the one blue */
   --primary: #1b4ed8;
+  --primary-hover: color-mix(in srgb, var(--primary) 90%, #000000);
   --primary-fg: #ffffff;
   --link: #1b4ed8;
 

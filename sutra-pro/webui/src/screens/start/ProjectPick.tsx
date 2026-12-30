@@ -10,6 +10,7 @@ import { FindBox } from '../../components/ui/controls'
 import { teamState } from '../../components/shell/teamState'
 import { findWords, nameMatches } from '../../api/sections'
 import type { TeamRow } from '../../api/orgTeams'
+import type { ProjectRow } from '../../components/shell/projectRows'
 import { RECENT_KEY, readIds } from '../../lib/recent'
 
 /** How many projects stand under "Lately", and how many a search shows. */
@@ -24,8 +25,8 @@ function walk(e: KeyboardEvent<HTMLDivElement>): void {
   all[(all.indexOf(document.activeElement as HTMLElement) + (e.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus()
 }
 
-/** Which project a request is for: a new one that is named from it, or one of the owner's. */
-export function ProjectPick({ teams, pick, onPick, onName }: { teams: ReadonlyArray<TeamRow>; pick: string; onPick: (id: string) => void; onName: () => void }): ReactElement {
+/** Which project a request is for: a new one that is named from it, or one of the owner's. One of several teams (`plans`) has a chat of its own: it opens. */
+export function ProjectPick({ teams, plans = [], pick, onPick, onName }: { teams: ReadonlyArray<TeamRow>; plans?: ReadonlyArray<ProjectRow>; pick: string; onPick: (id: string) => void; onName: () => void }): ReactElement {
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const words = findWords(query)
@@ -36,6 +37,8 @@ export function ProjectPick({ teams, pick, onPick, onName }: { teams: ReadonlyAr
   }, [teams])
   const found = words.length ? teams.filter((t) => nameMatches(t.name, words)) : lately
   const shown = found.slice(0, FOUND)
+  const several = words.length ? plans.filter((p) => nameMatches(p.name, words)) : []
+  const count = teams.length + plans.length
   const name = teams.find((t) => t.id === pick)?.name ?? 'New project'
 
   const act = (icon: IconName, label: string, sub: string, on: boolean | undefined, go: () => void): ReactElement => (
@@ -67,7 +70,7 @@ export function ProjectPick({ teams, pick, onPick, onName }: { teams: ReadonlyAr
                 {shown.length > 0 && <hr />}
               </>
             )}
-            {shown.length > 0 && <div className="k-grp">{words.length ? 'Your projects' : 'Lately'}</div>}
+            {shown.length + several.length > 0 && <div className="k-grp">{words.length ? 'Your projects' : 'Lately'}</div>}
             {shown.map((t) => (
               <button key={t.id} type="button" role="menuitemradio" aria-checked={t.id === pick} className={`k-mi${t.id === pick ? ' on' : ''}`} onClick={() => take(t.id)}>
                 <Mark state={teamState(t)} size={14} label={t.word} />
@@ -75,12 +78,21 @@ export function ProjectPick({ teams, pick, onPick, onName }: { teams: ReadonlyAr
                 {t.id === pick && <Icon name="check" size={16} />}
               </button>
             ))}
-            {words.length > 0 && shown.length === 0 && <p className="sb-note">No project has this in its name.</p>}
+            {several.map((p) => (
+              <button key={p.id} type="button" role="menuitem" className="k-mi" onClick={() => navigate(p.to)}>
+                <Mark state={p.state} size={14} label={p.word} />
+                <span className="k-gr">
+                  {p.name}
+                  <small>It has several teams: say it in the chat on its page.</small>
+                </span>
+              </button>
+            ))}
+            {words.length > 0 && shown.length + several.length === 0 && <p className="sb-note">No project has this in its name.</p>}
             {found.length > shown.length && <p className="sb-note">{found.length - shown.length} more: type one more word.</p>}
-            {teams.length > shown.length && words.length === 0 && (
+            {count > shown.length && words.length === 0 && (
               <>
                 <hr />
-                {act('work', `All ${teams.length} projects`, '', undefined, () => navigate('/work'))}
+                {act('work', `All ${count} projects`, '', undefined, () => navigate('/work'))}
               </>
             )}
           </div>

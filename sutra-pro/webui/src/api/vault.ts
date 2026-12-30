@@ -171,6 +171,8 @@ export interface VaultHit {
   /** The line that has the words; '' when they are in its name. */
   snippet: string
   kind: string
+  /** When it was last written, in seconds; null when it is not known. */
+  at: number | null
 }
 export interface VaultSearchPage {
   /** How many notes have the words, not only those of this page. */
@@ -186,7 +188,7 @@ export async function fetchVaultSearch(q: string, offset: number, limit: number)
   const hits = list(d, 'documents').flatMap((r): VaultHit[] => {
     const id = text(r.path), filing: Raw = isRaw(r.filing) ? r.filing : {}, snippet = text(r.snippet)
     if (!id) return []
-    return [{ id, title: noteName(r.label ?? r.title, id, r.type_label), where: filed(filing.department, 'ref', 'name')?.name ?? '', snippet: snippet === text(r.title) ? '' : snippet, kind: text(r.kind) }]
+    return [{ id, title: noteName(r.label ?? r.title, id, r.type_label), where: filed(filing.department, 'ref', 'name')?.name ?? '', snippet: snippet === text(r.title) ? '' : snippet, kind: text(r.kind), at: typeof r.mtime === 'number' ? r.mtime : null }]
   })
   return { total: typeof counts.documents === 'number' ? counts.documents : offset + hits.length, hits }
 }

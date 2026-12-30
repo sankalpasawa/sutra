@@ -202,6 +202,30 @@ describe('a search', () => {
     expect(screen.getByRole('option', { name: /Keep a safe copy/ })).toHaveTextContent('Settings, About')
   })
 
+  it('walks every part of a project that was found, each a line of its own', async () => {
+    const part = (node: string, address: string): Record<string, unknown> => ({ team_id: 'shop', team_name: 'Shop', node_id: node, address, matched_on: ['purpose'] })
+    const box = open({ ...found('sell'), 'GET /api/find?q=sell': { teams: [part('shop', 'Shop'), part('shop.menu', 'Shop › Menu'), part('shop.prices', 'Shop › Prices')], messages: [] } })
+    type(box, 'sell')
+    await waitFor(() => expect(lines('Projects')).toEqual(['Shop', 'Shop › Menu', 'Shop › Prices']))
+    fireEvent.keyDown(box, { key: 'ArrowDown' })
+    expect(chosen()).toContain('Shop › Menu')
+    fireEvent.keyDown(box, { key: 'ArrowDown' })
+    expect(chosen()).toContain('Shop › Prices')
+    fireEvent.keyDown(box, { key: 'ArrowDown' })
+    expect(chosen()).toContain('Page flow')
+  })
+
+  it('says of a note where it is and when it was written', async () => {
+    type(open({ ...found('page'), 'GET /api/vault/search?q=page&offset=0&limit=6': { documents: [{ path: 'shop/r1/page.md', label: 'Page plan', kind: 'artifact', filing: { department: 'Shop', run: 'First' }, mtime: Date.now() / 1000 }, { path: 'notes/page.md', label: 'Page words', kind: 'note', mtime: null }], counts: { documents: 2 } } }), 'page')
+    expect(await screen.findByRole('option', { name: /Page plan/ })).toHaveTextContent('Page planShop, today')
+    expect(screen.getByRole('option', { name: /Page words/ })).toHaveTextContent('Page wordsVault, the whole company')
+  })
+
+  it('does not say that nothing was found when it could look nowhere', async () => {
+    type(open({ ...BASE, 'GET /api/find?q=zebra': errorEnvelope(500, 'internal', 'x'), 'GET /api/vault/search?q=zebra&offset=0&limit=6': errorEnvelope(500, 'internal', 'x') }), 'zebra')
+    await waitFor(() => expect(foot()).toBe('It could not look in the company and its chats, nor in notes and files.'))
+  })
+
   it('says where it could not look, and still shows the rest', async () => {
     type(open(found('page', { 'GET /api/find?q=page': () => errorEnvelope(500, 'internal', 'down') })), 'page')
     await waitFor(() => expect(foot()).toBe('3 found. It could not look in the company and its chats.'))

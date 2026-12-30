@@ -49,7 +49,7 @@ const LINES: ReadonlyArray<Hit> = settingsNav.flatMap((g) =>
 /** A note or a file of the Vault. A saved workflow is one too, and stands in its own group. */
 const note = (h: VaultHit): Hit => {
   const file = h.kind === 'artifact' || h.kind === 'file'
-  return { key: h.id, sign: sign(h.kind === 'template' ? 'work' : file ? 'file' : 'vault'), head: h.title, sub: h.kind === 'template' ? h.where || 'A saved workflow, in the Library' : `${file ? '' : 'Vault, '}${h.where || 'the whole company'}`, to: `/vault?note=${encodeURIComponent(h.id)}` }
+  return { key: h.id, sign: sign(h.kind === 'template' ? 'work' : file ? 'file' : 'vault'), head: h.title, sub: h.kind === 'template' ? h.where || 'A saved workflow, in the Library' : [!file && 'Vault', h.where || 'the whole company', day(h.at)].filter(Boolean).join(', '), to: `/vault?note=${encodeURIComponent(h.id)}` }
 }
 
 /** One window that finds anything (Ctrl K on every page): the owner's projects at once, then what the server finds in the whole company, in its
@@ -99,7 +99,7 @@ export function FindDialog({ teams, plans = [], waiting, onClose }: { teams: Tea
     const extra = new Map(settingsNav.flatMap((g) => g.pages.map((p) => [p.to, `${p.label} ${p.words}`] as const)))
     const said = (at: string): string => (day(at) ? `, ${day(at)} at ${clock(at)}` : '')
     return [
-      { name: 'Projects', hits: [...mine.map(project), ...more.map((t) => ({ key: t.teamId, sign: sign('users'), head: t.label, sub: t.why, to: t.route ?? '/', old }))] },
+      { name: 'Projects', hits: [...mine.map(project), ...more.map((t) => ({ key: t.nodeId, sign: sign('users'), head: t.label, sub: t.why, to: t.route ?? '/', old }))] },
       { name: 'Workflows', hits: find.notes.filter((h) => h.kind === 'template').map((h) => ({ ...note(h), old })) },
       { name: 'Notes and files', hits: find.notes.filter((h) => h.kind !== 'template').map((h) => ({ ...note(h), old })) },
       { name: 'In chats', hits: (found?.chats ?? []).map((c) => ({ key: `${c.sessionId}:${c.messageId}`, sign: sign('msg'), head: c.snippet ? `“${c.snippet}”` : c.title, sub: `${c.mine ? 'you, ' : ''}${c.title}${c.older ? ', an older chat' : ''}${said(c.at)}`, to: chatHitHref(c.sessionId, c.messageId), old })) },
@@ -202,7 +202,7 @@ export function FindDialog({ teams, plans = [], waiting, onClose }: { teams: Tea
       </div>
       <div className="fd-foot">
         <span className="k-gr" role="status">
-          {find.searching ? 'Looking…' : words.length === 0 ? 'Projects, workflows, notes, files, chats, settings' : find.missed ? `${count}. ${find.missed}` : count}
+          {find.searching ? 'Looking…' : words.length === 0 ? 'Projects, workflows, notes, files, chats, settings' : find.missed ? (n === 0 && find.blind ? find.missed : `${count}. ${find.missed}`) : count}
         </span>
         <Kbd>↑</Kbd> <Kbd>↓</Kbd> choose
         {words.length > 0 && (

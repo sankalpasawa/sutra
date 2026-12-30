@@ -16,8 +16,10 @@ interface Answer {
   notes: VaultHit[]
   /** What could not be searched, in words. */
   missed: string
+  /** Neither place could be searched. */
+  blind: boolean
 }
-const NOTHING: Answer = { of: '', result: null, notes: [], missed: '' }
+const NOTHING: Answer = { of: '', result: null, notes: [], missed: '', blind: false }
 
 export interface FindView extends Answer {
   query: string
@@ -46,6 +48,7 @@ export function useFind(): FindView {
           result: org.status === 'fulfilled' ? org.value : null,
           notes: vault.status === 'fulfilled' ? vault.value.hits : [],
           missed: missed.length ? `It could not look in ${missed.join(', nor in ')}.` : '',
+          blind: missed.length === 2,
         })
       })
     }, FIND_DEBOUNCE_MS)

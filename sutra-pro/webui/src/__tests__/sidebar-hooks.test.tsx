@@ -67,7 +67,7 @@ describe('useFind', () => {
     act(() => result.current.setQuery('bakery'))
     await waitFor(() => expect(result.current.notes).toHaveLength(1))
     act(() => result.current.setQuery(''))
-    expect(result.current).toMatchObject({ query: '', searching: false, result: null, notes: [], missed: '' })
+    expect(result.current).toMatchObject({ query: '', searching: false, result: null, notes: [], missed: '', blind: false })
   })
 })
 

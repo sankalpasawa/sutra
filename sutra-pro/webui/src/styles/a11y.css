@@ -20,6 +20,17 @@ select:focus-visible,
   outline-offset: var(--ring-offset);
 }
 
+/* Where a parent cuts what stands outside of a row, the ring stands inside of it. */
+.sidebar:not(.collapsed) :focus-visible,
+.vt-tree :focus-visible,
+.org-rows :focus-visible,
+.rf-groups :focus-visible,
+.wk-cell-tags :focus-visible,
+.k-ell :focus-visible,
+.k-ell:focus-visible {
+  outline-offset: -2px;
+}
+
 /* A screen-reader-only utility for labels that must exist but not show. */
 .sr-only {
   position: absolute;

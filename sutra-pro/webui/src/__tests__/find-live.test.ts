@@ -53,7 +53,7 @@ describe('whyWords', () => {
 describe('mapFindResult', () => {
   const res = mapFindResult(answer)
   it('maps teams to routable rows, titled by address, with the reason; a non-id team is not routed', () => {
-    expect(res.teams[0]).toEqual({ teamId: 'bakery-site', label: 'Bakery site', why: 'matched on name, purpose, a menu and a booking page', route: '/team/bakery-site' })
+    expect(res.teams[0]).toEqual({ teamId: 'bakery-site', nodeId: 'bakery-site', label: 'Bakery site', why: 'matched on name, purpose, a menu and a booking page', route: '/team/bakery-site' })
     expect(res.teams[1].label).toBe('Bakery site › Menu')
     expect(res.teams[2].route).toBeNull() // "BAD ID" is not a department id, so it never becomes a link
   })

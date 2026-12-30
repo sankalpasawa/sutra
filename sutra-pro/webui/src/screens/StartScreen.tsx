@@ -6,9 +6,11 @@ import { whyNoStart } from '../api/orgTeams'
 import { isArchivedTeam, sectionOfTeam, toSections } from '../api/sections'
 import { Button } from '../components/ui/Button'
 import { BudgetChip } from '../components/ui/BudgetChip'
+import { shownPlans } from '../components/shell/projectRows'
 import { useHere } from '../hooks/useHere'
 import { useNewProject } from '../hooks/useNewProject'
 import { sectionsStore, useSectionsStore } from '../hooks/useSections'
+import { useProjects } from '../hooks/useProjects'
 import { useTeamList } from '../hooks/useTeamList'
 import { teamRoute } from '../lib/routes'
 import { Held } from './new/Held'
@@ -80,6 +82,7 @@ export function StartScreen(): ReactElement {
   }, [making, navigate])
 
   const mine = teams.filter((t) => !isArchivedTeam(doc, t.id))
+  const plans = shownPlans(useProjects().projects)
   const team = teams.find((t) => t.id === pick)
   // the project was picked before another page was looked at, and is gone since
   const gone = pick !== '' && status === 'ready' && !mine.some((t) => t.id === pick)
@@ -133,7 +136,7 @@ export function StartScreen(): ReactElement {
         <div className="st-in">
           <h1 className="st-h1">What should we make next?</h1>
           <RequestBox text={text} onText={setText} files={files} focus={!chat} busy={busy} held={options.busy || (!!team && whyNoStart(team) !== '')} error={error} onSend={() => void go()} placeholder={pick ? 'Say what this project should do next' : undefined}>
-            <ProjectPick teams={mine} pick={pick} onPick={choose} onName={() => navigate('/new')} />
+            <ProjectPick teams={mine} plans={plans} pick={pick} onPick={choose} onName={() => navigate('/new')} />
             <BudgetChip key={pick} scope={pick} usd={usd} onChange={setUsd} />
             <OptionsPick options={options} sections={sections} section={inSection} onSection={(id) => (pick ? void sectionsStore.move(pick, id) : setSection(id))} />
           </RequestBox>

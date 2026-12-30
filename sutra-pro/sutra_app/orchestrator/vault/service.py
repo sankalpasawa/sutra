@@ -188,7 +188,7 @@ class VaultService:
             got = sources.read_note(n, snap.today)
             in_title = tl in n.title.lower()
             filing = filing_of(corpus, n)
-            documents.append({"path": n.id, "title": n.title, "label": n.label, "name": n.stem, "kind": n.kind,
+            documents.append({"path": n.id, "title": n.title, "label": n.label, "name": n.stem, "kind": n.kind, "mtime": n.mtime,
                               "filing": {"department": (filing["department"] or {}).get("name"), "run": (filing["run"] or {}).get("title")},
                               "snippet": snippet(n.title if in_title else (got[0] if got else ""), term if in_title else plain(term))})
         records: list[dict[str, Any]] = []

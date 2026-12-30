@@ -215,6 +215,7 @@ def test_search_is_paged_with_the_whole_count_on_every_page_and_truncated_while_
     everything = body(get(client, "/api/vault/search?q=report&limit=50"))
     ordered = [d["path"] for d in everything["documents"]]
     assert len(ordered) == 45 and everything["counts"]["documents"] == 45 and everything["truncated"] is False
+    assert [d["mtime"] for d in everything["documents"]] == [base - 1000 + i for i in reversed(range(45))], "each says when it was last written"
     first = body(get(client, "/api/vault/search?q=report&offset=0&limit=20"))
     second = body(get(client, "/api/vault/search?q=report&offset=20&limit=20"))
     last = body(get(client, "/api/vault/search?q=report&offset=40&limit=20"))

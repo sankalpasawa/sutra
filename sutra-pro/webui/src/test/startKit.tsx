@@ -30,6 +30,7 @@ export function startReads(over: RouteTable = {}): RouteTable {
     'GET /api/sections': SECTIONS,
     'PUT /api/sections': ({ body }) => JSON.parse(String(body)) as Json,
     'GET /api/departments': PROJECTS,
+    'GET /api/projects': [],
     'GET /api/needs-you': [],
     'GET /api/heads-up': [],
     'GET /api/limits': {},
