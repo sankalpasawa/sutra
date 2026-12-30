@@ -3,6 +3,7 @@
  * "tier" leaks through. React components render these (escaping is React's job, so these
  * never HTML-escape). */
 import type { AuditRow, ProjectRow } from '../../api/project'
+import { brokeOff } from '../team/run/events'
 
 const isObj = (v: unknown): v is Record<string, unknown> =>
   v !== null && typeof v === 'object' && !Array.isArray(v)
@@ -13,6 +14,11 @@ export const clean = (v: unknown): string =>
     .replace(/\s+/g, ' ')
     .trim()
 
+/** "Words, Look and Pages". */
+export const listed = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
+
+/** For words that stand after a colon. */
+export const small = (text: string): string => text.charAt(0).toLowerCase() + text.slice(1)
 export const sentence = (text: string): string => (text && !/[.!?]$/.test(text) ? text + '.' : text)
 
 const word = <T>(table: Record<string, T>, key: string, fallback: T): T =>
@@ -25,7 +31,7 @@ const STATUS_WORDS: Record<string, string> = {
   running: 'Working',
   reviewing: 'Being checked',
   done: 'Done',
-  done_with_open_items: 'Done, but some steps did not finish',
+  done_with_open_items: 'Done, with something left open',
   stopped: 'Stopped',
   failed: 'Could not finish',
 }
@@ -57,8 +63,8 @@ export const ANSWERS_OF: Record<string, Record<string, string>> = {
 }
 
 export const POLICY_WORDS: Record<string, string> = {
-  stop_branch: 'A step that fails stops only the steps after it',
-  stop_all: 'A step that fails stops the whole project',
+  stop_branch: 'A team that fails stops only the teams after it',
+  stop_all: 'A team that fails stops the whole project',
 }
 
 export const ACTION_WORDS: Record<string, string> = {
@@ -66,15 +72,15 @@ export const ACTION_WORDS: Record<string, string> = {
   'project.stopped': 'Project stopped',
   'project.paused': 'Project paused',
   'project.resumed': 'Project continued',
-  'project.ended': 'Project finished',
+  'project.ended': 'Project ended',
   'project.decide_for_me': 'Decide for me turned on',
   'project.slept': 'Your computer was asleep or closed',
   'plan.accepted': 'Plan accepted',
   'plan.refused': 'Plan refused',
   'plan.defaults': 'Plan used its usual settings',
-  'grant.issued': 'A step was given what it may do',
-  'grant.denied': 'A step was refused something',
-  'gate.asked': 'Asked you',
+  'grant.issued': 'A team was given what it may do',
+  'grant.denied': 'A team was refused something',
+  'gate.asked': 'Asked you for a permission',
   'gate.decided': 'A question was answered',
   'gate.refused': 'A question was not answered in time',
   'approval.denied': 'You said no',
@@ -84,41 +90,41 @@ export const ACTION_WORDS: Record<string, string> = {
   'system.late_denied': 'Your computer did not allow it',
   'system.still_needed': 'Your computer still does not allow it',
   'system.elevated': 'Sutra was opened as administrator',
-  'node.spawned': 'A step started',
-  'node.leased': 'A step is about to start',
-  'node.restarted': 'A step started again',
-  'node.retry': 'A step was tried again',
-  'node.expired': 'A step went quiet and was stopped',
-  'node.error': 'A step had a problem',
-  'node.cancelled': 'A step was cancelled',
-  'node.rework': 'A step was sent back',
-  'node.heartbeat_lost': 'A step went quiet',
-  'node.lease_extended': 'A step was given more time',
-  'node.done': 'A step finished',
-  'node.failed': 'A step did not finish',
-  'handoff.accepted': 'A step handed in its work',
-  'handoff.refused': "A step's work was not accepted",
-  'scope.violation': 'A step changed files that were not its own',
-  'scope.quarantined': "A step's work was set aside",
-  'scope.unchecked': 'Sutra could not check which files this step changed',
+  'node.spawned': 'A team started',
+  'node.leased': 'A team is about to start',
+  'node.restarted': 'A team started again',
+  'node.retry': 'A team was tried again',
+  'node.expired': 'A team went quiet and was stopped',
+  'node.error': 'A team had a problem',
+  'node.cancelled': 'A team was cancelled',
+  'node.rework': 'A team was sent back',
+  'node.heartbeat_lost': 'A team went quiet',
+  'node.lease_extended': 'A team was given more time',
+  'node.done': 'A team finished',
+  'node.failed': 'A team did not finish',
+  'handoff.accepted': 'A team handed in its work',
+  'handoff.refused': "A team's work was not accepted",
+  'scope.violation': 'A team changed files that were not its own',
+  'scope.quarantined': "A team's work was set aside",
+  'scope.unchecked': 'Sutra could not check which files this team changed',
   'review.started': 'The reviewer started',
   'review.loop_cap': 'The reviewer was not asked again',
   'verdict.received': 'The reviewer gave its opinion',
   'verdict.refused': "The reviewer's opinion could not be used",
-  'tool.used': 'A step used a tool',
-  'tool.pending': "A step's list of tools is being written",
-  'tool.logged': "A step's list of tools was written",
-  'trigger.cap_reached': 'A step reached a limit',
-  'trigger.lease_lost': 'A step stopped answering',
-  'trigger.egress_scrub': "Private words were taken out of a step's messages again and again",
+  'tool.used': 'A team used a tool',
+  'tool.pending': "A team's list of tools is being written",
+  'tool.logged': "A team's list of tools was written",
+  'trigger.cap_reached': 'A team reached a limit',
+  'trigger.lease_lost': 'A team stopped answering',
+  'trigger.egress_scrub': "Private words were taken out of a team's messages again and again",
   'trigger.project_wall': 'The project ran too long',
   'trigger.project_usd': 'The project spent more than you set',
   'trigger.project_month': 'Your monthly limit was reached',
-  'node.stopped': 'A step was stopped',
+  'node.stopped': 'A team was stopped',
   kill: 'The kill switch was used',
   pause: 'Everything was paused',
   resume: 'Everything was continued',
-  'plan.empty': 'The plan had no steps',
+  'plan.empty': 'The plan named no team',
   'plan.malformed': 'The plan could not be read',
   'plan.owner_access': 'The plan needed more than your folder setting allows',
   'plan.too_big': 'The plan was too big',
@@ -179,36 +185,48 @@ const PLUMBING = [
 ]
 const ENGINE_WORDS = /rubric|done-when|necessary condition|workflow|\batoms?\b|\bJ2\b|checks? (?:pass|fail)/i
 
-/** Why a step or project stopped, in the owner's words (project_view.js `stopWords`). */
+/** The reasons that the server and the engine write in words of their own, as you read them. */
+const REASONS: ReadonlyArray<[RegExp, string]> = [
+  [/kill switch|kill file/, 'The kill switch was used'],
+  [/^(stopped|reset) by you$/, 'You stopped it'],
+  [/^waiting task .* did not finish$|a step it needed/, 'A team before it did not finish'],
+  [/^not approved: you said no$/, 'You said no to something it asked for'],
+  [/the computer did not allow it/, 'Your computer did not allow something it needs'],
+  [/^no step finished$/, 'No team finished'],
+  [/^some steps/, 'Some teams left something open'],
+  [/went quiet/, 'It went quiet, and was stopped'],
+]
+/** The server's other reasons are whole sentences for you, and begin like this. What begins in any other way is the text of a program: it stays in the run report. */
+const SENTENCE = /^(its results|its verdict|it changed|it had|this step |this project|the project|the question|the request|the review|the app was|the computer|your |sutra was|not approved|following)/
+
+/** Why a team or a project stopped, in your words, without the full stop; '' when no reason was written down. */
 export function stopWords(reason: unknown, project: ProjectRow | null): string {
   const raw = clean(reason).replace(/^stopped:\s*/i, '').replace(/[.\s]+$/, '')
   const low = raw.toLowerCase()
   if (!raw) return ''
-  if (/kill switch|kill file/.test(low)) return 'The kill switch was used'
-  if (/^waiting task .* did not finish$/.test(low)) return 'The step before it did not finish'
-  if (low === 'stopped by you' || low === 'reset by you') return 'You stopped it'
   if (low === 'stopped on request') {
     const why = isObj(project) && project.status === 'stopped' ? clean(project.stop_reason) : ''
     return why && !/^stopped on request$/i.test(why.replace(/^stopped:\s*/i, ''))
       ? stopWords(why, null)
       : 'It was stopped before it finished'
   }
-  return raw.charAt(0).toUpperCase() + raw.slice(1)
+  const said = REASONS.find(([re]) => re.test(low))?.[1] ?? (brokeOff(raw) || (SENTENCE.test(low) ? raw.replace(/\bstep(s?)\b/g, 'team$1') : 'Something went wrong'))
+  return said.charAt(0).toUpperCase() + said.slice(1)
 }
 
 /** What one tool-use row says in plain words (project_view.js `toolWords`). */
 export function toolWords(reason: unknown): string {
   const m = /^(read|edit|run|search|web|sutra|github|other)(?: (.+?))?, (\d+) times?$/.exec(clean(reason))
-  if (!m) return 'A step used a tool'
+  if (!m) return 'A team used a tool'
   const times = Number(m[3])
   const verb = TOOL_VERBS[m[1]]
   const n = times === 1 ? 'once' : times + ' times'
-  if (m[1] === 'read' && GIT_NAMES.indexOf(m[2]) >= 0) return "A step looked at the folder's history, " + n
+  if (m[1] === 'read' && GIT_NAMES.indexOf(m[2]) >= 0) return "A team looked at the folder's history, " + n
   const known = m[2] !== undefined && (has(OWN_FILES, m[2]) || PLUMBING.indexOf(m[2]) >= 0)
-  if (m[1] === 'read' && known) return 'A step read a project file, ' + n
-  if (m[1] === 'edit') return 'A step wrote ' + (known ? 'a project file' : m[2] || 'a file') + ', ' + n
+  if (m[1] === 'read' && known) return 'A team read a project file, ' + n
+  if (m[1] === 'edit') return 'A team wrote ' + (known ? 'a project file' : m[2] || 'a file') + ', ' + n
   const what = m[1] === 'read' ? ' ' + m[2] : ''
-  return 'A step ' + verb + what + (m[1] === 'run' || m[1] === 'web' ? ' ' : ', ') + n
+  return 'A team ' + verb + what + (m[1] === 'run' || m[1] === 'web' ? ' ' : ', ') + n
 }
 
 /** The detail line of an audit row (project_view.js `reasonWords`): "" when there is nothing to say. */
@@ -219,7 +237,7 @@ export function reasonWords(row: AuditRow, project: ProjectRow | null): string {
   if (action === 'tool.used') return ''
   if (action === 'project.stopped' || action === 'node.stopped' || action === 'node.cancelled')
     return stopWords(reason, project)
-  if (action === 'project.ended') return word(STATUS_WORDS, reason, '')
+  if (action === 'project.ended') return reason === 'done' ? '' : word(STATUS_WORDS, reason, '')
   if (action === 'verdict.received') return word(OPINION_WORDS, reason, '')
   if (action === 'gate.decided')
     return reason.startsWith('decided_by owner')

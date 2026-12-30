@@ -8,7 +8,7 @@ import { several } from '../team/side/words'
 import { isHeld } from './projectAsks'
 import type { ProjectAsk } from './projectAsks'
 import { isActive } from './projectNest'
-import { sentence, stopWords } from './projectText'
+import { listed, sentence, small, stopWords } from './projectText'
 import type { TeamRead } from './useTeams'
 
 export interface Facts {
@@ -18,6 +18,8 @@ export interface Facts {
   nest: Nest
   teams: ReadonlyMap<string, TeamRead>
   asks: readonly ProjectAsk[]
+  /** The steps whose team could not be read. */
+  lost: readonly string[]
 }
 
 /** How long nobody of any team has been at work, when that is so (D611); null while one of them is, or while nothing should be. */
@@ -38,11 +40,36 @@ function needs({ nest, names, asks }: Facts): string {
   return who.length === 1 ? `${who[0]} needs you.` : who.length === 2 ? `${who.join(' and ')} need you.` : `${who.length} teams need you.`
 }
 
-const listed = (names: readonly string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`)
+/** The team ended although not everything that was asked for is met. */
+const leftOpen = (t: TeamRead | undefined): boolean => t?.state?.verdicts.some((v) => !v.met) === true || /^Done with open items/.test(t?.state?.outcome ?? '')
+
+const isOut = (n: ProjectNode): boolean => n.state === 'failed' || n.state === 'expired' || (n.state === 'cancelled' && Boolean(n.run_id))
+/** The teams that come after one of these, straight or behind others, and that will not begin now. */
+function after(lost: readonly ProjectNode[], steps: readonly ProjectNode[]): ProjectNode[] {
+  const gone = new Set(lost.map((n) => n.id))
+  for (let had = 0; had < gone.size; ) {
+    had = gone.size
+    for (const n of steps) if (n.depends_on?.some((id) => gone.has(id))) gone.add(n.id)
+  }
+  return steps.filter((n) => gone.has(n.id) && !lost.includes(n) && !n.run_id && n.state !== 'done')
+}
+const YOU = 'You stopped it'
+
+/** A team of a project that goes on broke off, or you stopped it: which one, why, and who waited for it. '' while all of them are well. */
+function lossOf({ snapshot: { project }, steps, names }: Facts): { broke: string; stopped: string; then: string } {
+  const lost = steps.filter(isOut), called = (list: readonly ProjectNode[]): string => listed(list.map((n) => names.get(n.id) as string))
+  const yours = lost.filter((n) => stopWords(n.failure_reason, project) === YOU), broken = lost.filter((n) => !yours.includes(n)), late = after(lost, steps)
+  const why = broken.length === 1 ? stopWords(broken[0]?.failure_reason, project) : ''
+  return {
+    broke: broken.length ? `${called(broken)} broke off${why ? `: ${small(why)}` : ''}.` : '',
+    stopped: yours.length ? `You stopped ${called(yours)}.` : '',
+    then: late.length ? `${called(late)} will not begin.` : '',
+  }
+}
 
 /** How a project of several teams stands, in one word and one sentence. The counts are those of its circles. */
 export function projectStanding(f: Facts): Standing {
-  const { snapshot, steps, names, nest, teams, asks } = f, { project } = snapshot
+  const { snapshot, steps, names, nest, teams, asks, lost } = f, { project } = snapshot
   const { total, done } = nest.root
   const title = project.title || 'The project'
   const built = total ? `${done} of ${several(total, 'workflow')} built.` : ''
@@ -55,27 +82,33 @@ export function projectStanding(f: Facts): Standing {
 
   if (project.status === 'done') return say('ready', 'done', 'Ready', `${title} is ready.`, total ? `All ${several(done, 'workflow')} are built.` : '', 5)
   if (project.status === 'done_with_open_items') {
-    const open = steps.filter((n) => n.state !== 'done').map((n) => names.get(n.id) as string)
-    return say('ready', 'done', 'Ready', `${title} is done, with something left open.`, `${open.length ? `${listed(open)} did not finish. ` : ''}${built}`, 5)
+    const missing = steps.filter((n) => n.state !== 'done').map((n) => names.get(n.id) as string)
+    const open = steps.filter((n) => n.state === 'done' && leftOpen(teams.get(n.id))).map((n) => names.get(n.id) as string)
+    return say('ready', 'done', 'Something left open', `${title} is done, with something left open.`, `${missing.length ? `${listed(missing)} did not finish. ` : ''}${open.length ? `${listed(open)} left something open. ` : ''}${built}`, 4)
   }
   if (project.status === 'stopped') return say('stopped', 'stop', 'Stopped', sentence(stopWords(project.stop_reason, null) || 'It was stopped'), stay)
   if (project.status === 'failed') {
     const broke = steps.find((n) => n.state === 'failed' || n.state === 'expired')
+    // the server calls it failed when no team finished, also when that was your doing
+    if (!broke && steps.some((n) => stopWords(n.failure_reason, project) === YOU)) return say('stopped', 'stop', 'Stopped', `${YOU}.`, stay)
     const why = sentence(stopWords(broke?.failure_reason || project.stop_reason, project))
     return say('crashed', 'bad', 'Stopped', 'It could not be finished.', `${why ? `${broke ? `${names.get(broke.id)}: ` : ''}${why} ` : ''}${stay}`)
   }
+  const { broke, stopped, then: late } = lossOf(f), loss = [broke, stopped, late].filter(Boolean).map((t) => `${t} `).join('')
   if (asks.length > 0) {
     const others = working.some((n) => !asks.some((a) => a.step === n.id)) || crew > 0
     const then = isHeld(snapshot) ? 'It is held until you have answered.' : others ? 'Everything that does not wait for your answer goes on.' : 'It goes on when you have answered.'
-    return say('asks', 'ask', 'Needs you', needs(f), `${done ? `${done} ${done === 1 ? 'is' : 'are'} built. ` : ''}${then}`)
+    return say('asks', 'ask', 'Needs you', needs(f), `${loss}${done ? `${done} ${done === 1 ? 'is' : 'are'} built. ` : ''}${then}`)
   }
-  if (project.paused) return say(working.length ? 'working' : 'stopped', 'stop', 'Paused', 'It is paused.', `${working.length ? `${listed(working.map((n) => names.get(n.id) as string))} ${working.length === 1 ? 'finishes' : 'finish'} what ${working.length === 1 ? 'it has' : 'they have'} in hand. ` : ''}No other team begins until you go on. ${built}`)
+  if (project.paused) return say(working.length ? 'working' : 'stopped', 'stop', 'Paused', 'It is paused.', `${loss}${working.length ? `${listed(working.map((n) => names.get(n.id) as string))} ${working.length === 1 ? 'finishes' : 'finish'} what ${working.length === 1 ? 'it has' : 'they have'} in hand. ` : ''}No other team begins until you go on. ${built}`)
   const quiet = quietOf(f)
-  if (quiet !== null) return say('working', 'wait', 'Waiting', 'Nothing moves at the moment.', `No one has been at work for ${howLong(quiet)}. ${built}`)
+  if (quiet !== null) return say('working', 'wait', 'Waiting', 'Nothing moves at the moment.', `${loss}No one has been at work for ${howLong(quiet)}. ${built}`)
+  // that a team is lost comes before what the others do
+  if (broke) return say('working', 'live', 'Working', broke, `${stopped ? `${stopped} ` : ''}${late ? `${late} ` : ''}${working.length ? `${listed(working.map((n) => names.get(n.id) as string))} ${working.length === 1 ? 'goes' : 'go'} on. ` : ''}${built}`)
   if (steps.length === 0) return say('working', 'live', 'Working', 'Planning the work.', 'The Planner decides which teams are needed.', 1)
-  if (checking) return say('working', 'live', 'Working', 'The work is being checked.', built)
-  const plans = working.filter((n) => (nest.byId.get(n.id)?.total ?? 0) === 0)
-  if (crew > 0) return say('working', 'live', 'Working', `${several(crew, 'builder')} ${crew === 1 ? 'is' : 'are'} at work.`, `${built} Nothing needs you.`)
-  if (plans.length > 0) return say('working', 'live', 'Working', `${listed(plans.map((n) => names.get(n.id) as string))} ${plans.length === 1 ? 'plans its' : 'plan their'} work.`, `${built} Nothing needs you.`)
-  return say('working', 'live', 'Working', working.length ? 'The next work is being handed out.' : 'The next team is about to begin.', built)
+  if (checking) return say('working', 'live', 'Working', 'The work is being checked.', `${loss}${built}`)
+  const plans = working.filter((n) => (nest.byId.get(n.id)?.total ?? 0) === 0 && !lost.includes(n.id))
+  if (crew > 0) return say('working', 'live', 'Working', `${several(crew, 'builder')} ${crew === 1 ? 'is' : 'are'} at work.`, `${loss}${built} Nothing needs you.`)
+  if (plans.length > 0) return say('working', 'live', 'Working', `${listed(plans.map((n) => names.get(n.id) as string))} ${plans.length === 1 ? 'plans its' : 'plan their'} work.`, `${loss}${built} Nothing needs you.`)
+  return say('working', 'live', 'Working', working.some((n) => lost.includes(n.id)) ? `${listed(working.map((n) => names.get(n.id) as string))} ${working.length === 1 ? 'is' : 'are'} at work.` : working.length ? 'The next work is being handed out.' : 'The next team is about to begin.', `${loss}${built}`)
 }

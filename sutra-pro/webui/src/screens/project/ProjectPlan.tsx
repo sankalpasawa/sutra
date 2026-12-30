@@ -13,11 +13,10 @@ import { Row, Table } from '../../components/ui/lists'
 import { errorWords } from '../../hooks/useNeedsAnswers'
 import type { NestNode } from '../team/map/nest'
 import { useRead } from '../team/side/useRead'
-import { capital, dollars } from '../team/side/words'
+import { capital, dollars, several } from '../team/side/words'
 import { useProject } from './ProjectContext'
 import { TeamPlan } from './TeamPlan'
-import { isActive } from './projectNest'
-import { POLICY_WORDS, clean, word } from './projectText'
+import { FINAL, POLICY_WORDS, clean, word } from './projectText'
 import { BOX, flowOf } from './teamFlow'
 
 const COLS = [
@@ -43,6 +42,8 @@ function Teams(): ReactElement {
   // what the first teams read: the files that you gave them
   const given = useRead(async () => new Map(await Promise.all(depts.map(async (d) => [d, (await fetchFiles(d).catch(() => null))?.files.filter((f) => f.enabled).map((f) => f.name) ?? []] as const))), depts.join())
   const [stopping, setStopping] = useState<ProjectNode | null>(null)
+  // also a team that has not begun: then it does not begin
+  const canStop = (n: ProjectNode): boolean => !archived && !FINAL.includes(snapshot.project.status) && !['done', 'failed', 'expired', 'cancelled'].includes(n.state)
   const circle = (n: ProjectNode): NestNode => nest!.byId.get(n.id) as NestNode
   const reads = (n: ProjectNode): string => {
     const files = given.read.status === 'ready' ? (given.read.data.get(n.dept_id ?? '') ?? []) : []
@@ -55,7 +56,7 @@ function Teams(): ReactElement {
       {steps.length > 1 && <Flow />}
       <Table label="Every team" cols={COLS}>
         {steps.map((n) => {
-          const c = circle(n), may = (n.scope ?? []).map(clean).filter(Boolean)
+          const c = circle(n), places = (n.scope ?? []).map(clean).filter(Boolean)
           return (
             <Row
               key={n.id}
@@ -75,9 +76,9 @@ function Teams(): ReactElement {
                 ),
                 <Long text={(n.depends_on ?? []).flatMap((id) => names.get(id) ?? []).join(', ') || 'at once'} />,
                 <Long text={reads(n)} />,
-                <Long text={may.join(', ')} mono />,
-                n.usd ? dollars(n.usd) : n.calls ? `${n.calls} calls` : '',
-                isActive(n) && !archived && <IconButton small icon="stop" label={`Stop ${c.name}`} onClick={() => setStopping(n)} />,
+                <Long text={places.length ? places.join(', ') : mayChange(n)} mono={places.length > 0} />,
+                <Spent of={n} />,
+                canStop(n) &&<IconButton small icon="stop" label={`Stop ${c.name}`} onClick={() => setStopping(n)} />,
               ]}
             />
           )
@@ -88,7 +89,7 @@ function Teams(): ReactElement {
         {shared.map((e) => (
           <p key={`${e.from}${e.to}`}>{`${names.get(e.from)} and ${names.get(e.to)} may change the same files, so one waits for the other.`}</p>
         ))}
-        {snapshot.project.failure_policy && <p>{word(POLICY_WORDS, snapshot.project.failure_policy, '').replace(/^A step/, 'A team').replace('steps', 'teams')}.</p>}
+        {snapshot.project.failure_policy && <p>{word(POLICY_WORDS, snapshot.project.failure_policy, '')}.</p>}
       </div>
       {snapshot.request && (
         <section className="pj-asked" aria-label="Your request">
@@ -99,6 +100,20 @@ function Teams(): ReactElement {
       {stopping && <StopTeam node={stopping} name={names.get(stopping.id) as string} built={runOf(stopping.id)?.nest?.root.done ?? 0} onClose={() => setStopping(null)} />}
     </div>
   )
+}
+
+/** What a team that names no place of your folder may change in it. */
+function mayChange({ grants, role }: ProjectNode): string {
+  const folder = grants?.folder
+  if (folder === 'edit') return 'everything in your folder'
+  if (folder === 'read' || folder === 'inspect') return 'nothing, it only reads'
+  return folder === 'none' && role === 'worker' ? 'only its own files' : ''
+}
+
+/** What a team cost so far. "+": some of its calls came without a price, so it can be more. */
+function Spent({ of: { usd, calls, unpriced } }: { of: ProjectNode }): ReactElement {
+  if (calls && typeof usd !== 'number') return <span title="Its calls came without a price">{several(calls, 'call')}</span>
+  return <span title={unpriced ? `${several(unpriced, 'call')} came without a price` : undefined}>{`${dollars(usd ?? 0)}${unpriced ? '+' : ''}`}</span>
 }
 
 const Long = ({ text, mono }: { text: string; mono?: boolean }): ReactElement => (

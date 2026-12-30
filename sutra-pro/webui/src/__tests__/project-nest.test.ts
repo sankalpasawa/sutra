@@ -64,7 +64,10 @@ describe('buildProjectNest', () => {
     [{ state: 'done' }, {}, ['done', 'done']],
     [{ state: 'failed' }, {}, ['bad', 'did not finish']],
     [{ state: 'expired' }, {}, ['bad', 'ran out of time']],
-    [{ state: 'cancelled' }, {}, ['stop', 'left out']],
+    [{ state: 'cancelled', failure_reason: 'stopped by you' }, {}, ['stop', 'stopped']],
+    [{ state: 'cancelled', failure_reason: 'stopped by you', run_id: null }, {}, ['next', 'not started']],
+    [{ state: 'cancelled', failure_reason: 'cancelled: a step it needed did not finish', run_id: null }, {}, ['stop', 'left out']],
+    [{ state: 'cancelled', failure_reason: 'waiting task tsk_1 did not finish', run_id: null }, {}, ['stop', 'left out']],
   ] as Array<[Partial<ProjectNode>, Partial<TeamPart>, string[]]>)('a team without workflows says how it stands: %o %o', (over, more, said) => {
     expect(alone(over, more)).toEqual(said)
   })
@@ -73,6 +76,7 @@ describe('buildProjectNest', () => {
     expect(alone({ state: 'running' }, { nest: built })).toEqual(['live', undefined])
     expect(alone({ state: 'done' }, { nest: built })).toEqual(['done', undefined])
     expect(alone({ state: 'failed' }, { nest: built })).toEqual(['bad', undefined])
+    expect(alone({ state: 'cancelled' }, { nest: pages })).toEqual(['stop', undefined])
   })
   it('a team at work whose check failed is at work: its workflow is red, and the team is only when it broke off', () => {
     const fixing = team([flow('W-1'), flow('W-2', { atoms: 'verify_failed', checks: { passed: 1, run: 3 } })], { busy: new Set(['W-2']) })

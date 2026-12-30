@@ -28,7 +28,7 @@ import { sentence, stopWords } from './projectText'
 
 /** One team's part of the plan: how it stands and what it took, its workflows as on its own page, and how the work was judged. */
 export function TeamPlan({ step }: { step: string }): ReactElement {
-  const { steps, names, whole: { go, nest } } = useProject()
+  const { steps, names, lost, whole: { go, nest } } = useProject()
   const node = steps.find((n) => n.id === step) as ProjectNode, circle = nest?.byId.get(step)
   return (
     <div className="pj-team">
@@ -51,7 +51,7 @@ export function TeamPlan({ step }: { step: string }): ReactElement {
         )}
       </header>
       <Facts node={node} />
-      <OfTeam step={step} empty={<Nothing title="It has not begun" text={circle?.says ? `${capital(circle.says)}.` : undefined} />}>
+      <OfTeam step={step} empty={lost.includes(step) ? null : <Nothing title="It has not begun" text={circle?.says ? `${capital(circle.says)}.` : undefined} />}>
         <PlanView />
         <Judged />
       </OfTeam>
@@ -70,7 +70,7 @@ function Facts({ node }: { node: ProjectNode }): ReactElement {
         rows={[
           !!node.title && node.title !== names.get(node.id) && ['Its part', node.title],
           (node.attempt ?? 1) > 1 && ['Tries', `This is try ${node.attempt}.`],
-          !!node.calls && ['It took', [several(node.calls, 'call'), node.minutes ? howLong(node.minutes * 60) : '', typeof node.usd === 'number' ? dollars(node.usd) : 'no price yet'].filter(Boolean).join(', ')],
+          !!node.calls && ['It took', [several(node.calls, 'call'), node.minutes ? howLong(node.minutes * 60) : '', typeof node.usd === 'number' ? `${dollars(node.usd)}${node.unpriced ? ' or more' : ''}` : 'no price yet'].filter(Boolean).join(', ')],
         ]}
       />
     </div>

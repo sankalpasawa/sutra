@@ -33,6 +33,9 @@
 .pj-score { gap: 12px; flex-wrap: wrap; }
 .pj-uses { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 20px; }
 
+/* ---- a team that could not be read ---- */
+.pj-lost { flex: none; padding: 6px 32px 8px; }
+
 /* ---- a permission that only the computer can give ---- */
 .pj-steps { margin: 0; padding: 0; list-style: none; counter-reset: step; display: flex; flex-direction: column; gap: 7px; font-size: 14px; line-height: 20px; color: var(--fg2); }
 .pj-steps li { counter-increment: step; display: flex; gap: 10px; min-width: 0; overflow-wrap: anywhere; }

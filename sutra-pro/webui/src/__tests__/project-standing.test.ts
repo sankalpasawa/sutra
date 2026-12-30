@@ -1,7 +1,7 @@
 /** What the page of a project says of itself, from the records of the project and of its teams: one word, one sentence, what waits for you, and what
  *  happened. Nothing here draws and nothing reaches a server. */
 import { describe, expect, it } from 'vitest'
-import type { AuditRow, NodeApprovalCardWire, ProjectSnapshot } from '../api/project'
+import type { AuditRow, NodeApprovalCardWire, ProjectNode, ProjectSnapshot } from '../api/project'
 import { mapTeamState } from '../api/teamRun'
 import type { MapWorkflow } from '../api/runMap'
 import { buildNest } from '../screens/team/map/nest'
@@ -35,12 +35,14 @@ function facts({ project, over, nodes = {}, pages = teamState(TEAM.pages), words
     const flows = inside[node.id] ?? []
     return { node, name: NAMES.get(node.id)!, nest: flows.length ? buildNest({ workflows: flows, groups: [] }, '', node.id === PAGES ? now : { ...now, asks: new Set() }) : null, asks: asks.some((a) => a.step === node.id), waits: [] }
   }))
-  return { snapshot, steps, names: NAMES, nest, teams, asks }
+  return { snapshot, steps, names: NAMES, nest, teams, asks, lost: [] as string[] }
 }
 const says = (g?: Given): string[] => {
   const s = projectStanding(facts(g))
   return [s.word, s.h1, s.sub]
 }
+const CRASH = 'the team process stopped unexpectedly (exit code 1): Traceback (most recent call last): RuntimeError: rate_limit_error'
+const STOPPED = { state: 'cancelled', failure_reason: 'stopped by you' } as const
 const QUESTION = { message_id: 7, session_id: 'cs_q', node_id: PAGES, text: 'Which picture stands at the top?', options: ['The studio', 'A class'] }
 const card = (over: Partial<NodeApprovalCardWire> = {}): NodeApprovalCardWire => ({ approval_id: 'apr_1', node_id: PAGES, kind: 'permission', question: 'May Pages use the web?', options: ['allow_once', 'allow_project', 'deny', 'see_details'], item: '', ...over }) as NodeApprovalCardWire
 
@@ -82,11 +84,28 @@ describe('one word and one sentence', () => {
   })
   it.each([
     [{ project: { status: 'done' } }, ['Ready', 'Launch notes site is ready.', 'All 3 workflows are built.']],
-    [{ project: { status: 'done_with_open_items' }, nodes: { [PAGES]: { state: 'done' } } }, ['Ready', 'Launch notes site is done, with something left open.', 'Launch did not finish. 3 of 4 workflows built.']],
+    [{ project: { status: 'done_with_open_items' }, nodes: { [PAGES]: { state: 'done' } } }, ['Something left open', 'Launch notes site is done, with something left open.', 'Launch did not finish. 3 of 4 workflows built.']],
+    [{ project: { status: 'done_with_open_items' }, nodes: { [PAGES]: { state: 'done' }, [LAUNCH]: { state: 'done' } }, pages: teamState({ ...TEAM.pages, state: { status: 'idle', outcome: 'Done with open items: one is left.' } }) }, ['Something left open', 'Launch notes site is done, with something left open.', 'Pages left something open. 3 of 4 workflows built.']],
     [{ project: { status: 'stopped', stop_reason: 'stopped by you' } }, ['Stopped', 'You stopped it.', '3 of 4 workflows are built and safe.']],
-    [{ project: { status: 'failed' }, nodes: { [PAGES]: { state: 'failed', failure_reason: 'the check failed twice' } } }, ['Stopped', 'It could not be finished.', 'Pages: The check failed twice. 3 of 4 workflows are built and safe.']],
+    [{ project: { status: 'failed' }, nodes: { [PAGES]: { state: 'failed', failure_reason: CRASH } } }, ['Stopped', 'It could not be finished.', 'Pages: Something went wrong. 3 of 4 workflows are built and safe.']],
+    [{ project: { status: 'failed', stop_reason: 'no step finished' }, nodes: { [WORDS]: STOPPED, [PAGES]: STOPPED, [LAUNCH]: STOPPED } }, ['Stopped', 'You stopped it.', '3 of 4 workflows are built and safe.']],
+    [{ project: { status: 'failed', stop_reason: 'no step finished' } }, ['Stopped', 'It could not be finished.', 'No team finished. 3 of 4 workflows are built and safe.']],
   ] as Array<[Given, string[]]>)('over: %o', (given, said) => {
     expect(says(given)).toEqual(said)
+  })
+})
+
+describe('a team that is lost while the project goes on', () => {
+  const lost = { [WORDS]: { state: 'failed', failure_reason: 'Stopped: budget reached (120 of 120)' }, [LAUNCH]: { state: 'cancelled', failure_reason: 'cancelled: a step it needed did not finish', depends_on: [WORDS] } } satisfies Record<string, Partial<ProjectNode>>
+  it('is named with its reason, and so is who will not begin for it and who goes on', () => {
+    expect(says({ nodes: lost })).toEqual(['Working', 'Words broke off: its budget is used.', 'Launch will not begin. Pages goes on. 3 of 4 workflows built.'])
+  })
+  it('stands under your question while one waits', () => {
+    const [, h1, sub] = says({ nodes: lost, over: { questions: [QUESTION] }, pages: teamState({ ...TEAM.pages, state: { status: 'waiting' } }) })
+    expect([h1, sub]).toEqual(['Pages needs you.', 'Words broke off: its budget is used. Launch will not begin. 3 are built. It goes on when you have answered.'])
+  })
+  it('that you stopped yourself takes no headline', () => {
+    expect(says({ nodes: { ...lost, [WORDS]: { state: 'cancelled', failure_reason: 'stopped by you' } } }).slice(1)).toEqual(['2 builders are at work.', 'You stopped Words. Launch will not begin. 3 of 4 workflows built. Nothing needs you.'])
   })
 })
 
@@ -118,6 +137,11 @@ describe('what happened', () => {
   it('a tool row says which team used what; a row without a time, or of a tool nobody knows, is not told', () => {
     const rows = told([row({ seq: 5, action: 'tool.used', actor: 'worker', node_id: PAGES, reason: 'read notes.md, 2 times' }), row({ seq: 6, at: '' }), row({ seq: 7, action: 'tool.used', reason: 'other, 3 times' })])
     expect(rows.map((r) => r.before)).toEqual(['Pages read notes.md, 2 times.'])
+  })
+  it('a project that broke off is never told as finished', () => {
+    const [failed, done] = told([row({ seq: 8, action: 'project.ended', reason: 'failed' }), row({ seq: 9, action: 'project.ended', reason: 'done' })])
+    expect([failed?.before, failed?.note]).toEqual(['Project ended.', 'Could not finish'])
+    expect([done?.before, done?.note]).toEqual(['Project finished.', ''])
   })
   it('a hand-off says who handed in what', () => {
     const [handed] = projectEvents(projectSnapshot().project, [], MESSAGES, NAMES)

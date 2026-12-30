@@ -2,7 +2,7 @@
  *  is nothing to show. Every URL is exact. */
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { LAUNCH, PAGES, PID, TEAM, WORDS, projectSnapshot, teamRoutes, withNodes } from '../test/fixtures/project/wire'
+import { LAUNCH, MESSAGES, PAGES, PID, TEAM, WORDS, projectSnapshot, teamRoutes, teamState, withNodes } from '../test/fixtures/project/wire'
 import { errorEnvelope } from '../test/liveHarness'
 import { closeProject, openProject, press, where, writes } from '../test/openProject'
 
@@ -81,6 +81,18 @@ describe('the page', () => {
     expect(await screen.findByTitle('index.html')).toHaveAttribute('src', '/view?name=index.html&dept=pages')
     expect(where()).toContain(`at=${PAGES}`)
   })
+  it('a team that cannot be read is named, is in no number, and is read again', async () => {
+    let ok = false
+    await openProject('', { 'GET /api/state?dept=pages&since=0': () => (ok ? teamState(TEAM.pages) : errorEnvelope(500, 'internal', 'boom')), 'GET /api/departments': [{ id: 'pages', name: 'Pages', node_status: 'running' }] })
+    await screen.findByRole('alert')
+    expect(await headline()).toHaveTextContent('Pages is at work.')
+    expect(screen.getByRole('alert')).toHaveTextContent('Pages could not be read. The numbers here are without it.')
+    expect(within(screen.getByRole('region', { name: /part by part/ })).getByRole('button', { name: 'Pages could not be read' })).toBeInTheDocument()
+    ok = true
+    press('Try again')
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+    expect(await headline()).toHaveTextContent('2 builders are at work.')
+  })
   it('an older address leads to the same thing', async () => {
     await openProject('tab=work')
     await headline()
@@ -106,17 +118,32 @@ describe('the plan', () => {
     expect(screen.getByText('A team that fails stops only the teams after it.')).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Your request' })).toHaveTextContent('Build a one-page site for the launch notes.')
   })
+  it('says what a team may change that names no place: everything, nothing, or only its own files', async () => {
+    const s = withNodes(projectSnapshot(), { [WORDS]: { scope: [], grants: { folder: 'edit' } }, [PAGES]: { scope: [], grants: { folder: 'read' } }, [LAUNCH]: { scope: [], grants: { folder: 'none' } } })
+    await openProject('tab=plan', { [READ]: s })
+    const table = await screen.findByRole('table', { name: 'Every team' })
+    expect(within(table).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[4]?.textContent)).toEqual(['everything in your folder', 'nothing, it only reads', 'only its own files'])
+  })
+  it('counts time and money as the server does, and says when calls came without a price', async () => {
+    const s = withNodes(projectSnapshot({}, { minutes: 74, spend: { calls: 15, usd: 2.23, unpriced: 4 } }), { [PAGES]: { unpriced: 4 } })
+    await openProject('tab=plan', { [READ]: s })
+    expect(await screen.findByText('$2.23 or more of $20')).toBeInTheDocument()
+    expect(screen.getAllByTitle(/4 calls came without a price/)).not.toHaveLength(0)
+    expect(screen.getByText('1 h 14 min')).toBeInTheDocument()
+    const table = screen.getByRole('table', { name: 'Every team' })
+    expect(within(table).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[5]?.textContent)).toEqual(['$0.82', '$1.41+', '$0.00'])
+  })
   it('says when two teams may change the same files', async () => {
     const s = projectSnapshot({}, { edges: [{ from: PAGES, to: LAUNCH, kind: 'conflict' }] })
     await openProject('tab=plan', { [READ]: s })
     expect(await screen.findByText('Pages and Launch may change the same files, so one waits for the other.')).toBeInTheDocument()
   })
   it('a team opens as its own plan, with why it stopped, its try and what it took, and leads back', async () => {
-    const s = withNodes(projectSnapshot(), { [PAGES]: { state: 'failed', failure_reason: 'the check failed twice', attempt: 2 } })
+    const s = withNodes(projectSnapshot(), { [PAGES]: { state: 'failed', failure_reason: 'its results were not accepted: the check failed twice', attempt: 2 } })
     await openProject('tab=plan', { [READ]: s })
     fireEvent.click(await screen.findByRole('button', { name: 'Pages: 1 of 4 built' }))
     expect(await screen.findByRole('heading', { level: 2, name: 'Pages' })).toBeInTheDocument()
-    expect(screen.getByText('The check failed twice.')).toBeInTheDocument()
+    expect(screen.getByText('Its results were not accepted: the check failed twice.')).toBeInTheDocument()
     expect(screen.getByText('This is try 2.')).toBeInTheDocument()
     expect(screen.getByText(/^9 calls, .*\$1\.41$/)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Its own page' })).toHaveAttribute('href', '/team/pages?run=j2-pages')
@@ -152,13 +179,30 @@ describe('the files', () => {
     await openProject(`tab=files&file=${WORDS}/notes.md&side=earlier`, { 'GET /api/artifact?name=notes.md&dept=words': text('Here they are.') })
     expect(await screen.findByRole('combobox', { name: 'Which team' })).toHaveValue(WORDS)
   })
-  it('one team that cannot be read is said, and read again', async () => {
+  it('one team that cannot be read leaves the files of the others, is named, and is read again', async () => {
     let ok = false
     const list = { deliverables: [], records: [] }
     await openProject('tab=files', { 'GET /api/artifacts?dept=pages': () => (ok ? list : errorEnvelope(500, 'internal', 'boom')), 'GET /api/artifact?name=voice.md&dept=words': text('Voice') })
-    expect(await screen.findByText('The files could not be read')).toBeInTheDocument()
+    expect(await screen.findByText('The files of Pages could not be read.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Words/, expanded: true })).toBeInTheDocument()
     ok = true
     press('Try again')
-    expect(await screen.findByText('Made by the teams')).toBeInTheDocument()
+    await waitFor(() => expect(screen.queryByText('The files of Pages could not be read.')).toBeNull())
+  })
+  it('the record of the tests that fails takes no file away', async () => {
+    await openProject('tab=files', { 'GET /api/artifact?name=receipts.jsonl&dept=pages': errorEnvelope(500, 'internal', 'boom'), 'GET /api/artifact?name=voice.md&dept=words': text('Voice'), 'GET /api/artifact?name=index.html&dept=pages': text('<h1>Site</h1>') })
+    expect(await screen.findAllByRole('button', { name: /^Pages/ })).not.toHaveLength(0)
+    expect(screen.queryByText(/could not be read/)).toBeNull()
+  })
+  it('every file of your own folder that a team changed stands in the list, by team, and is found by its name', async () => {
+    const changes = Array.from({ length: 9 }, (_, i) => `site/part-${i + 1}.html`)
+    const read = `GET /api/projects/${PID}/messages?after=0&limit=500`
+    await openProject('tab=files', { [read]: [{ ...MESSAGES[0], body: { node_id: WORDS, status: 'done', files: [], changes, changes_more: 2 } }], 'GET /api/artifact?name=voice.md&dept=words': text('Voice'), 'GET /api/artifact?name=index.html&dept=pages': text('<h1>Site</h1>') })
+    expect(await screen.findByText('Changed in your folder')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Words 11' }))
+    const list = screen.getByRole('list', { name: 'What Words changed' })
+    expect(within(list).getAllByRole('listitem').map((n) => n.textContent)).toEqual([...changes, 'and 2 more, which its record does not name'])
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Find a file' }), { target: { value: 'part-7' } })
+    expect(within(screen.getByRole('list', { name: 'What Words changed' })).getAllByRole('listitem')[0]).toHaveTextContent('site/part-7.html')
   })
 })

@@ -5,7 +5,7 @@ import type { State } from '../../components/ui/Mark'
 import { stateOfKids } from '../team/map/nest'
 import type { Nest, NestNode } from '../team/map/nest'
 import type { Hand } from '../team/run/hands'
-import { ACTIVE } from './projectText'
+import { ACTIVE, clean } from './projectText'
 
 /** The project as circles: one for each step, and in it the tree of the team that has the step, exactly as the team's own page draws it. The id of a
  *  step stands in front of every id and path of its team ("nd_1/W-4"), because each team counts its workflows from W1 and names its files itself. */
@@ -20,6 +20,8 @@ export interface TeamPart {
   asks: boolean
   /** The steps that it goes on from and that are not finished. */
   waits: readonly string[]
+  /** What it recorded could not be read. */
+  lost?: boolean
 }
 
 export const under = (key: string, id: string): string => (id ? `${key}/${id}` : '')
@@ -38,12 +40,16 @@ const STATE: Record<NodeStateWire, State> = {
 /** A step that is not finished waits for a yes: yours, or that of the computer. */
 const HELD: readonly NodeStateWire[] = ['awaiting_approval', 'awaiting_system']
 
+/** A team that you stopped before it began can still begin: "Go on" lets it. One whose team before it did not finish is left out. */
+const ownState = (n: ProjectNode): State => (n.state === 'cancelled' && !n.run_id && !/step it needed|^(stopped: )?waiting task/i.test(clean(n.failure_reason)) ? 'next' : STATE[n.state])
+
 const listed = (names: readonly string[]): string => (names.length <= 2 ? names.join(' and ') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`)
 
 /** What a step says while no workflow of it can. */
-function saysOf({ node, waits, asks }: TeamPart): string {
+function saysOf({ node, waits, asks, lost }: TeamPart): string {
+  if (lost) return 'could not be read'
   if (asks || HELD.includes(node.state)) return 'needs you'
-  switch (STATE[node.state]) {
+  switch (ownState(node)) {
     case 'live':
       return node.role === 'reviewer' ? 'at work' : 'is planning'
     case 'done':
@@ -51,7 +57,7 @@ function saysOf({ node, waits, asks }: TeamPart): string {
     case 'bad':
       return node.state === 'expired' ? 'ran out of time' : 'did not finish'
     case 'stop':
-      return 'left out'
+      return node.run_id ? 'stopped' : 'left out'
     default:
       return waits.length ? `waits for ${listed(waits)}` : 'not started'
   }
@@ -59,11 +65,11 @@ function saysOf({ node, waits, asks }: TeamPart): string {
 
 /** The state of a team's circle. Its workflows speak for it, except where the project knows more: a question, or a team that broke off. */
 function stateOfTeam({ node, asks }: TeamPart, kids: readonly NestNode[]): State {
-  const own = STATE[node.state]
+  const own = ownState(node)
   if (asks || own === 'ask') return 'ask'
   if (kids.length === 0) return own
   const inside = stateOfKids(kids)
-  if (own === 'bad') return 'bad'
+  if (own === 'bad' || own === 'stop') return own
   if (own === 'live' && (inside === 'next' || inside === 'done' || inside === 'bad')) return 'live' // a check that failed is being fixed
   return inside
 }

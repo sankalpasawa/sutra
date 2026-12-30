@@ -22,6 +22,8 @@ export interface Project {
   teams: ReadonlyMap<string, TeamRead>
   /** The teams have been read for the first time. */
   ready: boolean
+  /** The steps whose team could not be read: they are in no number of the page. */
+  lost: readonly string[]
   asks: ProjectAsk[]
   /** The whole project, as a run. */
   whole: Run

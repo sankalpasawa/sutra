@@ -10,7 +10,7 @@ export const fileName = (path: string): string => path.split('/').pop() || path
 export const fullName = (n: NestNode): string => [n.tag, n.name].filter(Boolean).join(' ')
 export const count = (n: number): string => n.toLocaleString('en-US')
 /** What the whole holds, in a few words: "19 workflows", and in a project of several teams "4 teams, 19 workflows". */
-export const holds = (root: NestNode): string => [teamsIn(root) ? several(teamsIn(root), 'team') : '', workflows(root.total)].filter(Boolean).join(', ')
+export const holds = (root: NestNode): string => [teamsIn(root) ? several(teamsIn(root), 'team') : '', root.total || !teamsIn(root) ? workflows(root.total) : ''].filter(Boolean).join(', ')
 export const teamsIn = (n: NestNode): number => n.kids.filter((k) => k.kind === 'team').length
 export const workflows = (n: number): string => (n === 1 ? '1 workflow' : `${count(n)} workflows`)
 

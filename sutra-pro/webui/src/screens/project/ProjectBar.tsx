@@ -25,12 +25,12 @@ const TABS: ReadonlyArray<{ key: RunTab; label: string; icon: IconName }> = [
 
 /** The bar over a project of several teams: where you are, how it stands, its views, and what holds, stops and starts it. */
 export function ProjectBar({ hasPage }: { hasPage: boolean }): ReactElement {
-  const { name, whole: { standing, view, go } } = useProject()
+  const { name, snapshot, whole: { standing, view, go } } = useProject()
   return (
     <TopBar
       crumbs={[{ label: 'All projects', to: '/work' }]}
       title={name}
-      badge={<StateBadge state={standing.badge}>{standing.word}</StateBadge>}
+      badge={<StateBadge state={standing.badge}>{snapshot.project.status === 'done_with_open_items' ? <span className="k-ask">{standing.word}</span> : standing.word}</StateBadge>}
       tabs={<Tabs label="What the middle shows" items={TABS.filter((t) => t.key !== 'page' || hasPage)} on={view.tab} onPick={(tab) => go({ tab })} />}
       actions={
         <div className="pj-acts">
@@ -98,7 +98,7 @@ function Actions({ hasPage }: { hasPage: boolean }): ReactElement | null {
           Pause
         </Button>
       )}
-      <Button look="ghost" icon="stop" disabled={busy} onClick={() => setAsking(true)} title="Stops every team">
+      <Button look="ghost" icon="stop" disabled={busy} onClick={() => { setRefused(''); setAsking(true) }} title="Stops every team">
         Stop
       </Button>
       {asking && <StopAll busy={busy} error={refused} onYes={() => void press(() => stopProject(id))} onClose={() => { setAsking(false); setRefused('') }} />}

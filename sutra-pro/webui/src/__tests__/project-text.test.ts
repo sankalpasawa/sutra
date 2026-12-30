@@ -3,15 +3,24 @@ import { reasonWords, stopWords, textOf, toolWords } from '../screens/project/pr
 describe('projectText — the owner’s words', () => {
   it('stopWords turns engine phrasing into the owner’s words', () => {
     expect(stopWords('Stopped: stopped by you', null)).toBe('You stopped it')
-    expect(stopWords('waiting task x did not finish', null)).toBe('The step before it did not finish')
+    expect(stopWords('waiting task x did not finish', null)).toBe('A team before it did not finish')
+    expect(stopWords('cancelled: a step it needed did not finish', null)).toBe('A team before it did not finish')
+    expect(stopWords('no step finished', null)).toBe('No team finished')
+    expect(stopWords('stopped: this step ran out of time (limit: 5 hours of working time)', null)).toBe('This team ran out of time (limit: 5 hours of working time)')
+    expect(stopWords('Stopped: budget reached (120 of 120)', null)).toBe('Its budget is used')
+    expect(stopWords('Not signed in to Claude. Please run /login', null)).toBe('The account was signed out')
     expect(stopWords('the kill switch file was written', null)).toBe('The kill switch was used')
     expect(stopWords('', null)).toBe('')
   })
 
+  it('the text of a program is never shown: it stays in the run report', () => {
+    for (const raw of ['the team process stopped unexpectedly (exit code 1): Traceback (most recent call last): File "x.py", line 88, in main RuntimeError: rate_limit_error', 'KeyError: atoms']) expect(stopWords(raw, null)).toBe('Something went wrong')
+  })
+
   it('toolWords reads a tool-use reason into a plain line', () => {
     expect(toolWords('run, 7 times')).toContain('ran commands')
-    expect(toolWords('read report.md, 1 times')).toBe('A step read a project file, once')
-    expect(toolWords('edit src/app.ts, 2 times')).toBe('A step wrote src/app.ts, 2 times')
+    expect(toolWords('read report.md, 1 times')).toBe('A team read a project file, once')
+    expect(toolWords('edit src/app.ts, 2 times')).toBe('A team wrote src/app.ts, 2 times')
   })
 
   it('reasonWords hides noise and maps gate/verdict rows', () => {

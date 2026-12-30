@@ -74,6 +74,9 @@ export interface ProjectNode {
   run_id?: string | null
   calls?: number | null
   usd?: number | null
+  /** Its calls that came without a price. */
+  unpriced?: number
+  /** How long it was at work, without its waits. */
   minutes?: number | null
   depends_on?: string[]
   state: NodeStateWire
@@ -160,6 +163,8 @@ export interface ProjectSnapshot {
   edges: ProjectEdge[]
   caps: Record<string, unknown>
   spend: ProjectSpend
+  /** How long the project was at work: the times of its steps, an hour in which two of them worked counted once. Null before the first one began. */
+  minutes?: number | null
   approvals: ApprovalRaw[]
   cards: NodeApprovalCardWire[]
   system_cards: SystemPermissionCardWire[]

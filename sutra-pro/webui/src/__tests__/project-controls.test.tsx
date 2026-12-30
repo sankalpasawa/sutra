@@ -74,10 +74,19 @@ describe('stop', () => {
     await waitFor(() => expect(writes(h)).toEqual([`POST ${P}/stop {}`]))
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
-  it('one team, from the plan: says what then does not begin; only a team at work can be stopped', async () => {
+  it('opens without the error of the button before it', async () => {
+    await openProject('', { [`POST ${P}/pause`]: errorEnvelope(409, 'busy', 'That project has ended') })
+    await screen.findByRole('region', { name: /part by part/ })
+    press('Pause')
+    expect(await screen.findByRole('alert')).toHaveTextContent('That project has ended')
+    press('Stop')
+    expect(within(await dialog('Stop all three teams?')).queryByRole('alert')).toBeNull()
+  })
+  it('one team, from the plan: says what then does not begin; one that is done has no such button, one that has not begun has', async () => {
     const h = await openProject('tab=plan', { [`POST /api/nodes/${PAGES}/stop`]: { stopped: true } })
     fireEvent.click(await button('Stop Pages'))
     expect(screen.queryByRole('button', { name: 'Stop Words' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Stop Launch' })).toBeInTheDocument()
     const ask = await dialog('Stop Pages?')
     expect(ask).toHaveTextContent('Launch waits for it and does not begin.')
     fireEvent.click(within(ask).getByRole('button', { name: 'Stop' }))

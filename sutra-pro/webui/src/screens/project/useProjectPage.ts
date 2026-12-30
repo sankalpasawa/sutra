@@ -13,18 +13,17 @@ import { eventsOf } from '../team/run/events'
 import { handsOf } from '../team/run/hands'
 import type { Hand } from '../team/run/hands'
 import { standingOf } from '../team/run/standing'
-import { useMinute } from '../team/run/Strip'
 import { useWide } from '../team/run/useWide'
 import type { Project } from './ProjectContext'
 import { asksOf } from './projectAsks'
-import { newestFirst, projectEvents } from './projectEvents'
+import { newestFirst, ofTeam, projectEvents } from './projectEvents'
 import { buildProjectNest, projectHands, split, stepNames, stepsOf, under, waitsOf } from './projectNest'
 import type { TeamPart } from './projectNest'
 import { projectStanding } from './projectStanding'
 import { readProjectView } from './projectView'
 import { useTeams } from './useTeams'
 import type { TeamRead } from './useTeams'
-import { wholeMap, wholeSeconds, wholeState } from './wholeRun'
+import { wholeMap, wholeState } from './wholeRun'
 
 const NO_ASKS = { items: [], reload: () => undefined }
 
@@ -39,13 +38,13 @@ const handsIn = (hands: ReadonlyMap<string, Hand>, step: string): ReadonlyMap<st
   new Map([...hands].flatMap(([id, h]) => (split(id).key === step ? [[split(id).id, h] as const] : [])))
 
 /** Everything that the page of a project needs, from its own record and from those of its teams. */
-export function useProjectPage(data: ProjectData, again: () => void): { project: Project; now: number; hasPage: boolean; words: { h1: string; sub: string } | null } {
+export function useProjectPage(data: ProjectData, again: () => void): { project: Project; hasPage: boolean; words: { h1: string; sub: string } | null } {
   const { snapshot, audit, messages } = data, { id, title = '' } = snapshot.project
   const [params, setParams] = useSearchParams()
   const wide = useWide(), archived = useArchivedBanner().archived
   const list = useTeamList().teams
   const steps = useMemo(() => stepsOf(snapshot.nodes ?? []), [snapshot.nodes])
-  const { byStep: teams, ready, reload: readTeams } = useTeams(steps)
+  const { byStep: teams, ready, failed: lost, reload: readTeams } = useTeams(steps)
   const [words, setHeadline] = useState<{ h1: string; sub: string } | null>(null)
   const [asked, setAsked] = useState<DraftSeed | null>(null)
   const [chatOf, setChat] = useState('')
@@ -59,20 +58,20 @@ export function useProjectPage(data: ProjectData, again: () => void): { project:
   const parts = useMemo(
     () => steps.map((node): TeamPart => {
       const team = teams.get(node.id), called = names.get(node.id) as string
-      return { node, name: called, nest: team ? nestOf(team, called) : null, asks: asks.some((a) => a.step === node.id), waits: waitsOf(node, steps, names) }
+      return { node, name: called, nest: team ? nestOf(team, called) : null, asks: asks.some((a) => a.step === node.id), waits: waitsOf(node, steps, names), lost: lost.includes(node.id) }
     }),
-    [steps, teams, names, asks],
+    [steps, teams, names, asks, lost],
   )
   const nest = useMemo(() => buildProjectNest(name, parts), [name, parts])
   const hands = useMemo(() => projectHands([...teams].flatMap(([key, t]) => (t.state ? [{ key, hands: handsOf(t.state) }] : []))), [teams])
-  const standing = useMemo(() => projectStanding({ snapshot, steps, names, nest, teams, asks }), [snapshot, steps, names, nest, teams, asks])
+  const standing = useMemo(() => projectStanding({ snapshot, steps, names, nest, teams, asks, lost }), [snapshot, steps, names, nest, teams, asks, lost])
   const events = useMemo(
     () => newestFirst([
       ...projectEvents(snapshot.project, audit, messages, names),
       ...[...teams].flatMap(([step, t]) => {
         const own = parts.find((p) => p.node.id === step)?.nest ?? null
         if (!t.state) return []
-        return eventsOf({ state: t.state, chat: t.chat, nest: own, hands: handsIn(hands, step), part: true }).map((e) => ({ ...e, key: under(step, e.key), flow: e.flow && (nest.byId.get(under(step, e.flow.id)) ?? null) }))
+        return eventsOf({ state: t.state, chat: t.chat, nest: own, hands: handsIn(hands, step), part: true }).map((e) => (parts.length > 1 ? ofTeam(e, names.get(step) ?? '') : e)).map((e) => ({ ...e, key: under(step, e.key), flow: e.flow && (nest.byId.get(under(step, e.flow.id)) ?? null) }))
       }),
     ]),
     [snapshot.project, audit, messages, names, teams, parts, hands, nest],
@@ -101,13 +100,12 @@ export function useProjectPage(data: ProjectData, again: () => void): { project:
     [go],
   )
 
-  const now = useMinute(standing.kind === 'working' || standing.kind === 'asks')
   const project = useMemo((): Project => {
     const first = steps.find((n) => teams.has(n.id)), deptOf = new Map(steps.map((n) => [n.id, n.dept_id ?? '']))
     const state = wholeState(snapshot, steps, teams)
     const whole: Run = {
       deptId: first?.dept_id ?? '', name, dept: teams.get(first?.id ?? '')?.dept ?? {}, run: undefined, state, chat: [], asks: NO_ASKS, archived, map: wholeMap(id, teams, names), mapError: '', nest, hands, standing, made: null,
-      view, go, setHeadline, ask, asked, reload, expect: reload, events, worked: wholeSeconds(teams, now),
+      view, go, setHeadline, ask, asked, reload, expect: reload, events, worked: snapshot.minutes ? snapshot.minutes * 60 : null,
     }
     const runOf = (step: string): Run | null => {
       const t = teams.get(step), called = names.get(step)
@@ -129,7 +127,7 @@ export function useProjectPage(data: ProjectData, again: () => void): { project:
         ask: (text) => ask(text, step),
       }
     }
-    return { id, name, snapshot, audit, messages, steps, names, parts, teams, ready, asks, whole, runOf, chatOf, setChat, reload }
-  }, [snapshot, steps, teams, name, archived, id, names, nest, hands, standing, view, go, ask, asked, reload, events, now, parts, audit, messages, ready, asks, chatOf])
-  return { project, now, hasPage, words }
+    return { id, name, snapshot, audit, messages, steps, names, parts, teams, ready, lost, asks, whole, runOf, chatOf, setChat, reload }
+  }, [snapshot, steps, teams, name, archived, id, names, nest, hands, standing, view, go, ask, asked, reload, events, parts, audit, messages, ready, lost, asks, chatOf])
+  return { project, hasPage, words }
 }

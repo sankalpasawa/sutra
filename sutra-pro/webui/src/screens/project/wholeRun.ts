@@ -3,7 +3,6 @@ import type { RunMap } from '../../api/runMap'
 import { mapTeamState } from '../../api/teamRun'
 import type { LiveAgent, TeamState } from '../../api/teamRun'
 import { isJob } from '../../lib/faces'
-import { secondsOf, workedSpans } from '../team/run/events'
 import { moved, under } from './projectNest'
 import { quietOf } from './projectStanding'
 import type { TeamRead } from './useTeams'
@@ -30,7 +29,7 @@ export function wholeState(s: ProjectSnapshot, steps: readonly ProjectNode[], te
     total: at.reduce((n, x) => n + x.total, 0),
     decideForMe: s.project.decide_for_me === true,
     quietS: quietOf({ snapshot: s, steps, teams }),
-    usd: typeof s.spend?.usd === 'number' ? { used: s.spend.usd, limit: s.project.budget_usd ?? null } : null,
+    usd: typeof s.spend?.usd === 'number' ? { used: s.spend.usd, limit: s.project.budget_usd ?? null, unpriced: s.spend.unpriced ?? 0 } : null,
   }
 }
 
@@ -60,10 +59,4 @@ export function wholeMap(id: string, teams: ReadonlyMap<string, TeamRead>, names
     workflows: maps.flatMap(({ step, map }) => map.workflows.map((w) => moved(step, w))),
     groups: [],
   }
-}
-
-/** How long the teams worked: an hour in which two of them worked is one hour. */
-export function wholeSeconds(teams: ReadonlyMap<string, TeamRead>, now: number): number | null {
-  const spans = [...teams.values()].flatMap((t) => (t.state && workedSpans(t.state, t.chat, running(t), now)) ?? [])
-  return spans.length ? secondsOf(spans) : null
 }
