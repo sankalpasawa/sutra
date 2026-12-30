@@ -111,12 +111,13 @@ def test_a_task_cannot_turn_the_sandbox_back_on_for_a_run_the_owner_started_unfe
 
 
 def test_a_setting_line_in_the_inbox_carries_decide_for_me_and_nothing_that_could_reach_the_sandbox(tmp_path):
-    """The one runtime channel into a live run: the host reads `kind`, `text`, `cmd`, `at` and, for a setting line, `decide_for_me`; whatever else such a line holds is not read."""
+    """The one runtime channel into a live run: the host reads `kind`, `text`, `cmd`, `at`, `decide_for_me` of a setting line and `to` of a user line (the number of the
+    question it answers); whatever else such a line holds is not read."""
     # mutation: `InboxLine` gains a `sandbox` field that `_parse` fills from the line (red)
     from dataclasses import fields
     from sutra_app.engine.host.inbox import InboxLine, InboxTailer
     path = tmp_path / "inbox.jsonl"
-    path.write_text(json.dumps({"n": 1, "kind": "setting", "decide_for_me": False, "sandbox": False, "J2_SANDBOX": "0", "at": "2026-12-07T10:00:00Z"}) + "\n")
+    path.write_text(json.dumps({"n": 1, "kind": "setting", "decide_for_me": False, "to": 3, "sandbox": False, "J2_SANDBOX": "0", "at": "2026-12-07T10:00:00Z"}) + "\n")
     [line] = InboxTailer(path).read_new()
-    assert [f.name for f in fields(InboxLine)] == ["n", "kind", "text", "cmd", "at", "decide_for_me"]
-    assert (line.n, line.kind, line.decide_for_me) == (1, "setting", False) and "sandbox" not in vars(line) and "J2_SANDBOX" not in os.environ
+    assert [f.name for f in fields(InboxLine)] == ["n", "kind", "text", "cmd", "at", "decide_for_me", "to"]
+    assert (line.n, line.kind, line.decide_for_me, line.to) == (1, "setting", False, None) and "sandbox" not in vars(line) and "J2_SANDBOX" not in os.environ
