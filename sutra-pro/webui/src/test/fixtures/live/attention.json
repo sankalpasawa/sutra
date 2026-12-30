@@ -54,5 +54,50 @@
     "default_nudges_per_hour": 3,
     "max_nudges_per_hour": 10,
     "quiet_now": false
+  },
+  "/api/state?dept=web-design&since=1000000000": {
+    "status": "running",
+    "thinking": null,
+    "step": 1,
+    "goal": {},
+    "chat": [],
+    "total": 6,
+    "workflows": [],
+    "sections": [],
+    "audits": [],
+    "versions": 0,
+    "outcome": "",
+    "error": null,
+    "paused": null,
+    "output": "site",
+    "output_label": "website",
+    "doc": false,
+    "docset": [],
+    "docset_files": [],
+    "files": [],
+    "decide_for_me": true,
+    "studio": {
+      "schema": "studio/1",
+      "parts": [],
+      "stream": [
+        {
+          "id": 4,
+          "t": "09:00",
+          "role": "Planner",
+          "text": "proposed the parts to make."
+        }
+      ],
+      "qsec": null,
+      "done": 0,
+      "total": 0
+    },
+    "saved": null,
+    "run_id": "j2-20261201-090000-0001",
+    "dept_id": "web-design",
+    "host": {
+      "pid": 1,
+      "alive": true
+    },
+    "live": {}
   }
 }

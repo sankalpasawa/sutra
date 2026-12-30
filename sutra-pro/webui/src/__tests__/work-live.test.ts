@@ -5,26 +5,26 @@ import { MemoryRouter } from 'react-router-dom'
 import { ApiError } from '../api/client'
 import {
   checkTags,
-  fetchWorkCount,
+  fetchWorkTotals,
   fetchWorkPage,
   fetchWorkSummary,
+  mapWorkItem,
   mapWorkItems,
   mapWorkSummary,
   mapWorkTags,
   productName,
-  statusOptions,
   summaryErrorWords,
   tagProblem,
   tagSaveErrorWords,
   tagsFromText,
-  whenLabel,
   workQuery,
 } from '../api/work'
 import { bootServed, errorEnvelope, routeFetch } from '../test/liveHarness'
+import type { WorkFilter } from '../api/work'
 import type { Harness, RouteTable } from '../test/liveHarness'
 
-/** One row of GET /api/work: WorkService.items (sutra_app/orchestrator/work.py:130-131). `link` points at the old
- *  server pages (`/d/<team>/`, `/p/<id>`, work.py:106,121) and is never read: the React app routes by kind and id
+/** One row of GET /api/work: WorkService.items. `link` points at the old
+ *  server pages (`/d/<team>/`, `/p/<id>`) and is never read: the React app routes by kind and id
  *  (`dept` of a task, `id` of a project) through lib/routes.ts. */
 interface WorkItemOut {
   kind: 'task' | 'project'
@@ -32,16 +32,21 @@ interface WorkItemOut {
   title: string
   status: string
   status_word: string
+  request: string
   team: string
-  /** A task's team id (its department, `web-design`), beside `team` (its name). Only a task's row has it (work.py:128). */
+  /** A task's team id (its department, `web-design`), beside `team` (its name). Only a task's row has it. */
   dept?: string
+  /** That team was merged into another. Only a task's row has it. */
+  archived?: boolean
   created_at: string
+  started_at: string | null
+  usd: number | null
   ended_at: string | null
   tags: string[]
   link: string
 }
 
-/** One step of a summary (work.py:188-189). */
+/** One step of a summary. */
 interface WorkStepOut {
   name: string
   role: string
@@ -53,7 +58,7 @@ interface WorkStepOut {
   why: string
 }
 
-/** GET /api/projects/{id}/summary: WorkService.summary (work.py:217-219). */
+/** GET /api/projects/{id}/summary: WorkService.summary. */
 interface WorkSummaryOut {
   project_id: string
   title: string
@@ -71,16 +76,20 @@ interface WorkSummaryOut {
   lines: string[]
 }
 
-/** Rows shaped like GET /api/work: WorkService.items (sutra_app/orchestrator/work.py:130-131). */
+/** Rows shaped like GET /api/work: WorkService.items. */
 const task: WorkItemOut = {
   kind: 'task',
   id: 'tsk_0123456789ab',
   title: 'Write the menu for my cafe',
   status: 'queued',
   status_word: 'Waiting to start',
+  request: 'Write the menu for my cafe.\nSix dishes.',
   team: 'Web',
   dept: 'web',
+  archived: false,
   created_at: '2026-11-30T10:00:00Z',
+  started_at: null,
+  usd: null,
   ended_at: null,
   tags: ['cafe'],
   link: '/d/web/',
@@ -91,14 +100,17 @@ const project: WorkItemOut = {
   title: 'Cafe site',
   status: 'done_with_open_items',
   status_word: 'Done, with some things left open',
+  request: '',
   team: '',
   created_at: '2026-11-29T10:00:00Z',
+  started_at: '2026-11-29T10:00:00Z',
+  usd: 4.5,
   ended_at: '2026-11-29T11:00:00Z',
   tags: [],
   link: '/p/prj_0123456789ab',
 }
 
-/** GET /api/projects/{id}/summary: WorkService.summary (work.py:217-219), with the server's own sentences. */
+/** GET /api/projects/{id}/summary: WorkService.summary, with the server's own sentences. */
 const summary: WorkSummaryOut = {
   project_id: 'prj_0123456789ab',
   title: 'Cafe site',
@@ -134,17 +146,20 @@ describe('mapWorkItems', () => {
     expect(t).toMatchObject({
       key: 'task:tsk_0123456789ab',
       kind: 'task',
-      kindLabel: 'Task',
+      request: 'Write the menu for my cafe.\nSix dishes.',
       title: 'Write the menu for my cafe',
       status: 'queued',
       statusWord: 'Waiting to start',
       team: 'Web',
       createdAt: '2026-11-30T10:00:00Z',
       endedAt: null,
+      startedAt: null,
+      usd: null,
+      state: 'live',
+      archived: false,
       tags: ['cafe'],
-      ended: false,
     })
-    expect(p).toMatchObject({ kindLabel: 'Project', team: '', endedAt: '2026-11-29T11:00:00Z', ended: true, tone: 'partial' })
+    expect(p).toMatchObject({ kind: 'project', team: '', endedAt: '2026-11-29T11:00:00Z', usd: 4.5, state: 'done' })
   })
 
   it("routes by kind and id inside the app (the old /d/ and /p/ links are not used); the full cases are in work-routes.test.ts", () => {
@@ -155,8 +170,18 @@ describe('mapWorkItems', () => {
   it('drops malformed rows and repeats, and invents no title or status words', () => {
     const items = mapWorkItems([task, task, null, 'x', { kind: 'chat', id: 'c1' }, { kind: 'task', id: '' }, { kind: 'task', id: 'tsk_1', status: 'crashed' }])
     expect(items.map((i) => i.id)).toEqual(['tsk_0123456789ab', 'tsk_1'])
-    expect(items[1]).toMatchObject({ title: 'Untitled', statusWord: 'Did not finish', tone: 'failed', tags: [], team: '' })
+    expect(items[1]).toMatchObject({ title: 'Untitled', statusWord: 'Did not finish', state: 'stopped', tags: [], team: '' })
     expect(mapWorkItems({ not: 'a list' })).toEqual([])
+  })
+})
+
+describe('the state of a row', () => {
+  it('puts every status of the server in one of the four states an owner tells apart', () => {
+    const of = (status: string): string | undefined => mapWorkItem({ kind: 'task', id: 'tsk_1', status })?.state
+    for (const s of ['blocked', 'queued', 'starting', 'running', 'planning', 'reviewing']) expect(of(s)).toBe('live')
+    for (const s of ['waiting_user', 'awaiting_approval']) expect(of(s)).toBe('ask')
+    for (const s of ['done', 'done_with_open_items']) expect(of(s)).toBe('done')
+    for (const s of ['stopped', 'crashed', 'cancelled', 'failed']) expect(of(s)).toBe('stopped')
   })
 })
 
@@ -184,8 +209,8 @@ describe('mapWorkSummary', () => {
 
   it('says only the facts a step reported: credits, dollars and tries', () => {
     expect(s.steps).toEqual([
-      { name: 'a1', stateWord: 'Did not finish', facts: ['3 credits', 'about $0.60', '2 tries'] },
-      { name: 'a2', stateWord: 'Waiting its turn', facts: [] },
+      { name: 'a1', state: 'failed', stateWord: 'Did not finish', facts: ['3 credits', 'about $0.60', '2 tries'] },
+      { name: 'a2', state: 'planned', stateWord: 'Waiting its turn', facts: [] },
     ])
   })
 
@@ -215,48 +240,11 @@ describe('tags', () => {
   })
 })
 
-describe('statusOptions', () => {
-  it("offers every status the server can return, live work first, and tells apart the two that share the server's words", () => {
-    expect(statusOptions()).toEqual([
-      { value: 'running', label: 'Working' },
-      { value: 'starting', label: 'Starting' },
-      { value: 'queued', label: 'Waiting to start' },
-      { value: 'blocked', label: 'Waiting for another step' },
-      { value: 'waiting_user', label: 'Waiting for your answer (tasks)' },
-      { value: 'awaiting_approval', label: 'Waiting for your answer (projects)' },
-      { value: 'planning', label: 'Planning' },
-      { value: 'reviewing', label: 'Being checked' },
-      { value: 'done', label: 'Done' },
-      { value: 'done_with_open_items', label: 'Done, with some things left open' },
-      { value: 'stopped', label: 'Stopped' },
-      { value: 'crashed', label: 'Did not finish' },
-      { value: 'failed', label: 'Could not finish' },
-      { value: 'cancelled', label: 'Cancelled' },
-    ])
-  })
-
-  it('keeps a chosen status the list does not know, last, once', () => {
-    expect(statusOptions('crashed')).toEqual(statusOptions())
-    expect(statusOptions('odd_status').at(-1)).toEqual({ value: 'odd_status', label: 'odd_status' })
-    expect(statusOptions('odd_status')).toHaveLength(15)
-  })
-})
-
-describe('whenLabel', () => {
-  it('reads a time and says nothing for one it cannot read', () => {
-    const now = new Date('2026-12-04T15:00:00')
-    expect(whenLabel('2026-12-04T09:30:00', now)).toMatch(/^today, /)
-    expect(whenLabel('2026-11-30T09:30:00', now)).not.toBe('')
-    expect(whenLabel('', now)).toBe('')
-    expect(whenLabel('not a date', now)).toBe('')
-  })
-})
-
 describe('workQuery', () => {
   it("asks only for the filters in use, inside the router's bounds", () => {
-    expect(workQuery({ q: '', tag: '', status: '' }, 51)).toBe('limit=51')
-    expect(workQuery({ q: ' menu  cafe ', tag: 'cafe', status: 'done' }, 500, 200)).toBe('tag=cafe&q=menu++cafe&status=done&limit=200&offset=200')
-    expect(new URLSearchParams(workQuery({ q: 'x'.repeat(300), tag: '', status: '' }, 1)).get('q')).toHaveLength(200)
+    expect(workQuery({ q: '', tag: '', state: '' }, 51)).toBe('limit=51')
+    expect(workQuery({ q: ' menu  cafe ', tag: 'cafe', state: 'done' }, 500, 200)).toBe('tag=cafe&q=menu++cafe&state=done&limit=200&offset=200')
+    expect(new URLSearchParams(workQuery({ q: 'x'.repeat(300), tag: '', state: '' }, 1)).get('q')).toHaveLength(200)
   })
 })
 
@@ -278,7 +266,7 @@ afterEach(() => {
 })
 
 const rows = (n: number, from = 0): WorkItemOut[] => Array.from({ length: n }, (_, i) => ({ ...task, id: `tsk_${String(from + i).padStart(12, '0')}` }))
-const NONE = { q: '', tag: '', status: '' }
+const NONE: WorkFilter = { q: '', tag: '', state: '' }
 
 describe('the reads and the write', () => {
   it('one numbered page is ONE read: page 1 is ?limit=50, page 2 adds offset=50', async () => {
@@ -288,25 +276,25 @@ describe('the reads and the write', () => {
     expect(h.calls().map((c) => c.url)).toEqual(['/api/work?limit=50', '/api/work?limit=50&offset=50'])
   })
 
-  it('the filters go to the page read in the server order: tag, q, status, limit, offset', async () => {
-    const h = serve({ 'GET /api/work?tag=ops&q=pizza&status=done&limit=50&offset=100': [] })
-    await fetchWorkPage({ q: 'pizza', tag: 'ops', status: 'done' }, 3, 50)
-    expect(h.calls().map((c) => c.url)).toEqual(['/api/work?tag=ops&q=pizza&status=done&limit=50&offset=100'])
+  it('the filters go to the page read in the server order: tag, q, state, limit, offset', async () => {
+    const h = serve({ 'GET /api/work?tag=ops&q=pizza&state=done&limit=50&offset=100': [] })
+    await fetchWorkPage({ q: 'pizza', tag: 'ops', state: 'done' }, 3, 50)
+    expect(h.calls().map((c) => c.url)).toEqual(['/api/work?tag=ops&q=pizza&state=done&limit=50&offset=100'])
   })
 
   it('the count read carries the same filters and no limit or offset', async () => {
     const h = serve({
-      'GET /api/work/count': { total: 230 },
-      'GET /api/work/count?tag=ops&q=pizza&status=done': { total: 7 },
+      'GET /api/work/count': { total: 230, states: { live: 1, ask: 2, done: 220, stopped: 7 }, usd: 12.5, since: '2026-05-01T06:30:00Z' },
+      'GET /api/work/count?tag=ops&q=pizza&state=done': { total: 7 },
     })
-    expect(await fetchWorkCount(NONE)).toBe(230)
-    expect(await fetchWorkCount({ q: 'pizza', tag: 'ops', status: 'done' })).toBe(7)
-    expect(h.calls().map((c) => c.url)).toEqual(['/api/work/count', '/api/work/count?tag=ops&q=pizza&status=done'])
+    expect(await fetchWorkTotals(NONE)).toEqual({ total: 230, states: { live: 1, ask: 2, done: 220, stopped: 7 }, usd: 12.5, since: '2026-05-01T06:30:00Z' })
+    expect(await fetchWorkTotals({ q: 'pizza', tag: 'ops', state: 'done' })).toMatchObject({ total: 7 })
+    expect(h.calls().map((c) => c.url)).toEqual(['/api/work/count', '/api/work/count?tag=ops&q=pizza&state=done'])
   })
 
   it('a count that is not a number is 0, never a guess', async () => {
     serve({ 'GET /api/work/count': { total: 'many' } })
-    expect(await fetchWorkCount(NONE)).toBe(0)
+    expect(await fetchWorkTotals(NONE)).toEqual({ total: 0, states: { live: 0, ask: 0, done: 0, stopped: 0 }, usd: 0, since: null })
   })
 
   it('replaces the tags with a PUT that carries the token and the words as typed', async () => {
@@ -345,7 +333,7 @@ describe('useWork in the served app: real reads only, never sample rows', () => 
     return renderHook(() => useWork(), { wrapper: wrap })
   }
   const base = (rowsNow: unknown[] = [], total = rowsNow.length): RouteTable => ({
-    'GET /api/work?limit=50': rowsNow,
+    'GET /api/work?limit=25': rowsNow,
     'GET /api/work/count': { total },
     'GET /api/work/tags': [],
   })
@@ -357,13 +345,13 @@ describe('useWork in the served app: real reads only, never sample rows', () => 
     expect(result.current.items).toEqual([])
     await waitFor(() => expect(result.current.load).toBe('ready'))
     expect(result.current.items).toEqual([])
-    expect(result.current.vocabulary).toEqual([])
+    expect(result.current.tags).toEqual([])
     expect(result.current.pager.total).toBe(0)
   })
 
   it('is off when the server has no Work routes (SUTRA_WORK_V1 off: 404)', async () => {
     serve({
-      'GET /api/work?limit=50': () => errorEnvelope(404, 'not_found', 'that was not found'),
+      'GET /api/work?limit=25': () => errorEnvelope(404, 'not_found', 'that was not found'),
       'GET /api/work/count': () => errorEnvelope(404, 'not_found', 'that was not found'),
       'GET /api/work/tags': () => errorEnvelope(404, 'not_found', 'that was not found'),
     })
@@ -374,7 +362,7 @@ describe('useWork in the served app: real reads only, never sample rows', () => 
 
   it('is an error, with nothing shown, when the server fails', async () => {
     serve({
-      'GET /api/work?limit=50': () => errorEnvelope(500, 'boom', 'it broke'),
+      'GET /api/work?limit=25': () => errorEnvelope(500, 'boom', 'it broke'),
       'GET /api/work/count': () => errorEnvelope(500, 'boom', 'it broke'),
       'GET /api/work/tags': [],
     })
@@ -383,13 +371,13 @@ describe('useWork in the served app: real reads only, never sample rows', () => 
     expect(result.current.items).toEqual([])
   })
 
-  it('shows the real rows and the total, asks again after the search pause, and saves tags then refreshes', async () => {
+  it('shows the real rows and the total, asks the server for a search, and saves tags then refreshes', async () => {
     let kept = ['cafe'] // the server's copy of the task's tags
     const h = serve({
-      'GET /api/work?limit=50': () => [{ ...task, tags: kept }, project],
+      'GET /api/work?limit=25': () => [{ ...task, tags: kept }, project],
       'GET /api/work/count': { total: 2 },
       'GET /api/work/tags': () => kept.map((tag) => ({ tag, count: 1 })),
-      'GET /api/work?q=menu&limit=50': () => [{ ...task, tags: kept }],
+      'GET /api/work?q=menu&limit=25': () => [{ ...task, tags: kept }],
       'GET /api/work/count?q=menu': { total: 1 },
       'PUT /api/work/task/tsk_0123456789ab/tags': () => {
         kept = ['cafe menu']
@@ -400,11 +388,10 @@ describe('useWork in the served app: real reads only, never sample rows', () => 
     await waitFor(() => expect(result.current.load).toBe('ready'))
     expect(result.current.items.map((i) => i.title)).toEqual(['Write the menu for my cafe', 'Cafe site'])
     expect(result.current.pager.total).toBe(2)
-    await waitFor(() => expect(result.current.vocabulary).toEqual([{ tag: 'cafe', count: 1 }]))
+    await waitFor(() => expect(result.current.tags).toEqual([{ tag: 'cafe', count: 1 }]))
 
-    act(() => result.current.setQuery('menu'))
-    expect(h.calls().some((c) => c.url.includes('q=menu'))).toBe(false) // not before the pause
-    await waitFor(() => expect(h.calls().some((c) => c.url === '/api/work?q=menu&limit=50')).toBe(true))
+    act(() => result.current.filterBy({ q: 'menu' }))
+    await waitFor(() => expect(h.calls().some((c) => c.url === '/api/work?q=menu&limit=25')).toBe(true))
     await waitFor(() => expect(result.current.items).toHaveLength(1))
 
     let problem: string | null = 'unset'
@@ -415,7 +402,7 @@ describe('useWork in the served app: real reads only, never sample rows', () => 
     const put = h.calls().find((c) => c.method === 'PUT')
     expect(put).toEqual({ method: 'PUT', url: '/api/work/task/tsk_0123456789ab/tags', body: { tags: ['Cafe Menu'] } })
     expect(result.current.items[0].tags).toEqual(['cafe menu'])
-    await waitFor(() => expect(result.current.vocabulary).toEqual([{ tag: 'cafe menu', count: 1 }])) // the refresh after the save
+    await waitFor(() => expect(result.current.tags).toEqual([{ tag: 'cafe menu', count: 1 }])) // the refresh after the save
   })
 
   it('returns the rule, and sends nothing, for a tag the server would refuse', async () => {
@@ -428,24 +415,5 @@ describe('useWork in the served app: real reads only, never sample rows', () => 
     })
     expect(problem).toBe('A tag is 1 to 30 letters, digits, spaces, dashes or underscores.')
     expect(h.calls().some((c) => c.method === 'PUT')).toBe(false)
-  })
-
-  it('reads "How did it go?" once and keeps it', async () => {
-    const h = serve({ ...base(), 'GET /api/projects/prj_0123456789ab/summary': summary })
-    const { result } = await hook()
-    await waitFor(() => expect(result.current.load).toBe('ready'))
-    act(() => result.current.loadSummary('prj_0123456789ab'))
-    await waitFor(() => expect(result.current.summaries.prj_0123456789ab?.status).toBe('ready'))
-    act(() => result.current.loadSummary('prj_0123456789ab'))
-    expect(h.calls().filter((c) => c.url.endsWith('/summary'))).toHaveLength(1)
-  })
-
-  it('says when there is nothing to say about a project (404), with no retry', async () => {
-    serve({ ...base(), 'GET /api/projects/prj_0123456789ab/summary': () => errorEnvelope(404, 'not_found', 'that was not found') })
-    const { result } = await hook()
-    await waitFor(() => expect(result.current.load).toBe('ready'))
-    act(() => result.current.loadSummary('prj_0123456789ab'))
-    await waitFor(() => expect(result.current.summaries.prj_0123456789ab?.status).toBe('error'))
-    expect(result.current.summaries.prj_0123456789ab).toEqual({ status: 'error', message: 'There is nothing to say about that project.', retry: false })
   })
 })

@@ -28,7 +28,7 @@ import { fetchTranscript, transcriptDownloadHref } from '../api/sessionFeed'
 import { fetchTeamState } from '../api/teamRun'
 import { fetchConnectors, fetchModels, fetchWorkdir, fetchLimits, fetchRecurring, fetchNotes } from '../api/settings'
 import { fetchWelcome } from '../api/welcome'
-import { fetchWorkCount, fetchWorkPage, fetchWorkTags } from '../api/work'
+import { fetchWorkPage, fetchWorkTags, fetchWorkTotals } from '../api/work'
 
 const ORG = 'cs_org'
 
@@ -51,8 +51,8 @@ const CASES: { feature: string; call: () => Promise<unknown> }[] = [
   { feature: 'Chat · session list', call: () => fetchChats() },
   { feature: 'Chat · history (org)', call: () => fetchChatHistory(ORG) },
   { feature: 'Chat · session state (org)', call: () => fetchChatSession(ORG) },
-  { feature: 'Work · list', call: () => fetchWorkPage({ q: '', tag: '', status: '' }, 1, 50) },
-  { feature: 'Work · count', call: () => fetchWorkCount({ q: '', tag: '', status: '' }) },
+  { feature: 'Work · list', call: () => fetchWorkPage({ q: '', tag: '', state: '' }, 1, 25) },
+  { feature: 'Work · count', call: () => fetchWorkTotals({ q: '', tag: '', state: '' }) },
   { feature: 'Work · tag vocabulary', call: () => fetchWorkTags() },
   { feature: 'Recipes · list', call: () => fetchRecipes(false) },
   { feature: 'Vault · tree', call: () => fetchVaultTree() },

@@ -1,11 +1,14 @@
 /** Wire-shaped Work rows, tags and a summary for the live harness (`../liveHarness`). Test-only.
  *
- *  GET /api/work rows: WorkService.items (sutra_app/orchestrator/work.py:118-145), newest first; a task's row also has `dept`.
- *  GET /api/projects/{id}/summary: WorkService.summary (work.py:217-219). */
+ *  GET /api/work rows: WorkService.items (sutra_app/orchestrator/work.py), newest first; a task's row also has `dept`.
+ *  GET /api/projects/{id}/summary: WorkService.summary (the same file). */
 
 const row = (over: Record<string, unknown>): Record<string, unknown> => ({
   team: '',
+  request: '',
+  started_at: over.created_at,
   ended_at: null,
+  usd: null,
   tags: [],
   ...over,
 })
@@ -30,6 +33,8 @@ export const SIX = [
     status_word: 'Done',
     team: 'Web',
     dept: 'web',
+    request: 'A menu for the cafe with six dishes. Prices in euro.',
+    usd: 1.4,
     created_at: '2026-12-03T16:40:00Z',
     ended_at: '2026-12-03T16:58:00Z',
     tags: ['cafe'],
@@ -80,6 +85,9 @@ export const SIX = [
     link: '/d/ops/',
   }),
 ]
+
+/** GET /api/work/count over SIX. */
+export const COUNTED = { total: 6, states: { live: 1, ask: 2, done: 2, stopped: 1 }, usd: 1.4, since: '2026-11-25T08:30:00Z' }
 
 /** GET /api/work/tags over SIX, most used first. */
 export const TAGS = [

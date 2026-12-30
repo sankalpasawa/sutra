@@ -68,7 +68,7 @@ interface RouteCase {
 const ROUTE_URLS: RouteCase[] = [
   { path: '/', heading: 'What should we make next?', shows: '$20 budget', urls: ['/api/ops/welcome', '/api/engine/settings'] },
   { path: '/?chat=1', heading: 'What should we make next?', shows: 'Yes. I am asking the web team to start on it.', urls: ['/api/ops/welcome', '/api/engine/settings', '/api/chats?include=archived', '/api/chats/cs_org', '/api/chats/cs_org/messages?after=0&limit=200'] },
-  { path: '/attention', heading: 'Attention', shows: /The team has used the whole budget for this run/, urls: ['/api/heads-up', '/api/limits', '/api/ops/attention', '/api/results', '/api/state?dept=web-design&since=1000000000', '/api/map?dept=web-design'] },
+  { path: '/attention', heading: '1 thing needs you.', shows: /The team has used the whole budget for this run/, urls: ['/api/heads-up', '/api/limits', '/api/ops/attention', '/api/results', '/api/state?dept=web-design&since=1000000000', '/api/map?dept=web-design'] },
   {
     path: '/agent-org',
     heading: '1 team: 1 waits for you.',
@@ -83,7 +83,7 @@ const ROUTE_URLS: RouteCase[] = [
     shows: '$3.10 in all',
     urls: [...ORG, '/api/ops/usage?period=all&include_stub=0', '/api/state?dept=web-design&since=0', '/api/map?dept=web-design', '/api/artifacts?dept=web-design', '/api/departments/web-design/rules'],
   },
-  { path: '/work', heading: 'Work', shows: 'Write the menu for my cafe', urls: ['/api/work?limit=50', '/api/work/count', '/api/work/tags'] },
+  { path: '/work', heading: '4 pieces of work since 25 Nov.', shows: 'Write the menu for my cafe', urls: ['/api/work?limit=25', '/api/work/count', '/api/work/tags'] },
   { path: '/recipes', heading: 'Work you can start again.', shows: 'Never send a letter without a yes.', urls: ['/api/recipes', '/api/recipes?archived=1', '/api/recipes/rcp_00112233aabb'] },
   { path: '/library', heading: 'The builders start from 120 templates.', shows: 'Template 1', urls: [...shelves('template'), '/api/results', '/api/shared-library?dept=web-design'] },
   { path: '/library?tab=skills', heading: 'The builders have 5 skills.', shows: 'Write a letter that arrives', urls: [...shelves('skill'), '/api/results', '/api/shared-library?dept=web-design'] },

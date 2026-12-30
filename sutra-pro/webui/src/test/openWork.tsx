@@ -3,7 +3,7 @@
  *  screen put the page and the filters (`#/work?...`) from the probe. Test-only.
  *
  *  `closeWork()` belongs in `afterEach`: it puts the real `fetch` back and removes the boot block. */
-import { render } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { vi } from 'vitest'
 import { bootServed, routeFetch } from './liveHarness'
@@ -17,7 +17,7 @@ function Probe() {
   return <div data-testid="loc">{l.pathname + l.search}</div>
 }
 
-/** One row of GET /api/work (WorkItemOut, sutra_app/orchestrator/work.py:130-131; a task's row also has `dept`, line 128). */
+/** One row of GET /api/work (WorkService.items). */
 export function workRow(n: number, over: Record<string, unknown> = {}): Record<string, unknown> {
   return {
     kind: 'project',
@@ -26,8 +26,11 @@ export function workRow(n: number, over: Record<string, unknown> = {}): Record<s
     status: 'done',
     status_word: 'Done',
     team: '',
+    request: '',
     created_at: '2026-12-01T09:00:00Z',
+    started_at: '2026-12-01T09:00:00Z',
     ended_at: '2026-12-01T10:00:00Z',
+    usd: null,
     tags: [],
     link: `/p/prj_${String(n).padStart(12, '0')}`,
     ...over,
@@ -42,10 +45,24 @@ export function taskRow(n: number, over: Record<string, unknown> = {}): Record<s
     title: `Task ${n}`,
     team: 'Web design',
     dept: 'web-design',
+    archived: false,
     link: '/d/web-design/',
     ...over,
   })
 }
+
+/** An answer of GET /api/work/count: how many rows the filters list, and how many stand in each state. */
+export function counted(total: number, states: Partial<Record<'live' | 'ask' | 'done' | 'stopped', number>> = {}, over: Record<string, unknown> = {}): Record<string, unknown> {
+  return { total, states: { live: 0, ask: 0, done: total, stopped: 0, ...states }, usd: 0, since: total ? '2026-05-01T06:30:00Z' : null, ...over }
+}
+
+/** The names of the rows on screen, in their order. */
+export const titles = (): string[] =>
+  within(screen.getByRole('table', { name: 'Your work' }))
+    .getAllByRole('row')
+    .slice(1)
+    .map((r) => within(r).getAllByRole('button')[0]?.querySelector('[title]')?.textContent ?? '')
+export const where = (): string => screen.getByTestId('loc').textContent ?? ''
 
 export interface OpenOptions {
   /** The address inside the router (`/work`, `/work?tag=ops&page=2`). */
@@ -64,7 +81,8 @@ export async function openWork(table: RouteTable, o: OpenOptions = {}): Promise<
         <Route path="/work" element={<WorkScreen />} />
         <Route path="/team/:deptId" element={<div>team page</div>} />
         <Route path="/project/:id" element={<div>project page</div>} />
-        <Route path="/new" element={<div>new project</div>} />
+        <Route path="/reports/:taskId" element={<div>report page</div>} />
+        <Route path="/" element={<div>start page</div>} />
       </Routes>
       <Probe />
     </MemoryRouter>,

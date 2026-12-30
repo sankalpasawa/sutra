@@ -277,8 +277,8 @@ def test_home_gets_a_row_for_a_page_only_while_its_switch_is_on_and_with_both_of
 
 
 # ---- the Work list is paged on the server: the count (GET /api/work/count) and the team (`dept`) a task row carries (F10-WORK-BE; D547) ----
-TASK_KEYS = {"kind", "id", "title", "request", "status", "status_word", "team", "dept", "created_at", "started_at", "ended_at", "usd", "tags", "link"}
-PROJECT_KEYS = TASK_KEYS - {"dept"}
+TASK_KEYS = {"kind", "id", "title", "request", "status", "status_word", "team", "dept", "archived", "created_at", "started_at", "ended_at", "usd", "tags", "link"}
+PROJECT_KEYS = TASK_KEYS - {"dept", "archived"}
 
 
 def all_pages(work, size=2, **filters):
@@ -352,7 +352,7 @@ def test_a_task_row_names_its_team_by_id_beside_its_name_and_a_project_row_has_n
     task = rig.t.new("web", "Order pizza").id
     rig.request([("a1", "web", []), ("a2", "sales", ["a1"])], title="Pizza site")
     by_kind = {r["kind"]: r for r in service(rig, projects=True).items()}
-    assert set(by_kind["task"]) == TASK_KEYS and by_kind["task"]["dept"] == "web"
+    assert set(by_kind["task"]) == TASK_KEYS and by_kind["task"]["dept"] == "web" and by_kind["task"]["archived"] is False
     assert set(by_kind["project"]) == PROJECT_KEYS and by_kind["project"]["team"] == ""
     only_tasks = service(rig, projects=False).items(q="order")
     assert [r["id"] for r in only_tasks] == [task] and set(only_tasks[0]) == TASK_KEYS

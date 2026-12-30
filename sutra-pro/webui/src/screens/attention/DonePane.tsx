@@ -5,13 +5,12 @@ import { fetchRunDiagnostic } from '../../api/diagnostics'
 import { saveAsRecipe } from '../../api/recipes'
 import { fetchDecisions } from '../../api/runPanels'
 import type { Decision } from '../../api/runPanels'
-import { newRun, startFromRun } from '../../api/startFrom'
 import { Button, LinkButton } from '../../components/ui/Button'
 import { Mark } from '../../components/ui/Mark'
 import { errorWords } from '../../hooks/useNeedsAnswers'
 import { projectRoute, teamRoute } from '../../lib/routes'
 import { clock, day, howLong } from '../../lib/when'
-import { useGate } from '../start/useGate'
+import { Again } from './Again'
 import type { Finished } from './entries'
 
 /** Decisions of the team that are named here; the run's own page has them all. */
@@ -53,7 +52,7 @@ export function DonePane({ done, onStarted }: { done: Finished; onStarted: (word
           {decisions.length > FEW && <p className="k-t13 k-m">{decisions.length - FEW} more stand on its page.</p>}
         </section>
       )}
-      <Again key={done.taskId} done={done} onStarted={onStarted} />
+      <Again key={done.taskId} deptId={done.deptId} deptName={done.deptName} taskId={done.taskId} onStarted={onStarted} />
     </>
   )
 }
@@ -112,50 +111,5 @@ function Doors({ done }: { done: Finished }): ReactElement {
         </p>
       )}
     </>
-  )
-}
-
-/** A new run of the same project: from this result with a change, or without looking back. */
-function Again({ done, onStarted }: { done: Finished; onStarted: (words: string) => void }): ReactElement {
-  const [text, setText] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [refused, setRefused] = useState('')
-  const { pass, gate } = useGate()
-  const words = text.trim()
-  const start = async (act: () => Promise<unknown>): Promise<void> => {
-    if (!words || busy) return
-    setBusy(true)
-    setRefused('')
-    try {
-      if (!(await pass())) return
-      await act()
-      setText('')
-      onStarted(`${done.deptName} is at work again.`)
-    } catch (err) {
-      setRefused(errorWords(err))
-    } finally {
-      setBusy(false)
-    }
-  }
-  return (
-    <section className="k-cd at-again" aria-label="Start again from this">
-      <h3 className="k-t14 k-b6">Start again from this</h3>
-      <textarea className="k-in" rows={2} value={text} disabled={busy} aria-label="What should be different" placeholder="What should be different" onChange={(e) => setText(e.target.value)} />
-      {refused && (
-        <p className="k-bad k-t13" role="alert">
-          {refused}
-        </p>
-      )}
-      <div className="k-row at-acts">
-        <span className="k-t13 k-m k-gr">The team reads the last result first.</span>
-        <Button look="ghost" disabled={busy || !words} title="A new run that takes nothing over" onClick={() => void start(() => newRun(done.deptId, words))}>
-          Start without it
-        </Button>
-        <Button disabled={busy || !words} onClick={() => void start(() => startFromRun(done.deptId, done.taskId, words))}>
-          {busy ? 'Starting…' : 'Start'}
-        </Button>
-      </div>
-      {gate}
-    </section>
   )
 }

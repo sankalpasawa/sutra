@@ -1,46 +1,49 @@
-/** Work: everything Sutra Pro did, in one list (Devin parity DV-2, the SUTRA_WORK_V1 switch).
+/** Work: everything you asked for, in one list (it is there while SUTRA_WORK_V1 is on; else every path is a 404).
  *
- *  The contract (sutra_app/orchestrator/api/work.py, sutra_app/orchestrator/work.py):
- *    GET /api/work?tag=&q=&status=&limit=&offset=  -> WorkItemOut[]   newest first; limit 1..200 (api/work.py:47-48)
- *    GET /api/work/count?tag=&q=&status=           -> {total}         rows over all pages for the same filters (api/work.py:50-54)
- *    GET /api/work/tags                            -> WorkTagOut[]    most used first (work.py:133-135)
- *    PUT /api/work/{kind}/{id}/tags  {tags}        -> {tags}          the whole set is replaced; needs the token (api/work.py:57-60)
- *    GET /api/projects/{id}/summary                -> WorkSummaryOut  "How did it go?"; needs SUTRA_NODES_V1 too (api/work.py:62-65)
- *  The routes exist only while SUTRA_WORK_V1 is on. With it off every path is a 404 (main.py:236, api/work.py:28-30).
+ *    GET /api/work?tag=&q=&state=&limit=&offset=  the rows, newest first; at most 200 at a time
+ *    GET /api/work/count?tag=&q=&state=           {total, states, usd, since}: over all pages; the last three do not look at `state`
+ *    GET /api/work/tags                           the tags in use, most used first
+ *    PUT /api/work/{kind}/{id}/tags {tags}        replaces the tags of one item; needs the token
+ *    GET /api/projects/{id}/summary               how a project of several teams went, in the server's sentences
  *
- *  The mappers are pure and defensive: they keep what the server sent and invent nothing. */
+ *  The mappers keep what the server sent and invent nothing. */
 import { isTeamId, projectRoute, teamRoute } from '../lib/routes'
 import { api, ApiError } from './client'
 
 /* ---------------- what the screen draws ---------------- */
 
 export type WorkKind = 'task' | 'project'
-export type WorkTone = 'working' | 'waiting' | 'done' | 'partial' | 'failed' | 'idle'
+/** The four states an owner tells apart. */
+export type WorkState = 'live' | 'ask' | 'done' | 'stopped'
+export const WORK_STATES: readonly WorkState[] = ['live', 'ask', 'done', 'stopped']
 
 export interface WorkItem {
   /** `kind:id`: unique across tasks and projects. */
   key: string
   kind: WorkKind
-  kindLabel: 'Task' | 'Project'
   id: string
   title: string
-  /** The raw status (what the status filter sends back). */
+  /** What you wrote, at most 2,000 characters; '' when the row has none (a project of several teams). */
+  request: string
   status: string
   /** The server's owner words for the status. */
   statusWord: string
-  tone: WorkTone
+  state: WorkState
   /** A task's team (its org unit name, else its team id). A project has none. */
   team: string
   /** A task's team id; '' for a project or a row the server sent without a valid one. */
   dept: string
+  /** Its team is put away. */
+  archived: boolean
   createdAt: string
+  startedAt: string | null
   endedAt: string | null
+  /** At API prices; null when nothing was reported. */
+  usd: number | null
   tags: string[]
   /** The React route that opens it: a task opens its team's page (`/team/:deptId`), a project its plan page; null when the
    *  task names no valid team. */
   route: string | null
-  /** The status is an end state: it finished, stopped, failed or was cancelled. */
-  ended: boolean
 }
 
 export interface WorkTag {
@@ -51,11 +54,22 @@ export interface WorkTag {
 export interface WorkFilter {
   q: string
   tag: string
-  status: string
+  state: WorkState | ''
+}
+
+/** The whole list in figures, for the words and the tag in use. */
+export interface WorkTotals {
+  /** Rows over all pages, with the state picked. */
+  total: number
+  states: Record<WorkState, number>
+  usd: number
+  /** When the first of them was asked for. */
+  since: string | null
 }
 
 export interface WorkSummaryStep {
   name: string
+  state: string
   stateWord: string
   /** "5 credits", "about $1.10", "2 tries": only the facts the server reported. */
   facts: string[]
@@ -65,21 +79,20 @@ export interface WorkSummary {
   projectId: string
   title: string
   statusWord: string
-  /** The server's plain sentences, in its order (work.py:193-216). */
+  /** The server's plain sentences, in its order. */
   lines: string[]
   steps: WorkSummaryStep[]
 }
 
 /* ---------------- the server's rules, mirrored ---------------- */
 
-/** The router's page cap (api/work.py:48, `le=200`). */
+/** The router's page cap. */
 export const WORK_LIMIT_MAX = 200
-/** A tag is 1..30 characters and an item has at most 8 (work.py:29-30). */
+/** A tag is 1..30 characters and an item has at most 8. */
 export const TAG_MAX = 30
 export const TAGS_PER_ITEM = 8
 
-/** The server's owner words for every status (work.py:32-36): a fallback when a row has no `status_word`, and the
- *  labels of the status filter. */
+/** The server's words for every status, for a row that has none. */
 export const STATUS_WORDS: Readonly<Record<string, string>> = {
   blocked: 'Waiting for another step',
   queued: 'Waiting to start',
@@ -97,52 +110,24 @@ export const STATUS_WORDS: Readonly<Record<string, string>> = {
   failed: 'Could not finish',
 }
 
-/** The status filter's order: live work first, then the ends (sutra_app/ui/static/js/work_view.js:15). */
-export const STATUS_ORDER: readonly string[] = [
-  'running',
-  'starting',
-  'queued',
-  'blocked',
-  'waiting_user',
-  'awaiting_approval',
-  'planning',
-  'reviewing',
-  'done',
-  'done_with_open_items',
-  'stopped',
-  'crashed',
-  'failed',
-  'cancelled',
-]
-
-/** Two statuses share the words "Waiting for your answer": one is a task's, the other a project's. */
-const STATUS_KIND: Readonly<Record<string, string>> = { waiting_user: 'tasks', awaiting_approval: 'projects' }
-
-const TONE: Readonly<Record<string, WorkTone>> = {
-  running: 'working',
-  starting: 'working',
-  planning: 'working',
-  reviewing: 'working',
-  queued: 'idle',
-  blocked: 'idle',
-  waiting_user: 'waiting',
-  awaiting_approval: 'waiting',
+const STATE: Readonly<Record<string, WorkState>> = {
+  blocked: 'live',
+  queued: 'live',
+  starting: 'live',
+  running: 'live',
+  planning: 'live',
+  reviewing: 'live',
+  waiting_user: 'ask',
+  awaiting_approval: 'ask',
   done: 'done',
-  done_with_open_items: 'partial',
-  stopped: 'idle',
-  cancelled: 'idle',
-  crashed: 'failed',
-  failed: 'failed',
+  done_with_open_items: 'done',
 }
-
-/** The end states of a task (schema.py:62-63) and of a project (schema.py:261). */
-const ENDED = new Set(['done', 'done_with_open_items', 'stopped', 'crashed', 'cancelled', 'failed'])
 
 /* ---------------- pure helpers ---------------- */
 
 const isObj = (v: unknown): v is Record<string, unknown> => v !== null && typeof v === 'object' && !Array.isArray(v)
 
-/** A wire value as one clean line: control characters and runs of spaces collapsed (work_view.js:13). */
+/** A wire value as one clean line: control characters and runs of spaces collapsed. */
 function line(v: unknown): string {
   const s = typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : ''
   return s.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim()
@@ -152,44 +137,10 @@ function count(v: unknown): number {
   return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0
 }
 
-/** The server's sentences name the app "Sutra" in three fixed phrases (work.py:196,202,207,211). The product is
+/** The server's sentences name the app "Sutra" in three fixed phrases. The product is
  *  Sutra Pro, so those phrases, and only those, say so. A title or a reason inside a sentence is left as it is. */
 export function productName(sentence: string): string {
   return sentence.replace(/\bSutra (?=was closed|answered|could not check)/g, 'Sutra Pro ')
-}
-
-/** Statuses in the filter's order; one the order does not know goes last. */
-export function orderStatuses(statuses: Iterable<string>): string[] {
-  const rank = (s: string): number => {
-    const i = STATUS_ORDER.indexOf(s)
-    return i < 0 ? STATUS_ORDER.length : i
-  }
-  return [...new Set([...statuses].filter(Boolean))].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
-}
-
-/** The status filter's choices: EVERY status the server can return (`STATUS_ORDER`, the server's own list of words), not only the ones on
- *  the pages loaded so far: the server has no route that lists the statuses in use, and a status that is only on page 4 must be
- *  selectable from page 1. The server's words, told apart where two share them. A chosen status the list does not know is kept. */
-export function statusOptions(selected = ''): { value: string; label: string }[] {
-  const values = orderStatuses(selected ? [...STATUS_ORDER, selected] : STATUS_ORDER)
-  const labels = values.map((s) => STATUS_WORDS[s] ?? s)
-  return values.map((value, i) => {
-    const twin = labels.filter((l) => l === labels[i]).length > 1
-    return { value, label: twin ? `${labels[i]} (${STATUS_KIND[value] ?? value})` : labels[i] }
-  })
-}
-
-/** "today, 2:05 PM", "4 Dec" or "4 Dec 2025" for a row's start; '' when the time cannot be read. */
-export function whenLabel(iso: string, now: Date = new Date()): string {
-  const d = new Date(iso)
-  if (!iso || Number.isNaN(d.getTime())) return ''
-  if (d.toDateString() === now.toDateString()) {
-    return `today, ${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`
-  }
-  return d.toLocaleDateString(
-    undefined,
-    d.getFullYear() === now.getFullYear() ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' },
-  )
 }
 
 /* ---------------- mappers ---------------- */
@@ -204,19 +155,21 @@ export function mapWorkItem(row: unknown): WorkItem | null {
   return {
     key: `${kind}:${id}`,
     kind,
-    kindLabel: kind === 'project' ? 'Project' : 'Task',
     id,
     title: line(row.title) || 'Untitled',
+    request: typeof row.request === 'string' ? row.request.trim() : '',
     status,
     statusWord: line(row.status_word) || STATUS_WORDS[status] || status,
-    tone: TONE[status] ?? 'idle',
+    state: STATE[status] ?? 'stopped',
     team: kind === 'task' ? line(row.team) : '',
     dept,
+    archived: row.archived === true,
     createdAt: typeof row.created_at === 'string' ? row.created_at : '',
+    startedAt: typeof row.started_at === 'string' && row.started_at ? row.started_at : null,
+    usd: typeof row.usd === 'number' && Number.isFinite(row.usd) && row.usd > 0 ? row.usd : null,
     endedAt: typeof row.ended_at === 'string' && row.ended_at ? row.ended_at : null,
     tags: Array.isArray(row.tags) ? row.tags.map(line).filter(Boolean) : [],
     route: kind === 'project' ? projectRoute(id) : dept ? teamRoute(dept) : null,
-    ended: ENDED.has(status),
   }
 }
 
@@ -256,7 +209,7 @@ export function mapWorkSummary(raw: unknown): WorkSummary {
     if (calls > 0) facts.push(`${calls} ${calls === 1 ? 'credit' : 'credits'}`)
     if (usd !== null) facts.push(`about $${usd.toFixed(2)}`)
     if (tries > 1) facts.push(`${tries} tries`)
-    return { name: line(st.name) || 'A step', stateWord: line(st.state_word), facts }
+    return { name: line(st.name) || 'A step', state: line(st.state), stateWord: line(st.state_word), facts }
   })
   return {
     projectId: line(s.project_id),
@@ -282,12 +235,12 @@ export function tagsFromText(text: string): string[] {
     .filter(Boolean)
 }
 
-/** A tag as the server keeps it: spaces collapsed, lower case (work.py:49,53). */
+/** A tag as the server keeps it: spaces collapsed, lower case. */
 export function normalizeTag(typed: string): string {
   return collapse(typed).toLowerCase()
 }
 
-/** The server's format rule for one kept tag (work.py:54-55), or null when it passes. The server also refuses a tag
+/** The server's format rule for one kept tag, or null when it passes. The server also refuses a tag
  *  that looks like a key, a token or a password, or that holds a hidden character; only it can say that. */
 export function tagProblem(tag: string): string | null {
   const n = [...tag].length
@@ -297,8 +250,8 @@ export function tagProblem(tag: string): string | null {
   return null
 }
 
-/** Check a set of typed tags as the server will (work.py:39-60). `typed` is what to send, as the owner typed it: the
- *  server looks for the shape of a key before it lower-cases (work.py:40-42), so it must see the typed text. `tags` is
+/** Check a set of typed tags as the server will. `typed` is what to send, as the owner typed it: the
+ *  server looks for the shape of a key before it lower-cases, so it must see the typed text. `tags` is
  *  what the server will keep: lower case, unique, sorted. */
 export function checkTags(typed: string[]): { typed: string[]; tags: string[]; error: string | null } {
   const send: string[] = []
@@ -344,15 +297,14 @@ export function summaryErrorWords(err: unknown): { message: string; retry: boole
 
 /* ---------------- reads and the one write ---------------- */
 
-/** The filters in use as query params, inside the router's bounds (api/work.py:47-48): `tag`, `q`, `status`, in that order. */
+/** The filters in use as query params, inside the router's bounds: `tag`, `q`, `state`, in that order. */
 function filterParams(filter: WorkFilter): URLSearchParams {
   const p = new URLSearchParams()
   const tag = filter.tag.trim()
   const q = filter.q.trim()
-  const status = filter.status.trim()
   if (tag) p.set('tag', tag.slice(0, 40))
   if (q) p.set('q', q.slice(0, 200))
-  if (status) p.set('status', status.slice(0, 30))
+  if (filter.state) p.set('state', filter.state)
   return p
 }
 
@@ -370,12 +322,18 @@ export async function fetchWorkPage(filter: WorkFilter, page: number, size: numb
   return mapWorkItems(rows)
 }
 
-/** How many items the list holds for these filters over all its pages (what the pager counts). One GET: the same
- *  filters as the page, no limit and no offset. */
-export async function fetchWorkCount(filter: WorkFilter): Promise<number> {
+/** The list in figures: how many rows these filters list over all pages (what the pager counts), and how many each state has. */
+export async function fetchWorkTotals(filter: WorkFilter): Promise<WorkTotals> {
   const q = filterParams(filter).toString()
   const res = await api.get<unknown>(`/api/work/count${q ? `?${q}` : ''}`)
-  return isObj(res) ? count(res.total) : 0
+  const o = isObj(res) ? res : {}
+  const states = isObj(o.states) ? o.states : {}
+  return {
+    total: count(o.total),
+    states: { live: count(states.live), ask: count(states.ask), done: count(states.done), stopped: count(states.stopped) },
+    usd: typeof o.usd === 'number' && Number.isFinite(o.usd) ? o.usd : 0,
+    since: typeof o.since === 'string' && o.since ? o.since : null,
+  }
 }
 
 /** Every tag in use and how many items carry it. */

@@ -89,18 +89,18 @@ describe('live-empty: what the server sends when there is nothing', () => {
         '/api/vault/tree',
         '/api/work/count',
         '/api/work/tags',
-        '/api/work?limit=50',
+        '/api/work?limit=25',
       ].sort(),
     )
   })
 
   it('every list is empty and every count is 0 once laid over the full set', () => {
     const t = table('empty')
-    for (const url of ['/api/departments', '/api/projects', '/api/needs-you', '/api/heads-up', '/api/work?limit=50', '/api/work/tags', '/api/recipes', '/api/recipes?archived=1', '/api/recurring', '/api/results', '/api/atoms/log?after=0&limit=500']) {
+    for (const url of ['/api/departments', '/api/projects', '/api/needs-you', '/api/heads-up', '/api/work?limit=25', '/api/work/tags', '/api/recipes', '/api/recipes?archived=1', '/api/recurring', '/api/results', '/api/atoms/log?after=0&limit=500']) {
       expect([url, t.get(url)]).toEqual([url, []])
     }
     expect(t.get('/api/sections')).toEqual({ version: 1, sections: [] })
-    expect(t.get('/api/work/count')).toEqual({ total: 0 })
+    expect(t.get('/api/work/count')).toMatchObject({ total: 0, since: null })
     expect(t.get('/api/chart/notes')).toEqual({ notes: [], total: 0 })
     expect(t.get('/api/notes').notes).toEqual([])
     expect(t.get('/api/usage?include_stub=0&newest=true&limit=50')).toEqual({ rows: [], totals: { calls: 0, usd: null, tokens_in: null, tokens_out: null } })
@@ -137,7 +137,7 @@ describe('live-empty: what the server sends when there is nothing', () => {
   it('the full set keeps its data (the overlay does not leak into it)', () => {
     const t = table('full')
     expect(t.get('/api/departments').length).toBeGreaterThan(0)
-    expect(t.get('/api/work/count')).toEqual({ total: 4 })
+    expect(t.get('/api/work/count')).toMatchObject({ total: 4 })
     expect(t.has('/api/departments/sutra-pulse')).toBe(false)
   })
 

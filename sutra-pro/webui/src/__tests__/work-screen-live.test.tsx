@@ -3,16 +3,12 @@
  *
  *  The app as served: the live harness answers by EXACT method + URL (src/test/liveHarness.ts) and owns the stream
  *  (`streams()` lists what was opened, `emit` pushes a frame). */
-import { act, screen, within } from '@testing-library/react'
-import { closeWork, openWork, workRow } from '../test/openWork'
+import { act } from '@testing-library/react'
+import { closeWork, counted, openWork, titles, workRow } from '../test/openWork'
 import type { Harness } from '../test/liveHarness'
 
-const PAGE = 'GET /api/work?limit=50'
+const PAGE = 'GET /api/work?limit=25'
 
-const titles = (): string[] =>
-  within(screen.getByRole('list', { name: 'Your work' }))
-    .getAllByRole('listitem')
-    .map((li) => li.querySelector('.work-title')?.textContent ?? '')
 const pageReads = (h: Harness): number => h.calls().filter((c) => `${c.method} ${c.url}` === PAGE).length
 
 async function settle(): Promise<void> {
@@ -42,7 +38,7 @@ afterEach(() => {
 async function openWith(rows: () => unknown[]): Promise<Harness> {
   const h = await openWork({
     [PAGE]: () => rows(),
-    'GET /api/work/count': () => ({ total: rows().length }),
+    'GET /api/work/count': () => counted(rows().length),
     'GET /api/work/tags': [],
   })
   await settle()

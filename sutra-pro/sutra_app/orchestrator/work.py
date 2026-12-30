@@ -147,7 +147,7 @@ class WorkService:
         return prefix, tasks, ("".join(f" AND {w}" for w in pwhere) + pextra, [*pargs, *ptargs])
 
     def items(self, *, tag: str = "", q: str = "", status: str = "", state: str = "", limit: int = 50, offset: int = 0) -> list[dict[str, Any]]:
-        """Everything Sutra did, newest first: each `{kind, id, title, request, status, status_word, team, created_at, started_at, ended_at, usd, tags, link}`, a task's also with `dept` (its team's id, beside `team`, its name).
+        """Everything Sutra did, newest first: each `{kind, id, title, request, status, status_word, team, created_at, started_at, ended_at, usd, tags, link}`, a task's also with `dept` (its team's id, beside `team`, its name) and `archived` (that team was merged into another).
         `request` is what the owner wrote (a project's is in its planner's task), `usd` what the provider reported at API prices (None when it reported nothing).
         The filters are `_filters`'; a task that is any attempt of a project's step is not listed on its own: it is under its project. The filtering and the paging are done by the database; only
         the page's own tags are read afterwards."""
@@ -155,10 +155,10 @@ class WorkService:
         prefix, (task_where, task_args), project_filter = self._filters(tag, q, status, state)
         want = max(0, int(offset)) + max(1, min(int(limit), LIMIT_MAX))
         rows: list[dict[str, Any]] = []
-        sql = (prefix + "SELECT t.id AS id, t.title AS title, t.user_text AS request, t.status AS status, t.created_at AS created_at, t.started_at AS started_at, t.ended_at AS ended_at, COALESCE(o.name, t.dept_id) AS team, t.dept_id AS dept "
+        sql = (prefix + "SELECT t.id AS id, t.title AS title, t.user_text AS request, t.status AS status, t.created_at AS created_at, t.started_at AS started_at, t.ended_at AS ended_at, COALESCE(o.name, t.dept_id) AS team, t.dept_id AS dept, o.state AS team_state "
                "FROM tasks t LEFT JOIN org_nodes o ON o.id = t.dept_id WHERE 1 = 1" + task_where + " ORDER BY t.created_at DESC, t.id LIMIT ?")
         for r in conn.execute(sql, (*task_args, want)):
-            rows.append({"kind": "task", "id": r["id"], "title": r["title"], "request": r["request"], "status": r["status"], "created_at": r["created_at"], "started_at": r["started_at"], "ended_at": r["ended_at"], "team": r["team"], "dept": r["dept"],
+            rows.append({"kind": "task", "id": r["id"], "title": r["title"], "request": r["request"], "status": r["status"], "created_at": r["created_at"], "started_at": r["started_at"], "ended_at": r["ended_at"], "team": r["team"], "dept": r["dept"], "archived": r["team_state"] == "archived",
                          "link": f"/d/{r['dept']}/"})
         if project_filter is not None:
             project_where, project_args = project_filter
@@ -177,7 +177,7 @@ class WorkService:
             for t in conn.execute(f"SELECT item_kind, item_id, tag FROM work_tags WHERE item_id IN ({','.join('?' * len(chunk))}) ORDER BY tag", chunk):
                 tags.setdefault((t["item_kind"], t["item_id"]), []).append(t["tag"])
         return [{"kind": r["kind"], "id": r["id"], "title": r["title"], "request": r["request"][:REQUEST_CHARS], "status": r["status"], "status_word": STATUS_WORDS.get(r["status"], r["status"]), "team": r["team"],
-                 **({"dept": r["dept"]} if r["kind"] == "task" else {}), "created_at": iso_z(r["created_at"]),
+                 **({"dept": r["dept"], "archived": r["archived"]} if r["kind"] == "task" else {}), "created_at": iso_z(r["created_at"]),
                  "started_at": iso_z(r["started_at"]) if r["started_at"] is not None else None, "usd": round(spent[r["id"]], 6) if spent.get(r["id"]) else None,
                  "ended_at": iso_z(r["ended_at"]) if r["ended_at"] is not None else None, "tags": tags.get((r["kind"], r["id"]), []), "link": r["link"]} for r in page]
 
