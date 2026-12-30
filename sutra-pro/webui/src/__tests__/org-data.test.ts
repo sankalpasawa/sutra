@@ -108,7 +108,7 @@ describe('the teams, one list for the map, the list and the card', () => {
   it('when a team was last used', async () => {
     const teams = await company(), now = new Date('2026-05-12T10:36:00Z')
     const of = (id: string): string => lastUsed(teams.find((t) => t.id === id)!, now)
-    expect([of('shop'), of('menu'), of('new')]).toEqual(['now', '2 days ago', 'not yet'])
+    expect([of('shop'), of('menu'), of('new')]).toEqual(['now', '10 May', 'not yet'])
     expect(lastUsed({ ...teams[0]!, state: 'done' }, now)).toMatch(/^36 min/)
     expect(lastUsed({ ...teams[0]!, state: 'done', standing: null }, now)).toBe('')
   })

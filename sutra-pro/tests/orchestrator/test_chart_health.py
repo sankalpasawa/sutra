@@ -183,3 +183,10 @@ def test_the_read_writes_nothing_and_the_root_and_merged_away_nodes_are_never_na
     assert "root" not in {n.id for note in out.notes for n in note.nodes}
     bare.sql("UPDATE org_nodes SET state = 'archived' WHERE id = 'alpha-beta-gamma'")
     assert "alpha-beta-gamma" not in {n.id for note in notes(bare, 0).notes for n in note.nodes}
+
+
+def test_a_deleted_project_is_no_point_to_look_at(bare):
+    now = born(bare, "sales")
+    assert kinds(notes(bare, now)) == ["no_purpose"]
+    bare.sql("UPDATE departments SET hidden_at = ? WHERE id = 'sales'", now)
+    assert notes(bare, now).notes == []

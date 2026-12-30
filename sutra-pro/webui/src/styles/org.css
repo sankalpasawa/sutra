@@ -23,6 +23,7 @@
 
 /* ---- the list ---- */
 .org-list { margin: -8px -12px 0; }
+.org-without { flex-wrap: wrap; gap: 2px 8px; padding: 4px 12px 8px; }
 .org-list .k-tr { min-height: 38px; }
 .org-list .k-tr.th { min-height: 30px; }
 .org-band { padding: 12px 0 2px; }

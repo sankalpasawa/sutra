@@ -137,9 +137,16 @@ describe('the list', () => {
   it('has the same teams as the circles, and says what each cost this month', async () => {
     await mount('/agent-org?view=list')
     await ready()
-    expect(names()).toEqual(['Cafe2', 'Shop', 'Letters', 'Front of house2', 'Card', 'Sign', 'No section3', 'Menu', 'Data', 'New'])
+    expect(names()).toEqual(['Cafe2', 'Shop', 'Letters', 'Front of house2', 'Sign', 'Card', 'No section3', 'New', 'Data', 'Menu'])
     await waitFor(() => expect(screen.getByRole('row', { name: /Shop/ })).toHaveTextContent('$3.50'))
-    expect(screen.getByRole('row', { name: /New/ })).toHaveTextContent('It has no purpose yet')
+  })
+  it('says once that teams have no purpose, with the way to write one, and leaves their field empty', async () => {
+    await mount('/agent-org?view=list', teamReads('new', { 'GET /api/departments': DEPARTMENTS.map((d) => (d.id === 'data' ? { ...d, purpose: '' } : d)) }))
+    await ready()
+    expect(screen.getAllByText(/no purpose yet/).map((x) => x.textContent)).toEqual(['2 teams have no purpose yet. A team that says what it is for can be found.'])
+    expect(within(screen.getByRole('row', { name: /Data/ })).getAllByRole('cell')[1]).toHaveTextContent('')
+    fireEvent.click(button('Write one'))
+    expect(await within(await panel('New')).findByRole('textbox', { name: 'What the team is for' })).toHaveFocus()
   })
   it('sorts by a column, turns it round, and goes back to the groups', async () => {
     await mount('/agent-org?view=list')
@@ -366,8 +373,8 @@ describe('what changed', () => {
     await open({ 'GET /api/chart/notes': { notes: many, total: 9 } })
     const look = await screen.findByRole('complementary', { name: 'Worth a look' })
     expect(within(look).getAllByRole('listitem')).toHaveLength(6)
-    fireEvent.click(button('3 more', look))
-    expect(within(look).getAllByRole('listitem')).toHaveLength(9)
+    fireEvent.click(button('4 more', look)) // one line is about the team without a purpose
+    expect(within(look).getAllByRole('listitem')).toHaveLength(10)
   })
   it('an answer that did not arrive can be given again', async () => {
     await open({ 'POST /api/chart/changes/chg-0011/decision': () => errorEnvelope(500, 'internal', 'down') })
@@ -385,6 +392,12 @@ describe('what changed', () => {
     await waitFor(() => expect(where()).toBe('/chat/cs_org'))
     expect(h.calls().find((c) => c.method === 'POST')!.body).toEqual({ text: 'Join Menu and Card' })
   })
+  it('many teams without a purpose are one line there', async () => {
+    const notes = ['menu', 'data', 'new', 'gone'].map((id) => ({ kind: 'no_purpose', nodes: [{ id, label: id }], words: `${id} has no purpose written`, say: '' }))
+    await open({ 'GET /api/chart/notes': { notes, total: 4 }, 'GET /api/departments': DEPARTMENTS.map((d) => ({ ...d, purpose: '' })) })
+    const look = await screen.findByRole('complementary', { name: 'Worth a look' })
+    expect(within(look).getAllByRole('listitem').map((l) => l.querySelector('p')!.textContent)).toEqual(['7 teams have no purpose yet'])
+  })
   it('words that could not be said keep you here', async () => {
     await open({ 'POST /api/chats/cs_org/messages': () => errorEnvelope(409, 'rules', 'busy') })
     const look = await screen.findByRole('complementary', { name: 'Worth a look' })
@@ -394,7 +407,7 @@ describe('what changed', () => {
   })
   it('a team without a purpose opens with the box for it', async () => {
     await open(teamReads('new'))
-    fireEvent.click(button('Say it', await screen.findByRole('complementary', { name: 'Worth a look' })))
+    fireEvent.click(button('Write one', await screen.findByRole('complementary', { name: 'Worth a look' })))
     expect(await within(await panel('New')).findByRole('textbox', { name: 'What the team is for' })).toHaveFocus()
   })
   it('a list that could not be read says so, and is read again', async () => {

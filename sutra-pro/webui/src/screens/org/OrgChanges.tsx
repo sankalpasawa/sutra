@@ -14,6 +14,7 @@ import { sectionsStore } from '../../hooks/useSections'
 import { clock, day, when } from '../../lib/when'
 import { NotRead } from '../team/side/parts'
 import { useRead } from '../team/side/useRead'
+import { noPurpose } from './teams'
 import type { OrgTeam } from './teams'
 import type { Org } from './useOrg'
 
@@ -140,13 +141,14 @@ export function OrgChanges({ org, marked, onPurpose }: OrgChangesProps): ReactEl
   )
 }
 
-/** What the company notes about itself: a team with no purpose, one that nobody uses, two that do the same. */
+/** What the company notes about itself: teams with no purpose, one that nobody uses, two that do the same. */
 function Look({ list, failed, again, teams, onPurpose }: { list: ChartNote[] | null; failed: boolean; again: () => void; teams: ReadonlyMap<string, OrgTeam>; onPurpose: (team: string) => void }): ReactElement | null {
   const navigate = useNavigate()
   const [busy, setBusy] = useState(-1), [wrong, setWrong] = useState(''), [every, setEvery] = useState(false)
-  const rows = (list ?? []).filter((n) => !n.nodes.every((x) => teams.get(x.id)?.archived))
+  // the teams without a purpose are one line, not one each
+  const rows = (list ?? []).filter((n) => n.kind !== 'no_purpose' && !n.nodes.every((x) => teams.get(x.id)?.archived)), without = noPurpose([...teams.values()]), first = LOOKS - (without ? 1 : 0)
   if (!list && failed) return <aside className="k-cd org-look"><NotRead what="What is worth a look" onRetry={again} /></aside>
-  if (rows.length === 0) return null
+  if (rows.length === 0 && !without) return null
   const say = (n: ChartNote, i: number): void => {
     setBusy(i)
     setWrong('')
@@ -154,22 +156,29 @@ function Look({ list, failed, again, teams, onPurpose }: { list: ChartNote[] | n
   }
   const act = (n: ChartNote, i: number): ReactElement | null => {
     const team = teams.get(n.nodes[0]?.id ?? '')
-    if (n.kind === 'no_purpose' && team) return <Button small onClick={() => onPurpose(team.id)}>Say it</Button>
     if (n.kind === 'quiet' && team) return <Button small onClick={() => void sectionsStore.archiveTeam(team.id, `${team.name} is in the archive.`)}>Archive</Button>
     return n.kind === 'overlap' && n.say ? <Button small disabled={busy >= 0} title={`Says to the Chief of Staff: ${n.say}`} onClick={() => say(n, i)}>Ask for it</Button> : null
   }
   const words = (n: ChartNote): [string, string] => {
     const [a, b] = n.nodes.map((x) => x.label)
-    if (n.kind === 'no_purpose') return [`${a} has no purpose yet`, 'Say what it is for, and it can be found.']
     if (n.kind === 'quiet') return [n.words, 'Archive it when it is not needed; it can come back at any time.']
     const same = /(\d+)%/.exec(n.words)?.[1]
     return [`${a} and ${b} look alike`, same ? `${same}% of the words in their names and purposes are the same.` : n.words]
   }
   return (
     <aside className="k-cd org-look" aria-label="Worth a look">
-      <Title n={rows.length}>Worth a look</Title>
+      <Title n={rows.length + (without ? 1 : 0)}>Worth a look</Title>
       <ul>
-        {(every ? rows : rows.slice(0, LOOKS)).map((n, i) => {
+        {without && (
+          <li>
+            <div className="k-gr">
+              <p className="k-wrap">{without.says}</p>
+              <p className="k-t13 k-m k-wrap">A team that says what it is for can be found.</p>
+            </div>
+            <Button small onClick={() => onPurpose(without.first)}>Write one</Button>
+          </li>
+        )}
+        {(every ? rows : rows.slice(0, first)).map((n, i) => {
           const [title, sub] = words(n)
           return (
             <li key={i}>
@@ -182,9 +191,9 @@ function Look({ list, failed, again, teams, onPurpose }: { list: ChartNote[] | n
           )
         })}
       </ul>
-      {!every && rows.length > LOOKS && (
+      {!every && rows.length > first && (
         <Button small look="ghost" icon="down" className="org-more" onClick={() => setEvery(true)}>
-          {rows.length - LOOKS} more
+          {rows.length - first} more
         </Button>
       )}
       {wrong && <p className="k-t13 k-bad" role="alert">{wrong}</p>}

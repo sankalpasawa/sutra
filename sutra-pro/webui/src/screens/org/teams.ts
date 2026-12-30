@@ -33,6 +33,8 @@ export interface OrgGroup {
   id: string
   name: string
   teams: OrgTeam[]
+  /** A section of yours: its teams stand in the order that you gave them. */
+  own?: boolean
 }
 export const NO_SECTION = 'No section'
 
@@ -57,7 +59,7 @@ export function orgGroups(teams: readonly OrgTeam[], doc: SectionsDoc): OrgGroup
   }
   for (const s of doc.sections) {
     const mine = s.archived ? [] : s.teams.flatMap(take)
-    if (mine.length) out.push({ id: s.id, name: s.name, teams: mine })
+    if (mine.length) out.push({ id: s.id, name: s.name, teams: mine, own: true })
   }
   const shared = new Map<string, OrgTeam[]>()
   for (const t of left.values()) if (t.standing?.project) shared.set(t.standing.project.id, [...(shared.get(t.standing.project.id) ?? []), t])
@@ -74,8 +76,14 @@ export const isAtWork = (t: OrgTeam): boolean => t.state === 'live' || t.state =
 export const needsYou = (t: OrgTeam): boolean => t.state === 'ask'
 export const isStopped = (t: OrgTeam): boolean => t.state === 'stop' || t.state === 'bad'
 
+/** The teams nobody has given a purpose, said once for all of them, and the newest one, to begin with; null when each has one. */
+export function noPurpose(teams: readonly OrgTeam[]): { says: string; first: string } | null {
+  const without = teams.filter((t) => !t.archived && !t.purpose), first = without.at(-1)
+  return first ? { says: without.length === 1 ? `${first.name} has no purpose yet` : `${without.length} teams have no purpose yet`, first: first.id } : null
+}
+
 const SAME = 60
-/** When a team last did something: "now", "36 min ago", "today", "yesterday", "3 days ago", "9 May"; '' while nobody has said. */
+/** When a team last did something: "now", "36 min ago", "today", "yesterday", "9 May"; '' while nobody has said. */
 export function lastUsed(t: OrgTeam, now: Date = new Date()): string {
   if (t.state === 'live') return 'now'
   if (!t.standing) return ''
@@ -83,8 +91,7 @@ export function lastUsed(t: OrgTeam, now: Date = new Date()): string {
   const s = (now.getTime() - new Date(t.standing.lastAt).getTime()) / 1000
   if (s < SAME) return 'now'
   if (s < 3600) return `${howLong(s)} ago`
-  const said = day(t.standing.lastAt, now)
-  return said === 'today' || said === 'yesterday' || s > 7 * 86400 ? said : `${Math.max(2, Math.round(s / 86400))} days ago`
+  return day(t.standing.lastAt, now)
 }
 
 const some = (n: number, one: string, more: string): string => (n ? `${n} ${n === 1 ? one : more}` : '')

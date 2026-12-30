@@ -64,6 +64,7 @@ export function AgentOrgScreen(): ReactElement {
     before.current = open
   }, [open])
   const openTeam = useCallback((id: string) => (setEditing(null), go({ node: id, change: '' })), [go])
+  const writePurpose = (id: string): void => (go({ node: id }), setEditing('purpose'))
   const close = useCallback(() => (setEditing(null), go({ node: '', ...(focus === wanted ? { focus: '' } : {}) })), [go, focus, wanted])
   useEffect(() => {
     if (!open) return
@@ -83,7 +84,7 @@ export function AgentOrgScreen(): ReactElement {
 
   const body = (): ReactElement => {
     if (org.status === 'error') return <Failed title="Your teams could not be read" error={org.error} onRetry={org.reload} />
-    if (view === 'changes') return <OrgChanges org={org} marked={change} onPurpose={(id) => (go({ node: id }), setEditing('purpose'))} />
+    if (view === 'changes') return <OrgChanges org={org} marked={change} onPurpose={writePurpose} />
     if (org.status === 'loading') return <Waiting label="Loading your teams" />
     if (empty)
       return (
@@ -91,7 +92,7 @@ export function AgentOrgScreen(): ReactElement {
           <LinkButton look="primary" icon="plus" to="/new">New project</LinkButton>
         </Nothing>
       )
-    if (view === 'list') return <OrgList teams={org.teams} groups={org.groups} costs={org.costs} show={show} find={find} picked={open} onOpen={openTeam} />
+    if (view === 'list') return <OrgList teams={org.teams} groups={org.groups} costs={org.costs} show={show} find={find} picked={open} onOpen={openTeam} onPurpose={writePurpose} />
     return <OrgMap groups={org.groups} find={find} at={focus.startsWith('group:') ? focus : focus && focus !== wanted ? groupCircle(focus) : ''} picked={open} onStep={(id) => go({ focus: id })} onOpen={openTeam} />
   }
 

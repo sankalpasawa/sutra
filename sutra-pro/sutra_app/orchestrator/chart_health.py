@@ -171,7 +171,8 @@ class ChartHealth:
 
     @staticmethod
     def _live(conn: sqlite3.Connection) -> tuple[list[Item], dict[str, str | None]]:
-        rows = conn.execute("SELECT id, kind, name, purpose FROM org_nodes WHERE state = 'active' ORDER BY rowid").fetchall()
+        rows = conn.execute("SELECT id, kind, name, purpose FROM org_nodes WHERE state = 'active'"
+                            " AND id NOT IN (SELECT id FROM departments WHERE hidden_at IS NOT NULL) ORDER BY rowid").fetchall()      # a project the owner deleted is nobody's to repair
         parent: dict[str, str | None] = {r["id"]: None for r in rows}
         for edge in conn.execute("SELECT parent_id, child_id FROM org_edges"):
             if edge["child_id"] in parent:
