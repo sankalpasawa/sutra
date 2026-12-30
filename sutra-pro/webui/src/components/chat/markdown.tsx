@@ -310,13 +310,14 @@ export function parseInline(src: string): Inline[] {
 
 function parseEmphasis(text: string): Inline[] {
   // Order: strong (** or __), em (* or _), del (~~). Recursive over the captured inner text. An underscore mark
-  // must not touch a word character (CommonMark): `snake_case_id` and `prj_a ... prj_b` are not italic.
+  // must not touch a word character (CommonMark): `snake_case_id` and `prj_a ... prj_b` are not italic,
+  // nor stand in the name of a file: `app/__init__.py` stays as it is.
   const patterns: Array<{ k: 'strong' | 'em' | 'del'; re: RegExp }> = [
     { k: 'strong', re: /\*\*(?=\S)([\s\S]*?\S)\*\*/ },
-    { k: 'strong', re: /(?<!\w)__(?=\S)([\s\S]*?\S)__(?!\w)/ },
+    { k: 'strong', re: /(?<![\w/])__(?=\S)([\s\S]*?\S)__(?![\w/]|\.\w)/ },
     { k: 'del', re: /~~(?=\S)([\s\S]*?\S)~~/ },
     { k: 'em', re: /\*(?=\S)([^*]*?\S)\*/ },
-    { k: 'em', re: /(?<!\w)_(?=\S)([^_]*?\S)_(?!\w)/ },
+    { k: 'em', re: /(?<![\w/])_(?=\S)([^_]*?\S)_(?![\w/]|\.\w)/ },
   ]
   let best: { idx: number; len: number; k: 'strong' | 'em' | 'del'; inner: string } | null = null
   for (const p of patterns) {

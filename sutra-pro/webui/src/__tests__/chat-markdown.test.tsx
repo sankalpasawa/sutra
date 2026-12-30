@@ -41,6 +41,10 @@ describe('inline parse', () => {
     expect(parseInline('say _this_ now')[1]).toMatchObject({ k: 'em' })
   })
 
+  it('leaves the underscores of a file name alone, and still reads the marks around words', () => {
+    for (const name of ['__name__.py', 'app/__init__.py', 'Open __main__.py now', '_build_.log']) expect(parseInline(name)).toEqual([{ k: 'text', v: name }])
+    expect(parseInline('This is __bold__.')).toEqual([{ k: 'text', v: 'This is ' }, { k: 'strong', v: [{ k: 'text', v: 'bold' }] }, { k: 'text', v: '.' }])
+  })
   it('keeps a backslash-escaped mark as plain text', () => {
     expect(parseInline('\\*not italic\\*')).toEqual([{ k: 'text', v: '*not italic*' }])
   })
