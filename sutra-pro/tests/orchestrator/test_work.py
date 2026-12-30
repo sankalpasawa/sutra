@@ -278,8 +278,8 @@ def test_home_gets_a_row_for_a_page_only_while_its_switch_is_on_and_with_both_of
 
 
 # ---- the Work list is paged on the server: the count (GET /api/work/count) and the team (`dept`) a task row carries (F10-WORK-BE; D547) ----
-TASK_KEYS = {"kind", "id", "title", "request", "status", "status_word", "team", "dept", "archived", "deleted", "created_at", "started_at", "ended_at", "usd", "open_points", "tags", "link"}
-PROJECT_KEYS = TASK_KEYS - {"dept", "archived", "deleted"} | {"minutes"}
+TASK_KEYS = {"kind", "id", "title", "request", "status", "status_word", "team", "dept", "archived", "deleted", "created_at", "started_at", "ended_at", "minutes", "usd", "open_points", "tags", "link"}
+PROJECT_KEYS = TASK_KEYS - {"dept", "archived", "deleted"}
 
 
 def all_pages(work, size=2, **filters):
@@ -448,6 +448,20 @@ def test_a_task_that_ended_with_points_open_says_how_many(rig, settings):
     (folder / "summary.json").write_text("[]", encoding="utf-8")
     rig.sql("UPDATE tasks SET status = 'done_with_open_items' WHERE id = ?", task)
     assert work.items()[0]["open_points"] == 0
+
+
+def test_the_time_of_a_task_is_the_time_at_work_without_the_waits(rig, settings):
+    task, run_id = rig.t.new("web", "A page for my cafe").id, "j2-20261201-100000-bbbb"
+    home = rig.t.db.conn().execute("SELECT home_dir FROM departments WHERE id = 'web'").fetchone()[0]
+    work = WorkService(rig.t.db, data_dir=settings.data_dir)
+    assert work.items()[0]["minutes"] is None                                                                            # not started: nothing written down
+    rig.sql("UPDATE tasks SET status = 'done', run_id = ?, started_at = ?, ended_at = ? WHERE id = ?", run_id, T0, T0 + 2100, task)
+    folder = settings.data_dir / home / "runs" / run_id
+    folder.mkdir(parents=True)
+    events = [{"t": "run.started", "at": "2026-12-01T10:00:00Z"}, {"t": "node", "fn": "identity", "status": "waiting_on_you", "at": "2026-12-01T10:01:00Z"},
+              {"t": "node", "fn": "identity", "status": "working", "at": "2026-12-01T10:31:00Z"}, {"t": "run.ended", "at": "2026-12-01T10:35:00Z"}]
+    (folder / "events.jsonl").write_text("\n".join(json.dumps(e) for e in events), encoding="utf-8")
+    assert work.items()[0]["minutes"] == 5.0                                                                             # 35 minutes, 30 of them the owner's
 
 
 # ---- the length and the cost of a task are those of its run report (D896) --------------------------------------------------------------

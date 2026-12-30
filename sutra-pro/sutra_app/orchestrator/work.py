@@ -161,7 +161,7 @@ class WorkService:
         """Everything Sutra did, newest first: each `{kind, id, title, request, status, status_word, team, created_at, started_at, ended_at, usd, open_points, tags, link}`, a task's also with `dept` (its team's id, beside `team`, its name), `archived` (that team was merged into another) and `deleted` (its project was deleted: it takes no new work, D896).
         `request` is what the owner wrote (a project's is in its planner's task), `usd` what it cost at API prices (None when nobody reported anything), `open_points` how many points
         a task that ended with some left open has (0 when its record names none). The length and the cost of a task are those of its run report (`run_figures`): `started_at` and `ended_at` are its first and its last moment there.
-        Those of a project are the figures of its own page: its cost has the calls of its planner in it, and `minutes` is how long it was at work, without the waits.
+        Those of a project are the figures of its own page: its cost has the calls of its planner in it. `minutes` is how long it was at work, without the waits, for both (None: a task that wrote no record).
         The filters are `_filters`'; a task that is any attempt of a project's step is not listed on its own: it is under its project. The filtering and the paging are done by the database; only
         the page's own tags are read afterwards."""
         conn = self._conn()
@@ -189,14 +189,17 @@ class WorkService:
             spent_usd.update({r["task_id"]: r["usd"] for r in conn.execute(f"SELECT task_id, sum(usd) AS usd FROM usage_ledger WHERE provider != 'stub' AND task_id IN ({','.join('?' * len(chunk))}) GROUP BY task_id", chunk)})
             for t in conn.execute(f"SELECT item_kind, item_id, tag FROM work_tags WHERE item_id IN ({','.join('?' * len(chunk))}) ORDER BY tag", chunk):
                 tags.setdefault((t["item_kind"], t["item_id"]), []).append(t["tag"])
+        now = iso_z(self.clock.now())
         for r in page:
             if (folder := r.get("folder")) is not None:
                 began, last = self.files.times(folder)
                 r["began"], r["last"] = began, last if r["ended_at"] is not None else None
                 spent_usd[r["id"]] = self._cost(folder, spent_usd.get(r["id"]))
+                worked = self.files.worked(folder, now if r["ended_at"] is None else None)
+                r["minutes"] = None if worked is None else round(worked / 60, 1)
                 r["open"] = self.files.open_points(folder) if r["status"] == "done_with_open_items" else 0
         return [{"kind": r["kind"], "id": r["id"], "title": r["title"], "request": r["request"][:REQUEST_CHARS], "status": r["status"], "status_word": STATUS_WORDS.get(r["status"], r["status"]), "team": r["team"],
-                 **({"dept": r["dept"], "archived": r["archived"], "deleted": r["deleted"]} if r["kind"] == "task" else {"minutes": project_minutes(conn, r["id"], int(self.clock.now()))}), "created_at": iso_z(r["created_at"]),
+                 **({"dept": r["dept"], "archived": r["archived"], "deleted": r["deleted"], "minutes": r.get("minutes")} if r["kind"] == "task" else {"minutes": project_minutes(conn, r["id"], int(self.clock.now()))}), "created_at": iso_z(r["created_at"]),
                  "started_at": r.get("began") or (iso_z(r["started_at"]) if r["started_at"] is not None else None), "usd": round(spent_usd[r["id"]], 6) if spent_usd.get(r["id"]) else None,
                  "ended_at": r.get("last") or (iso_z(r["ended_at"]) if r["ended_at"] is not None else None), "open_points": r.get("open", 0), "tags": tags.get((r["kind"], r["id"]), []), "link": r["link"]} for r in page]
 

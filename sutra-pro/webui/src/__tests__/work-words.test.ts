@@ -34,6 +34,10 @@ describe('how long it took', () => {
     expect(tookOf(at(start, { started_at: start, ended_at: '2026-05-12T14:31:00' }), now.getTime())).toBe('31 min')
     expect(tookOf(at(start, { started_at: start, status: 'running' }), now.getTime())).toBe('97 min')
   })
+  it('of a request that waited for an answer is the time at work only, as the page of the run says it', () => {
+    expect(tookOf(at(start, { started_at: start, ended_at: '2026-05-12T14:35:00', minutes: 0.4 }), now.getTime())).toBe(tookOf(at(start, { kind: 'project', minutes: 0.4 })))
+    expect(tookOf(at(start, { started_at: start, status: 'waiting_user', minutes: 3 }), now.getTime())).toBe('3 min')
+  })
   it('rounds to the nearest minute, as the run report does', () => {
     expect(tookOf(at(start, { started_at: start, ended_at: '2026-05-12T14:30:40' }), now.getTime())).toBe('31 min')
   })

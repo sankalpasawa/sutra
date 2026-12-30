@@ -1,6 +1,6 @@
 """The Work routes (Devin parity DV-2; SUTRA_WORK_V1). Mounted by `create_app` only while the flag is on, so with it off none of these paths exists (404 from the framework, before any token check).
 
-    GET  /api/work           ?tag=&q=&status=&state=&limit=&offset=   -> [{kind, id, title, request, status, status_word, team, created_at, started_at, ended_at, usd, tags, link}]  (newest first; a project also {minutes})
+    GET  /api/work           ?tag=&q=&status=&state=&limit=&offset=   -> [{kind, id, title, request, status, status_word, team, created_at, started_at, ended_at, usd, tags, link}]  (newest first; also {minutes}: the time at work, without the waits)
                                                                    a task's row also has `dept` (its team's id, beside `team`, its name)
     GET  /api/work/count     ?tag=&q=&status=&state=            -> {total, states: {live, ask, done, stopped}, usd, since}  how many rows /api/work holds over all its pages for the same filters
                                                                    (limit and offset are not read: a count has no page); the last three are for every state
