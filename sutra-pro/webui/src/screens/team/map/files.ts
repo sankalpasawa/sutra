@@ -2,7 +2,7 @@ import type { Line, Link, OpenFiles } from '../../../three/nest/picture'
 import type { Frame } from './frame'
 import { flowsIn, tagOf } from './nest'
 import type { NestNode, Through } from './nest'
-import { fileName, filesIn, readersOf } from './words'
+import { fileName, filesIn, filesSaid, readersOf, willMake } from './words'
 
 /** The files of one circle, laid open: what it was made from at the left, its own files on its edge, who reads them at the right. Pure: from
  *  the record and the room to rows of words for the page and lines for the canvas. */
@@ -38,6 +38,8 @@ export interface OwnRow {
   /** '' for the ones that have no room. */
   path: string
   name: string
+  /** It is not made yet: there is nothing to open. */
+  will: boolean
   lit: Lit
 }
 export interface Laid {
@@ -118,7 +120,7 @@ export function layOpen(a: Asked): Laid {
   const { ins, outs } = itemsOf(node, a.through, a.yOf)
   // the card beside the whole picture has room for all of them
   const groups = (list: Item[]): Group[] => (far ? list.map(alone) : fold(list, node))
-  const L = groups(ins), R = groups(outs), files = filesIn(node)
+  const L = groups(ins), R = groups(outs), will = one && filesIn(node).length === 0, files = will ? willMake(node) : filesIn(node)
   const spread = (i: number, n: number): number => y0 + (i - (n - 1) / 2) * at.row
   const edgeAt = (y: number): number => Math.sqrt(Math.max(0, rim * rim - (y - y0) ** 2))
 
@@ -132,7 +134,7 @@ export function layOpen(a: Asked): Laid {
   const own = Array.from({ length: rows }, (_, j): OwnRow => {
     const path = shown[j] ?? '', key = `f ${path}`, held = path ? [path] : files.slice(shown.length)
     const lit: Lit = hot === key || (path !== '' && files.length > 1 && a.picked === path) ? 'on' : reads ? (held.some((p) => has(reads, p)) ? '' : 'off') : looked && !has(held, looked) ? 'off' : ''
-    return { key, y: fileY(j), edge: edgeAt(fileY(j)), path, name: path ? fileName(path) : `and ${files.length - shown.length} more`, lit }
+    return { key, y: fileY(j), edge: edgeAt(fileY(j)), path, name: path ? fileName(path) : `and ${files.length - shown.length} more`, will, lit }
   })
 
   /* the files that leave a large circle, on its edge in the order of what they come from */
@@ -163,7 +165,7 @@ export function layOpen(a: Asked): Laid {
     link(at.from + 9, y0, at.x - rim - 3, y0, true, waits(node))
     diamonds.push({ x: at.from, y: y0, made: true })
   }
-  for (const o of own) diamonds.push({ x: at.x + o.edge, y: o.y, made: node.state === 'done' || node.state === 'off' })
+  for (const o of own) diamonds.push({ x: at.x + o.edge, y: o.y, made: !will && (node.state === 'done' || node.state === 'off') })
   if (!one) ports.forEach((p, j) => diamonds.push({ x: at.x + edgeAt(portY(j)), y: portY(j), made: !(perRow ? (R[j]?.items.flatMap((i) => i.paths) ?? []) : [p]).some((f) => open.has(f)) }))
 
   const right = R.map((g, i): Row => {
@@ -184,10 +186,12 @@ export function layOpen(a: Asked): Laid {
         : !one
           ? `${reading} ${paths.length > 1 ? `${paths.length} files` : fileName(paths[0]!)}`
           : made.length
-            ? `${n.state === 'live' ? 'is making' : 'made'} ${made.length > 1 ? `${made.length} files` : fileName(made[0]!.path)}`
-            : waits(n)
-              ? 'has not started'
-              : 'has made no file yet'
+            ? `${n.state === 'live' ? 'is making' : 'made'} ${filesSaid(made.map((f) => f.path))}`
+            : willMake(n).length
+              ? `will make ${filesSaid(willMake(n))}`
+              : waits(n)
+                ? 'has not started'
+                : 'has made no file yet'
     return { key: g.key, y, kind: 'flow', name: n.name, tag: n.tag, sub, node: n, path: '', lit }
   })
 

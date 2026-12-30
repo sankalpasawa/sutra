@@ -10,7 +10,7 @@ import { circlesOf, filesLine, sentenceOf, wordOf } from '../screens/team/map/wo
 import type { Hand } from '../screens/team/run/hands'
 
 const flow = (id: string, o: Partial<MapWorkflow> = {}): MapWorkflow => ({
-  id, name: `Name of ${id}`, status: 'done', box: '', atoms: 'closed', checks: { passed: 3, run: 3 }, reads: [], out: [], purpose: '', covers: [], method: '', stage: 'build', cycle: 1, later: '', revises: '', files: [], given: [], ...o,
+  id, name: `Name of ${id}`, status: 'done', box: '', atoms: 'closed', checks: { passed: 3, run: 3 }, reads: [], out: [], purpose: '', covers: [], method: '', stage: 'build', cycle: 1, later: '', revises: '', plans: [], files: [], given: [], ...o,
 })
 const made = (...paths: string[]) => paths.map((path) => ({ path, size: 10, t: '' }))
 const nestOf = (workflows: MapWorkflow[], groups: MapGroup[] = []): Nest => buildNest({ workflows, groups }, 'The run', { busy: new Set(), asks: new Set(), live: false })
@@ -43,6 +43,20 @@ describe('the files of a circle, laid open', () => {
     const left = open(three, 'W-3')
     expect(left.left.map((r) => [r.kind, r.name, r.sub])).toEqual([['flow', 'Name of W-1', 'which file is not recorded']])
     expect(left.open.diamonds).toEqual([])
+  })
+
+  it('a workflow that has made nothing yet names the files of its plan, open and with nothing to press', () => {
+    const plan = { status: 'registered', checks: { passed: 0, run: 0 }, atoms: 'open' }
+    const nest = nestOf([
+      flow('W-1', { files: made('a.md') }), flow('W-2', { ...plan, reads: ['W-1'], given: ['a.md'], plans: ['src/b.ts'] }), flow('W-3', { ...plan, reads: ['W-1'], given: ['a.md'], plans: ['c.ts', 'c.css'] }),
+      flow('W-4', { reads: ['W-1'], given: ['a.md'], plans: ['d.ts'], files: made('d2.ts') }), flow('W-5', { reads: ['W-1'], given: ['a.md'], plans: ['e.ts'] }),
+    ])
+    expect(open(nest, 'W-1').right.map((r) => r.sub)).toEqual(['will make b.ts', 'will make 2 files', 'made d2.ts', 'has made no file yet'])
+    const b = open(nest, 'W-2')
+    expect(b.own.map((o) => [o.name, o.will])).toEqual([['b.ts', true]])
+    expect(b.open.diamonds.map((d) => d.made)).toEqual([true, false])
+    expect(sentenceOf(nest.byId.get('W-2')!, through(nest, nest.byId.get('W-2')!), '').h1).toBe('Name of W-2 will make b.ts.')
+    expect(circlesOf(nest.root, nobody).kids[1]!.files).toBe(0)
   })
 
   it('a line to what has not started is broken, the others are whole', () => {
@@ -152,8 +166,8 @@ describe('where things stand on the Map', () => {
 
 describe('GET /api/map', () => {
   it('refuses an answer that is not map/1, or has no list of nodes', () => {
-    const map = { schema: 'map/1', nodes: [], workflows: [{ id: 'W-1', files: [{ path: 'a.md' }, {}], given: ['b.md', 3] }] }
+    const map = { schema: 'map/1', nodes: [], workflows: [{ id: 'W-1', files: [{ path: 'a.md' }, {}], given: ['b.md', 3], plans: ['a.md', 'c.md', 4] }] }
     for (const bad of [{ ...map, schema: 'map/2' }, { schema: 'map/1' }, 'map/1', null]) expect(parseRunMap(bad)).toBeNull()
-    expect(parseRunMap(map)?.workflows[0]).toMatchObject({ id: 'W-1', name: 'W-1', files: [{ path: 'a.md', size: null, t: '' }], given: ['b.md'], later: '', revises: '' })
+    expect(parseRunMap(map)?.workflows[0]).toMatchObject({ id: 'W-1', name: 'W-1', files: [{ path: 'a.md', size: null, t: '' }], given: ['b.md'], later: '', revises: '', plans: ['a.md', 'c.md'] })
   })
 })

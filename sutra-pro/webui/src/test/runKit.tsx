@@ -26,7 +26,7 @@ export const runAt = (seconds: number, tail = '0001'): string => `j2-${new Date(
 
 export const file = (path: string): MapFile => ({ path, size: 10, t: '' })
 export const flow = (id: string, over: Partial<MapWorkflow> = {}): MapWorkflow => ({
-  id, name: `Name of ${id}`, status: 'done', box: '', atoms: 'closed', checks: { passed: 3, run: 3 }, reads: [], out: [], purpose: '', covers: [], method: '', stage: 'build', cycle: 1, later: '', revises: '', files: [], given: [], ...over,
+  id, name: `Name of ${id}`, status: 'done', box: '', atoms: 'closed', checks: { passed: 3, run: 3 }, reads: [], out: [], purpose: '', covers: [], method: '', stage: 'build', cycle: 1, later: '', revises: '', plans: [], files: [], given: [], ...over,
 })
 /** One finished call of a builder or a function: it ended at `t` after `seconds`. */
 export const call = (id: number, fn: string, t: string, seconds: number, usd = 0): object => ({ id, fn, step: 6, t, seconds, usd })

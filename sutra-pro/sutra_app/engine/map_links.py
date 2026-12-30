@@ -10,6 +10,7 @@
         unbuilt                 nobody ever began it: the engine gave it up because something that it needs was not built
         files                   the files it wrote: [{path, size, t}], from workflow_artifacts.jsonl; for a run from before that file, the
                                 outputs of its plan that stand in the run folder
+        plans                   the files that its plan says it makes (`outputs`), also before it begins
         given                   the files of this run that it was handed by name (`context` of its atoms). Most reads name only the
                                 workflow, and stay in `reads`: a file nobody wrote down is never guessed
     groups: [{id, name, workflow, holds}], one for each workflow that was cut into several (`pieces` of its row in realization.json, P325). `workflow` is the
@@ -82,6 +83,12 @@ def _given(w, made, reads):
     return out
 
 
+def _plans(w):
+    """An old plan says its outputs in words: only what is written like the path of a file counts."""
+    named = [str(out).replace("\\", "/") for out in w.get("outputs") or []]
+    return list(dict.fromkeys(p for p in named if re.fullmatch(r"\S+\.\w{1,8}", p)))
+
+
 def _known(rows, *ids):
     """The first of these ids that is a workflow of the run, else None."""
     return next((i for i in ids if isinstance(i, str) and i in rows), None)
@@ -116,5 +123,5 @@ def links(d, m):
                       "later": _known(rows, w.get("superseded_by"), w.get("status") == "failed" and w.get("real_run_retired_by")),
                       "revises": _known(rows, w.get("revises"), w.get("fix_of")),
                       "unbuilt": w.get("status") == "failed" and (w.get("failure") or [""])[0] == "parked" and not w.get("charged") and not w.get("calls_used"),
-                      "files": list(made.get(f["id"], {}).values()), "given": _given(w, made, f.get("reads") or [])})
+                      "files": list(made.get(f["id"], {}).values()), "plans": _plans(w), "given": _given(w, made, f.get("reads") or [])})
     return {**m, "workflows": flows, "groups": _groups(d, rows)}

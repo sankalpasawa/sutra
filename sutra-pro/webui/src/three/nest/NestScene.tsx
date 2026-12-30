@@ -86,6 +86,7 @@ export function NestScene(p: NestSceneProps): ReactElement {
   const way = useMemo(() => wayTo(p.tree, p.at), [p.tree, p.at])
 
   stage.setCalm(still)
+  stage.count = p.count
   const first = useRef(true)
   useLayoutEffect(() => stage.resize(p.width, p.height, p.inset), [stage, p.width, p.height, p.inset])
   useLayoutEffect(() => {
@@ -125,18 +126,45 @@ export function NestScene(p: NestSceneProps): ReactElement {
 
   /* ---- the pointer ---- */
   const down = useRef<{ x: number; y: number; cam: Cam; far: boolean } | null>(null)
+  /** The fingers on the picture. Two of them make it larger and smaller around the point between them. */
+  const fingers = useRef(new Map<number, [number, number]>())
   const spot = (e: { clientX: number; clientY: number }): [number, number] => {
     const r = (box.current as HTMLElement).getBoundingClientRect()
     return [e.clientX - r.left, e.clientY - r.top]
   }
   const cursor = (name: string): void => void (box.current && (box.current.dataset.cursor = name))
-  const onPointerDown = (e: PointerEvent): void => {
+  const drop = (): void => {
+    const d = down.current
+    down.current = null
+    cursor('')
+    if (d?.far) stage.dropped()
+  }
+  const onPointerDown = (e: PointerEvent<HTMLElement>): void => {
     if (e.button !== 0) return
     const [x, y] = spot(e)
+    if (e.pointerType === 'touch') {
+      fingers.current.set(e.pointerId, [x, y])
+      if (fingers.current.size > 1) {
+        e.currentTarget.setPointerCapture?.(e.pointerId)
+        return drop()
+      }
+    }
     down.current = { x, y, cam: stage.camera(), far: false }
   }
+  const pinch = (id: number, to: [number, number]): void => {
+    const [a, b] = [...fingers.current.keys()], was = fingers.current
+    if (p.open || a === undefined || b === undefined || !was.has(id)) return
+    const apart = (): number => { const [m, n] = [was.get(a)!, was.get(b)!]; return Math.hypot(m[0] - n[0], m[1] - n[1]) }
+    const before = apart()
+    was.set(id, to)
+    const [m, n] = [was.get(a)!, was.get(b)!]
+    if (before > 0 && apart() > 0) stage.wheel(apart() / before, (m[0] + n[0]) / 2, (m[1] + n[1]) / 2)
+  }
   const onPointerMove = (e: PointerEvent<HTMLElement>): void => {
-    const d = down.current, [x, y] = spot(e)
+    const [x, y] = spot(e)
+    if (fingers.current.size > 1) return pinch(e.pointerId, [x, y])
+    if (e.buttons === 0) drop() // the button was let go outside
+    const d = down.current
     if (d && !p.open && (d.far || Math.hypot(x - d.x, y - d.y) > 4)) {
       if (!d.far) {
         d.far = true
@@ -146,13 +174,15 @@ export function NestScene(p: NestSceneProps): ReactElement {
       stage.drag(d.cam, x - d.x, y - d.y)
     } else if (!d) cursor(stage.point(x, y) ? 'go' : '')
   }
-  const onPointerUp = (): void => {
+  const onPointerUp = (e: PointerEvent): void => {
+    fingers.current.delete(e.pointerId)
     const d = down.current
+    drop()
+    if (d && !d.far) stage.press(d.x, d.y)
+  }
+  const onPointerCancel = (e: PointerEvent): void => {
+    fingers.current.delete(e.pointerId)
     down.current = null
-    if (!d) return
-    cursor('')
-    if (d.far) stage.dropped()
-    else stage.press(d.x, d.y)
   }
   useEffect(() => {
     const el = box.current
@@ -227,7 +257,7 @@ export function NestScene(p: NestSceneProps): ReactElement {
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
-        onPointerCancel={() => void (down.current = null)}
+        onPointerCancel={onPointerCancel}
         onPointerLeave={() => stage.light('')}
         onKeyDown={onKeyDown}
       >

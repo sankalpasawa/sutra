@@ -41,7 +41,7 @@ export class Shapes {
   mark(kind: 'done' | 'stop' | 'off' | 'face', x: number, y: number, r: number, o: number): void {
     if (o <= 0.01) return
     if (kind === 'face') this.add(KIND.face, x, y, r, 'face-builder', o, 'face-eye', o, 0, 0, 0, 0, 1, 0)
-    else this.add(KIND[kind], x, y, r, kind === 'done' ? 'ok' : 'bg', o, kind === 'done' ? 'bg' : 'idle', o, 0, 0, 0, 0, 1, 0)
+    else this.add(KIND[kind], x, y, r, kind === 'done' ? 'ok' : 'bg', o, kind === 'done' ? 'bg' : kind === 'stop' ? 'muted' : 'idle', o, 0, 0, 0, 0, 1, 0)
   }
   /** A file: full when it is made, open while its workflow is at work. */
   diamond(x: number, y: number, made: boolean, o: number): void {

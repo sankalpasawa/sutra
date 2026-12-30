@@ -44,6 +44,11 @@ export const noteOf = (n: NestNode, hands: ReadonlyMap<string, Hand>): string =>
 /** The files of a circle, each path once: a fix writes the same file again. */
 export const filesIn = (n: NestNode): string[] => [...new Set(flowsIn(n).flatMap((f) => (f.flow?.files ?? []).map((x) => x.path)))]
 
+/** The files that a workflow will make, as its plan names them, as long as it has made none. */
+export const willMake = (n: NestNode): string[] => (n.kind === 'flow' && n.flow?.files.length === 0 && n.state !== 'done' && n.state !== 'off' ? n.flow.plans : [])
+/** One file by its name, several by their number. */
+export const filesSaid = (paths: readonly string[]): string => (paths.length === 1 ? fileName(paths[0] as string) : several(paths.length, 'file'))
+
 /** How many files a circle has. The whole run and a team count as their Files tab does, which also has what no workflow names (`made`). */
 export const fileCount = (n: NestNode, made: ReadonlyMap<string, number>): number => made.get(n.id) ?? filesIn(n).length
 
@@ -81,9 +86,9 @@ export const readersOf = (t: Through): Through['readers'] => t.readers.filter((r
 
 /** The sentence over the page while the files of a circle lie open. `picked` is the file that is looked at, '' for all of them. */
 export function sentenceOf(n: NestNode, t: Through, picked: string): { h1: string; sub: string } {
-  const files = filesIn(n), readers = readersOf(t), one = n.kids.length === 0
-  const what = files.length === 1 ? fileName(files[0] as string) : several(files.length, 'file')
-  const h1 = files.length === 0 ? `${n.name} has no file yet.` : `${n.name} ${n.state === 'live' && one ? 'is making' : n.state === 'live' ? 'makes' : 'made'} ${what}.`
+  const files = filesIn(n), will = willMake(n), readers = readersOf(t), one = n.kids.length === 0
+  const what = filesSaid(files)
+  const h1 = files.length === 0 ? (will.length ? `${n.name} will make ${filesSaid(will)}.` : `${n.name} has no file yet.`) : `${n.name} ${n.state === 'live' && one ? 'is making' : n.state === 'live' ? 'makes' : 'made'} ${what}.`
   const read = (k: number, it: string): string => (k === 0 ? `No other workflow reads ${it}.` : `${several(k, 'other workflow')} ${k === 1 ? 'reads' : 'read'} ${it}.`)
   const named = t.from.filter((f) => f.path)
   if (!one) {

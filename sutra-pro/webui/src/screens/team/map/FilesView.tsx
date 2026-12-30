@@ -34,7 +34,7 @@ export function FilesNear({ node, laid, frame, picked, say, onHot, onPick, onOpe
     else if (r.node) onWalk(r.node, r.path)
   }
   const top = (rows: readonly Row[]): number => (rows[0]?.y ?? at.y) - 46
-  const chosen = picked || (laid.own.length === 1 ? laid.own[0]!.path : '')
+  const chosen = picked || (laid.own.length === 1 && !laid.own[0]!.will ? laid.own[0]!.path : '')
   return (
     <div className="rm-near" role="group" aria-label={say}>
       {laid.left.length > 0 && (
@@ -71,8 +71,9 @@ export function FilesNear({ node, laid, frame, picked, say, onHot, onPick, onOpe
           type="button"
           className={`rm-own ${o.lit}`}
           style={{ right: frame.W - at.x - o.edge - 4, maxWidth: o.edge * 2 - 4, top: o.y - 14 }}
-          aria-pressed={o.path ? o.path === chosen : undefined}
-          title={o.path ? `${o.path}: press again to open it` : undefined}
+          disabled={o.will}
+          aria-pressed={o.path && !o.will ? o.path === chosen : undefined}
+          title={o.will ? `${o.path || o.name}: not made yet` : o.path ? `${o.path}: press again to open it` : undefined}
           onClick={() => (o.path === '' || o.path === chosen ? onOpen(o.path) : onPick(o.path))}
           {...hover(o.key, onHot)}
         >

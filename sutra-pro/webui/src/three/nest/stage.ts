@@ -51,6 +51,7 @@ export class Stage {
   focus: Placed
   calm = false
   plan = false
+  count = ''
   private hot: ReadonlyMap<string, 'ask' | 'bad'>
   private from: Placed | null = null
   private turn = 1
@@ -232,13 +233,16 @@ export class Stage {
   /** Go to a circle, unless you already stand in it. */
   setAt(id: string): void {
     const n = this.at.byId.get(id) ?? this.at.root
-    if (n !== this.focus) this.fly(n)
+    if (n === this.focus) return
+    window.clearTimeout(this.told)
+    this.fly(n)
   }
   /** Lay the files of a circle open, change what is lit among them, or (null) close them. */
   setOpen(open: OpenFiles | null): void {
     const was = this.open
     if (!open && !was) return
     this.open = open
+    window.clearTimeout(this.told) // the page knows where it stands: a turn of the wheel before this is told no more
     if (open && was && was.id === open.id && was.far === open.far && was.spot.x === open.spot.x && was.spot.y === open.spot.y && was.spot.r === open.spot.r) return this.redraw()
     const n = this.at.byId.get(open?.id ?? this.focus.c.id) ?? this.at.root
     this.there = false
@@ -270,7 +274,7 @@ export class Stage {
   }
   private look(): Look {
     const still = this.flight !== null
-    return { ...this.box, cam: this.cam, focus: this.focus, from: this.from, turn: this.turn, hover: still ? null : this.hover, tip: still ? null : this.tip, tap: still ? null : this.tap, picked: this.at.byId.get(this.picked) ?? null, plan: this.plan, open: this.open, openT: this.openT, lineT: this.lineT, still: this.still }
+    return { ...this.box, cam: this.cam, focus: this.focus, from: this.from, turn: this.turn, hover: still ? null : this.hover, tip: still ? null : this.tip, tap: still ? null : this.tap, picked: this.at.byId.get(this.picked) ?? null, plan: this.plan, count: this.count, open: this.open, openT: this.openT, lineT: this.lineT, still: this.still }
   }
   private stand(n: Placed): void {
     this.hover = this.tip = this.tap = null
@@ -320,7 +324,13 @@ export class Stage {
     this.flight = { way: wayBetween(this.cam, to, this.box.H), ms: this.calm ? 0 : ms, at: 0, free: true }
     this.redraw()
   }
-  zoom = (f: number): void => this.glide(this.nearer(f, this.box.cx, this.box.cy), 260)
+  /** The buttons and keys. Between the circles the view goes half of the way to the nearest one, so that something is there to look at. */
+  zoom = (f: number): void => {
+    const to = this.nearer(f, this.box.cx, this.box.cy), past = (n: Placed): number => Math.hypot(n.x - to.x, n.y - to.y) - n.r
+    const next = f > 1 && this.focus.kids.length ? this.focus.kids.reduce((a, b) => (past(b) < past(a) ? b : a)) : null
+    if (next && past(next) > 0) [to.x, to.y] = [(to.x + next.x) / 2, (to.y + next.y) / 2]
+    this.glide(to, 260)
+  }
   wheel(f: number, px: number, py: number): void {
     this.flight = null
     this.still = 0

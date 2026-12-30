@@ -95,7 +95,7 @@ The design shows a little more than the record and the routes of the server hold
 
 | Page | Left out | What is missing |
 |---|---|---|
-| Map, Files | The files a workflow will make, and which workflows are still to be cut into pieces | A plan does not say it |
+| Map, Files | Which workflows are still to be cut into pieces | A plan does not say it |
 | Map, Files | Which file was read, for many reads of an older run ("which file is not recorded") | Those reads were kept as a count |
 | Map | The pieces of a workflow that was cut before P325: they stand beside it, not in it | The change row did not name them |
 | Result | The tests of each promise, and the text of each message before a yes | Only totals, recipients and the template are kept |

@@ -6,7 +6,8 @@ import type { OpenFiles } from '../three/nest/picture'
 import { Stage } from '../three/nest/stage'
 import type { Host } from '../three/nest/stage'
 import { INKS, KIND, SIZE } from '../three/nest/shapes'
-import { cut, setName, wide } from '../three/nest/text'
+import { markOn } from '../three/nest/names'
+import { cut, lineOf, setName, wide } from '../three/nest/text'
 
 const circle = (id: string, kids: NestCircle[] = [], o: Partial<NestCircle> = {}): NestCircle => ({ id, name: `Name ${id}`, tag: id, state: 'next', word: 'not started', done: 0, total: 1, files: 0, fileWord: '', kids, ...o })
 const tree = (more: NestCircle[] = []): NestCircle =>
@@ -171,6 +172,28 @@ describe('the picture of circles in circles', () => {
     expect(spot('all').x).toBeCloseTo(416, 0)
   })
 
+  it('a step from outside, or files that open, take the place of what the wheel had still to tell', () => {
+    for (const next of [() => stage.setOpen({ id: 'a1', far: false, spot: { x: 495, y: 266, r: 126 }, lines: [], diamonds: [], links: [], glow: new Set() }), () => stage.setAt('b')]) {
+      make()
+      for (let i = 0; i < 12; i++) stage.wheel(1.2, spot('a').x, spot('a').y)
+      expect(stage.focus.c.id).not.toBe('all')
+      next()
+      vi.advanceTimersByTime(1000)
+      expect(host.onStep).not.toHaveBeenCalled()
+      stage.setOpen(null)
+    }
+  })
+
+  it('"+" goes to the nearest circle, never into the empty middle', () => {
+    for (let i = 0; i < 6; i++) {
+      stage.zoom(1.6)
+      rest()
+      const seen = stage.focus.kids.length ? stage.focus.kids : [stage.focus]
+      expect(seen.some((n) => Math.hypot(spot(n.c.id).x - 416, spot(n.c.id).y - 271) < spot(n.c.id).F + 252), `press ${i + 1}`).toBe(true)
+    }
+    expect(stage.focus.depth).toBeGreaterThan(0)
+  })
+
   it('dragging moves the picture with the hand', () => {
     const before = spot('b')
     stage.drag(stage.camera(), 40, -25)
@@ -324,9 +347,67 @@ describe('the picture of circles in circles', () => {
   })
 })
 
+describe('nothing lies over a name', () => {
+  type Box = { id: string; what: string; x0: number; y0: number; x1: number; y1: number }
+  const around = (id: string, what: string, x: number, y: number, w: number, h: number): Box => ({ id, what, x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2 })
+  /** The letters of every name that is shown, and every mark and face, as the picture has them. A letter is 0.56 of its size wide here (text.ts). */
+  const shown = (): { names: Box[]; marks: Box[] } => {
+    const { inside, rims, heart, faces, signs } = stage.picture, { data, count } = stage.shapes
+    const names = [
+      ...inside.flatMap((n) => n.lines.map((l, i) => around(n.id, `${n.id} "${l}"`, n.x, n.y + 8 * ((n.sits ? (n.sits + 6) / 8 : 0) + 2 * (n.tagO - n.wordO)) / 2 + (i + 0.5 - n.lines.length / 2) * lineOf(n.size), wide(l, n.size), n.size * 0.7))),
+      ...rims.map((n) => around(n.id, `edge ${n.id}`, n.x, n.y, wide(`${n.tag} ${n.name}`, 13) + (n.done ? 18 : 0), 12)),
+      ...(heart ? heart.lines.map((l, i) => around('all', `middle "${l}"`, heart.x, heart.y + (heart.box ? 23.5 : 0) - 8 + (i + 0.5 - heart.lines.length / 2) * 20, wide(l, 14), 11)) : []),
+    ]
+    const marks = [
+      ...faces.map((f) => around(f.id, `face ${f.id}`, f.x, f.y, f.size, f.size * 0.9)),
+      ...signs.map((m) => around(m.of[0]!.c.id, 'sign', m.x, m.y, 14, 14)),
+      ...Array.from({ length: count }, (_, i) => data.subarray(i * SIZE, (i + 1) * SIZE)).filter((d) => d[3] === KIND.done).map((d) => around('', 'tick', d[0]!, d[1]!, d[2]! * 1.4, d[2]! * 1.4)),
+    ]
+    return { names, marks }
+  }
+  const over = (): string[] => {
+    const { names, marks } = shown(), meet = (a: Box, b: Box): boolean => a.x0 < b.x1 && a.x1 > b.x0 && a.y0 < b.y1 && a.y1 > b.y0
+    const middle = names.filter((n) => n.what.startsWith('middle')), cuts = stage.picture.level.filter((c) => middle.some((m) => Math.hypot(Math.max(m.x0 - c.x, 0, c.x - m.x1), Math.max(m.y0 - c.y, 0, c.y - m.y1)) < c.F))
+    // under 46 pixels a name that cannot be read is left out
+    const broken = stage.picture.inside.filter((n) => spot(n.id).F < 45.5 && !stage.at.byId.get(n.id)!.c.name.split(' ').includes(n.lines.join(' ').replace('…', '').split(' ').pop()!))
+    return [...cuts.map((c) => `the middle on ${c.node.c.id}`), ...broken.map((n) => `${n.id} ends inside a word`)].concat(names.flatMap((n, i) => [...names.slice(i + 1).filter((o) => o.id !== n.id || !o.what.includes('"')), ...marks].filter((o) => meet(n, o)).map((o) => `${o.what} on ${n.what}`)))
+  }
+  const NAMES = ['Refund rules', 'Discounts', 'Failed payments', 'Studios nearby', 'Research the calendar interface', 'Send money back', 'README', 'Attention header with digest', 'Price']
+  const STATES = ['done', 'live', 'next', 'done', 'bad', 'done', 'stop', 'ask'] as const
+  const leaf = (id: string, i: number): NestCircle => circle(id, [], { name: NAMES[i % NAMES.length]!, state: STATES[i % STATES.length]! })
+  const WINDOWS = [[1024, 541], [864, 361]] as const
+
+  it.each([2, 3, 4, 5, 6, 7, 8, 12, 19, 24, 31, 38, 40])('%i workflows side by side, in a large and in a small window', (n) => {
+    for (const [W, H] of WINDOWS) {
+      for (const k of [0, 1, 2, 3, 4, 5, 6, 7]) {
+        make(circle('all', Array.from({ length: n }, (_, i) => circle(`W${i + 1}`, [], { name: NAMES[i % NAMES.length]!, state: STATES[(i + k) % STATES.length]! })), { name: 'Bookings for the studio' }))
+        stage.count = `${n} workflows`
+        stage.resize(W, H, { left: 134, right: 356, top: 19, bottom: 18 })
+        stage.settle()
+        expect(over(), `${W} by ${H}`).toEqual([])
+      }
+    }
+  })
+
+  it('groups beside single ones, seen from outside and from inside', () => {
+    const group = (id: string, n: number, k: number): NestCircle => circle(id, Array.from({ length: n }, (_, i) => leaf(`${id}.${i + 1}`, i + k)), { name: NAMES[(k + 3) % NAMES.length]!, state: 'live' })
+    make(circle('all', [leaf('W1', 3), group('W2', 4, 0), group('W3', 3, 1), circle('W4', [group('W4.1', 3, 3), group('W4.2', 3, 1), leaf('W4.3', 0), leaf('W4.4', 1), leaf('W4.5', 2)], { name: 'Payments' }), leaf('W5', 4), group('W6', 5, 5), leaf('W7', 7)], { name: 'Price check' }))
+    for (const [W, H] of WINDOWS)
+      for (const at of ['all', 'W2', 'W4', 'W4.2']) {
+        stage.resize(W, H, { left: 134, right: 356, top: 19, bottom: 18 })
+        stage.setAt(at)
+        stage.settle()
+        expect(over(), `in ${at}, ${W} by ${H}`).toEqual([])
+        expect(stage.picture.rims.some((r) => r.id === at) || at === 'all', `the name of ${at}`).toBe(true)
+        // under a circle in the upper half its name would seem to be the one of the circle below
+        expect(stage.picture.rims.filter((r) => r.y > spot(r.id).y && stage.at.byId.get(r.id)!.y < stage.at.byId.get(r.id)!.parent!.y)).toEqual([])
+      }
+  })
+})
+
 describe('a name in its circle', () => {
   it('stays whole on as few lines as it needs', () => {
-    expect(setName('Rates', 60, 13, 4)).toEqual({ size: 13, lines: ['Rates'] })
+    expect(setName('Rates', 60, 13, 4)).toMatchObject({ size: 13, lines: ['Rates'] })
     expect(setName('Work out the pay', 60, 13, 4).lines.join(' ')).toBe('Work out the pay')
   })
   it('the word under a name ends inside the circle', () => {
@@ -344,6 +425,16 @@ describe('a name in its circle', () => {
   })
   it('keeps a number like W-24 on one line', () => {
     for (let F = 30; F <= 70; F += 2) expect(setName('Revise W-24: one import', F, 12, 4).lines.some((l) => l.endsWith('W-')), `at ${F}`).toBe(false)
+  })
+  it('is never cut inside a word where it can end after one, and needs a larger circle when little of it would be left', () => {
+    expect(setName('Research the calendar interface', 34, 12, 3).lines.join(' ')).toMatch(/^Research( \w+)*…$/)
+    expect(setName('Failed payments', 27, 12, 3).reads).toBe(false)
+    expect(setName('Failed payments', 45, 12, 3)).toMatchObject({ reads: true, lines: ['Failed', 'payments'] })
+  })
+  it('leaves out the width of the mark, or moves down under it', () => {
+    const mark = markOn('done', 34)!, { lines, size, down } = setName('Slack reader and writer', 34, 12, 3, mark)
+    const top = (-lines.length / 2) * lineOf(size) + down + 3
+    expect(top >= mark.y + mark.r || wide(lines[0]!, size) / 2 <= mark.x - mark.r).toBe(true)
   })
   it('ends with a dot-dot-dot when nothing helps, never under 11 pixels', () => {
     const { size, lines } = setName('Incomprehensibilities of the internationalisation', 33, 12, 3)

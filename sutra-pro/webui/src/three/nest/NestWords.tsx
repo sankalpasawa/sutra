@@ -89,7 +89,6 @@ export interface WordsProps {
 export function NestWords({ stage, count, about, held, onFiles, onStep, onHold }: WordsProps): ReactElement {
   const p = useSyncExternalStore(stage.subscribe, stage.now)
   const moving = p.faces.find((f) => f.size > STILL_UP_TO)?.id
-  const root = stage.at.root.c
   const face = (f: (typeof p.faces)[number]): ReactNode => (
     <span key={f.id} className={`nest-face${f.id === moving ? ' moves' : ''}`} style={at(f.x, f.y + (f.id === moving ? f.size * 0.0625 : 0), { opacity: f.o })}>
       <Face kind="builder" size={f.size} state="work" move={f.id === moving ? 'type' : undefined} no={f.no} />
@@ -103,15 +102,19 @@ export function NestWords({ stage, count, about, held, onFiles, onStep, onHold }
         ))}
         {p.heart && (
           <div className={`nest-heart${p.heart.alone ? ' alone' : ''}`} style={at(p.heart.x, p.heart.y, { opacity: p.heart.o })}>
-            <span className="box">
-              <Icon name="box" size={p.heart.alone ? 20 : 18} />
-            </span>
-            <b>{root.name}</b>
+            {p.heart.box && (
+              <span className="box">
+                <Icon name="box" size={p.heart.alone ? 20 : 18} />
+              </span>
+            )}
+            {p.heart.lines.map((l, i) => (
+              <b key={i}>{l}</b>
+            ))}
             {p.heart.alone ? about && <p>{about}</p> : <small>{count}</small>}
           </div>
         )}
         {p.mid && (
-          <div className="nest-heart" style={at(p.mid.x, p.mid.y, { opacity: p.mid.o, marginTop: 0 })}>
+          <div className="nest-heart" style={at(p.mid.x, p.mid.y, { opacity: p.mid.o })}>
             <b>{p.mid.of.c.name}</b>
             <small>{begun(p.mid.of.c)}</small>
           </div>

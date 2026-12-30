@@ -1,8 +1,11 @@
 import type { State } from '../../components/ui/Mark'
-import { clamp, ease, smooth } from './camera'
+import { smooth } from './camera'
 import type { Cam } from './camera'
 import { within } from './pack'
 import type { Placed, Placement } from './pack'
+import { bows, near } from './links'
+import { boxAt, faceOf, markOn, middleOf, needs, placeRims } from './names'
+import type { Box, Disc, Label, Middle } from './names'
 import type { Ink, Shapes } from './shapes'
 import { cut, lineOf, setName, wide } from './text'
 
@@ -58,6 +61,8 @@ export interface Look {
   picked: Placed | null
   /** The work is being planned: a circle is an outline, and nothing has a state yet. */
   plan: boolean
+  /** Under the name of the whole: how much there is. */
+  count: string
   open: OpenFiles | null
   /** How far the files are laid open, and how far their lines have come, 0 to 1. */
   openT: number
@@ -128,7 +133,7 @@ export interface Picture {
   signs: SignAt[]
   files: FilesAt[]
   /** The name of the whole, in the open middle of its ring; `alone` when it holds nothing yet. */
-  heart: { x: number; y: number; o: number; alone: boolean } | null
+  heart: ({ x: number; y: number; o: number; alone: boolean } & Pick<Middle, 'box' | 'lines'>) | null
   /** The same for the team you stand in, when its name fits between its circles. */
   mid: { of: Placed; x: number; y: number; o: number } | null
   tip: RimName | null
@@ -139,7 +144,10 @@ export interface Picture {
 const LINE: Record<State, Ink> = { done: 'ok', ask: 'warn', bad: 'bad', next: 'idle', stop: 'idle', off: 'idle', wait: 'idle', split: 'fg2', live: 'fg' }
 /** More diamonds than this are counted in words. */
 const DIAMONDS = 5
-const RIM = -0.72
+/** The name of a team is never wider than this in its middle. */
+const HEART = 170
+/** Where on the edge the dot of an unread message sits: at the upper left. */
+const NEWS = [-Math.cos(0.72), -Math.sin(0.72)] as const
 
 /** Which circles hold one in trouble, however deep: they carry its colour all the way out. One that is in trouble as a whole carries its own. */
 export function troubleOf(at: Placement): ReadonlyMap<string, 'ask' | 'bad'> {
@@ -160,10 +168,25 @@ export const begun = (c: Placed['c']): string => {
   const all = (k: Placed['c']): Placed['c'][] => (k.kids.length ? k.kids.flatMap(all) : [k]), leaves = all(c)
   return `${leaves.filter((k) => k.state !== 'next').length} of ${leaves.length} begun`
 }
-/** Whether the name and the line under it fit between the circles inside `n`, at `k` pixels a unit. */
-function fitsMid(n: Placed, k: number): boolean {
-  const w = Math.max(wide(n.c.name, 14, 600), wide(begun(n.c), 12, 400)) / 2
-  return n.kids.every((c) => Math.hypot(Math.max(0, Math.abs(c.x - n.x) * k - w), Math.max(0, Math.abs(c.y - n.y) * k - 18)) >= c.r * k)
+/** The circles in `n`, and the marks on their edges, as the camera sees them: what stands in the middle of `n` keeps clear of them. */
+function aroundMiddle(n: Placed, v: Look): Disc[] {
+  const { cam, cx, cy, fit, plan } = v
+  return n.kids.flatMap((c) => {
+    const x = cx + (c.X - cam.x) * cam.k, y = cy + (c.Y - cam.y) * cam.k, r = c.R * cam.k, s = plan ? 'next' : c.c.state
+    const mark = openness(c, r, fit) < 0.5 && r >= needs(c.c.name, s, c.crowded) ? markOn(s, r) : null
+    return [{ x, y, r }, ...(mark ? [{ x: x + mark.x, y: y + mark.y, r: mark.r }] : [])]
+  })
+}
+
+/** Where words stand already: in the circles, in the middle, and at the upper left the way out (`.nest-trail`). */
+function wordsOf({ inside, heart, mid }: Picture, v: Look): Box[] {
+  const boxes = inside.filter((n) => n.o > 0.3).map((n) => boxAt(n.x, n.y, Math.max(...n.lines.map((l) => wide(l, n.size))), n.lines.length * lineOf(n.size) + 16 * (n.tagO + n.wordO)))
+  if (heart) boxes.push(boxAt(heart.x, heart.y, Math.max(...heart.lines.map((l) => wide(l, 14))), (heart.box ? 47 : 0) + 16 + 20 * heart.lines.length))
+  if (mid) boxes.push(boxAt(mid.x, mid.y, wide(mid.of.c.name, 14), 36))
+  const way: Placed[] = []
+  for (let p = v.focus.parent; p && !v.open; p = p.parent) way.unshift(p)
+  way.forEach(({ c }, i) => boxes.push({ x0: 0, y0: 12 + i * 26, x1: 60 + i * 5 + Math.min(180, wide([c.tag, c.name].join(' '), 13, 400)), y1: 38 + i * 26 }))
+  return boxes
 }
 
 /** How far a circle is opened into the ones inside it, at `F` pixels. */
@@ -183,7 +206,7 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
   const lit = new Set<string>(openNode && far ? [v.open!.id, ...v.open!.links.filter((l) => l.on).flatMap((l) => [l.from, l.to])] : [])
   const dim = openNode ? 1 - (far ? 0.72 : 0.86) * v.openT : 1
   const said = new Set<string>()
-  const labels: Array<RimName & { F: number }> = []
+  const labels: Label[] = [], marks: Disc[] = []
   const pending: Array<{ n: Placed; x: number; y: number; kind: 'ask' | 'bad'; o: number }> = []
   const beside = (n: Placed, f: Placed | null): number => (f && f.depth > 0 && !within(n, f) && !within(f, n) ? 1 : 0)
 
@@ -211,15 +234,16 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
     else if (o < 0.6) closed(n, x, y, F, a * (1 - smooth(0.04, 0.5, o)), t * (1 - smooth(0.02, 0.3, o)))
     // an open circle keeps its name on its edge: the ones right inside the circle you stand in, then every larger one
     if (!whole && o > 0.35 && !far) {
-      const mid = isTeam(n) && fitsMid(n, cam.k) ? mix((f) => (f === n ? 1 : 0)) : 0
-      if (mid * t > 0.02) out.mid = { of: n, x, y, o: mid * t }
+      const amid = isTeam(n) ? mix((f) => (f === n ? 1 : 0)) : 0
+      const mid = amid * t > 0.02 && wide(n.c.name, 14) <= HEART && middleOf(n.c.name, begun(n.c), x, y, aroundMiddle(n, v))?.lines.length === 1 ? amid : 0
+      if (mid) out.mid = { of: n, x, y, o: mid * t }
       const need = Math.max(step(54, 58, F), step(30, 34, F) * mix((f) => (f === n.parent ? 1 : 0))) * t * (light < 1 ? 1 - v.openT : 1) * smooth(0.35, 0.65, o) * (1 - mid)
       // at the whole view the lowest ones wear it below, which leaves the middle free
       const low = n.depth === 1 && !isTeam(n) && n.Y > 420 ? 1 - step(fit * 0.52, fit * 0.56, F) : 0
       const high = y - F - 7 * smooth(fit * 0.6, fit * 0.95, F)
-      const label = { id: n.c.id, tag: n.c.tag, name: n.c.name, x, done: s === 'done' && !isTeam(n), F }
-      if (need * low > 0.02) labels.push({ ...label, y: y + F + 5, o: need * low, low: true })
-      if (need * (1 - low) > 0.02 && high > 4 && F < fit * 3.6) labels.push({ ...label, y: high, o: need * (1 - low) })
+      const label = { id: n.c.id, tag: n.c.tag, name: n.c.name, x, done: s === 'done' && !isTeam(n), F, cx: x, cy: y }
+      if (need * low > 0.02) labels.push({ ...label, y: y + F + 5, o: need * low, low: true, away: F + 5, turns: false })
+      if (need * (1 - low) > 0.02 && high > 4 && F < fit * 3.6) labels.push({ ...label, y: high, o: need * (1 - low), away: y - high, turns: n.Y >= (n.parent as Placed).Y })
     }
     if (o > 0.02) for (const k of n.kids) node(k, over * smooth(0.1, 0.6, o))
   }
@@ -230,7 +254,8 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
     const alone = n.kids.length === 0
     const room = alone ? 1 : n.kids[0]!.crowded ? 0 : step(44, 50, hole * cam.k) * step(150, 180, F)
     const o = a * room * (1 - step(fit * 1.06, fit * 1.34, F))
-    if (o > 0.02) out.heart = { x, y, o, alone }
+    const mid = o <= 0.02 ? null : alone ? { dy: 0, box: true, lines: [n.c.name] } : middleOf(n.c.name, v.count, x, y, aroundMiddle(n, v))
+    if (mid) out.heart = { x, y: y + mid.dy, o, alone, box: mid.box, lines: mid.lines }
   }
 
   // a circle that shows nothing of what is inside: a dot, a mark, or its name
@@ -247,20 +272,23 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
     g.ring(x, y, F, v.plan ? 'fg' : line, 1.2, (v.plan ? 0.4 : s === 'done' ? 0.55 : s === 'live' ? 0.65 : s === 'off' ? 0.4 : 0.85) * a)
     if (c.part && c.part < 1 && F > 12) g.arc(x, y, F, s === 'ask' || s === 'bad' ? line : 'fg', 2.6, a, c.part)
     if (n.kids.length) g.ring(x, y, F - 4, v.plan ? 'fg' : line, 1, 0.4 * a) // it holds others: a second edge
-    // the mark: in the middle while the circle is small, on its edge once the name needs the middle. Circles of one size do the same, however deep they lie
-    const near = step(27, 32, F)
-    const rim = (F + (s === 'live' ? 4 : 0)) * near, mx = x + Math.cos(RIM) * rim, my = y + Math.sin(RIM) * rim
-    if (s === 'done') g.mark('done', mx, my, Math.min(9, F * 0.6), a)
-    else if ((s === 'stop' || s === 'off') && F > 12) g.mark(s, mx, my, 8, a)
-    else if (s === 'ask' || s === 'bad') pending.push({ n, x: mx, y: my, kind: s, o: a })
-    else if (s === 'live') {
-      const size = F < 13 ? F * 1.8 : clamp(F * 1.85, 24, 28 + 8 * smooth(60, 90, F))
-      g.disc(mx, my, size * 0.58, 'bg', a)
-      if (F > 13) out.faces.push({ id: c.id, x: mx, y: my, size, no: c.builder, o: a, wait: false })
-      else g.mark('face', mx, my, size / 2, a)
+    // the mark: in the middle while the circle is small, on its edge once the name needs the middle
+    const need = needs(c.name, s, n.crowded), near = step(need - 2.5, need + 2.5, F), edge = markOn(s, F)
+    if (edge) {
+      const mx = x + edge.x * near, my = y + edge.y * near
+      if (a > 0.3) marks.push({ x: mx, y: my, r: Math.min(edge.r, F * 0.6) })
+      if (s === 'done') g.mark('done', mx, my, Math.min(9, F * 0.6), a)
+      else if (s === 'stop' || s === 'off') g.mark(s, mx, my, Math.min(8, F * 0.6), a)
+      else if (s === 'ask' || s === 'bad') pending.push({ n, x: mx, y: my, kind: s, o: a })
+      else {
+        const size = faceOf(F)
+        g.disc(mx, my, size * 0.58, 'bg', a)
+        if (F > 13) out.faces.push({ id: c.id, x: mx, y: my, size, no: c.builder, o: a, wait: false })
+        else g.mark('face', mx, my, size / 2, a)
+      }
     }
     if (c.news) {
-      const px = x - Math.cos(RIM) * F, py = y + Math.sin(RIM) * F, r = F < 20 ? 2.5 : 4
+      const [ux, uy] = NEWS, px = x + ux * F, py = y + uy * F, r = F < 20 ? 2.5 : 4
       g.disc(px, py, r + 2, 'bg', a)
       g.disc(px, py, r, 'primary', a)
     }
@@ -271,15 +299,18 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
     const large = 12 + smooth(33, 37, F) + smooth(46, 64, F)
     const team = c.part !== undefined
     const sits = s === 'ask' && !team && F >= 60 ? (F >= 75 ? 36 : 30) : 0
-    const { size, lines } = setName(c.name, F, large, sits ? 2 : F < 40 ? 3 : 4)
+    const tagged = c.tag === '' ? 0 : step(56, 60, F), worded = c.word === '' ? 0 : team ? step(34, 40, F) : step(48, 56, F)
+    // the small lines around the name move it up or down, and with it the mark that it keeps clear of
+    const lift = ((sits ? sits + 6 : 0) + 16 * (tagged - worded)) / 2
+    const { size, lines, down } = setName(c.name, F, large, sits ? 2 : F < 40 ? 3 : 4, edge && { ...edge, y: edge.y - lift })
     const small = F < (team ? 44 : 74) && lines.length > 2 // a long name takes the room of the two small lines
     const roomy = v.plan && lines.length === 1 && F > 38 // nothing else stands in a circle of a plan
-    const tagO = c.tag === '' || small ? 0 : roomy ? 1 : step(56, 60, F)
-    const wordO = c.word === '' || small ? 0 : roomy ? 1 : team ? step(34, 40, F) : step(48, 56, F)
+    const tagO = c.tag === '' || small ? 0 : roomy ? 1 : tagged
+    const wordO = c.word === '' || small ? 0 : roomy ? 1 : worded
     if (o > 0.02) {
       // the word stands under the name, where the circle is narrower already
-      const low = (lines.length * lineOf(size) + 16) / 2, word = wordO > 0.02 ? cut(c.word, 2 * Math.sqrt(Math.max(1, F * F - low * low)) - 8, 12, 400) : c.word
-      const name: InName = { id: c.id, tag: c.tag, name: c.name, x, y, o, size, lines, tagO, word, wordO, tone: s === 'ask' || s === 'bad' ? s : c.open ? 'ask' : '', sits, no: c.builder }
+      const low = (lines.length * lineOf(size) + 16) / 2 + down, word = wordO > 0.02 ? cut(c.word, 2 * Math.sqrt(Math.max(1, F * F - low * low)) - 8, 12, 400) : c.word
+      const name: InName = { id: c.id, tag: c.tag, name: c.name, x, y: y + down, o, size, lines, tagO, word, wordO, tone: s === 'ask' || s === 'bad' ? s : c.open ? 'ask' : '', sits, no: c.builder }
       out.inside.push(name)
     }
     const show = c.files > 0 && !v.plan ? o * step(50, 58, F) : 0
@@ -297,7 +328,7 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
   if (!v.open) out.level = v.focus.kids.map((n) => ({ node: n, x: sx(n.X), y: sy(n.Y), F: n.R * cam.k }))
 
   if (openNode && v.open) {
-    if (far) bows(g, at, v, out, labels, sx, sy)
+    if (far) bows(g, at, v, out, sx, sy)
     else near(g, v)
     for (const id of v.open.glow) {
       const n = at.byId.get(id)
@@ -305,15 +336,9 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
     }
   }
 
-  // the larger circle keeps its name when two would touch
-  const kept: Array<[number, number, number, number]> = []
-  for (const m of labels.sort((a, b) => b.F - a.F)) {
-    const w = rimWidth(m), b: [number, number, number, number] = [m.x - w / 2 - 6, m.y - 9, m.x + w / 2 + 6, m.y + 9]
-    if (kept.some((k) => b[0] < k[2] && b[2] > k[0] && b[1] < k[3] && b[3] > k[1])) continue
-    kept.push(b)
-    out.rims.push(m)
-    if (m.o > 0.5) said.add(m.id)
-  }
+  const rims = placeRims(labels, { boxes: wordsOf(out, v), discs: marks }, v.still, { x0: 4, y0: 4, x1: v.edge, y1: v.H - 4 })
+  for (const m of rims) if (m.o > 0.5) said.add(m.id)
+  out.rims.push(...rims)
   out.faces.sort((a, b) => a.y - b.y)
   // marks that lie close together become one with a number
   for (const s of pending.sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'ask' ? -1 : 1))) {
@@ -328,88 +353,6 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
     out.tip = { id: n.c.id, tag: n.c.tag, name: n.c.name, x: sx(n.X), y: Math.max(12, sy(n.Y) - r - 13), o: 1, done: false }
   }
   return out
-}
-
-/** A name on an edge is never wider than this; the page cuts the rest. */
-export const RIM_MOST = 240
-export const rimWidth = (m: { tag: string; name: string; done: boolean }): number =>
-  Math.min(RIM_MOST, (m.tag ? wide(`${m.tag} `, 13, 400) : 0) + wide(m.name, 13, 600)) + (m.done ? 18 : 0)
-
-/** The lines of the near view. They come from the left: first what went in, then what came out. */
-function near(g: Shapes, v: Look): void {
-  const { lines, diamonds } = v.open as OpenFiles
-  const xs = [...lines.flatMap((l) => [l.x0, l.x1]), ...diamonds.map((d) => d.x)]
-  if (xs.length === 0) return
-  const from = Math.min(...xs), reach = from + (Math.max(...xs) - from + 6) * ease(v.lineT)
-  const STEPS = 28
-  for (const l of [...lines].sort((a, b) => Number(a.on) - Number(b.on))) {
-    const bend = Math.max(24, (l.x1 - l.x0) * 0.5), ink: Ink = l.on ? 'fg2' : 'line-far', width = l.on ? 1.4 : 1.2
-    const curve = (t: number): [number, number] => {
-      const u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t
-      return [a * l.x0 + b * (l.x0 + bend) + c * (l.x1 - bend) + d * l.x1, (a + b) * l.y0 + (c + d) * l.y1]
-    }
-    let [px, py] = curve(0), run = 0
-    for (let i = 1; i <= STEPS; i++) {
-      const [x, y] = curve(i / STEPS)
-      if (x > reach) break
-      g.stroke(px, py, x, y, ink, width, v.openT, run, l.dash ? [4, 4] : undefined)
-      run += Math.hypot(x - px, y - py)
-      px = x
-      py = y
-    }
-    if (l.x1 <= reach) for (const s of [-1, 1]) g.stroke(l.x1 - 5, l.y1 + 4 * s, l.x1, l.y1, ink, l.on ? 1.6 : 1.4, v.openT)
-  }
-  for (const d of diamonds) if (d.x <= reach) g.diamond(d.x, d.y, d.made, v.openT)
-}
-
-/** The same links on the whole picture: a bow from the maker to each reader, and the name of each end where there is room. */
-function bows(g: Shapes, at: Placement, v: Look, out: Picture, labels: unknown[], sx: (x: number) => number, sy: (y: number) => number): void {
-  labels.length = 0
-  const { id, links } = v.open as OpenFiles, o = v.openT, k = v.cam.k
-  const named = new Map<string, Placed>()
-  const me = at.byId.get(id)
-  if (me) named.set(id, me)
-  for (const l of [...links].sort((a, b) => Number(a.on) - Number(b.on))) {
-    const p = at.byId.get(l.from), q = at.byId.get(l.to)
-    if (!p || !q) continue
-    const x0 = sx(p.X), y0 = sy(p.Y), x1 = sx(q.X), y1 = sy(q.Y), d = Math.hypot(x1 - x0, y1 - y0) || 1, ux = (x1 - x0) / d, uy = (y1 - y0) / d
-    const bend = Math.min(70, d * 0.22), r0 = Math.max(3, p.R * k) + 2, r1 = Math.max(3, q.R * k) + 4
-    const mx = (x0 + x1) / 2 - uy * bend, my = (y0 + y1) / 2 + ux * bend, t0 = Math.atan2(my - y0, mx - x0), t1 = Math.atan2(y1 - my, x1 - mx)
-    const ax = x0 + Math.cos(t0) * r0, ay = y0 + Math.sin(t0) * r0, bx = x1 - Math.cos(t1) * r1, by = y1 - Math.sin(t1) * r1
-    const ink: Ink = l.on ? 'fg2' : 'line-far'
-    let px = ax, py = ay
-    for (let i = 1; i <= 24; i++) {
-      const t = i / 24, u = 1 - t, x = u * u * ax + 2 * u * t * mx + t * t * bx, y = u * u * ay + 2 * u * t * my + t * t * by
-      g.stroke(px, py, x, y, ink, 1.4, o)
-      px = x
-      py = y
-    }
-    for (const s of [-0.5, 0.5]) g.stroke(bx - Math.cos(t1 + s) * 7, by - Math.sin(t1 + s) * 7, bx, by, ink, 1.4, o)
-    if (l.on) {
-      named.set(l.from, p)
-      named.set(l.to, q)
-    }
-  }
-  const all = [...named.values()]
-  for (const n of all) g.ring(sx(n.X), sy(n.Y), Math.max(4, n.R * k) + (n === me ? 3 : 1), 'fg', n === me ? 2.2 : 1.2, (n === me ? 1 : 0.8) * o)
-  const kept = all.map((n) => {
-    const r = Math.max(4, n.R * k) * 0.8
-    return [sx(n.X) - r, sy(n.Y) - r, sx(n.X) + r, sy(n.Y) + r] as const
-  })
-  // a name that already stands in its circle is not said twice
-  for (const n of all) {
-    if (out.inside.some((i) => i.id === n.c.id && i.o > 0.5)) continue
-    const name = { id: n.c.id, tag: n.c.tag, name: n.c.name, done: false }, w = rimWidth(name) + 14, r = Math.max(4, n.R * k), cx = sx(n.X), cy = sy(n.Y), side = w / 2 + r + 5
-    const free = (dx: number, dy: number): readonly [number, number, number, number] | null => {
-      const x = clamp(cx + dx, w / 2, Math.max(w / 2, v.edge - w / 2)), y = cy + dy, b = [x - w / 2, y - 10, x + w / 2, y + 10] as const
-      return y > 14 && y < v.H - 14 && !kept.some((q) => b[0] < q[2] && b[2] > q[0] && b[1] < q[3] && b[3] > q[1]) ? b : null
-    }
-    const outward = cx < v.cx ? -1 : 1
-    const b = free(0, -r - 13) ?? free(0, r + 13) ?? free(outward * side, 0) ?? free(-outward * side, 0)
-    if (!b) continue
-    kept.push(b)
-    out.rims.push({ ...name, x: (b[0] + b[2]) / 2, y: (b[1] + b[3]) / 2, o })
-  }
 }
 
 /** The circle under a point, no deeper than one that is drawn at this size. */

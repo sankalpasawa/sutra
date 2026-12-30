@@ -71,6 +71,12 @@ def test_a_workflow_that_nobody_ever_began_is_unbuilt_and_one_whose_builder_gave
     assert [by[f"W-{n}"]["unbuilt"] for n in range(1, 6)] == [False, True, False, False, False]
 
 
+def test_a_workflow_names_the_files_of_its_plan_before_it_begins(run):
+    _, w = run([wf("W-1", "A", outputs=["src\\a.ts", "src/a.ts", "a short report"], status="registered"), wf("W-2", "B", outputs=["b.md"])], made=[("W-2", "b.md", 5)])
+    assert {k: v["plans"] for k, v in w.items()} == {"W-1": ["src/a.ts"], "W-2": ["b.md"]}
+    assert w["W-1"]["files"] == []
+
+
 def test_the_pieces_of_a_cut_are_a_group_and_a_workflow_kept_whole_is_none(run):
     rows = [wf("W-1", "wording"), wf("W-2", "email"), wf("W-3", "message"), wf("W-4", "send"), wf("W-5", "wording", revises="W-1", cycle=2)]
     plan = {"rounds": [{"round": 0, "changes": [{"workflow": "message", "remedy": "opened, 5 checkable parts: cut (R8)", "pieces": ["wording", "email", "message"]},
