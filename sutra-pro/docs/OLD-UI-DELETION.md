@@ -13,7 +13,7 @@ sections 2.1, 2.4, 2.5 and 4. The list was rehearsed on a scratch copy of the tr
 |---|---|---|
 | C1. A stable release ships the React app with `webui` on by default | met: 0.16.0 (D566: the wheel holds the app, `Settings.load` turns it on, `prove_wheel_serves_react.py` runs the installed command); 0.16.2 is the current stable line | `docs/release-notes/0.16.0.md`; `scripts/py -m pytest tests/release/test_prove_wheel_serves_react.py tests/orchestrator/test_config.py` |
 | C2. The feature audit shows the team page, the Library and the Raw chat implemented | the closeout audit of 2026-12-08 reads them SHIPPED (`final-audit-2026-12-08/results/`, outside the repo); the owner confirms | the audit files; `webui/src/screens/team`, `library`, `RawChatScreen.tsx` |
-| C3. Nothing in the React app or the desktop app links to the old pages, and the five avatars live in `webui/src/assets/avatars/` | met: the grep under this table finds two comments and no code; `asha dev kabir mira nora` `.webp` are in `webui/src/assets/avatars/`; `ui-stack-rules.test.ts` and `no-hardcoded-routes.test.ts` have empty `KNOWN` lists | the grep; `cd webui && npx vitest run src/__tests__/ui-stack-rules.test.ts` |
+| C3. Nothing in the React app or the desktop app links to the old pages | met: the grep under this table finds two comments and no code; `ui-stack-rules.test.ts` allows no such link and `no-hardcoded-routes.test.ts` has an empty `KNOWN` list | the grep; `cd webui && npx vitest run src/__tests__/ui-stack-rules.test.ts` |
 | C4. One beta and one stable cycle show no redirect hit | the owner's wait; there is no counter (D566 rejected counting) | the owner |
 | The owner's go (D532-3) | not given | the owner |
 
