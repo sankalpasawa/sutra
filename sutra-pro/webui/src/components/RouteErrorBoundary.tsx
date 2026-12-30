@@ -21,7 +21,7 @@ export class RouteErrorBoundary extends Component<{ children: ReactNode }, { err
         <div className="screen-error" role="alert">
           <h2 className="bric">This screen hit a snag</h2>
           <p>{this.state.error.message || 'Something went wrong rendering this view.'}</p>
-          <button type="button" className="gbtn" onClick={() => this.setState({ error: null })}>
+          <button type="button" className="btn" onClick={() => this.setState({ error: null })}>
             Try again
           </button>
         </div>

@@ -1,0 +1,177 @@
+import { useEffect, useRef, useState } from 'react'
+import type { ReactElement } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { ORG_SESSION_ID, sendOrgMessage } from '../../api/orgChat'
+import { decideChange, fetchImpact } from '../../api/org'
+import type { Change, ChartNote } from '../../api/org'
+import { Button } from '../../components/ui/Button'
+import { Icon } from '../../components/ui/Icon'
+import type { IconName } from '../../components/ui/Icon'
+import { Title } from '../../components/ui/lists'
+import { Mark } from '../../components/ui/Mark'
+import { Failed, Waiting } from '../../components/ui/States'
+import { sectionsStore } from '../../hooks/useSections'
+import { clock, day, when } from '../../lib/when'
+import { NotRead } from '../team/side/parts'
+import { useRead } from '../team/side/useRead'
+import type { OrgTeam } from './teams'
+import type { Org } from './useOrg'
+
+/** So many stand open; the ones before them come with a press. */
+const FIRST = 7
+
+export const waitingChanges = (list: readonly Change[] | null): Change[] => (list ?? []).filter((c) => c.status === 'pending_approval')
+
+const BY: Record<Change['by'], string> = { you: 'by you', team: 'by the Chief of Staff', app: 'by Sutra Pro' }
+const END: Partial<Record<Change['status'], string>> = { rejected: 'You said no, so nothing changed.', stale: 'The company had changed in between, so it was not done.', failed: 'It could not be done, so nothing changed.' }
+
+const names = (list: readonly string[]): ReactElement => (
+  <>
+    {list.map((n, i) => (
+      <span key={n}>
+        {i > 0 && (i === list.length - 1 ? ' and ' : ', ')}
+        <b>{n}</b>
+      </span>
+    ))}
+  </>
+)
+/** "Newsletter was added", with the names the teams have now; anything else in the words that were written down with it. */
+function what(c: Change, teams: ReadonlyMap<string, OrgTeam>): ReactElement {
+  const added = c.status === 'applied' && c.moved.length + c.archived.length === 0 ? c.added.flatMap((id) => teams.get(id)?.name ?? []) : []
+  return added.length ? <>{names(added)} {added.length === 1 ? 'was' : 'were'} added</> : <>{c.summary || 'The company changed'}</>
+}
+const iconOf = (c: Change): IconName => (c.status !== 'applied' ? 'x' : c.archived.length ? 'archive' : c.moved.length ? 'folder' : c.added.length > 1 ? 'users' : c.added.length ? 'plus' : 'pen')
+
+/** One change that waits for your yes. */
+function Asking({ c, onDone }: { c: Change; onDone: () => void }): ReactElement {
+  const { read } = useRead(() => fetchImpact(c.id), c.id)
+  const [busy, setBusy] = useState<'yes' | 'no' | null>(null), [wrong, setWrong] = useState(false)
+  const answer = (yes: boolean): void => {
+    setBusy(yes ? 'yes' : 'no')
+    setWrong(false)
+    decideChange(c.id, yes).then(onDone, () => (setBusy(null), setWrong(true)))
+  }
+  const lines = read.status === 'ready' ? read.data : []
+  return (
+    <section className="k-cd ask org-ask" aria-label={c.summary}>
+      <Mark state="ask" />
+      <div className="k-gr k-col">
+        <h2 className="k-t16 k-wrap">{c.summary}</h2>
+        {c.reason && <p className="k-t14 k-f2 k-wrap">{c.reason}</p>}
+        {lines.length > 0 && (
+          <ul className="k-t13 k-m">
+            {lines.map((l) => (
+              <li key={l} className="k-wrap">{l}</li>
+            ))}
+          </ul>
+        )}
+        {wrong && <p className="k-t13 k-bad" role="alert">Your answer did not arrive. Try again.</p>}
+        <div className="k-row org-acts">
+          <Button look="ghost" disabled={busy !== null} onClick={() => answer(false)}>No, leave it</Button>
+          <Button look="primary" disabled={busy !== null} onClick={() => answer(true)}>Yes, do it</Button>
+        </div>
+      </div>
+    </section>
+  )
+}
+
+export interface OrgChangesProps {
+  org: Org
+  /** The change an address names; it is marked and comes into view. */
+  marked: number | null
+  onPurpose: (team: string) => void
+}
+
+/** What waits for your yes, what changed and who did it, and what is worth a look. */
+export function OrgChanges({ org, marked, onPurpose }: OrgChangesProps): ReactElement {
+  const { changes, notes } = org, all = changes.data ?? [], log = all.filter((c) => c.status !== 'pending_approval')
+  const [open, setOpen] = useState(false)
+  const teams = new Map(org.teams.map((t) => [t.id, t])), here = useRef<HTMLLIElement>(null)
+  const far = marked !== null && log.findIndex((c) => c.seq === marked) >= FIRST
+  const shown = open || far ? log : log.slice(0, FIRST), now = new Date()
+  useEffect(() => here.current?.scrollIntoView?.({ block: 'center' }), [marked, changes.data === null])
+
+  if (!changes.data) return changes.failed ? <Failed title="The changes could not be read" onRetry={changes.again} /> : <Waiting label="Loading what changed" />
+  return (
+    <div className="org-changes">
+      <div className="k-gr k-col">
+        {waitingChanges(all).map((c) => (
+          <Asking key={c.id} c={c} onDone={org.reload} />
+        ))}
+        <Title>What changed</Title>
+        {log.length === 0 && <p className="k-t14 k-m">Nothing has changed yet.</p>}
+        <ol className="org-log">
+          {shown.map((c) => {
+            const today = day(c.at, now) === 'today'
+            return (
+              <li key={c.seq} ref={c.seq === marked ? here : undefined} aria-current={c.seq === marked || undefined}>
+                <time dateTime={c.at} title={when(c.at, now)}>{today ? clock(c.at) : day(c.at, now)}</time>
+                <Icon name={iconOf(c)} size={15} />
+                <div className="k-gr">
+                  <p className="k-wrap">{what(c, teams)}</p>
+                  <p className="k-t13 k-m k-wrap">
+                    {[BY[c.by], c.task && `for “${c.task}”`].filter(Boolean).join(', ')}
+                    {END[c.status] ? `. ${END[c.status]}` : c.reason && `. ${c.reason}`}
+                  </p>
+                </div>
+              </li>
+            )
+          })}
+        </ol>
+        {shown.length < log.length && (
+          <Button look="ghost" icon="down" className="org-more" onClick={() => setOpen(true)}>
+            The {log.length - shown.length} before that
+          </Button>
+        )}
+      </div>
+      <Look list={notes.data} failed={notes.failed} again={notes.again} teams={teams} onPurpose={onPurpose} />
+    </div>
+  )
+}
+
+/** What the company notes about itself: a team with no purpose, one that nobody uses, two that do the same. */
+function Look({ list, failed, again, teams, onPurpose }: { list: ChartNote[] | null; failed: boolean; again: () => void; teams: ReadonlyMap<string, OrgTeam>; onPurpose: (team: string) => void }): ReactElement | null {
+  const navigate = useNavigate()
+  const [busy, setBusy] = useState(-1), [wrong, setWrong] = useState('')
+  const rows = (list ?? []).filter((n) => !n.nodes.every((x) => teams.get(x.id)?.archived))
+  if (!list && failed) return <aside className="k-cd org-look"><NotRead what="What is worth a look" onRetry={again} /></aside>
+  if (rows.length === 0) return null
+  const say = (n: ChartNote, i: number): void => {
+    setBusy(i)
+    setWrong('')
+    sendOrgMessage(n.say).then(() => navigate(`/chat/${ORG_SESSION_ID}`), () => (setBusy(-1), setWrong('It could not be said. Try again.')))
+  }
+  const act = (n: ChartNote, i: number): ReactElement | null => {
+    const team = teams.get(n.nodes[0]?.id ?? '')
+    if (n.kind === 'no_purpose' && team) return <Button small onClick={() => onPurpose(team.id)}>Say it</Button>
+    if (n.kind === 'quiet' && team) return <Button small onClick={() => void sectionsStore.archiveTeam(team.id, `${team.name} is in the archive.`)}>Archive</Button>
+    return n.kind === 'overlap' && n.say ? <Button small disabled={busy >= 0} title={`Says to the Chief of Staff: ${n.say}`} onClick={() => say(n, i)}>Ask for it</Button> : null
+  }
+  const words = (n: ChartNote): [string, string] => {
+    const [a, b] = n.nodes.map((x) => x.label)
+    if (n.kind === 'no_purpose') return [`${a} has no purpose yet`, 'Say what it is for, and it can be found.']
+    if (n.kind === 'quiet') return [n.words, 'Archive it when it is not needed; it can come back at any time.']
+    const same = /(\d+)%/.exec(n.words)?.[1]
+    return [`${a} and ${b} look alike`, same ? `${same}% of the words that say what they are for are the same.` : n.words]
+  }
+  return (
+    <aside className="k-cd org-look" aria-label="Worth a look">
+      <Title n={rows.length}>Worth a look</Title>
+      <ul>
+        {rows.map((n, i) => {
+          const [title, sub] = words(n)
+          return (
+            <li key={i}>
+              <div className="k-gr">
+                <p className="k-wrap">{title}</p>
+                <p className="k-t13 k-m k-wrap">{sub}</p>
+              </div>
+              {act(n, i)}
+            </li>
+          )
+        })}
+      </ul>
+      {wrong && <p className="k-t13 k-bad" role="alert">{wrong}</p>}
+    </aside>
+  )
+}

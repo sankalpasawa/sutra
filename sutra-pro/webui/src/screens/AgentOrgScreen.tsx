@@ -1,424 +1,144 @@
-import '../styles/graph-live.css'
-import '../styles/workflow-graph.css'
-import '../styles/org-find.css'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import '../styles/org.css'
+import '../styles/run-side.css'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import type { TeamRow } from '../api/orgTeams'
-import { marksOf, fetchFind, findChatRows, findLit, quietWire, runningTeams, type ChartNodeOut, type FindChatRow, type FoundOut } from '../api/graph'
-import { ORG_SESSION_ID, sendOrgMessage } from '../api/orgChat'
-import { WorkflowGraphPane } from '../components/graph/WorkflowGraphPane'
-import { WebGLBoundary } from '../three/WebGLBoundary'
-import { Icon } from '../components/ui/Icon'
-import { StatusDot } from '../components/shell/StatusDot'
-import { useOrgChart } from '../hooks/useOrgChart'
+import { useSearchParams } from 'react-router-dom'
+import { LinkButton } from '../components/ui/Button'
+import { Tabs } from '../components/ui/controls'
+import { Page } from '../components/ui/Page'
+import { Failed, Nothing, Waiting } from '../components/ui/States'
 import { useTeamList } from '../hooks/useTeamList'
-import { useTeamQuiet } from '../hooks/useTeamQuiet'
-import { teamRoute } from '../lib/routes'
 import { useUnseenMessages } from '../hooks/useUnseenMessages'
-import { NodeDrawer } from '../components/node/NodeDrawer'
-import { TeamCards } from '../components/org/TeamCards'
-import { ChangeLog } from '../components/org/ChangeLog'
-import { DriftNotes } from '../components/org/DriftNotes'
-import { OrgNodeCard } from '../components/org/OrgNodeCard'
-import { TeamSessions } from '../components/org/TeamSessions'
+import { isJob } from '../lib/faces'
+import type { OrgView } from '../lib/routes'
+import { AgentRecord } from './org/AgentRecord'
+import { groupCircle } from './org/circles'
+import { ListTools, OrgList } from './org/OrgList'
+import type { Show } from './org/OrgList'
+import { OrgChanges, waitingChanges } from './org/OrgChanges'
+import { OrgMap } from './org/OrgMap'
+import { TeamPanel } from './org/TeamPanel'
+import type { Editing } from './org/TeamPanel'
+import { headline } from './org/teams'
+import { useOrg } from './org/useOrg'
+import { useOrgFind } from './org/useOrgFind'
 
-const SolarSystem = lazy(() => import('../three/SolarSystem'))
-
-type View = 'workflow' | 'chart' | 'map'
-type Mode = 'graph' | 'list'
-
-const SUBTITLE: Record<View, string> = {
-  workflow: 'Your live workflow: every department, function and step, coloured by what it is doing now. Drag to pan, scroll to zoom, Fit to come back.',
-  chart: 'Your org: every department and division under the one it reports to. The log shows what the chat agent changed.',
-  map: 'Your teams orbiting Sutra Pro — colour is state. Drag to orbit, scroll to zoom.',
+/** What an address asks for. Older links name the views "workflow" and "chart"; both are the map now. */
+function readAddress(params: URLSearchParams): { view: OrgView; node: string; focus: string; change: number | null } {
+  const said = params.get('view'), change = params.get('change') ?? ''
+  const seq = /^\d{1,9}$/.test(change) ? Number(change) : null
+  return { view: said === 'list' || said === 'changes' || said === 'map' ? said : seq !== null ? 'changes' : 'map', node: params.get('node') ?? '', focus: params.get('focus') ?? '', change: seq }
 }
 
-/** The Map's 2D fallback (no WebGL): the same teams as a list, each opening its team page. */
-function TeamList({ teams }: { teams: TeamRow[] }): ReactElement {
-  return (
-    <ul className="org-list" aria-label="Teams">
-      {teams.map((t) => (
-        <li key={t.id}>
-          <StatusDot tone={t.tone} word={t.word} still={t.quietS !== undefined} />
-          <Link to={teamRoute(t.id)}>{t.name}</Link>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
-/** The two views a link can name (`?view=`); the Map has no deep link. */
-const parseView = (v: string | null): 'workflow' | 'chart' | null => (v === 'workflow' || v === 'chart' ? v : null)
-/** A change-log sequence number (`?change=`): a whole number, or nothing. */
-const parseSeq = (v: string | null): number | null => (v !== null && /^\d{1,9}$/.test(v) ? Number(v) : null)
-
-/** Agent Org — the live workflow graph (GET /api/graph) and the live org chart (GET /api/chart), each as
- *  a react-three-fiber scene (WorkflowGraphPane; the 2D renderer is only its no-WebGL / reduced-motion fallback) or a collapsed List
- *  of the same nodes, plus a Map of the projects. The workflow
- *  graph has Overview/Detail and (with a selected team) This-team/All-teams; the org chart has the change
- *  log, the chart-notes panel, a find box and node-card actions. All read live data; on a failed load the
- *  banner shows and the last good picture stays — never a sample org. Every link out of the screen stays in the app
- *  (a team card, 'Open team page' and the drawer's agent link go to /team/<id>).
- *
- *  Deep links (what the old pages' links become): `?view=workflow|chart` picks the view, `?node=<id>` opens that node
- *  (the drawer in the workflow view, the card in the org chart) and `?change=<seq>` selects that change.
- *
- *  Three things the picture is wired to:
- *   - unseen-message dots: `useUnseenMessages` (GET /api/chats + the `chat.message` frames of /api/events)
- *     says which chats hold a message the owner has not seen; the box with that chat gets the dot, and
- *     opening the node clears it.
- *   - find: GET /api/find (insight.py:63) answers teams AND chat messages. Both are rows; a chat row opens
- *     that chat at /chat/{session id}.
- *   - a drift note's suggestion: "Say" posts the words to the org chat for real
- *     (POST /api/chats/cs_org/messages, agent.py:78-93) and goes to the chat. */
+/** Everyone who works for you: as circles in circles, as a list, and what changed among them. What is open stands in the address, so Back closes it:
+ *  `view=map|list|changes`, `node=` a team (its panel) or one of its five (`web.audit`, that record), `focus=` the group you stand in, `change=` one change. */
 export function AgentOrgScreen(): ReactElement {
-  const [params] = useSearchParams()
-  const paramView = parseView(params.get('view'))
-  const paramNode = params.get('node')
-  const paramChange = params.get('change')
-  const [view, setView] = useState<View>('workflow')
-  const [mode, setMode] = useState<Mode>('graph')
-  const [level, setLevel] = useState<'chart' | 'full'>('chart')
-  const [scope, setScope] = useState<'all' | 'this'>('all')
-  const [focusDept, setFocusDept] = useState<string | null>(null)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [drawerId, setDrawerId] = useState<string | null>(null)
-  /** The team whose Claude sessions are open (the node card's "See the team's sessions"). */
-  const [sessionsFor, setSessionsFor] = useState<string | null>(null)
-  const [changeSeq, setChangeSeq] = useState<number | null>(null)
-  const [find, setFind] = useState('')
-  const [findRows, setFindRows] = useState<FoundOut[]>([])
-  const [findChats, setFindChats] = useState<FindChatRow[]>([])
-  const [findDone, setFindDone] = useState(false)
-  const [say, setSay] = useState<{ state: 'sending' | 'failed'; error?: string } | null>(null)
+  const [params, setParams] = useSearchParams()
+  const { view, node, focus, change } = readAddress(params)
+  const org = useOrg(), list = useTeamList(), find = useOrgFind(org.groups), unseen = useUnseenMessages()
+  const [show, setShow] = useState<Show>('all'), [editing, setEditing] = useState<Editing>(null)
 
-  const navigate = useNavigate()
-  const { status: teamsStatus, teams } = useTeamList()
+  const go = useCallback(
+    (to: Partial<Record<'view' | 'node' | 'focus' | 'change', string>>, replace = false) =>
+      setParams((was) => {
+        const next = new URLSearchParams(was)
+        for (const [k, v] of Object.entries(to)) if (v) next.set(k, v)
+          else next.delete(k)
+        return next
+      }, { replace }),
+    [setParams],
+  )
 
-  const org = useOrgChart({ level, deptFilter: scope === 'this' ? focusDept : null })
-  // D621: a box the engine reports running whose team has nothing active says waiting (the verdict is shared with the sidebar and the cards: one read per team)
-  const quiet = useTeamQuiet(useMemo(() => runningTeams(org.workflowWire), [org.workflowWire]))
-  const workflowWire = useMemo(() => quietWire(org.workflowWire, quiet), [org.workflowWire, quiet])
-  const unseen = useUnseenMessages()
-
-  // "This team" focuses on the team of the selected node (its own id when it is a department).
-  const onThisTeam = (): void => {
-    const n = org.workflowWire.nodes?.find((x) => x.id === selectedId)
-    const dept = n ? (n.kind === 'department' ? (n.id as string) : (n.dept_id as string | null) ?? null) : null
-    setFocusDept(dept)
-    setScope('this')
-  }
-
-  // id-spaces differ per view; drop the selection + card on a view switch (not one a deep link just made)
-  const keepSelection = useRef(false)
+  /* ---- the column at the right ---- */
+  // `focus` with the id of a team opens that team, as an address of the map once did
+  const wanted = node || (org.teams.some((t) => t.id === focus) ? focus : '')
+  const dot = wanted.lastIndexOf('.'), tail = wanted.slice(dot + 1), job = dot > 0 && isJob(tail) ? tail : null
+  const team = org.teams.find((t) => t.id === wanted) ?? org.teams.find((t) => dot > 0 && t.id === wanted.slice(0, wanted.indexOf('.'))) ?? null
+  const open = team?.id ?? ''
+  const side = useRef<HTMLDivElement>(null), opener = useRef<HTMLElement | null>(null), before = useRef(open)
   useEffect(() => {
-    if (keepSelection.current) {
-      keepSelection.current = false
-      return
-    }
-    setSelectedId(null)
-    setDrawerId(null)
-    setSessionsFor(null)
-  }, [view])
-
-  // debounced find (chart view only): the teams AND the chat-message hits of GET /api/find
+    if (open && !before.current) {
+      const had = document.activeElement
+      opener.current = had instanceof HTMLElement && had !== document.body ? had : null
+      if (!side.current?.contains(had)) side.current?.focus({ preventScroll: true })
+    } else if (!open && before.current && opener.current?.isConnected) opener.current.focus({ preventScroll: true })
+    before.current = open
+  }, [open])
+  const openTeam = useCallback((id: string) => (setEditing(null), go({ node: id, change: '' })), [go])
+  const close = useCallback(() => (setEditing(null), go({ node: '', ...(focus === wanted ? { focus: '' } : {}) })), [go, focus, wanted])
   useEffect(() => {
-    if (view !== 'chart') return
-    const words = find.trim()
-    if (words.length < 2) {
-      setFindRows([])
-      setFindChats([])
-      setFindDone(false)
-      return
+    if (!open) return
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[role="dialog"], [role="menu"]')) return
+      e.preventDefault()
+      close()
     }
-    let alive = true
-    const t = setTimeout(() => {
-      fetchFind(words)
-        .then((out) => {
-          if (!alive) return
-          setFindRows(Array.isArray(out.teams) ? out.teams : [])
-          setFindChats(findChatRows(out))
-          setFindDone(true)
-        })
-        .catch(() => {
-          if (!alive) return
-          setFindRows([])
-          setFindChats([])
-          setFindDone(true)
-        })
-    }, 220)
-    return () => {
-      alive = false
-      clearTimeout(t)
-    }
-  }, [find, view])
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, close])
 
-  /* ---- unseen-message dots: a box gets one when its chat holds a message the owner has not seen.
-   *      A workflow node carries its own `chat_session_id`; an org-chart box carries none, so the
-   *      node→session map GET /api/chats gave the hook answers for it. */
-  const wireNow = view === 'workflow' ? org.workflowWire : org.chartWire
-  const sessionOfNode = (nodeId: string): string | null => {
-    const n = (wireNow.nodes ?? []).find((x) => x.id === nodeId)
-    const sid = n && typeof n.chat_session_id === 'string' ? n.chat_session_id : ''
-    return sid === '' ? null : sid
-  }
-  const unread = useMemo(() => {
-    const out = new Set<string>()
-    ;(wireNow.nodes ?? []).forEach((n) => {
-      const id = typeof n.id === 'string' ? n.id : ''
-      if (id === '') return
-      const sid = typeof n.chat_session_id === 'string' ? n.chat_session_id : ''
-      if ((sid !== '' && unseen.sessions.has(sid)) || unseen.nodes.has(id)) out.add(id)
-    })
-    return out
-  }, [wireNow, unseen.sessions, unseen.nodes])
+  const pending = waitingChanges(org.changes.data), empty = org.status === 'ready' && org.teams.length === 0
+  const word = view === 'changes'
+    ? { h1: pending.length ? `${pending.length} ${pending.length === 1 ? 'change waits' : 'changes wait'} for your yes.` : 'Nothing waits for your yes.', sub: 'A team is added, moved or joined only when you agree.' }
+    : { h1: org.status === 'loading' ? 'Your teams' : headline(org.teams), sub: 'Everyone who works for you, and what they are busy with.' }
 
-  // Opening a node's chat is the owner seeing it: the dot goes at once (graph_view.markSeen).
-  const openNode = (id: string): void => {
-    setDrawerId(id)
-    const sid = sessionOfNode(id)
-    if (sid) unseen.markSeen(sid)
-    unseen.markNodeSeen(id)
-  }
-
-  // The deep-link parameters, read when they change (not on every render): the view, the node and the change they name.
-  const appliedLink = useRef<string | null>(null)
-  useEffect(() => {
-    const key = `${paramView ?? ''}|${paramNode ?? ''}|${paramChange ?? ''}`
-    if (appliedLink.current === key) return
-    appliedLink.current = key
-    const nextView = paramView ?? view
-    if (nextView !== view) {
-      keepSelection.current = true
-      setView(nextView)
-    }
-    const seq = parseSeq(paramChange)
-    if (seq !== null) setChangeSeq(seq)
-    if (paramNode !== null && paramNode !== '') {
-      if (nextView === 'chart') setSelectedId(paramNode)
-      else openNode(paramNode)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- applied once per distinct link; `view` and `openNode` are read at that moment
-  }, [paramView, paramNode, paramChange])
-
-  // A chat hit opens that chat (the app's own /chat/{sid} route) and its dot goes with it.
-  const openChat = (row: FindChatRow): void => {
-    if (row.route === null) return
-    unseen.markSeen(row.sessionId)
-    navigate(row.route)
-  }
-
-  /* ---- a drift note's suggestion, said to the org chat for real: POST /api/chats/cs_org/messages */
-  const onSay = (text: string): void => {
-    const words = text.replace(/\s+/g, ' ').trim()
-    if (words === '' || say?.state === 'sending') return
-    setSay({ state: 'sending' })
-    sendOrgMessage(words)
-      .then(() => {
-        setSay(null)
-        navigate(`/chat/${ORG_SESSION_ID}`)
-      })
-      .catch((err: unknown) => setSay({ state: 'failed', error: err instanceof Error ? err.message : 'Sutra Pro could not be reached.' }))
-  }
-
-  const marks = useMemo(() => marksOf(org.changes, changeSeq), [org.changes, changeSeq])
-  const parentOf = useMemo(() => {
-    const m = new Map<string, string | null>()
-    org.chartNodes.forEach((n) => m.set(n.id, n.parent_id ?? null))
-    return m
-  }, [org.chartNodes])
-  const dim = useMemo(() => {
-    if (view !== 'chart' || findRows.length === 0) return null
-    const lit = findLit(findRows, parentOf)
-    return { hits: new Set(lit.hits), ancestors: new Set(lit.ancestors) }
-  }, [view, findRows, parentOf])
-
-  const selectedChartNode: ChartNodeOut | null = view === 'chart' && selectedId ? org.chartNodes.find((n) => n.id === selectedId) ?? null : null
-  const ring = view === 'chart' && selectedChartNode?.kind === 'department' ? selectedChartNode.id : null
-
-  const loading = org.status === 'loading'
-  const errored = org.status === 'error'
-  const errorText = errored ? 'Could not load your org from Sutra Pro right now. It will fill in once the connection is back.' : null
-
-  const stage = (): ReactElement => {
-    if (view === 'map') {
+  const body = (): ReactElement => {
+    if (org.status === 'error') return <Failed title="Your teams could not be read" onRetry={org.reload} />
+    if (view === 'changes') return <OrgChanges org={org} marked={change} onPurpose={(id) => (go({ node: id }), setEditing('purpose'))} />
+    if (org.status === 'loading') return <Waiting label="Loading your teams" />
+    if (empty)
       return (
-        <>
-          <WebGLBoundary fallback={<TeamList teams={teams} />}>
-            <Suspense fallback={<div className="graph-loading">Loading map…</div>}>
-              <SolarSystem teams={teams} />
-            </Suspense>
-          </WebGLBoundary>
-          {teamsStatus === 'error' && <p className="org-note">Could not load your teams right now.</p>}
-          {teamsStatus !== 'error' && teams.length === 0 && (
-            <p className="org-note">{teamsStatus === 'loading' ? 'Loading your teams…' : 'No teams yet — they orbit here once you start a project.'}</p>
-          )}
-        </>
+        <Nothing title="A team comes with your first project" text="Say what you want made. The Chief of Staff puts a team together for it, and it stands here from then on.">
+          <LinkButton look="primary" icon="plus" to="/new">New project</LinkButton>
+        </Nothing>
       )
-    }
-    if (loading) return <div className="graph-loading">Loading your org…</div>
-    const wire = view === 'workflow' ? workflowWire : org.chartWire
-    return (
-      <WorkflowGraphPane
-        wire={wire}
-        mode={view === 'workflow' ? 'graph' : 'chart'}
-        view={mode}
-        selectedId={selectedId}
-        onSelect={setSelectedId}
-        onOpen={view === 'workflow' ? openNode : undefined}
-        marks={view === 'chart' ? marks : undefined}
-        ring={ring}
-        unread={unread}
-        live={org.live}
-        error={errorText}
-        dim={dim}
-      />
-    )
+    if (view === 'list') return <OrgList teams={org.teams} groups={org.groups} costs={org.costs} show={show} find={find} picked={open} unseen={unseen.nodes} onOpen={openTeam} />
+    return <OrgMap groups={org.groups} find={find} at={focus.startsWith('group:') ? focus : focus && focus !== wanted ? groupCircle(focus) : ''} picked={open} onStep={(id) => go({ focus: id })} onOpen={openTeam} />
   }
 
-  return (
-    <div className="orgscreen">
-      <div className="topbar org-top">
-        <div>
-          <h1 className="bric">Agent Org</h1>
-          <div className="sub">{SUBTITLE[view]}</div>
-          {view !== 'map' && org.changeLine && (
-            <div className="org-drift">
-              <Icon name="recipe" size={14} />
-              {org.changeLine}
-            </div>
-          )}
-        </div>
-        <div className="org-controls">
-          <div className="seg" role="group" aria-label="View">
-            <button type="button" className={view === 'workflow' ? 'on' : ''} onClick={() => setView('workflow')} aria-pressed={view === 'workflow'}>
-              Workflow
-            </button>
-            <button type="button" className={view === 'chart' ? 'on' : ''} onClick={() => setView('chart')} aria-pressed={view === 'chart'}>
-              Org chart
-            </button>
-            <button type="button" className={view === 'map' ? 'on' : ''} onClick={() => setView('map')} aria-pressed={view === 'map'}>
-              Map
-            </button>
-          </div>
-          {view !== 'map' && (
-            <div className="seg" role="group" aria-label="Show as">
-              <button type="button" className={mode === 'graph' ? 'on' : ''} onClick={() => setMode('graph')} aria-pressed={mode === 'graph'}>
-                Graph
-              </button>
-              <button type="button" className={mode === 'list' ? 'on' : ''} onClick={() => setMode('list')} aria-pressed={mode === 'list'}>
-                List
-              </button>
-            </div>
-          )}
-          {view === 'workflow' && (
-            <>
-              <div className="seg" role="group" aria-label="How much to show">
-                <button type="button" className={level === 'chart' ? 'on' : ''} onClick={() => setLevel('chart')} aria-pressed={level === 'chart'}>
-                  Overview
-                </button>
-                <button type="button" className={level === 'full' ? 'on' : ''} onClick={() => setLevel('full')} aria-pressed={level === 'full'}>
-                  Detail
-                </button>
-              </div>
-              <div className="seg" role="group" aria-label="Which teams">
-                <button type="button" className={scope === 'this' ? 'on' : ''} onClick={onThisTeam} aria-pressed={scope === 'this'} disabled={!selectedId}>
-                  This team
-                </button>
-                <button type="button" className={scope === 'all' ? 'on' : ''} onClick={() => setScope('all')} aria-pressed={scope === 'all'}>
-                  All teams
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-
-      {view === 'workflow' && <TeamCards />}
-
-      <div className={`org-stage${view === 'chart' ? ' org-stage-split' : ''}`}>
-        <div className="org-stage-main">{stage()}</div>
-
-        {view === 'chart' && (
-          <aside className="org-side">
-            <div className="org-find">
-              <Icon name="search" size={15} />
-              <input type="text" value={find} placeholder="Find a team or its work…" aria-label="Find a team" onChange={(e) => setFind(e.target.value)} />
-            </div>
-            {findRows.length > 0 && (
-              <>
-                <p className="rfhead">Found in teams</p>
-                <ul className="org-findrows" aria-label="Found teams">
-                  {findRows.map((r) => (
-                    <li key={r.node_id}>
-                      <button type="button" className="linkbtn" onClick={() => setSelectedId(r.node_id ?? null)}>
-                        {r.address || r.team_name || r.node_id}
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            {findChats.length > 0 && (
-              <>
-                <p className="rfhead">Found in chats</p>
-                <ul className="org-findrows" aria-label="Found chats">
-                  {findChats.map((r) => (
-                    <li key={r.sessionId} className="rfmsg">
-                      {r.route === null ? (
-                        <span className="rfname">{r.label}</span>
-                      ) : (
-                        <button type="button" className="linkbtn rfname" onClick={() => openChat(r)}>
-                          {r.label}
-                        </button>
-                      )}
-                      {(r.snippet !== '' || r.older) && (
-                        <span className="rfsnip">
-                          {r.snippet}
-                          {r.older ? (r.snippet === '' ? 'older chat' : ' · older chat') : ''}
-                        </span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            {findDone && findRows.length === 0 && findChats.length === 0 && <p className="oc-none">Nothing found.</p>}
-            {selectedChartNode && (
-              <OrgNodeCard
-                node={selectedChartNode}
-                nodes={org.chartNodes}
-                mark={marks[selectedChartNode.id]}
-                onClose={() => setSelectedId(null)}
-                onShowInGraph={(id) => {
-                  setView('workflow')
-                  setSelectedId(id)
-                }}
-                onOpenChat={openNode}
-                onOpenTeam={(id) => navigate(teamRoute(id))}
-                onOpenSessions={setSessionsFor}
-              />
-            )}
-            <ChangeLog changes={org.changes} selectedSeq={changeSeq} onSelect={(seq) => setChangeSeq((prev) => (prev === seq ? null : seq))} />
-            <DriftNotes out={org.notes} onNodeClick={(id) => setSelectedId(id)} onSay={onSay} />
-            {say && (
-              <p className="oc-saystate" role="status">
-                {say.state === 'sending' ? 'Saying it to Sutra…' : `It was not said: ${say.error ?? 'Sutra Pro could not be reached.'}`}
-              </p>
-            )}
-          </aside>
-        )}
-      </div>
-
-      {drawerId && <NodeDrawer nodeId={drawerId} onClose={() => setDrawerId(null)} />}
-      {sessionsFor && (
-        <TeamSessions
-          deptId={sessionsFor}
-          name={(org.chartNodes.find((n) => n.id === sessionsFor)?.name ?? '').trim() || sessionsFor}
-          onClose={() => setSessionsFor(null)}
+  const panel = team && (
+    <div className="rs" ref={side} tabIndex={-1}>
+      {job ? (
+        <AgentRecord key={wanted} team={team.id} name={team.name} job={job} onBack={() => go({ node: team.id })} onClose={close} />
+      ) : (
+        <TeamPanel
+          key={team.id}
+          team={team}
+          teams={org.teams}
+          parts={org.chart?.parts.get(team.id) ?? []}
+          editing={editing}
+          onEdit={setEditing}
+          onAgent={(fn) => go({ node: `${team.id}.${fn}` })}
+          onTeam={openTeam}
+          onSeen={() => unseen.markNodeSeen(team.id)}
+          onChanged={() => (list.reload(), org.reload())}
+          onClose={close}
         />
       )}
     </div>
+  )
+
+  return (
+    <Page
+      label="Agent Org"
+      title="Agent Org"
+      flush={view === 'map' && org.status === 'ready' && !empty}
+      fixed={view === 'map' && org.status === 'ready' && !empty}
+      tabs={
+        <Tabs
+          label="Views of the Agent Org"
+          items={[{ key: 'map', label: 'Map', icon: 'nest' }, { key: 'list', label: 'List', icon: 'list' }, { key: 'changes', label: 'Changes', icon: 'history', count: pending.length || undefined }]}
+          on={view}
+          onPick={(key) => go({ view: key === 'map' ? '' : key, change: '' })}
+        />
+      }
+      actions={<LinkButton icon="plus" to="/new">New team</LinkButton>}
+      h1={word.h1}
+      sub={word.sub}
+      tools={view === 'list' && org.status === 'ready' && !empty ? <ListTools teams={org.teams} show={show} onShow={setShow} find={find} /> : undefined}
+      right={panel}
+    >
+      {body()}
+    </Page>
   )
 }

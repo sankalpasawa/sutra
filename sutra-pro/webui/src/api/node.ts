@@ -1,12 +1,11 @@
-/** Per-node drawer: the wire shapes, the mappers and the fetch call for one
- *  graph node. Its chat is the shared LiveChat and its session the shared AgentSession.
- *  Ports the old sutra_app/ui/static/js/node_panel.js + fnode_view.js into the React kit.
+/** The record of one agent of a team (screens/org/AgentRecord): the wire shapes, the mappers and the read.
  *
  *  Backend (reads need no token):
  *    GET  /api/graph/nodes/{node_id}      -> NodeDetail       (sutra_app/orchestrator/api/graph.py:51)
  *
  *  Nothing is invented: every field below is a field of a real Pydantic model
  *  (sutra_app/orchestrator/models.py). */
+import { JOB } from '../lib/faces'
 import { api, ApiError } from './client'
 
 // Every id in a URL (design 6.1); graph.py:22 and chat.py:29 use the same pattern.
@@ -178,26 +177,10 @@ export interface NodeView {
   archivedChats: number
   /** The team this node belongs to (its own id for a team), for the team panel + the go-to-agent link. */
   deptId: string | null
-  /** A function node's link to its agent panel on the team page (`/team/<dept>?agent=<fn>`). */
-  goAgent: { fn: FunctionName; label: string } | null
 }
 
 // ---- words (ported from fnode_view.js) -----------------------------------------------------------
 
-const FUNCTION_NAMES: Record<FunctionName, string> = {
-  identity: 'Identity',
-  adaptation: 'Adaptation',
-  priority: 'Priority',
-  coordination: 'Coordination',
-  audit: 'Audit',
-}
-const PERSONA: Record<FunctionName, string> = {
-  identity: 'Client Lead',
-  adaptation: 'Strategist',
-  priority: 'Prioritiser',
-  coordination: 'Scheduler',
-  audit: 'Quality Reviewer',
-}
 const KIND_WORDS: Record<GraphNodeWire['kind'], string> = {
   root: 'root',
   department: 'team',
@@ -206,15 +189,15 @@ const KIND_WORDS: Record<GraphNodeWire['kind'], string> = {
   step: 'step',
 }
 const STATE_WORDS: Record<NodeState, string> = {
-  idle: 'idle',
-  running: 'running now',
+  idle: 'not at work now',
+  running: 'at work',
   waiting: 'waiting',
-  waiting_on_you: 'waiting on you',
-  fault: 'blocked',
-  filed: 'filed',
-  done_unchecked: 'done · checks did not pass',
-  left_open: 'left open',
-  not_made: 'not made',
+  waiting_on_you: 'waits for you',
+  fault: 'did not finish',
+  filed: 'done',
+  done_unchecked: 'done, checks did not pass',
+  left_open: 'done, with open items',
+  not_made: 'not started',
 }
 const STATE_TONE: Record<NodeState, StatusTone> = {
   idle: 'neutral',
@@ -228,11 +211,11 @@ const STATE_TONE: Record<NodeState, StatusTone> = {
   not_made: 'neutral',
 }
 const ATOM_STATE_WORDS: Record<AtomDisplay, string> = {
-  open: 'OPEN',
-  closed: 'CLOSED',
-  verify_failed: 'VERIFY FAILED',
-  refused: 'REFUSED',
-  abandoned: 'ABANDONED',
+  open: 'at work on it',
+  closed: 'done',
+  verify_failed: 'check failed',
+  refused: 'refused',
+  abandoned: 'given up',
 }
 const ATOM_TONE: Record<AtomDisplay, StatusTone> = {
   open: 'working',
@@ -279,8 +262,8 @@ export function statsText(stats: FnStatsWire | null | undefined): string {
   const parts = [
     unit(num(s.calls), 'call', 'calls'),
     secondsText(isFiniteNum(s.seconds) ? s.seconds : 0),
-    `${unit(num(s.atoms_open), 'atom', 'atoms')} open`,
-    `${num(s.atoms_closed)} closed`,
+    `${num(s.atoms_open)} open`,
+    `${num(s.atoms_closed)} done`,
   ]
   if (num(s.atoms_failed) > 0) parts.push(`${num(s.atoms_failed)} failed`)
   return parts.join(', ')
@@ -289,16 +272,16 @@ export function statsText(stats: FnStatsWire | null | undefined): string {
 function whoWord(waitOn: string): string {
   const w = clean(waitOn)
   if (w === 'you') return 'you'
-  if (w in PERSONA) return PERSONA[w as FunctionName]
-  if (/^W-\d+$/.test(w)) return `${w} Builder`
+  if (w in JOB) return JOB[w as FunctionName]
+  if (/^W-\d+$/.test(w)) return `the builder of ${w.replace('-', '')}`
   return w || 'someone'
 }
 
 function statusWord(state: NodeState, isFunction: boolean, waitOn: string | null): string {
   if (isFunction && (state === 'waiting' || state === 'waiting_on_you') && waitOn) {
-    return `waiting on ${whoWord(waitOn)}`
+    return `waits for ${whoWord(waitOn)}`
   }
-  return STATE_WORDS[state] ?? 'idle'
+  return STATE_WORDS[state] ?? STATE_WORDS.idle
 }
 
 /** A node the engine reports `running` whose team has nothing active (D611, D621; `quiet` is the team's verdict, `hooks/useTeamQuiet`) says what the graph says for it:
@@ -309,11 +292,11 @@ export function quietNodeView(view: NodeView, quiet: Readonly<Record<string, num
 }
 
 function functionKey(node: GraphNodeWire): FunctionName | null {
-  if (node.fn && node.fn in PERSONA) return node.fn
+  if (node.fn && node.fn in JOB) return node.fn
   const tail = node.id.slice(node.id.lastIndexOf('.') + 1)
-  if (tail in PERSONA) return tail as FunctionName
+  if (tail in JOB) return tail as FunctionName
   const label = clean(node.label).toLowerCase()
-  if (label in PERSONA) return label as FunctionName
+  if (label in JOB) return label as FunctionName
   return null
 }
 
@@ -382,7 +365,7 @@ export function mapAtom(raw: AtomWire): AtomView {
     id,
     shortId: id.slice(id.lastIndexOf(':') + 1) || id,
     state,
-    stateWord: known ? ATOM_STATE_WORDS[state] : (clean(state).replace(/_/g, ' ').toUpperCase() || 'UNKNOWN'),
+    stateWord: known ? ATOM_STATE_WORDS[state] : (clean(state).replace(/_/g, ' ') || 'not known'),
     tone: known ? ATOM_TONE[state] : 'neutral',
     goal: clean(raw.goal),
     attempt: isFiniteNum(raw.attempt) && raw.attempt >= 0 ? Math.floor(raw.attempt) : 0,
@@ -425,7 +408,7 @@ export function mapNode(detail: NodeDetailWire): NodeView {
   const atoms = orderAtoms((detail.atoms ?? []).filter((a) => a && typeof a === 'object')).map(mapAtom)
   const statsTotal = isFiniteNum(meta.stats?.atoms_total) ? Number(meta.stats?.atoms_total) : 0
   const live = detail.task ?? null
-  const persona = fn ? `${FUNCTION_NAMES[fn]} · ${PERSONA[fn]}` : ''
+  const persona = fn ? JOB[fn] : ''
   return {
     id: clean(node.id),
     kind: node.kind,
@@ -446,8 +429,8 @@ export function mapNode(detail: NodeDetailWire): NodeView {
     context: strings(meta.context),
     constraints: strings(meta.constraints),
     handsTo: (Array.isArray(meta.hands_to) ? meta.hands_to : [])
-      .filter((f): f is FunctionName => typeof f === 'string' && f in FUNCTION_NAMES)
-      .map((f) => `${FUNCTION_NAMES[f]} · ${PERSONA[f]}`),
+      .filter((f): f is FunctionName => typeof f === 'string' && f in JOB)
+      .map((f) => JOB[f]),
     waitOn,
     usage: usageText(detail.usage_total),
     stats: isFunction ? statsText(meta.stats) : '',
@@ -456,7 +439,6 @@ export function mapNode(detail: NodeDetailWire): NodeView {
     liveTask: live ? { title: clean(live.title), status: clean(live.status), outcome: clean(live.outcome) } : null,
     archivedChats: Array.isArray(detail.archived_chats) ? detail.archived_chats.length : 0,
     deptId: node.kind === 'department' ? clean(node.id) || null : clean(node.dept_id) || null,
-    goAgent: isFunction && fn ? { fn, label: `Go to the ${FUNCTION_NAMES[fn]} agent` } : null,
   }
 }
 

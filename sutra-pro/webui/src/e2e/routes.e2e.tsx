@@ -9,8 +9,8 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import App from '../App'
-import { fetchVaultTree } from '../api/live'
-import type { VaultNode } from '../api/types'
+import { fetchVaultTree } from '../api/vault'
+import type { Shelves } from '../api/vault'
 import { junkIn } from '../test/junkText'
 import { E2E_ON } from './setup'
 
@@ -42,7 +42,7 @@ describe.skipIf(!E2E_ON)('E2E route gate — every screen renders against a live
       </MemoryRouter>,
     )
     // let the screen's live reads settle
-    await waitFor(() => expect(container.querySelector('main, .vault, .proj')).toBeTruthy(), { timeout: 10000 })
+    await waitFor(() => expect(container.querySelector('main, .k-screen, .proj')).toBeTruthy(), { timeout: 10000 })
     expect(screen.queryByText(CRASH)).toBeNull()
     await waitFor(() => expect(document.body.textContent ?? '').toMatch(want), { timeout: 10000 })
     // let the screen's reads land, then read the page the way a person does: no [object Object], NaN, undefined or raw markdown
@@ -51,26 +51,19 @@ describe.skipIf(!E2E_ON)('E2E route gate — every screen renders against a live
   })
 })
 
-/** The first real note of the Vault tree (depth-first), or '' on a machine whose vault is empty. */
-function firstNote(nodes: VaultNode[]): string {
-  for (const n of nodes) {
-    if (n.kind === 'note' && n.noteId) return n.noteId
-    const inner = firstNote(n.children ?? [])
-    if (inner) return inner
-  }
-  return ''
-}
+/** The first real note of the Vault, or '' on a machine whose vault is empty. */
+const firstNote = (v: Shelves): string => v.teams.flatMap((t) => t.runs.flatMap((r) => r.notes)).find((n) => !n.gone)?.path ?? ''
 
 describe.skipIf(!E2E_ON)('E2E route gate — a real Vault note prints no junk (the breadcrumb once read [object Object])', () => {
   it('opens the first note of the real tree at /vault?note= and reads it', async () => {
-    const id = firstNote((await fetchVaultTree()).roots)
+    const id = firstNote(await fetchVaultTree())
     if (!id) return // an empty vault: nothing to open
     const { container } = render(
       <MemoryRouter initialEntries={[`/vault?note=${encodeURIComponent(id)}`]}>
         <App />
       </MemoryRouter>,
     )
-    await waitFor(() => expect(container.querySelector('.vault')).toBeTruthy(), { timeout: 10000 })
+    await waitFor(() => expect(container.querySelector('.vt')).toBeTruthy(), { timeout: 10000 })
     expect(screen.queryByText(CRASH)).toBeNull()
     await waitFor(() => expect(container.querySelector('h1')).toBeTruthy(), { timeout: 10000 })
     await new Promise((r) => setTimeout(r, 1500))
