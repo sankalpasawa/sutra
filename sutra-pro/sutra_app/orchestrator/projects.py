@@ -490,9 +490,12 @@ class ProjectService:
 
     def _decide_by_rule(self, tx: Tx, project_id: str) -> None:
         """Decide for me (D294): the rule table of the Gatekeeper answers every open question it may, in the caller's transaction, each answer audited as `decided_by rule:decide_for_me`. The
-        questions it may not answer (credits over the ceiling, tier 6, a permission of the computer) stay open for the owner."""
+        questions it may not answer (credits over the ceiling, tier 6, a permission of the computer) stay open for the owner. So does the question whether finished work that changed files nobody owns is
+        kept: it was asked before the switch was on, and the table's answer would throw that work away."""
         project = tx.conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
         for approval in self.store.approvals(project_id, status="open"):
+            if approval.request.get("kind") == "scope_violation":
+                continue
             answer = decide_for_me_answer(str(approval.request.get("kind", "")), approval.tier, estimate=int(approval.request.get("credits") or 0), ceiling=self._ceiling(project))
             if answer is None:
                 continue

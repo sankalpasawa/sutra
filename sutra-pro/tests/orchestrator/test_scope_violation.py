@@ -48,7 +48,7 @@ def test_a_path_nobody_owns_holds_the_node_pauses_the_project_and_asks_with_a_ca
     [asked] = rig.store.approvals(reservation.project_id, status="open")
     assert asked.request["kind"] == "scope_violation" and asked.request["count"] == 2 and asked.request["paths"] == ["secrets/notes.txt", "other/x.txt"] and asked.tier == 2
     [card] = rig.projects.approval_cards(reservation.project_id)
-    assert card.options == ["allow_once", "deny"] and "Keep its work?" in card.question and "secrets/notes.txt" in card.question
+    assert card.options == ["allow_once", "deny"] and "Keep the work of Web?" in card.question and "secrets/notes.txt" in card.question
     assert rig.t.status(tasks["a3"]) == "queued" and rig.start() == []                                # nothing new starts while paused; a3 waits for a1 anyway
     assert [r["action"] for r in rig.audit("scope.violation")] == ["scope.violation"] and rig.store.messages(reservation.project_id) == []      # nothing was handed on yet
 
@@ -79,6 +79,17 @@ def test_decide_for_me_sets_the_work_aside_at_once_audited_as_its_rule_and_never
     assert node(rig, "a1")["state"] == "failed" and rig.store.approvals(reservation.project_id, status="open") == []
     [decided] = [r for r in rig.audit("gate.decided") if "scope_violation" in r["reason"]]
     assert "decided_by rule:decide_for_me" in decided["reason"] and decided["decision"] == "deny" and rig.project(reservation.project_id)["paused"] == 0
+
+
+def test_decide_for_me_turned_on_while_the_work_is_held_leaves_the_question_to_the_owner(rig):
+    reservation, tasks = two_writers(rig)
+    finish_with(rig, tasks["a1"], ["other/x.txt"])
+    [asked] = rig.store.approvals(reservation.project_id, status="open")
+    rig.t.run(rig.projects.decide_for_me(reservation.project_id, True))
+    assert [a.id for a in rig.store.approvals(reservation.project_id, status="open")] == [asked.id] and rig.audit("gate.decided") == []
+    assert node(rig, "a1")["state"] == "awaiting_approval" and rig.project(reservation.project_id)["paused"] == 1
+    rig.t.run(rig.projects.answer(reservation.project_id, asked.id, "allow_once"))                                     # the owner's yes still goes the way it always went
+    assert node(rig, "a1")["state"] == "done" and rig.project(reservation.project_id)["paused"] == 0
 
 
 def test_a_neighbour_with_no_scope_cannot_run_with_it_so_a_step_that_ran_alone_answers_for_its_own_scope(rig):          # R2 (was: a writer with no scope makes every path owned)
