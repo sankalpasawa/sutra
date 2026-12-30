@@ -92,7 +92,7 @@ export function mountRun(ui: ReactNode, given: Given = {}): Mounted {
       const name = dept.name || TEAM
       const asks = g.asks ?? []
       const map = g.flows === null ? null : { ...NO_MAP, state: state.outcome, workflows: g.flows ?? [] }
-      const nest = map && buildNest(map, name, { busy: new Set(state.live.map((x) => x.key)), asks: new Set(state.paused?.workflow ? [state.paused.workflow] : []), live: state.status === 'running' })
+      const nest = map && buildNest(map, name, { busy: new Set(state.live.map((x) => x.key)), asks: new Set(state.paused?.workflow ? [state.paused.workflow] : []), live: state.status === 'running', quiet: state.quietS !== null })
       const hands = handsOf(state)
       const go = (to: Partial<RunView>): void => {
         m.went.push(to)

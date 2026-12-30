@@ -34,6 +34,7 @@ export function wordOf(n: NestNode, hands: ReadonlyMap<string, Hand>): string {
   }
   if (n.state === 'done') return !w?.revises || n.kind !== 'flow' ? 'done' : w.cycle ? `fix in round ${w.cycle}` : `fix of ${tagOf(w.revises)}`
   if (n.state === 'stop') return 'stopped'
+  if (n.state === 'wait') return 'waiting'
   return w?.status === 'held' ? 'held back' : 'not started'
 }
 

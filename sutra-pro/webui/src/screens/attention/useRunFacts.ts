@@ -37,7 +37,7 @@ async function read(dept: string): Promise<RunFacts> {
   if (!got) return { waits: null, built: 0, total: 0, planned: false, usd: null, outbox: null }
   const { state } = got
   const outbox = isSend(state) ? ((await fetchOutbox(dept, undefined, state.runId)) ?? 'unread') : null
-  const nest = map && buildNest(map, dept, { busy: new Set(), asks: new Set(), live: state.status === 'running' })
+  const nest = map && buildNest(map, dept, { busy: new Set(), asks: new Set(), live: state.status === 'running', quiet: state.quietS !== null })
   const node = state.paused?.workflow ? nest?.byId.get(state.paused.workflow) : undefined
   return { waits: node ? { tag: node.tag, name: node.name } : null, built: nest?.root.done ?? 0, total: nest?.root.total ?? 0, planned: isPlanned(nest), usd: state.usd, outbox }
 }

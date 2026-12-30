@@ -31,7 +31,7 @@ const NO_ASKS = { items: [], reload: () => undefined }
 /** The team's own tree, as its own page draws it. */
 function nestOf({ state, map }: TeamRead, name: string): Nest | null {
   if (!map || !state) return null
-  return buildNest(map, name, { busy: new Set(state.live.map((l) => l.key)), asks: new Set(state.paused?.workflow ? [state.paused.workflow] : []), live: state.status === 'running' })
+  return buildNest(map, name, { busy: new Set(state.live.map((l) => l.key)), asks: new Set(state.paused?.workflow ? [state.paused.workflow] : []), live: state.status === 'running', quiet: state.quietS !== null })
 }
 
 /** What belongs to one step of what is kept for all of them, without the step in front. */

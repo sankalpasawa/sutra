@@ -4,7 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MapWorkflow } from '../api/runMap'
 import { mapTeamState } from '../api/teamRun'
 import type { ChatRow } from '../api/teamRun'
+import { useRun } from '../screens/team/RunContext'
+import type { Run } from '../screens/team/RunContext'
 import { buildNest } from '../screens/team/map/nest'
+import { wordOf } from '../screens/team/map/words'
 import { eventsOf } from '../screens/team/run/events'
 import { handsOf } from '../screens/team/run/hands'
 import { Everything } from '../screens/team/side/ActivityPanel'
@@ -84,5 +87,15 @@ describe('who is at work', () => {
   it('stands in the foot too while its builder is between two calls, as its circle and the headline say', () => {
     mountRun(<Strip live />, { flows: [flow('W-1', { name: 'Read', status: 'running' })], state: { status: 'running', live: {} } })
     expect(screen.getByRole('region', { name: 'At work now' })).toHaveTextContent('Readbetween two steps')
+  })
+
+  it('is nobody once the server says that nothing has moved for a while: the headline, the foot and the circle agree', () => {
+    let now: Run | null = null
+    const Look = (): null => ((now = useRun()), null)
+    mountRun(<><Strip live /><Look /></>, { flows: [flow('W-1', { name: 'Read', status: 'running' })], state: { status: 'running', live: {}, quiet: { seconds: 420 } } })
+    expect(screen.queryByRole('region', { name: 'At work now' })).toBeNull()
+    expect(screen.getByRole('region', { name: 'What happened last' })).not.toHaveTextContent('between two steps')
+    const { standing, nest, hands } = now as unknown as Run
+    expect([standing.h1, nest!.root.state, wordOf(nest!.byId.get('W-1')!, hands)]).toEqual(['Nothing moves at the moment.', 'wait', 'waiting'])
   })
 })

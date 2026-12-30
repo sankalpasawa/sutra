@@ -49,6 +49,8 @@ export function standsNow(n: NestNode, hand: Hand | undefined, waitsFor: readonl
       return n.flow?.checks.passed ? 'It failed, although the checks that ran had passed.' : 'It did not pass its checks.'
     case 'ask':
       return 'It waits for your answer.'
+    case 'wait':
+      return 'Nobody has been at work on it for a while.'
     case 'stop':
       return 'The work on it was stopped. It can go on from there.'
     case 'off':

@@ -4,10 +4,11 @@ import type { Nest, NestNode } from '../map/nest'
 import type { Hand } from '../run/hands'
 
 /** Which workflows the list shows: all, or those in one state. A stopped one has begun, and is told apart from one that nobody has touched. */
-export type Pick = 'all' | 'real' | Extract<State, 'live' | 'ask' | 'bad' | 'stop' | 'done' | 'next'>
+export type Pick = 'all' | 'real' | Extract<State, 'live' | 'wait' | 'ask' | 'bad' | 'stop' | 'done' | 'next'>
 export const PICKS: ReadonlyArray<{ value: Pick; words: string }> = [
   { value: 'all', words: 'All' },
   { value: 'live', words: 'At work' },
+  { value: 'wait', words: 'Waiting' },
   { value: 'ask', words: 'Needs you' },
   { value: 'bad', words: 'Failed' },
   { value: 'stop', words: 'Stopped' },
@@ -27,7 +28,7 @@ export interface PlanRow {
 
 /** How many workflows of a run are in each state; `all` are those that still count. */
 export function countsOf(nest: Nest): Record<Pick, number> {
-  const counts: Record<Pick, number> = { all: nest.root.total, live: 0, ask: 0, bad: 0, stop: 0, done: 0, real: 0, next: 0 }
+  const counts: Record<Pick, number> = { all: nest.root.total, live: 0, wait: 0, ask: 0, bad: 0, stop: 0, done: 0, real: 0, next: 0 }
   for (const n of flowsIn(nest.root)) if (pickOf(n) in counts) counts[pickOf(n) as Pick] += 1
   return counts
 }

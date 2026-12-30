@@ -101,7 +101,7 @@ function TeamPage({ deptId, dept, onDept }: { deptId: string; dept: DepartmentWi
   const nest = useMemo(() => {
     if (!map) return null
     const waits = new Set(state.paused?.workflow ? [state.paused.workflow] : [])
-    return buildNest(map, name, { busy: new Set(state.live.map((l) => l.key)), asks: waits, live: state.status === 'running' })
+    return buildNest(map, name, { busy: new Set(state.live.map((l) => l.key)), asks: waits, live: state.status === 'running', quiet: state.quietS !== null })
   }, [map, name, state])
   const hands = useMemo(() => handsOf(state), [state])
   const standing = useMemo(() => {

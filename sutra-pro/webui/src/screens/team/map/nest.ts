@@ -45,6 +45,8 @@ export interface Now {
   asks: ReadonlySet<string>
   /** The run goes on. When it does not, nothing in it is at work. */
   live: boolean
+  /** It goes on, and the server says that nobody has been at work in it for a while: what was begun waits. */
+  quiet?: boolean
 }
 
 /** More circles than this on one level cannot carry their names at the size of a laptop. */
@@ -74,12 +76,12 @@ export function stateOfFlow(w: MapWorkflow, now: Now, finished = false): State {
   const built = w.awaitsRealRun ? 'next' : 'done'
   if (finished && w.status === 'done') return built
   if (w.checks.run > w.checks.passed || w.atoms === 'verify_failed' || w.status === 'failed') return 'bad'
-  if (now.live && (now.busy.has(w.id) || w.status === 'running')) return 'live'
+  if (now.live && (now.busy.has(w.id) || w.status === 'running')) return now.quiet ? 'wait' : 'live'
   if (w.status === 'done') return built
   return w.status === 'running' ? 'stop' : 'next'
 }
 
-const WORST: readonly State[] = ['ask', 'bad', 'live', 'stop', 'next']
+const WORST: readonly State[] = ['ask', 'bad', 'live', 'wait', 'stop', 'next']
 /** What a circle with circles in it says: the most urgent state of those that still count, and done only when all of them are. */
 export function stateOfKids(kids: readonly NestNode[]): State {
   const counted = kids.filter((k) => k.state !== 'off')
