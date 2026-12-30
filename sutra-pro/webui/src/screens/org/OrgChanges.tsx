@@ -95,7 +95,9 @@ export function OrgChanges({ org, marked, onPurpose }: OrgChangesProps): ReactEl
   const teams = new Map(org.teams.map((t) => [t.id, t])), here = useRef<HTMLLIElement>(null)
   const far = marked !== null && log.findIndex((c) => c.seq === marked) >= FIRST
   const shown = open || far ? log : log.slice(0, FIRST), now = new Date()
-  useEffect(() => here.current?.scrollIntoView?.({ block: 'center' }), [marked, changes.data === null])
+  useEffect(() => {
+    here.current?.scrollIntoView?.({ block: 'center' })
+  }, [marked, changes.data === null])
 
   if (!changes.data) return changes.failed ? <Failed title="The changes could not be read" onRetry={changes.again} /> : <Waiting label="Loading what changed" />
   return (

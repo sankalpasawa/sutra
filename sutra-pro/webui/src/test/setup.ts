@@ -23,6 +23,10 @@ afterEach(async () => {
   }
 })
 
+// jsdom has no scrollIntoView. A new Chrome gives back a promise from it, and an effect that hands this on breaks its page when it runs again
+// (React calls it to clean up): so it does here.
+if (typeof Element !== 'undefined') Element.prototype.scrollIntoView ??= () => Promise.resolve() as never
+
 // What is written and not sent outlives its page (lib/keptRequest): the next test starts with empty boxes.
 afterEach(() => {
   if (typeof document === 'undefined') return
