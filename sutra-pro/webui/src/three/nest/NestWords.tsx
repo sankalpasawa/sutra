@@ -14,7 +14,7 @@ function Inside({ n }: { n: InName }): ReactElement {
     <div className="nest-in" style={at(n.x, n.y, { opacity: n.o })}>
       {n.sits > 0 && (
         <span className="nest-sits" style={{ height: n.sits + 6 }}>
-          <Face kind="builder" size={n.sits} state="wait" />
+          <Face kind="builder" size={n.sits} state="wait" no={n.no} />
         </span>
       )}
       {n.tagO > 0.02 && (
@@ -28,7 +28,7 @@ function Inside({ n }: { n: InName }): ReactElement {
         </b>
       ))}
       {n.wordO > 0.02 && (
-        <span className={`w ${n.tone}`} style={{ height: 16 * n.wordO, opacity: n.wordO }}>
+        <span className={`w ${n.tone && `is-${n.tone}`}`} style={{ height: 16 * n.wordO, opacity: n.wordO }}>
           {n.word}
         </span>
       )}

@@ -7,7 +7,6 @@ import { Failed, Waiting } from '../../../components/ui/States'
 import { NestScene } from '../../../three/nest/NestScene'
 import type { NestControls } from '../../../three/nest/NestScene'
 import { useRun } from '../RunContext'
-import { several } from '../side/words'
 import { Band } from './Band'
 import { FilesFar, FilesNear } from './FilesView'
 import { TOP, frameOf } from './frame'
@@ -17,7 +16,7 @@ import { through } from './nest'
 import type { Nest } from './nest'
 import { Card, Foot, RunCard } from './RunCard'
 import { useFiles } from './useFiles'
-import { circlesOf, fullName, sentenceOf } from './words'
+import { circlesOf, fullName, sentenceOf, workflows } from './words'
 import '../../../styles/run-map.css'
 
 /** The Map tab: the run as circles in circles, with its files as diamonds, under the row of the functions that look after it. */
@@ -52,7 +51,7 @@ function Picture({ nest, frame }: { nest: Nest; frame: Frame }): ReactElement {
   const live = state.status === 'running'
   const busy = useMemo(() => new Set(state.live.map((l) => l.key)), [state.live])
   const plan = live && state.step <= 5 && nest.root.done === 0 && ![...busy].some((k) => nest.byId.has(k))
-  const tree = useMemo(() => circlesOf(nest.root, hands), [nest, hands])
+  const tree = useMemo(() => circlesOf(nest.root, hands, plan), [nest, hands, plan])
   const node = nest.byId.get(view.at) ?? nest.root, whole = node === nest.root
   const links = useMemo(() => through(nest, node), [nest, node])
   const [listed, setListed] = useState(false)
@@ -134,11 +133,11 @@ function Picture({ nest, frame }: { nest: Nest; frame: Frame }): ReactElement {
         <NestScene
           tree={tree}
           at={node.id}
-          label={plan ? `The plan as circles: ${several(nest.root.total, 'workflow')} so far` : `The run as circles. You are in ${fullName(node)}: ${node.done} of ${several(node.total, 'workflow')} built`}
+          label={plan ? `The plan as circles: ${workflows(nest.root.total)} so far` : `The run as circles. You are in ${fullName(node)}: ${node.done} of ${workflows(node.total)} built`}
           width={frame.W}
           height={frame.scene}
           inset={frame.inset}
-          count={several(nest.root.total, 'workflow')}
+          count={workflows(nest.root.total)}
           about={chat.find((m) => m.who === 'user')?.text}
           plan={plan}
           open={laid?.open}
@@ -195,6 +194,7 @@ function Picture({ nest, frame }: { nest: Nest; frame: Frame }): ReactElement {
               through={links}
               hands={hands}
               live={live}
+              ended={state.saved !== '' || standing.kind === 'ready'}
               folded={frame.folded}
               now={Date.now() / 1000}
               filesAt={line}

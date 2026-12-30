@@ -29,8 +29,11 @@ export function Band({ frame, nodes, busy, asks, plan, onYou, onJob }: BandProps
       <span className="rm-bar" style={{ left: band.left, right: band.right }} />
       <span className="rm-wire" style={{ left: you + 18, width: faces[4]! - you - 18 }} />
       {plan && <span className="rm-flow" style={{ left: from + 18, width: to - from - 36 }} />}
-      <button type="button" className={`rm-you${asks ? ' ask' : ''}`} style={{ left: you }} onClick={onYou} aria-label={asks ? 'You: a question waits for your answer' : 'You: the chat with the Chief of Staff'} title={asks ? 'A question waits for your answer' : 'You'}>
-        <Icon name="user" size={14} />
+      <button type="button" className="rm-you" data-on={asks ? 'asks' : undefined} style={{ left: you }} onClick={onYou} aria-label={asks ? 'You: a question waits for your answer' : 'You: the chat with the Chief of Staff'} title={asks ? 'A question waits for your answer' : 'You'}>
+        <i>
+          <Icon name="user" size={14} />
+        </i>
+        {asks && <span className="n">You</span>}
       </button>
       {JOBS.map((job, i) => {
         const node = nodes.find((n) => n.id === `fn:${job}`), work = busy.has(job), wait = job === 'identity' && asks
@@ -39,7 +42,8 @@ export function Band({ frame, nodes, busy, asks, plan, onYou, onJob }: BandProps
           <button
             key={job}
             type="button"
-            className={`rm-job${work ? ' work' : ''}${wait ? ' ask' : ''}`}
+            className="rm-job"
+            data-on={wait ? 'asks' : work ? 'busy' : undefined}
             style={{ left: faces[i] }}
             aria-label={[`${JOB[job]}${work ? ', at work' : ''}`, does].filter(Boolean).join(': ')}
             title={[JOB[job], does].filter(Boolean).join(': ')}

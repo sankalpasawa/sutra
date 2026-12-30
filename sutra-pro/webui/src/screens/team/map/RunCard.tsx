@@ -7,7 +7,7 @@ import type { Hand } from '../run/hands'
 import { several, standsNow } from '../side/words'
 import { Diamond } from './MarksKey'
 import type { NestNode, Through } from './nest'
-import { filesLine, fullName, noteOf } from './words'
+import { count, filesLine, fullName, noteOf } from './words'
 
 /** Rows that stand open; the others come with "and 14 more". */
 const ROWS = 8
@@ -54,6 +54,8 @@ export interface RunCardProps {
   through: Through
   hands: ReadonlyMap<string, Hand>
   live: boolean
+  /** The run is over: its files are not "so far". */
+  ended: boolean
   folded: boolean
   now: number
   /** The button that opens the files, so that the focus can come back to it. */
@@ -66,10 +68,10 @@ export interface RunCardProps {
 }
 
 /** What is in the circle you stand in, one row for each; or, in a single workflow, how it stands and where to read all about it. */
-export function RunCard({ node, through, hands, live, folded, now, filesAt, onStep, onLight, onFiles, onAll, onAnswer }: RunCardProps): ReactElement {
+export function RunCard({ node, through, hands, live, ended, folded, now, filesAt, onStep, onLight, onFiles, onAll, onAnswer }: RunCardProps): ReactElement {
   const [all, setAll] = useState(false)
   useEffect(() => setAll(false), [node.id])
-  const whole = node.kind === 'run', line = filesLine(node, through, live), flow = node.flow
+  const whole = node.kind === 'run', line = filesLine(node, through, ended), flow = node.flow
   const files = line && (
     <Foot at={filesAt} icon={<Diamond />} onClick={onFiles}>
       {line}
@@ -104,7 +106,7 @@ export function RunCard({ node, through, hands, live, folded, now, filesAt, onSt
     )
   }
   const versions = node.kind === 'versions', rows = all ? node.kids : node.kids.slice(0, node.kids.length <= ROWS + 1 ? ROWS + 1 : ROWS), left = node.kids.length - rows.length
-  const sub = whole ? several(node.kids.length, 'part') : versions ? several(node.kids.length, 'version') : `${node.done} of ${node.total} built`
+  const sub = whole ? several(node.kids.length, 'part') : versions ? several(node.kids.length, 'version') : `${count(node.done)} of ${count(node.total)} built`
   return (
     <Card label={`${fullName(node)}, part by part`} folded={folded} sign={<Sign icon={whole ? 'box' : 'nest'} />} title={title} sub={sub}>
       <ul className="rm-rows" onPointerLeave={() => onLight('')}>
@@ -116,7 +118,7 @@ export function RunCard({ node, through, hands, live, folded, now, filesAt, onSt
                 {k.tag && <span className="k-wt">{k.tag} </span>}
                 {k.name}
               </span>
-              <span className={`e ${k.kids.length === 0 && (k.state === 'ask' || k.state === 'bad') ? k.state : ''}`}>{noteOf(k, hands)}</span>
+              <span className={`e ${k.kids.length === 0 && (k.state === 'ask' || k.state === 'bad') ? `is-${k.state}` : ''}`}>{noteOf(k, hands)}</span>
             </button>
           </li>
         ))}

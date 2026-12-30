@@ -115,14 +115,13 @@ export interface Placement {
 }
 export const WORLD = 1000
 
-/** The largest circle of a ring is at most this many times the smallest. */
-const SPREAD = 2.6
 /** On the first level a single circle beside ones that hold others is drawn larger, so that its name fits. */
 const ALONE = 1.75
-const ROOM: readonly Room[] = [
-  { gap: 0.3, edge: 0.36, free: 0.2 },
-  { gap: 0.16, edge: 0.36, free: 0 },
-  { gap: 0.16, edge: 0.24, free: 0 },
+/** The room on each level, and how many times the smallest circle of a ring its largest may be. */
+const ROOM: ReadonlyArray<Room & { spread: number }> = [
+  { gap: 0.3, edge: 0.36, free: 0.2, spread: 2 },
+  { gap: 0.16, edge: 0.36, free: 0, spread: 2.6 },
+  { gap: 0.16, edge: 0.24, free: 0, spread: 2.6 },
 ]
 
 /** The circles inside `c` in a circle of radius 1, and the size that `c` asks for beside others (a single one asks for 1). */
@@ -136,9 +135,9 @@ function inside(c: NestCircle, depth: number, packs: Map<NestCircle, Pack>): num
   }
   const mixed = depth === 0 && c.kids.some((k) => k.kids.length > 0)
   const asked = wants.map((w, i) => (mixed && (c.kids[i] as NestCircle).kids.length === 0 ? ALONE : w))
-  const least = Math.max(...asked) / SPREAD
+  const room = ROOM[Math.min(depth, ROOM.length - 1)] as (typeof ROOM)[number], least = Math.max(...asked) / room.spread
   const sizes = asked.map((w) => Math.max(w, least))
-  const { R, at } = ring(sizes, ROOM[Math.min(depth, ROOM.length - 1)] as Room)
+  const { R, at } = ring(sizes, room)
   packs.set(c, { at: at.map((p) => ({ x: p.x / R, y: p.y / R })), r: sizes.map((s) => s / R) })
   return R
 }

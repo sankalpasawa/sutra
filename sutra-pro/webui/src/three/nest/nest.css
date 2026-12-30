@@ -11,8 +11,8 @@
 .nest-in { display: flex; flex-direction: column; align-items: center; white-space: nowrap; font-size: 12px; line-height: 16px; text-align: center; }
 .nest-in .t { color: var(--muted); }
 .nest-in .w { color: var(--muted); }
-.nest-in .w.ask { color: var(--warn); }
-.nest-in .w.bad { color: var(--bad); }
+.nest-in .w.is-ask { color: var(--warn); }
+.nest-in .w.is-bad { color: var(--bad); }
 .nest-in b { font-weight: 600; }
 .nest-sits { display: flex; justify-content: center; }
 .nest-rim { display: inline-flex; align-items: center; gap: 6px; height: 20px; padding: 0 7px; border-radius: 10px; background: var(--bg); font-size: 13px; line-height: 20px; font-weight: 600; white-space: nowrap; }
@@ -27,7 +27,7 @@
 .nest-heart .box { width: 40px; height: 40px; border-radius: 10px; border: 1.5px solid var(--border2); background: var(--card); color: var(--fg2); display: flex; align-items: center; justify-content: center; margin-bottom: 7px; }
 .nest-heart b { max-width: 100%; font-weight: 600; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .nest-heart small { font-size: 12px; line-height: 16px; color: var(--muted); }
-.nest-heart.alone { width: 256px; margin-top: 0; }
+.nest-heart.alone { width: 248px; margin-top: 5px; }
 .nest-heart.alone .box { width: 48px; height: 48px; border-radius: 12px; margin-bottom: 12px; }
 .nest-heart.alone p { margin-top: 5px; color: var(--muted); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 6; }
 .nest-words > div > .nest-veil { inset: 0 0 auto; height: 26px; background: linear-gradient(var(--bg), transparent); }

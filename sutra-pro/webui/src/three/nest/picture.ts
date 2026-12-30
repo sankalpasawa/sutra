@@ -76,8 +76,9 @@ export interface InName extends Named {
   word: string
   wordO: number
   tone: '' | 'ask' | 'bad'
-  /** Room for the face of who waits for you, above the name. */
+  /** Room for the face of who waits for you, above the name, and the number of that builder. */
   sits: number
+  no: number | undefined
 }
 /** A name on the edge of an open one. */
 export interface RimName extends Named {
@@ -166,7 +167,7 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
     if (F < 0.4 || over < 0.01 || x + F < -20 || x - F > v.W + 20 || y + F < -20 || y - F > v.H + 20) return
     const whole = n.depth === 0, o = openness(n, F, fit), s = n.c.state
     const light = openNode && !(far ? lit.has(n.c.id) : within(n, openNode)) ? dim : 1
-    const back = mix((f) => beside(n, f)) // a circle beside the one you stand in steps back, and its words go
+    const back = mix((f) => beside(n, f)) * (lit.has(n.c.id) ? 1 - v.openT : 1) // a circle beside the one you stand in steps back, and its words go
     const a = over * light * (1 - 0.62 * back), t = over * light * (1 - back)
     if (whole || o > 0.02) {
       const trouble = whole || v.plan ? undefined : hot.get(n.c.id)
@@ -216,7 +217,7 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
     g.ring(x, y, F, v.plan ? 'fg' : line, 1.2, (v.plan ? 0.4 : s === 'done' ? 0.55 : s === 'live' ? 0.65 : s === 'off' ? 0.4 : 0.85) * a)
     if (n.kids.length) g.ring(x, y, F - 4, v.plan ? 'fg' : line, 1, 0.4 * a) // it holds others: a second edge
     // the mark: in the middle while the circle is small, on its edge once the name needs the middle
-    const first = mix((f) => (f === n.parent || f === n ? 1 : 0))
+    const first = mix((f) => (f === n.parent || f === n ? 1 : 0)) * (openNode && openNode !== n ? 1 - v.openT : 1)
     const near = first * smooth(27, 32, F) + (1 - first) * smooth(37, 39.5, F)
     const rim = (F + (s === 'live' ? 4 : 0)) * near, mx = x + Math.cos(RIM) * rim, my = y + Math.sin(RIM) * rim
     if (s === 'done') g.mark('done', mx, my, Math.min(9, F * 0.6), a)
@@ -235,10 +236,11 @@ export function draw(g: Shapes, at: Placement, hot: ReadonlyMap<string, 'ask' | 
     const sits = s === 'ask' && F >= 60 ? (F >= 75 ? 36 : 30) : 0
     const lines = linesIn(c.name, F, size, lh, sits ? 2 : F < 40 ? 3 : 4)
     const small = F < 74 && lines.length > 2 // a long name takes the room of the two small lines
-    const tagO = c.tag === '' || small ? 0 : v.plan ? 1 : smooth(56, 60, F)
-    const wordO = c.word === '' || small ? 0 : v.plan ? 1 : smooth(48, 56, F)
+    const roomy = v.plan && lines.length === 1 && F > 38 // nothing else stands in a circle of a plan
+    const tagO = c.tag === '' || small ? 0 : roomy ? 1 : smooth(56, 60, F)
+    const wordO = c.word === '' || small ? 0 : roomy ? 1 : smooth(48, 56, F)
     if (o > 0.02) {
-      const name: InName = { id: c.id, tag: c.tag, name: c.name, x, y, o, size, lines, tagO, word: c.word, wordO, tone: s === 'ask' || s === 'bad' ? s : '', sits }
+      const name: InName = { id: c.id, tag: c.tag, name: c.name, x, y, o, size, lines, tagO, word: c.word, wordO, tone: s === 'ask' || s === 'bad' ? s : '', sits, no: c.builder }
       out.inside.push(name)
     }
     const show = c.files > 0 && !v.plan ? o * smooth(50, 58, F) : 0

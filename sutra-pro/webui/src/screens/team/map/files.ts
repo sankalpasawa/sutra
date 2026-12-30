@@ -107,8 +107,8 @@ export function itemsOf(node: NestNode, t: Through, yOf: Asked['yOf'] = () => 0)
     paths: [...new Set(files)],
     ends: mine.filter((n) => (files.length ? (n.flow?.files ?? []).some((f) => has(files, f.path)) : has(reader.flow?.reads ?? [], n.id))).map((n) => n.id),
   }))
-  const low = (list: number[]): number => (list.length ? Math.min(...list) : Infinity)
-  const height = (i: Item): number => (one ? low(i.paths.map((p) => own.indexOf(p))) : low(i.ends.map(yOf)))
+  const mean = (list: number[]): number => (list.length ? list.reduce((a, b) => a + b, 0) / list.length : Infinity)
+  const height = (i: Item): number => mean(one ? i.paths.map((p) => own.indexOf(p)) : i.ends.map(yOf))
   const sorted = (list: Item[]): Item[] => list.map((i, k) => ({ i, k, h: height(i) })).sort((a, b) => (a.h === b.h ? a.k - b.k : a.h - b.h)).map((x) => x.i)
   return { ins: one ? ins : sorted(ins), outs: sorted(outs) }
 }
@@ -136,8 +136,10 @@ export function layOpen(a: Asked): Laid {
   })
 
   /* the files that leave a large circle, on its edge in the order of what they come from */
-  const leaving = one ? [] : [...new Set(outs.flatMap((i) => i.paths))]
+  const heights = new Map(flowsIn(node).flatMap((n) => (n.flow?.files ?? []).map((f) => [f.path, a.yOf(n.id)] as const)))
+  const leaving = one ? [] : [...new Set(outs.flatMap((i) => i.paths))].sort((p, q) => (heights.get(p) ?? 0) - (heights.get(q) ?? 0))
   const perRow = leaving.length > PORTS
+  const open = new Set(flowsIn(node).filter((n) => n.state !== 'done' && n.state !== 'off').flatMap((n) => (n.flow?.files ?? []).map((f) => f.path)))
   const ports = perRow ? R.map((g) => g.key) : leaving
   const portY = (j: number): number => y0 + (j - (ports.length - 1) / 2) * 18
 
@@ -162,7 +164,7 @@ export function layOpen(a: Asked): Laid {
     diamonds.push({ x: at.from, y: y0, made: true })
   }
   for (const o of own) diamonds.push({ x: at.x + o.edge, y: o.y, made: node.state === 'done' || node.state === 'off' })
-  if (!one) ports.forEach((_, j) => diamonds.push({ x: at.x + edgeAt(portY(j)), y: portY(j), made: true }))
+  if (!one) ports.forEach((p, j) => diamonds.push({ x: at.x + edgeAt(portY(j)), y: portY(j), made: !(perRow ? (R[j]?.items.flatMap((i) => i.paths) ?? []) : [p]).some((f) => open.has(f)) }))
 
   const right = R.map((g, i): Row => {
     const y = spread(i, R.length), paths = [...new Set(g.items.flatMap((x) => x.paths))]
