@@ -14,6 +14,7 @@ from sutra_app.orchestrator.api import diagnostics as diagnostics_api
 from sutra_app.orchestrator.api.deps import install_error_handlers, redacted_response_class
 from sutra_app.orchestrator.diagnostics import diagnose_run, fingerprint, overview, read_folder
 from sutra_app.orchestrator.redact import Redactor
+from sutra_app.orchestrator.run_tries import stopped_by
 from sutra_app.orchestrator.services import Services
 
 SECRET_PROMPT = "PROMPT-TEXT-THAT-MUST-NOT-LEAVE-THE-FOLDER"
@@ -215,3 +216,71 @@ def test_an_unknown_run_is_404_a_bad_id_422_and_a_bad_limit_422(env, settings, c
     assert client.get("/api/diagnostics/runs/not a id").status_code in (404, 422)
     assert client.get("/api/diagnostics/overview?limit=0").status_code == 422
     assert client.get("/api/diagnostics/overview").json()["metrics"]["runs"] == 0
+
+
+# ---- tries, checks and why a run ended (the run report) -------------------------------------------------------------------------------
+
+def _receipt(atom: str, attempt: int, check: str, ok, evidence: str = "", **kw) -> dict:
+    return {"atom": atom, "attempt": attempt, "check": check, "pass": ok, "evidence": evidence, "t": f"2026-12-01T10:0{attempt}:00", **kw}
+
+
+def _write_tries(folder: Path) -> Path:
+    _write_run(folder)
+    good, bad = {"pass": True}, {"pass": False}
+    (folder / "workflows.json").write_text(json.dumps([
+        {"id": "W-1", "name": "hours", "status": "done", "retries_used": 0, "how": {"template": "read-a-table"}, "atoms": [{"id": "W-1.a1", "attempts": 1, "results": [good, good]}]},
+        {"id": "W-2", "name": "pay", "status": "done", "retries_used": 0, "atoms": [{"id": "W-2.a1", "attempts": 2, "results": [good, good, {"pass": None}]}]},
+        {"id": "W-3", "name": "page", "status": "failed", "atoms": [{"id": "W-3.a1", "attempts": 1, "results": [bad]}]},
+        {"id": "W-4", "name": "compare", "status": "held", "atoms": [{"id": "W-4.a1", "attempts": None, "results": []}]},
+        {"id": "W-5", "name": "old page", "status": "superseded", "atoms": [{"id": "W-5.a1", "attempts": 1, "results": [bad]}]},
+    ]), encoding="utf-8")
+    rows = [_receipt("W-1.a1", 1, "hours are there", True), _receipt("W-2.a1", 1, "long classes", False, "75 minutes became 1 hour"),
+            _receipt("W-2.a1", 1, "a check that was wrong", False, recheck="check corrected"), _receipt("W-2.a1", 2, "long classes", True), "half a line"]
+    (folder / "receipts.jsonl").write_text("\n".join(json.dumps(r) for r in rows), encoding="utf-8")
+    return folder
+
+
+def test_tries_come_from_the_attempts_and_the_checks_that_sent_the_work_back(tmp_path):
+    d = diagnose_run(_task(), "Web", _write_tries(tmp_path / "run"))
+    by_id = {w["id"]: w for w in d["workflows"]}
+    assert [by_id[k]["tries"] for k in ("W-1", "W-2", "W-3", "W-4")] == [1, 2, 1, None]
+    assert by_id["W-2"]["tests"] == {"passed": 2, "failed": 0, "not_run": 1} and by_id["W-4"]["tests"] is None
+    assert by_id["W-2"]["sent_back"] == [{"check": "long classes", "evidence": "75 minutes became 1 hour", "attempt": 1}] and by_id["W-1"]["sent_back"] == []
+    assert by_id["W-1"]["template"] == "read-a-table" and by_id["W-2"]["template"] is None
+    assert [(r["workflow"], r["pass"], r["at"]) for r in d["check_runs"]][:2] == [("W-1", True, "2026-12-01T10:01:00"), ("W-2", False, "2026-12-01T10:01:00")]
+
+
+def test_the_card_counts_first_tries_waits_and_failed_checks_and_leaves_out_what_was_replaced(tmp_path):
+    card = overview([diagnose_run(_task(), "Web", _write_tries(tmp_path / "run"))])["projects"][0]["runs"][0]
+    assert card["first_try"] == {"passed": 1, "of": 3} and card["workflows"] == 4 and card["failed_checks"] == 1
+    assert card["waited_seconds"] is None and card["stopped_by"] is None
+    bare = overview([diagnose_run(_task("crashed"), "Web", tmp_path / "missing")])["projects"][0]["runs"][0]
+    assert bare["first_try"] is None and bare["stopped_by"] == "fault"
+
+
+@pytest.mark.parametrize("status, outcome, why", [
+    ("stopped", "Stopped: budget reached, $15.02 of $15", "budget"), ("stopped", "stopped by you", "you"), ("stopped", "Stopped: stopped on request", "you"),
+    ("crashed", "the app was closed while it ran", "closed"), ("crashed", "Crashed: Claude is signed out", "signed_out"),
+    ("crashed", "Crashed: ServerError: Can't reach the API server (ENOTFOUND)", "offline"), ("crashed", "Crashed: KeyError: 'atom'", "fault"),
+    ("stopped", "something nobody foresaw", None), ("done", "budget reached", None), ("running", "", None)])
+def test_why_a_run_ended_is_read_from_its_own_words(status, outcome, why):
+    assert stopped_by(status, outcome) == why
+
+
+def test_the_reviewers_last_words_and_the_questions_to_you(tmp_path):
+    folder = _write_run(tmp_path / "run")
+    said = [{"t": "say", "who": "audit", "text": "first"}, {"t": "say", "who": "identity", "text": "no"}, {"t": "say", "who": "audit", "text": " The sum is right. "}]
+    with (folder / "events.jsonl").open("a", encoding="utf-8") as f:
+        f.write("\n" + "\n".join(json.dumps(e) for e in said))
+    d = diagnose_run(_task(), "Web", folder)
+    assert d["review_note"] == "The sum is right." and d["run"]["questions"] is None              # the summary of this run has no list of questions
+    summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
+    (folder / "summary.json").write_text(json.dumps({**summary, "questions_to_user": [{"kind": "send"}]}), encoding="utf-8")
+    assert diagnose_run(_task(), "Web", folder)["run"]["questions"] == 1
+
+
+def test_a_builders_own_state_carries_its_workflow(tmp_path):
+    folder = _write_run(tmp_path / "run")
+    with (folder / "events.jsonl").open("a", encoding="utf-8") as f:
+        f.write("\n" + json.dumps({"t": "node", "at": "2026-12-01T10:02:00Z", "step": "W-1", "status": "fault", "detail": "held"}))
+    assert [(r["who"], r["status"]) for r in diagnose_run(_task(), "Web", folder)["timeline"]][-1] == ("W-1", "fault")

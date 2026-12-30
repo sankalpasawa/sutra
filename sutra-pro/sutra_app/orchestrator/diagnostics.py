@@ -5,7 +5,7 @@ the checks, the artifacts, the issues and what the record does not show. Everyth
 
     the `tasks` and `org_nodes` rows (which runs exist, their team, status and times), and
     the run folder `<data dir>/<team home>/runs/<run id>/` the engine writes (events.jsonl, workflows.json, summary.json, report.json,
-    timing.json, audits.json, artifacts.json, autofix.json, run.stderr.log).
+    timing.json, audits.json, artifacts.json, autofix.json, receipts.jsonl, run.stderr.log).
 
 Rules this module keeps:
   - It never writes: no table, no file, no hook into a run. A run that is being written is read as it stands; a half-written line is skipped.
@@ -26,6 +26,8 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Iterable
 
+from sutra_app.orchestrator.run_tries import check_rows, first_try, questions_asked, review_note, stopped_by, tries_of
+
 __all__ = ["SCHEMA", "fingerprint", "read_folder", "diagnose_run", "overview", "DiagnosticsReader"]
 
 SCHEMA = "sutra.system-diagnostics/1"
@@ -34,7 +36,7 @@ MAX_TIMELINE = 3000                        # the timeline keeps the first N non-
 STDERR_TAIL = 1200
 CACHE_SIZE = 64
 FILES = ("events.jsonl", "workflows.json", "summary.json", "report.json", "timing.json", "audits.json", "artifacts.json", "autofix.json",
-         "task.json", "settings.json", "run.stderr.log")
+         "task.json", "settings.json", "receipts.jsonl", "run.stderr.log")
 FINISHED_OK = ("done",)
 FINISHED_PARTLY = ("done_with_open_items",)
 ENDED = ("done", "done_with_open_items", "stopped", "crashed", "cancelled")
@@ -198,7 +200,7 @@ def _timeline(events: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
         if len(rows) >= MAX_TIMELINE:
             continue
         if kind == "node":
-            who, what, detail = _str(e.get("fn")), _str(e.get("status")), _str(e.get("detail"))
+            who, what, detail = _str(e.get("fn") or e.get("step")), _str(e.get("status")), _str(e.get("detail"))
         elif kind == "step":
             who, what = _str(e.get("step")), _str(e.get("status"))
             hand = ", ".join(_str(x) for x in _list(e.get("handoff")))
@@ -211,7 +213,7 @@ def _timeline(events: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], int]:
     return rows, total
 
 
-def _workflows(wfs: list[Any], calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _workflows(wfs: list[Any], calls: list[dict[str, Any]], checked: list[dict[str, Any]]) -> list[dict[str, Any]]:
     out = []
     for w in wfs:
         if not isinstance(w, dict):
@@ -229,7 +231,7 @@ def _workflows(wfs: list[Any], calls: list[dict[str, Any]]) -> list[dict[str, An
             "tokens_in": _sum(ok, "tokens_in"), "tokens_out": _sum(ok, "tokens_out"), "usd": _sum(ok, "usd"),
             "calls_used": _int(w.get("calls_used")), "retries": _int(w.get("retries_used")), "outputs": [_str(x) for x in _list(w.get("outputs"))],
             "dependencies": [_str(x) for x in _list(w.get("dependencies"))], "completion_check": _clip(_str(w.get("completion_check")), 400) or None,
-            "envelope": _dict(w.get("envelope")) or None,
+            "envelope": _dict(w.get("envelope")) or None, **tries_of(w, checked),
         })
     return out
 
@@ -673,7 +675,8 @@ def diagnose_run(task: dict[str, Any], team: str, folder: Path | None, rec: dict
     timing = _dict(rec.get("timing.json"))
     settings = _dict(rec.get("settings.json"))
     calls = _model_calls(events)
-    workflows = _workflows(_list(rec.get("workflows.json")), calls)
+    checked = check_rows(rec.get("receipts.jsonl"))
+    workflows = _workflows(_list(rec.get("workflows.json")), calls, checked)
     checks, audit = _checks(rec.get("audits.json"), summary)
     artifacts, missing = _artifacts(rec.get("artifacts.json"), workflows, task["status"])
     gaps = _gaps(rec, task)
@@ -692,6 +695,7 @@ def diagnose_run(task: dict[str, Any], team: str, folder: Path | None, rec: dict
         "run": {"task_id": task["id"], "run_id": task.get("run_id"), "team_id": task["dept_id"], "team": team, "title": _str(task.get("title")),
                 "status": task["status"], "outcome": _str(task.get("outcome")), "created_at": task.get("created_at"), "started_at": task.get("started_at"),
                 "ended_at": task.get("ended_at"), "started": started, "ended": ended, "headline": headline, "lede": lede, "folder": bool(rec["_folder"]),
+                "stopped_by": stopped_by(task["status"], _str(task.get("outcome"))), "questions": questions_asked(summary),
                 "model": _str(summary.get("model")) or None, "provider": _str(summary.get("provider")) or None,
                 "request": _clip(_str(task.get("user_text")), 1500) or None,
                 "settings": {k: settings.get(k) for k in ("artifact_library", "template_library", "run_templates", "auto_reuse", "memory") if isinstance(settings.get(k), bool)}},
@@ -707,7 +711,9 @@ def diagnose_run(task: dict[str, Any], team: str, folder: Path | None, rec: dict
         "models": _models(calls),
         "workflows": workflows,
         "checks": checks,
+        "check_runs": checked,
         "audit": audit,
+        "review_note": review_note(events),
         "done_when": [{"item": d.get("item"), "criterion": _clip(_str(d.get("criterion")), 400), "pass": d.get("pass") if isinstance(d.get("pass"), bool) else None}
                       for d in _list(summary.get("done_when")) if isinstance(d, dict)],
         "verification": _dict(summary.get("verification")) or None,
@@ -790,7 +796,10 @@ def run_card(d: dict[str, Any]) -> dict[str, Any]:
     """The overview's slice of one run's diagnostic record."""
     open_ = [f for f in d["findings"] if f["status"] == "Needs attention"]
     return {**{k: d["run"][k] for k in ("task_id", "run_id", "team_id", "team", "title", "status", "outcome", "created_at", "started_at", "ended_at", "headline", "lede")},
-            "wall_seconds": d["totals"]["wall_seconds"], "usd": d["totals"]["usd"], "attention": len(open_),
+            "wall_seconds": d["totals"]["wall_seconds"], "usd": d["totals"]["usd"], "attention": len(open_), "stopped_by": d["run"]["stopped_by"],
+            "waited_seconds": d["totals"]["requester_wait_seconds"], "first_try": first_try(d["workflows"]),
+            "workflows": sum(1 for w in d["workflows"] if w["status"] != "superseded"),
+            "failed_checks": sum(w["tests"]["failed"] for w in d["workflows"] if w["tests"] and w["status"] != "superseded"),
             # what makes a run count as needing attention: an open finding of high or medium severity. A stop on its own is the owner's
             # choice, not a defect (it is an info finding); a crash counts through its own high finding.
             "serious": sum(1 for f in open_ if f["severity"] in ("high", "medium")),
