@@ -173,7 +173,7 @@ export function NewProjectScreen(): ReactElement {
           }
         >
           <RequestBox text={brief} onText={setBrief} files={files} rows={2} busy={busy} onEnter={() => void submit()}>
-            <BudgetChip usd={usd} onChange={setUsd} />
+            <BudgetChip text={brief} usd={usd} onChange={setUsd} />
             <OptionsPick options={options} sections={toSections(doc)} section={section} onSection={setSection} />
           </RequestBox>
         </Field>

@@ -6881,3 +6881,12 @@ Why: the project's promise is that its limit is about time spent working; counti
 - No change of the server: every value was in the answers of `GET /api/diagnostics/*` already.
 - Tests: `webui/src/__tests__/reports-model.test.ts`, `reports.test.tsx`; `engine-words.test.ts` holds the sentences of `run_points` that the list reads.
 - Diagram: band EXPERIENCE; label "Run reports: did each agent do its job, and which run was better (D897)".
+
+## D898 — A budget written in a request is offered as its limit, and a run report counts only what is known (amends D423, D897)
+- Found: a request said "Budget: keep it within $8", and the run went by the usual budget of $60. Its report then said that more budget was given, when only code had topped up credits from the dollars that were left, and while it ran it called files missing that the engine lists at the end.
+- Decision: when the words of a request state a budget other than the one beside them, a button there offers it: "You wrote $8. Use it as the limit?". The words alone set nothing, and the request can be sent without an answer. Only an amount that stands with the word "budget" is read (`writtenBudget` in `api/engineSettings.ts`), so the price of what is to be made is none.
+- "More budget given" counts what the owner gave, as the engine's own report does (`raises_words`), for old runs too. A planned file is missing only when the run has ended.
+- Rejected: to take the amount from the words without asking: a wrong guess would stop a run early.
+- Not covered: "Let the team do it" in a chat still starts with the usual budget, as its button says; the server takes no budget there.
+- Tests: `webui/src/__tests__/budget-chip.test.tsx`, `start.test.tsx`, `new-project-form.test.tsx`, `team-empty.test.tsx`, `reports.test.tsx`; `tests/orchestrator/test_diagnostics.py`.
+- Diagram: band EXPERIENCE; label "A budget written in a request is offered as its limit (D898)".

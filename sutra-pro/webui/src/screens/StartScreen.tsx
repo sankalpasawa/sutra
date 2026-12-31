@@ -135,7 +135,7 @@ export function StartScreen(): ReactElement {
           <StartWaits asking={gate !== null} project={busy ? undefined : team}>
             <RequestBox text={text} onText={setText} files={files} focus={!chat} busy={busy} held={options.busy || (!!team && whyNoStart(team) !== '')} error={error} onSend={() => void go()} placeholder={pick ? 'Say what this project should do next' : undefined}>
               <ProjectPick teams={mine.filter((t) => t.id === pick || alone.includes(t))} plans={plans} pick={pick} onPick={choose} onName={() => navigate('/new')} />
-              <BudgetChip key={pick} scope={pick} usd={usd} onChange={setUsd} />
+              <BudgetChip key={pick} scope={pick} text={text} usd={usd} onChange={setUsd} />
               <OptionsPick options={options} sections={sections} section={inSection} onSection={(id) => (pick ? void sectionsStore.move(pick, id) : setSection(id))} />
             </RequestBox>
           </StartWaits>

@@ -305,6 +305,12 @@ def _done_when(summary: dict[str, Any], checks: list[dict[str, Any]]) -> list[di
     return out
 
 
+def _raised(raises: Any) -> int:
+    """How often the owner gave more budget. The credits that code itself tops up from dollars that are left are no new budget
+    (the engine counts the same way: `raises_words` in j2.py)."""
+    return sum(1 for r in _list(raises) if isinstance(r, dict) and not (r.get("code") and "Requester" not in _str(r.get("why"))))
+
+
 def _artifacts(art: Any, workflows: list[dict[str, Any]], status: str, rec: dict[str, Any], before: str | None) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     rows = [r for r in _list(_dict(art).get("rows")) if isinstance(r, dict)]
     delivered = status in FINISHED_OK + FINISHED_PARTLY
@@ -320,7 +326,7 @@ def _artifacts(art: Any, workflows: list[dict[str, Any]], status: str, rec: dict
                     "deliverable": bool(r.get("deliverable")), "workflows": [_str(x) for x in _list(r.get("workflows"))], "time": _str(r.get("time")) or None,
                     "lifecycle": [x for x in life if x]})
     missing = []
-    for w in workflows:
+    for w in workflows if status in ENDED else ():      # the engine lists the files when the run ends: before that nothing can be said to be missing
         if w["status"] != "done" or w["taken_over"]:
             continue
         for o in w["outputs"]:
@@ -723,7 +729,7 @@ def diagnose_run(task: dict[str, Any], team: str, folder: Path | None, rec: dict
                 "request": _clip(_str(task.get("user_text")), 1500) or None,
                 "settings": {k: settings.get(k) for k in ("artifact_library", "template_library", "run_templates", "auto_reuse", "memory") if isinstance(settings.get(k), bool)}},
         "budget": {"credits_used": _int(sb.get("used")), "credits_granted": _int(sb.get("granted")), "usd_used": _num(budget.get("used")), "usd_limit": cap,
-                   "raises": len(_list(sb.get("raises")))},
+                   "raises": _raised(sb.get("raises"))},
         "links": {k: v for k, v in _dict(summary.get("links")).items() if isinstance(v, int)},
         "plan": _plan(summary, report, workflows),
         "workflow_times": _workflow_times(events, calls),

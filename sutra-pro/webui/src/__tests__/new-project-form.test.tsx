@@ -133,6 +133,13 @@ describe('the first request', () => {
     expect(JSON.stringify(p.writes().find(([c]) => c === 'PUT /api/sections')?.[1])).toContain('"menu"')
   })
 
+  it('is offered the budget that its words state', async () => {
+    await open()
+    say('A summer menu, with a budget of $8')
+    fireEvent.click(button('You wrote $8. Use it as the limit?'))
+    expect(button('$8 budget')).toBeInTheDocument()
+  })
+
   it('may stay empty while the options are kept for later', async () => {
     await open({ 'POST /api/teams': team('menu', 'Menu'), 'POST /api/output?dept=menu': { output: 'report' } })
     call('Menu')
