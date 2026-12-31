@@ -4095,5 +4095,10 @@
   "id": "D898",
   "label": "A budget written in a request is offered as its limit (D898)",
   "anchor": "band:EXPERIENCE"
+ },
+ {
+  "id": "D899",
+  "label": "Priority prices late work on a shorter prompt (D899)",
+  "anchor": "band:DEPARTMENT RUNTIME"
  }
 ]
