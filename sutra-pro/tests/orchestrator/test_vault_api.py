@@ -1,5 +1,6 @@
 """The Vault routes (SUTRA_VAULT_V1) through the real app: off, nothing exists; on, every route is a read, every refusal is the app's envelope and the same plain
 `not_found` for a path that is missing, malformed or escaping, a record is never taken for a document, and nothing renderable or secret crosses the wire."""
+import asyncio
 import os
 import time
 
@@ -286,3 +287,32 @@ def test_templates_skills_and_the_owners_notes_are_notes_too(vault):
     assert "# Checkout pages" in body(get(client, "doc?path=library/website/pages/checkout-pages/v1.md"))["content"]
     assert "never enforces" in body(get(client, "doc?path=library/skills/money-movement.md"))["content"]
     assert body(get(client, "search?q=small shop"))["documents"][0]["path"] == "notes/about-you.md"
+
+
+# ---- read ahead ------------------------------------------------------------------------------------------------------------------------------
+def test_the_vault_is_derived_ahead_of_the_first_opening_and_a_fault_in_it_holds_up_no_report(vault, monkeypatch):
+    from sutra_app.orchestrator.api import diagnostics as diagnostics_api
+    client, _services, _tmp = vault
+    service, built = client.app.state.vault, []
+    real = service.corpus
+
+    def corpus():
+        built.append(1)
+        if len(built) == 2:
+            raise OSError("a disk that does not answer")
+        return real()
+    monkeypatch.setattr(service, "corpus", corpus)
+    for name in ("READ_AHEAD_AFTER_S", "READ_AHEAD_PAUSE_S"):
+        monkeypatch.setattr(diagnostics_api, name, 0)
+    asyncio.run(diagnostics_api.read_ahead(client.app))
+    asyncio.run(diagnostics_api.read_ahead(client.app))
+    assert built == [1, 1] and client.app.state.results._read                               # the shelf of results is read after it, both times
+
+
+def test_with_the_switch_off_nothing_of_the_vault_is_read_ahead(tmp_path, monkeypatch):
+    from sutra_app.orchestrator.api import diagnostics as diagnostics_api
+    app, _ = make_app(tmp_path)
+    monkeypatch.setattr(diagnostics_api, "READ_AHEAD_AFTER_S", 0)
+    with TestClient(app, base_url=BASE):
+        asyncio.run(diagnostics_api._vault_ahead(app))
+        assert getattr(app.state, "vault", None) is None

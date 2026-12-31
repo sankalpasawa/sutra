@@ -38,11 +38,24 @@ def _reader(app: FastAPI) -> DiagnosticsReader:
     return found
 
 
+async def _vault_ahead(app: FastAPI) -> None:
+    """Derive what the Library and the Vault list once, so that the first opening does not wait until every record was read from the disk: the readers keep what they
+    read of each file by its time and size, and later openings look at those only."""
+    if not app.state.services.settings.vault_v1:
+        return
+    from sutra_app.orchestrator.api.vault import service_of           # not imported with the switch off (D512)
+    try:
+        await asyncio.to_thread(service_of(app).corpus)
+    except Exception:                                        # noqa: BLE001
+        log.exception("the Vault could not be read ahead")
+
+
 async def read_ahead(app: FastAPI) -> None:
     """Read the shelf of results (Find and the Library ask for it), then work out the reports of the newest runs that ended, one after the other, once the app is open. The first
     reading of a run opens a dozen files, which a virus scanner can hold up for a second and more; after it the reader keeps the report, so the page does not wait a minute after
     each start."""
     await asyncio.sleep(READ_AHEAD_AFTER_S)
+    await _vault_ahead(app)
     await run_blocking(shelf_of(app).list)
     reader = _reader(app)
     for row in await run_blocking(lambda: reader.rows(OVERVIEW_RUNS)):

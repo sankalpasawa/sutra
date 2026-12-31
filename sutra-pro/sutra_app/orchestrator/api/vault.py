@@ -32,7 +32,7 @@ same plain `not_found`, and `details.kind` says `not_found` or `mismatch` (liste
 import threading
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, FastAPI, Query, Request
 
 from sutra_app.orchestrator.api.deps import RedactedJSONResponse, services_of
 from sutra_app.orchestrator.db import run_blocking
@@ -40,7 +40,7 @@ from sutra_app.orchestrator.errors import AppError
 from sutra_app.orchestrator.vault.service import VaultService
 from sutra_app.orchestrator.vault.transcripts import default_projects_dir
 
-__all__ = ["build_router", "FLAG"]
+__all__ = ["build_router", "service_of", "FLAG"]
 
 FLAG = "SUTRA_VAULT_V1"
 _BUILD = threading.Lock()
@@ -53,17 +53,22 @@ async def vault_enabled(request: Request) -> None:
         raise AppError("not_found", f"the vault is off: set {FLAG}=1", {"kind": "not_found", "flag": FLAG})
 
 
-def _service(request: Request) -> VaultService:
-    state = request.app.state
+def service_of(app: FastAPI) -> VaultService:
+    """The one Vault service of the app, made the first time something asks for it."""
+    state = app.state
     found = getattr(state, "vault", None)
     if found is None:
         with _BUILD:
             found = getattr(state, "vault", None)
             if found is None:
-                services = services_of(request)
+                services = state.services
                 found = VaultService(services.db, services.settings.data_dir, projects_dir=default_projects_dir())
                 state.vault = found
     return found
+
+
+def _service(request: Request) -> VaultService:
+    return service_of(request.app)
 
 
 def _json(request: Request, data: object) -> RedactedJSONResponse:

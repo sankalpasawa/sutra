@@ -21640,9 +21640,21 @@ P326_EDITS = (      # D896: a file that a power cut ended inside of a letter is 
 """),
 )
 EDITS = EDITS + P326_EDITS      # D896: over every patch above
+
+P327_EDITS = (
+    Edit("P327", "j2_map.py", r"""from . import j2_artifacts as A
+""", r"""from . import call_totals      # P327
+from . import j2_artifacts as A
+"""),
+    Edit("P327", "j2_map.py", r"""    calls = (snap.get("call_log") if live else _jsonl(d, "calls.jsonl")) or []
+""", r"""    calls = (snap.get("call_log") if live else call_totals.rows(d)) or []      # P327: the small values only, read once per version of the file
+"""),
+)
+EDITS = EDITS + P327_EDITS      # over every patch above
 # END P326_EDITS
 
 PATCH_NOTES = {
+    "P327": "(no prompt changes) the Map of a saved run takes who made each AI call, its seconds and its tokens from `call_totals.rows` (a file of Sutra's own), which reads `calls.jsonl` once per version of the file and keeps those values only: the file of a large run is tens of megabytes and was parsed on every request for the Map and for the groups of files",
     "P326": "(D896; no prompt changes) a run's chat.jsonl, calls.jsonl, receipts.jsonl and workflow_artifacts.jsonl are read with `errors=\"replace\"`: a power cut can end the last line inside of a letter, and then neither that run nor the list of the team's runs could be read; the cut line is no JSON and is left out like any other half line",
     "P325": "(D896; amends P316; no prompt changes) when a workflow is cut into one workflow per result, `Session.split` keeps the names of its pieces in that workflow's change row (`pieces`, round 0 of realization.json), so the Map can draw the pieces inside one circle (`map_links.py`); a workflow kept whole, or whose cut was refused, has none",
     "P320": "(D890; prompt-changing per D249 in two places: BOARD_FMT's `to` names a workflow or atom id, one of the five functions, or the requester, and a finished workflow's answer prompt shows its own output files, `_board_files`) a builder's board question to a workflow not built yet is answered from its recorded plan (`plan`: purpose, completion_check, covers_text), never refused for that; an answer that is \"not mine\" or \"not recorded\" (or none) takes Identity's path (status routed to Identity, `board_asks`), and Identity's answer, or the Requester's when Identity asks them (`board_waiting`, by the pause's message id), is stored on the Q-n entry (`_board_settle`, `_board_requester_answered`); the same question to the same target, answered before (`j2_board.same_answered`, lower case and punctuation ignored), gets that answer with no call, the earlier entry naming the atom in `used_by`, and one question per atom still holds; a builder that answers blocked on its last attempt while its question was answered gets one more attempt, once (`board_extra_attempt`), before `_park`; a builder that answers blocked while every check of its work passes, and whose question was answered on that attempt, gets one turn to use the answer before it counts as built (`board_answer_turn`; once), and the blocked item notes it wrote while it waited do not stand; a finished workflow answers a question with the text of its own output files before it (`_board_files`: smallest first, J2_BOARD_FILES_BYTES in all, 16384 by default and 0 for none, secrets hidden as in what Audit reads and before the cut); board.json is written on every change of the board (`_save_board`; D841 kept it in memory only). The question's post and the answer's are marked (`board`: ask or answer), and `j2_studio.stream` reads the mark: the team's log says one sent a question and the other answered it (never the words themselves), where it called a builder's post a finished part and counted Audit's answer as an audit. Deferred to a later patch (the owner, 23 Dec 2026): the functions asking, a BOARD block in prompts, a function resume line and a question per attempt",

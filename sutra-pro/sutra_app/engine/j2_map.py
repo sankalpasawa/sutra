@@ -11,6 +11,7 @@ import json
 import os
 import re
 
+from . import call_totals      # P327
 from . import j2_artifacts as A
 from . import j2_realization as R
 from . import j2_types
@@ -496,7 +497,7 @@ def build(d, live=None):
     if not chat:
         nr.append("chat (messages from the Requester)")
     state, state_status = _state_line(d, live, atoms, waiting)
-    calls = (snap.get("call_log") if live else _jsonl(d, "calls.jsonl")) or []
+    calls = (snap.get("call_log") if live else call_totals.rows(d)) or []      # P327: the small values only, read once per version of the file
     if not calls and not live:
         nr.append("AI calls per function (calls.jsonl)")
     funcs = _functions(chat, calls, snap if live else None, waiting, nr)
