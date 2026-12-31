@@ -2,13 +2,14 @@
 import type { Finding, Overview, RunDiagnostic, StoppedBy } from '../api/diagnostics'
 import { adviceOf } from '../screens/reports/advice'
 import { againOf } from '../screens/reports/again'
-import { compareWords, linesOf, middleOf, pairsOf, sideOf } from '../screens/reports/compareRuns'
+import { compareWords, cutWords, linesOf, middleOf, pairsOf, sideOf } from '../screens/reports/compareRuns'
 import { noteOf, toldOf } from '../screens/reports/found'
 import { timeHead } from '../screens/reports/heads'
+import { agentKeyOf, jobsCount, jobsOf } from '../screens/reports/jobs'
 import { axisOf, idleBuilders, lanesOf, together, waitedFor } from '../screens/reports/lanes'
 import { holesOf, missingWords, recordOf } from '../screens/reports/recordRows'
 import { at, firstTry, partsOf, readRun, stepTimes, testsOf, timeOf } from '../screens/reports/runModel'
-import { clip, heldUpBy, minutes, took, whose, whySentBack } from '../screens/reports/words'
+import { clip, heldUpBy, minutes, openIssues, resultOf, took, whose, whySentBack } from '../screens/reports/words'
 import live from '../test/fixtures/live/reports.json'
 
 const NOW = live['/api/diagnostics/runs/tsk_00000000b002'] as unknown as RunDiagnostic
@@ -144,7 +145,7 @@ describe('work and money', () => {
 })
 
 /** What is different between the two, in the order of the page. */
-const LINES = ['Cost', 'Workflows', 'Passed at the first try', 'Calls', 'Tokens read and written', 'Tried again', 'Points still open']
+const LINES = ['Cost', 'Workflows', 'Passed at the first try', 'Calls', 'Tokens read and written', 'Tried again', 'Points still open', 'Problems still open']
 describe('what was found, told about this run', () => {
   const found = (rule: string, more: Partial<Finding> = {}): Finding => ({ ...NOW.findings[0]!, rule, impact: 'words of the engine', actual: '', workflow: 'Not identified', ...more })
   const told = (f: Finding, change: (d: RunDiagnostic) => void = () => undefined): string[] => toldOf(f, readRun(copy(change))).map((t) => `${t.mark}: ${t.title}. ${t.text}`)
@@ -194,10 +195,26 @@ describe('two runs', () => {
     // the difference of what the reader sees: 8.494 and 6.6655 are 1.8285 apart, and written as $8.49 and $6.67
     const [x, y] = [{ ...a, usd: 8.494 }, { ...b, usd: 6.6655 }]
     expect(compareWords(x, y)).toContain('It cost $1.82 more')
-    expect(linesOf(x, y).find((l) => l.name === 'Cost')).toMatchObject({ mine: '$8.49', other: '$6.67', diff: '$1.82 more' })
+    expect(linesOf(x, y).find((l) => l.name === 'Cost')).toMatchObject({ mine: '$8.49', other: '$6.67', diff: '$1.82 more, 27%' })
     const lines = linesOf(a, b)
     expect(lines.filter((l) => l.diff).map((l) => l.name)).toEqual(LINES)
     expect(linesOf({ ...a, tests: null }, b).map((l) => l.name)).not.toContain('Tests')
+  })
+
+  it('says better or worse of two runs of one project only, and never better of a run that did not finish because it did less', () => {
+    const [a, b] = [sideOf(readRun(NOW)), sideOf(readRun(BEFORE))]
+    const of = (x: typeof a, y: typeof a, judge = true): Record<string, string> => Object.fromEntries(linesOf(x, y, judge).map((l) => [l.name, l.verdict]))
+    expect(of(a, b)).toMatchObject({ Cost: 'worse', 'Tokens read and written': 'worse', 'Passed at the first try': 'worse', 'Problems still open': 'worse', Took: '', Workflows: '', Calls: '' })
+    expect(of(b, a)).toMatchObject({ Cost: 'better', 'Tokens read and written': 'better' })
+    expect(Object.values(of(a, b, false)).every((v) => v === '')).toBe(true)
+    // it was cut off: less money is no merit of it, and the other one is not worse for having gone to the end
+    expect(of({ ...b, finished: false }, a).Cost).toBe('')
+    expect(of(a, { ...b, finished: false }).Cost).toBe('')
+    expect(of({ ...a, finished: false }, b).Cost).toBe('worse')
+    expect(cutWords(a, b)).toBe('')
+    expect(cutWords({ ...a, finished: false }, b)).toMatch(/^This run did not finish, so/)
+    expect(cutWords(a, { ...b, finished: false })).toBe('The other run did not finish.')
+    expect(linesOf({ ...a, wall: 600 }, { ...b, wall: 1200 }).find((l) => l.name === 'Took')!.diff).toBe('10 min less, 50%')
   })
 
   it('finds the same workflow by its name', () => {
@@ -279,5 +296,72 @@ describe('words', () => {
     expect(whySentBack({ check: 'the total is right', evidence: 'it was 3.' })).toBe('The test “the total is right” did not pass: it was 3.')
     expect(whySentBack({ check: 'the total is right', evidence: 'it was 3 and …' })).toBe('The test “the total is right” did not pass: it was 3 and …')
     expect(whySentBack({ check: 'C-2', evidence: null })).toMatch(/did not pass\.$/)
+  })
+})
+
+describe('whether each agent did its job', () => {
+  const said = (change: (d: RunDiagnostic) => void = () => undefined): Record<string, string> => Object.fromEntries(jobsOf(readRun(copy(change))).map((r) => [r.name, `${r.mark}: ${r.did}`]))
+
+  it('says it from the record, and leads to the builder whose work it was', () => {
+    expect(said()).toEqual({
+      'Chief of Staff': 'done: It asked you 1 question, and a plan could be made.',
+      Planner: 'off: It planned 4 workflows. The check turned one down.',
+      'Budget Manager': 'done: $5.00 of $20 was used. More budget was given once.',
+      Orchestrator: 'bad: 3 of 4 workflows were begun.',
+      Builders: 'bad: 3 of 4 were built. 1 planned file was not made.',
+      Reviewer: 'done: It checked every point. 1 point is not right.',
+    })
+    const run = readRun(copy((d) => (d.workflows[1]!.status = 'failed')))
+    const rows = jobsOf(run)
+    expect(jobsCount(rows)).toBe('3 yes, 2 no, 1 not fully')
+    expect(agentKeyOf(rows.find((r) => r.name === 'Builders')!, run)).toBe('builder-2')
+    expect(rows.find((r) => r.name === 'Builders')!.did).toBe('2 of 4 were built. W2 did not pass its tests.')
+  })
+
+  it('shows no good mark for what a stopped run never came to, and blames nobody for your stop', () => {
+    const s = said((d) => {
+      Object.assign(d.run, { status: 'stopped', stopped_by: 'you' })
+      Object.assign(d, { checks: [], done_when: [], missing_artifacts: [] })
+      d.model_calls = d.model_calls.filter((c) => c.fn !== 'audit')
+    })
+    expect(s.Orchestrator).toBe('off: 3 of 4 workflows were begun. You stopped the run before the rest.')
+    expect(s.Builders).toBe('off: 3 of 4 were built.')
+    expect(s.Reviewer).toBe('next: You stopped the run before the last check.')
+  })
+
+  it('puts a run that broke off before its plan on the one who had it, and the money on no one when nobody wrote it down', () => {
+    const early = (who: string[]) => (d: RunDiagnostic): void => {
+      Object.assign(d.run, { status: 'crashed', stopped_by: 'fault' })
+      Object.assign(d, { workflows: [], checks: [], done_when: [], missing_artifacts: [] })
+      d.plan.suggested = []
+      d.model_calls = d.model_calls.filter((c) => who.includes(c.fn!))
+    }
+    expect(said(early(['identity']))).toMatchObject({ 'Chief of Staff': 'bad: The run broke off before there was a plan.', Planner: 'next: The run ended before its turn.', Builders: 'next: No workflow was begun.' })
+    expect(said(early(['identity', 'adaptation']))).toMatchObject({ 'Chief of Staff': 'off: The run broke off before there was a plan.', Planner: 'bad: The run broke off before there was a plan.' })
+    expect(said((d) => (d.budget.usd_limit = null))['Budget Manager']).toBe('null: Not recorded')
+    expect(said((d) => (d.run.stopped_by = 'budget'))['Budget Manager']).toBe('bad: The budget of $20 was used up before the end.')
+    expect(said((d) => Object.assign(d, { checks: [] })).Reviewer).toBe('bad: The run finished without a last check.')
+  })
+
+  it('gives the Budget Manager no good mark for a run that cost more than its limit, and none at all without a record of the cost', () => {
+    expect(said((d) => (d.budget.usd_limit = 4))['Budget Manager']).toBe('bad: $5.00 of $4 was used. More budget was given once.')
+    expect(said((d) => (d.totals.usd = null))['Budget Manager']).toBe('null: Not recorded')
+  })
+
+  it('says nothing of a run that still goes on', () => {
+    expect(jobsOf(readRun(copy((d) => (d.run.status = 'running'))))).toEqual([])
+  })
+})
+
+describe('the result of a run in the list', () => {
+  const card = LIST.projects[0]!.runs[0]!
+  it('reads the sentences of the server, and says when there was no check', () => {
+    expect(resultOf({ ...card, points: ['Stopped before it finished.', '27 of 30 pieces of work done (1 failed, 2 not finished).', 'Final review: 15 of 35 checks passed.'] })).toBe('27 of 30 workflows were built. The last check passed 15 of 35 points.')
+    expect(resultOf({ ...card, points: ['1 of 1 pieces of work done.', 'Final review: every check passed.'] })).toBe('The one workflow was built. The last check passed every point.')
+    expect(resultOf({ ...card, points: ['Stopped before it finished.'] })).toBe('No workflow was built. There was no last check.')
+  })
+  it('names the open problems that matter, the most important first', () => {
+    const i = card.issues[0]!
+    expect(openIssues({ ...card, issues: [{ ...i, rule: 'a', severity: 'medium' }, { ...i, rule: 'b', severity: 'high' }, { ...i, rule: 'c', severity: 'low' }, { ...i, rule: 'd', status: 'Resolved' }] }).map((x) => x.rule)).toEqual(['b', 'a'])
   })
 })

@@ -1,4 +1,4 @@
-import type { Finding, ModelCall, PointState, RunCard, RunDiagnostic, StoppedBy } from '../../api/diagnostics'
+import type { Finding, ModelCall, PointState, RunCard, RunDiagnostic, RunIssue, Severity, StoppedBy } from '../../api/diagnostics'
 import type { State } from '../../components/ui/Mark'
 import { JOB, isJob } from '../../lib/faces'
 import type { FaceKind } from '../../lib/faces'
@@ -104,7 +104,21 @@ export const RULE: Record<string, { one: string; all: string }> = {
   planned_work_not_run: { one: 'Some planned work was never done', all: 'Some planned work was never done' },
   run_stopped: { one: 'It was stopped', all: 'The run was stopped' },
 }
+/** Who runs a model, by what the record calls it. */
+export const providerName = (key: string): string => (key === 'claude' ? 'Claude' : key === 'codex' ? 'Codex' : key)
 export const findingTitle = (f: Pick<Finding, 'rule' | 'title'>): string => RULE[f.rule]?.one ?? f.title
+/** How much a problem matters. */
+export const WEIGHT: Record<Severity, string> = { high: 'Important', medium: 'Worth checking', low: 'Small', info: 'For information' }
+export const isOpen = (f: Pick<RunIssue, 'status'>): boolean => f.status === 'Needs attention'
+/** The problems of a run that are still open and that matter, the most important first. */
+export const openIssues = (r: RunCard): RunIssue[] => r.issues.filter((i) => isOpen(i) && (i.severity === 'high' || i.severity === 'medium')).sort((a, b) => Number(b.severity === 'high') - Number(a.severity === 'high'))
+/** What became of the work and what the last check said, from the sentences that the server writes for the list. */
+export function resultOf(r: RunCard): string {
+  const work = r.points.map((p) => /^(\d+) of (\d+) pieces of work done/.exec(p)).find(Boolean)
+  const review = r.points.map((p) => /^Final review: (?:every check passed|(\d+) of (\d+) checks passed)/.exec(p)).find(Boolean)
+  const built = work ? (work[2] === '1' ? `The one workflow was ${work[1] === '1' ? '' : 'not '}built.` : `${work[1]} of ${work[2]} workflows were built.`) : 'No workflow was built.'
+  return `${built} ${review ? (review[2] ? `The last check passed ${review[1]} of ${review[2]} points.` : 'The last check passed every point.') : 'There was no last check.'}`
+}
 /** How a point of the last check stands, in one of four words. */
 export const POINT: Record<PointState, { mark: State; word: string }> = {
   wrong: { mark: 'bad', word: 'not right' },

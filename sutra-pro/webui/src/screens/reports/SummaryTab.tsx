@@ -2,20 +2,21 @@ import { useState } from 'react'
 import type { ReactElement } from 'react'
 import type { Finding } from '../../api/diagnostics'
 import { ClampText } from '../../components/ui/ClampText'
-import { Disclosure } from '../../components/ui/Disclosure'
-import { Wf } from '../../components/ui/lists'
-import { Mark } from '../../components/ui/Mark'
+import { Markdown } from '../../components/chat/markdown'
+import { Row, Table, Wf } from '../../components/ui/lists'
+import { Mark, Status } from '../../components/ui/Mark'
 import type { State } from '../../components/ui/Mark'
-import { money, moneyLimit } from '../../lib/money'
+import { money, moneyCell, moneyLimit } from '../../lib/money'
 import { clock } from '../../lib/when'
 import { capital, several } from '../../lib/words'
 import { Part } from '../../components/ui/settings'
 import { adviceOf } from './advice'
+import type { Advice, Proof } from './advice'
 import { noteOf, toldOf } from './found'
-import { Item } from './pieces'
+import { Bars, Fold, Item, percent } from './pieces'
 import { firstTry, pointsOf, stateOf, stepTimes, testsOf, timeOf } from './runModel'
 import type { Run, StepKey } from './runModel'
-import { inWords, isLive, minutes, tag, took, whySentBack } from './words'
+import { findingTitle, FOUND, inWords, isLive, minutes, tag, took, WEIGHT, whySentBack } from './words'
 import type { Open } from './panels'
 
 /** The five steps of the run page, how each ended and how long it took. */
@@ -68,7 +69,7 @@ function Figures({ run }: { run: Run }): ReactElement {
   const done = r.status === 'done' || r.status === 'done_with_open_items'
   const figures: Array<[string, string] | false> = [
     run.wall !== null && [minutes(run.wall), done ? 'from your words to the result' : isLive(r.status) ? 'so far' : 'until it ended'],
-    totals.usd !== null && [money(totals.usd), [budget.usd_limit !== null && `of ${moneyLimit(budget.usd_limit)}`, totals.set_aside_usd ? `${money(totals.set_aside_usd)} of it set aside for calls that were cut off` : 'at API prices'].filter(Boolean).join(', ')],
+    totals.usd !== null && [money(totals.usd), [budget.usd_limit !== null && `${percent(totals.usd, budget.usd_limit)} of ${moneyLimit(budget.usd_limit)}`, totals.set_aside_usd ? `${money(totals.set_aside_usd)} of it set aside for calls that were cut off` : 'at API prices'].filter(Boolean).join(', ')],
     practice + real >= 60 && [minutes(practice + real), real ? 'the program’s own runs' : 'practice run with your real data'],
     first !== null && [`${first.passed} of ${first.of}`, 'workflows passed at the first try'],
     tests !== null && [`${tests.passed} of ${tests.ran}`, 'tests passed at the end'],
@@ -135,7 +136,48 @@ function saidOf(run: Run): Said[] {
   return out
 }
 
-export function SummaryTab({ run, onOpen, recipe }: { run: Run; onOpen: (o: Open) => void; recipe?: ReactElement }): ReactElement {
+/** The money that went into what the tips are about, where the record names it for more than one of them. */
+function TipMoney({ advice }: { advice: Advice[] }): ReactElement | null {
+  const rows = advice.filter((a) => (a.usd ?? 0) > 0).sort((a, b) => b.usd! - a.usd!)
+  if (rows.length < 2) return null
+  return (
+    <Part title="The money behind these tips" sub="One call can count for more than one tip.">
+      <Bars wide label="The money behind each tip" rows={rows.map((a) => ({ key: a.key, name: a.title, value: a.usd!, text: moneyCell(a.usd!), title: `${a.title}: ${money(a.usd!)}` }))} />
+    </Part>
+  )
+}
+
+const PROBLEMS = [{ name: 'Problem', width: 'minmax(0,1fr)' }, { name: 'How serious', width: '116px' }, { name: 'How it stands', width: '172px' }, { name: 'Found by the rule', width: '172px' }]
+const RANK: Record<Finding['severity'], number> = { high: 0, medium: 1, low: 2, info: 3 }
+/** Everything that the record found, with how serious it is, how it stands and the rule that found it. */
+function Problems({ run, onOpen }: { run: Run; onOpen: (o: Open) => void }): ReactElement | null {
+  const { findings, finding_counts: n } = run.d
+  if (findings.length === 0) return null
+  const rows = [...findings].sort((a, b) => Number(b.kind === 'confirmed') - Number(a.kind === 'confirmed') || RANK[a.severity] - RANK[b.severity])
+  const counted = [n.confirmed && `${n.confirmed} open`, n.recovered && `${n.recovered} put right`, n.unknown && `${n.unknown} that the record cannot tell`].filter(Boolean).join(', ')
+  return (
+    <Fold title="Every problem that was found" meta={counted || undefined}>
+      <div className="st-table rr-problems">
+        <Table label="Every problem that was found" cols={PROBLEMS}>
+          {rows.map((f, i) => (
+            <Row
+              key={`${f.fingerprint}${i}`}
+              onOpen={() => onOpen({ kind: 'finding', finding: f })}
+              cells={[
+                <span key="n" className="k-wrap">{findingTitle(f)}</span>,
+                <span key="s" className="k-t13 k-f2">{WEIGHT[f.severity]}</span>,
+                <Status key="h" state={FOUND[f.status].mark} size={15} className="k-t13">{capital(FOUND[f.status].word)}</Status>,
+                <span key="r" className="k-t13 k-m k-wrap">{f.rule.replaceAll('_', ' ')}</span>,
+              ]}
+            />
+          ))}
+        </Table>
+      </div>
+    </Fold>
+  )
+}
+
+export function SummaryTab({ run, onOpen, onProof, recipe }: { run: Run; onOpen: (o: Open) => void; onProof: (p: Proof) => void; recipe?: ReactElement }): ReactElement {
   const [all, setAll] = useState(false)
   const said = saidOf(run)
   const advice = adviceOf(run)
@@ -172,7 +214,7 @@ export function SummaryTab({ run, onOpen, recipe }: { run: Run; onOpen: (o: Open
             <Part title="For the next time">
               <ul className="rr-items">
                 {advice.map((a) => (
-                  <Item key={a.key} mark="next" title={a.title} to={a.to} go={a.go}>
+                  <Item key={a.key} mark="next" title={a.title} to={a.to} go={a.go} proof={a.proof && { say: a.proof.say, onPick: () => onProof(a.proof!) }}>
                     {a.why}
                   </Item>
                 ))}
@@ -180,13 +222,19 @@ export function SummaryTab({ run, onOpen, recipe }: { run: Run; onOpen: (o: Open
               </ul>
             </Part>
           )}
+          <TipMoney advice={advice} />
         </div>
       </div>
-      {run.d.run.request && (
-        <Disclosure title="What you asked for" className="rr-fold">
-          <p className="k-t14 k-f2 rr-pre">{run.d.run.request}</p>
-        </Disclosure>
-      )}
+      <div className="rr-folds">
+        <Problems run={run} onOpen={onOpen} />
+        {run.d.run.request && (
+          <Fold title="What you asked for">
+            <div className="k-t14 k-f2 rr-asked">
+              <Markdown text={run.d.run.request} />
+            </div>
+          </Fold>
+        )}
+      </div>
     </>
   )
 }

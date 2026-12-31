@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { fetchOverview, fetchRunDiagnostic } from '../../api/diagnostics'
 import type { RunDiagnostic } from '../../api/diagnostics'
 import { saveFile } from '../../lib/saveFile'
@@ -19,10 +19,11 @@ import { date, day } from '../../lib/when'
 import { several } from '../../lib/words'
 import { Ready } from '../../components/ui/settings'
 import { draftOfRun } from '../recipes/fromRun'
+import type { Proof } from './advice'
 import { begin, namedRun, runsOf } from './again'
 import { agentCount, AgentsTab } from './AgentsTab'
 import { CompareTab, choices, MIDDLE } from './CompareTab'
-import { compareWords, middleOf, sideOf } from './compareRuns'
+import { compareWords, cutWords, middleOf, sideOf } from './compareRuns'
 import { agentsHead, recordHead, summaryHead, timeHead, workHead } from './heads'
 import type { Head } from './heads'
 import { ReportPanel } from './panels'
@@ -63,10 +64,13 @@ function WentOn({ from }: { from: RunDiagnostic['run']['goes_on_from'] }): React
 /** The report of one run, in six views. `beside` is the run it is compared with. */
 export function ReportPage({ task, tab, beside }: { task: string; tab: ReportTab; beside: string | null }): ReactElement {
   const navigate = useNavigate()
+  /** What a tip leads to: it stands open in the view. */
+  const show = (useLocation().state as { show?: Proof['show'] } | null)?.show
   const { state, reload } = useLiveData(() => fetchRunDiagnostic(task), task)
   const overview = useLiveData(() => fetchOverview())
   const [open, setOpen] = useState<Open | null>(null)
   const [note, setNote] = useState('')
+  const [oldest, setOldest] = useState(false)
   const run = useMemo(() => (state.status === 'ready' ? readRun(state.data) : null), [state])
   const rows = useMemo(() => (run && tab === 'record' ? recordOf(run) : []), [run, tab])
   const cards = useMemo(() => (overview.state.status === 'ready' ? runsOf(overview.state.data) : []), [overview.state])
@@ -80,6 +84,11 @@ export function ReportPage({ task, tab, beside }: { task: string; tab: ReportTab
   const go = (to: { tab?: ReportTab; beside?: string }): void => {
     setOpen(null)
     navigate(reportRoute(task, to.tab ?? tab, to.beside), { replace: to.beside !== undefined })
+  }
+
+  const prove = (p: Proof): void => {
+    setOpen(null)
+    navigate(reportRoute(task, p.tab), { state: { show: p.show } })
   }
 
   if (!run)
@@ -117,9 +126,9 @@ export function ReportPage({ task, tab, beside }: { task: string; tab: ReportTab
     const card = cards.find((c) => c.task_id === other)
     if (b === null) return cards.length > 1 ? { h1: compareWords(sideOf(run), middleOf(cards)), sub: 'Set beside the middle of all your runs.' } : { h1: 'There is nothing to compare yet.' }
     const elsewhere = b.d.run.team_id !== d.run.team_id
-    return { h1: compareWords(sideOf(run), sideOf(b)), sub: `Set beside “${runName(b.d.run.title, b.d.run.request)}”, ${(card && names.get(card.task_id)?.when) ?? day(b.from)}.${elsewhere ? ` That was asked of another project, ${b.d.run.team}: the numbers may differ because the work does.` : ''}` }
+    return { h1: compareWords(sideOf(run), sideOf(b)), sub: `Set beside “${runName(b.d.run.title, b.d.run.request)}”, ${(card && names.get(card.task_id)?.when) ?? day(b.from)}.${elsewhere ? ` That was asked of another project, ${b.d.run.team}: the numbers may differ because the work does.` : cutWords(sideOf(run), sideOf(b)) ? ` ${cutWords(sideOf(run), sideOf(b))}` : ''}` }
   }
-  const head: Head = tab === 'work' ? workHead(run) : tab === 'time' ? timeHead(run) : tab === 'agents' ? agentsHead(run, agentCount(run)) : tab === 'compare' ? compareHead() : tab === 'record' ? recordHead(run, rows.length) : summaryHead(run)
+  const head: Head = tab === 'work' ? workHead(run) : tab === 'time' ? timeHead(run) : tab === 'agents' ? agentsHead(run, agentCount(run)) : tab === 'compare' ? compareHead() : tab === 'record' ? recordHead(run, rows.length, oldest) : summaryHead(run)
   const finished = d.run.status === 'done' || d.run.status === 'done_with_open_items'
   const recipe = async (): Promise<void> => {
     try {
@@ -148,7 +157,12 @@ export function ReportPage({ task, tab, beside }: { task: string; tab: ReportTab
         tabs={<Tabs label="The report" items={TABS} on={tab} onPick={(key) => go({ tab: key })} />}
         actions={<Menu label="More for this report" items={items} trigger={(p) => <IconButton icon="more" label="Another run, save, what was said" {...p} />} />}
         h1={head.h1}
-        sub={head.sub}
+        sub={
+          <>
+            {head.sub}
+            {d.run.run_id && <span className="rr-block k-t13">{`Run number ${d.run.run_id.replace(/^j2/, 'J2')}`}</span>}
+          </>
+        }
         meta={d.run.team_gone ? <span className="k-t13 k-m">Its project is gone</span> : <LinkButton to={teamRoute(d.run.team_id, { run: d.run.run_id ?? undefined })}>Open the run</LinkButton>}
         right={open && <ReportPanel open={open} run={run} onClose={close} onCall={onCall} />}
       >
@@ -158,6 +172,7 @@ export function ReportPage({ task, tab, beside }: { task: string; tab: ReportTab
             <SummaryTab
               run={run}
               onOpen={setOpen}
+              onProof={prove}
               recipe={
                 finished ? (
                   <Item key="recipe" mark="next" title={<button type="button" className="k-lk" onClick={() => void recipe()}>Make it a recipe</button>}>
@@ -167,11 +182,11 @@ export function ReportPage({ task, tab, beside }: { task: string; tab: ReportTab
               }
             />
           )}
-          {tab === 'work' && <WorkTab run={run} on={open?.kind === 'flow' ? open.id : undefined} onOpen={setOpen} />}
-          {tab === 'time' && <TimeTab run={run} />}
-          {tab === 'agents' && <AgentsTab run={run} on={open?.kind === 'agent' ? open.key : undefined} onOpen={setOpen} />}
+          {tab === 'work' && <WorkTab run={run} show={show} on={open?.kind === 'flow' ? open.id : undefined} onOpen={setOpen} />}
+          {tab === 'time' && <TimeTab run={run} show={show} />}
+          {tab === 'agents' && <AgentsTab run={run} show={show} on={open?.kind === 'agent' ? open.key : undefined} onOpen={setOpen} />}
           {tab === 'compare' && <CompareTab run={run} cards={cards} other={other} theirs={ready ? theirs.state : { status: 'loading' }} onPick={(id) => go({ beside: id })} />}
-          {tab === 'record' && <RecordTab run={run} rows={rows} on={open?.kind === 'row' ? open.row.no : undefined} onOpen={setOpen} onSave={() => save(d)} />}
+          {tab === 'record' && <RecordTab run={run} rows={rows} oldest={oldest} onOldest={setOldest} first={show === 'faults' ? 'faults' : 'all'} on={open?.kind === 'row' ? open.row.no : undefined} onOpen={setOpen} onSave={() => save(d)} />}
         </div>
       </Page>
       <Note text={note} onClose={() => setNote('')} />

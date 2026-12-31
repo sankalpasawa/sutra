@@ -6871,3 +6871,13 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Not proven: a run at work, a send and a project of several teams with real models in the new pages; those need paid calls, which were not made.
 - Going back to an older version: it starts, reads and answers on the data of this one, and the monthly limit is kept. It refuses two things, each with a sentence: to copy a recipe that was saved here, and to put back a safe copy that was made here (`docs/OPERATIONS.md`).
 - Diagram: band EXPERIENCE; label "The final design: a run is circles in a circle (D896)".
+- Amended by D897 (2026-12-31): the run reports say again whether each agent did its job and which of two runs was better, with the other parts of the earlier dashboard.
+
+## D897 — The run reports say again whether each agent did its job, and which of two runs was better (amends D896)
+- Decision: what the earlier dashboard showed of a run and D896 left out is back, in the parts and the words of D896. The list begins with two numbers, "finished in full" and "need a look", and each shows exactly its runs. The page Agents says of each of the five and of the builders what it should do and what it did. Compare says "better" or "worse", with the difference in percent.
+- What is judged comes from the record alone (`screens/reports/jobs.ts`). A run that ended early shows no good mark for work it never came to; what it never came to is "not reached" and is not counted; a value that is not in the record is "Not recorded". A run that broke off before its plan is put on the one who had the request then.
+- "Better" is said of two runs of one project only, never against the middle of all runs, and never of a run that did not finish: it took less because it did less.
+- Also back: each tip leads to what it was read from, with the money behind the tips; every problem with how serious it is and its rule; planned beside used models; exact tokens and a time line for each workflow; each agent's share of tokens and cost, its steps, turns and first and last call; the last check with how serious a point is and how sure the Reviewer was; the way of each file; the record from its beginning; the run number.
+- No change of the server: every value was in the answers of `GET /api/diagnostics/*` already.
+- Tests: `webui/src/__tests__/reports-model.test.ts`, `reports.test.tsx`; `engine-words.test.ts` holds the sentences of `run_points` that the list reads.
+- Diagram: band EXPERIENCE; label "Run reports: did each agent do its job, and which run was better (D897)".

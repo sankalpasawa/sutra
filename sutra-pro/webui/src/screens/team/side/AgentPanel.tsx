@@ -8,7 +8,6 @@ import type { LogMark, LogRow } from '../../../api/agentStory'
 import { fetchTeamAgents } from '../../../api/chat'
 import { fetchCalls } from '../../../api/rawchat'
 import type { TeamAgent } from '../../../api/chat'
-import type { AgentKey } from '../../../api/types'
 import { AgentSession } from '../../../components/session/AgentSession'
 import { Button, IconButton, LinkButton } from '../../../components/ui/Button'
 import { ClampText } from '../../../components/ui/ClampText'
@@ -18,7 +17,7 @@ import { SidePanel } from '../../../components/ui/Page'
 import { KeyValue, Wf } from '../../../components/ui/lists'
 import { addressed, plainMessage, receiver } from '../../../lib/addressed'
 import type { FlowNames } from '../../../lib/addressed'
-import { faceOf, isJob } from '../../../lib/faces'
+import { DOES, faceOf, isJob } from '../../../lib/faces'
 import { rawRoute } from '../../../lib/routes'
 import { money } from '../../../lib/money'
 import { clock, lasting, runWhen } from '../../../lib/when'
@@ -35,14 +34,6 @@ import { capital, several } from '../../../lib/words'
 
 const built = (n: NestNode | undefined): boolean => n !== undefined && (n.state === 'done' || awaits(n))
 
-/** What each function is there for. */
-const DOES: Readonly<Record<AgentKey, string>> = {
-  identity: 'Makes sure that your request is clear, and speaks for the team',
-  adaptation: 'Splits the work into workflows, and splits them again when that is better',
-  priority: 'Keeps the work within the money you gave',
-  coordination: 'Says who does what, and when',
-  audit: 'Checks what was built against what you asked for',
-}
 const SIGN: Readonly<Record<LogMark, IconName>> = { check: 'check', question: 'msg', cross: 'alert', retry: 'redo', dot: 'note' }
 
 /** Whom an address means: a function, a workflow's builder, or one of the names that older links have. */

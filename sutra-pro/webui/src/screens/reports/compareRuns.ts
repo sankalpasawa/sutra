@@ -3,7 +3,7 @@ import { firstTry, openItems, partsOf, testsOf, total } from './runModel'
 import type { Run } from './runModel'
 import { money, tokens } from '../../lib/money'
 import { several } from '../../lib/words'
-import { minutes, took } from './words'
+import { isOpen, minutes, took } from './words'
 
 /** What two runs are set beside each other by. A number the record does not hold is null. */
 export interface Side {
@@ -20,6 +20,10 @@ export interface Side {
   cut: number | null
   again: number | null
   open: number | null
+  /** What the record found and nobody put right. */
+  problems: number | null
+  /** It came to its end. A run that was cut off took and cost less because it did less. */
+  finished: boolean
 }
 export function sideOf(run: Run): Side {
   const tests = testsOf(run)
@@ -37,6 +41,8 @@ export function sideOf(run: Run): Side {
     cut: run.d.totals.calls_incomplete,
     again: total(run.flows.map((w) => (w.tries ? w.tries - 1 : null))),
     open: run.d.done_when.some((p) => p.pass !== null) ? openItems(run.d) : null,
+    problems: run.d.findings.filter(isOpen).length,
+    finished: run.d.run.status === 'done' || run.d.run.status === 'done_with_open_items',
   }
 }
 
@@ -63,6 +69,8 @@ export function middleOf(cards: readonly RunCard[]): Side {
     cut: null,
     again: null,
     open: null,
+    problems: null,
+    finished: true,
   }
 }
 
@@ -72,37 +80,51 @@ export interface Line {
   other: string
   /** What is different; empty when it is the same. */
   diff: string
+  /** How the open run stands beside the other one; empty where neither is better, or where it can not be said. */
+  verdict: 'better' | 'worse' | ''
 }
 /** An amount as the page writes it: a difference is taken from what the reader sees, else $8.49 and $6.67 are $1.83 apart. */
 const cents = (n: number | null): number | null => (n === null ? null : Math.round(n * 100) / 100)
 const more = (d: number): string => (d > 0 ? 'more' : 'less')
 const near = (d: number, a: number): boolean => Math.abs(d) < Math.max(0.5, a * 0.01)
-/** Every line that both runs have a number for: what is different first, what is the same last. */
-export function linesOf(a: Side, b: Side): Line[] {
+/** ", 51%": how much of the other run's amount that is. */
+const share = (d: number, of: number): string => (of > 0 && Math.round(Math.abs(100 * d) / of) >= 1 ? `, ${Math.round(Math.abs(100 * d) / of)}%` : '')
+/** Every line that both runs have a number for: what is different first, what is the same last. `judge` is for two runs of one project: only then
+ *  does a difference say that one is better. */
+export function linesOf(a: Side, b: Side, judge = false): Line[] {
   const out: Line[] = []
-  const put = (name: string, x: number | null, y: number | null, say: (n: number) => string, diff: (d: number) => string, same: (d: number) => boolean = (d) => d === 0): void => {
-    if (x !== null && y !== null) out.push({ name, mine: say(x), other: say(y), diff: same(x - y) ? '' : diff(x - y) })
+  /** Less is better, but not of a run that never came to its end: it took less because it did less. */
+  const less = (d: number): Line['verdict'] => (!judge || d === 0 || !(d < 0 ? a : b).finished ? '' : d < 0 ? 'better' : 'worse')
+  const put = (name: string, x: number | null, y: number | null, say: (n: number) => string, diff: (d: number) => string, same: (d: number) => boolean = (d) => d === 0, verdict = less): void => {
+    if (x !== null && y !== null) out.push({ name, mine: say(x), other: say(y), diff: same(x - y) ? '' : diff(x - y), verdict: same(x - y) ? '' : verdict(x - y) })
   }
+  const none = (): '' => ''
+  const zero = (d: number): boolean => d === 0
   const by = (d: number): string => `${Math.abs(d).toLocaleString('en-US')} ${d > 0 ? 'more' : 'fewer'}`
   const plain = (n: number): string => n.toLocaleString('en-US')
-  put('Took', a.wall, b.wall, minutes, (d) => `${took(Math.abs(d))} ${more(d)}`, (d) => near(d, a.wall ?? 0))
-  put('Cost', cents(a.usd), cents(b.usd), money, (d) => `${money(Math.abs(d))} ${more(d)}`, (d) => Math.abs(d) < 0.005)
-  put('Workflows', a.workflows, b.workflows, plain, by)
+  put('Took', a.wall, b.wall, minutes, (d) => `${took(Math.abs(d))} ${more(d)}${share(d, b.wall!)}`, (d) => near(d, a.wall ?? 0))
+  put('Cost', cents(a.usd), cents(b.usd), money, (d) => `${money(Math.abs(d))} ${more(d)}${share(d, b.usd!)}`, (d) => Math.abs(d) < 0.005)
+  put('Workflows', a.workflows, b.workflows, plain, by, zero, none)
   if (a.first && b.first) {
     const again = a.first.of - a.first.passed - (b.first.of - b.first.passed)
-    out.push({ name: 'Passed at the first try', mine: `${a.first.passed} of ${a.first.of}`, other: `${b.first.passed} of ${b.first.of}`, diff: again === 0 ? '' : `${several(Math.abs(again), 'repair')} ${again > 0 ? 'more' : 'fewer'}` })
+    out.push({ name: 'Passed at the first try', mine: `${a.first.passed} of ${a.first.of}`, other: `${b.first.passed} of ${b.first.of}`, diff: again === 0 ? '' : `${several(Math.abs(again), 'repair')} ${again > 0 ? 'more' : 'fewer'}`, verdict: less(again) })
   }
-  put('Tests', a.tests, b.tests, plain, by)
+  put('Tests', a.tests, b.tests, plain, by, zero, none)
   put('Failed tests at the end', a.failed, b.failed, plain, by)
-  put('Calls', a.calls, b.calls, plain, by)
+  put('Calls', a.calls, b.calls, plain, by, zero, none)
   put('Calls that did not finish', a.cut, b.cut, plain, by)
-  put('Tokens read and written', a.tokens, b.tokens, tokens, (d) => `${tokens(Math.abs(d))} ${more(d)}`, (d) => Math.abs(d) < 500)
+  put('Tokens read and written', a.tokens, b.tokens, tokens, (d) => `${tokens(Math.abs(d))} ${more(d)}${share(d, b.tokens!)}`, (d) => Math.abs(d) < 500)
   put('Tried again', a.again, b.again, plain, by)
   put('Points still open', a.open, b.open, plain, by)
+  put('Problems still open', a.problems, b.problems, plain, by)
   put('Waited for you', a.waited, b.waited, (n) => (n < 1 ? 'not at all' : minutes(n)), (d) => `${took(Math.abs(d))} ${more(d)}`, (d) => Math.abs(d) < 1)
-  put('Questions to you', a.questions, b.questions, plain, by)
+  put('Questions to you', a.questions, b.questions, plain, by, zero, none)
   return [...out.filter((l) => l.diff), ...out.filter((l) => !l.diff)]
 }
+
+/** Which of the two did not come to its end, said under the title. */
+export const cutWords = (a: Side, b: Side): string =>
+  a.finished ? (b.finished ? '' : 'The other run did not finish.') : `${b.finished ? 'This run did not finish' : 'Neither run finished'}, so taking or costing less does not count as better.`
 
 /** The first sentence of the comparison. */
 export function compareWords(a: Side, b: Side): string {

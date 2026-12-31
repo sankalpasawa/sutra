@@ -1,6 +1,5 @@
 import type { ReactElement } from 'react'
-import type { PointState, RunDiagnostic, WorkflowRow } from '../../api/diagnostics'
-import { Disclosure } from '../../components/ui/Disclosure'
+import type { CheckRow, PointState, RunDiagnostic, WorkflowRow } from '../../api/diagnostics'
 import { KeyValue, Row, Table, Wf } from '../../components/ui/lists'
 import { Mark } from '../../components/ui/Mark'
 import type { State } from '../../components/ui/Mark'
@@ -8,7 +7,9 @@ import { money, moneyCell } from '../../lib/money'
 import { capital, listed, several } from '../../lib/words'
 import { Part } from '../../components/ui/settings'
 import type { Open } from './panels'
-import { Item } from './pieces'
+import { modelName } from '../../lib/modelNames'
+import type { Proof } from './advice'
+import { Fold, Item } from './pieces'
 import { stateOf, total } from './runModel'
 import type { Run } from './runModel'
 import { clip, fileName, isLive, minutes, POINT, tag, took, whoIs, whySentBack } from './words'
@@ -33,14 +34,21 @@ export function flowMark(w: WorkflowRow, status: string): { mark: State; word: s
   return { mark: 'next', word: 'never begun' }
 }
 
+/** Why a workflow that was thought of is not among those of the run. */
+const LEFT: Record<string, string> = {
+  not_started: 'It was in the plan and never begun.',
+  left_out: 'The check of the plan turned it down, so it was left out.',
+  not_proposed: 'The Planner thought of it first, and did not put it forward for the plan.',
+  not_registered: 'It was thought of, and no workflow of that name was ever made.',
+}
 function Left({ d }: { d: RunDiagnostic }): ReactElement {
-  const out = d.plan.suggested.filter((s) => ['left_out', 'not_started', 'not_proposed', 'not_registered'].includes(s.outcome))
+  const out = d.plan.suggested.filter((s) => LEFT[s.outcome] !== undefined)
   return (
     <Part title="What was planned, and left out">
       <ul className="rr-items">
         {out.map((s, i) => (
           <Item key={i} mark="off" title={s.workflow_id ? <Wf tag={tag(s.workflow_id)} name={s.name} /> : s.name}>
-            {s.outcome === 'not_started' ? 'It was in the plan and never begun.' : 'The Planner thought of it and left it out of the plan.'}
+            {LEFT[s.outcome]}
             {s.goal && ` ${s.goal}`}
           </Item>
         ))}
@@ -59,11 +67,15 @@ function Left({ d }: { d: RunDiagnostic }): ReactElement {
   )
 }
 
+/** The way of a file, from what the record holds of it. */
+const WAY: Record<string, string> = { Expected: 'planned', Created: 'made', Delivered: 'delivered' }
 const FEW = 6
 const names = (all: string[]): string => (all.length > FEW ? `${all.slice(0, FEW).join(', ')} and ${all.length - FEW} more` : all.join(', '))
 function Files({ d }: { d: RunDiagnostic }): ReactElement {
   const results = d.artifacts.filter((a) => a.deliverable)
   const made = d.artifacts.length
+  const wrong = d.checks.filter((c) => stateOf(c) === 'wrong').map((c) => `${c.check} ${c.note ?? ''}`.toLowerCase())
+  const named = (file: string | null): boolean => file !== null && wrong.some((text) => text.includes(file.toLowerCase()))
   return (
     <Part title="Files">
       <ul className="rr-items">
@@ -78,22 +90,31 @@ function Files({ d }: { d: RunDiagnostic }): ReactElement {
           d.workflows.length > 0 && <Item mark="done" title="Nothing is missing" />
         )}
       </ul>
-      {made > 1 && (
-        <Disclosure title={`All ${made} files`} className="rr-fold">
+      {made > 0 && (
+        <Fold title={made === 1 ? 'The file and its way' : `All ${made} files`}>
           <ul className="rr-files">
             {d.artifacts.map((a) => (
               <li key={`${a.name}${a.workflows.join()}`}>
-                <span className="k-wrap">{fileName(a)}</span>
-                <span className="k-t13 k-m">{[a.workflows.map(tag).join(', '), a.deliverable ? 'a result' : ''].filter(Boolean).join(', ')}</span>
+                <span className="k-wrap">
+                  {fileName(a)}
+                  {named(a.file) && <span className="k-t13 k-bad rr-block">Named in a failing check</span>}
+                </span>
+                <span className="k-t13 k-m">{[a.workflows.map(tag).join(', '), a.deliverable ? 'a result' : '', a.lifecycle.map((x) => WAY[x] ?? x.toLowerCase()).join(', then ')].filter(Boolean).join('; ')}</span>
               </li>
             ))}
           </ul>
-        </Disclosure>
+        </Fold>
       )}
     </Part>
   )
 }
 
+const SERIOUS: Record<string, string> = { critical: 'Very serious', high: 'Serious', medium: 'Less serious', low: 'Small' }
+const SURE: Record<string, string> = { high: 'the Reviewer is sure', medium: 'the Reviewer is fairly sure', low: 'the Reviewer is not sure' }
+const GROUP: Record<string, string> = { 'Done-when': 'what you asked for', Rubric: 'a rule for every result', 'Extra issue': 'found besides' }
+/** What kind of point it is, how serious it is when it is not simply right, and how sure the Reviewer was. */
+const pointFacts = (c: CheckRow): string =>
+  capital([GROUP[c.group] ?? '', stateOf(c) !== 'passed' && c.severity ? (SERIOUS[c.severity.toLowerCase()] ?? c.severity).toLowerCase() : '', c.confidence ? (SURE[c.confidence.toLowerCase()] ?? '') : ''].filter(Boolean).join(', '))
 const ORDER: readonly PointState[] = ['wrong', 'unchecked', 'remark', 'passed']
 /** The last check, point by point: what is not right first. */
 function LastCheck({ d }: { d: RunDiagnostic }): ReactElement | null {
@@ -104,15 +125,16 @@ function LastCheck({ d }: { d: RunDiagnostic }): ReactElement | null {
     return n ? [`${n} ${POINT[state].word}`] : []
   })
   return (
-    <Disclosure title="The last check, point by point" meta={counted.join('; ')} className="rr-fold">
+    <Fold title="The last check, point by point" meta={counted.join('; ')}>
       <ul className="rr-items">
         {rows.map((c, i) => (
           <Item key={i} mark={POINT[stateOf(c)].mark} title={typeof c.item === 'number' ? `${c.item}. ${c.check}` : c.check}>
             {[capital(POINT[stateOf(c)].word), c.note].filter(Boolean).join('. ')}
+            {pointFacts(c) && <span className="rr-block">{pointFacts(c)}</span>}
           </Item>
         ))}
       </ul>
-    </Disclosure>
+    </Fold>
   )
 }
 
@@ -123,6 +145,7 @@ const SWITCHES: ReadonlyArray<[keyof RunDiagnostic['run']['settings'], string]> 
   ['auto_reuse', 'reuse without asking'],
   ['memory', 'what earlier runs learned'],
 ]
+const NOTE: Record<string, string> = { refused: 'turned down', auto_fix: 'put right', late_judge: 'a late review', budget_raise: 'more budget', budget_stop: 'the budget was used up', limit: 'a limit', repeat: 'the same again', invalid_move: 'not allowed', parked: 'set aside', warning: 'a warning' }
 /** How the plan came about: what the check of the plan turned down, corrected or let through. */
 function ThePlan({ d }: { d: RunDiagnostic }): ReactElement {
   const { plan, budget } = d
@@ -130,13 +153,14 @@ function ThePlan({ d }: { d: RunDiagnostic }): ReactElement {
   const on = SWITCHES.filter(([k]) => d.run.settings[k] === true).map(([, w]) => w)
   const off = SWITCHES.filter(([k]) => d.run.settings[k] === false).map(([, w]) => w)
   return (
-    <Disclosure title="How the plan was checked" className="rr-fold">
+    <Fold title="How the plan was checked">
       <KeyValue
         width={190}
         rows={[
           plan.rounds !== null && ['Rounds of planning', plan.rounds],
           ['Turned down by the check', plan.rejections || 'nothing'],
           ['Put right by the app', n.auto_fix ? several(n.auto_fix, 'small fault') : 'nothing'],
+          ['Reviewed late', n.late_judge ? several(n.late_judge, 'time') : 'never'],
           plan.plan_confidence !== null && ['How sure the Planner was', `${Math.round(plan.plan_confidence * 100)}%`],
           budget.raises > 0 && ['More budget given', several(budget.raises, 'time')],
           budget.credits_used !== null && ['Work points used', `${budget.credits_used.toLocaleString('en-US')}${budget.credits_granted !== null ? ` of ${budget.credits_granted.toLocaleString('en-US')}` : ''}`],
@@ -149,16 +173,71 @@ function ThePlan({ d }: { d: RunDiagnostic }): ReactElement {
           {plan.review_notes.map((x, i) => (
             <li key={i}>
               <span className="k-wrap k-t13 k-f2">{x.detail}</span>
-              <span className="k-t13 k-m">{whoIs(x.agent, new Map()).name}</span>
+              <span className="k-t13 k-m">{[whoIs(x.agent, new Map()).name, NOTE[x.type] ?? x.type.replaceAll('_', ' '), x.cycle ? `round ${x.cycle}` : ''].filter(Boolean).join(', ')}</span>
             </li>
           ))}
         </ul>
       )}
-    </Disclosure>
+    </Fold>
   )
 }
 
-export function WorkTab({ run, on, onOpen }: { run: Run; on?: string; onOpen: (o: Open) => void }): ReactElement {
+const MODELS = [{ name: 'Workflow', width: 'minmax(0,1fr)' }, { name: 'Planned model', width: '140px' }, { name: 'Model used', width: '200px' }]
+/** The model that each workflow was planned with, beside the one that did the work. */
+function Models({ d, on }: { d: RunDiagnostic; on: boolean }): ReactElement | null {
+  const rows = d.workflows.filter((w) => w.status !== 'superseded' && !w.taken_over && (w.planned_model !== null || w.models_used.length > 0))
+  if (rows.length === 0) return null
+  const other = rows.filter((w) => w.off_plan_models.length > 0).length
+  return (
+    <Fold on={on} title="Planned and used models" meta={other ? `${other} not as planned` : 'all as planned'}>
+      <div className="st-table">
+        <Table label="Planned and used models" cols={MODELS}>
+          {rows.map((w) => (
+            <Row
+              key={w.id}
+              cells={[
+                <span key="n" className="k-ell rr-block"><Wf tag={tag(w.id)} name={w.name} /></span>,
+                <span key="p" className="k-m">{w.planned_model === null ? 'not recorded' : modelName(w.planned_model)}</span>,
+                w.models_used.length === 0 ? <span key="u" className="k-m">none, never begun</span> : <span key="u" className={w.off_plan_models.length ? 'k-ask' : undefined}>{listed(w.models_used.map(modelName))}</span>,
+              ]}
+            />
+          ))}
+        </Table>
+      </div>
+    </Fold>
+  )
+}
+
+/** The files that each workflow was to make. */
+function PlannedFiles({ d }: { d: RunDiagnostic }): ReactElement | null {
+  const rows = d.workflows.filter((w) => w.status !== 'superseded' && !w.taken_over && w.outputs.length > 0)
+  if (rows.length === 0) return null
+  return (
+    <Fold title="The files that were planned" meta={String(new Set(rows.flatMap((w) => w.outputs)).size)}>
+      <ul className="rr-items">
+        {rows.map((w) => (
+          <li key={w.id} className="rr-item">
+            <div className="k-gr">
+              <div className="k-b5 k-wrap"><Wf tag={tag(w.id)} name={w.name} /></div>
+              <div className="k-t13 k-m k-wrap">{`${several(w.outputs.length, 'file')}: ${w.outputs.join(', ')}`}</div>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Fold>
+  )
+}
+
+/** What the tests could not settle: small steps whose tests could not run, and those that were handed on after every try. */
+function unsettled(d: RunDiagnostic): string {
+  const n = (key: string): number | null => (typeof d.verification?.[key] === 'number' ? (d.verification[key] as number) : null)
+  const [not, on] = [n('could_not_run'), n('escalated')]
+  if (not === null && on === null) return ''
+  if (!not && !on) return 'Every step of the work could be tested, and none was handed on.'
+  return `Of the small steps of the work ${[not && `${not} could not be tested`, on && `${on} ${on === 1 ? 'was' : 'were'} handed on after every try`].filter(Boolean).join(', and ')}.`
+}
+
+export function WorkTab({ run, on, show, onOpen }: { run: Run; on?: string; show?: Proof['show']; onOpen: (o: Open) => void }): ReactElement {
   const { d } = run
   const calls = (id: string): typeof d.model_calls => d.model_calls.filter((c) => c.fn === id)
   const why = (w: WorkflowRow): string => {
@@ -210,6 +289,7 @@ export function WorkTab({ run, on, onOpen }: { run: Run; on?: string; onOpen: (o
               )
             })}
           </Table>
+          {unsettled(d) && <p className="k-t13 k-m rr-below">{unsettled(d)}</p>}
         </div>
       )}
       <div className="rr-two">
@@ -218,6 +298,8 @@ export function WorkTab({ run, on, onOpen }: { run: Run; on?: string; onOpen: (o
       </div>
       <div className="rr-folds">
         <LastCheck d={d} />
+        <Models d={d} on={show === 'models'} />
+        <PlannedFiles d={d} />
         <ThePlan d={d} />
       </div>
     </>
