@@ -21653,7 +21653,52 @@ from . import j2_artifacts as A
 EDITS = EDITS + P327_EDITS      # over every patch above
 # END P326_EDITS
 
+# BEGIN P328_EDITS
+P328_EDITS = (      # D899: Priority prices work on a shorter prompt once the run has an audit
+    Over('P328', 'j2.py', """def clean_questions(raw):
+""", """# P328 (D899): how the task of Priority's pricing call starts (`_turn_priority`), and what a done workflow's row keeps for it: what it cost.
+PRICE_TASK = "ON THE TABLE: "
+PRICE_ROW = ("cost", "estimate", "charged", "calls_used", "retries_used", "envelope", "dependencies")
+
+
+def priority_state(state, chat, task, whole_chat):
+    \"\"\"P328 (D899): the state Priority reads when it prices work after an audit: `identity_state`'s, and each done workflow also with the fields
+    of PRICE_ROW that have a value. A new dict: the run keeps everything.\"\"\"
+    out = identity_state(state, chat, task, whole_chat)
+    out["workflows"] = [{**b, **{k: a[k] for k in PRICE_ROW if a.get(k) is not None}} if a.get("status") == "done" else b
+                        for a, b in zip(state["workflows"], out["workflows"])]
+    return out
+
+
+def clean_questions(raw):
+"""),
+    Over('P328', 'j2.py', """any other task, and none,
+        is a whole prompt.\"\"\"
+""", """any other task, and none,
+        is a whole prompt. P328 (D899) Priority too, on the task that prices work (PRICE_TASK).\"\"\"
+""", supersedes=('P323',)),
+    Over('P328', 'j2.py', """            asks = bool(self.audits) and task.startswith((FIX_TASK, *SIDE_TASKS))
+""", """            asks = bool(self.audits) and task.startswith((FIX_TASK, *SIDE_TASKS))
+        elif fn == "priority":      # P328 (D899)
+            asks = bool(self.audits) and task.startswith(PRICE_TASK)
+""", supersedes=('P323',)),
+    Over('P328', 'j2.py', """        elif short:      # P322 (D893): the chat is never cut
+""", """        elif short and fn == "priority":      # P328 (D899): its chat is never cut
+            state = json.dumps(priority_state(json.loads(state), chat, task, self._whole_chat()), ensure_ascii=False)
+        elif short:      # P322 (D893): the chat is never cut
+""", supersedes=('P323',)),
+    Over('P328', 'j2.py', """        # P323 (D894): one of Adaptation's is measured as its whole prompt: after a restart it can be the only measure Audit has.
+""", """        # P323 (D894): one of Adaptation's, and P328 (D899) of Priority's, is measured as its whole prompt: after a restart it can be the only measure Audit has.
+""", supersedes=('P323',)),
+    Over('P328', 'j2.py', """len(self.context(fn, short, task)) if fn == "adaptation" else None
+""", """len(self.context(fn, short, task)) if fn in ("adaptation", "priority") else None
+""", supersedes=('P323',)),
+)
+EDITS = EDITS + P328_EDITS      # D899: over every patch above
+# END P328_EDITS
+
 PATCH_NOTES = {
+    "P328": "(D899; prompt-changing per D249: the user text of one kind of call) once the run has an audit, Priority prices work (`_turn_priority`, task PRICE_TASK) on a shorter prompt, with its retry for a missing price. The chat is never cut. What it reads is what Identity reads at step 8 (`identity_state`), and each done workflow's row also keeps what it cost: `cost`, `estimate`, `charged`, `calls_used`, `retries_used`, `envelope` and `dependencies`, where they have a value (PRICE_ROW, `priority_state`). Once the engine has summarised the chat a done workflow and an older audit are whole, so the work and the chat are never both in short. A workflow that is not done is whole. `_short_turn` alone decides, by how the task starts: every Priority call before the first audit, a dispute, the envelope check, a builder's question, a task it does not know, a mock run, J2_SLIM=0 and any call while a conflict is not settled keep the whole prompt, and so does every other function what it had. A short call is measured for Audit's size limit as its whole prompt (`_note_rest`), as Adaptation's is. The record of what Priority read says how many done workflows were shortened (`_cut`, `_inputs`). Nothing is deleted from the run",
     "P327": "(no prompt changes) the Map of a saved run takes who made each AI call, its seconds and its tokens from `call_totals.rows` (a file of Sutra's own), which reads `calls.jsonl` once per version of the file and keeps those values only: the file of a large run is tens of megabytes and was parsed on every request for the Map and for the groups of files",
     "P326": "(D896; no prompt changes) a run's chat.jsonl, calls.jsonl, receipts.jsonl and workflow_artifacts.jsonl are read with `errors=\"replace\"`: a power cut can end the last line inside of a letter, and then neither that run nor the list of the team's runs could be read; the cut line is no JSON and is left out like any other half line",
     "P325": "(D896; amends P316; no prompt changes) when a workflow is cut into one workflow per result, `Session.split` keeps the names of its pieces in that workflow's change row (`pieces`, round 0 of realization.json), so the Map can draw the pieces inside one circle (`map_links.py`); a workflow kept whole, or whose cut was refused, has none",

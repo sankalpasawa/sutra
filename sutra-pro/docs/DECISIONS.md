@@ -6890,3 +6890,19 @@ Why: the project's promise is that its limit is about time spent working; counti
 - Not covered: "Let the team do it" in a chat still starts with the usual budget, as its button says; the server takes no budget there.
 - Tests: `webui/src/__tests__/budget-chip.test.tsx`, `start.test.tsx`, `new-project-form.test.tsx`, `team-empty.test.tsx`, `reports.test.tsx`; `tests/orchestrator/test_diagnostics.py`.
 - Diagram: band EXPERIENCE; label "A budget written in a request is offered as its limit (D898)".
+
+## D899 — Priority prices work on a shorter prompt once the run has an audit (P328)
+- Date: 2026-12-30
+- Sources: the owner's order for a second version. The first one also cut the chat, approved a wasteful fix in 7 of 8 replays, and was removed. The owner replayed this version on 5 hard recorded decisions: it did as well as the full prompt.
+- Decided: Priority's pricing call (`_turn_priority`, a task that starts with `ON THE TABLE: `) and its retry for a missing price get a short prompt once the run has an audit. The chat is never cut. What it reads is what Identity reads at step 8 (`identity_state`, D893), and each done workflow's row also keeps what it cost: `cost`, `estimate`, `charged`, `calls_used`, `retries_used`, `envelope` and `dependencies`, where they have a value (`PRICE_ROW`, `priority_state`).
+- Whole as before: the chat, the task, every workflow that is not done, every finding that did not pass (one the task repeats in full is only in the task). Once the engine has summarised the chat, finished work and older audits are whole too, so the work and the chat are never both in short.
+- Which call it is: by how its task starts (`PRICE_TASK`), in `_short_turn` alone. A turn described before its call has no task, and gets no for an answer.
+- Who keeps the whole prompt, character for character: every Priority call before the first audit; a dispute; the envelope check; an answer to a builder's question; a task it does not know; any call while a conflict is not settled; mock runs and `J2_SLIM=0`. Every other function has the prompt it had, Identity's and Adaptation's short ones included.
+- Side effects handled: a short call is measured for Audit's size limit as its whole prompt, as Adaptation's is (D894), so the limit is what it was (`_note_rest`). The record of what Priority read says how many done workflows were shortened to rows (`_cut`, `_inputs`).
+- Checked for free on the recorded calls, through the engine's own functions: 48 pricing calls of the Beta runs 126,770 to 109,329 characters on average (14% smaller; in 16 of them the chat was summarised, so finished work stayed whole), and 25 of the comparison runs 75,360 to 51,875 (31%). No chat message, open workflow, finding that did not pass or cost field of finished work was lost. The other 1,694 calls are the same to the character.
+- Whole runs with real models, on the version before this one was moved onto the newest main: 3 requests, each once with the full prompt and once with the short one. No error; all 7 short decisions were sound; the total cost was the same (about 17 dollars each), so this saves prompt length, not a visible part of a run's cost. Not proven: rare cases, which 3 requests cannot show.
+- Rejected: cutting the chat (the first version); a label on the call site; a new setting (`J2_SLIM` is the switch).
+- Prompt change (D249): the user text of this call. No system prompt changed.
+- Numbers: first written as D897 and P326, then D898, which other changes on main took; P327 is taken by another branch.
+- Tests: tests/engine/test_priority_short_prompt_d899.py. Each rule was broken on purpose, one at a time, and a test failed each time. One case of D893's tests said that Priority prices on the whole prompt after an audit; with the owner's yes it now says the opposite.
+- Diagram: band DEPARTMENT RUNTIME; label "Priority prices late work on a shorter prompt (D899)".

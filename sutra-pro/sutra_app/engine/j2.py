@@ -3219,6 +3219,20 @@ def adaptation_state(state, chat, task, whole_chat, fix):
     return out
 
 
+# P328 (D899): how the task of Priority's pricing call starts (`_turn_priority`), and what a done workflow's row keeps for it: what it cost.
+PRICE_TASK = "ON THE TABLE: "
+PRICE_ROW = ("cost", "estimate", "charged", "calls_used", "retries_used", "envelope", "dependencies")
+
+
+def priority_state(state, chat, task, whole_chat):
+    """P328 (D899): the state Priority reads when it prices work after an audit: `identity_state`'s, and each done workflow also with the fields
+    of PRICE_ROW that have a value. A new dict: the run keeps everything."""
+    out = identity_state(state, chat, task, whole_chat)
+    out["workflows"] = [{**b, **{k: a[k] for k in PRICE_ROW if a.get(k) is not None}} if a.get("status") == "done" else b
+                        for a, b in zip(state["workflows"], out["workflows"])]
+    return out
+
+
 def clean_questions(raw):
     """[{question, options, budget?}] from whatever shape the model returned. An option may be a string or
     {"text", "budget_increase"}; "budget" (one int per option) is kept only when some option adds budget."""
@@ -5063,9 +5077,11 @@ class J2Run:
         """P322 (D893): whether this call of `fn` gets the shorter prompt; the only place that decides. Only in a real run with J2_SLIM on, while
         every conflict is settled: Identity at step 8 (is the work done, the Requester's answer, a limit), but not on the stage question, and
         P323 (D894) Adaptation once the run has an audit, on a `task` it knows by its start (FIX_TASK, SIDE_TASKS): any other task, and none,
-        is a whole prompt."""
+        is a whole prompt. P328 (D899) Priority too, on the task that prices work (PRICE_TASK)."""
         if fn == "adaptation":      # not by step: its side jobs run inside other functions' turns
             asks = bool(self.audits) and task.startswith((FIX_TASK, *SIDE_TASKS))
+        elif fn == "priority":      # P328 (D899)
+            asks = bool(self.audits) and task.startswith(PRICE_TASK)
         else:
             asks = fn == "identity" and (self.step if step is None else step) == 8 and self.handoff.get("kind") != "stage_decision"
         return asks and slim() and not llm.MOCK and all(c["status"] == "settled" for c in self.conflicts)
@@ -5085,6 +5101,8 @@ class J2Run:
         state, chat = self.state(fn), self.chat_view()
         if short and fn == "adaptation":      # P323 (D894): its chat is never cut
             state = json.dumps(adaptation_state(json.loads(state), chat, task, self._whole_chat(), task.startswith(FIX_TASK)), ensure_ascii=False)
+        elif short and fn == "priority":      # P328 (D899): its chat is never cut
+            state = json.dumps(priority_state(json.loads(state), chat, task, self._whole_chat()), ensure_ascii=False)
         elif short:      # P322 (D893): the chat is never cut
             state = json.dumps(identity_state(json.loads(state), chat, task, self._whole_chat()), ensure_ascii=False)
         return f"STATE:\n{state}\n\nCHAT:\n{chat}" + (
@@ -5181,9 +5199,9 @@ class J2Run:
             + (self._also_inbox(fn) if also else "") \
             + (DOC_NOTE.format(label=self.out["label"], about=self._form_about()) if self.doc else "")      # P230 (D733)
         # P322 (D893): Audit's first call sizes its text by the last measure, and its own prompt is never short, so a short call leaves none.
-        # P323 (D894): one of Adaptation's is measured as its whole prompt: after a restart it can be the only measure Audit has.
+        # P323 (D894): one of Adaptation's, and P328 (D899) of Priority's, is measured as its whole prompt: after a restart it can be the only measure Audit has.
         cut = self._cut(fn == "adaptation" and task.startswith(FIX_TASK)) if short else {}
-        more = 0 if not short else len(self.context(fn)) - len(self.context(fn, short, task)) if fn == "adaptation" else None
+        more = 0 if not short else len(self.context(fn)) - len(self.context(fn, short, task)) if fn in ("adaptation", "priority") else None
         system = system_prompt(fn, reply_format, self._builder_for(fn))
         if self._observed():      # P9: empty unless a node-context file names text for this function
             addendum = self._hook("system_addendum", fn)

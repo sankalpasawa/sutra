@@ -423,11 +423,12 @@ def test_context_is_whole_unless_the_call_asks_for_the_short_one(run):
 
 
 @pytest.mark.parametrize("audits", [0, 3])
-def test_priority_prices_on_the_whole_prompt_before_and_after_an_audit(run, audits):
+def test_priority_prices_on_the_whole_prompt_before_an_audit_and_on_a_short_one_after_it(run, audits):
     run.step, run.turn, run.audits = 3, "priority", run.audits[:audits]
-    today = whole_of(run)
+    today, chat = whole_of(run), run.chat_view()
     price(run)
-    assert run.sent[-1][2].startswith(today + FULL_TASK) and TABLE[0]["name"] in run.sent[-1][2] and run._short_turn("priority") is False
+    assert run.sent[-1][2].startswith(today + FULL_TASK) is (audits == 0) and is_short(run.sent[-1][2]) is (audits == 3)      # D899 (P328)
+    assert parts(run.sent[-1][2])[1] == chat and TABLE[0]["name"] in run.sent[-1][2] and run._short_turn("priority") is False
 
 
 # ---- the side effects -----------------------------------------------------------------------------------------------------------------
