@@ -74,12 +74,13 @@ const names = (all: string[]): string => (all.length > FEW ? `${all.slice(0, FEW
 function Files({ d }: { d: RunDiagnostic }): ReactElement {
   const results = d.artifacts.filter((a) => a.deliverable)
   const made = d.artifacts.length
+  const live = isLive(d.run.status)
   const wrong = d.checks.filter((c) => stateOf(c) === 'wrong').map((c) => `${c.check} ${c.note ?? ''}`.toLowerCase())
   const named = (file: string | null): boolean => file !== null && wrong.some((text) => text.includes(file.toLowerCase()))
   return (
     <Part title="Files">
       <ul className="rr-items">
-        <Item mark={made ? 'done' : 'off'} title={made ? `${several(made, 'file')} made` : 'No file was made'}>
+        <Item mark={made ? 'done' : 'off'} title={made ? `${several(made, 'file')} made` : live ? 'The files are listed when the run ends' : 'No file was made'}>
           {results.length > 0 ? `Results: ${names(results.map(fileName))}` : names(d.artifacts.map(fileName))}
         </Item>
         {d.missing_artifacts.length > 0 ? (
@@ -87,7 +88,7 @@ function Files({ d }: { d: RunDiagnostic }): ReactElement {
             {names(d.missing_artifacts.map((m) => `${m.name} (${tag(m.workflow)})`))}
           </Item>
         ) : (
-          d.workflows.length > 0 && <Item mark="done" title="Nothing is missing" />
+          d.workflows.length > 0 && !live && <Item mark="done" title="Nothing is missing" />
         )}
       </ul>
       {made > 0 && (

@@ -262,6 +262,16 @@ describe('the report of one run', () => {
     expect(screen.getAllByText('Named in a failing check')).toHaveLength(1)
   })
 
+  it('says nothing of the files of a run at work, which are listed when it ends', async () => {
+    const d = structuredClone(live[`/api/diagnostics/runs/${NOW}`]) as unknown as RunDiagnostic
+    Object.assign(d, { artifacts: [], missing_artifacts: [] })
+    d.run.status = 'running'
+    open(`${PAGE}?run=${NOW}&tab=work`, { [ONE]: d })
+    const files = await screen.findByRole('region', { name: 'Files' })
+    expect(files).toHaveTextContent('The files are listed when the run ends')
+    expect(files).not.toHaveTextContent('Nothing is missing')
+  })
+
   it('leads from a tip to what it was read from, which stands open there', async () => {
     report()
     await says(/^It took/)

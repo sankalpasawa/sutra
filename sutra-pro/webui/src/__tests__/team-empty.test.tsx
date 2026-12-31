@@ -33,6 +33,13 @@ it('asks what to do first and sends it to this project', async () => {
   expect(p.writes()).toEqual([['POST /api/say?dept=p1', { text: 'A price list', start: true }]])
 })
 
+it('is offered the budget that the words state', async () => {
+  await open()
+  say('A price list, with a budget of $8')
+  fireEvent.click(screen.getByRole('button', { name: 'You wrote $8. Use it as the limit?' }))
+  expect(screen.getByRole('button', { name: '$8 budget' })).toBeInTheDocument()
+})
+
 it('still holds the request that waited, sends its file again, and forgets it once it is sent', async () => {
   keepRequest('p1', 'A price list', null, [csv()], [csv('rooms.csv')])
   let no = true

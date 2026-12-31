@@ -79,6 +79,24 @@ def test_one_run_is_read_into_calls_totals_workflows_checks_and_artifacts(tmp_pa
     assert d["timeline"] and all(r["kind"] not in ("heartbeat", "usage") for r in d["timeline"])
 
 
+@pytest.mark.parametrize("status, missing", [("running", []), ("waiting_user", []), ("done", ["app/index.html"]), ("stopped", ["app/index.html"])])
+def test_a_file_is_missing_only_after_the_run_has_ended(tmp_path, status, missing):
+    folder = _write_run(tmp_path / "run")
+    (folder / "artifacts.json").unlink()      # the engine writes it at the end
+    d = diagnose_run(_task(status), "Web", folder)
+    assert [m["name"] for m in d["missing_artifacts"]] == missing
+    assert ("expected_output_missing" in [f["rule"] for f in d["findings"]]) is bool(missing)
+
+
+def test_only_the_budget_that_the_owner_gave_counts_as_raised(tmp_path):
+    folder = _write_run(tmp_path / "run")
+    summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))
+    summary["budget"]["raises"] = [{"by": 40, "code": True, "why": "code top-up from dollars left"}, {"by": 200, "code": True, "why": "the Requester's dollar raise at $0.05 per credit"},
+                                   {"by": 40, "code": True, "why": "code top-up from dollars left"}, {"by": 100, "why": "approved"}]
+    (folder / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+    assert diagnose_run(_task(), "Web", folder)["budget"]["raises"] == 2
+
+
 def test_the_run_summary_fields_plan_work_item_times_budget_and_request(tmp_path):
     folder = _write_run(tmp_path / "run")
     summary = json.loads((folder / "summary.json").read_text(encoding="utf-8"))

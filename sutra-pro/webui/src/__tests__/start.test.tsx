@@ -275,6 +275,15 @@ describe('a request to a project of yours', () => {
     expect(send).toEqual(['POST /api/say?dept=p1', { text: 'Add a price list', start: true, usd_budget: 60, files: [{ id: 'at1', name: 'prices.csv' }] }])
   })
 
+  it('goes with the budget that its words state, once the offer of it is pressed', async () => {
+    await open({ 'POST /api/say?dept=p1': { ok: true } })
+    await pick('Landing page')
+    say('Add a price list. Budget: keep it within $8.')
+    fireEvent.click(await screen.findByRole('button', { name: 'You wrote $8. Use it as the limit?' }))
+    fireEvent.click(sendButton())
+    await waitFor(() => expect(p.writes()).toEqual([['POST /api/say?dept=p1', { text: 'Add a price list. Budget: keep it within $8.', start: true, usd_budget: 8 }]]))
+  })
+
   it.each([
     [409, 'Landing page is at work, or waits for your answer. A new request can begin when that is over.'],
     [403, 'This project was deleted.'],

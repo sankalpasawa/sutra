@@ -257,6 +257,15 @@ export function parseBudget(text: unknown): number | null {
   return n >= BUDGET_MIN && n <= BUDGET_MAX ? n : null
 }
 
+const AMOUNT = String.raw`(?:\$\s*(\d[\d,]*(?:\.\d+)?)|(\d[\d,]*(?:\.\d+)?)\s*(?:dollars?|usd)\b)`
+const WRITTEN = new RegExp(String.raw`\bbudget\b[^.!?\n$\d]{0,40}${AMOUNT}(?![\d.,]*\d|\s*(?:k|m|bn|thousand|million|billion|per|an?)\b|\s*/)|${AMOUNT}\s+budget\b`, 'i')
+/** Pure: the budget that a request states in its own words ("Budget: keep it within $8.", "an $8 budget"), or null. Only an amount that stands with the
+ *  word "budget" counts: a price of what is to be made is none. It is only ever offered, never taken by itself. */
+export function writtenBudget(text: string): number | null {
+  const found = WRITTEN.exec(text)
+  return found ? parseBudget(found.slice(1).find(Boolean)) : null
+}
+
 const cents = (x: number): number => Math.round(x * 100) / 100
 /** The usual budget, three times and six times of it, each to the cent and none over the most a request may use. */
 export const budgetPresets = (def: number): number[] => [...new Set([def, def * 3, def * 6].map((n) => Math.min(cents(n), BUDGET_MAX)))]

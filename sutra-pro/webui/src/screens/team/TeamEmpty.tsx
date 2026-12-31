@@ -41,7 +41,7 @@ export function TeamEmpty({ dept, name, archived, onSent }: { dept: string; name
         <p className="k-t14 k-m">{missing === 1 ? 'One file' : `${missing} files`} could not be read. Send the request to try {missing === 1 ? 'it' : 'them'} again, or take {missing === 1 ? 'it' : 'them'} out first.</p>
       )}
       <RequestBox text={text} onText={setText} files={files} there={there} late={late ?? NONE} focus busy={busy} held={options.busy} error={error} onSend={() => void go()}>
-        <BudgetChip scope={dept} usd={usd} onChange={setUsd} />
+        <BudgetChip scope={dept} text={text} usd={usd} onChange={setUsd} />
         <OptionsPick options={options} sections={toSections(doc)} section={sectionOfTeam(doc, dept)} onSection={(id) => void sectionsStore.move(dept, id)} />
       </RequestBox>
       {gate}
