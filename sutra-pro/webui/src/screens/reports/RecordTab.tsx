@@ -68,8 +68,9 @@ function Holes({ d }: { d: RunDiagnostic }): ReactElement | null {
   )
 }
 
-export function RecordTab({ run, rows, on, onOpen, onSave }: { run: Run; rows: RecordRow[]; on?: number; onOpen: (o: Open) => void; onSave: () => void }): ReactElement {
-  const [show, setShow] = useState<Show>('all')
+export function RecordTab({ run, rows: newest, oldest, onOldest, first = 'all', on, onOpen, onSave }: { run: Run; rows: RecordRow[]; oldest: boolean; onOldest: (oldest: boolean) => void; first?: Show; on?: number; onOpen: (o: Open) => void; onSave: () => void }): ReactElement {
+  const [show, setShow] = useState<Show>(first)
+  const rows = useMemo(() => (oldest ? [...newest].reverse() : newest), [newest, oldest])
   const [who, setWho] = useState('')
   const [find, setFind] = useState('')
   const top = useRef<HTMLDivElement>(null)
@@ -77,7 +78,7 @@ export function RecordTab({ run, rows, on, onOpen, onSave }: { run: Run; rows: R
   const people = useMemo(() => [...new Set(rows.map((r) => whoIs(r.who, run.builders).name))].sort(), [rows, run.builders])
   const words = find.trim().toLowerCase()
   const picked = rows.filter((r) => isShown(r, show) && (!who || nameOf(r) === who) && (!words || `${r.no} ${r.text} ${r.whole ?? ''} ${nameOf(r)}`.toLowerCase().includes(words)))
-  const list = usePagedList({ total: picked.length, defaultSize: 25, sizes: [25, 100, 200], mode: 'state', resetOn: [show, who, find] })
+  const list = usePagedList({ total: picked.length, defaultSize: 25, sizes: [25, 100, 200], mode: 'state', resetOn: [show, who, find, oldest] })
   const n = (s: Show): number => rows.filter((r) => isShown(r, s)).length
   return (
     <>
@@ -85,7 +86,10 @@ export function RecordTab({ run, rows, on, onOpen, onSave }: { run: Run; rows: R
         <Seg small label="Which records" value={show} onChange={setShow} options={SHOWS.filter(([s]) => s === 'all' || s === show || n(s) > 0).map(([value, label]) => ({ value, label: `${label} ${n(value).toLocaleString('en-US')}` }))} />
         <Select small width={130} label="Who" value={who} onChange={setWho} options={[{ value: '', label: 'Everyone' }, ...people.map((p) => ({ value: p, label: p }))]} />
         <span className="k-gr" />
-        <FindBox label="Find a record" width={200} value={find} onChange={setFind} />
+        <FindBox label="Find a record" width={170} value={find} onChange={setFind} />
+        <Button icon={oldest ? 'down' : 'up'} onClick={() => onOldest(!oldest)}>
+          {oldest ? 'Newest first' : 'Oldest first'}
+        </Button>
         <Button icon="download" onClick={onSave}>
           Save all as a file
         </Button>
@@ -108,7 +112,7 @@ export function RecordTab({ run, rows, on, onOpen, onSave }: { run: Run; rows: R
       ) : (
         <div>
           <div className="st-table rr-record" ref={top} tabIndex={-1}>
-            <Table label="Records, the newest first" cols={COLS}>
+            <Table label={`Records, the ${oldest ? 'oldest' : 'newest'} first`} cols={COLS}>
               {pageSlice(picked, list).map((r) => (
                 <Row
                   key={r.no}

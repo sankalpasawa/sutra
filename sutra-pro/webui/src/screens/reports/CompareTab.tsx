@@ -53,14 +53,15 @@ function Costs({ pairs, mine, other }: { pairs: Pair[]; mine: string; other: str
   )
 }
 
-function Sides({ mine, other, mineName, otherName, select }: { mine: Side; other: Side; mineName: string; otherName: string; select: ReactElement }): ReactElement {
-  const cols = [{ name: '', width: 'minmax(0,1fr)' }, { name: mineName, width: '76px', right: true }, { name: otherName, width: '76px', right: true }, { name: 'Difference', width: '108px', right: true }]
+function Sides({ mine, other, mineName, otherName, judge, select }: { mine: Side; other: Side; mineName: string; otherName: string; judge: boolean; select: ReactElement }): ReactElement {
+  const lines = linesOf(mine, other, judge)
+  const cols = [{ name: '', width: 'minmax(0,1fr)' }, { name: mineName, width: '76px', right: true }, { name: otherName, width: '76px', right: true }, { name: 'Difference', width: '128px', right: true }, ...(judge ? [{ name: 'Verdict', width: '56px' }] : [])]
   return (
     <Part title="Side by side" end={select}>
-      <div className="st-table rr-sides">
+      <div className={`st-table rr-sides${judge ? ' judged' : ''}`}>
         <Table label="Two runs side by side" cols={cols}>
-          {linesOf(mine, other).map((l) => (
-            <Row key={l.name} cells={[l.name, <span key="m" className="k-b5">{l.mine}</span>, <span key="o" className="k-m">{l.other}</span>, <span key="d" className="k-t13 k-m">{l.diff || 'the same'}</span>]} />
+          {lines.map((l) => (
+            <Row key={l.name} cells={[l.name, <span key="m" className="k-b5">{l.mine}</span>, <span key="o" className="k-m">{l.other}</span>, <span key="d" className="k-t13 k-m">{l.diff || 'the same'}</span>, ...(judge ? [<span key="v" className={`k-t13 ${l.verdict === 'better' ? 'k-b5' : 'k-m'}`}>{l.verdict}</span>] : [])]} />
           ))}
         </Table>
       </div>
@@ -90,9 +91,9 @@ export function CompareTab({ run, cards, other, theirs, onPick }: { run: Run; ca
     <Ready state={theirs} what="the other run">
       {(b) => {
         const otherName = b === null ? 'Middle' : card ? shortName(card, run.from) : 'Other'
-        const sides = <Sides mine={mine} other={b === null ? middleOf(cards) : sideOf(b)} mineName={mineName} otherName={otherName} select={select} />
+        const sides = <Sides mine={mine} other={b === null ? middleOf(cards) : sideOf(b)} mineName={mineName} otherName={otherName} judge={b !== null && b.d.run.team_id === run.d.run.team_id} select={select} />
         return (
-          <div className="rr-two">
+          <div className="rr-two rr-compare">
             {sides}
             {b === null ? (
               <p className="k-t13 k-m rr-pre">Half of your runs took or cost more than the middle, half of them less. It is worked out from the newest {cards.length} runs.</p>

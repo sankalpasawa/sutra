@@ -18,7 +18,7 @@ export const longTime = (s: number): string => (s >= 60 && s < 3570 ? several(Ma
 const endedAt = (t: number | string | null): string => (t === null ? '' : `${day(t)} at ${clock(t)}`)
 /** The first sentence of what you asked for, when it is short enough for one line. */
 function asked(run: Run): string {
-  const text = (run.d.run.request ?? '').trim().split('\n')[0]!.trim()
+  const text = (run.d.run.request ?? '').trim().split('\n')[0]!.replace(/[*`#]+/g, '').trim()
   const first = /^.*?[.?!](?=\s|$)/.exec(text)?.[0] ?? text
   if (!first || first.length > 140 || first.replace(/[.?!]$/, '') === run.d.run.title) return ''
   return /[.?!]$/.test(first) ? first : `${first}.`
@@ -91,8 +91,8 @@ export function agentsHead(run: Run, agents: number): Head {
   return { h1: `${several(agents, 'agent')} made ${several(run.d.model_calls.length, 'call')}.`, sub: t.most === 2 ? `Two builders worked at the same time for ${minutes(t.two)} of the ${minutes(t.any)} of building.` : sub }
 }
 
-export function recordHead(run: Run, rows: number): Head {
+export function recordHead(run: Run, rows: number, oldest = false): Head {
   const out = leftOut(run)
   const rest = out ? ` ${several(out, 'line')} that only ${out === 1 ? 'says' : 'say'} that an agent goes on or rests ${out === 1 ? 'is' : 'are'} left out; ${out === 1 ? 'it is' : 'they are'} in the file you can save.` : ''
-  return { h1: `${several(rows, 'record')}. ${missingWords(run.d)}`, sub: `The newest first.${rest}` }
+  return { h1: `${several(rows, 'record')}. ${missingWords(run.d)}`, sub: `The ${oldest ? 'oldest' : 'newest'} first.${rest}` }
 }

@@ -17,12 +17,12 @@ import { toldOf } from './found'
 import { agentsOf } from './agents'
 import type { AgentRow } from './agents'
 import { waitedFor } from './lanes'
-import { PanelPart } from './pieces'
+import { PanelPart, percent } from './pieces'
 import { CHECKED, SORT } from './recordRows'
 import type { RecordRow } from './recordRows'
 import { at, total } from './runModel'
 import type { Run } from './runModel'
-import { draftOf, findingTitle, FOUND, isFlow, stepOf, tag, took, whoIs } from './words'
+import { draftOf, findingTitle, FOUND, isFlow, minutes, providerName, stepOf, tag, took, WEIGHT, whoIs } from './words'
 import { flowMark } from './WorkTab'
 
 /** What stands open at the right of a report: one thing at a time. */
@@ -67,6 +67,8 @@ function FindingPanel({ f, run, onClose, onCall }: { f: Finding; run: Run; onClo
           width={84}
           rows={[
             ['State', capital(found.word)],
+            ['Weight', WEIGHT[f.severity]],
+            ['Rule', f.rule.replaceAll('_', ' ')],
             isFlow(f.workflow) && ['Workflow', tag(f.workflow)],
             f.calls.length > 0 && [
               f.calls.length === 1 ? 'Call' : 'Calls',
@@ -176,6 +178,12 @@ const callLine = (c: ModelCall): string => [c.tokens_in !== null ? `read ${token
 function AgentPanel({ row, run, onClose }: { row: AgentRow; run: Run; onClose: () => void }): ReactElement {
   const names = new Map(run.d.workflows.map((w) => [w.id, w.name]))
   const said = (c: ModelCall): string => (isFlow(c.fn) ? `${tag(c.fn)} ${names.get(c.fn) ?? ''}`.trim() : stepOf(c))
+  const mine = run.spans.filter((s) => row.calls.includes(s.call))
+  const steps = [...new Set(row.calls.map((c) => (isFlow(c.fn) ? tag(c.fn) : stepOf(c))))]
+  // the record counts the turns of the five, and none of a builder
+  const turns = run.d.stages.find((s) => s.id === row.key)?.turns ?? null
+  const { tokens_in, tokens_out, usd } = run.d.totals
+  const share = [percent(total([row.read, row.wrote]), total([tokens_in, tokens_out])), percent(row.usd, usd)]
   return (
     <SidePanel label={row.who.name} title={row.who.name} sign={row.who.face && <Face kind={row.who.face} no={row.who.no} size={22} />} onClose={onClose}>
       <PanelPart title="What was said, word for word">
@@ -196,6 +204,20 @@ function AgentPanel({ row, run, onClose }: { row: AgentRow; run: Run; onClose: (
             </LinkButton>
           </div>
         )}
+      </PanelPart>
+      <PanelPart title="Facts">
+        <KeyValue
+          width={96}
+          rows={[
+            [row.flows.length ? 'Built' : 'Steps', steps.join(', ')],
+            turns !== null && ['Turns', turns],
+            mine.length > 0 && ['First call', clockSeconds(Math.min(...mine.map((s) => s.from)))],
+            mine.length > 0 && ['Last call', `ended ${clockSeconds(Math.max(...mine.map((s) => s.to)))}`],
+            share[0] !== '' && ['Of the tokens', share[0]],
+            share[1] !== '' && ['Of the cost', share[1]],
+            row.waited !== null && ['Waited', row.waited >= 60 ? minutes(row.waited) : 'not at all'],
+          ]}
+        />
       </PanelPart>
       <PanelPart title="Calls" end={String(row.calls.length)}>
         <ol className="rr-calls">
@@ -248,6 +270,7 @@ function RecordPanel({ row, run, onClose }: { row: RecordRow; run: Run; onClose:
               ['Call', `no. ${call.n}`],
               ['For', stepOf(call)],
               call.model !== null && ['Model', modelName(call.model)],
+              call.provider !== null && ['From', providerName(call.provider)],
               call.tokens_in !== null && ['Read', `${call.tokens_in.toLocaleString('en-US')} tokens`],
               call.tokens_out !== null && ['Wrote', `${call.tokens_out.toLocaleString('en-US')} tokens`],
               call.seconds !== null && ['Took', took(call.seconds)],

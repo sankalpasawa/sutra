@@ -12,6 +12,14 @@ export const JOB: Record<AgentKey, string> = {
   coordination: 'Orchestrator',
   audit: 'Reviewer',
 }
+/** What each function is there for. */
+export const DOES: Readonly<Record<AgentKey, string>> = {
+  identity: 'Makes sure that your request is clear, and speaks for the team',
+  adaptation: 'Splits the work into workflows, and splits them again when that is better',
+  priority: 'Keeps the work within the money you gave',
+  coordination: 'Says who does what, and when',
+  audit: 'Checks what was built against what you asked for',
+}
 export const JOBS = Object.keys(JOB) as AgentKey[]
 export const isJob = (key: string): key is AgentKey => Object.prototype.hasOwnProperty.call(JOB, key)
 

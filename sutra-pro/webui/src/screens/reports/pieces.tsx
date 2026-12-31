@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
-import type { ReactElement, ReactNode } from 'react'
+import type { ComponentProps, ReactElement, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { Disclosure } from '../../components/ui/Disclosure'
 import { Face } from '../../components/ui/Face'
 import { Icon } from '../../components/ui/Icon'
 import { Mark } from '../../components/ui/Mark'
@@ -8,7 +9,7 @@ import type { State } from '../../components/ui/Mark'
 import type { Who } from './words'
 
 /** One thing the report says: how it stands, what it is, and a quiet line under it. With `onOpen` its name opens the rest of it. */
-export const Item = ({ mark, title, children, onOpen, to, go }: { mark: State; title: ReactNode; children?: ReactNode; onOpen?: () => void; to?: string; go?: string }): ReactElement => (
+export const Item = ({ mark, title, children, onOpen, to, go, proof }: { mark: State; title: ReactNode; children?: ReactNode; onOpen?: () => void; to?: string; go?: string; proof?: { say: string; onPick: () => void } }): ReactElement => (
   <li className="rr-item">
     <span className="rr-sign">
       <Mark state={mark} size={15} />
@@ -31,11 +32,36 @@ export const Item = ({ mark, title, children, onOpen, to, go }: { mark: State; t
               {go}
             </Link>
           )}
+          {proof && (
+            <button type="button" className="k-lk blue rr-proof" onClick={proof.onPick}>
+              {proof.say}
+            </button>
+          )}
         </div>
       )}
     </div>
   </li>
 )
+
+/** A part of the page that is closed, and stands open and in sight when a tip leads to it. */
+export function Fold({ on = false, ...rest }: { on?: boolean } & Pick<ComponentProps<typeof Disclosure>, 'title' | 'meta' | 'children'>): ReactElement {
+  const here = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (on) here.current?.scrollIntoView?.({ block: 'start' })
+  }, [on])
+  return (
+    <div ref={here}>
+      <Disclosure className="rr-fold" reveal={on} {...rest} />
+    </div>
+  )
+}
+
+/** A part of a whole in percent; "<1%" for what is there and would be rounded away. */
+export const percent = (part: number | null, whole: number | null): string => {
+  if (part === null || !whole) return ''
+  const n = Math.round((100 * part) / whole)
+  return n === 0 && part > 0 ? '<1%' : `${n}%`
+}
 
 export interface BarRow {
   key: string
